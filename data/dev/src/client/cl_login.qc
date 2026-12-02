@@ -136,6 +136,11 @@ void(string sendgender) User_NewCharacter =
         print("Please set a password!\n");
         return;
     }
+    if (strlen(LOGIN_NAME) > 12) // keep in sync with CHARNAME_MAX on the server
+    {
+        print("Character name cannot be longer than 12 characters\n");
+        return;
+    }
 
     sendevent("CreateNewCharacter", "sss", LOGIN_NAME, sendgender, LOGIN_PASSWORD);
     sParms_Write();
@@ -228,7 +233,7 @@ void() User_LoginScreen =
 	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
 
 	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_NAME, cursor, FALSE);
+	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, cursor, FALSE);
 	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
 
 	y += UI(35);

@@ -945,6 +945,16 @@ void(float flIsNew) CSQC_Ent_Update =
             self.prediction_error = '0 0 0';
             self.prediction_error_time = 0;
         }
+        // The entity's origin/velocity hold PREDICTED (local player) or INTERPOLATED
+        // (other players) values here, not the last server state. Fields the server
+        // didn't resend are unchanged server-side, so restore the last server snapshot
+        // before applying the deltas; otherwise entity_state_update() below stores the
+        // predicted values as if they were authoritative and the error never corrects.
+        if (!flIsNew)
+        {
+            self.origin = self.last_origin;
+            self.velocity = self.last_velocity;
+        }
 
         vector oldOrigin = self.origin;
 
@@ -981,6 +991,16 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); }
         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readbyte(); self.attack_type = readbyte(); self.blocking = readbyte(); }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readbyte(); self.waterlevel = readbyte(); self.levitate_finished = readbyte(); self.melee_finished = readbyte();}
+
+        // Keep the prediction bounding box in sync with the server's crouch state,
+        // otherwise client and server collide differently in tight spaces
+        if (deltaFlags & ESF_MISC)
+        {
+            if (self.crouch)
+                setsize(self, [-16, -16, 0], [16, 16, 28]);
+            else
+                setsize(self, [-16, -16, 0], [16, 16, 56]);
+        }
 
         if (flIsNew)
             setorigin(self, self.origin);

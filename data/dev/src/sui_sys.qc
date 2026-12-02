@@ -910,8 +910,8 @@ void(float maxlen, __inout string text, __inout float cursor_pos) sui_cap_input_
 {
 	if (strlen(text) > maxlen)
 	{
-		text = substring(text, 0, strlen(text));
-		cursor_pos = strlen(text);
+		text = substring(text, 0, maxlen);
+		cursor_pos = min(cursor_pos, maxlen);
 	}
 };
 

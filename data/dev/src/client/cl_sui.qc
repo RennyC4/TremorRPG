@@ -128,6 +128,7 @@ void(string id, vector pos, vector size, float maxlen, __inout string text, __in
 	sui_fill([0, 0], size, basecolor, 0.6, 0);
 	
 	sui_text_input(id, [0, 0], size, text, cursor_pos);
+	sui_cap_input_length(maxlen, text, cursor_pos); // enforce this field's max length
 	
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_CENTER]);
 

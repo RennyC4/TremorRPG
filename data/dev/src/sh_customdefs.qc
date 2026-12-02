@@ -3,6 +3,7 @@
 #pragma warning disable Q302
 #pragma warning disable F302
 
+#define CHARNAME_MAX 12 // max characters in a character name (shared by client text field and server check)
 #define USEDISTANCE 72 // Use button distance, used for flavour text and actual distance to trigger NPC
 #define printf(x, ...) print(sprintf(x, __VA_ARGS__))
 

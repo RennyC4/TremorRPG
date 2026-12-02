@@ -1911,6 +1911,17 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 
 void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateNewCharacter_sss =
 {
+	if (strlen(LOGIN_NAME) < 1) // Validate the name BEFORE touching any player fields
+	{
+		sprint(self, PRINT_HIGH, "^1Please enter a character name\n");
+		return;
+	}
+	if (strlen(LOGIN_NAME) > CHARNAME_MAX)
+	{
+		sprint(self, PRINT_HIGH, strcat("^1Character name cannot be longer than ", ftos(CHARNAME_MAX), " characters\n"));
+		return;
+	}
+
 	self.loginname = LOGIN_NAME; // Grab login name from CSQC
 	self.gender = LOGIN_GENDER; // Grab gender from CSQC
 	self.password = LOGIN_PASSWORD; // Grab password from CSQC
