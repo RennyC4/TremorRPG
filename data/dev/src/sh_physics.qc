@@ -7,10 +7,21 @@
 // moves them along its surface (Tribes style), with a configurable maximum walkable slope.
 // Swimming, levitating (MOVETYPE_FLY), noclip and dead players still use the engine physics.
 //
+// Ground is one of three kinds, by how steep it is (normal_z):
+//   walk   normal_z >= tremor_maxslope               walk, run, jump as normal
+//   slide  tremor_slidemin <= normal_z < maxslope    too steep to stand on: you slide down it, with
+//                                                     drag capping the speed (tremor_slidespeed), and can
+//                                                     steer sideways but not climb. Counts as ground for
+//                                                     fall damage, so you don't "fall" down a steep hill.
+//   wall   normal_z < tremor_slidemin                you fall
+//
 // Server cvars (sent to clients as stats so prediction uses the same values):
-//   tremor_physics     1 = use this physics, 0 = engine physics for everyone
-//   tremor_maxslope    lowest ground normal_z that counts as walkable (0.7 = Quake ~45 deg, 0.35 = ~69 deg, default)
-//   tremor_stepheight  tallest ledge you can step onto
+//   tremor_physics       1 = use this physics, 0 = engine physics for everyone
+//   tremor_maxslope      lowest ground normal_z that counts as walkable (0.7 = Quake ~45 deg, 0.35 = ~69 deg, default)
+//   tremor_stepheight    tallest ledge you can step onto
+//   tremor_slidemin      lowest normal_z you can slide on, steeper is a wall you fall off (0.1 = ~84 deg, default)
+//   tremor_slidespeed    top sliding speed (on a near vertical slope; gentler slopes top out a bit lower)
+//   tremor_slidecontrol  how much sideways speed you can steer with while sliding
 // It also uses the engine's sv_gravity, sv_friction, sv_accelerate and sv_stopspeed.
 //
 
@@ -22,6 +33,15 @@
 
 #define PM_MAXCLIPPLANES 5
 
+#define PM_GROUND_NONE 0
+#define PM_GROUND_WALK 1
+#define PM_GROUND_SLIDE 2
+
+// Bits of the player's network flags byte (Player_NetFlags in sv_player.qc, read in cl_main.qc)
+#define PMNET_ONGROUND 1
+#define PMNET_CLIENT 2
+#define PMNET_SLIDING 4
+
 float pm_enabled;
 float pm_maxslope;
 float pm_stepheight;
@@ -29,9 +49,17 @@ float pm_gravity;
 float pm_friction;
 float pm_accelerate;
 float pm_stopspeed;
+float pm_slidemin;
+float pm_slidespeed;
+float pm_slidecontrol;
 
 vector pm_groundnormal;
 entity pm_groundent;
+float pm_impact; // fastest speed into a ground or slide surface the last move ran into
+
+.float pm_sliding;   // on a slide surface at the end of the last physics tick (networked, PMNET_SLIDING)
+.float pm_landed;    // landed (on ground or a slide) since fall damage last looked, see FallDamage_Update
+.float pm_landspeed; // how hard that landing was (PM_LandImpact)
 
 void() PM_ClampVars =
 {
@@ -41,6 +69,14 @@ void() PM_ClampVars =
 		pm_maxslope = 0.99;
 	if (pm_stepheight < 0)
 		pm_stepheight = 0;
+	if (pm_slidemin < 0.01)
+		pm_slidemin = 0.01;
+	if (pm_slidemin > pm_maxslope)
+		pm_slidemin = pm_maxslope; // = no slide range, steeper than walkable is a wall
+	if (pm_slidespeed < 0)
+		pm_slidespeed = 0;
+	if (pm_slidecontrol < 0)
+		pm_slidecontrol = 0;
 };
 
 #ifdef SSQC
@@ -63,6 +99,9 @@ void() PM_UpdateVars =
 	pm_friction = PM_Cvar("sv_friction", 4);
 	pm_accelerate = PM_Cvar("sv_accelerate", 10);
 	pm_stopspeed = PM_Cvar("sv_stopspeed", 100);
+	pm_slidemin = PM_Cvar("tremor_slidemin", 0.1);
+	pm_slidespeed = PM_Cvar("tremor_slidespeed", 400);
+	pm_slidecontrol = PM_Cvar("tremor_slidecontrol", 120);
 	PM_ClampVars();
 };
 
@@ -76,6 +115,9 @@ void() PM_RegisterStats =
 	globalstat(STAT_PM_FRICTION, EV_FLOAT, "pm_friction");
 	globalstat(STAT_PM_ACCELERATE, EV_FLOAT, "pm_accelerate");
 	globalstat(STAT_PM_STOPSPEED, EV_FLOAT, "pm_stopspeed");
+	globalstat(STAT_PM_SLIDEMIN, EV_FLOAT, "pm_slidemin");
+	globalstat(STAT_PM_SLIDESPEED, EV_FLOAT, "pm_slidespeed");
+	globalstat(STAT_PM_SLIDECONTROL, EV_FLOAT, "pm_slidecontrol");
 };
 #else
 // Client: the server's settings arrive as stats (all 0 until the first stats arrive = engine physics)
@@ -88,9 +130,23 @@ void() PM_UpdateVars =
 	pm_friction = getstatf(STAT_PM_FRICTION);
 	pm_accelerate = getstatf(STAT_PM_ACCELERATE);
 	pm_stopspeed = getstatf(STAT_PM_STOPSPEED);
+	pm_slidemin = getstatf(STAT_PM_SLIDEMIN);
+	pm_slidespeed = getstatf(STAT_PM_SLIDESPEED);
+	pm_slidecontrol = getstatf(STAT_PM_SLIDECONTROL);
 	PM_ClampVars();
 };
 #endif
+
+// Client prediction: put back the server's ground state (the network flags byte) before replaying
+// inputs, because the physics reads last tick's ground state to tell "still walking" from "landing".
+void(entity e, float netflags) PM_SetNetFlags =
+{
+	if (netflags & PMNET_ONGROUND)
+		e.flags |= FL_ONGROUND;
+	else
+		e.flags &= ~FL_ONGROUND;
+	e.pm_sliding = (netflags & PMNET_SLIDING) ? TRUE : FALSE;
+};
 
 vector(vector a, vector b) PM_Cross =
 {
@@ -113,20 +169,65 @@ vector(vector vel, vector normal, float overbounce) PM_ClipVelocity =
 	return vel;
 };
 
-// Standing on walkable ground? Sets pm_groundnormal / pm_groundent
-float(entity e) PM_CheckGround =
+// What kind of ground a surface normal is
+float(float nz) PM_GroundKind =
 {
-	tracebox(e.origin, e.mins, e.maxs, e.origin - '0 0 2', MOVE_NORMAL, e);
+	if (nz >= pm_maxslope)
+		return PM_GROUND_WALK;
+	if (nz >= pm_slidemin)
+		return PM_GROUND_SLIDE;
+	return PM_GROUND_NONE;
+};
+
+// What is under the player within dist units? Returns PM_GROUND_*, sets pm_groundnormal / pm_groundent.
+//
+// A box resting on the edge between two terrain triangles (or on a brush edge) can report the edge's
+// normal, which is much steeper than either surface. That used to make the player "fall" for a frame
+// on bumpy ground, which turned off stepping and was the main cause of getting stuck on small rises.
+// So when the box reports something too steep to walk on, look straight down under the middle and the
+// four corners of the feet and use the flattest surface that's really there.
+float(entity e, float dist) PM_GroundTrace =
+{
+	tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, dist], MOVE_NORMAL, e);
 
 	if (trace_startsolid || trace_fraction == 1)
-		return FALSE;
+		return PM_GROUND_NONE;
 
-	if (trace_plane_normal_z < pm_maxslope) // too steep, you slide off it
-		return FALSE;
+	vector n = trace_plane_normal;
+	entity ge = trace_ent;
 
-	pm_groundnormal = trace_plane_normal;
-	pm_groundent = trace_ent;
-	return TRUE;
+	if (n_z < pm_maxslope)
+	{
+		vector feet = trace_endpos;
+		feet_z = feet_z + e.mins_z;
+		vector p;
+		float i;
+
+		for (i = 0; i < 5; i++)
+		{
+			p = feet;
+			if (i == 1)      { p_x += e.mins_x + 1; p_y += e.mins_y + 1; }
+			else if (i == 2) { p_x += e.maxs_x - 1; p_y += e.mins_y + 1; }
+			else if (i == 3) { p_x += e.mins_x + 1; p_y += e.maxs_y - 1; }
+			else if (i == 4) { p_x += e.maxs_x - 1; p_y += e.maxs_y - 1; }
+
+			// from 1 unit above the feet to 4 below
+			traceline(p + '0 0 1', p - '0 0 4', MOVE_NORMAL, e);
+			if (!trace_startsolid && trace_fraction < 1 && trace_plane_normal_z > n_z)
+			{
+				n = trace_plane_normal;
+				ge = trace_ent;
+			}
+		}
+	}
+
+	float kind = PM_GroundKind(n_z);
+	if (kind != PM_GROUND_NONE)
+	{
+		pm_groundnormal = n;
+		pm_groundent = ge;
+	}
+	return kind;
 };
 
 // Last position where the player wasn't stuck, used if nothing else frees them
@@ -191,8 +292,26 @@ void(entity e) PM_Unstick =
 	}
 };
 
+// How hard a landing on a surface is, for fall damage: the speed straight into it. Landing on a slide
+// surface also counts half of the speed along it above the top slide speed, so a long drop onto a steep
+// slope still hurts (less than onto flat ground), while stepping or jumping onto one doesn't.
+float(vector vel, vector n) PM_LandImpact =
+{
+	float into = -(vel * n);
+	if (into < 0)
+		into = 0;
+	if (n_z < pm_maxslope)
+	{
+		float along = vlen(vel - n * (vel * n)) - pm_slidespeed;
+		if (along > 0)
+			into = into + along * 0.5;
+	}
+	return into;
+};
+
 // Quake's SV_FlyMove: move along velocity for dt, sliding along anything hit.
 // Returns bit 1 if a walkable floor was hit, bit 2 if something too steep to walk on (wall / ledge).
+// Also keeps pm_impact: the fastest speed into any ground or slide surface hit (for fall damage).
 float(entity e, float dt) PM_SlideMove =
 {
 	vector planes[PM_MAXCLIPPLANES];
@@ -205,6 +324,7 @@ float(entity e, float dt) PM_SlideMove =
 	float bump;
 	float i;
 	float j;
+	float into;
 
 	for (bump = 0; bump < 4; bump++)
 	{
@@ -233,6 +353,13 @@ float(entity e, float dt) PM_SlideMove =
 			blocked |= 1;
 		else
 			blocked |= 2;
+
+		if (trace_plane_normal_z >= pm_slidemin)
+		{
+			into = PM_LandImpact(e.velocity, trace_plane_normal);
+			if (into > pm_impact)
+				pm_impact = into;
+		}
 
 		time_left -= time_left * trace_fraction;
 
@@ -283,7 +410,10 @@ float(entity e, float dt) PM_SlideMove =
 	return blocked;
 };
 
-// Slide move, and when walking into something too steep, try stepping up over it
+// Slide move, and when it bumps into anything, also try the move stepped up and keep whichever got further.
+// (It used to try stepping only after hitting something too steep to walk on. Terrain triangle edges and
+// small lips often report a walkable normal, which slid you sideways or upward and cost you your speed
+// instead of letting you step over: that's the "stuck on a small incline" case.)
 void(entity e, float dt, float onground) PM_StepSlideMove =
 {
 	vector oldorg = e.origin;
@@ -291,7 +421,7 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 
 	float clip = PM_SlideMove(e, dt);
 
-	if (!onground || !(clip & 2) || pm_stepheight <= 0)
+	if (!onground || !clip || pm_stepheight <= 0)
 		return;
 
 	vector nosteporg = e.origin;
@@ -315,14 +445,21 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 
 	// and back down onto the ground
 	tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, raised + pm_stepheight], MOVE_NORMAL, e);
-	if (trace_allsolid || trace_fraction == 1 || trace_plane_normal_z < pm_maxslope)
+	if (trace_allsolid || trace_startsolid || trace_fraction == 1)
 	{
-		// nothing walkable there, keep the normal move
 		e.origin = nosteporg;
 		e.velocity = nostepvel;
 		return;
 	}
 	e.origin = trace_endpos;
+
+	// only step onto something walkable (looked at properly, not just the edge the box landed on)
+	if (PM_GroundTrace(e, 2) != PM_GROUND_WALK)
+	{
+		e.origin = nosteporg;
+		e.velocity = nostepvel;
+		return;
+	}
 
 	// keep whichever move got further horizontally
 	vector d_nostep = nosteporg - oldorg;
@@ -330,7 +467,7 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 	d_nostep_z = 0;
 	d_step_z = 0;
 
-	if (vlen(d_step) <= vlen(d_nostep))
+	if (vlen(d_step) <= vlen(d_nostep) + 0.01)
 	{
 		e.origin = nosteporg;
 		e.velocity = nostepvel;
@@ -366,8 +503,85 @@ void(entity e) PM_CategorizeWater =
 	}
 };
 
-// Moving away from the ground's surface faster than this means jumping/climbing, not walking
+// Moving away from the ground's surface faster than this means jumping/climbing, not walking.
+// LEAVEGROUND is for when we weren't on the ground last tick (or something launched us: jumps and
+// knockbacks clear FL_ONGROUND). GLUE is for when we were: going over a crest or onto a downhill
+// slope the velocity still runs along the old surface, so it points away from the new one. That used
+// to count as leaving the ground (> 60 is a downhill of only ~11 deg at run speed), so you'd launch off
+// every hilltop and fall down the slope, taking fall damage at the bottom. Now you follow the ground,
+// unless you go over a sharp crest fast (jumps, ledge climbs and knockbacks clear FL_ONGROUND first,
+// so they always take off).
 #define PM_LEAVEGROUND_SPEED 60
+#define PM_GLUE_SPEED 250
+
+void(entity e, float speed) PM_Landed =
+{
+	e.pm_landed = TRUE;
+	if (speed > e.pm_landspeed)
+		e.pm_landspeed = speed;
+};
+
+// Velocity onto the surface, keeping the speed (follow a crest or a slope change without slowing down)
+void(entity e, vector n) PM_FollowSurface =
+{
+	float sp = vlen(e.velocity);
+	e.velocity = e.velocity - n * (e.velocity * n);
+	if (e.velocity != '0 0 0')
+		e.velocity = normalize(e.velocity) * sp;
+};
+
+// Sliding down a surface too steep to stand on: gravity pulls you down it, drag caps the speed,
+// and you can steer across or further down but never up.
+void(entity e, vector wishdir, float wishspeed, float dt) PM_SlideAccelerate =
+{
+	vector n = pm_groundnormal;
+	float grav = e.gravity;
+	if (!grav)
+		grav = 1;
+
+	// resting on the surface: nothing goes into it
+	float vn = e.velocity * n;
+	if (vn < 0)
+		e.velocity = e.velocity - n * vn;
+
+	// the part of gravity along the surface, straight downhill (g * sin(slope angle))
+	vector downhill = '0 0 -1' + n * n_z;
+	float dl = vlen(downhill);
+	if (dl < 0.001)
+		return; // flat, can't happen while sliding
+	downhill = downhill * (1 / dl);
+	e.velocity = e.velocity + downhill * (pm_gravity * grav * dl * dt);
+
+	// steering
+	vector movedir = wishdir - n * (wishdir * n);
+	float up = movedir * downhill;
+	if (up < 0)
+		movedir = movedir - downhill * up;
+	if (movedir != '0 0 0' && wishspeed > 0)
+	{
+		movedir = normalize(movedir);
+		float ctrl = wishspeed;
+		if (ctrl > pm_slidecontrol)
+			ctrl = pm_slidecontrol;
+		float addspeed = ctrl - e.velocity * movedir;
+		if (addspeed > 0)
+		{
+			float accelspeed = pm_accelerate * dt * wishspeed;
+			if (accelspeed > addspeed)
+				accelspeed = addspeed;
+			e.velocity = e.velocity + movedir * accelspeed;
+		}
+	}
+
+	// drag: top speed is pm_slidespeed * sin(slope angle), reached smoothly (no Tribes style runaway)
+	if (pm_slidespeed > 0)
+	{
+		float drag = 1 - (pm_gravity * grav / pm_slidespeed) * dt;
+		if (drag < 0)
+			drag = 0;
+		e.velocity = e.velocity * drag;
+	}
+};
 
 void(entity e) Tremor_PlayerPhysics =
 {
@@ -386,6 +600,7 @@ void(entity e) Tremor_PlayerPhysics =
 
 	if (!pm_enabled || e.movetype != MOVETYPE_WALK || e.waterlevel >= 2)
 	{
+		e.pm_sliding = FALSE;
 		runstandardplayerphysics(e);
 		return;
 	}
@@ -400,9 +615,24 @@ void(entity e) Tremor_PlayerPhysics =
 
 	PM_Unstick(e);
 
-	float onground = PM_CheckGround(e);
-	if (onground && e.velocity * pm_groundnormal > PM_LEAVEGROUND_SPEED)
-		onground = FALSE;
+	// touching ground or a slide at the end of the last tick?
+	float wascontact = (e.flags & FL_ONGROUND) || e.pm_sliding;
+	float vn;
+
+	float ground = PM_GroundTrace(e, 2);
+	if (ground != PM_GROUND_NONE)
+	{
+		vn = e.velocity * pm_groundnormal;
+		if (vn > (wascontact ? PM_GLUE_SPEED : PM_LEAVEGROUND_SPEED))
+			ground = PM_GROUND_NONE; // jumping, knocked up, or over a crest too fast to follow it
+		else if (wascontact)
+		{
+			if (vn > 0)
+				PM_FollowSurface(e, pm_groundnormal); // crest / slope change: follow the new surface
+		}
+		else
+			PM_Landed(e, PM_LandImpact(e.velocity, pm_groundnormal));
+	}
 
 	// wanted direction, flat (yaw only)
 	makevectors([0, input_angles_y, 0]);
@@ -421,9 +651,10 @@ void(entity e) Tremor_PlayerPhysics =
 	float addspeed;
 	float accelspeed;
 
-	if (onground)
+	if (ground == PM_GROUND_WALK)
 	{
 		e.flags |= FL_ONGROUND;
+		e.pm_sliding = FALSE;
 
 		// friction
 		speed = vlen(e.velocity);
@@ -454,9 +685,16 @@ void(entity e) Tremor_PlayerPhysics =
 		// stay on the surface
 		e.velocity = e.velocity - pm_groundnormal * (e.velocity * pm_groundnormal);
 	}
+	else if (ground == PM_GROUND_SLIDE)
+	{
+		e.flags &= ~FL_ONGROUND;
+		e.pm_sliding = TRUE;
+		PM_SlideAccelerate(e, wishdir, wishspeed, dt);
+	}
 	else
 	{
 		e.flags &= ~FL_ONGROUND;
+		e.pm_sliding = FALSE;
 
 		// Quake style air control
 		float airspeed = wishspeed;
@@ -479,26 +717,64 @@ void(entity e) Tremor_PlayerPhysics =
 		e.velocity_z = e.velocity_z - pm_gravity * grav * dt;
 	}
 
-	PM_StepSlideMove(e, dt, onground);
+	float premovespeed = vlen(e.velocity);
+	pm_impact = 0;
+	PM_StepSlideMove(e, dt, ground != PM_GROUND_NONE);
 
-	// stick to the ground walking downhill / over small dips, instead of skipping off it
-	if (onground)
+	// stick to the ground walking downhill / over small dips, instead of skipping off it.
+	// Walking off onto something too steep to stand on puts you on it, sliding, instead of falling.
+	if (ground != PM_GROUND_NONE)
 	{
 		tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, pm_stepheight], MOVE_NORMAL, e);
-		if (!trace_allsolid && !trace_startsolid && trace_fraction < 1 && trace_plane_normal_z >= pm_maxslope)
+		if (!trace_allsolid && !trace_startsolid && trace_fraction < 1)
+		{
+			vector beforesnap = e.origin;
 			e.origin = trace_endpos;
+			if (PM_GroundTrace(e, 2) == PM_GROUND_NONE)
+				e.origin = beforesnap; // a cliff edge: nothing to stand or slide on there, fall
+		}
 	}
 
 	// final ground state, used by jumping, fall damage and animations
-	if (PM_CheckGround(e) && e.velocity * pm_groundnormal <= PM_LEAVEGROUND_SPEED)
+	float endground = PM_GroundTrace(e, 2);
+	if (endground != PM_GROUND_NONE)
+	{
+		vn = e.velocity * pm_groundnormal;
+		if (vn > ((ground != PM_GROUND_NONE) ? PM_GLUE_SPEED : PM_LEAVEGROUND_SPEED))
+			endground = PM_GROUND_NONE;
+	}
+
+	if (ground == PM_GROUND_NONE && endground != PM_GROUND_NONE)
+	{
+		// landed during this move
+		float endimpact = PM_LandImpact(e.velocity, pm_groundnormal);
+		if (endimpact > pm_impact)
+			pm_impact = endimpact;
+		PM_Landed(e, pm_impact);
+	}
+
+	// coming off a slide onto walkable ground, run out of it instead of stopping dead
+	// (friction then slows you down over a short distance)
+	if (ground == PM_GROUND_SLIDE && endground == PM_GROUND_WALK && e.velocity != '0 0 0')
+	{
+		e.velocity = e.velocity - pm_groundnormal * (e.velocity * pm_groundnormal);
+		if (e.velocity != '0 0 0' && vlen(e.velocity) < premovespeed)
+			e.velocity = normalize(e.velocity) * premovespeed;
+	}
+
+	if (endground == PM_GROUND_WALK)
 	{
 		e.flags |= FL_ONGROUND;
+		e.pm_sliding = FALSE;
 #ifdef SSQC
 		e.groundentity = pm_groundent;
 #endif
 	}
 	else
+	{
 		e.flags &= ~FL_ONGROUND;
+		e.pm_sliding = (endground == PM_GROUND_SLIDE);
+	}
 
 	PM_CategorizeWater(e);
 

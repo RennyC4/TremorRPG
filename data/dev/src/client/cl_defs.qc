@@ -2938,6 +2938,9 @@ float quest_preview_reward_item_count;
 #define STAT_PM_FRICTION 106
 #define STAT_PM_ACCELERATE 107
 #define STAT_PM_STOPSPEED 108
+#define STAT_PM_SLIDEMIN 111 // 109/110 are the netcull distances (sv/cl_customdefs.qc)
+#define STAT_PM_SLIDESPEED 112
+#define STAT_PM_SLIDECONTROL 113
 
 // Inventory - Player
 #define MAX_INVENTORY 32
@@ -3227,21 +3230,25 @@ float(entity target,vector i_move, vector i_angles,float i_buttons,float i_impul
 };
 
 void(entity e) Tremor_PlayerPhysics; // sh_physics.qc
+void(entity e, float netflags) PM_SetNetFlags; // sh_physics.qc
 
 // Prediction smoothing state (local player only)
 .vector pred_base_origin;	// server state the last prediction started from
 .vector pred_base_velocity;
 .float pred_base_frame;		// servercommandframe that state belongs to
+.float pred_base_netflags;	// and its ground state (network flags byte)
+.float last_netflags;		// last network flags byte from the server (1 = on ground, 2 = client, 4 = sliding)
 .vector pred_smooth_error;	// visual offset that eases out prediction corrections
 
 const float PRED_ERROR_HALFLIFE = 0.035;	// seconds for a correction to shrink by half
 const float PRED_ERROR_MAX = 64;			// bigger corrections (teleports, respawns) snap instead of easing
 
 // Replay every input the server hasn't acknowledged yet, starting from a given server state
-vector(entity target, vector base_org, vector base_vel, float first_frame, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict_from =
+vector(entity target, vector base_org, vector base_vel, float base_netflags, float first_frame, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict_from =
 {
 	target.origin = base_org;
 	target.velocity = base_vel;
+	PM_SetNetFlags(target, base_netflags); // the physics needs last tick's ground state, not the end of the previous replay
 
 	for (float i = first_frame; i <= clientcommandframe; i+=1)
 	{
@@ -3267,13 +3274,14 @@ void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_b
 	// A new server state arrived since last frame: measure how far the prediction moves
 	// because of it, and hide that jump by easing it out instead of snapping
 	float rebased = (target.pred_base_frame && (servercommandframe != target.pred_base_frame
-		|| target.last_origin != target.pred_base_origin || target.last_velocity != target.pred_base_velocity));
+		|| target.last_origin != target.pred_base_origin || target.last_velocity != target.pred_base_velocity
+		|| target.last_netflags != target.pred_base_netflags));
 
 	vector old_pred = '0 0 0';
 	if (rebased)
-		old_pred = entity_predict_from(target, target.pred_base_origin, target.pred_base_velocity, target.pred_base_frame+1, callback);
+		old_pred = entity_predict_from(target, target.pred_base_origin, target.pred_base_velocity, target.pred_base_netflags, target.pred_base_frame+1, callback);
 
-	vector new_pred = entity_predict_from(target, target.last_origin, target.last_velocity, servercommandframe+1, callback);
+	vector new_pred = entity_predict_from(target, target.last_origin, target.last_velocity, target.last_netflags, servercommandframe+1, callback);
 
 	if (rebased)
 	{
@@ -3285,6 +3293,7 @@ void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_b
 	target.pred_base_origin = target.last_origin;
 	target.pred_base_velocity = target.last_velocity;
 	target.pred_base_frame = servercommandframe;
+	target.pred_base_netflags = target.last_netflags;
 
 	// Draw position = prediction + easing offset. Next frame starts again from the server state,
 	// so this offset never feeds back into the physics.

@@ -2532,6 +2532,9 @@ const float ANISTATE_FISHIDLE = 25;
 #define STAT_PM_FRICTION 106
 #define STAT_PM_ACCELERATE 107
 #define STAT_PM_STOPSPEED 108
+#define STAT_PM_SLIDEMIN 111 // 109/110 are the netcull distances (sv/cl_customdefs.qc)
+#define STAT_PM_SLIDESPEED 112
+#define STAT_PM_SLIDECONTROL 113
 
 // Music defs
 #define MUSIC_NONE       0

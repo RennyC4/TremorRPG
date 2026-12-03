@@ -229,12 +229,18 @@ void() worldspawn =
 	registercvar("tremor_physics", "1"); // 0 = engine physics
 	registercvar("tremor_maxslope", "0.35"); // steepest walkable ground, normal z (0.7 = Quake ~45 deg, 0.35 = ~69 deg)
 	registercvar("tremor_stepheight", "18"); // tallest ledge you can step onto
+	registercvar("tremor_slidemin", "0.1"); // steepest ground you slide down instead of falling (normal z, 0.1 = ~84 deg)
+	registercvar("tremor_slidespeed", "400"); // top sliding speed
+	registercvar("tremor_slidecontrol", "120"); // sideways steering speed while sliding
 
 	// Always force the physics defaults on map load (overrides config values).
 	// Console changes last until the next map load.
 	cvar_set("tremor_physics", "1");
 	cvar_set("tremor_maxslope", "0.35");
 	cvar_set("tremor_stepheight", "18");
+	cvar_set("tremor_slidemin", "0.1");
+	cvar_set("tremor_slidespeed", "400");
+	cvar_set("tremor_slidecontrol", "120");
 
 	PM_UpdateVars();
 	PM_RegisterStats();

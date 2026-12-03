@@ -483,7 +483,10 @@ float(string strCommand) CSQC_ConsoleCommand =
 			print("Tremor physics: ^1OFF^7 (engine physics)\n");
 		print(sprintf("  maxslope %g, stepheight %g\n", getstatf(STAT_PM_MAXSLOPE), getstatf(STAT_PM_STEPHEIGHT)));
 		print(sprintf("  gravity %g, friction %g, accelerate %g, stopspeed %g\n", getstatf(STAT_PM_GRAVITY), getstatf(STAT_PM_FRICTION), getstatf(STAT_PM_ACCELERATE), getstatf(STAT_PM_STOPSPEED)));
+		print(sprintf("  slidemin %g, slidespeed %g, slidecontrol %g\n", getstatf(STAT_PM_SLIDEMIN), getstatf(STAT_PM_SLIDESPEED), getstatf(STAT_PM_SLIDECONTROL)));
 		print(sprintf("  current maxspeed %g\n", getstatf(STAT_PM_MAXSPEED)));
+		if (localplayer)
+			print(sprintf("  you: onground %g, sliding %g\n", (localplayer.flags & FL_ONGROUND) ? 1 : 0, localplayer.pm_sliding));
 		return TRUE;
 	}
 
@@ -1256,10 +1259,12 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_VELOCITY) { self.velocity_x = readshort(); self.velocity_y = readshort(); self.velocity_z = readshort(); } // whole units
         if (deltaFlags & ESF_FLAGS)
         {
-            // only the bits the client uses: 1 = FL_ONGROUND, 2 = FL_CLIENT
+            // only the bits the client uses: 1 = FL_ONGROUND, 2 = FL_CLIENT, 4 = sliding (sh_physics.qc PMNET_*)
             float netflags = readbyte();
-            if (netflags & 1) self.flags |= FL_ONGROUND; else self.flags &= ~FL_ONGROUND;
-            if (netflags & 2) self.flags |= FL_CLIENT; else self.flags &= ~FL_CLIENT;
+            self.last_netflags = netflags; // prediction starts from this ground state (entity_predict)
+            if (netflags & PMNET_ONGROUND) self.flags |= FL_ONGROUND; else self.flags &= ~FL_ONGROUND;
+            if (netflags & PMNET_CLIENT) self.flags |= FL_CLIENT; else self.flags &= ~FL_CLIENT;
+            self.pm_sliding = (netflags & PMNET_SLIDING) ? TRUE : FALSE;
         }
         if (deltaFlags & ESF_EFFECTS)
         {

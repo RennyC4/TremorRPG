@@ -205,7 +205,10 @@ void() PlayerClimb =
 
 		traceline (start, end, TRUE, self);
 		if (trace_fraction == 1) // empty air
+		{
 			self.velocity_z = 225;
+			self.flags &= ~FL_ONGROUND; // take off (sh_physics.qc would otherwise keep you glued to the ground)
+		}
 	}
 };
 
@@ -290,6 +293,7 @@ void() CSEv_PlayerJump =
 
         // Perform jump
         self.velocity_z = (270 + jumpcalc);
+        self.flags &= ~FL_ONGROUND; // take off: sh_physics.qc follows the ground over crests while FL_ONGROUND is set
         self.weaponframe = 0;
         self.pressedJump = TRUE; // Air melee check
         self.stamina -= staminaCost;
@@ -753,17 +757,25 @@ float() FallDamage_MediumMul =
     return 1; // normal air
 };
 
+// Sliding down a steep slope (sh_physics.qc) counts as being on the ground: it isn't a fall, and only
+// the landing onto it can hurt. The physics measures each landing (pm_landspeed, PM_LandImpact): mostly
+// the speed straight into the surface, so dropping onto a steep slope hurts less than onto flat ground
+// (a long drop onto one still hurts), and jumping off a cliff onto flat ground hurts as before.
 void() FallDamage_Update =
 {
+    float grounded = (self.flags & FL_ONGROUND) || self.pm_sliding;
+
     if (self.movetype == MOVETYPE_NOCLIP || self.health <= 0 || self.deadflag == DEAD_DEAD)
     {
         self.fall_maxspeed = 0;
-        self.was_onground = (self.flags & FL_ONGROUND) != 0;
+        self.pm_landed = FALSE;
+        self.pm_landspeed = 0;
+        self.was_onground = grounded;
         return;
     }
 
     // While airborne, keep the largest downward speed seen this airtime
-    if (!(self.flags & FL_ONGROUND) && !self.climbing)
+    if (!grounded && !self.climbing)
     {
 		self.inair_count += 1;
 		if (self.inair_count >= 12 && !self.waterlevel && !self.climbing && self.levitate_finished < time)
@@ -774,13 +786,15 @@ void() FallDamage_Update =
     }
 
     // Landing
-    if ((self.flags & FL_ONGROUND) && !self.was_onground)
+    if (grounded && !self.was_onground)
     {
 		self.inair_count = 0;
         // small guard against multiple hits in the same frame slice
         if (time - self.last_landtime > LAND_COOLDOWN)
         {
-            float impact = self.fall_maxspeed - (self.skill_acrobatic / 2);
+            // Tremor physics measured the landing; engine physics (water etc) didn't, use the fall speed
+            float impact = self.pm_landed ? self.pm_landspeed : self.fall_maxspeed;
+            impact = impact - (self.skill_acrobatic / 2);
             float mul = FallDamage_MediumMul(); // cushion media reduces impact
             impact *= mul;
 
@@ -802,7 +816,13 @@ void() FallDamage_Update =
         }
         self.fall_maxspeed = 0;
     }
-    self.was_onground = (self.flags & FL_ONGROUND) != 0;
+
+    if (grounded)
+    {
+        self.pm_landed = FALSE;
+        self.pm_landspeed = 0;
+    }
+    self.was_onground = grounded;
 };
 
 .float swim_stamina_finished;
@@ -895,8 +915,8 @@ void(float speed) Player_VelocityPush =
 	else
 		self.velocity = -v_forward * speed;
 
-	self.flags &= ~FL_ONGROUND;
-	self.flags &= ~FL_PARTIALGROUND;
+	// Stays FL_ONGROUND: the physics moves the push along the ground, so dodging down a slope
+	// follows it instead of launching you off it
 };
 
 // Helper: Check if all attack cooldowns are ready
@@ -1213,9 +1233,11 @@ float(entity e) Player_NetFlags =
 {
 	float f = 0;
 	if (e.flags & FL_ONGROUND)
-		f |= 1;
+		f |= PMNET_ONGROUND;
 	if (e.flags & FL_CLIENT)
-		f |= 2;
+		f |= PMNET_CLIENT;
+	if (e.pm_sliding)
+		f |= PMNET_SLIDING; // client prediction needs it (sh_physics.qc)
 	return f;
 };
 
