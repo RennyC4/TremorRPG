@@ -188,7 +188,7 @@ float() monster_ai_move =
 		return 0;
 	if (self.stagger_finished > time)
 		return 0;
-	if (self.melee_finished > time)
+	if (self.melee_finished > time && self.ai_mode != AI_DODGE) // dodging overrides the attack root
 		return 0;
 
     vector dir;
@@ -283,12 +283,64 @@ float() monster_ai_move =
 
 // main monster ai execution function
 .float impact_frame;
+// Is there room to dodge towards this yaw? Follows the ground the way monster_ai_move does
+// (heightmap terrain is rarely flat): short steps with an 18 unit step-up, then settle back onto
+// the ground. Walls, players and monsters block it, and so do big drops and water.
+float(float yaw) monster_dodge_clear =
+{
+	vector dir = [cos(deg2rad(yaw)), sin(deg2rad(yaw)), 0];
+	vector pos = self.origin;
+	vector up = '0 0 18'; // same step height as monster_ai_move
+
+	float dist = self.speed * 0.75 * 4; // about half of the full dodge distance
+	if (dist < 32)
+		dist = 32;
+
+	float steps = 4;
+	float step_len = dist / steps;
+	float s;
+
+	for (s = 0; s < steps; s++)
+	{
+		// forward, raised by the step height so slopes and small bumps don't block
+		tracebox(pos + up, self.mins, self.maxs, pos + up + dir * step_len, MOVE_NORMAL, self);
+		if (trace_fraction < 1 || trace_startsolid)
+			return FALSE;
+
+		// back down onto the ground, a drop bigger than this counts as a ledge
+		vector ahead = trace_endpos;
+		tracebox(ahead, self.mins, self.maxs, ahead - up - '0 0 64', MOVE_NORMAL, self);
+		if (trace_fraction == 1 || trace_startsolid)
+			return FALSE;
+
+		pos = trace_endpos;
+
+		// monsters retreat from water, don't dodge into it
+		if (pointcontents(pos + '0 0 24') == CONTENT_WATER)
+			return FALSE;
+	}
+
+	return TRUE;
+};
+
 void() monster_ai_update_state =
 {
 	makevectors(self.angles);
 
 	if (self.ai_mode == AI_DODGE)
 	{
+		// Hit after the dodge's invulnerability ran out: end the dodge so the stagger takes over,
+		// otherwise it would stay frozen in the dodge pose (movement is blocked while staggered)
+		if (self.stagger_finished > time)
+		{
+			self.angles_y = self.dodge_angle;
+			self.ai_mode = AI_CHASE;
+			self.ai_dodge = FALSE;
+			self.dodge_finished = time;
+			self.nextthink = time + 0.1;
+			return;
+		}
+
 		if (self.dodge_finished < time && !self.ai_dodge)
 		{
 			self.dodge_angle = self.angles_y; // store angle
@@ -640,24 +692,52 @@ void() monster_ai_update_state =
 				{
 					if (random() < self.dodge_chance)
 					{
-						self.dodge_angle = self.angles_y;
-						self.dodgedir = floor(random() * 3);
+						// Pick a random direction (0 = back, 1 = left, 2 = right), trying the others if it's blocked
+						float dodge_pick = floor(random() * 3);
+						float dodge_yaw = 0;
+						float dodge_ok = FALSE;
+						float dodge_try;
 
-						if (!self.dodgedir)
-							self.angles_y = anglemod(self.angles_y + 180);
-						else if (self.dodgedir == 1)
-							self.angles_y = anglemod(self.angles_y - 90);
-						else
-							self.angles_y = anglemod(self.angles_y + 90);
+						for (dodge_try = 0; dodge_try < 3; dodge_try++)
+						{
+							if (!dodge_pick)
+								dodge_yaw = anglemod(self.angles_y + 180);
+							else if (dodge_pick == 1)
+								dodge_yaw = anglemod(self.angles_y - 90);
+							else
+								dodge_yaw = anglemod(self.angles_y + 90);
 
-						self.ai_mode = AI_DODGE;
-						self.anistate = ANISTATE_DODGE;
-						self.dodge_finished = time + 0.8;
-						self.dodge_cooldown = time + 1.2;
-						self.godmode_finished = time + 0.4; // little more lee-way than player
+							if (monster_dodge_clear(dodge_yaw))
+							{
+								dodge_ok = TRUE;
+								break;
+							}
 
-						self.ai_dodge = TRUE;
-						return;
+							dodge_pick = (dodge_pick + 1) % 3;
+						}
+
+						// No room anywhere: skip the dodge rather than get stuck against a wall
+						if (dodge_ok)
+						{
+							self.dodge_angle = self.angles_y;
+							self.dodgedir = dodge_pick;
+							self.angles_y = dodge_yaw;
+
+							// Dodging cancels the monster's own attack. Its attack cooldown would otherwise root it in place,
+							// and an attack it dodged out of could still land
+							self.melee_finished = time;
+							self.ai_attacktriggered = TRUE;
+							self.ai_doattack = time;
+
+							self.ai_mode = AI_DODGE;
+							self.anistate = ANISTATE_DODGE;
+							self.dodge_finished = time + 0.8;
+							self.dodge_cooldown = time + 1.2;
+							self.godmode_finished = time + 0.4; // little more lee-way than player
+
+							self.ai_dodge = TRUE;
+							return;
+						}
 					}
 				}
 			}
