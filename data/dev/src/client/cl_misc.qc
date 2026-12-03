@@ -25,6 +25,15 @@ float(entity viewer, entity target) is_facing =
 // Water Fountain
 //
 
+// Particle detail by distance, as a count multiplier for pointparticles (2026-12-03)
+#define FOUNTAIN_LOD_NEAR 800   // full detail up to here
+#define FOUNTAIN_LOD_FAR 3000   // FOUNTAIN_LOD_MIN from here on
+#define FOUNTAIN_LOD_MIN 0.35
+#define FOUNTAIN_BEHIND_DIST 600 // past this, don't spawn while the fountain is well behind the camera
+
+float fountain_fx_classic; // effect numbers, looked up on first use
+float fountain_fx_ready;
+
 float(void) Fountain_PreDraw =
 {
 	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
@@ -33,7 +42,37 @@ float(void) Fountain_PreDraw =
 	{
 		if (timeofday != TIME_NIGHT)
 		{
-			pointparticles(PART_FOUNTAIN, self.origin);
+			vector to = self.origin + '0 0 100' - vPlayerOrigin; // player to the middle of the spray (VF_ORIGIN isn't set yet in every view path)
+			float dist = vlen(to);
+			float emit_now = TRUE;
+
+			if (dist > FOUNTAIN_BEHIND_DIST)
+			{
+				makevectors([0, view_angles_y, 0]); // view yaw, like the compass (VF_ANGLES is changed by the minimap)
+				if ((to * v_forward) < dist * -0.2) // more than ~100 degrees off the view direction (horizontally)
+					emit_now = FALSE;
+			}
+
+			if (emit_now)
+			{
+				float lod = 1;
+				if (dist > FOUNTAIN_LOD_NEAR)
+					lod = max(FOUNTAIN_LOD_MIN, 1 - (1 - FOUNTAIN_LOD_MIN) * (dist - FOUNTAIN_LOD_NEAR) / (FOUNTAIN_LOD_FAR - FOUNTAIN_LOD_NEAR));
+				lod *= max(fade, 0.2); // thin out while fading at the culling edge
+
+				if (cvar("tremor_fountain_classic")) // A/B against the original effect
+				{
+					if (!fountain_fx_ready)
+					{
+						fountain_fx_classic = particleeffectnum("fountain_classic");
+						fountain_fx_ready = TRUE;
+					}
+					pointparticles(fountain_fx_classic, self.origin, '0 0 0', 1);
+				}
+				else
+					pointparticles(PART_FOUNTAIN, self.origin, '0 0 0', lod);
+			}
+
 			if (self.cnt < time)
 			{
 				sound(self, CHAN_VOICE, "ambience/fountain.wav", 1, ATTN_IDLE);
