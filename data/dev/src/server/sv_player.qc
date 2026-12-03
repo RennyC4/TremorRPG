@@ -1996,6 +1996,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		forceinfokey(self, "name", LOGIN_NAME);
 		self.displayname = self.loginname;
 		PlayerSpawn(1); // Put player in game
+		NPC_SendMarkers(self); // "!" over the starting quest givers
 		IssueLoginToken(self); // so "Use Last Login" works without storing the password
 		CSEv_Player_SaveChar(self, 0); // full save on creation
 	}

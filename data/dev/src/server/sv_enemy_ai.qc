@@ -148,6 +148,19 @@ float (entity targ) visible =
 	 	return FALSE;
 };
 
+// Ranged monsters (bows now, magic later) only attack within this distance.
+// Set "attack_range" on the monster in its .ent file, 0 / unset = its sight_range.
+.float attack_range;
+
+float() Monster_AttackRange =
+{
+	if (self.attack_range > 0)
+		return self.attack_range;
+	if (self.sight_range > 0)
+		return self.sight_range;
+	return 500;
+};
+
 void() monster_ai_attack =
 {
 	if (self.melee_finished < time && self.stagger_finished < time)
@@ -768,7 +781,9 @@ void() monster_ai_update_state =
 				// Ranged attack
 				if (self.attack_type == 4)
 				{
-					if (dist > RANGE_MELEE && visible(self.enemy))
+					// Only fire within attack range, otherwise close in first (stops shots from silly
+					// distances, which also kept putting the player back into combat)
+					if (dist > RANGE_MELEE && dist <= Monster_AttackRange() && visible(self.enemy))
 					{
 						if (!self.enemy.incombat)
 							Player_UpdateCombat(self.enemy);

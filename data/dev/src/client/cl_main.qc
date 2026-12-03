@@ -303,6 +303,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	renderscene(); // does what you think it does
 
 	CSQC_DrawMonsterPlaques();
+	CSQC_DrawNPCMarkers(); // "!" / "?" over quest NPCs
 
 	// Insert your own sui code here, make sure to uncomment sui_input_event as well
 	sui_begin(g_width, g_height);
@@ -655,6 +656,24 @@ void() CSQC_Parse_Event =
 	//
 	// NPC interaction update
 	//
+
+	// "!" / "?" quest markers over NPCs, replaces the whole list
+	if (event == CSQC_NPCMARKERS)
+	{
+		float marker_count = readbyte();
+		npc_marker_count = 0;
+		for (i = 0; i < marker_count; i++)
+		{
+			float marker_ent = readentitynum();
+			float marker_type = readbyte();
+			if (npc_marker_count < NPC_MAX_MARKERS)
+			{
+				npc_marker_ent[npc_marker_count] = marker_ent;
+				npc_marker_type[npc_marker_count] = marker_type;
+				npc_marker_count++;
+			}
+		}
+	}
 
 	// NPC dialogue text, in chunks so long dialogue can't overflow a message
 	if (event == CSQC_NPCDIALOGUE)

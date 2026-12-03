@@ -25,6 +25,8 @@ void(entity targ) Player_CheckLevelUp =
         targ.exp_next = ceil(100 * (targ.level * targ.level * 1.15));
 
         pointparticles(PART_LEVELUP, targ.origin);
+
+        NPC_SendMarkers(targ); // level locked quests may now show a "!"
     }
 };
 

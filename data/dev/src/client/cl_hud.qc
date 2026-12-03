@@ -112,6 +112,79 @@ float(entity targ) Monster_Visible =
     return FALSE;
 };
 
+// ============================================================
+// QUEST MARKERS over NPCs: gold "!" / "?" available / ready to turn in, grey "?" / "!" in progress / unlocks soon
+// ============================================================
+
+#define NPC_MAX_MARKERS 64 // must match the server
+float npc_marker_count;
+float npc_marker_ent[NPC_MAX_MARKERS];
+float npc_marker_type[NPC_MAX_MARKERS];
+
+float(float entnum) NPC_MarkerType =
+{
+	float i;
+	for (i = 0; i < npc_marker_count; i++)
+	{
+		if (npc_marker_ent[i] == entnum)
+			return npc_marker_type[i];
+	}
+	return 0;
+};
+
+void() CSQC_DrawNPCMarkers =
+{
+	entity npc;
+	float m;
+	float dist;
+	float s;
+	vector head;
+	vector scr;
+	vector sz;
+	string mark;
+
+	if (!npc_marker_count)
+		return;
+
+	for (npc = world; (npc = find(npc, classname, "npc")); )
+	{
+		m = NPC_MarkerType(npc.entnum);
+		if (!m)
+			continue;
+
+		dist = vlen(npc.origin - vPlayerOrigin);
+		if (dist > 1500)
+			continue;
+
+		head = npc.origin + [0, 0, 82 + sin(time * 3) * 2]; // above the head, gentle bob
+
+		// hidden behind walls and terrain
+		traceline(vPlayerOrigin + [0, 0, getstatf(STAT_VIEWHEIGHT)], head, TRUE, world);
+		if (trace_fraction < 1)
+			continue;
+
+		scr = project(head);
+		if (scr_z <= 0)
+			continue;
+
+		s = bound(14, 32 * (300 / max(dist, 1)), 32) * UI_Scale(); // bigger up close
+		sz = [s, s];
+		// 1 gold "!", 2 gold "?", 3 grey "?" (in progress), 4 grey "!" (unlocks soon)
+		mark = (m == 2 || m == 3) ? "?" : "!";
+		vector colour = (m >= 3) ? '0.6 0.6 0.6' : '1 0.82 0.1';
+
+		scr_x -= stringwidth(mark, FALSE, sz) * 0.5;
+		scr_y -= s;
+
+		// dark outline, then gold or grey like WoW
+		drawstring(scr + [-2, 0], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(scr + [2, 0], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(scr + [0, -2], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(scr + [0, 2], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(scr, mark, sz, colour, 1, 0);
+	}
+};
+
 void() CSQC_DrawMonsterPlaques =
 {
     entity mon;

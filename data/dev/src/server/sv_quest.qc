@@ -439,6 +439,9 @@ void(entity player) Quest_SendLog =
 
 	multicast(player.origin, MULTICAST_ONE_R);
 
+	// Quests changed, so the "!" / "?" over NPCs may have too
+	NPC_SendMarkers(player);
+
 	//
 	// Descriptions are sent on demand
 	//

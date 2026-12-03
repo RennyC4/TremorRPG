@@ -89,3 +89,5 @@ void(entity removing) player_chain_remove =
 
 .float attack_seq; // bumped on every monster attack so clients restart the attack clip
 .float last_attack_seq;
+
+void(entity player) NPC_SendMarkers; // sv_npc.qc: "!" / "?" over quest NPCs

@@ -468,6 +468,134 @@ void(entity npc) NPC_LoadQuests =
 // Returns quest id or ""
 //
 
+// ============================================================
+// QUEST MARKERS ("!" / "?" over NPC heads, like World of Warcraft)
+// ============================================================
+
+#define NPC_MARKER_NONE 0
+#define NPC_MARKER_AVAILABLE 1 // gold "!" a quest can be accepted
+#define NPC_MARKER_TURNIN 2 // gold "?" a finished quest can be turned in
+#define NPC_MARKER_INPROGRESS 3 // grey "?" a quest for this NPC is still in progress
+#define NPC_MARKER_SOON 4 // grey "!" a quest unlocks within NPC_MARKER_SOON_LEVELS levels
+#define NPC_MARKER_SOON_LEVELS 3
+#define NPC_MAX_MARKERS 64 // must match the client's npc_marker arrays
+
+.float npc_marker_tmp;
+
+// Which marker this NPC shows for this player, most important first (like WoW):
+// gold "?" ready to turn in > gold "!" can accept > grey "?" in progress > grey "!" unlocks soon
+float(entity npc, entity player) NPC_MarkerFor =
+{
+	string line;
+	string id;
+	float pos;
+	entity q;
+	float in_progress = FALSE;
+	float soon = FALSE;
+
+	line = npc.npc_turnins;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(strtrim(id));
+		if (id == "")
+			continue;
+
+		if (Quest_CanTurnIn(player, id))
+			return NPC_MARKER_TURNIN;
+
+		if (Quest_IsActive(player, id))
+			in_progress = TRUE;
+	}
+
+	line = npc.npc_quests;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(strtrim(id));
+		if (id == "" || !Quest_CanOffer(player, id))
+			continue;
+
+		q = Quest_Find(id);
+		if (!q)
+			continue;
+
+		if (q.quest_level <= player.level) // Quest_Accept refuses quests above your level
+			return NPC_MARKER_AVAILABLE;
+
+		if (q.quest_level <= player.level + NPC_MARKER_SOON_LEVELS)
+			soon = TRUE;
+	}
+
+	if (in_progress)
+		return NPC_MARKER_INPROGRESS;
+	if (soon)
+		return NPC_MARKER_SOON;
+
+	return NPC_MARKER_NONE;
+};
+
+// Send this player the markers for every NPC that has one. Called whenever their quests change
+// (Quest_SendLog), on level up and on character creation.
+void(entity player) NPC_SendMarkers =
+{
+	entity npc;
+	float count = 0;
+	float sent = 0;
+
+	if (player.classname != "player")
+		return;
+
+	for (npc = find(world, classname, "npc"); npc; npc = find(npc, classname, "npc"))
+	{
+		npc.npc_marker_tmp = NPC_MarkerFor(npc, player);
+		if (npc.npc_marker_tmp != NPC_MARKER_NONE)
+			count++;
+	}
+
+	if (count > NPC_MAX_MARKERS)
+		count = NPC_MAX_MARKERS;
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_NPCMARKERS);
+	WriteByte(MSG_MULTICAST, count);
+
+	for (npc = find(world, classname, "npc"); npc && sent < count; npc = find(npc, classname, "npc"))
+	{
+		if (npc.npc_marker_tmp == NPC_MARKER_NONE)
+			continue;
+
+		WriteEntity(MSG_MULTICAST, npc);
+		WriteByte(MSG_MULTICAST, npc.npc_marker_tmp);
+		sent++;
+	}
+
+	multicast([0,0,0], MULTICAST_ONE_R);
+};
+
 string(entity npc, entity player) NPC_HasAvailableQuest =
 {
 	string line;
