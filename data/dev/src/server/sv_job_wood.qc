@@ -127,7 +127,7 @@ void() tree_respawn =
 {
 	self.effects = 0;
 
-    tracebox(self.origin, self.mins, self.maxs, self.origin, FALSE, self);
+    tracebox(self.origin, self.rn_mins, self.rn_maxs, self.origin, FALSE, self);
     if (trace_fraction < 1 || trace_startsolid || trace_allsolid)
     {
 		float respawn_time = 10;  // retry in 10 seconds if blocked
@@ -144,7 +144,7 @@ void() tree_respawn =
 	self.cnt = FALSE; // allow item spawn again
 
     setmodel(self, self.mdl);
-	setsize(self, self.mins, self.maxs);
+	setsize(self, self.rn_mins, self.rn_maxs); // the size it spawned with
 	ResNode_SetState(self, RN_STANDING); // clients: show it again (sv_misc.qc)
 };
 

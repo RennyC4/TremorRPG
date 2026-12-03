@@ -272,6 +272,8 @@ void() monster_respawn =
 	self.health = self.max_health;
 	self.radius_candamage = TRUE;
 	self.ai_mode = AI_IDLE;
+	self.anistate = ANISTATE_NONE; // was left on ANISTATE_DEATH, so it could get up still playing the death clip
+	self.blocking = FALSE;
 
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1;

@@ -28,6 +28,59 @@ float(entity player, string itemname) GetItemCount =
 };
 //
 
+// How many of an item one purchase gives (arrows come in bundles of 10)
+float(string itemname) Shop_BundleCount =
+{
+	if (strstrofs(string_tolower(itemname), "arrow", 0) != -1)
+		return 10;
+	return 1;
+};
+
+// What one purchase costs this player at a vendor whose stock price is 'stockprice' (haggle discount, min 1 gold)
+float(entity player, float stockprice) Shop_BuyPrice =
+{
+	float price = stockprice - ceil(player.skill_haggle * 0.5);
+	if (price < 1)
+		price = 1;
+	return price;
+};
+
+// The cheapest this player could buy ONE 'itemname' for at any vendor, -1 if no vendor sells it.
+// Reads the vendors' stock files (npc/<name>_i.txt), because an NPC only loads its stock while someone talks to it.
+float(entity player, string itemname) Shop_LowestUnitBuyPrice =
+{
+	entity npc;
+	float f, n, i, unit;
+	string name, line;
+	float best = -1;
+
+	for (npc = find(world, classname, "npc"); npc; npc = find(npc, classname, "npc"))
+	{
+		if (npc.type != 0) // only regular NPCs sell items
+			continue;
+
+		f = fopen(strcat("npc/", npc.netname, "_i.txt"), FILE_READ);
+		if (f < 0)
+			continue;
+
+		n = stof(fgets(f)); // item count, then name / price line pairs (same format NPC_Use reads)
+		for (i = 0; i < n; i++)
+		{
+			name = strtrim(fgets(f));
+			line = fgets(f);
+			if (name != itemname)
+				continue;
+
+			unit = Shop_BuyPrice(player, stof(line)) / Shop_BundleCount(itemname);
+			if (best < 0 || unit < best)
+				best = unit;
+		}
+		fclose(f);
+	}
+
+	return best;
+};
+
 // Buying an item from a vendor
 void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 {
@@ -63,9 +116,7 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 	if (!in_stock)
 		return;
 
-	price -= ceil(self.skill_haggle * 0.5);
-	if (price < 1)
-		price = 1;
+	price = Shop_BuyPrice(self, price); // haggle discount (Shop_LowestUnitBuyPrice uses the same rule)
 
 	float gold_ok = FALSE;
 	if (self.gold < price)
@@ -76,10 +127,7 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 	else
 		gold_ok = TRUE;
 
-	float count = 1;
-	string lname = string_tolower(itemname); // case insensitivity
-	if (strstrofs(lname, "arrow", 0) != -1) // check if this is an arrow-type item
-		count = 10; // give a bundle
+	float count = Shop_BundleCount(itemname); // arrows come in bundles
 
     float i;
     // first see if item already exists, then add it
@@ -218,6 +266,16 @@ void(string itemname) CSEv_PlayerSellItem_s =
     float i;
 
 	price += ceil(self.skill_haggle * 0.5);
+
+	// Never pay more for one item than this player could buy one back for at any vendor. Without this,
+	// buying and selling straight back was profitable: Scrap Arrows cost 10 gold for 10 but sold for
+	// 1 + haggle bonus EACH, and haggle lowers buy prices while raising sell prices with no limit.
+	float unit_buy = Shop_LowestUnitBuyPrice(self, itemname);
+	if (unit_buy >= 0 && price > floor(unit_buy))
+		price = floor(unit_buy);
+	if (price < 0)
+		price = 0;
+
 	self.gold += price;
 
 	string printgold = ftos(price);
@@ -277,9 +335,11 @@ float(entity targ, string itemname, float count) AddToInventory =
     }
 
     // if new item, check space
-    if (targ.inv_count >= MAX_INVENTORY && targ.classname == "player")
+    if (targ.inv_count >= MAX_INVENTORY)
     {
-        sprint(targ, PRINT_HIGH, "Inventory full!\n");
+        // NPC stock lists go through here too: they used to skip this check and could write past the end of the arrays
+        if (targ.classname == "player")
+            sprint(targ, PRINT_HIGH, "Inventory full!\n");
         return FALSE;
     }
 
@@ -581,10 +641,12 @@ void() Item_Touch =
 	if (self.lootmode)
 	{
 		entity e = find(world, classname, "chestloot");
+		entity e_next;
 		float all_collected = TRUE;
 
 		while (e)
 		{
+			e_next = find(e, classname, "chestloot"); // before e can be removed below
 			if (e.owner == self)
 			{
 				float amount;
@@ -606,7 +668,7 @@ void() Item_Touch =
 					all_collected = FALSE;
 			}
 
-			e = find(e, classname, "chestloot");
+			e = e_next;
 		}
 
 		if (all_collected)

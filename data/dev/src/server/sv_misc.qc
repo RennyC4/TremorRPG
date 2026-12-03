@@ -237,6 +237,8 @@ void() misc_model =
 
 .float rn_state; // RN_* (enums.qc)
 .float rn_state_time;
+.vector rn_mins; // collision size from the spawn function, restored on respawn (hiding it with setmodel(__NULL__)
+.vector rn_maxs; // doesn't keep the size, and setmodel() on respawn can give it the model's bounds instead)
 
 float(entity ePVEnt, float flChanged) ResNode_SendEntity =
 {
@@ -287,6 +289,8 @@ void(entity e, float state) ResNode_Init =
 {
 	e.rn_state = state;
 	e.rn_state_time = time;
+	e.rn_mins = e.mins;
+	e.rn_maxs = e.maxs;
 	e.SendEntity = ResNode_SendEntity;
 	e.SendFlags |= RN_SEND_INIT | RN_SEND_STATE;
 };

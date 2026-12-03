@@ -424,6 +424,11 @@ void(string str) SV_ParseClientCommand =
     if (numargs < 1)
         return;
 
+	// Chat needs a character: before logging in the name isn't enforced yet (PlayerPreThink), so anyone on the
+	// login screen could post zone / nearby chat under any character's name
+	if ((argv(0) == "say" || argv(0) == "say_team") && !self.loggedin)
+		return;
+
 	// Zone chat
 	if (argv(0) == "say")
 	{

@@ -243,7 +243,7 @@ void() CSQC_DrawMonsterPlaques =
         vector hbar_bg_size = '42 4 0';
         vector hbar_size    = '42 4 0';
 
-        float hp_frac = bound(0, mon.health / mon.max_health, 1);
+        float hp_frac = (mon.max_health > 0) ? bound(0, mon.health / mon.max_health, 1) : 1;
         hbar_size_x *= hp_frac;
 
         vector hbar_pos = plaque_coord + [4, 8, 0];
@@ -1022,7 +1022,7 @@ void() Draw_Health =
 	drawfill(hbarpos + [UI(1), UI(1)], hbar_size, '0.5 0 0', 0.35, 0);
 
 	vector fill = hbar_size;
-	fill_x = (h / hmax) * fill_x;
+	fill_x = ((hmax > 0) ? bound(0, h / hmax, 1) : 0) * fill_x; // max is 0 until the stats arrive
 
 	drawfill(hbarpos + [UI(1), UI(1)], fill, '0.5 0 0', 1, 0);
 
@@ -1058,7 +1058,7 @@ void() Draw_Mana =
 	drawfill(mbarpos + [UI(1), UI(1)], mbar_size, '0 0 0.5', 0.35, 0);
 
 	vector fill = mbar_size;
-	fill_x = (m / mmax) * fill_x;
+	fill_x = ((mmax > 0) ? bound(0, m / mmax, 1) : 0) * fill_x; // max is 0 until the stats arrive
 
 	drawfill(mbarpos + [UI(1), UI(1)], fill, '0 0 0.5', 1, 0);
 
@@ -1106,7 +1106,7 @@ void() Draw_Stamina =
 	drawfill(sbarpos + [UI(1), UI(1)], sbar_size, '0 0.5 0', 0.35, 0);
 
 	vector fill = sbar_size;
-	fill_x = (s / smax) * fill_x;
+	fill_x = ((smax > 0) ? bound(0, s / smax, 1) : 0) * fill_x; // max is 0 until the stats arrive
 
 	drawfill(sbarpos + [UI(1), UI(1)], fill, '0 0.5 0', 1, 0);
 
@@ -1131,7 +1131,7 @@ void() Draw_Exp =
 
     float disp = e - e3;
     float disp_max = e2 - e3;
-    float ratio = bound(0, disp / disp_max, 1); // prevents overflow if exp > next
+    float ratio = (disp_max > 0) ? bound(0, disp / disp_max, 1) : 0; // prevents overflow if exp > next (and 0/0 before the stats arrive)
 
     // Bar positions and dimensions
     vector pos;
@@ -1245,6 +1245,9 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 	// Average hit (same bonuses the server adds per hit) divided by seconds per attack
 	float avg = (atmin + atmax) * 0.5;
 	float dps;
+
+	if (atspd <= 0)
+		atspd = 1; // stats not here yet: avoid dividing by 0
 
 	if (!atype)
 		dps = (avg + unarmed * 0.055) / atspd;

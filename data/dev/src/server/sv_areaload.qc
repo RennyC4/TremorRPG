@@ -34,6 +34,7 @@ void(string filename) LoadEntityFile =
     string data;
     float pos;
 
+    entity oself = self; // restored at the end: the spawn functions run with self = the new entity
     data = ReadFileToString(filename);
 
     if (!data)
@@ -76,7 +77,9 @@ void(string filename) LoadEntityFile =
 
         self = e;
         callfunction(e.classname);
+        self = oself;
     }
+    self = oself;
 };
 
 void() LoadArea_Elderfen =

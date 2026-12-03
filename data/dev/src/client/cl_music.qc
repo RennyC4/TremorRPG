@@ -12,30 +12,30 @@
 #define MUSIC_DUNGEON    4
 
 //
-// Active music channel
+// Music state
+//
+// Two channels cross-fade. Each one keeps its own track and its own fade level (0..1, times musicvolume),
+// and every frame each level moves towards its target: 1 for the channel that should be heard, 0 for the
+// other. Switching back and forth quickly (zone triggers) therefore just reverses the fades from wherever
+// they are. The old version restarted / cancelled a single fade instead, and when you went back to the
+// track that was fading out it cancelled the fade and left that track stuck at the partly faded volume.
 //
 
-float cl_music_active_channel;
+#define MUSIC_FADE_TIME 2 // seconds for a full fade in or out
 
-string cl_next_music;
+float cl_music_ready;     // state set up
+float cl_music_slot;      // 0 = MUSIC_CHANNEL_A, 1 = MUSIC_CHANNEL_B: the channel that should be heard
+float cl_music_wanted;    // FALSE after Music_Stop: everything fades out
+float cl_last_music_mode; // STAT_MUSIC last seen
 
-float cl_music_fading;
-float cl_music_fade_time;
-float cl_music_fade_start;
-
-string cl_current_music;
-
-float cl_last_music_mode;
-float cl_last_music_volume;
-
-float cl_current_music_pool;
-float cl_current_track_index;
-
-float cl_music_start_time;
-float cl_music_length;
-
-float cl_music_fade_old_channel;
-float cl_music_fade_new_channel;
+// per channel (index = slot)
+string cl_mus_track[2];   // "" = nothing playing on it
+float cl_mus_level[2];    // fade level 0..1
+float cl_mus_sent[2];     // last volume given to soundupdate, -1 = none
+float cl_mus_start[2];    // when the track was started
+float cl_mus_length[2];   // its length (0 = not known yet)
+float cl_mus_pool[2];     // MUSIC_* it was picked from
+float cl_mus_index[2];    // its index in that pool
 
 //
 // Music pools
@@ -75,15 +75,12 @@ string dungeon_tracks[2] =
 };
 
 //
-// Get inactive channel
+// Helpers
 //
 
-float() Music_GetNextChannel =
+float(float slot) Music_Channel =
 {
-	if (cl_music_active_channel == MUSIC_CHANNEL_A)
-		return MUSIC_CHANNEL_B;
-
-	return MUSIC_CHANNEL_A;
+	return slot ? MUSIC_CHANNEL_B : MUSIC_CHANNEL_A;
 };
 
 //
@@ -99,26 +96,47 @@ float(float count, float current) Music_NextTrack =
 
 	do
 	{
-		next = floor(random() * count);
+		next = min(count - 1, floor(random() * count)); // random() can return exactly 1, which indexed past the end
 	}
 	while (next == current);
 
 	return next;
 };
 
+// Track 'index' of a pool, "" for an unknown pool
+string(float pool, float index) Music_PoolTrack =
+{
+	if (pool == MUSIC_ELDERFEN)
+		return elderfen_tracks[index];
+	if (pool == MUSIC_EXPLORE)
+		return exploration_tracks[index];
+	if (pool == MUSIC_COMBAT)
+		return combat_tracks[index];
+	if (pool == MUSIC_DUNGEON)
+		return dungeon_tracks[index];
+	return "";
+};
+
+float(float pool) Music_PoolCount =
+{
+	if (pool == MUSIC_ELDERFEN)
+		return ELDERFEN_TRACK_COUNT;
+	if (pool == MUSIC_EXPLORE)
+		return EXPLORATION_TRACK_COUNT;
+	if (pool == MUSIC_COMBAT)
+		return COMBAT_TRACK_COUNT;
+	if (pool == MUSIC_DUNGEON)
+		return DUNGEON_TRACK_COUNT;
+	return 0;
+};
+
 //
-// Stop music
+// Stop music: fade everything out (channels are stopped once they're silent, in Music_FadeUpdate)
 //
 
 void() Music_Stop =
 {
-	soundupdate(self, MUSIC_CHANNEL_A, "", -1, 0, 100, 0, 0);
-	soundupdate(self, MUSIC_CHANNEL_B, "", -1, 0, 100, 0, 0);
-
-	cl_current_music = "";
-	cl_next_music = "";
-
-	cl_music_fading = FALSE;
+	cl_music_wanted = FALSE;
 };
 
 //
@@ -141,46 +159,44 @@ float() Music_Volume =
 };
 
 //
-// Start a track
+// Start a track (cross-fades from whatever is playing)
 //
 
 void(string track, float pool, float index) Music_Play =
 {
-	float channel;
+	float other = 1 - cl_music_slot;
+	float slot;
 
-	if (cl_music_fading)
+	cl_music_wanted = TRUE;
+
+	// Already the one being faded in / playing: nothing to do
+	if (cl_mus_track[cl_music_slot] == track)
+		return;
+
+	// Still fading out on the other channel: fade it back in from where it is, no restart
+	if (cl_mus_track[other] == track)
 	{
-		soundupdate(self, cl_music_fade_new_channel, "", 0, 0, 100, 0, 0);
-
-		cl_music_fading = FALSE;
-		cl_next_music = "";
+		cl_music_slot = other;
+		return;
 	}
 
-	if (cl_current_music == track || cl_next_music == track)
-		return;
+	// New track: use the quieter channel. The louder one carries on fading out.
+	if (cl_mus_level[cl_music_slot] <= cl_mus_level[other])
+		slot = cl_music_slot;
+	else
+		slot = other;
 
-	if (cl_music_fading && cl_next_music == track)
-		return;
+	sound(self, Music_Channel(slot), track, 0, 0, 100, 0, 0); // starts silent, Music_FadeUpdate raises it
 
-	channel = Music_GetNextChannel();
+	cl_mus_track[slot] = track;
+	cl_mus_level[slot] = 0;
+	cl_mus_sent[slot] = 0;
+	cl_mus_start[slot] = time;
+	cl_mus_length[slot] = soundlength(track); // 0 if not known yet, Music_Update asks again
+	cl_mus_pool[slot] = pool;
+	cl_mus_index[slot] = index;
 
-	sound(self, channel, track, 0, 0, 100, 0, 0);
-
-	cl_next_music = track;
-
-	cl_current_music_pool = pool;
-	cl_current_track_index = index;
-
-	cl_music_start_time = time;
-	cl_music_length = soundlength(track);
-
-	cl_music_fade_old_channel = cl_music_active_channel;
-	cl_music_fade_new_channel = channel;
-
-	cl_music_fade_time = 2;
-	cl_music_fade_start = time;
-
-	cl_music_fading = TRUE;
+	cl_music_slot = slot;
 };
 
 //
@@ -191,134 +207,117 @@ void() Player_Music =
 {
 	float music;
 	float track;
-	float volume;
+	float i;
 
-	if (!cl_music_active_channel)
+	if (!cl_music_ready)
 	{
-		cl_music_active_channel = MUSIC_CHANNEL_B;
-
-		cl_last_music_volume = -1;
+		cl_music_ready = TRUE;
+		cl_music_slot = 0;
 		cl_last_music_mode = -1;
+		for (i = 0; i < 2; i++)
+		{
+			cl_mus_track[i] = "";
+			cl_mus_level[i] = 0;
+			cl_mus_sent[i] = -1;
+		}
 	}
 
 	music = getstatf(STAT_MUSIC);
-	volume = Music_Volume();
-
-	//
-	// Live volume update
-	//
-
-	if (volume != cl_last_music_volume)
-	{
-		cl_last_music_volume = volume;
-
-		soundupdate(self, cl_music_active_channel, "", volume, 0, 100, 0, 0);
-
-		if (cl_music_fading)
-			soundupdate(self, cl_music_fade_new_channel, "", 0, 0, 100, 0, 0);
-	}
 
 	if (music == cl_last_music_mode)
 		return;
 
 	cl_last_music_mode = music;
 
-	if (music == MUSIC_NONE)
+	if (music == MUSIC_NONE || !Music_PoolCount(music))
 	{
 		Music_Stop();
+		return;
 	}
-	else if (music == MUSIC_ELDERFEN)
+
+	// Back to a pool that is still playing (switching zones back and forth): keep that track
+	if (cl_mus_track[cl_music_slot] != "" && cl_mus_pool[cl_music_slot] == music)
 	{
-		track = floor(random() * ELDERFEN_TRACK_COUNT);
-		Music_Play(elderfen_tracks[track], MUSIC_ELDERFEN, track);
+		Music_Play(cl_mus_track[cl_music_slot], music, cl_mus_index[cl_music_slot]);
+		return;
 	}
-	else if (music == MUSIC_EXPLORE)
+	if (cl_mus_track[1 - cl_music_slot] != "" && cl_mus_pool[1 - cl_music_slot] == music)
 	{
-		track = floor(random() * EXPLORATION_TRACK_COUNT);
-		Music_Play(exploration_tracks[track], MUSIC_EXPLORE, track);
+		Music_Play(cl_mus_track[1 - cl_music_slot], music, cl_mus_index[1 - cl_music_slot]);
+		return;
 	}
-	else if (music == MUSIC_COMBAT)
-	{
-		track = floor(random() * COMBAT_TRACK_COUNT);
-		Music_Play(combat_tracks[track], MUSIC_COMBAT, track);
-	}
-	else if (music == MUSIC_DUNGEON)
-	{
-		track = floor(random() * DUNGEON_TRACK_COUNT);
-		Music_Play(dungeon_tracks[track], MUSIC_DUNGEON, track);
-	}
+
+	track = min(Music_PoolCount(music) - 1, floor(random() * Music_PoolCount(music)));
+	Music_Play(Music_PoolTrack(music, track), music, track);
 };
 
 //
-// Music thinker
+// Music thinker: next track when the current one ends
 //
 
 void() Music_Update =
 {
+	float slot = cl_music_slot;
 	float next;
 
-	if (cl_current_music == "")
-		return;
-	if (cl_music_fading)
-		return;
-	if (time - cl_music_start_time < cl_music_length)
+	if (!cl_music_wanted || cl_mus_track[slot] == "")
 		return;
 
-	if (cl_current_music_pool == MUSIC_ELDERFEN)
+	if (cl_mus_length[slot] <= 0)
 	{
-		next = Music_NextTrack(ELDERFEN_TRACK_COUNT, cl_current_track_index);
-		Music_Play(elderfen_tracks[next], MUSIC_ELDERFEN, next);
+		cl_mus_length[slot] = soundlength(cl_mus_track[slot]);
+		if (cl_mus_length[slot] <= 0)
+			return; // length unknown (still loading?): don't treat it as finished
 	}
-	else if (cl_current_music_pool == MUSIC_EXPLORE)
+
+	if (time - cl_mus_start[slot] < cl_mus_length[slot])
+		return;
+
+	next = Music_NextTrack(Music_PoolCount(cl_mus_pool[slot]), cl_mus_index[slot]);
+	if (next == cl_mus_index[slot]) // a pool with one track: play it again
 	{
-		next = Music_NextTrack(EXPLORATION_TRACK_COUNT, cl_current_track_index);
-		Music_Play(exploration_tracks[next], MUSIC_EXPLORE, next);
+		cl_mus_track[slot] = ""; // so Music_Play starts it fresh
+		cl_mus_level[slot] = 0;
 	}
-	else if (cl_current_music_pool == MUSIC_COMBAT)
-	{
-		next = Music_NextTrack(COMBAT_TRACK_COUNT, cl_current_track_index);
-		Music_Play(combat_tracks[next], MUSIC_COMBAT, next);
-	}
-	else if (cl_current_music_pool == MUSIC_DUNGEON)
-	{
-		next = Music_NextTrack(DUNGEON_TRACK_COUNT, cl_current_track_index);
-		Music_Play(dungeon_tracks[next], MUSIC_DUNGEON, next);
-	}
+	Music_Play(Music_PoolTrack(cl_mus_pool[slot], next), cl_mus_pool[slot], next);
 };
 
 //
-// Fade update
+// Fade update: move each channel's level towards its target, apply musicvolume, stop silent channels
 //
 
 void() Music_FadeUpdate =
 {
-	float frac;
-	float old_volume;
-	float new_volume;
+	float i, target, v;
+	float step = frametime / MUSIC_FADE_TIME;
+	float volume = Music_Volume();
 
-	if (!cl_music_fading)
-		return;
-
-	frac = (time - cl_music_fade_start) / cl_music_fade_time;
-
-	if (frac >= 1)
+	for (i = 0; i < 2; i++)
 	{
-		frac = 1;
+		if (cl_mus_track[i] == "")
+			continue;
 
-		cl_music_fading = FALSE;
+		target = (cl_music_wanted && i == cl_music_slot) ? 1 : 0;
 
-		soundupdate(self, cl_music_fade_old_channel, "", -1, 0, 100, 0, 0);
+		if (cl_mus_level[i] < target)
+			cl_mus_level[i] = min(target, cl_mus_level[i] + step);
+		else if (cl_mus_level[i] > target)
+			cl_mus_level[i] = max(target, cl_mus_level[i] - step);
 
-		cl_music_active_channel = cl_music_fade_new_channel;
+		if (cl_mus_level[i] <= 0 && target <= 0)
+		{
+			// faded out: stop it
+			soundupdate(self, Music_Channel(i), "", -1, 0, 100, 0, 0);
+			cl_mus_track[i] = "";
+			cl_mus_sent[i] = -1;
+			continue;
+		}
 
-		cl_current_music = cl_next_music;
-		cl_next_music = "";
+		v = cl_mus_level[i] * volume; // musicvolume changes apply straight away
+		if (v != cl_mus_sent[i])
+		{
+			soundupdate(self, Music_Channel(i), "", v, 0, 100, 0, 0);
+			cl_mus_sent[i] = v;
+		}
 	}
-
-	old_volume = Music_Volume() * (1 - frac);
-	new_volume = Music_Volume() * frac;
-
-	soundupdate(self, cl_music_fade_old_channel, "", old_volume, 0, 100, 0, 0);
-
-	soundupdate(self, cl_music_fade_new_channel, "", new_volume, 0, 100, 0, 0);
 };

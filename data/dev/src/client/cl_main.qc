@@ -1255,6 +1255,16 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.movetype = MOVETYPE_STEP;
 		}
 
+		// origin / angles / velocity hold INTERPOLATED values between updates (entity_interpolate).
+		// Start from the last server snapshot, otherwise an update that only changes some of them stores the
+		// half-interpolated rest as the new snapshot and the entity lags or stops short of where it really is.
+		if (!flIsNew)
+		{
+			self.origin = self.last_origin;
+			self.angles = self.last_angles;
+			self.velocity = self.last_velocity;
+		}
+
 		if (deltaFlags & ESF_ORIGIN)
 		{
 			self.origin_x = readcoord();
@@ -1479,6 +1489,16 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.worldlight = TRUE;
 			if (timeofday_received) // day / night lighting now, not only at the next time-of-day change (also after coming back into range)
 				DayNight_ApplyLight(self);
+		}
+
+		// origin / angles / velocity hold INTERPOLATED values between updates (entity_interpolate).
+		// Start from the last server snapshot, otherwise an update that only changes some of them stores the
+		// half-interpolated rest as the new snapshot and the entity lags or stops short of where it really is.
+		if (!flIsNew)
+		{
+			self.origin = self.last_origin;
+			self.angles = self.last_angles;
+			self.velocity = self.last_velocity;
 		}
 
 		if (deltaFlags & ESF_ORIGIN)

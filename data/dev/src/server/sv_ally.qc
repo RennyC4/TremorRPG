@@ -22,6 +22,9 @@ void(float flIsNew) Ally_SendFlags =
         if (self.modelindex != self.last_modelindex) flChanged |= ESF_MODEL;
         if (self.main_hand != self.last_main_hand || self.off_hand != self.last_off_hand) flChanged |= ESF_EQUIPMENT;
         if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed) flChanged |= ESF_ANIMATION;
+        // alpha / name / speed / level / ai_mode: were only ever sent at spawn, later changes never reached clients
+        if (self.alpha != self.last_alpha || self.displayname != self.last_displayname || self.speed != self.last_speed ||
+            self.level != self.last_level || self.ai_mode != self.last_ai_mode) flChanged |= ESF_MISC;
 	}
 
 	self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame

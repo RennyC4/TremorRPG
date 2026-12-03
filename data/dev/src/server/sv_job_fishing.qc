@@ -5,6 +5,7 @@
 .float fishing_node_idle_expire;
 .float bobber_in_water;
 .float spawn_time;
+.entity fishing_bobber; // player: the bobber of the current cast, cleared when fishing is cancelled
 
 void() fishing_node_respawn;
 
@@ -15,6 +16,7 @@ void(entity e) Fishing_ForceOff =
 	e.fishcast_finished = time;
 	e.lockview_finished = time;
 	e.anistate = ANISTATE_NONE;
+	e.fishing_bobber = world; // a bobber still out (e.g. fishing cancelled by taking damage) no longer counts
 };
 
 //
@@ -46,6 +48,13 @@ float(entity ePVEnt, float flChanged) FishingNode_SendEntity =
 void() fishing_node_remove =
 {
 	float respawn_time = 120 + random() * 480;
+
+	// Also used by the idle despawn, which used to leave the node alive (and catchable) until it respawned
+	if (self.health > 0)
+	{
+		self.health = 0;
+		self.SendFlags |= ESF_HEALTH; // clients fade the fish out
+	}
 
 	self.think = fishing_node_respawn;
 	self.nextthink = time + respawn_time;
@@ -157,9 +166,22 @@ void() DoJob_Fishing_BobberWatch =
 //
 // Fishing result logic
 //
+// The cast is over for the owner: fishing was cancelled (hit while fishing), they died, or they
+// disconnected while the line was out (the client slot may already belong to someone else)
+float() Fishing_OwnerGone =
+{
+	return (self.owner.fishing_bobber != self || self.owner.classname != "player" || !self.owner.loggedin || self.owner.health <= 0);
+};
+
 void() Fishing_Bobber_SearchNode =
 {
 	float found = FALSE;
+
+	if (Fishing_OwnerGone())
+	{
+		sub_remove();
+		return;
+	}
 
 	entity targ = findradius(self.origin, 60);
 	while (targ)
@@ -235,9 +257,14 @@ void() Fishing_Bobber_SearchNode =
 				item_name = "Old Boot";
 			}
 
-			AddToInventory(self.owner, item_name, 1);
-
-			string eventlog_print = strcat("^4Fishing:^2 You caught ", item_name, "!");
+			string eventlog_print;
+			if (AddToInventory(self.owner, item_name, 1))
+			{
+				eventlog_print = strcat("^4Fishing:^2 You caught ", item_name, "!");
+				Save_MarkInventory(self.owner); // saved like other pickups (it wasn't saved at all before)
+			}
+			else // AddToInventory already printed "Inventory full!"
+				eventlog_print = strcat("^4Fishing:^1 No room for the ", item_name, "!");
 			EventLog(self.owner, eventlog_print);
 
 			sound(self, CHAN_VOICE, "fishsplash.wav", 1, ATTN_NORM);
@@ -274,6 +301,12 @@ void() Fishing_Bobber_SearchNode =
 void() DoJob_Fishing_Bobber =
 {
 	self.modelflags = MF_ROTATE;
+
+	if (Fishing_OwnerGone())
+	{
+		sub_remove();
+		return;
+	}
 
 	// failsafe
 	if (time > self.spawn_time + 10)
@@ -380,6 +413,7 @@ void() DoJob_Fishing =
 	dir = normalize(dir);
 	bobber.velocity = bobber.velocity + dir * random_range(300, 600);
 
+	self.fishing_bobber = bobber;
 	bobber.think = DoJob_Fishing_BobberWatch; // hands over to DoJob_Fishing_Bobber after 1 second, as before
 	bobber.nextthink = time + 0.1;
 	bobber.SendEntity = Bobber_SendEntity; // simulated client-side, see Bobber_SendEntity

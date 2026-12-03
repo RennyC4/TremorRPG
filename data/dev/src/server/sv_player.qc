@@ -810,6 +810,14 @@ void() FallDamage_Update =
 .float drowning_finished;
 void() WaterUpdate =
 {
+	// Underwater loop: stop it as soon as the head is out. This used to be checked only while still
+	// waist deep, so jumping or climbing straight out of deep water left it playing for up to 10 seconds.
+	if (self.waterlevel < 3 && self.underwatersfx_finished > time)
+	{
+		stuffcmd (self, sprintf("stopsound %s\n", "inwater.wav")); // sound
+		self.underwatersfx_finished = time;
+	}
+
 	if (self.waterlevel > 1)
 	{
 		if (self.lantern)
@@ -827,14 +835,6 @@ void() WaterUpdate =
 			{
 				stuffcmd (self, sprintf("play %s\n", "inwater.wav")); // sound
 				self.underwatersfx_finished = time + 9.9;
-			}
-		}
-		else
-		{
-			if (self.underwatersfx_finished > time)
-			{
-				stuffcmd (self, sprintf("stopsound %s\n", "inwater.wav")); // sound
-				self.underwatersfx_finished = time;
 			}
 		}
 

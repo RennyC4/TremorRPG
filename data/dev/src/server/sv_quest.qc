@@ -176,6 +176,20 @@ void(entity q, string value) Quest_AddObjective =
 	text = strtrim(substring(value, p3 + 1, strlen(value) - p3));
 
 	//
+	// Each quest has room for MAX_QUEST_OBJECTIVES progress slots per player (Quest_ObjectiveIndex), a 9th
+	// objective would write its progress into the next quest's slots
+	//
+
+	float existing = 0;
+	for (last = q.quest_objectives; last; last = last.objective_next)
+		existing++;
+	if (existing >= MAX_QUEST_OBJECTIVES)
+	{
+		dprint(sprintf("^1Quest %s: more than %g objectives, ignoring: %s\n", q.quest_id, MAX_QUEST_OBJECTIVES, value));
+		return;
+	}
+
+	//
 	// Create objective
 	//
 

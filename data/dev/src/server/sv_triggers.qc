@@ -88,19 +88,17 @@ void() trigger_zone_touch =
 	if (!is_hmp && other.music == MUSIC_DUNGEON)
 		return;
 
-	// Only update saved music while not in combat
-	if (!other.incombat)
+	// In combat: keep the combat music and only remember this zone's music for when combat ends
+	// (PlayerPostThink switches back to old_music). This used to overwrite .music anyway, and since this
+	// touch runs every frame while inside the zone and PlayerPostThink switched back to combat music,
+	// STAT_MUSIC flipped between the zone and combat music frame after frame.
+	if (other.music == MUSIC_COMBAT)
 	{
-		if (other.music != self.music)
-		{
-			other.old_music = self.music;
-			other.music = self.music;
-		}
+		other.old_music = self.music;
+		return;
 	}
-	// Zone changes during combat should not overwrite combat state
-	// or the saved overworld music
 
-	if (other.music != self.music)	
+	if (other.music != self.music)
 		other.music = self.music;
 };
 

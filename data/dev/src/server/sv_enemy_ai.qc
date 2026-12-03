@@ -71,7 +71,7 @@ void() PitchToTarget =
 	float dot = dotproduct(forward, dir_to_enemy);
 
 	// Define FOV cone — e.g., 90° vision cone = 45° to each side
-	float fov_cos = cos(45);
+	float fov_cos = cos(deg2rad(45)); // cos() takes radians, cos(45) was a ~58 degree cone
 
 	if (dot >= fov_cos)
 	{
@@ -221,7 +221,7 @@ float() monster_ai_move =
     // --- Initialize avoidance memory ---
     if (!self.avoid_dir)
     {
-        self.avoid_dir = (random(0, 1) < 0.5) ? 1 : -1; // 1 = left, -1 = right
+        self.avoid_dir = (random() < 0.5) ? 1 : -1; // 1 = left, -1 = right
         self.avoid_time = 0;
     }
 
@@ -281,7 +281,7 @@ float() monster_ai_move =
         if (self.stuck_time > 0.5) // stuck for >0.5s
         {
             // Force a random turn to get unstuck
-            self.angles_y += random(-180, 180);
+            self.angles_y += random_range(-180, 180); // random() takes no range, random(-180, 180) only turned 0..1 degrees
             self.stuck_time = 0;
         }
     }
@@ -359,7 +359,7 @@ void() monster_ai_update_state =
 			self.dodge_angle = self.angles_y; // store angle
 
 			// pick random direction to dodge in
-			self.dodgedir = ceil(random() * 3); // 3 directions (0 = back, 1 = left, 2 = right)
+			self.dodgedir = min(2, floor(random() * 3)); // 3 directions (0 = back, 1 = left, 2 = right). Was ceil(), which gave 1..3: never back, right twice as often
 			if (!self.dodgedir)
 				self.angles_y -= 180; // backward
 			else if (self.dodgedir == 1)
@@ -893,9 +893,12 @@ void() monster_ai_think =
 		return;
 	}
 
+    // Default think rate. Set BEFORE the update so the state code can change it: it used to be set
+    // afterwards, which overwrote the faster 0.05s refresh while blocking and the 1s retry when the
+    // way back to the spawn spot is blocked.
+    self.nextthink = time + 0.1;
+
     monster_ai_update_state();   // Monster logic + movement
     Monster_SendFlags(FALSE);    // delta compare
     NPC_CommitState(self);   // snapshot
-
-    self.nextthink = time + 0.1;
 };

@@ -77,7 +77,7 @@ void() ore_respawn =
 	self.effects = 0;
 	self.angles_y = random()*360;
 
-	tracebox(self.origin, self.mins, self.maxs, self.origin, FALSE, self);
+	tracebox(self.origin, self.rn_mins, self.rn_maxs, self.origin, FALSE, self);
 	if (trace_fraction < 1 || trace_startsolid || trace_allsolid)
 	{
 		self.nextthink = time + 10;
@@ -96,7 +96,7 @@ void() ore_respawn =
 	self.ore_idle_expire = time + (180 + random() * 300);
 
 	setmodel(self, self.mdl);
-	setsize(self, self.mins, self.maxs);
+	setsize(self, self.rn_mins, self.rn_maxs); // the size it spawned with
 	self.SendFlags |= RN_SEND_INIT; // new random yaw
 	ResNode_SetState(self, RN_STANDING); // clients: show it (sv_misc.qc)
 
@@ -241,6 +241,10 @@ void() DoJob_Pick =
 
 		if (trace_ent.health <= 0)
 		{
+			// Not hittable from now on: it stayed solid until ore_remove ran 0.25s later, and every hit in
+			// that time (a second player, say) counted the quest kill and the XP again
+			trace_ent.solid = SOLID_NOT;
+			trace_ent.takedamage = DAMAGE_NO;
 			Quest_Event(self, "mine", strtolower(trace_ent.classname), 1);
 			trace_ent.think = ore_remove;
 			trace_ent.nextthink = time + 0.25;
