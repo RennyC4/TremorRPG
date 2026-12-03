@@ -3,6 +3,7 @@
 //
 
 float(entity ePVEnt, float flChanged) Player_SendEntity;
+.float sparm_read_pending;
 
 void() ClientConnect = {};
 void() CSEv_ShutDownMenus = {stuffcmd (self, sprintf("play %s\n", "menu/menu_close.wav"));self.menu = MENU_OFF;};
@@ -24,11 +25,16 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss;
 
 void(string reads1, string reads2, string reads3, string reads4, string reads5) CSEv_SSQC_ReadsParms_sssss =
 {
-	self.main_hand = reads1;
-	self.off_hand = reads2;
-	self.armorname = reads3;
-	self.spell_equipped = reads4;
-	self.helmetname = reads5;
+	if (self.classname != "player" || !self.loggedin || !self.sparm_read_pending)
+		return;
+
+	self.sparm_read_pending = FALSE;
+
+	// Equipment is loaded from the server-side character save during map transfer.
+	// Client string parms are only a consistency check and are never authoritative.
+	if (reads1 != self.main_hand || reads2 != self.off_hand || reads3 != self.armorname ||
+		reads4 != self.spell_equipped || reads5 != self.helmetname)
+		return;
 };
 
 void() WipeParms =
@@ -948,6 +954,8 @@ void() CSEv_User_StartAttack_ =
 
         // Deduct stamina
         self.stamina -= requiredStamina;
+        self.attack_event_fired = FALSE;
+        self.attack_event_next = time;
 
 		// Air melee attack priority with ground distance check
 		if (!(self.flags & FL_ONGROUND) && self.attack_type != 4 && self.pressedJump)
@@ -1716,7 +1724,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     if (flChanged & ESF_ANIMATION)
     {
         WriteByte(MSG_ENTITY, self.anistate);
-        WriteByte(MSG_ENTITY, self.cast_finished);
+        WriteFloat(MSG_ENTITY, self.cast_finished);
         WriteByte(MSG_ENTITY, self.attack_type);
         WriteByte(MSG_ENTITY, self.blocking);
     }
@@ -1730,8 +1738,8 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.dodgedir);
         WriteByte(MSG_ENTITY, self.stepdodge_counter);
         WriteByte(MSG_ENTITY, self.waterlevel);
-        WriteByte(MSG_ENTITY, self.levitate_finished);
-        WriteByte(MSG_ENTITY, self.melee_finished);
+        WriteFloat(MSG_ENTITY, self.levitate_finished);
+        WriteFloat(MSG_ENTITY, self.melee_finished);
     }
 
     // --- Update last sent values ---
@@ -1808,6 +1816,7 @@ void() PutClientInServer =
 		WriteByte(MSG_MULTICAST, CSQC_LASTLOGIN);
 		multicast(self.origin, MULTICAST_ONE_R);
 
+		self.sparm_read_pending = TRUE;
 		SetCheckStringParms();
 
 		if (parm26)

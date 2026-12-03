@@ -406,7 +406,7 @@ void(entity player) Quest_SendLog =
 		for (obj = q.quest_objectives; obj && objective < obj_count; obj = obj.objective_next)
 		{
 			WriteString(MSG_MULTICAST, obj.objective_text);
-			WriteByte(MSG_MULTICAST, player.player_quest_objective_progress[Quest_ObjectiveIndex(i, objective)]);
+			WriteShort(MSG_MULTICAST, player.player_quest_objective_progress[Quest_ObjectiveIndex(i, objective)]);
 			WriteFloat(MSG_MULTICAST, obj.objective_count);
 
 			objective++;
@@ -1102,6 +1102,8 @@ void(entity player, string type, string target, float amount) Quest_Event =
 		return;
 	if (player.classname != "player")
 		return;
+
+	target = strtolower(target);
 
 	if (amount <= 0)
 		amount = 1;

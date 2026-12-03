@@ -194,22 +194,26 @@ void(entity ent, entity act) SUB_UseTargets =
 void(entity ent, entity act) SUB_FireTargets =
 {
 	entity t;
-
-	activator = act; // set global activator
+	entity oldself = self;
+	entity oldactivator = activator;
 
 	if (!ent.target)
 		return;
 
+	activator = act;
 	t = find(world, targetname, ent.target);
 	while (t)
 	{
 		if (t.use)
 		{
-			self = t;     // critical: set correct self
-			t.use();      // now runs in proper context
+			self = t;
+			t.use();
 		}
 		t = find(t, targetname, ent.target);
 	}
+
+	self = oldself;
+	activator = oldactivator;
 };
 
 /*

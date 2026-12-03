@@ -54,28 +54,53 @@ string(string s) RemoveSpellPrefix =
 
 void(string spellname) CSEv_EquipSpell_s =
 {
-	spellname = RemoveSpellPrefix(spellname);
+	float i;
+	float known = FALSE;
+	string requested = RemoveSpellPrefix(spellname);
 
-	self.spell_equipped = spellname; // update selected spell
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
 
-	if (spellname == "Thorn")
+	if (requested == "None")
+		known = TRUE;
+	else
+	{
+		for (i = 0; i < self.spell_count; i++)
+		{
+			if (RemoveSpellPrefix(self.spell[i]) == requested)
+			{
+				known = TRUE;
+				break;
+			}
+		}
+	}
+
+	if (!known)
+	{
+		sprint(self, PRINT_HIGH, "You have not learned that spell\n");
+		return;
+	}
+
+	self.spell_equipped = requested; // update selected spell
+
+	if (requested == "Thorn")
 	{
 		self.spell_power_min = 7;
 		self.spell_power_max = 14;
 	}
-	else if (spellname == "Light Heal")
+	else if (requested == "Light Heal")
 	{
 		self.spell_power_min = 25;
 		self.spell_power_max = 50;
 	}
-	else if (spellname == "Levitate")
+	else if (requested == "Levitate" || requested == "None")
 	{
 		self.spell_power_min = 0;
 		self.spell_power_max = 0;
 	}
 
 	stuffcmd (self, sprintf("play %s\n", "equipspell.wav")); // sound
-	sprint(self, PRINT_HIGH, strcat("Magic spell: ", spellname, " memorized\n"));
+	sprint(self, PRINT_HIGH, strcat("Magic spell: ", requested, " memorized\n"));
 };
 
 //

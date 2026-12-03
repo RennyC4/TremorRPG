@@ -10,6 +10,9 @@
 
 void() CSEv_PlayerSellLumber =
 {
+    if (self.classname != "player" || !self.loggedin || !NPC_PlayerNear(self))
+        return;
+
     float i;
     float lumber_count = 0;
     float haggle_bonus;

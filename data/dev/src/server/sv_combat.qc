@@ -17,6 +17,8 @@ void(entity e) Fishing_ForceOff;
 .float last_hit_time;
 .float attack_id;
 .float last_hit_attackid;
+.float attack_event_fired;
+.float attack_event_next;
 
 float(entity enemy, entity defender) check_block =
 {
@@ -33,18 +35,15 @@ float(entity enemy, entity defender) check_block =
     return FALSE;
 };
 
-// return 1 if monster or player are behind each other using findfloat
-float(entity defender) check_backstab =
+// Return TRUE only when this attacker is behind the defender.
+float(entity attacker, entity defender) check_backstab =
 {
 	vector properangle = defender.angles;
 	properangle_x = properangle_z = 0;
-	makevectors (properangle);
+	makevectors(properangle);
 
-	for (entity a = world;(a = findfloat(a, canbackstab, TRUE));)
-	{
-		if (vlen(a.origin - (defender.origin - v_forward * 32)) < 15)
-			return TRUE;
-	}
+	if (vlen(attacker.origin - (defender.origin - v_forward * 32)) < 15)
+		return TRUE;
 	return FALSE;
 };
 
@@ -133,6 +132,30 @@ void() DoAttack_ShieldBash =
 .float inair_swing_sfx;
 void(vector ang) CSEv_DoAttack_Melee_v =
 {
+	float blocked = FALSE;
+	if (self.classname == "player")
+	{
+		if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || self.stagger_finished > time)
+			return;
+		if (self.anistate != ANISTATE_PUNCH && self.anistate != ANISTATE_SLASH &&
+			self.anistate != ANISTATE_STAB && self.anistate != ANISTATE_SMASH &&
+			self.anistate != ANISTATE_AIRMELEE && self.anistate != ANISTATE_STEPCOUNTER &&
+			self.anistate != ANISTATE_FISHCAST)
+			return;
+		if (self.anistate == ANISTATE_AIRMELEE)
+		{
+			if (self.attack_event_next > time) return;
+			self.attack_event_next = time + 0.15;
+		}
+		else
+		{
+			if (self.attack_event_fired) return;
+			self.attack_event_fired = TRUE;
+		}
+	}
+	else if (!(self.flags & FL_MONSTER))
+		return;
+
 	// Hatchet runs its own code if one is equipped
 	if (self.main_hand == "Hatchet")
 	{
@@ -279,7 +302,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // -------------------------------
     float backstab = FALSE;
     float bs_damage = 0;
-    if (check_backstab(targ) && !jumpattack)
+    if (check_backstab(self, targ) && !jumpattack)
     {
         bs_damage = (self.skill_backstab * howmuch);
         if (self.attack_type == 2)
@@ -322,7 +345,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
                 targ.melee_finished = time + 0.5;
                 targ.anistate = ANISTATE_BLOCK;
                 pointparticles(PART_BLOCK, targ.origin + v_forward * 32 + v_up * targ.view_ofs_z);
-				float blocked = TRUE;
+				blocked = TRUE;
             }
             else if (targ.stagger_finished < time)
             {
@@ -441,6 +464,7 @@ void() arrow_think =
 void() arrow_touch =
 {
 	float parry = FALSE;
+	float blocked = FALSE;
 	makevectors(self.angles);
 
 	if (other != self.owner && other.takedamage && other.health > 0 && other.deadflag == DEAD_NO && other.godmode_finished < time)
@@ -489,7 +513,7 @@ void() arrow_touch =
 					other.melee_finished = time + 0.5;
 					other.anistate = ANISTATE_BLOCK;
 					pointparticles(PART_BLOCK, other.origin + v_forward * 32 + v_up * other.view_ofs_z);
-					float blocked = TRUE;
+					blocked = TRUE;
 				}
 				else
 				{
@@ -576,6 +600,21 @@ void() arrow_touch =
 
 void(vector ang) CSEv_DoAttack_Arrow_v =
 {
+	if (self.classname == "player")
+	{
+		if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || self.stagger_finished > time)
+			return;
+		if (self.anistate != ANISTATE_ARCHERY || self.attack_type != 4 || !(self.flags & FL_ONGROUND))
+			return;
+		if (self.attack_event_fired) return;
+		if (strstrofs(string_tolower(self.off_hand), "bow", 0) == -1 ||
+			strstrofs(string_tolower(self.main_hand), "arrow", 0) == -1 || !HasItem(self, self.main_hand))
+			return;
+		self.attack_event_fired = TRUE;
+	}
+	else if (!(self.flags & FL_MONSTER))
+		return;
+
 	entity arrow = spawn();
 	arrow.owner = self;
 	arrow.movetype = MOVETYPE_TOSS;
@@ -674,7 +713,12 @@ void(entity targ, entity attacker) DoDeath =
         if (targ.gold > 1)
         {
             float steal = ceil(targ.gold / 4);
-            GiveGold(attacker, self, steal, steal);
+            if (steal > targ.gold)
+                steal = targ.gold;
+            targ.gold -= steal;
+            attacker.gold += steal;
+            string eventlog_print = strcat("^3", ftos(steal), "^7 gold stolen!\n");
+            stuffcmd(attacker, sprintf("conecho event %s\n", eventlog_print));
         }
     }
 
@@ -784,6 +828,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 float(entity attacker, vector org, float radius, float damage, float diminish, float silent) DoRadiusDamage =
 {
     float did_damage = FALSE;
+    float blocked = FALSE;
 
     // Determine jump attack
     float jumpattack = FALSE;
@@ -796,6 +841,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
     for (entity targ = world; (targ = findfloat(targ, radius_candamage, TRUE));)
     {
+        blocked = FALSE;
         if (targ == attacker)
             continue;
 	    if ((targ.flags & FL_MONSTER) && (attacker.flags & FL_MONSTER))
@@ -863,7 +909,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		float backstab = FALSE;
 		float bs_damage = 0;
 		float howmuch = 0.1;
-		if (check_backstab(targ) && !jumpattack)
+		if (check_backstab(attacker, targ) && !jumpattack)
 		{
 			bs_damage = (attacker.skill_backstab * howmuch);
 			if (attacker.attack_type == 2)
@@ -909,7 +955,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                     targ.melee_finished = time + 0.5;
                     targ.anistate = ANISTATE_BLOCK;
                     pointparticles(PART_BLOCK, targ.origin + v_forward * 32 + v_up * targ.view_ofs_z);
-					float blocked = TRUE;
+					blocked = TRUE;
                 }
                 else if (targ.stagger_finished < time)
                 {

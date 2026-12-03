@@ -834,7 +834,7 @@ void() CSQC_Parse_Event =
 			for (p = 0; p < quest_log[h].objective_count; p++)
 			{
 				quest_log[h].objective_text[p] = readstring();
-				quest_log[h].objective_progress[p] = readbyte();
+				quest_log[h].objective_progress[p] = readshort();
 				quest_log[h].objective_needed[p] = readfloat();
 			}
 
@@ -989,8 +989,8 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
         if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); }
-        if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readbyte(); self.attack_type = readbyte(); self.blocking = readbyte(); }
-        if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readbyte(); self.waterlevel = readbyte(); self.levitate_finished = readbyte(); self.melee_finished = readbyte();}
+        if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
+        if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readbyte(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
 
         // Keep the prediction bounding box in sync with the server's crouch state,
         // otherwise client and server collide differently in tight spaces

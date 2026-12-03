@@ -102,9 +102,22 @@ void(string itemname, float id) Player_EquipItem =
 		string lname = string_tolower(itemname);
 		string lname2 = string_tolower(self.main_hand);
 
-		// Return old weapon to inventory unless it’s an arrow
-		if (strstrofs(lname2, "arrow", 0) == -1)
-			AddToInventory(self, self.main_hand, 1);
+		// Remove the incoming item first so its slot can hold the old weapon.
+		if (strstrofs(lname, "arrow", 0) == -1)
+		{
+			RemoveFromInventory(self, itemname, 1);
+			if (strstrofs(lname2, "arrow", 0) == -1 && self.main_hand != "Unarmed" && !AddToInventory(self, self.main_hand, 1))
+			{
+				AddToInventory(self, itemname, 1);
+				fclose(v);
+				return;
+			}
+		}
+		else if (strstrofs(lname2, "arrow", 0) == -1 && self.main_hand != "Unarmed" && !AddToInventory(self, self.main_hand, 1))
+		{
+			fclose(v);
+			return;
+		}
 
 		// Equip new weapon
 		self.main_hand = main_hand_e;
@@ -115,9 +128,6 @@ void(string itemname, float id) Player_EquipItem =
 		self.attack_stamina = attack_stamina_e;
 		self.attack_length = attack_length_e;
 
-		// Remove equipped from inventory if not an arrow
-		if (strstrofs(lname, "arrow", 0) == -1)
-			RemoveFromInventory(self, itemname, 1);
 	}
 
 	// --- ARMOR EQUIP ---
@@ -147,11 +157,15 @@ void(string itemname, float id) Player_EquipItem =
 			return;
 		}
 
-		if (self.armorname != "Plain Clothes") // Don't put starter item back in players inventory
-			AddToInventory(self, self.armorname, 1);
+		RemoveFromInventory(self, itemname, 1);
+		if (self.armorname != "Plain Clothes" && !AddToInventory(self, self.armorname, 1))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
 		self.armorname = armorname_e;
 		self.armorvalue = armorvalue_e;
-		RemoveFromInventory(self, itemname, 1);
 	}
 
 	// --- OFF-HAND EQUIP ---
@@ -185,10 +199,15 @@ void(string itemname, float id) Player_EquipItem =
 			return;
 		}
 
-		AddToInventory(self, self.off_hand, 1);
+		RemoveFromInventory(self, itemname, 1);
+		if (self.off_hand != "Empty" && !AddToInventory(self, self.off_hand, 1))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
 		self.off_hand = off_hand_e;
 		self.blockvalue = blockvalue_e;
-		RemoveFromInventory(self, itemname, 1);
 	}
 
 	// --- HELMET EQUIP ---
@@ -218,11 +237,15 @@ void(string itemname, float id) Player_EquipItem =
 			return;
 		}
 
-		if (self.helmetname != "None")
-			AddToInventory(self, self.helmetname, 1);
+		RemoveFromInventory(self, itemname, 1);
+		if (self.helmetname != "None" && !AddToInventory(self, self.helmetname, 1))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
 		self.helmetname = helmetname_e;
 		self.helmetvalue = helmetvalue_e;
-		RemoveFromInventory(self, itemname, 1);
 	}
 
 	fclose(v);
@@ -232,7 +255,7 @@ void(string itemname, float id) Player_EquipItem =
 	sprint(self, PRINT_HIGH, strcat(itemname, " equipped\n"));
 };
 
-void(float id, string itemname) CSEv_Player_UseItem_fs =
+void(float id, string itemname) Player_UseItem =
 {
 	if (id == 0) // health potion
 	{

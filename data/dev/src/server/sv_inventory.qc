@@ -418,6 +418,9 @@ void(string itemname) CSEv_DropItem_s =
 
 void(string itemname) CSEv_UseItem_s =
 {
+    if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+        return;
+
     if (!HasItem(self, itemname))
     {
         sprint(self, PRINT_HIGH, strcat("You don't have a ", itemname, "\n"));
@@ -430,18 +433,18 @@ void(string itemname) CSEv_UseItem_s =
 	// Consumables
 	//
     if (itemname == "Health Potion")
-		CSEv_Player_UseItem_fs(0, itemname);
+		Player_UseItem(0, itemname);
     if (itemname == "Lantern")
-		CSEv_Player_UseItem_fs(1, itemname);
+		Player_UseItem(1, itemname);
     if (itemname == "Mana Potion")
-		CSEv_Player_UseItem_fs(2, itemname);
+		Player_UseItem(2, itemname);
 	// Fish
 	if (itemname == "Small Fish")
-		CSEv_Player_UseItem_fs(4, itemname);
+		Player_UseItem(4, itemname);
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate")
-		CSEv_Player_UseItem_fs(3, itemname);
+		Player_UseItem(3, itemname);
 
 	// Main hand equippables (weapons)
 	if (itemname == "Hatchet")
@@ -525,12 +528,16 @@ void(entity targ, entity client) SendNPCInventory =
 
 void() Item_Touch =
 {
+    if (other.classname != "player" || !other.loggedin)
+        return;
+
 	// =========================
 	// MONSTER LOOT CHEST
 	// =========================
 	if (self.lootmode)
 	{
 		entity e = find(world, classname, "chestloot");
+		float all_collected = TRUE;
 
 		while (e)
 		{
@@ -543,27 +550,28 @@ void() Item_Touch =
 				if (amount <= 0)
 					amount = 1;
 
-				AddToInventory(other, e.netname, amount);
-
-				string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
-				stuffcmd(other, sprintf("conecho event %s\n", eventlog_print));
-
-				sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
-
-				SaveInventory(other);
-
-				remove(e);
+				if (AddToInventory(other, e.netname, amount))
+				{
+					string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
+					stuffcmd(other, sprintf("conecho event %s\n", eventlog_print));
+					sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
+					SaveInventory(other);
+					remove(e);
+				}
+				else
+					all_collected = FALSE;
 			}
 
 			e = find(e, classname, "chestloot");
 		}
 
-		remove(self);
+		if (all_collected)
+			remove(self);
+		else
+			sprint(other, PRINT_HIGH, "Your inventory is full.\n");
 		return;
 	}
 
-    if (other.classname != "player")
-        return;
     if (self.stagger_finished > time) // prevent console spam on items that cannot be picked up
         return;
 
