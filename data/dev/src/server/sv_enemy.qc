@@ -231,7 +231,7 @@ float(entity ePVEnt, float flChanged) Monster_SendEntity =
     if (flChanged & ESF_ANIMATION)
     {
         WriteByte(MSG_ENTITY, self.anistate);
-        WriteByte(MSG_ENTITY, self.attack_speed);
+        WriteByte(MSG_ENTITY, self.attack_speed * 10); // tenths, so fractional speeds survive the byte
     }
 
     return TRUE;

@@ -715,7 +715,6 @@ void(entity targ, entity attacker) DoDeath =
             float steal = ceil(targ.gold / 4);
             if (steal > targ.gold)
                 steal = targ.gold;
-            targ.gold -= steal;
             attacker.gold += steal;
             string eventlog_print = strcat("^3", ftos(steal), "^7 gold stolen!\n");
             stuffcmd(attacker, sprintf("conecho event %s\n", eventlog_print));

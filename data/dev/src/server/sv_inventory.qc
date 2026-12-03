@@ -326,11 +326,33 @@ void(entity player) DeleteInventory =
 };
 
 // item check thinking
+// Monster loot chests own separate "chestloot" entities. Remove those along with the chest,
+// otherwise they leak, and a new chest that reuses this entity slot would hand them out.
+void() lootchest_expire =
+{
+	entity e;
+	entity next;
+
+	e = find(world, classname, "chestloot");
+	while (e)
+	{
+		next = find(e, classname, "chestloot");
+		if (e.owner == self)
+			remove(e);
+		e = next;
+	}
+
+	remove(self);
+};
+
 void() itemchest_think =
 {
 	self.owner = world; // allow original owner to grab item
 	self.touch = Item_Touch;
-	self.think = sub_remove; // Dropped items remove after 30 seconds
+	if (self.lootmode)
+		self.think = lootchest_expire; // also cleans up the loot entities
+	else
+		self.think = sub_remove; // Dropped items remove after 30 seconds
 	self.nextthink = time + 30;
 };
 
@@ -487,6 +509,16 @@ void(string itemname) CSEv_UseItem_s =
 	Quest_Event(self, "use", strtolower(itemname), 1);
 };
 
+// Quick-use hotkeys (quick_health / quick_mana) from CSQC
+// Only the two potions are allowed, and they go through CSEv_UseItem_s so ownership is checked
+void(float id, string itemname) CSEv_Player_UseItem_fs =
+{
+	if (id == 0 && itemname == "Health Potion")
+		CSEv_UseItem_s(itemname);
+	else if (id == 2 && itemname == "Mana Potion")
+		CSEv_UseItem_s(itemname);
+};
+
 // called whenever we need to send player/client ONLY inventory data to CSQC
 void(entity player) SendPlayerInventory =
 {
@@ -531,6 +563,10 @@ void() Item_Touch =
     if (other.classname != "player" || !other.loggedin)
         return;
 
+    // Cooldown for items that couldn't be picked up, touch runs every frame and would spam the console
+    if (self.stagger_finished > time)
+        return;
+
 	// =========================
 	// MONSTER LOOT CHEST
 	// =========================
@@ -568,7 +604,10 @@ void() Item_Touch =
 		if (all_collected)
 			remove(self);
 		else
+		{
 			sprint(other, PRINT_HIGH, "Your inventory is full.\n");
+			self.stagger_finished = time + 3;
+		}
 		return;
 	}
 

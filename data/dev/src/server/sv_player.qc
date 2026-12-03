@@ -1736,7 +1736,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.bonfire);
         WriteByte(MSG_ENTITY, self.crouch);
         WriteByte(MSG_ENTITY, self.dodgedir);
-        WriteByte(MSG_ENTITY, self.stepdodge_counter);
+        WriteFloat(MSG_ENTITY, self.stepdodge_counter); // a timestamp, so it must be a float
         WriteByte(MSG_ENTITY, self.waterlevel);
         WriteFloat(MSG_ENTITY, self.levitate_finished);
         WriteFloat(MSG_ENTITY, self.melee_finished);
