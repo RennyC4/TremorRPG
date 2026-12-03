@@ -39,3 +39,16 @@ vector() readvector =
 	r_z = readcoord();
 	return r;
 };
+
+// Monster attack clip restarts
+.float attack_seq;
+.float attack_restart;
+
+// Local attack prediction: a swing only counts once the server has started it
+.float attack_confirm_base;  // server melee_finished when the attack was sent
+.float attack_confirm_until; // drop the predicted swing if the server hasn't started it by then
+.float attack_confirmed;
+
+// Other players' attack clips
+.float seen_melee_finished; // last melee_finished seen, a change means a new attack
+.float attack_cycle;        // length of that attack, the clip is played over it

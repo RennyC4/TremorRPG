@@ -1090,6 +1090,12 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.anistate = readbyte();
 			self.attack_speed = readbyte() / 10; // sent in tenths
+			float seq = readbyte();
+			if (seq != self.attack_seq) // a new attack started, restart its clip
+			{
+				self.attack_seq = seq;
+				self.attack_restart = TRUE;
+			}
 		}
 
 		entity_state_update(self, self.origin, self.angles, self.velocity, time);

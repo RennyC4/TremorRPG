@@ -145,3 +145,19 @@ string(string s) String_StripNonNumeric =
 
 	return out;
 };
+
+// Where in an attack animation the hit lands, as a fraction of the clip.
+// Shared by the server (monster attack timing) and the client (when your attack is sent,
+// how monster attack clips are played) so animation and damage line up.
+float(float atype) Attack_HitFraction =
+{
+	if (atype == 0)
+		return 0.5;  // punch
+	if (atype == 1)
+		return 0.25; // slash
+	if (atype == 2)
+		return 0.05; // stab
+	if (atype == 4)
+		return 0.5;  // bow
+	return 0.4;      // smash / bash
+};

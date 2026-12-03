@@ -86,3 +86,6 @@ void(entity removing) player_chain_remove =
 	removing.player_chain_next = world;
 	removing.player_chain_prev = world;
 };
+
+.float attack_seq; // bumped on every monster attack so clients restart the attack clip
+.float last_attack_seq;

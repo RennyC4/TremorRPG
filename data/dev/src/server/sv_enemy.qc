@@ -164,7 +164,7 @@ void(float flIsNew) Monster_SendFlags =
         if (self.health != self.last_health || self.max_health != self.last_max_health) flChanged |= ESF_HEALTH;
         if (self.modelindex != self.last_modelindex) flChanged |= ESF_MODEL;
         if (self.main_hand != self.last_main_hand || self.off_hand != self.last_off_hand) flChanged |= ESF_EQUIPMENT;
-        if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed) flChanged |= ESF_ANIMATION;
+        if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed || self.attack_seq != self.last_attack_seq) flChanged |= ESF_ANIMATION;
 		if (self.alpha != self.last_alpha || self.displayname != self.last_displayname || self.speed != self.last_speed || self.level != self.last_level || self.ai_mode != self.last_ai_mode || self.movetype != self.last_movetype) flChanged |= ESF_MISC;
     }
 
@@ -232,6 +232,7 @@ float(entity ePVEnt, float flChanged) Monster_SendEntity =
     {
         WriteByte(MSG_ENTITY, self.anistate);
         WriteByte(MSG_ENTITY, self.attack_speed * 10); // tenths, so fractional speeds survive the byte
+		WriteByte(MSG_ENTITY, self.attack_seq); // changes on every attack so the client restarts the clip
     }
 
     return TRUE;

@@ -168,10 +168,9 @@ void() monster_ai_attack =
 		else if (self.attack_type == 4)
 			self.anistate = ANISTATE_ARCHERY;
 
-		if (self.attack_type == 4)
-			self.ai_doattack = time + (self.attack_speed / 2); // launch attack (bow)
-		else
-			self.ai_doattack = time + (self.attack_speed / 4); // launch normal attack
+		// Hit lands at the same point of the clip the client shows (the clip spans one attack_speed)
+		self.ai_doattack = time + (self.attack_speed * Attack_HitFraction(self.attack_type));
+		self.attack_seq = (self.attack_seq + 1) % 256; // tells clients a new attack started
 
 		self.melee_finished = time + self.attack_speed;
 	}

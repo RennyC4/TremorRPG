@@ -124,6 +124,22 @@ void() OtherPlayer_Anistate =
 	else if (self.anistate == ANISTATE_FISHIDLE)
 		SetOtherPlayerAnim(frameforname(self.modelindex, "FishingIdle"), ANISTATE_FISHIDLE, ANIM_FISHIDLE);
 
+	// Attack clips: restart on every new attack (back-to-back swings keep the same frame, so they
+	// wouldn't restart otherwise) and play them over the attack's cooldown from the server
+	if (self.anistate == ANISTATE_PUNCH || self.anistate == ANISTATE_SLASH || self.anistate == ANISTATE_STAB ||
+		self.anistate == ANISTATE_SMASH || self.anistate == ANISTATE_ARCHERY)
+	{
+		if (self.melee_finished != self.seen_melee_finished)
+		{
+			self.seen_melee_finished = self.melee_finished;
+			self.frame1time = 0;
+			self.attack_cycle = self.melee_finished - time;
+		}
+
+		if (self.attack_cycle > 0.05)
+			speed = frameduration(self.modelindex, self.frame) / self.attack_cycle;
+	}
+
 	// ------------
 	// Frame timing
 	// ------------
@@ -730,6 +746,20 @@ void() Player_Animate =
     // -----------------------------
     // Attack Animation
     // -----------------------------
+    // A predicted swing the server never started (cooldown, stagger, etc): drop it instead of playing an attack that can't hit
+    if (self.anim_attacking && !Attack_Confirmed() && time > self.attack_confirm_until)
+    {
+    	self.anim_attacking = FALSE;
+    	self.attack_triggered = FALSE;
+    	self.attack_finished = time; // allow an immediate retry
+    	if (self.anim_state == ANIM_SLASH || self.anim_state == ANIM_STAB || self.anim_state == ANIM_PUNCH || self.anim_state == ANIM_SMASH || self.anim_state == ANIM_FISHCAST)
+    	{
+    		self.frame = frameforname(self.modelindex, "Idle");
+    		self.frame1time = 0;
+    		self.anim_state = ANIM_IDLE;
+    	}
+    }
+
     if (self.anim_attacking || self.anistate == ANISTATE_PUNCH || self.anistate == ANISTATE_SLASH || self.anistate == ANISTATE_STAB || self.anistate == ANISTATE_SMASH)
     {
 		if (self.anim_state != ANIM_SLASH && self.anim_state != ANIM_STAB && self.anim_state != ANIM_PUNCH && self.anim_state != ANIM_SMASH && self.anim_state != ANIM_FISHCAST) // && self.anim_state != ANIM_ARCHERY)
@@ -777,33 +807,10 @@ void() Player_Animate =
 		}
 
         // Trigger actual attack once per animation
-		if (!self.attack_triggered)
+		// Only send the hit once the server has started this attack, it would be rejected otherwise
+		if (!self.attack_triggered && Attack_Confirmed())
 		{
-			if (!self.attack_type && self.frame1time >= duration * 0.5) // Punch
-			{
-				if (lock_on_active)
-					sendevent("DoAttack_Melee", "v", lockon_angles);
-				else
-					sendevent("DoAttack_Melee", "v", [0,0,0]); // send nothing when lock-on is off
-				self.attack_triggered = TRUE;
-			}
-			else if (self.attack_type == 1 && self.frame1time >= duration * 0.25) // Slash
-			{
-				if (lock_on_active)
-					sendevent("DoAttack_Melee", "v", lockon_angles);
-				else
-					sendevent("DoAttack_Melee", "v", [0,0,0]); // send nothing when lock-on is off
-				self.attack_triggered = TRUE;
-			}
-			else if (self.attack_type == 2 && self.frame1time >= duration * 0.05) // Stab
-			{
-				if (lock_on_active)
-					sendevent("DoAttack_Melee", "v", lockon_angles);
-				else
-					sendevent("DoAttack_Melee", "v", [0,0,0]); // send nothing when lock-on is off
-				self.attack_triggered = TRUE;
-			}
-			else if (self.frame1time >= duration * 0.4) // Bash
+			if (self.frame1time >= duration * Attack_HitFraction(self.attack_type)) // same table the server uses for monsters
 			{
 				if (lock_on_active)
 					sendevent("DoAttack_Melee", "v", lockon_angles);

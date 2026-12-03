@@ -1001,6 +1001,28 @@ float(void) Player_PreDraw =
     return PREDRAW_NEXT;
 };
 
+// How long a predicted swing waits for the server to start the attack before it's dropped
+float() Attack_ConfirmWindow =
+{
+	float ping = stof(getplayerkeyvalue(player_localnum, "ping")); // milliseconds
+	return 0.25 + (ping / 1000) * 1.5;
+};
+
+// Has the server started the attack we predicted? (its melee_finished moves forward when it does)
+float() Attack_Confirmed =
+{
+	if (!self.anim_attacking)
+		return TRUE; // animation is coming from the server's state, not a prediction
+
+	if (self.attack_confirmed)
+		return TRUE;
+
+	if (self.melee_finished != self.attack_confirm_base && self.melee_finished > time)
+		self.attack_confirmed = TRUE;
+
+	return self.attack_confirmed;
+};
+
 void() Player_DoAttack =
 {
 	float player_menu = getstatf(STAT_MENU);
@@ -1042,13 +1064,23 @@ void() Player_DoAttack =
 
 				if (can_attack)
 				{
-					if (self.attack_finished < time)
+					// Also wait for the server's own cooldown and states that block attacks there,
+					// otherwise the server rejects the attack and the swing plays with no hit
+					float server_ready = (self.melee_finished < time && getstatf(STAT_CASTING) < time &&
+						self.anistate != ANISTATE_IMPACT && self.anistate != ANISTATE_STUNNED && self.anistate != ANISTATE_DRINK);
+
+					if (self.attack_finished < time && server_ready)
 					{
 						sendevent("User_StartAttack", "");
 						if (self.health > 0 && !button4) // no attack animation if blocking
 						{
 							if (self.attack_type != 4 && self.stepdodge_counter < time)
+							{
 								self.anim_attacking = TRUE;
+								self.attack_confirmed = FALSE;
+								self.attack_confirm_base = self.melee_finished;
+								self.attack_confirm_until = time + Attack_ConfirmWindow();
+							}
 						}
 						self.attack_finished = time + attackspeed;
 					}

@@ -2,6 +2,34 @@
 // Monster animation handler
 //
 
+// Play an attack clip over exactly one attack cycle (attack_speed). The server fires the hit at
+// Attack_HitFraction() of that cycle, which is the same point of the clip the player's own attacks use.
+void(string clipname) Monster_PlayAttack =
+{
+	float clip = frameforname(self.modelindex, clipname);
+
+	if (self.frame != clip || self.attack_restart)
+	{
+		self.frame = clip;
+		self.frame1time = 0;
+		self.attack_restart = FALSE;
+	}
+
+	float duration = frameduration(self.modelindex, self.frame);
+	float rate = 1;
+
+	if (self.attack_speed > 0)
+		rate = duration / self.attack_speed;
+
+	if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
+		rate /= 2; // fix minimap on animation speed
+
+	if (self.frame1time >= duration - 0.1)
+		self.frame1time = duration - 0.1; // hold final frame
+	else
+		self.frame1time += frametime * rate;
+};
+
 void() Monster_Animate =
 {
 	float speed = 1; // default base speed
@@ -71,81 +99,31 @@ void() Monster_Animate =
 
 	if (self.anistate == ANISTATE_PUNCH)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Punch")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Punch");
-
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += speed;
+		Monster_PlayAttack("Punch");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_SLASH)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Slash")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Slash");
-
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += speed;
+		Monster_PlayAttack("Slash");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_STAB)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Stab")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Stab");
-
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += speed;
+		Monster_PlayAttack("Stab");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_SMASH)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Smash")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Smash");
-
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += speed;
+		Monster_PlayAttack("Smash");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_ARCHERY)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Archery")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Archery");
-
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += speed;
+		Monster_PlayAttack("Archery");
 		return;
 	}
 

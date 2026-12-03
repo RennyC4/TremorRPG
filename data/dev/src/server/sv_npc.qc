@@ -294,6 +294,7 @@ void(entity e) NPC_CommitState =
     e.last_off_hand = e.off_hand;
     e.last_anistate = e.anistate;
     e.last_attack_speed = e.attack_speed;
+    e.last_attack_seq = e.attack_seq;
 	e.last_alpha = e.alpha;
 	e.last_displayname = e.displayname;
 	e.last_speed = e.speed;
