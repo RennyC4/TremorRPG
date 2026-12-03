@@ -99,6 +99,9 @@ void() CSQC_Precache =
 
 void() CSQC_Ent_Remove =
 {
+	if (self == localplayer)
+		localplayer = world;
+
 	// clean up CSQC ents
 	if (self.skeletonindex)
 		skel_delete(self.skeletonindex);
@@ -206,9 +209,27 @@ void(string rendererdescription) CSQC_RendererRestarted =
 	localcmd("exec haze.cfg\n");
 };
 
+// Run local player prediction for this frame. Must happen BEFORE the camera reads vPlayerOrigin,
+// otherwise the camera trails the player model by one frame and judders whenever the framerate varies.
+void() LocalPlayer_Predict =
+{
+	if (!localplayer || wasfreed(localplayer) || localplayer.entnum != player_localentnum)
+	{
+		localplayer = world;
+		return;
+	}
+
+	entity oself = self;
+	self = localplayer;
+	entity_predict(self, predict_callback);
+	self = oself;
+};
+
 // CALLED EVERY CLIENT RENDER FRAME
 void(float width, float height, float menushown) CSQC_UpdateView =
 {
+	LocalPlayer_Predict();
+
 	//================
 	// DEVELOPER MODE: used for terrain editing
 	//================
@@ -977,6 +998,8 @@ void(float flIsNew) CSQC_Ent_Update =
             self.prediction_error = '0 0 0';
             self.prediction_error_time = 0;
         }
+        if (self.entnum == player_localentnum)
+            localplayer = self;
         // The entity's origin/velocity hold PREDICTED (local player) or INTERPOLATED
         // (other players) values here, not the last server state. Fields the server
         // didn't resend are unchanged server-side, so restore the last server snapshot

@@ -3213,21 +3213,67 @@ float(entity target,vector i_move, vector i_angles,float i_buttons,float i_impul
 };
 
 void(entity e) Tremor_PlayerPhysics; // sh_physics.qc
-void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict =
-{
-	target.origin = target.last_origin;
-	target.velocity = target.last_velocity;
-	//target.angles = target.last_angles;
 
-	for (float i = servercommandframe+1; i <= clientcommandframe; i+=1)
+// Prediction smoothing state (local player only)
+.vector pred_base_origin;	// server state the last prediction started from
+.vector pred_base_velocity;
+.float pred_base_frame;		// servercommandframe that state belongs to
+.vector pred_smooth_error;	// visual offset that eases out prediction corrections
+
+const float PRED_ERROR_HALFLIFE = 0.035;	// seconds for a correction to shrink by half
+const float PRED_ERROR_MAX = 64;			// bigger corrections (teleports, respawns) snap instead of easing
+
+// Replay every input the server hasn't acknowledged yet, starting from a given server state
+vector(entity target, vector base_org, vector base_vel, float first_frame, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict_from =
+{
+	target.origin = base_org;
+	target.velocity = base_vel;
+
+	for (float i = first_frame; i <= clientcommandframe; i+=1)
 	{
 		if (!getinputstate(i))
 			continue; //that input frame is too old
-			
+
 		callback(target, input_movevalues, input_angles, input_buttons, input_impulse, input_timelength, servercommandframe+1, clientcommandframe);
 
 		input_buttons &= ~2; // taking over +jump
 		Tremor_PlayerPhysics(target); // sh_physics.qc, same code the server runs
-		vPlayerOrigin = target.origin;
 	}
+	return target.origin;
+};
+
+// Called ONCE per render frame from CSQC_UpdateView, before the camera is placed
+void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict =
+{
+	// Ease out any earlier correction (frame-rate independent)
+	target.pred_smooth_error = target.pred_smooth_error * pow(0.5, frametime / PRED_ERROR_HALFLIFE);
+	if (vlen(target.pred_smooth_error) < 0.01)
+		target.pred_smooth_error = '0 0 0';
+
+	// A new server state arrived since last frame: measure how far the prediction moves
+	// because of it, and hide that jump by easing it out instead of snapping
+	float rebased = (target.pred_base_frame && (servercommandframe != target.pred_base_frame
+		|| target.last_origin != target.pred_base_origin || target.last_velocity != target.pred_base_velocity));
+
+	vector old_pred = '0 0 0';
+	if (rebased)
+		old_pred = entity_predict_from(target, target.pred_base_origin, target.pred_base_velocity, target.pred_base_frame+1, callback);
+
+	vector new_pred = entity_predict_from(target, target.last_origin, target.last_velocity, servercommandframe+1, callback);
+
+	if (rebased)
+	{
+		target.pred_smooth_error += old_pred - new_pred;
+		if (vlen(target.pred_smooth_error) > PRED_ERROR_MAX)
+			target.pred_smooth_error = '0 0 0';
+	}
+
+	target.pred_base_origin = target.last_origin;
+	target.pred_base_velocity = target.last_velocity;
+	target.pred_base_frame = servercommandframe;
+
+	// Draw position = prediction + easing offset. Next frame starts again from the server state,
+	// so this offset never feeds back into the physics.
+	setorigin(target, new_pred + target.pred_smooth_error);
+	vPlayerOrigin = target.origin;
 };

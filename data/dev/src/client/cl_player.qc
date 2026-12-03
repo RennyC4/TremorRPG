@@ -974,10 +974,12 @@ float(void) Player_PreDraw =
 {
     if (self.entnum == player_localentnum)
     {
+		// Prediction already ran this frame in CSQC_UpdateView (LocalPlayer_Predict), before the camera was placed.
+		// Face the current view yaw instead of the server's echo of it, which arrives at network rate + ping
+		// and makes the model turn in steps against the camera.
 		self.angles_x = 0;
-		// vPlayerOrigin = self.origin;
+		self.angles_y = view_angles_y;
 		self.renderflags = RF_EXTERNALMODEL;
-		entity_predict(self,predict_callback);
 		Skeleton_ObjectDraw();
 		Player_Animate();
 		Player_Think();
