@@ -736,10 +736,23 @@ void() Player_DayNightHandler =
 	}
 };
 
+float cl_last_menu; // menu state from the last frame, to see menus open and close
+
 void() Player_Screen =
 {
 	float player_loggedin = getstatf(STAT_LOGGEDIN);
 	float player_menu = getstatf(STAT_MENU);
+
+	// Mouse cursor follows the real menu state: on when a menu opens (keys, HUD icons, NPCs, login),
+	// stays on while switching between menus, off when every menu is closed (Escape, X, death...)
+	if (player_menu != cl_last_menu)
+	{
+		if (player_menu && !cl_last_menu)
+			cursor_mode = TRUE;
+		else if (!player_menu && cl_last_menu)
+			cursor_mode = FALSE;
+		cl_last_menu = player_menu;
+	}
 
 	if (player_menu > 0)
 	{

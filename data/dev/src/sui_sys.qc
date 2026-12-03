@@ -742,7 +742,9 @@ float(string command) sui_listen_command =
 	float num_binds = tokenize(findkeysforcommandex(command));
 	for (int i = 0; i < num_binds; i++)
 	{
-		float keycode = stof(argv(i));
+		float keycode = stringtokeynum(argv(i)); // findkeysforcommandex returns key names, not numbers
+		if (keycode < 0)
+			continue; // name it couldn't convert (e.g. a modifier combo)
 		_scan_listens[_scan_listen_count] = keycode;
 		_scan_listen_count += 1;
 		for (int j = 0; j < _input_length; j++)
@@ -917,11 +919,10 @@ void(float maxlen, __inout string text, __inout float cursor_pos) sui_cap_input_
 
 void(string command) _sui_unbind =
 {
-	tokenize(findkeysforcommandex(command));
-	string keyname = keynumtostring(stof(argv(0)));
-	string altkeyname = keynumtostring(stof(argv(1)));
-	localcmd(sprintf("unbind %s\n", keyname));
-	localcmd(sprintf("unbind %s\n", altkeyname));
+	// findkeysforcommandex returns key names, unbind every key bound to this command
+	float num_binds = tokenize(findkeysforcommandex(command));
+	for (float i = 0; i < num_binds; i++)
+		localcmd(sprintf("unbind %s\n", argv(i)));
 };
 
 void(float scan, string command) _sui_do_keybind =
@@ -1286,9 +1287,13 @@ string(string id, vector pos, vector size, string name, string command) sui_bind
 		sui_start_bind(command, name);
 	}
 	
-	tokenize(findkeysforcommandex(command));
-	string keyname = keynumtostring(stof(argv(0)));
-	if (keyname == "01") keyname = "unbound";
+	// findkeysforcommandex returns key names (not numbers), show up to two of them
+	float num_binds = tokenize(findkeysforcommandex(command));
+	string keyname = "unbound";
+	if (num_binds >= 1)
+		keyname = argv(0);
+	if (num_binds >= 2)
+		keyname = strcat(keyname, ", ", argv(1));
 	
 	return keyname;
 };

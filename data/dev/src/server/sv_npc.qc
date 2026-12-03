@@ -94,116 +94,98 @@ void(entity npc) NPC_LoadDialogue =
 	npc.npc_dialog = contents;
 };
 
-void(entity npc, entity player) NPC_SendDialogue =
+#define NPC_MAX_LISTED_QUESTS 32 // must match the client's npc_available_id / npc_turnin_id arrays
+#define NPC_DIALOGUE_CHUNK 1000 // characters per packet, keeps every message well under the size limit
+
+string npc_send_id[NPC_MAX_LISTED_QUESTS];
+string npc_send_name[NPC_MAX_LISTED_QUESTS];
+
+// One pass over a newline separated quest list: keep the quests this player can be offered
+// (or turn in), up to NPC_MAX_LISTED_QUESTS. Results go in npc_send_id / npc_send_name.
+float(entity player, string list, float turnins) NPC_CollectQuests =
 {
-	string line;
+	float n = tokenizebyseparator(list, "\n");
+	float count = 0;
+	float i;
 	string id;
-	float pos;
-	float available_count;
-	float turnin_count;
 	entity q;
 
-	if (npc.npc_dialog == "")
-		npc.npc_dialog = "I have nothing to say.";
-
-	//
-	// Count available quests
-	//
-
-	available_count = NPC_CountAvailableQuests(npc, player);
-
-	//
-	// Count turn-ins
-	//
-
-	turnin_count = NPC_CountTurnInQuests(npc, player);
-
-	//
-	// Send packet
-	//
-
-	msg_entity = player;
-
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_NPCINFO);
-
-	//
-	// Basic NPC information
-	//
-
-	WriteString(MSG_MULTICAST, npc.netname);
-	WriteString(MSG_MULTICAST, npc.npc_dialog);
-
-	//
-	// Available quests
-	//
-
-	WriteByte(MSG_MULTICAST, available_count);
-
-	line = npc.npc_quests;
-	while (line != "")
+	for (i = 0; i < n && count < NPC_MAX_LISTED_QUESTS; i++)
 	{
-		pos = strstrofs(line, "\n", 0);
+		id = strtolower(strtrim(argv(i)));
+		if (id == "")
+			continue;
 
-		if (pos >= 0)
+		if (turnins)
 		{
-			id = substring(line, 0, pos);
-			line = substring(line, pos + 1, strlen(line));
+			if (!Quest_CanTurnIn(player, id))
+				continue;
 		}
-		else
-		{
-			id = line;
-			line = "";
-		}
+		else if (!Quest_CanOffer(player, id))
+			continue;
 
-		id = strtolower(id);
+		q = Quest_Find(id);
+		if (!q)
+			continue;
 
-		if (Quest_CanOffer(player, id))
-		{
-			q = Quest_Find(id);
+		npc_send_id[count] = q.quest_id;
+		npc_send_name[count] = q.quest_name;
+		count++;
+	}
 
-			if (q)
-			{
-				WriteString(MSG_MULTICAST, q.quest_id);
-				WriteString(MSG_MULTICAST, q.quest_name);
-			}
-		}
+	return count;
+};
+
+void(entity npc, entity player) NPC_SendDialogue =
+{
+	float i;
+	float count;
+	float len;
+	string text;
+
+	text = npc.npc_dialog;
+	if (text == "")
+		text = "I have nothing to say.";
+
+	//
+	// Dialogue text in its own packets, split so any amount of text fits
+	//
+
+	len = strlen(text);
+	for (i = 0; i == 0 || i < len; i += NPC_DIALOGUE_CHUNK)
+	{
+		msg_entity = player;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_NPCDIALOGUE);
+		WriteByte(MSG_MULTICAST, (i == 0) ? 0 : 1); // 0 = new text, 1 = append
+		WriteString(MSG_MULTICAST, substring(text, i, NPC_DIALOGUE_CHUNK));
+		multicast([0,0,0], MULTICAST_ONE_R);
 	}
 
 	//
-	// Turn-in quests
+	// NPC name and quest lists
 	//
 
-	WriteByte(MSG_MULTICAST, turnin_count);
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_NPCINFO);
 
-	line = npc.npc_turnins;
-	while (line != "")
+	WriteString(MSG_MULTICAST, npc.netname);
+
+	count = NPC_CollectQuests(player, npc.npc_quests, FALSE); // available
+	WriteByte(MSG_MULTICAST, count);
+	for (i = 0; i < count; i++)
 	{
-		pos = strstrofs(line, "\n", 0);
+		WriteString(MSG_MULTICAST, npc_send_id[i]);
+		WriteString(MSG_MULTICAST, npc_send_name[i]);
+	}
 
-		if (pos >= 0)
-		{
-			id = substring(line, 0, pos);
-			line = substring(line, pos + 1, strlen(line));
-		}
-		else
-		{
-			id = line;
-			line = "";
-		}
-
-		id = strtolower(id);
-
-		if (Quest_CanTurnIn(player, id))
-		{
-			q = Quest_Find(id);
-
-			if (q)
-			{
-				WriteString(MSG_MULTICAST, q.quest_id);
-				WriteString(MSG_MULTICAST, q.quest_name);
-			}
-		}
+	count = NPC_CollectQuests(player, npc.npc_turnins, TRUE); // ready to turn in
+	WriteByte(MSG_MULTICAST, count);
+	for (i = 0; i < count; i++)
+	{
+		WriteString(MSG_MULTICAST, npc_send_id[i]);
+		WriteString(MSG_MULTICAST, npc_send_name[i]);
 	}
 
 	multicast([0,0,0], MULTICAST_ONE_R);

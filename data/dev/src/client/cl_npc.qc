@@ -5,6 +5,7 @@
 float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 {
 	vector pos = startpos;
+	vector textsize = MENU_TEXT_SMALL * UI_TextScale(); // scales with the window like the rest of the UI
 
 	float len = strlen(text);
 	float i;
@@ -21,7 +22,7 @@ float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 		{
 			if (line != "")
 			{
-				sui_text(pos, MENU_TEXT_SMALL, line, MENU_TEXT_1, 1, 0);
+				sui_text(pos, textsize, line, MENU_TEXT_1, 1, 0);
 
 				lines += 1;
 				pos_y += UI(10);
@@ -33,7 +34,7 @@ float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 
 		string test = strcat(line, ch);
 
-		if (UI(stringwidth(StripColors(test), 1)) <= max_width)
+		if (stringwidth(test, TRUE, textsize) <= max_width) // measured at the size it's drawn
 		{
 			line = test;
 			continue;
@@ -58,7 +59,7 @@ float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 			string right = substring(line, split + 1, strlen(line) - split - 1);
 			//string right = substring(line, split + 1, strlen(line));
 
-			sui_text(pos, MENU_TEXT_SMALL, left, MENU_TEXT_1, 1, 0);
+			sui_text(pos, textsize, left, MENU_TEXT_1, 1, 0);
 
 			lines += 1;
 			pos_y += UI(10);
@@ -72,7 +73,7 @@ float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 		else
 		{
 			// No spaces at all, hard wrap.
-			sui_text(pos, MENU_TEXT_SMALL, line, MENU_TEXT_1, 1, 0);
+			sui_text(pos, textsize, line, MENU_TEXT_1, 1, 0);
 
 			lines += 1;
 			pos_y += UI(10);
@@ -86,7 +87,7 @@ float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 
 	if (line != "")
 	{
-		sui_text(pos, MENU_TEXT_SMALL, line, MENU_TEXT_1, 1, 0);
+		sui_text(pos, textsize, line, MENU_TEXT_1, 1, 0);
 		lines += 1;
 	}
 

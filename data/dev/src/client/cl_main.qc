@@ -381,38 +381,18 @@ float(string strCommand) CSQC_ConsoleCommand =
 	}
 	if (argv(0) == "show_character")
 	{
-		// turn off cursor mode if user closes menu by quick command
-		player_menu = getstatf(STAT_MENU);
-		if (!player_menu) cursor_mode = TRUE;
-		else cursor_mode = FALSE;
-
 		sendevent("PlayerShowStats", "");
 	}
 	if (argv(0) == "show_inventory")
 	{
-		// turn off cursor mode if user closes menu by quick command
-		player_menu = getstatf(STAT_MENU);
-		if (!player_menu) cursor_mode = TRUE;
-		else cursor_mode = FALSE;
-
 		sendevent("PlayerShowInventory", "");
 	}
 	if (argv(0) == "show_magic")
 	{
-		// turn off cursor mode if user closes menu by quick command
-		player_menu = getstatf(STAT_MENU);
-		if (!player_menu) cursor_mode = TRUE;
-		else cursor_mode = FALSE;
-
 		sendevent("PlayerShowMagic", "");
 	}
 	if (argv(0) == "show_questlog")
 	{
-		// turn off cursor mode if user closes menu by quick command
-		player_menu = getstatf(STAT_MENU);
-		if (!player_menu) cursor_mode = TRUE;
-		else cursor_mode = FALSE;
-
 		sendevent("PlayerShowQuestLog", "");
 	}
 	if (argv(0) == "toggle_camera") // send camera mode to SSQC for various reasons
@@ -462,7 +442,8 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	float atbonfire = getstatf(STAT_BONFIRE);
 
 	// Send input to UI if a menu is active, or cursor mode is toggled on
-	if (player_menu > 1 || cursor_mode)
+	// (the login screen sends input to the UI itself further down, don't send it twice)
+	if ((player_menu > 1 || cursor_mode) && player_menu != MENU_LOGIN)
 		sui_input_event(evtype, scanx, chary, devid);
 
 	// Normal gameplay input handling
@@ -675,12 +656,22 @@ void() CSQC_Parse_Event =
 	// NPC interaction update
 	//
 
+	// NPC dialogue text, in chunks so long dialogue can't overflow a message
+	if (event == CSQC_NPCDIALOGUE)
+	{
+		float npc_part = readbyte();
+		string npc_chunk = readstring();
+		if (!npc_part)
+			npc_dialogue = npc_chunk;
+		else
+			npc_dialogue = strcat(npc_dialogue, npc_chunk);
+	}
+
 	if (event == CSQC_NPCINFO)
 	{
 		float b;
 
-		npc_name = readstring();
-		npc_dialogue = readstring();
+		npc_name = readstring(); // dialogue text arrives separately in CSQC_NPCDIALOGUE
 
 		//
 		// Available quests

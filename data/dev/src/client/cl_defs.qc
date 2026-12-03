@@ -3139,6 +3139,7 @@ const float CSQC_QUEST_PREVIEW = 16; // preview quest accept/decline
 const float CSQC_QUEST_OBJECTIVE_COMPLETE = 17;
 const float CSQC_QUESTDETAILS = 18; // quest description
 const float CSQC_LOGINTOKEN = 19; // saved login token for "Use Last Login" / map transfers
+const float CSQC_NPCDIALOGUE = 20; // NPC dialogue text, sent in chunks before CSQC_NPCINFO
 
 float LerpAngle(float a1, float a2, float t)
 {
