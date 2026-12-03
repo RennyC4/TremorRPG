@@ -14,7 +14,8 @@
 #define ENT_FISHNODE 10
 #define ENT_ARROW 11 // arrows in flight, simulated client-side (sv_combat.qc / cl_misc.qc)
 #define ENT_RESNODE 12 // trees and ore nodes, fall / fade animated client-side (sv_misc.qc / cl_misc.qc)
-#define ENT_DECOR 13 // animated misc_model, frames advanced client-side (sv_misc.qc / cl_misc.qc)
+#define ENT_DECOR 13 // misc_model / barrel / func_illusionary, frames advanced client-side (sv_misc.qc / cl_misc.qc)
+#define ENT_BOBBER 14 // fishing bobber, flight simulated client-side, draws the fishing line (sv_job_fishing.qc / cl_misc.qc)
 
 // ENT_RESNODE send flags and states
 #define RN_SEND_INIT 1 // origin, yaw / roll, scale

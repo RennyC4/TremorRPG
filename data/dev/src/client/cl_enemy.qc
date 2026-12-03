@@ -117,11 +117,12 @@ float(void) Monster_PreDraw =
 
 	// interpolate stuff first to get proper angles/origin
 	entity_interpolate(self);
+	self.net_fade = Net_FadeFactor(self, NET_CLASS_DYNAMIC); // fade near the network culling edge
 	// animate and set objects after to get correct bone origins/angles (Skeleton_ObjectDraw blends the pose)
 	Monster_Animate();
 	Skeleton_ObjectDraw();
 
-	addentity(self);
+	Net_AddEntityFaded(self, self.net_fade);
 
 	return PREDRAW_NEXT;
 };

@@ -96,28 +96,60 @@ void(entity player) NPC_SendMarkers; // sv_npc.qc: "!" / "?" over quest NPCs
 // Network optimizations (2026-12-03)
 //
 
-// Distance culling for networked entities. The overworld is terrain (.hmp) which has no PVS,
-// so without this every client receives every entity in the zone.
-// sv_netcull_dist: 0 = off. Keep it >= 2000 (client lock-on range, LOCK_ON_DIST in cl_lockon.qc).
+// Distance culling for networked entities. The overworld is terrain (.hmp): FTE itself only culls entities
+// there at the terrain's "culldistance" (world.hmp sets _culldistance 16384, FTE's default is 4096).
+// That engine cull now only matters for entities the engine draws itself (set_prop buildings).
+// sv_netcull_dist: players, monsters, allies, arrows. 0 = off. Keep it >= 2000 (client lock-on range,
+//   LOCK_ON_DIST in cl_lockon.qc).
+// sv_netcull_scenery_dist: static things (NPCs, trees, ores, torches, bonfires, decor, dropped items).
+//   0 = off (the terrain culldistance still applies). Keep it below the terrain culldistance so this cull happens first.
+// Both are sent to clients as stats, which fade entities out over the last 400 units before the edge
+// (cl_customdefs.qc Net_FadeFactor), so nothing pops in or out.
+#define STAT_NETCULL_DIST 109 // must match cl_customdefs.qc
+#define STAT_NETCULL_SCENERY 110
 float net_cull_dist;
+float net_scenery_dist;
+float net_cull_stat; // what clients see: the distance, or -1 when that cull is off (0 would mean "stats not here yet")
+float net_scenery_stat;
 
-// TRUE if 'self' should be networked to 'viewer'
-float(entity viewer) Net_InRange =
+void() Net_UpdateCullVars =
 {
-	if (net_cull_dist <= 0)
+	net_cull_dist = cvar("sv_netcull_dist");
+	net_scenery_dist = cvar("sv_netcull_scenery_dist");
+	net_cull_stat = (net_cull_dist > 0) ? net_cull_dist : -1;
+	net_scenery_stat = (net_scenery_dist > 0) ? net_scenery_dist : -1;
+};
+
+// TRUE if 'self' is within 'dist' of 'viewer' (0 = no limit)
+float(entity viewer, float dist) Net_InRangeDist =
+{
+	if (dist <= 0)
 		return TRUE;
 	if (!viewer)
 		return TRUE; // world = demo (MVD) recording, which should see everything
 	if (viewer == self)
 		return TRUE; // never hide a player from themselves
 	vector d = self.origin - viewer.origin;
-	return (d * d) <= (net_cull_dist * net_cull_dist);
+	return (d * d) <= (dist * dist);
 };
 
-// customizeentityforclient version for regular (non-CSQC) entities: self = entity, other = client
+// Static scenery version of Net_InRange (sv_netcull_scenery_dist)
+float(entity viewer) Net_InRangeScenery =
+{
+	return Net_InRangeDist(viewer, net_scenery_dist);
+};
+
+// TRUE if 'self' should be networked to 'viewer' (players, monsters, allies, arrows)
+float(entity viewer) Net_InRange =
+{
+	return Net_InRangeDist(viewer, net_cull_dist);
+};
+
+// customizeentityforclient version for regular (non-CSQC) entities: self = entity, other = client.
+// Engine entities can't be faded client-side, so they use the larger scenery distance to keep the pop far away.
 float() Net_CustomizeInRange =
 {
-	return Net_InRange(other);
+	return Net_InRangeScenery(other);
 };
 
 // Distance culling for a regular (non-CSQC) entity such as a dropped item.

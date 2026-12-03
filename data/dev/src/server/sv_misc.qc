@@ -39,7 +39,7 @@ void() set_prop =
 
 float(entity ePVEnt, float flChanged) Dlight_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_DLIGHT);
@@ -70,7 +70,7 @@ void() set_dlight =
 
 float(entity ePVEnt, float flChanged) Fountain_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_FOUNTAIN);
@@ -95,7 +95,7 @@ void() part_fountain =
 
 float(entity ePVEnt, float flChanged) WallTorch1_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_WALLTORCH1);
@@ -124,7 +124,7 @@ void() misc_walltorch1 =
 
 float(entity ePVEnt, float flChanged) WallTorch2_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_WALLTORCH2);
@@ -174,32 +174,11 @@ void() misc_barrel =
 .float first_frame; // The starting frame of the animation
 .float last_frame; // The ending frame of the animation
 
-// Animated misc_models are CSQC entities (ENT_DECOR): sent once, the client steps the frames itself
-// (cl_misc.qc Decor_PreDraw). The server used to change .frame every step, an update to every client each time.
-// Must match the ENT_DECOR reader in cl_main.qc CSQC_Ent_Update.
-float(entity ePVEnt, float flChanged) Decor_SendEntity =
+void() misc_model_think =
 {
-	// Not distance culled: scenery that pops in looks wrong, and once sent it costs nothing
-	WriteByte(MSG_ENTITY, ENT_DECOR);
-	WriteCoord(MSG_ENTITY, self.origin_x);
-	WriteCoord(MSG_ENTITY, self.origin_y);
-	WriteCoord(MSG_ENTITY, self.origin_z);
-	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
-	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
-	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
-	WriteShort(MSG_ENTITY, self.modelindex);
-	WriteFloat(MSG_ENTITY, self.scale);
-	WriteByte(MSG_ENTITY, self.skin);
-	WriteFloat(MSG_ENTITY, self.alpha);
-	WriteFloat(MSG_ENTITY, self.effects);
-	WriteFloat(MSG_ENTITY, self.colormod_x);
-	WriteFloat(MSG_ENTITY, self.colormod_y);
-	WriteFloat(MSG_ENTITY, self.colormod_z);
-	WriteShort(MSG_ENTITY, self.first_frame);
-	WriteShort(MSG_ENTITY, self.last_frame);
-	WriteShort(MSG_ENTITY, self.frame); // starting frame
-	WriteFloat(MSG_ENTITY, self.speed); // seconds per frame, negative = backwards
-	return TRUE;
+    self.nextthink = time + fabs(self.speed);
+    self.frame = self.frame + sign(self.speed);
+    self.frame = wrap(self.frame, self.first_frame, self.last_frame);
 };
 
 /*
@@ -245,9 +224,8 @@ void() misc_model =
     if (!self.speed)
         self.speed = 10 / 60;
 
-	// Frames are advanced client-side (Decor_SendEntity), no think needed
-	self.SendEntity = Decor_SendEntity;
-	self.SendFlags = 1;
+	self.nextthink = time + self.speed;
+	self.think = misc_model_think;
 };
 
 //
@@ -262,7 +240,10 @@ void() misc_model =
 
 float(entity ePVEnt, float flChanged) ResNode_SendEntity =
 {
-	// Not distance culled: trees popping in and out would look wrong, and a standing one costs nothing once sent
+	// Scenery distance: clients fade it out before this edge (Net_FadeFactor), the terrain's own cull is further
+	if (!Net_InRangeScenery(ePVEnt))
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_RESNODE);
 	WriteByte(MSG_ENTITY, flChanged & (RN_SEND_INIT | RN_SEND_STATE));
 

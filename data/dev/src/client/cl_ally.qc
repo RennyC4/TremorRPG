@@ -95,7 +95,7 @@ float(void) Ally_PreDraw =
 	// Allies have swords + shields already on their model (TODO: Remove them?)
 	//Skeleton_ObjectDraw();
 
-	addentity(self);
+	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_DYNAMIC)); // fade near the network culling edge
 
 	return PREDRAW_NEXT;
 };

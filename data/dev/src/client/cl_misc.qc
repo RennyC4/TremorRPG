@@ -27,7 +27,9 @@ float(entity viewer, entity target) is_facing =
 
 float(void) Fountain_PreDraw =
 {
-	if (self.last_update_time < time)
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+
+	if (self.last_update_time < time && fade > 0)
 	{
 		if (timeofday != TIME_NIGHT)
 		{
@@ -49,7 +51,7 @@ float(void) Fountain_PreDraw =
 		self.last_update_time = time + 0.1;
 	}
 
-    addentity(self);
+    Net_AddEntityFaded(self, fade);
     return PREDRAW_NEXT;
 };
 
@@ -59,14 +61,16 @@ float(void) Fountain_PreDraw =
 
 float(void) WallTorch1_PreDraw =
 {
-	if (self.last_update_time < time)
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+
+	if (self.last_update_time < time && fade > 0)
 	{
 		makevectors(self.angles);
 		pointparticles(PART_WTORCH1, self.origin + v_forward * 18 + v_up * 22);
 		self.last_update_time = time + 0.1;
 	}
 
-    addentity(self);
+    Net_AddEntityFaded(self, fade);
     return PREDRAW_NEXT;
 };
 
@@ -76,14 +80,16 @@ float(void) WallTorch1_PreDraw =
 
 float(void) WallTorch2_PreDraw =
 {
-	if (self.last_update_time < time)
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+
+	if (self.last_update_time < time && fade > 0)
 	{
 		makevectors(self.angles);
 		pointparticles(PART_WTORCH1, self.origin + v_forward * 2 + v_up * 38);
 		self.last_update_time = time + 0.1;
 	}
 
-    addentity(self);
+    Net_AddEntityFaded(self, fade);
     return PREDRAW_NEXT;
 };
 
@@ -93,7 +99,9 @@ float(void) WallTorch2_PreDraw =
 
 float(void) Bonfire_PreDraw =
 {
-    if (self.last_update_time < time)
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+
+    if (self.last_update_time < time && fade > 0)
     {
         pointparticles(PART_BONFIRE, self.origin);
         self.last_update_time = time + 0.2;
@@ -113,7 +121,7 @@ float(void) Bonfire_PreDraw =
 			Draw_BonfireUse = TRUE;
 	}
 
-    addentity(self);
+    Net_AddEntityFaded(self, fade);
     return PREDRAW_NEXT;
 };
 
@@ -176,7 +184,7 @@ float(void) NPC_PreDraw =
 
     self.frame1time += speed;
 
-    addentity(self);
+    Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
     return PREDRAW_NEXT;
 };
 
@@ -256,9 +264,10 @@ float(void) FishNode_PreDraw =
     // Face movement direction
     self.angles_y = t * (180 / M_PI) + 90;
 
-    addentity(self);
+    Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
     return PREDRAW_NEXT;
 };
+
 //
 // Bonfire ambient loop: ambientsound() is permanent, so only start it once per bonfire position.
 // The bonfire entity can be sent again (packet loss, or coming back into sv_netcull_dist range)
@@ -319,7 +328,7 @@ float(void) Arrow_PreDraw =
 		self.origin = self.arrow_org0; // stuck / stopped: angles as sent by the server
 
 	setorigin(self, self.origin);
-	addentity(self);
+	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_DYNAMIC)); // fade near the network culling edge
 	return PREDRAW_NEXT;
 };
 
@@ -352,7 +361,7 @@ float(void) ResNode_PreDraw =
 	else if (self.rn_state == RN_FADING)
 		self.alpha = max(0.1, 0.95 - 0.5 * e);
 
-	addentity(self);
+	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
 	return PREDRAW_NEXT;
 };
 
@@ -376,7 +385,12 @@ float(void) Decor_PreDraw =
 
 	if (spd <= 0 || range < 1)
 	{
-		addentity(self);
+		// Not animated: fixed frame. frame1time keeps running so a framegroup model still plays its
+		// own animation, like it did as an engine-networked entity.
+		self.frame = self.decor_frame0;
+		self.frame1time = max(e, 0);
+		self.lerpfrac = 0;
+		Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
 		return PREDRAW_NEXT;
 	}
 
@@ -404,6 +418,153 @@ float(void) Decor_PreDraw =
 		self.lerpfrac = 1 - min(1, self.frame1time / blend);
 	}
 
-	addentity(self);
+	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
 	return PREDRAW_NEXT;
+};
+
+//
+// Fishing bobber (ENT_BOBBER, sv_job_fishing.qc Bobber_SendEntity) and the fishing line.
+// The server sends position + velocity at the cast and again when the path changes (stops, lands in water,
+// bounces), the arc is simulated here like arrows. The line is drawn from the owner's rod tip to the bobber
+// in FishingLines_Draw, called from CSQC_UpdateView once the camera is in place.
+//
+
+.float bobber_owner; // owner's entity number
+.float bobber_water; // floating in water (slack line)
+.vector bobber_org0;
+.vector bobber_vel0;
+.float bobber_time0;
+.float bobber_fade; // this frame's distance fade, for the line
+
+float(void) Bobber_PreDraw =
+{
+	if (self.bobber_vel0 != '0 0 0')
+	{
+		float dt = time - self.bobber_time0;
+		float grav = getstatf(STAT_PM_GRAVITY); // the server's sv_gravity
+
+		if (dt < 0)
+			dt = 0;
+		if (dt > 10) // the server gives up on a cast after 10 seconds
+			dt = 10;
+
+		self.origin = self.bobber_org0 + self.bobber_vel0 * dt;
+		self.origin_z = self.origin_z - 0.5 * grav * dt * dt;
+	}
+	else
+		self.origin = self.bobber_org0;
+
+	self.angles_y = anglemod(time * 100); // the server's MF_ROTATE spin (100 degrees a second)
+	setorigin(self, self.origin);
+
+	self.bobber_fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+	Net_AddEntityFaded(self, self.bobber_fade);
+	return PREDRAW_NEXT;
+};
+
+// Where the fishing line leaves the rod: the tip of models/fishrod.glb, transformed like the renderer does.
+// The tip was measured from the model's vertices: the far end of the rod, in gltf metres after its node
+// transform, converted to Quake axes (x = gltf z, y = gltf x, z = gltf y) the way FTE loads gltf.
+// If the rod model changes, re-measure this (or add a "tip" node and use gettagindex).
+// (The earlier version used the corners of the model's bounding box, which for these models isn't the rod's shape.)
+#define FISHROD_TIP_METRES '0.96137 0.17856 0.0311'
+
+vector(entity owner) FishingRod_Tip =
+{
+	entity rod = owner.weapon_vfx;
+
+	if (!rod || wasfreed(rod) || !rod.modelindex)
+		return owner.origin + '0 0 56';
+
+	// same unit scale FTE loads gltf with (mod_gltf_scale, 30 units per metre by default)
+	float units = cvar("mod_gltf_scale");
+	if (units <= 0)
+		units = 30;
+	vector tip = FISHROD_TIP_METRES * units * (rod.scale ? rod.scale : 1);
+
+	// the renderer scales pitch / roll of skeletal (gltf) models by r_meshpitch / r_meshroll
+	vector ang = rod.angles;
+	float mp = cvar("r_meshpitch");
+	float mr = cvar("r_meshroll");
+	ang_x = ang_x * (mp ? mp : 1);
+	ang_z = ang_z * (mr ? mr : 1);
+	makevectors(ang);
+
+	// model space (x forward, y left, z up) to world space
+	return rod.origin + v_forward * tip_x - v_right * tip_y + v_up * tip_z;
+};
+
+float fishline_shader_ready;
+#define FISHLINE_SEGMENTS 12
+#define FISHLINE_HALFWIDTH 0.25
+
+void(vector a, vector b, vector cam, float alpha) FishingLine_Segment =
+{
+	vector dir = b - a;
+	vector tocam = cam - a;
+
+	// side vector = crossproduct(dir, tocam), so the strip always faces the camera
+	vector side;
+	side_x = dir_y * tocam_z - dir_z * tocam_y;
+	side_y = dir_z * tocam_x - dir_x * tocam_z;
+	side_z = dir_x * tocam_y - dir_y * tocam_x;
+	if (vlen(side) < 0.001)
+		return;
+	side = normalize(side) * FISHLINE_HALFWIDTH;
+
+	R_PolygonVertex(a + side, '0 0 0', '0.85 0.85 0.8', alpha);
+	R_PolygonVertex(b + side, '1 0 0', '0.85 0.85 0.8', alpha);
+	R_PolygonVertex(b - side, '1 1 0', '0.85 0.85 0.8', alpha);
+	R_PolygonVertex(a - side, '0 1 0', '0.85 0.85 0.8', alpha);
+	R_EndPolygon();
+};
+
+void() FishingLines_Draw =
+{
+	entity b, owner;
+	vector tip, p0, p1, cam;
+	float dist, sag, i, t;
+
+	b = find(world, classname, "bobber");
+	if (!b)
+		return;
+
+	if (!fishline_shader_ready)
+	{
+		// a plain untextured strip, coloured / faded by vertex colour
+		shaderforname("tremor_fishline", "{\n cull disable\n {\n map $whiteimage\n rgbgen vertex\n alphagen vertex\n blendfunc blend\n }\n}");
+		fishline_shader_ready = TRUE;
+	}
+
+	cam = getproperty(VF_ORIGIN);
+
+	for (; b; b = find(b, classname, "bobber"))
+	{
+		if (b.bobber_fade <= 0 || !b.bobber_owner)
+			continue;
+
+		owner = findfloat(world, entnum, b.bobber_owner);
+		if (!owner || wasfreed(owner))
+			continue; // owner not known here (out of range), no line
+
+		tip = FishingRod_Tip(owner);
+		dist = vlen(b.origin - tip);
+
+		// slack line once it's floating, nearly straight while flying
+		if (b.bobber_water)
+			sag = min(dist * 0.12, 48);
+		else
+			sag = dist * 0.02;
+
+		R_BeginPolygon("tremor_fishline", 0, FALSE);
+		p0 = tip;
+		for (i = 1; i <= FISHLINE_SEGMENTS; i++)
+		{
+			t = i / FISHLINE_SEGMENTS;
+			p1 = tip + (b.origin - tip) * t;
+			p1_z = p1_z - sag * 4 * t * (1 - t);
+			FishingLine_Segment(p0, p1, cam, 0.7 * b.bobber_fade);
+			p0 = p1;
+		}
+	}
 };

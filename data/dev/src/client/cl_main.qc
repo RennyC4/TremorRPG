@@ -9,7 +9,12 @@ void() DrawDynamicLights =
 		float lev = f.light_lev;
 		float dist = vlen(vPlayerOrigin - f.origin);
 
-		if (vlen(f.origin - vPlayerOrigin) > 2000)
+		if (dist > 2000)
+			continue;
+
+		// fade out over the last NET_FADE_BAND units instead of switching off at 2000
+		lev *= bound(0, (2000 - dist) / NET_FADE_BAND, 1);
+		if (lev <= 0)
 			continue;
 
 		float want_noshadow = 0;
@@ -36,7 +41,11 @@ void() DrawDynamicLights =
 			f.pflags &= ~PFLAGS_CORONA;
 
 		if (lev < 5)
+		{
+			if (dist >= 2000 - NET_FADE_BAND)
+				continue; // fading out at the edge: just drop it once it's this dim
 			lev = 5; // stop dlight culling flicker
+		}
 
 		dynamiclight_add(f.origin + f.view_ofs, lev, [f.color_x, f.color_y, f.color_z], f.style, "", f.pflags);
 	}
@@ -80,6 +89,7 @@ void() CSQC_Precache =
 	precache_model("models/armor0.glb");
 	precache_model("models/arrow2.glb");
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
+	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
 	precache_model("models/bonfire.glb");
 
 	precache_model("models/hatchet0.glb");
@@ -380,6 +390,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	else
 		Camera_DeathCam();
 
+	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
 	renderscene(); // does what you think it does
 
 	CSQC_DrawMonsterPlaques();
@@ -1689,6 +1700,37 @@ void(float flIsNew) CSQC_Ent_Update =
 
 		if (flIsNew && timeofday_received)
 			DayNight_ApplyLight(self);
+	}
+
+	//
+	// Fishing bobber: must match Bobber_SendEntity (sv_job_fishing.qc)
+	//
+	if (flEntType == ENT_BOBBER)
+	{
+		if (flIsNew)
+		{
+			self.classname = "bobber"; // FishingLines_Draw looks for these
+			self.solid = SOLID_NOT;
+			self.movetype = MOVETYPE_NONE; // Bobber_PreDraw moves it, not CSQC physics
+			self.predraw = Bobber_PreDraw;
+			self.drawmask = MASK_ENGINE;
+			setmodel(self, "models/fishingbobber.glb");
+			self.scale = 0.5; // as the server spawns it
+			self.effects = EF_FULLBRIGHT;
+		}
+
+		self.bobber_owner = readentitynum();
+		self.bobber_org0_x = readcoord();
+		self.bobber_org0_y = readcoord();
+		self.bobber_org0_z = readcoord();
+		self.bobber_vel0_x = readcoord();
+		self.bobber_vel0_y = readcoord();
+		self.bobber_vel0_z = readcoord();
+		self.bobber_water = readbyte();
+		self.bobber_time0 = time;
+
+		self.origin = self.bobber_org0;
+		setorigin(self, self.origin);
 	}
 };
 

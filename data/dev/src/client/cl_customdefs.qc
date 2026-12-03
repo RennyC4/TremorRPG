@@ -52,3 +52,75 @@ vector() readvector =
 // Other players' attack clips
 .float seen_melee_finished; // last melee_finished seen, a change means a new attack
 .float attack_cycle;        // length of that attack, the clip is played over it
+
+//
+// Distance fade at the network culling edge (2026-12-03)
+//
+// The server stops sending entities past a distance (sv_netcull_dist for players / monsters / allies / arrows,
+// sv_netcull_scenery_dist for NPCs, trees, ores, torches, decor ... see Net_InRange in sv_customdefs.qc).
+// Both distances arrive as stats. Instead of popping in and out at that edge, entities fade over the last
+// NET_FADE_BAND units, so they're already invisible when the server adds or removes them.
+//
+
+#define STAT_NETCULL_DIST 109 // must match sv_customdefs.qc
+#define STAT_NETCULL_SCENERY 110
+#define NET_FADE_BAND 400
+#define NET_CLASS_DYNAMIC 0
+#define NET_CLASS_SCENERY 1
+#define NET_SCENERY_FALLBACK 4000 // only used before the server's stats arrive (sv_netcull_scenery_dist default)
+
+.float net_fade; // this frame's fade factor, used for attachments (Skeleton_ObjectDraw)
+
+// 1 = fully visible, 0 = at / past the culling edge
+float(entity e, float netclass) Net_FadeFactor =
+{
+	if (e == localplayer)
+		return 1;
+
+	// Stats: the distance, -1 = that cull is off on the server, 0 = stats haven't arrived yet
+	float cull = getstatf(STAT_NETCULL_SCENERY);
+	if (!cull)
+		cull = NET_SCENERY_FALLBACK;
+
+	if (netclass == NET_CLASS_DYNAMIC)
+	{
+		float dyn = getstatf(STAT_NETCULL_DIST);
+		if (dyn > 0 && (cull < 0 || dyn < cull))
+			cull = dyn;
+	}
+
+	if (cull < 0)
+		return 1; // not culled by the server, nothing to fade
+
+	float band = min(NET_FADE_BAND, cull * 0.25);
+	return bound(0, (cull - vlen(e.origin - vPlayerOrigin)) / band, 1);
+};
+
+// An alpha value scaled by a fade factor. alpha 0 means "opaque" to the engine, so it is treated as 1,
+// and the result never reaches 0 (which would turn it opaque again).
+float(float base, float fade) Net_FadedAlpha =
+{
+	if (fade >= 1)
+		return base;
+	if (!base)
+		base = 1;
+	return max(base * fade, 0.002);
+};
+
+// addentity() with the fade applied, without changing the entity's own alpha
+void(entity e, float fade) Net_AddEntityFaded =
+{
+	if (fade <= 0)
+		return; // past the edge: don't draw at all
+
+	if (fade >= 1)
+	{
+		addentity(e);
+		return;
+	}
+
+	float a = e.alpha;
+	e.alpha = Net_FadedAlpha(a, fade);
+	addentity(e);
+	e.alpha = a;
+};

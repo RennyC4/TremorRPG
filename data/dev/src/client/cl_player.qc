@@ -470,6 +470,23 @@ void() Skeleton_ObjectDraw =
 		remove(self.helmet_vfx);
 		self.helmet_vfx = world;
 	}
+
+	// Attachment transparency, set every frame: stealth / runback alpha (as above) combined with the
+	// network culling distance fade (self.net_fade, set by the predraw). Setting it every frame also stops
+	// a stealth alpha from sticking after standing back up.
+	float att_base = (self.crouch || self.ai_mode == AI_RUNBACK) ? self.alpha : 0; // 0 = opaque
+	if (self.lantern_vfx)
+		self.lantern_vfx.alpha = Net_FadedAlpha(0, self.net_fade);
+	if (self.arrow_vfx)
+		self.arrow_vfx.alpha = Net_FadedAlpha(0, self.net_fade);
+	if (self.weapon_vfx)
+		self.weapon_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.offhand_vfx)
+		self.offhand_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.armor_vfx)
+		self.armor_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.helmet_vfx)
+		self.helmet_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 };
 
 //
@@ -996,6 +1013,7 @@ float(void) Player_PreDraw =
 		self.angles_x = 0;
 		self.angles_y = view_angles_y;
 		self.renderflags = RF_EXTERNALMODEL;
+		self.net_fade = 1; // never faded
 		Player_Animate();      // pick this frame's clip first...
 		Skeleton_ObjectDraw(); // ...then pose the skeleton and attachments from it (was a frame behind)
 		Player_Think();
@@ -1031,10 +1049,12 @@ float(void) Player_PreDraw =
         self.origin = vInterpolated;
         setorigin(self, self.origin);
 
+        self.net_fade = Net_FadeFactor(self, NET_CLASS_DYNAMIC); // fade near the network culling edge
         Skeleton_ObjectDraw();
 		FootstepThink(); // Hear other players walking
-		Player_CastingFX();
-        addentity(self);
+		if (self.net_fade > 0)
+			Player_CastingFX();
+        Net_AddEntityFaded(self, self.net_fade);
     }
 
     return PREDRAW_NEXT;

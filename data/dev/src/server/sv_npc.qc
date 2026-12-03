@@ -399,7 +399,7 @@ void() npc_use =
 
 float(entity ePVEnt, float flChanged) NPC_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_NPC);
@@ -672,7 +672,7 @@ void() set_npc =
 
 float(entity ePVEnt, float flChanged) Bonfire_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_BONFIRE);

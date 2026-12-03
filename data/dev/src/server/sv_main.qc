@@ -22,7 +22,7 @@ void() Quest_LoadAll;
 void() StartFrame =
 {
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
-	net_cull_dist = cvar("sv_netcull_dist"); // entity network culling distance (sv_customdefs.qc)
+	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
 };
 
 // Send SSQC values to CSQC
@@ -220,7 +220,10 @@ void() worldspawn =
 	registercvar("sv_multilogin", "0");
 	registercvar("sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
 	registercvar("sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
-	net_cull_dist = cvar("sv_netcull_dist");
+	registercvar("sv_netcull_scenery_dist", "4000"); // same for static scenery (NPCs, trees, torches ...), keep below world.hmp's _culldistance (the terrain's own cull), 0 = off
+	Net_UpdateCullVars();
+	globalstat(STAT_NETCULL_DIST, EV_FLOAT, "net_cull_stat"); // clients fade entities out before these edges
+	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");
 
 	// Tremor player physics, see sh_physics.qc
 	registercvar("tremor_physics", "1"); // 0 = engine physics

@@ -22,7 +22,7 @@ void(entity e) Fishing_ForceOff =
 //
 float(entity ePVEnt, float flChanged) FishingNode_SendEntity =
 {
-	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_FISHNODE);
@@ -82,6 +82,76 @@ void() fishing_node_respawn =
 	self.SendFlags |= ESF_HEALTH;
 	self.think = fishing_node_idle_check;
 	self.nextthink = time + 5;
+};
+
+//
+// Bobber networking: a CSQC entity (ENT_BOBBER). The client gets position + velocity at the cast and
+// simulates the arc itself (cl_misc.qc Bobber_PreDraw, which also draws the fishing line to the rod).
+// Sent again only when its path changes (lands, hits water, bounces) instead of every frame.
+// Must match the ENT_BOBBER reader in cl_main.qc CSQC_Ent_Update.
+//
+
+.vector bobber_sent_vel;
+.float bobber_sent_time;
+
+float(entity ePVEnt, float flChanged) Bobber_SendEntity =
+{
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
+	WriteByte(MSG_ENTITY, ENT_BOBBER);
+	WriteEntity(MSG_ENTITY, self.owner); // the line is drawn from this player's rod
+	WriteCoord(MSG_ENTITY, self.origin_x);
+	WriteCoord(MSG_ENTITY, self.origin_y);
+	WriteCoord(MSG_ENTITY, self.origin_z);
+	WriteCoord(MSG_ENTITY, self.velocity_x);
+	WriteCoord(MSG_ENTITY, self.velocity_y);
+	WriteCoord(MSG_ENTITY, self.velocity_z);
+	WriteByte(MSG_ENTITY, self.bobber_in_water);
+	return TRUE;
+};
+
+// Send the bobber's current position and velocity to clients again
+void(entity b) Bobber_Resync =
+{
+	b.bobber_sent_vel = b.velocity;
+	b.bobber_sent_time = time;
+	b.SendFlags |= 1;
+};
+
+// Clients assume a plain gravity arc from the last send. Resend if it stopped or bounced off something.
+void(entity b) Bobber_CheckResync =
+{
+	if (b.bobber_in_water)
+		return; // sent once when it settled, it doesn't move after that
+
+	if (b.velocity == '0 0 0')
+	{
+		if (b.bobber_sent_vel != '0 0 0')
+			Bobber_Resync(b);
+		return;
+	}
+
+	vector expect = b.bobber_sent_vel - [0, 0, cvar("sv_gravity") * (time - b.bobber_sent_time)];
+	if (vlen(b.velocity - expect) > 50)
+		Bobber_Resync(b);
+};
+
+// Runs every 0.1s during the first second of the cast (before DoJob_Fishing_Bobber takes over,
+// which keeps its original 1 second start): only keeps clients in sync, no gameplay
+void() DoJob_Fishing_Bobber; // below
+
+void() DoJob_Fishing_BobberWatch =
+{
+	Bobber_CheckResync(self);
+
+	if (time >= self.spawn_time + 1)
+	{
+		self.think = DoJob_Fishing_Bobber;
+		DoJob_Fishing_Bobber(); // sets its own nextthink (or removes the bobber)
+		return;
+	}
+	self.nextthink = time + 0.1;
 };
 
 //
@@ -231,6 +301,7 @@ void() DoJob_Fishing_Bobber =
 
 			self.origin_z += 16;
 			setorigin(self, self.origin);
+			Bobber_Resync(self); // clients: it's floating here now
 
 			float delay = 3 + random() * random() * 4;
 
@@ -245,6 +316,8 @@ void() DoJob_Fishing_Bobber =
 	}
 	else
 	{
+		Bobber_CheckResync(self);
+
 		if (self.flags & FL_ONGROUND)
 		{
 			string eventlog_print = (strcat("^4Fishing: ^1Failed!"));
@@ -307,9 +380,10 @@ void() DoJob_Fishing =
 	dir = normalize(dir);
 	bobber.velocity = bobber.velocity + dir * random_range(300, 600);
 
-	bobber.think = DoJob_Fishing_Bobber;
-	bobber.nextthink = time + 1;
-	Net_CullByDistance(bobber); // not sent to clients further than sv_netcull_dist
+	bobber.think = DoJob_Fishing_BobberWatch; // hands over to DoJob_Fishing_Bobber after 1 second, as before
+	bobber.nextthink = time + 0.1;
+	bobber.SendEntity = Bobber_SendEntity; // simulated client-side, see Bobber_SendEntity
+	Bobber_Resync(bobber);
 };
 
 //
