@@ -27,6 +27,7 @@ client/cl_hud_quest.qc
 client/cl_login.qc
 client/cl_npc.qc
 client/cl_music.qc
+client/cl_anim.qc
 client/cl_player.qc
 client/cl_playerani.qc
 client/cl_enemy.qc

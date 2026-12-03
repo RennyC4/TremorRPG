@@ -21,33 +21,25 @@ void(string clipname) Monster_PlayAttack =
 	if (self.attack_speed > 0)
 		rate = duration / self.attack_speed;
 
-
 	if (self.frame1time >= duration - 0.1)
 		self.frame1time = duration - 0.1; // hold final frame
 	else
 		self.frame1time += frametime * rate;
 };
 
+// Picks the clip (.frame) and advances .frame1time. Blending between clips is done afterwards by Anim_Pose().
 void() Monster_Animate =
 {
 	float speed = 1; // default base speed
-	float duration = frameduration(self.modelindex, self.frame);
 
 	if (self.anistate == ANISTATE_DEATH)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Death")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Death");
-
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += frametime * speed;
+		Anim_SetClip("Death");
+		Anim_PlayOnce(1);
 		return;
 	}
 
-	// adjust speed by attack stat
+	// adjust speed by attack stat (dodge and block use it too)
 	if (self.attack_speed)
 	{
 		if (self.anistate == ANISTATE_PUNCH) // punch speed (attack_type isn't networked for monsters/allies)
@@ -56,36 +48,18 @@ void() Monster_Animate =
 			speed /= self.attack_speed * 0.75;
 	}
 
-	speed *= frametime;
-
 	if (self.anistate == ANISTATE_DODGE)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Dodge")))
-		{
-			self.frame1time = 0; // reset timestamp
+		if (Anim_SetClip("Dodge"))
 			sound(self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
-		}
-		self.frame = frameforname(self.modelindex, "Dodge");
-
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += (speed * 2);
+		Anim_PlayOnce(speed * 2);
 		return;
 	}
-	
+
 	if (self.anistate == ANISTATE_BLOCK)
 	{
-		if (self.frame != (self.frame = frameforname(self.modelindex, "Block")))
-			self.frame1time = 0; // reset timestamp
-		self.frame = frameforname(self.modelindex, "Block");
-
-
-		if (self.frame1time >= duration - 0.1)
-			self.frame1time = self.frame1time; // hold
-		else
-			self.frame1time += (speed * 1.5);
+		Anim_SetClip("Block");
+		Anim_PlayOnce(speed * 1.5);
 		return;
 	}
 
@@ -119,40 +93,22 @@ void() Monster_Animate =
 		return;
 	}
 
-	speed = 1; // reset speed after attacking animations
-
-	if (self.anistate == ANISTATE_STUNNED)
-		self.frame = frameforname(self.modelindex, "Stunned");
-	
 	if (self.anistate == ANISTATE_IMPACT)
 	{
-		if (self.frame != frameforname(self.modelindex, "Impact"))
-		{
-			self.frame1time = 0;
-			self.frame = frameforname(self.modelindex, "Impact");
-		}
-		speed *= frametime;
-
-
-        if (self.frame1time >= duration - 0.1) // Switch frame at the end
-            self.frame1time = duration - 0.1;
-
-		self.frame1time += speed;
-		self.frame2time = self.frame1time;
+		Anim_SetClip("Impact");
+		Anim_PlayOnce(1);
 		return;
 	}
 
-
-	if (self.anistate == ANISTATE_NONE)
+	// Looping clips: these keep running time, as before
+	if (self.anistate == ANISTATE_STUNNED)
+		self.frame = frameforname(self.modelindex, "Stunned");
+	else if (self.anistate == ANISTATE_NONE)
 		self.frame = frameforname(self.modelindex, "Idle");
-	if (self.anistate == ANISTATE_RUN)
+	else if (self.anistate == ANISTATE_RUN)
 		self.frame = frameforname(self.modelindex, "Run");
 
-	speed = (speed * frametime);
-
-	self.frame1time += speed;
-	self.frame2time += speed;
-	//print (ftos(frameduration(self.modelindex,self.frame)), "\n");
+	self.frame1time += frametime;
 };
 
 float(void) Monster_PreDraw =
@@ -161,11 +117,11 @@ float(void) Monster_PreDraw =
 
 	// interpolate stuff first to get proper angles/origin
 	entity_interpolate(self);
-	// animate and set objects after to get correct bone origins/angles
+	// animate and set objects after to get correct bone origins/angles (Skeleton_ObjectDraw blends the pose)
 	Monster_Animate();
 	Skeleton_ObjectDraw();
 
 	addentity(self);
-	
+
 	return PREDRAW_NEXT;
 };

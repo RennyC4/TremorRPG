@@ -29,13 +29,16 @@ void() Skeleton_ObjectDraw =
 {
 	string gender = getstats(STAT_GENDER); // TODO? send .gender from SSQC, this is shared with monsters that use player bones
 
-	if (!self.skeletonindex)
+	// First time (or new model): start from Idle. Anim_Pose() then creates the skeleton object.
+	if (self.modelindex && self.ablend_model != self.modelindex)
 	{
-		self.skeletonindex = skel_create(self.modelindex);
 		self.frame = frameforname(self.modelindex, "Idle");
+		self.frame1time = 0;
+		self.anim_state = ANIM_IDLE;
 	}
-	skel_build(self.skeletonindex, self, self.modelindex, 0, 0, 0, 1);
-	Skeleton_Animate();
+
+	Anim_Pose(self);     // build the skeleton, cross-fading between clips (cl_anim.qc)
+	Skeleton_Animate();  // dodge rotation on top
 
 	// draw lantern
 	if (self.effects == EF_BRIGHTLIGHT)
@@ -980,8 +983,8 @@ float(void) Player_PreDraw =
 		self.angles_x = 0;
 		self.angles_y = view_angles_y;
 		self.renderflags = RF_EXTERNALMODEL;
-		Skeleton_ObjectDraw();
-		Player_Animate();
+		Player_Animate();      // pick this frame's clip first...
+		Skeleton_ObjectDraw(); // ...then pose the skeleton and attachments from it (was a frame behind)
 		Player_Think();
 
 		addentity(self);

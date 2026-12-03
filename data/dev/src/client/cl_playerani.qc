@@ -148,17 +148,19 @@ void() OtherPlayer_Anistate =
 
 
 	self.frame1time += speed;
-	self.frame2time = self.frame1time;
 };
 
 //
 // These 'animations' are done through rotations of the skeleton itself
 //
 
+.float hips_yaw; // dodge rotation currently applied, turns toward the target instead of snapping
+
+// Runs after Anim_Pose() has built the skeleton for this frame
 void() Skeleton_Animate =
 {
-	//vector ang = getproperty(VF_ANGLES);
-    skel_build(self.skeletonindex, self, self.modelindex, 0, 0, 0, 1);
+	if (!self.skeletonindex)
+		return;
 
     float yaw = 0;
 
@@ -172,11 +174,41 @@ void() Skeleton_Animate =
         else if (self.dodgedir == 6) yaw = 135;  // back-right
         else if (self.dodgedir == 7) yaw = 45;   // front-right
     }
-	else // no dodge
-		yaw = 0;
 
-	makevectors([0, yaw, 0]);
-	skel_premul_bone(self.skeletonindex, skel_find_bone(self.skeletonindex, "mixamorig:Hips"), '0 0 0', v_forward, v_right, v_up);
+	// Turn at up to 180 degrees per 0.1s (scaled like the clip fades), in step with the dodge clip fading in/out
+	if (autocvar_cl_animblend <= 0)
+		self.hips_yaw = yaw;
+	else
+	{
+		float diff = yaw - self.hips_yaw;
+		while (diff > 180)
+			diff -= 360;
+		while (diff < -180)
+			diff += 360;
+
+		float step = frametime * 1800 / autocvar_cl_animblend;
+		if (fabs(diff) <= step)
+			self.hips_yaw = yaw;
+		else if (diff > 0)
+			self.hips_yaw += step;
+		else
+			self.hips_yaw -= step;
+
+		if (self.hips_yaw > 180)
+			self.hips_yaw -= 360;
+		else if (self.hips_yaw < -180)
+			self.hips_yaw += 360;
+	}
+
+	if (self.hips_yaw == 0)
+		return; // no rotation
+
+	float hips = skel_find_bone(self.skeletonindex, "mixamorig:Hips");
+	if (!hips)
+		return; // a model without this rig
+
+	makevectors([0, self.hips_yaw, 0]);
+	skel_premul_bone(self.skeletonindex, hips, '0 0 0', v_forward, v_right, v_up);
 };
 
 //
@@ -528,7 +560,6 @@ void() Player_Animate =
 
 
 		self.frame1time += speed;
-		self.frame2time = self.frame1time;
 		return;
 	}
 
@@ -546,12 +577,10 @@ void() Player_Animate =
 		}
 		speed *= frametime;
 
-        if (self.frame1time >= duration - 0.1) // Switch frame at the end
+        if (self.frame1time >= duration - 0.1) // Hold final frame at end (used to add frametime after clamping, which jittered)
             self.frame1time = duration - 0.1;
-
-
-		self.frame1time += speed;
-		self.frame2time = self.frame1time;
+        else
+            self.frame1time += speed;
 		return;
 	}
 
@@ -571,7 +600,6 @@ void() Player_Animate =
 
 
 		self.frame1time += speed;
-		self.frame2time = self.frame1time;
 		return;
 	}
 
@@ -591,7 +619,6 @@ void() Player_Animate =
 
 
 		self.frame1time += speed;
-		self.frame2time = self.frame1time;
 		return;
 	}
 
@@ -929,5 +956,4 @@ void() Player_Animate =
     // Advance animation time
     // -----------------------------
     self.frame1time += speed;
-    self.frame2time = self.frame1time;
 };
