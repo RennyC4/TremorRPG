@@ -1313,13 +1313,16 @@ void() Player_Think =
 
 	float levitating = (self.levitate_finished > time);
 	float melee = (self.melee_finished > time);
-	if (!levitating && !melee)
+	// Attacks used to switch prediction to MOVETYPE_FLY because the client didn't know the server
+	// drops maxspeed during attacks. It does now (STAT_PM_MAXSPEED), so only levitation flies.
+	if (!levitating)
 	{
 		if (self.health <= 0)
 			self.movetype = MOVETYPE_TOSS;
 		else
 			self.movetype = MOVETYPE_WALK;
-		Player_DoJump();
+		if (!melee)
+			Player_DoJump();
 	}
 	else // levitation movetype handler
 	{

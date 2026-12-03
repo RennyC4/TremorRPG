@@ -154,6 +154,7 @@ noref void() CSQC_WorldLoaded =
 	registercommand("+use", "Use what is in front of player\n");
 	registercommand("quick_health", "Use a health potion\n");
 	registercommand("quick_mana", "Use a mana potion\n");
+	registercommand("tremor_physinfo", "Shows the player physics settings received from the server\n");
 
 	CSQC_Precache();
 	last_input_time = time + 15; // reset idle cam on map change
@@ -327,6 +328,19 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 float(string strCommand) CSQC_ConsoleCommand =
 {
 	tokenize(strCommand);
+
+	// Player physics settings as received from the server (sh_physics.qc)
+	if (argv(0) == "tremor_physinfo")
+	{
+		if (getstatf(STAT_PM_ENABLED))
+			print("Tremor physics: ^2ON^7\n");
+		else
+			print("Tremor physics: ^1OFF^7 (engine physics)\n");
+		print(sprintf("  maxslope %g, stepheight %g\n", getstatf(STAT_PM_MAXSLOPE), getstatf(STAT_PM_STEPHEIGHT)));
+		print(sprintf("  gravity %g, friction %g, accelerate %g, stopspeed %g\n", getstatf(STAT_PM_GRAVITY), getstatf(STAT_PM_FRICTION), getstatf(STAT_PM_ACCELERATE), getstatf(STAT_PM_STOPSPEED)));
+		print(sprintf("  current maxspeed %g\n", getstatf(STAT_PM_MAXSPEED)));
+		return TRUE;
+	}
 
 	if (cvar("developer") > 0) // terrain editor
 		return editor_brushes_command();

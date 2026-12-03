@@ -2930,6 +2930,14 @@ float quest_preview_reward_item_count;
 #define STAT_MINING 98
 #define STAT_FISHING 99
 #define STAT_WOODCUTTING 100
+#define STAT_PM_MAXSPEED 101 // player physics: current maxspeed for client prediction
+#define STAT_PM_ENABLED 102 // player physics settings (globalstats), see sh_physics.qc
+#define STAT_PM_MAXSLOPE 103
+#define STAT_PM_STEPHEIGHT 104
+#define STAT_PM_GRAVITY 105
+#define STAT_PM_FRICTION 106
+#define STAT_PM_ACCELERATE 107
+#define STAT_PM_STOPSPEED 108
 
 // Inventory - Player
 #define MAX_INVENTORY 32
@@ -3202,6 +3210,7 @@ float(entity target,vector i_move, vector i_angles,float i_buttons,float i_impul
 	return FALSE;
 };
 
+void(entity e) Tremor_PlayerPhysics; // sh_physics.qc
 void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict =
 {
 	target.origin = target.last_origin;
@@ -3216,7 +3225,7 @@ void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_b
 		callback(target, input_movevalues, input_angles, input_buttons, input_impulse, input_timelength, servercommandframe+1, clientcommandframe);
 
 		input_buttons &= ~2; // taking over +jump
-		runstandardplayerphysics(target);
+		Tremor_PlayerPhysics(target); // sh_physics.qc, same code the server runs
 		vPlayerOrigin = target.origin;
 	}
 };

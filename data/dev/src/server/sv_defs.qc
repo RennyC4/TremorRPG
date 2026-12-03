@@ -2522,6 +2522,14 @@ const float ANISTATE_FISHIDLE = 25;
 #define STAT_MINING 98
 #define STAT_FISHING 99
 #define STAT_WOODCUTTING 100
+#define STAT_PM_MAXSPEED 101 // player physics: current maxspeed for client prediction
+#define STAT_PM_ENABLED 102 // player physics settings (globalstats), see sh_physics.qc
+#define STAT_PM_MAXSLOPE 103
+#define STAT_PM_STEPHEIGHT 104
+#define STAT_PM_GRAVITY 105
+#define STAT_PM_FRICTION 106
+#define STAT_PM_ACCELERATE 107
+#define STAT_PM_STOPSPEED 108
 
 // Music defs
 #define MUSIC_NONE       0

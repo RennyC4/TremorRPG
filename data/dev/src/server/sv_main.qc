@@ -19,7 +19,10 @@ void() spawn_cleanup;
 void() Quest_LoadAll;
 
 //called for each frame that QC runs
-void() StartFrame = {};
+void() StartFrame =
+{
+	PM_UpdateVars(); // player physics settings (sh_physics.qc)
+};
 
 // Send SSQC values to CSQC
 void() SSQC_SendValuesToCSQC =
@@ -96,6 +99,7 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_MINING, EV_FLOAT, skill_mining);
 	clientstat(STAT_FISHING, EV_FLOAT, skill_fishing);
 	clientstat(STAT_WOODCUTTING, EV_FLOAT, skill_woodcutting);
+	clientstat(STAT_PM_MAXSPEED, EV_FLOAT, maxspeed); // player physics prediction
 };
 
 void() worldspawn =
@@ -215,6 +219,20 @@ void() worldspawn =
 	// additional cvar setup
 	registercvar("sv_multilogin", "0");
 	registercvar("sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
+
+	// Tremor player physics, see sh_physics.qc
+	registercvar("tremor_physics", "1"); // 0 = engine physics
+	registercvar("tremor_maxslope", "0.35"); // steepest walkable ground, normal z (0.7 = Quake ~45 deg, 0.35 = ~69 deg)
+	registercvar("tremor_stepheight", "18"); // tallest ledge you can step onto
+
+	// Always force the physics defaults on map load (overrides config values).
+	// Console changes last until the next map load.
+	cvar_set("tremor_physics", "1");
+	cvar_set("tremor_maxslope", "0.35");
+	cvar_set("tremor_stepheight", "18");
+
+	PM_UpdateVars();
+	PM_RegisterStats();
 	registercvar("sv_expdmultiplier", "0");
 	registercvar("sv_goldmultiplier", "0");
 

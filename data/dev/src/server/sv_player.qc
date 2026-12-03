@@ -435,7 +435,7 @@ void() CSEv_PlayerCrouch =
 void() SV_RunClientCommand =
 {
 	input_buttons &= ~2; // taking over +jump
-	runstandardplayerphysics(self);
+	Tremor_PlayerPhysics(self); // sh_physics.qc, also used by client prediction
 };
 
 // function used for helping developer placing objects in terrain mode + cheats 
