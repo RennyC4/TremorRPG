@@ -12,7 +12,7 @@ void() User_ResumeCharacter_MapTransfer =
     string line;
 
     float v = fopen("sparms", FILE_READ);
-    if (v)
+    if (v >= 0) // fopen returns -1 on failure
     {
         if ((line = fgets(v)))
             Send_LastLogin = line;

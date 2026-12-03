@@ -10,7 +10,7 @@ void() m_init =
 	current_menu = MENU_MAIN;
 	
 	float v = fopen("sparms", FILE_WRITE); // write and wipe sParm file
-	if (v)
+	if (v >= 0) // fopen returns -1 on failure
 	{
 		fputs(v, "");
 		fclose(v);

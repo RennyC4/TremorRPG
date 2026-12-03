@@ -6,6 +6,7 @@ float quest_visible_count;
 float quest_visible_index[64];
 float quest_abandon_confirm;
 float quest_abandon_index;
+string quest_abandon_id; // abandon by id, the log can be rebuilt while the dialog is open
 
 string quest_objective_notify_name;
 string quest_objective_notify_text;
@@ -321,7 +322,7 @@ void() User_QuestLogScreen =
 		//
 
 		if (quest_log[q].status == QUEST_ACTIVE)
-			my_button("abandon_quest", [UI(80), detail_size_y - UI(25)], [UI(100), UI(16)], "^1Abandon", "") ? (quest_abandon_confirm = TRUE, quest_abandon_index = q) : 0;
+			my_button("abandon_quest", [UI(80), detail_size_y - UI(25)], [UI(100), UI(16)], "^1Abandon", "") ? (quest_abandon_confirm = TRUE, quest_abandon_index = q, quest_abandon_id = quest_log[q].id) : 0;
 	}
 
     sui_pop_frame();
@@ -347,7 +348,7 @@ void() User_QuestLogScreen =
 		my_button("abandon_yes", [UI(35),UI(65)], [UI(70),UI(16)], "^2Yes", "") ?
 		(
 			localsound("q_aban.wav"),
-			sendevent("User_AbandonQuest", "s", quest_log[quest_abandon_index].id),
+			sendevent("User_AbandonQuest", "s", quest_abandon_id),
 			quest_abandon_confirm = FALSE
 		) : 0;
 

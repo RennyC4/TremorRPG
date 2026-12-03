@@ -650,7 +650,7 @@ void() User_NPCBanking =
 	// all buttons
 	pos_y += 20;
 	
-	my_button("bank_deposit_all", [pos_x, pos_y], [240 / 2, 20], "Desposit All", "") ? sendevent("User_BankDepositAll", "s", BANK_AMOUNT) : 0;
+	my_button("bank_deposit_all", [pos_x, pos_y], [240 / 2, 20], "Deposit All", "") ? sendevent("User_BankDepositAll", "s", BANK_AMOUNT) : 0;
 	my_button("bank_withdraw_all", [pos_x+120, pos_y], [240 / 2, 20], "Withdraw All", "") ? sendevent("User_BankWithdrawAll", "s", BANK_AMOUNT) : 0;
 
 	pos_y += 25;

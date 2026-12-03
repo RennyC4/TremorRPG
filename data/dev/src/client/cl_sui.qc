@@ -180,6 +180,8 @@ void(string id, vector pos, vector size, float maxlen, __inout string text, __in
 };
 
 float tt_clear_finished;
+string tt_cache_id; // last tooltip file read
+string tt_cache;    // its contents
 void(string id, vector pos, vector size, string text) sui_tooltip =
 {
 	sui_push_frame(pos, size);
@@ -191,20 +193,30 @@ void(string id, vector pos, vector size, string text) sui_tooltip =
 	// open desc_itemname.txt for reading tooltip text
 	if (sui_is_hovered(id))
 	{
-		tt_contents = ""; // reset string
-
-		// setup file read
-		string line = "";
-		string readfile = strcat(id, ".txt");
-		float v = fopen(readfile, FILE_READ);
-		if (v >= 0)
+		// Only read the file when the hovered tooltip changes, not every frame
+		if (id != tt_cache_id)
 		{
-			while ((line = fgets(v)))
-				tt_contents = strcat(tt_contents, line, "\n");
-			fclose(v);
+			string contents = "";
+			string line = "";
+			string readfile = strcat(id, ".txt");
+			float v = fopen(readfile, FILE_READ);
+			if (v >= 0)
+			{
+				while ((line = fgets(v)))
+					contents = strcat(contents, line, "\n");
+				fclose(v);
+			}
+			else
+				print(strcat("sui_tooltip: Missing: ", id, ".txt file\n")); // print missing tooltip file
+
+			if (tt_cache_id)
+				strunzone(tt_cache_id);
+			if (tt_cache)
+				strunzone(tt_cache);
+			tt_cache_id = strzone(id);
+			tt_cache = strzone(contents);
 		}
-		else
-			print(strcat("sui_tooltip: Missing: ", id, ".txt file\n")); // print missing tooltip file
+		tt_contents = tt_cache;
 
 		tt_clear_finished = time + 0.1;
 	}

@@ -53,6 +53,8 @@ void() CSQC_LockOn_Focus_Update =
 
 void() CSQC_LockOn_Update =
 {
+    // Called from CSQC_UpdateView where self isn't the local player
+    entity me = findfloat(world, entnum, player_localentnum);
     float player_health = getstatf(STAT_HEALTH);
     float atbonfire = getstatf(STAT_BONFIRE);
 
@@ -63,7 +65,7 @@ void() CSQC_LockOn_Update =
     {
         // --- EARLY AUTO-UNLOCK (PVP checks before any rotation) ---
         if (
-            ((self.flags & FL_CLIENT) && self.pvp != 1 && (lock_on_target.flags & FL_CLIENT)) || // self turned off PVP
+            ((me.flags & FL_CLIENT) && me.pvp != 1 && (lock_on_target.flags & FL_CLIENT)) || // self turned off PVP
             ((lock_on_target.flags & FL_CLIENT) && lock_on_target.pvp != 1)                     // target turned off PVP
         )
         {
@@ -109,7 +111,7 @@ void() CSQC_LockOn_Update =
         player_health <= 0 ||
         atbonfire ||
         lock_on_target.health <= 0 ||
-        ((self.flags & FL_CLIENT) && self.pvp != 1 && (lock_on_target.flags & FL_CLIENT)) ||
+        ((me.flags & FL_CLIENT) && me.pvp != 1 && (lock_on_target.flags & FL_CLIENT)) ||
         ((lock_on_target.flags & FL_CLIENT) && lock_on_target.pvp != 1) ||
         vlen(lock_on_target.origin - vPlayerOrigin) > LOCK_ON_DIST ||
         lock_on_target.ai_mode == AI_RUNBACK))

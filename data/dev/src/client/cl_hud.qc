@@ -311,7 +311,7 @@ void(entity e) Draw_FloatingText =
             while (word_end < msg_len && substring(clean, word_end, 1) != " ")
                 word_end++;
 
-            string word = substring(e.floattext_msg, end_index, word_end - end_index);
+            string word = substring(clean, end_index, word_end - end_index); // cut the same string we measured
             string next_line = (line == "" ? word : strcat(line, " ", word));
             float w = stringwidth(next_line, TRUE, FLOATTEXT_SCALE);
 
@@ -1044,21 +1044,20 @@ float(float i) SkillValue =
 
 void(float atmin, float atmax, float atspd, float atype, float projmin, float projmax, float unarmed, float slash, float pierce, float bash, float archery, float &dps_out, string &type_out) Calc_DPS =
 {
-	float dps = (atmin + atmax * 0.5) / atspd;
+	// Average hit (same bonuses the server adds per hit) divided by seconds per attack
+	float avg = (atmin + atmax) * 0.5;
+	float dps;
 
 	if (!atype)
-		dps = (unarmed * 0.055) / atspd;
+		dps = (avg + unarmed * 0.055) / atspd;
 	else if (atype == 1)
-		dps += slash * 0.1;
+		dps = (avg + slash * 0.1) / atspd;
 	else if (atype == 2)
-		dps += pierce * 0.1;
+		dps = (avg + pierce * 0.1) / atspd;
 	else if (atype == 3)
-		dps += bash * 0.1;
+		dps = (avg + bash * 0.1) / atspd;
 	else
-	{
-		dps = (((atmin + atmax) * 0.5) + ((projmin + projmax) * 0.5)) / atspd;
-		dps += archery * 0.1;
-	}
+		dps = (avg + ((projmin + projmax) * 0.5) + archery * 0.1) / atspd;
 
 	string type;
 	if (!atype) type = "Unarmed";

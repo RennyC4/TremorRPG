@@ -374,7 +374,7 @@ void() credits_menu =
     };
 
 	//int numLines = lineHeight;
-	for (int i = 0; i < lineHeight; i++)
+	for (int i = 0; i < lines.length; i++) // number of credit lines
 		sui_text([xpos, ypos + lineHeight*i], MENU_TEXT_SMALL, lines[i], [1,1,1], 1, 0);
 
     sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);

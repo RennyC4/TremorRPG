@@ -133,20 +133,23 @@ float(void) Dlight_PreDraw =
 
 float(void) NPC_PreDraw =
 {
+	// Face the nearest visible player within range (checking every player in turn made the last one win)
+	entity nearest = world;
+	float nearest_dist = 125;
 	for (entity b = world; (b = find(b, classname, "player"));) 
 	{
 		float dist = vlen(b.origin - self.origin);
-		if (dist <= 125 && visible_ofs(b))
+		if (dist <= nearest_dist && visible_ofs(b))
 		{
-			self.goalentity = b;
-			TurnToTarget(0.75);
-		}
-		else
-		{
-			self.goalentity = world;
-			TurnToTarget(0.35);
+			nearest = b;
+			nearest_dist = dist;
 		}
 	}
+	self.goalentity = nearest;
+	if (nearest)
+		TurnToTarget(0.75);
+	else
+		TurnToTarget(0.35);
 
     // Only for local player
     for (entity e = world; (e = find(e, classname,"player")); )

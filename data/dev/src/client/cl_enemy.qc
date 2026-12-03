@@ -26,7 +26,7 @@ void() Monster_Animate =
 	// adjust speed by attack stat
 	if (self.attack_speed)
 	{
-		if (!self.attack_type) // punch speed
+		if (self.anistate == ANISTATE_PUNCH) // punch speed (attack_type isn't networked for monsters/allies)
 			speed /= self.attack_speed * 0.5;
 		else
 			speed /= self.attack_speed * 0.75;

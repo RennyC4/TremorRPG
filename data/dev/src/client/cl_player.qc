@@ -304,6 +304,7 @@ void() Skeleton_ObjectDraw =
 			self.armor_vfx = spawn();
 			self.armor_vfx.owner = self;
 			self.armor_vfx.worldlight = TRUE;
+			self.armor_vfx.drawmask = MASK_ENGINE; // visible for other players, the local player block below overrides this
 		}
 		else
 		{
@@ -384,13 +385,14 @@ void() Skeleton_ObjectDraw =
 	// Draw helmet
 	//
 
-	if (self.helmetname != "None")
+	if (self.helmetname != "None" && self.helmetname != "") // monsters don't send a helmet, "" means none
 	{
 		if (!self.helmet_vfx)
 		{
 			self.helmet_vfx = spawn();
 			self.helmet_vfx.owner = self;
 			self.helmet_vfx.worldlight = TRUE;
+			self.helmet_vfx.drawmask = MASK_ENGINE; // visible for other players, the local player block below overrides this
 		}
 		else
 		{
@@ -476,7 +478,7 @@ void() sParms_Read =
 	string line;
 
 	float v = fopen("sparms", FILE_READ); // read sParms
-	if (v)
+	if (v >= 0) // fopen returns -1 on failure
 	{
 		if ((line = fgets(v))) // skip first line
 		if ((line = fgets(v))) // skip second line
@@ -506,7 +508,7 @@ void() sParms_Write =
 
     float v = fopen("sparms", FILE_WRITE);
 
-    if (v)
+    if (v >= 0) // fopen returns -1 on failure
     {
         fputs(v, LOGIN_NAME, "\n");
         fputs(v, LOGIN_PASSWORD, "\n");   // <-- add this back
@@ -525,7 +527,7 @@ void() sParms_Write =
 void() sParms_Wipe =
 {
 	float v = fopen("sparms", FILE_WRITE);
-	if (v)
+	if (v >= 0) // fopen returns -1 on failure
 	{
 		fputs(v, "");
 		fclose(v);

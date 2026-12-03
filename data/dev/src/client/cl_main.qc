@@ -112,6 +112,8 @@ void() CSQC_Ent_Remove =
 		remove(self.arrow_vfx);
 	if (self.armor_vfx)
 		remove(self.armor_vfx);
+	if (self.helmet_vfx)
+		remove(self.helmet_vfx);
 	//
 	remove(self);
 };
@@ -305,7 +307,6 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	sui_begin(g_width, g_height);
 	if (showscores)
 	{
-		Hud_UpdateScores();
 		Hud_Scoreboard([0, 0, 0], virtsize);
 	}
 	Player_Screen(); // HUD, day/night rendering, etc
