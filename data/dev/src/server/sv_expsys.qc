@@ -21,7 +21,7 @@ void(entity targ) Player_CheckLevelUp =
         stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
 
         // Cap XP properly and calculate next level XP
-		targ.exp = targ.exp_oldnext = targ.exp_next;
+		targ.exp_oldnext = targ.exp_next; // keep any overflow exp, exp is a running total
         targ.exp_next = ceil(100 * (targ.level * targ.level * 1.15));
 
         pointparticles(PART_LEVELUP, targ.origin);
@@ -217,9 +217,7 @@ void(float which) CSEv_User_AddSkillPoint_f =
     // Determine effective cap (base cap + hard cap if any)
     float effective_cap = cap;
     if (skill_hardcap[which] > 0 && skill_hardcap[which] < cap)
-        effective_cap = skill_hardcap[which];
-    else if (skill_hardcap[which] > 0)
-        effective_cap = skill_hardcap[which];
+        effective_cap = skill_hardcap[which]; // hard caps can only lower the level based cap, never raise it
 
     // Check if skill can be increased
     if (current >= effective_cap)

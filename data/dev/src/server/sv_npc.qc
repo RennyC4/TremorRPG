@@ -10,6 +10,58 @@ void() npc_ai_think;
 .string npc_quests;
 .string npc_turnins;
 
+#define NPC_USE_RANGE 160 // slightly more than USEDISTANCE to allow for hull size / small movements
+
+// Is the player still close to the NPC they last talked to?
+float(entity player) NPC_PlayerNear =
+{
+	entity npc;
+
+	npc = player.npc_last_talk;
+
+	if (!npc)
+		return FALSE;
+
+	if (npc.classname != "npc")
+		return FALSE;
+
+	if (vlen(player.origin - npc.origin) > NPC_USE_RANGE)
+		return FALSE;
+
+	return TRUE;
+};
+
+// Does a newline separated list (npc_quests / npc_turnins) contain this quest id?
+float(string list, string id) NPC_ListHas =
+{
+	string line;
+	string entry;
+	float pos;
+
+	line = list;
+
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+
+		if (pos >= 0)
+		{
+			entry = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			entry = line;
+			line = "";
+		}
+
+		if (strtolower(entry) == id)
+			return TRUE;
+	}
+
+	return FALSE;
+};
+
 float(entity npc, entity player) NPC_CountAvailableQuests;
 float(entity npc, entity player) NPC_CountTurnInQuests;
 
@@ -254,8 +306,24 @@ void(string id) CSEv_QuestAccept_s =
 {
 	entity q;
 
+	id = strtolower(id);
+
+	// Must be near an NPC that actually offers this quest
+	if (!NPC_PlayerNear(self) || !NPC_ListHas(self.npc_last_talk.npc_quests, id))
+		return;
+
 	Quest_Accept(self, id);
 	q = Quest_Find(id);
+
+	// Quest_Accept can refuse (level too low, prerequisite, etc), don't show the accepted popup in that case
+	if (!Quest_IsActive(self, id))
+	{
+		if (self.npc_last_talk)
+			NPC_SendDialogue(self.npc_last_talk, self);
+
+		self.menu = MENU_DIALOGUE;
+		return;
+	}
 
 	msg_entity = self;
 
@@ -278,7 +346,11 @@ void(string id) CSEv_QuestAccept_s =
 
 void(string id) CSEv_QuestTurnIn_s =
 {
-	Quest_TurnIn(self, id);
+	id = strtolower(id);
+
+	// Must be near an NPC that actually takes this quest
+	if (NPC_PlayerNear(self) && NPC_ListHas(self.npc_last_talk.npc_turnins, id))
+		Quest_TurnIn(self, id);
 	if (self.npc_last_talk)
 		NPC_SendDialogue(self.npc_last_talk, self);
 };

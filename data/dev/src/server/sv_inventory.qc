@@ -31,6 +31,38 @@ float(entity player, string itemname) GetItemCount =
 // Buying an item from a vendor
 void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 {
+	// The price sent by the client can't be trusted. Must be near a vendor NPC,
+	// the item must be in its stock, and the price is taken from the NPC's list.
+	entity vendor;
+	float stock_i;
+	float in_stock;
+
+	if (self.classname != "player")
+		return;
+
+	if (!NPC_PlayerNear(self))
+		return;
+
+	vendor = self.npc_last_talk;
+
+	if (vendor.type != 0)
+		return;
+
+	in_stock = FALSE;
+
+	for (stock_i = 0; stock_i < vendor.inv_count; stock_i++)
+	{
+		if (vendor.inventory[stock_i] == itemname)
+		{
+			price = vendor.inventory_count[stock_i]; // NPCs use item count as the buying price
+			in_stock = TRUE;
+			break;
+		}
+	}
+
+	if (!in_stock)
+		return;
+
 	price -= ceil(self.skill_haggle * 0.5);
 	if (price < 1)
 		price = 1;
@@ -138,6 +170,16 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 // Selling an item to a vendor
 void(string itemname) CSEv_PlayerSellItem_s =
 {
+	// Must be near an NPC and actually own the item (also keeps itemname out of the file path unless it's a real item)
+	if (self.classname != "player")
+		return;
+
+	if (!NPC_PlayerNear(self))
+		return;
+
+	if (!HasItem(self, itemname))
+		return;
+
 	string line;
 	float price = 0;
 
@@ -225,6 +267,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 		if (targ.inventory[i] == itemname)
 		{	
 			targ.inventory_count[i] += count;
+			Quest_Event(targ, "collect", strtolower(itemname), count); // stacking onto an existing item counts as collecting too
 			return TRUE;
 		}
     }
@@ -300,6 +343,13 @@ void(string itemname) CSEv_DropItem_s =
 		float remaining = self.itemdrop_finished - time;
 		remaining = ceil(remaining);
 		sprint(self, PRINT_HIGH, "You must wait ", ftos(remaining), " more seconds before dropping another item.\n");
+		return;
+	}
+
+	// Can only drop what you own, otherwise items could be created from nothing
+	if (!HasItem(self, itemname))
+	{
+		sprint(self, PRINT_HIGH, "You don't have any ", itemname, " to drop.\n");
 		return;
 	}
 
@@ -540,19 +590,23 @@ void() Item_Touch =
     if (amount <= 0)
         amount = 1;
 
-    check = AddToInventory(other, self.netname, amount);
+    check = TRUE;
 
     // Only enforce potion limits if the item being picked up IS a potion
+    // This must happen BEFORE adding to the inventory, otherwise the potion is added even though the pickup is refused
     if (!strcmp(self.netname, "Health Potion") || !strcmp(self.netname, "Mana Potion"))
     {
         if (HasItem(other, self.netname))
         {
             h = GetItemCount(other, self.netname);
 
-            if (h > 2) // Already have more than 2? Block pickup
+            if (h + amount > 2) // Can only hold 2
                 check = FALSE;
         }
     }
+
+    if (check)
+        check = AddToInventory(other, self.netname, amount);
 
     if (check) // player can grab item
     {

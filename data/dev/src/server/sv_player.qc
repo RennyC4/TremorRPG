@@ -844,7 +844,7 @@ void() WaterUpdate =
 		{
 			if (self.drowning_finished < time)
 			{
-				if (ceil(self.health > self.max_health / 5))
+				if (self.health > ceil(self.max_health / 5))
 					DoDamage(self, world, ceil(self.max_health / 5), TRUE); // drowning
 				else
 					DoDamage(self, world, self.max_health, TRUE); // drowned
@@ -1754,6 +1754,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         self.last_main_hand = self.main_hand;
         self.last_off_hand = self.off_hand;
         self.last_armorname = self.armorname;
+        self.last_helmetname = self.helmetname;
     }
     if (flChanged & ESF_ANIMATION)
     {
@@ -1886,6 +1887,10 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 	self.netname = LOGIN_NAME;
 	CSEv_ResumeCharacter_ss(self.loginname, self.password);
 
+	// Resuming failed (bad name / wrong password), don't spawn them into the world
+	if (!self.loggedin)
+		return;
+
 	// security check
 	string line;
 	string add_ext = strcat("chr/", LOGIN_NAME, ".chr");
@@ -1893,7 +1898,8 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 	if (f >= 0)
 	{
 		self.guid = infokey(self, INFOKEY_P_GUID);
-		if (line = fgets(f)) // grab guid from file
+		line = fgets(f); // grab guid from file
+		fclose(f); // don't leak the file handle
 		if (line != "" && line != self.guid) // compare guid from file & user, server owner can wipe guid line if needed
 		{
 			sprint(self, PRINT_HIGH, "Server GUID does not match clients\n");
@@ -1921,6 +1927,11 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		sprint(self, PRINT_HIGH, strcat("^1Character name cannot be longer than ", ftos(CHARNAME_MAX), " characters\n"));
 		return;
 	}
+	if (!CharName_IsSafe(LOGIN_NAME)) // name becomes part of a file path
+	{
+		sprint(self, PRINT_HIGH, "^1Character name contains invalid characters\n");
+		return;
+	}
 
 	self.loginname = LOGIN_NAME; // Grab login name from CSQC
 	self.gender = LOGIN_GENDER; // Grab gender from CSQC
@@ -1930,6 +1941,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 	float v = fopen(add_ext, FILE_READ);
 	if (v >= 0) // User exists
 	{
+		fclose(v);
 		sprint (self, PRINT_HIGH, "That characters name is already taken\n");
 		return;
 	}

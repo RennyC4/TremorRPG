@@ -43,6 +43,23 @@ string EncodePassword(string username, string password)
 // FILE WRITE HELPERS
 // ============================================================
 
+// Character names are used to build file paths (chr/<name>.chr), refuse anything that could escape the folder
+float(string name) CharName_IsSafe =
+{
+	if (strstrofs(name, "/", 0) >= 0)
+		return FALSE;
+	if (strstrofs(name, "\\", 0) >= 0)
+		return FALSE;
+	if (strstrofs(name, ":", 0) >= 0)
+		return FALSE;
+	if (strstrofs(name, "\"", 0) >= 0)
+		return FALSE;
+	if (strstrofs(name, "..", 0) >= 0)
+		return FALSE;
+
+	return TRUE;
+};
+
 void(float f, string key, string value) SaveString =
 {
 	fputs(f, strcat(key, "=", value), "\n");
@@ -404,7 +421,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	fclose(f);
 
 	sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
-	Quest_SavePlayer(self);
+	Quest_SavePlayer(targ);
 };
 
 // ============================================================
@@ -415,6 +432,12 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 {
 	if (cvar("developer") > 0)
 		return;
+
+	if (!CharName_IsSafe(LOGIN_NAME))
+	{
+		sprint(self, PRINT_HIGH, "Character doesn't exist\n");
+		return;
+	}
 
 	float i;
 

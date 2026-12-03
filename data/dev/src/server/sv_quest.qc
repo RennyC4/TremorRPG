@@ -90,7 +90,6 @@ void(entity player, string id) Quest_Complete;
 void(entity player, string id) Quest_TurnIn;
 void(entity player, string type, string target, float amount) Quest_Event;
 void(entity player, string id) Quest_Unlock;
-float(entity player, string id) Quest_Completed;
 float(entity player, string id) Quest_CanOffer;
 float(entity player, string id) Quest_CanTurnIn;
 float(entity player, string id) Quest_IsActive;
@@ -714,7 +713,7 @@ float(entity player, string id) Quest_CanOffer =
 
 	if (q.required_quest)
 	{
-		if (!Quest_Completed(player, q.required_quest))
+		if (!Quest_IsCompleted(player, q.required_quest))
 			return FALSE;
 	}
 
@@ -761,6 +760,17 @@ void(entity player, string id) Quest_Accept =
 	if (!q)
 	{
 		dprint(sprintf("^1Quest_Accept: Quest not found: %s\n", id));
+		return;
+	}
+
+	//
+	// Server side validation: prerequisites, already turned in, already active
+	// (the client UI filters these, but the client can't be trusted)
+	//
+
+	if (!Quest_CanOffer(player, id))
+	{
+		dprint(sprintf("^3Quest_Accept: quest not available to player:^7 %s\n", id));
 		return;
 	}
 
@@ -1477,6 +1487,10 @@ void(string id) CSEv_User_AbandonQuest_s =
 	{
 		if (self.player_quest_id[i] != id)
 			continue;
+
+		// Only quests in progress can be abandoned, otherwise turned in quests could be reset and farmed
+		if (self.player_quest_status[i] != QUEST_ACTIVE && self.player_quest_status[i] != QUEST_COMPLETE)
+			break;
 
 		self.player_quest_status[i] = QUEST_LOCKED;
 		self.player_quest_progress[i] = 0;

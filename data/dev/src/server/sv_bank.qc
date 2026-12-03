@@ -9,6 +9,10 @@
 // Deposit
 void(string input) CSEv_User_BankDeposit_s =
 {
+	// Must be standing at a banker NPC
+	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+		return;
+
 	string clean = String_StripNonNumeric(input);
 	
 	if (clean == "" || stof(clean) <= 0)
@@ -43,6 +47,10 @@ void(string input) CSEv_User_BankDeposit_s =
 // Withdraw
 void(string input) CSEv_User_BankWithdraw_s =
 {
+	// Must be standing at a banker NPC
+	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+		return;
+
 	string clean = String_StripNonNumeric(input);
 	
 	if (clean == "" || stof(clean) <= 0)
@@ -77,6 +85,10 @@ void(string input) CSEv_User_BankWithdraw_s =
 // Deposit all carried gold
 void(string input) CSEv_User_BankDepositAll_s =
 {
+	// Must be standing at a banker NPC
+	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+		return;
+
 	if (self.gold <= 0)
 	{
 		sprint(self, PRINT_HIGH, "You have no gold to deposit!\n");
@@ -97,6 +109,10 @@ void(string input) CSEv_User_BankDepositAll_s =
 // Withdraw all bank gold
 void(string input) CSEv_User_BankWithdrawAll_s =
 {
+	// Must be standing at a banker NPC
+	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+		return;
+
 	if (self.gold_bank <= 0)
 	{
 		sprint(self, PRINT_HIGH, "You have no gold in the bank!\n");
