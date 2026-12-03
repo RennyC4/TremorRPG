@@ -57,3 +57,11 @@ float(float a) Net_AngleQ =
 		a -= 360;
 	return rint(a * 100);
 };
+
+//
+// Weather (2026-12-03): shared between SSQC and CSQC
+//
+// The server decides the weather (sv_weather.qc) and sends the target rain intensity as a global stat:
+// 0 = clear, up to 1 = heavy rain. Clients ease towards it and draw / play everything locally (cl_weather.qc).
+// 109 / 110 are the netcull distances, 111-113 the player physics stats.
+#define STAT_WEATHER 114

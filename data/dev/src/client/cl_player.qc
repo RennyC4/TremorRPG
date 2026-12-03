@@ -671,6 +671,10 @@ void() CSQC_Input_Frame =
 	}
 };
 
+// Rain thickens the fog and greys the screen a little (cl_weather.qc, compiled after this file)
+float(float base) Weather_FogDensity;
+void(vector scrsz) Weather_DrawOverlay;
+
 void() Player_DayNightHandler =
 {
 	if (substring(world.model, -3, 3) != "hmp")
@@ -703,7 +707,7 @@ void() Player_DayNightHandler =
 			if (cvar("r_skyfog") != 0.5)
 				cvar_set("r_skyfog", "0.5");
 
-				localcmd("fog 0.02\n");
+				localcmd(strcat("fog ", ftos(Weather_FogDensity(0.02)), "\n"));
 		}
 	}
 	else if (timeofday == TIME_NIGHT) // night
@@ -721,7 +725,7 @@ void() Player_DayNightHandler =
 			if (cvar("r_skyfog") != 0)
 				cvar_set("r_skyfog", "0");
 
-			localcmd("fog 0.05 0\n");
+			localcmd(strcat("fog ", ftos(Weather_FogDensity(0.05)), " 0\n"));
 		}
 	}
 	else if (timeofday == TIME_DAWN) // early morning (dawn)
@@ -739,7 +743,7 @@ void() Player_DayNightHandler =
 			if (cvar("r_skyfog") != 0.1)
 				cvar_set("r_skyfog", "0.1");
 
-			localcmd("fog 0.035\n");
+			localcmd(strcat("fog ", ftos(Weather_FogDensity(0.035)), "\n"));
 		}
 	}
 	else // sunset (dusk)
@@ -757,9 +761,11 @@ void() Player_DayNightHandler =
 			if (cvar("r_skyfog") != 0.8)
 				cvar_set("r_skyfog", "0.8");
 
-			localcmd("fog 0.035 0.3 .15 0 1\n");
+			localcmd(strcat("fog ", ftos(Weather_FogDensity(0.035)), " 0.3 .15 0 1\n"));
 		}
 	}
+
+	Weather_DrawOverlay(scrsz); // overcast tint while it rains
 };
 
 float cl_last_menu; // menu state from the last frame, to see menus open and close

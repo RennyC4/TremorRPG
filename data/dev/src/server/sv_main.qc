@@ -17,6 +17,7 @@ void() info_null ={};
 void() spawn_daynight;
 void() spawn_cleanup;
 void() Quest_LoadAll;
+void() Weather_Init; // sv_weather.qc
 
 //called for each frame that QC runs
 void() StartFrame =
@@ -224,6 +225,8 @@ void() worldspawn =
 	Net_UpdateCullVars();
 	globalstat(STAT_NETCULL_DIST, EV_FLOAT, "net_cull_stat"); // clients fade entities out before these edges
 	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");
+
+	Weather_Init(); // random rain on the overworld, see sv_weather.qc
 
 	// Tremor player physics, see sh_physics.qc
 	registercvar("tremor_physics", "1"); // 0 = engine physics

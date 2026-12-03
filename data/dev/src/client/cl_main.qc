@@ -245,6 +245,8 @@ noref void() CSQC_WorldLoaded =
 	PART_WIZARD_F = particleeffectnum("wizard_f");
 	PART_MELEE_HITWALL = particleeffectnum("melee_wallhit");
 	PART_ARROW_HITWALL = particleeffectnum("arrow_wallhit");
+
+	Weather_Init(); // rain effects, sound and cell cache (cl_weather.qc)
 };
 
 float timeofday_received; // set once the server has told us the time of day (CSQC_TIMEOFDAY)
@@ -444,6 +446,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 		Camera_DeathCam();
 
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
+	Weather_Update(); // rain around the camera, also needs the final camera position (cl_weather.qc)
 	renderscene(); // does what you think it does
 
 	CSQC_DrawMonsterPlaques();
