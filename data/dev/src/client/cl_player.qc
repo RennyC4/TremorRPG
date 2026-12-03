@@ -853,7 +853,13 @@ void() Player_Screen =
 			if (autocvar_minimap != "off" && autocvar_minimap != "")
 			{
 				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
-					WorldMap_Draw([g_width - 112.5, 0], [112.5, 112.5]);
+				{
+					// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
+					float mm_scale = UI_Scale();
+					float mm_half = 56.25 * mm_scale;
+					vector mm_center = [g_width - 65 * mm_scale, 65 * mm_scale];
+					WorldMap_Draw(mm_center - [mm_half, mm_half], [mm_half, mm_half] * 2);
+				}
 			}
 			Compass_Draw();
 			Coords_Draw();

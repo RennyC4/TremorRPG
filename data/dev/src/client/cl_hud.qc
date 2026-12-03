@@ -669,36 +669,160 @@ void() Draw_CastingStat =
 	}
 };
 
-void(vector pos, vector canvas_size) WorldMap_Draw =
+// ============================================================
+// MINI-MAP
+// ============================================================
+// The terrain is rendered from above into a texture only now and then (every MINIMAP_REFRESH seconds
+// or after moving MINIMAP_REFRESH_DIST units), north up, and that texture is drawn rotated to your
+// facing every frame. Drawing a saved texture is almost free; rendering the world a second time
+// every frame was the framerate cost.
+// "minimap full" also shows buildings (.bsp props), and draws monsters, NPCs, allies and other players as dots. It used to render their
+// models again, which ran every entity's predraw (animation and movement prediction) twice a frame.
+// "minimap_cache 0" renders the terrain every frame instead, in case render targets misbehave.
+
+#define MINIMAP_HEIGHT 1500       // camera height above the player
+#define MINIMAP_HALFWIDTH 1500    // world units from the centre of the minimap to its edge
+#define MINIMAP_RT_SIZE 256       // texture resolution
+#define MINIMAP_RT_FOV 109.4712   // 2 * atan(sqrt 2): renders sqrt 2 wider so rotated corners stay filled
+#define MINIMAP_REFRESH 0.25      // seconds between terrain renders
+#define MINIMAP_REFRESH_DIST 64   // ...or after moving this far
+
+var float autocvar_minimap_cache = 1; // "var" so it stays a cvar, not a constant
+float minimap_rendered_time;
+vector minimap_rendered_origin;
+float minimap_shader_ready;
+
+.float minimap_drawmask; // drawmask saved while the minimap adds the engine's entities
+
+void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_buildings) WorldMap_RenderTerrain =
 {
-    clearscene();
+	clearscene();
 
-    setviewprop(VF_MIN, pos);
-    setviewprop(VF_SIZE, canvas_size);
+	// Buildings (.bsp props from set_prop) are networked by the engine, not CSQC. addentities(MASK_ENGINE)
+	// adds those, but also every CSQC entity with that drawmask, which would run their predraw (animation,
+	// movement prediction) a second time. So hide the CSQC entities for this one call.
+	if (with_buildings)
+	{
+		entity e;
+		for (e = nextent(world); e; e = nextent(e))
+		{
+			e.minimap_drawmask = e.drawmask;
+			e.drawmask = 0;
+		}
 
-	if (autocvar_minimap == "full")
 		addentities(MASK_ENGINE);
 
-	setviewprop(VF_PERSPECTIVE, 1);
-	setviewprop(VF_AFOV, 90);
+		for (e = nextent(world); e; e = nextent(e))
+			e.drawmask = e.minimap_drawmask;
+	}
 
-    setviewprop(VF_ORIGIN, [vPlayerOrigin_x, vPlayerOrigin_y, vPlayerOrigin_z + 1500]);
-	setviewprop(VF_ANGLES, [90, view_angles_y, 0]);
+	setviewprop(VF_MIN, vmin);
+	setviewprop(VF_SIZE, vsize);
+	setviewprop(VF_PERSPECTIVE, 1);
+	setviewprop(VF_AFOV, fov);
+	setviewprop(VF_ORIGIN, org + [0, 0, MINIMAP_HEIGHT]);
+	setviewprop(VF_ANGLES, [90, yaw, 0]); // straight down, yaw is the direction at the top
 	setviewprop(VF_DRAWCROSSHAIR, 0);
 	setviewprop(VF_DRAWWORLD, TRUE);
-	setviewprop(VF_VIEWENTITY, 0.0);
+	setviewprop(VF_VIEWENTITY, 0);
 
-	/*
-	setviewprop(VF_PERSPECTIVE, 0);
-	setviewprop(VF_FOVX, 2500);
-	setviewprop(VF_FOVY, 2500);
-	setviewprop(VF_MINDIST, 0);
-	setviewprop(VF_MAXDIST, 1000);
-	*/
+	// No particles on the minimap. There's no per-view switch for them, so turn the particle cvar off
+	// just for this render, if this FTE build has one.
+	float hide_particles = (cvar_type("r_drawparticles") & CVAR_TYPEFLAG_EXISTS);
+	string particles_was = "";
+	if (hide_particles)
+	{
+		particles_was = cvar_string("r_drawparticles");
+		cvar_set("r_drawparticles", "0");
+	}
 
 	renderscene();
 
-	drawstring([g_width - 58, 48], ".", [12, 12], '1 1 1', 1, 0);
+	if (hide_particles)
+		cvar_set("r_drawparticles", particles_was);
+};
+
+// A dot for an entity, placed and rotated the same way as the map
+void(vector worldpos, vector colour, vector center, float scale, float half_px) WorldMap_Dot =
+{
+	float yaw = view_angles_y * 0.0174533;
+	vector d = worldpos - vPlayerOrigin;
+	float fwd = d_x * cos(yaw) + d_y * sin(yaw);
+	float right = d_x * sin(yaw) - d_y * cos(yaw);
+	vector p = center + [right * scale, -fwd * scale];
+
+	if (fabs(p_x - center_x) > half_px - 2 || fabs(p_y - center_y) > half_px - 2)
+		return; // off the map
+
+	drawfill(p - '1.5 1.5', '3 3', '0 0 0', 0.8, 0);
+	drawfill(p - '1 1', '2 2', colour, 1, 0);
+};
+
+void(vector center, float scale, float half_px) WorldMap_DrawDots =
+{
+	entity e;
+
+	for (e = world; (e = find(e, classname, "monster")); )
+	{
+		if (e.health > 0)
+			WorldMap_Dot(e.origin, '1 0.25 0.2', center, scale, half_px);
+	}
+	for (e = world; (e = find(e, classname, "npc")); )
+		WorldMap_Dot(e.origin, '1 0.85 0.2', center, scale, half_px);
+	for (e = world; (e = find(e, classname, "ally")); )
+		WorldMap_Dot(e.origin, '0.4 1 0.4', center, scale, half_px);
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.entnum != player_localentnum)
+			WorldMap_Dot(e.origin, '0.4 0.7 1', center, scale, half_px);
+	}
+};
+
+void(vector pos, vector canvas_size) WorldMap_Draw =
+{
+	vector center = pos + canvas_size * 0.5;
+	float half_px = canvas_size_x * 0.5;
+	float scale = canvas_size_x / (MINIMAP_HALFWIDTH * 2); // pixels per world unit
+
+	if (autocvar_minimap_cache)
+	{
+		// re-render the terrain texture only when it's due
+		if (time - minimap_rendered_time >= MINIMAP_REFRESH || time < minimap_rendered_time ||
+			vlen(vPlayerOrigin - minimap_rendered_origin) >= MINIMAP_REFRESH_DIST)
+		{
+			minimap_rendered_time = time;
+			minimap_rendered_origin = vPlayerOrigin;
+
+			setviewprop(VF_RT_DESTCOLOUR, "minimap", IMGFMT_R8G8B8A8, [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE]);
+			WorldMap_RenderTerrain([0, 0], [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE], minimap_rendered_origin, 90, MINIMAP_RT_FOV, autocvar_minimap == "full");
+			setviewprop(VF_RT_DESTCOLOUR, ""); // back to drawing on the screen
+		}
+
+		// the texture is centred where it was rendered, shift it by how far we've moved since
+		vector delta = minimap_rendered_origin - vPlayerOrigin;
+		vector offset = [delta_x * scale, -delta_y * scale];
+		float tex_half = MINIMAP_HALFWIDTH * 1.41421356 * scale;
+
+		// render targets can only be reached from a shader ($rt: prefix), make one to draw it with
+		if (!minimap_shader_ready)
+		{
+			shaderforname("minimap_rt", "{\nprogram default2d\n{\nmap $rt:minimap\n}\n}");
+			minimap_shader_ready = TRUE;
+		}
+
+		drawsetcliparea(pos_x, pos_y, canvas_size_x, canvas_size_y);
+		drawrotpic(center, offset - [tex_half, tex_half], offset + [tex_half, tex_half], "minimap_rt", '1 1 1', 1, view_angles_y - 90);
+		drawresetcliparea();
+	}
+	else
+		WorldMap_RenderTerrain(pos, canvas_size, vPlayerOrigin, view_angles_y, 90, autocvar_minimap == "full"); // every frame, straight to the screen
+
+	if (autocvar_minimap == "full")
+		WorldMap_DrawDots(center, scale, half_px);
+
+	// player marker in the middle, sized with the minimap (it was a fixed screen position before)
+	float marker_scale = canvas_size_x / 112.5;
+	drawstring(center + [-1.75, -8.25] * marker_scale, ".", [12, 12] * marker_scale, '1 1 1', 1, 0);
 };
 
 void(float screenwidth, float screenheight) Draw_ZoneName =

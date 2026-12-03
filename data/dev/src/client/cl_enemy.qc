@@ -21,8 +21,6 @@ void(string clipname) Monster_PlayAttack =
 	if (self.attack_speed > 0)
 		rate = duration / self.attack_speed;
 
-	if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-		rate /= 2; // fix minimap on animation speed
 
 	if (self.frame1time >= duration - 0.1)
 		self.frame1time = duration - 0.1; // hold final frame
@@ -41,8 +39,6 @@ void() Monster_Animate =
 			self.frame1time = 0; // reset timestamp
 		self.frame = frameforname(self.modelindex, "Death");
 
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
 
 		if (self.frame1time >= duration - 0.1)
 			self.frame1time = self.frame1time; // hold
@@ -71,8 +67,6 @@ void() Monster_Animate =
 		}
 		self.frame = frameforname(self.modelindex, "Dodge");
 
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
 
 		if (self.frame1time >= duration - 0.1)
 			self.frame1time = self.frame1time; // hold
@@ -87,8 +81,6 @@ void() Monster_Animate =
 			self.frame1time = 0; // reset timestamp
 		self.frame = frameforname(self.modelindex, "Block");
 
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
 
 		if (self.frame1time >= duration - 0.1)
 			self.frame1time = self.frame1time; // hold
@@ -141,8 +133,6 @@ void() Monster_Animate =
 		}
 		speed *= frametime;
 
-		if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-			speed /= 2; // fix minimap on animation speed
 
         if (self.frame1time >= duration - 0.1) // Switch frame at the end
             self.frame1time = duration - 0.1;
@@ -152,8 +142,6 @@ void() Monster_Animate =
 		return;
 	}
 
-	if (autocvar_minimap == "full" && substring(world.model, -3, 3) == "hmp")
-		speed /= 2; // fix minimap on animation speed
 
 	if (self.anistate == ANISTATE_NONE)
 		self.frame = frameforname(self.modelindex, "Idle");

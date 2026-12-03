@@ -55,9 +55,9 @@ void() Compass_Draw =
 	center_x = g_width - (scale * 65);
 	center_y = scale * 65;
 
-	// camera yaw
-	vector vang = getproperty(VF_ANGLES);
-	float yaw = angle_normalize360(vang_y);
+	// view yaw (not getproperty(VF_ANGLES): the minimap changes that when it renders, which made the
+	// compass jump whenever the minimap updated)
+	float yaw = angle_normalize360(view_angles_y);
 
 	// =========================================================
 	// ring step
@@ -78,7 +78,7 @@ void() Compass_Draw =
 
 		vector txtsize = [scale * 10, scale * 10];
 
-		float tw = stringwidth(lbl, txtsize_x, 0);
+		float tw = stringwidth(lbl, FALSE, txtsize); // text, use colours, size
 
 		vector base;
 		base_x = p_x - tw * 0.5;
