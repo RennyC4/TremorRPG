@@ -641,6 +641,7 @@ void(entity speaker, string msg) FloatingText_Add =
     speaker.floattext_time = time + 6;
 };
 
+void(string name, string token) User_ReceiveLoginToken;
 void() CSQC_Parse_Event =
 {
 	int i;
@@ -747,6 +748,12 @@ void() CSQC_Parse_Event =
 	// last login update, for map transfers
 	if (event == CSQC_LASTLOGIN)
 		User_ResumeCharacter_MapTransfer();
+	if (event == CSQC_LOGINTOKEN)
+	{
+		string token_name = readstring();
+		string token = readstring();
+		User_ReceiveLoginToken(token_name, token);
+	}
 	if (event == CSQC_WRITESPARM)
 		sParms_Write();
 	if (event == CSQC_READSPARM)

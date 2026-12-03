@@ -1,8 +1,9 @@
 // Character login screen / creation / map transfer
 
 string Send_LastLogin;
-string Send_Password;
+string Send_Token;
 void() sParms_Write;
+void(string name, string token) WriteLastLogin;
 
 // ============================================================
 // MAP TRANSFER LOGIN (unchanged)
@@ -17,15 +18,15 @@ void() User_ResumeCharacter_MapTransfer =
         if ((line = fgets(v)))
             Send_LastLogin = line;
         if ((line = fgets(v)))
-            Send_Password = line;
+            Send_Token = line; // saved login token, not the password
         fclose(v);
     }
 
     if (Send_LastLogin)
-        sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Password);
+        sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Token);
 
     LOGIN_NAME = Send_LastLogin;
-	LOGIN_PASSWORD = Send_Password;
+	LOGIN_TOKEN = Send_Token;
 };
 
 // ===============
@@ -34,31 +35,34 @@ void() User_ResumeCharacter_MapTransfer =
 void() ReadLastLogin =
 {
     float f;
-    string name, pass;
+    string name, token;
 
     LOGIN_NAME = "";
-    LOGIN_PASSWORD = "";
+    LOGIN_TOKEN = "";
 
     f = fopen("lastlogin", FILE_READ);
     if (f < 0)
         return;
 
     name = fgets(f);
-    pass = fgets(f);
+    token = fgets(f);
 
     fclose(f);
 
     if (name && name != "")
         LOGIN_NAME = name;
 
-    if (pass && pass != "")
-        LOGIN_PASSWORD = pass;
+    // Tokens are 64 hex characters. Anything else is an old saved password: drop it from disk.
+    if (token && strlen(token) == 64)
+        LOGIN_TOKEN = token;
+    else if (token && token != "")
+        WriteLastLogin(LOGIN_NAME, "");
 };
 
 // ================
 // WRITE LAST LOGIN
 // ================
-void(string name, string password) WriteLastLogin =
+void(string name, string token) WriteLastLogin =
 {
     float f;
 
@@ -70,9 +74,20 @@ void(string name, string password) WriteLastLogin =
         return;
 
     fputs(f, name, "\n");
-    fputs(f, password, "\n");
+    fputs(f, token, "\n"); // login token from the server, never the password
 
     fclose(f);
+};
+
+// ============================================================
+// LOGIN TOKEN (sent by the server after a password login / character creation)
+// ============================================================
+void(string name, string token) User_ReceiveLoginToken =
+{
+    LOGIN_NAME = name;
+    LOGIN_TOKEN = token;
+    LOGIN_PASSWORD = ""; // the typed password isn't needed anymore
+    WriteLastLogin(name, token);
 };
 
 // ============================================================
@@ -85,13 +100,13 @@ void(float lastlogin) User_ResumeCharacter =
     {
         ReadLastLogin();
 
-        if (!LOGIN_NAME || LOGIN_NAME == "")
+        if (!LOGIN_NAME || LOGIN_NAME == "" || !LOGIN_TOKEN || LOGIN_TOKEN == "")
         {
-            print("No last login exists, you must login at least once\n");
+            print("No saved login, please login with your password\n");
             return;
         }
 
-        sendevent("ResumeCharacter", "ss", LOGIN_NAME, LOGIN_PASSWORD);
+        sendevent("ResumeCharacterToken", "ss", LOGIN_NAME, LOGIN_TOKEN);
 		localsound ("menu/btn_login.wav");
         return;
     }
@@ -109,9 +124,7 @@ void(float lastlogin) User_ResumeCharacter =
         return;
     }
 
-    // Save locally
-    WriteLastLogin(LOGIN_NAME, LOGIN_PASSWORD);
-
+    // The server answers a successful login with a login token, which is saved instead of the password
     sendevent("ResumeCharacter", "ss", LOGIN_NAME, LOGIN_PASSWORD);
 	localsound ("menu/btn_login.wav");
 };

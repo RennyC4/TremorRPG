@@ -40,6 +40,37 @@ string EncodePassword(string username, string password)
 }
 
 // ============================================================
+// LOGIN TOKENS
+// ============================================================
+// The client stores a random login token instead of the password (lastlogin / sparms files).
+// Only a hash of the token is kept in the save, so a leaked save or client file never reveals the password.
+
+float resume_by_token; // TRUE while CSEv_ResumeCharacter_ss checks a login token instead of a password
+float resume_ok; // set by CSEv_ResumeCharacter_ss when the character was loaded
+
+// QC has no secure random source, so several random() calls are mixed with time and the client guid
+string(entity p) NewLoginToken =
+{
+	// (QC builtins take at most 8 parameters, so the seed is built in pieces)
+	string seed = strcat(sprintf("%f:%f:%f:%f:", random(), random(), random(), random()), sprintf("%f:%f:", time, random()), p.guid, ":", p.loginname);
+	return digest_hex("SHA2-256", seed);
+};
+
+// Give the client a fresh login token, invalidating the previous one
+void(entity p) IssueLoginToken =
+{
+	string token = NewLoginToken(p);
+	p.token_hash = digest_hex("SHA2-256", token);
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_LOGINTOKEN);
+	WriteString(MSG_MULTICAST, p.loginname);
+	WriteString(MSG_MULTICAST, token);
+	multicast(p.origin, MULTICAST_ONE_R);
+};
+
+// ============================================================
 // FILE WRITE HELPERS
 // ============================================================
 
@@ -413,10 +444,11 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	SaveSection(f, "SECURITY");
 
-	if (targ.password != "" && targ.password != __NULL__)
-	{
-		SaveString(f, "PASSWORD", EncodePassword(targ.loginname, targ.password));
-	}
+	if (targ.password_hash != "" && targ.password_hash != __NULL__)
+		SaveString(f, "PASSWORD", targ.password_hash);
+
+	if (targ.token_hash != "" && targ.token_hash != __NULL__)
+		SaveString(f, "TOKEN", targ.token_hash);
 
 	fclose(f);
 
@@ -430,7 +462,13 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 {
+	resume_ok = FALSE;
+
 	if (cvar("developer") > 0)
+		return;
+
+	// Already in the world, don't load another character over the live one
+	if (self.classname == "player")
 		return;
 
 	if (!CharName_IsSafe(LOGIN_NAME))
@@ -486,15 +524,23 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	// ========================================================
 
 	file_password = ReadSaveString("PASSWORD");
-	if (file_password != "")
+	string file_token = ReadSaveString("TOKEN");
+
+	if (resume_by_token)
+	{
+		// "Use Last Login" and map transfers send the saved login token, not the password
+		if (file_password == "" || file_token == "" || LOGIN_PASSWORD == "" ||
+			digest_hex("SHA2-256", LOGIN_PASSWORD) != file_token)
+		{
+			sprint(self, PRINT_HIGH, "^1Saved login is no longer valid, please enter your password\n");
+			return;
+		}
+	}
+	else if (file_password != "")
 	{
 		encoded_password = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD);
 
-		if (encoded_password == file_password)
-		{
-			self.password = LOGIN_PASSWORD;
-		}
-		else
+		if (encoded_password != file_password)
 		{
 			sprint(self, PRINT_HIGH, "^1Incorrect password\n");
 			return;
@@ -507,8 +553,23 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			sprint(self, PRINT_HIGH, "^1Password required\n");
 			return;
 		}
-		self.password = LOGIN_PASSWORD;
+		file_password = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD);
 	}
+
+	// ========================================================
+	// GUID LOCK
+	// ========================================================
+	// Characters are bound to the computer that last saved them.
+	// To move a character, wipe the GUID line in its save, or set sv_guidlock 0.
+
+	if (cvar("sv_guidlock") && file_guid != "" && file_guid != self.guid)
+	{
+		sprint(self, PRINT_HIGH, "^1This character is locked to another computer\n");
+		return;
+	}
+
+	self.password_hash = file_password;
+	self.token_hash = file_token;
 
 	// ========================================================
 	// CHARACTER
@@ -803,7 +864,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			if (save_lines[i][0] == '[')
 				break;
 
-			if (self.spell_count > MAX_SPELLS)
+			if (self.spell_count >= MAX_SPELLS) // was >, which allowed one write past the end of the array
 				break;
 
 			self.spell[self.spell_count] =
@@ -827,6 +888,23 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	sprint(self, PRINT_HIGH, strcat(self.loginname, " character resumed\n"));
 	Quest_LoadPlayer(self);
 	Quest_SendLog(self);
+
+	// A password login gets a new login token, which also invalidates any old one
+	if (!resume_by_token)
+	{
+		IssueLoginToken(self);
+		CSEv_Player_SaveChar(self, 1); // store the new token hash right away
+	}
+
+	resume_ok = TRUE;
+};
+
+// "Use Last Login": same as a normal login, but checks the saved login token instead of a password
+void(string LOGIN_NAME, string LOGIN_TOKEN) CSEv_ResumeCharacterToken_ss =
+{
+	resume_by_token = TRUE;
+	CSEv_ResumeCharacter_ss(LOGIN_NAME, LOGIN_TOKEN);
+	resume_by_token = FALSE;
 };
 
 // ============================================================

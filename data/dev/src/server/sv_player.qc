@@ -1891,30 +1891,25 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 		return;
 	}
 
-	self.loginname = LOGIN_NAME;
-	self.password = LOGIN_PASSWORD;
-	self.netname = LOGIN_NAME;
-	CSEv_ResumeCharacter_ss(self.loginname, self.password);
-
-	// Resuming failed (bad name / wrong password), don't spawn them into the world
-	if (!self.loggedin)
+	// Only valid while transferring between maps
+	if (self.classname == "player")
 		return;
 
-	// security check
-	string line;
-	string add_ext = strcat("chr/", LOGIN_NAME, ".chr");
-	float f = fopen(add_ext, FILE_READ);
-	if (f >= 0)
+	self.loginname = LOGIN_NAME;
+	self.netname = LOGIN_NAME;
+
+	// The client sends its saved login token here, never the password.
+	// CSEv_ResumeCharacter_ss also does the GUID lock check.
+	resume_by_token = TRUE;
+	CSEv_ResumeCharacter_ss(LOGIN_NAME, LOGIN_PASSWORD);
+	resume_by_token = FALSE;
+
+	// Resuming failed (bad token / guid lock), send them back to the login screen instead of spawning them
+	if (!resume_ok)
 	{
-		self.guid = infokey(self, INFOKEY_P_GUID);
-		line = fgets(f); // grab guid from file
-		fclose(f); // don't leak the file handle
-		if (line != "" && line != self.guid) // compare guid from file & user, server owner can wipe guid line if needed
-		{
-			sprint(self, PRINT_HIGH, "Server GUID does not match clients\n");
-			dropclient(self);
-			return;
-		}
+		self.loggedin = FALSE;
+		PlayerSpawn(0);
+		return;
 	}
 	self.zonename = ""; // clear after load
 	PlayerSpawn(2);
@@ -1941,10 +1936,17 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		sprint(self, PRINT_HIGH, "^1Character name contains invalid characters\n");
 		return;
 	}
+	if (LOGIN_PASSWORD == "")
+	{
+		sprint(self, PRINT_HIGH, "^1Please set a password\n");
+		return;
+	}
+	if (self.classname == "player") // already in the world
+		return;
 
 	self.loginname = LOGIN_NAME; // Grab login name from CSQC
 	self.gender = LOGIN_GENDER; // Grab gender from CSQC
-	self.password = LOGIN_PASSWORD; // Grab password from CSQC
+	self.password_hash = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD); // only the hash is kept
 	
 	string add_ext = strcat("chr/", self.loginname, ".chr");
 	float v = fopen(add_ext, FILE_READ);
@@ -1994,6 +1996,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		forceinfokey(self, "name", LOGIN_NAME);
 		self.displayname = self.loginname;
 		PlayerSpawn(1); // Put player in game
+		IssueLoginToken(self); // so "Use Last Login" works without storing the password
 		CSEv_Player_SaveChar(self, 0); // full save on creation
 	}
 };

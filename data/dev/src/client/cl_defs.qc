@@ -2769,7 +2769,8 @@ vector vCameraSmoothOrigin;
 float  vCameraZVelocity;
 
 string LOGIN_NAME; // users login name
-string LOGIN_PASSWORD; // users password
+string LOGIN_PASSWORD; // users password, only kept until the server sends a login token
+string LOGIN_TOKEN; // saved login token, stored on disk instead of the password
 string LOGIN_GENDER; // create gender
 float cursor;
 float cursor_mode; // on or off
@@ -3129,6 +3130,7 @@ const float CSQC_QUEST_COMPLETE = 15; // finish quest
 const float CSQC_QUEST_PREVIEW = 16; // preview quest accept/decline
 const float CSQC_QUEST_OBJECTIVE_COMPLETE = 17;
 const float CSQC_QUESTDETAILS = 18; // quest description
+const float CSQC_LOGINTOKEN = 19; // saved login token for "Use Last Login" / map transfers
 
 float LerpAngle(float a1, float a2, float t)
 {

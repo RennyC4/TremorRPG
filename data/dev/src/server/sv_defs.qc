@@ -2184,6 +2184,7 @@ const float CSQC_QUEST_COMPLETE = 15; // finish quest
 const float CSQC_QUEST_PREVIEW = 16; // preview quest accept/decline
 const float CSQC_QUEST_OBJECTIVE_COMPLETE = 17;
 const float CSQC_QUESTDETAILS = 18; // quest description
+const float CSQC_LOGINTOKEN = 19; // saved login token for "Use Last Login" / map transfers
 
 // Function defs
 .void()		th_die;
@@ -2244,7 +2245,9 @@ const float MENU_QUESTPREVIEW = 9; // for NPC interaction
 .string guid; // guid security
 .float loggedin; // user successfully logged in
 .string loginname; // enforce this on the player
-.string password; // users password
+.string password; // unused, the plaintext password is no longer kept
+.string password_hash; // EncodePassword() result, what's stored in the save
+.string token_hash; // SHA2-256 of the client's saved login token
 .string input_password;
 .float spawnloc; // read on player map transfers, stored in info_player_start entity
 .string gender;

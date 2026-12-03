@@ -214,6 +214,7 @@ void() worldspawn =
 
 	// additional cvar setup
 	registercvar("sv_multilogin", "0");
+	registercvar("sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
 	registercvar("sv_expdmultiplier", "0");
 	registercvar("sv_goldmultiplier", "0");
 

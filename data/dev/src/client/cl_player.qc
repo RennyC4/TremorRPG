@@ -511,7 +511,7 @@ void() sParms_Write =
     if (v >= 0) // fopen returns -1 on failure
     {
         fputs(v, LOGIN_NAME, "\n");
-        fputs(v, LOGIN_PASSWORD, "\n");   // <-- add this back
+        fputs(v, LOGIN_TOKEN, "\n"); // login token for the map transfer, never the password
 
         fputs(v, sparm1, "\n");
         fputs(v, sparm2, "\n");

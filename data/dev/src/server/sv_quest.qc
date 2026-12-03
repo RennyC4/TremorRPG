@@ -53,6 +53,7 @@ entity quest_list;
 
 .string player_quest_id[64];
 .float player_quest_status[64];
+.float player_quest_completions[64]; // times turned in, so repeatable quests still count as done while being repeated
 .float player_quest_objective_progress[512];
 
 //
@@ -127,7 +128,8 @@ float(entity player, string id) Quest_IsCompleted =
 	if (slot < 0)
 		return FALSE;
 
-	return player.player_quest_status[slot] == QUEST_TURNEDIN;
+	// Turned in at least once (a repeatable quest being redone still counts)
+	return player.player_quest_status[slot] == QUEST_TURNEDIN || player.player_quest_completions[slot] > 0;
 };
 
 //
@@ -732,6 +734,10 @@ float(entity player, string id) Quest_CanOffer =
 		if (player.player_quest_status[slot] == QUEST_LOCKED)
 			return TRUE;
 
+		// Repeatable quests can be taken again once turned in
+		if (player.player_quest_status[slot] == QUEST_TURNEDIN && q.quest_repeatable)
+			return TRUE;
+
 		return FALSE;
 	}
 
@@ -814,6 +820,16 @@ void(entity player, string id) Quest_Accept =
 		}
 
 		//
+		// Repeat a turned in quest (Quest_CanOffer already checked it's repeatable)
+		//
+
+		if (player.player_quest_status[i] == QUEST_TURNEDIN)
+		{
+			slot = i;
+			break;
+		}
+
+		//
 		// Already active/completed
 		//
 
@@ -839,6 +855,7 @@ void(entity player, string id) Quest_Accept =
 
 		slot = player.player_quest_count;
 		player.player_quest_count++;
+		player.player_quest_completions[slot] = 0;
 	}
 
 	//
@@ -906,6 +923,7 @@ void(entity player, string id) Quest_Unlock =
 	player.player_quest_id[slot] = q.quest_id;
 	player.player_quest_status[slot] = QUEST_AVAILABLE;
 	player.player_quest_progress[slot] = 0;
+	player.player_quest_completions[slot] = 0;
 
 	player.player_quest_count++;
 
@@ -1050,6 +1068,7 @@ void(entity player, string id) Quest_TurnIn =
 	//
 
 	player.player_quest_status[slot] = QUEST_TURNEDIN;
+	player.player_quest_completions[slot] += 1;
 
 	//
 	// Unlock next quest
@@ -1301,14 +1320,15 @@ void(entity player) Quest_SavePlayer =
 
 		//
 		// Save:
-		// quest_id|status|objective1,objective2,...
+		// quest_id|status|objective1,objective2,...|completions
 		//
 
 		line = sprintf(
-			"%s|%g|%s\n",
+			"%s|%g|%s|%g\n",
 			player.player_quest_id[i],
 			player.player_quest_status[i],
-			progress
+			progress,
+			player.player_quest_completions[i]
 		);
 
 		fputs(f, line);
@@ -1388,8 +1408,22 @@ void(entity player) Quest_LoadPlayer =
 			continue;
 
 		id = substring(line, 0, pos1);
-		status = substring(line, pos1 + 1, pos2);
-		progress = substring(line, pos2 + 1, strlen(line));
+		status = substring(line, pos1 + 1, pos2 - pos1 - 1);
+
+		// Optional 4th field: completions (older saves don't have it)
+		float pos3;
+		float completions;
+		pos3 = strstrofs(line, "|", pos2 + 1);
+		if (pos3 >= 0)
+		{
+			progress = substring(line, pos2 + 1, pos3 - pos2 - 1);
+			completions = stof(substring(line, pos3 + 1, strlen(line)));
+		}
+		else
+		{
+			progress = substring(line, pos2 + 1, strlen(line));
+			completions = (stof(status) == QUEST_TURNEDIN) ? 1 : 0;
+		}
 
 		//
 		// Validate quest exists
@@ -1421,6 +1455,7 @@ void(entity player) Quest_LoadPlayer =
 
 		player.player_quest_id[slot] = id;
 		player.player_quest_status[slot] = stof(status);
+		player.player_quest_completions[slot] = completions;
 
 		//
 		// Load objective progress
