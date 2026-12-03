@@ -2,24 +2,54 @@
 // CSQC - Main file
 //
 
+//
+// Dynamic lights (set_dlight and bonfires), added every frame (2026-12-03 optimization pass)
+//
+// - The lights are found with findfloat on .is_dlight instead of a classname string search over every entity.
+// - tremor_lighting is compared once per frame, not once per light.
+// - Lights past DLIGHT_DRAW_DIST are rejected with a squared distance, so no sqrt for them.
+// - Shadow LOD: a shadowed light whose lit area is far from the player (its nearest edge more than
+//   tremor_dlight_shadowdist units away) is drawn without shadows. Its brightness, colour, radius, style
+//   and corona don't change. Shadows are the expensive part of an rtlight (a cube shadowmap re-rendered
+//   every frame) and at that distance they're only a few pixels. A small hysteresis band stops it toggling
+//   while standing at the threshold. tremor_dlight_shadowdist 0 keeps every shadow, like before.
+//
+// The engine already culls lights against the view frustum, skips shadowmap faces that are off-screen and
+// lowers shadowmap resolution with distance, so none of that is repeated here.
+//
+
+#define DLIGHT_DRAW_DIST 2000      // lights further than this from the player aren't added at all
+#define DLIGHT_SHADOW_HYSTERESIS 64 // shadows go off past shadowdist + this, and come back inside shadowdist
+
+var float autocvar_tremor_dlight_shadowdist = 800; // "var" so it stays a cvar, not a constant. 0 = never drop shadows
+
+.float is_dlight;        // set on ENT_DLIGHT and ENT_BONFIRE entities, see CSQC_Ent_Update
+.float dlight_shadowlod; // TRUE while this light's shadows are dropped for distance
+
 void() DrawDynamicLights =
 {
-	for (entity f = world; (f = find(f, classname, "dlight"));)
-	{
-		float lev = f.light_lev;
-		float dist = vlen(vPlayerOrigin - f.origin);
+	float simple_lighting = (autocvar_tremor_lighting == "simple");
+	float shadowdist = autocvar_tremor_dlight_shadowdist;
 
-		if (dist > 2000)
+	for (entity f = world; (f = findfloat(f, is_dlight, TRUE));)
+	{
+		vector delta = f.origin - vPlayerOrigin;
+		float dist2 = delta * delta;
+
+		if (dist2 > DLIGHT_DRAW_DIST * DLIGHT_DRAW_DIST)
 			continue;
 
+		float lev = f.light_lev;
+		float dist = sqrt(dist2);
+
 		// fade out over the last NET_FADE_BAND units instead of switching off at 2000
-		lev *= bound(0, (2000 - dist) / NET_FADE_BAND, 1);
+		lev *= bound(0, (DLIGHT_DRAW_DIST - dist) / NET_FADE_BAND, 1);
 		if (lev <= 0)
 			continue;
 
 		float want_noshadow = 0;
 
-		if (autocvar_tremor_lighting == "simple")
+		if (simple_lighting)
 		{
 			want_noshadow = 1;
 			lev /= 1.5;
@@ -29,6 +59,25 @@ void() DrawDynamicLights =
 			want_noshadow = 1;
 			lev /= 1.5;
 		}
+
+		// Shadow LOD (see the comment above). Only for lights that would otherwise cast shadows.
+		if (!want_noshadow && shadowdist > 0)
+		{
+			float edge = dist - lev; // distance from the player to the nearest point this light reaches
+
+			if (f.dlight_shadowlod)
+			{
+				if (edge < shadowdist)
+					f.dlight_shadowlod = FALSE;
+			}
+			else if (edge > shadowdist + DLIGHT_SHADOW_HYSTERESIS)
+				f.dlight_shadowlod = TRUE;
+
+			if (f.dlight_shadowlod)
+				want_noshadow = 1;
+		}
+		else
+			f.dlight_shadowlod = FALSE;
 
 		if (want_noshadow)
 			f.pflags |= PFLAGS_NOSHADOW;
@@ -42,7 +91,7 @@ void() DrawDynamicLights =
 
 		if (lev < 5)
 		{
-			if (dist >= 2000 - NET_FADE_BAND)
+			if (dist >= DLIGHT_DRAW_DIST - NET_FADE_BAND)
 				continue; // fading out at the edge: just drop it once it's this dim
 			lev = 5; // stop dlight culling flicker
 		}
@@ -1405,6 +1454,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		if (flIsNew == TRUE)
 		{
 			self.classname = "dlight";
+			self.is_dlight = TRUE; // DrawDynamicLights
 			self.solid = SOLID_NOT;
 			self.predraw = Dlight_PreDraw;
 			self.drawmask = MASK_ENGINE;
@@ -1431,6 +1481,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		if (flIsNew == TRUE)
 		{
 			self.classname = "dlight";
+			self.is_dlight = TRUE; // DrawDynamicLights
 			self.solid = SOLID_SLIDEBOX;;
 			self.predraw = Bonfire_PreDraw;
 			self.drawmask = MASK_ENGINE;
