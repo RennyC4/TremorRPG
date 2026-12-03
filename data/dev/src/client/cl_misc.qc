@@ -322,3 +322,88 @@ float(void) Arrow_PreDraw =
 	addentity(self);
 	return PREDRAW_NEXT;
 };
+
+//
+// Trees and ore nodes (ENT_RESNODE, sv_misc.qc ResNode_SendEntity). The server only sends state changes,
+// the fall / fade-out is animated here. Same curves as the server's old 10Hz steps:
+// tree: pitch -5 per 0.1s down to -90, alpha -0.05 per 0.1s down to 0.1; ore: just the alpha.
+//
+
+.float rn_state;
+.float rn_time0;
+
+float(void) ResNode_PreDraw =
+{
+	if (!self.modelindex || self.rn_state == RN_HIDDEN)
+		return PREDRAW_NEXT;
+
+	float e = time - self.rn_time0;
+	if (e < 0)
+		e = 0;
+
+	self.angles_x = 0;
+	self.alpha = 1;
+
+	if (self.rn_state == RN_FALLING)
+	{
+		self.angles_x = -min(90, 5 + 50 * e);
+		self.alpha = max(0.1, 0.95 - 0.5 * e);
+	}
+	else if (self.rn_state == RN_FADING)
+		self.alpha = max(0.1, 0.95 - 0.5 * e);
+
+	addentity(self);
+	return PREDRAW_NEXT;
+};
+
+//
+// Animated misc_model (ENT_DECOR, sv_misc.qc Decor_SendEntity). Steps through first_frame..last_frame,
+// one frame every |speed| seconds (backwards if speed is negative), like the server's old think did.
+//
+
+.float decor_first;
+.float decor_last;
+.float decor_frame0;
+.float decor_speed;
+.float decor_time0;
+
+float(void) Decor_PreDraw =
+{
+	float spd = fabs(self.decor_speed);
+	float range = self.decor_last - self.decor_first + 1;
+	float e = time - self.decor_time0;
+	float steps, dir, idx, prev, blend;
+
+	if (spd <= 0 || range < 1)
+	{
+		addentity(self);
+		return PREDRAW_NEXT;
+	}
+
+	if (e < 0)
+		e = 0;
+
+	dir = (self.decor_speed < 0) ? -1 : 1;
+	steps = floor(e / spd);
+
+	// wrap into first..last (a real modulo, so it also works going backwards)
+	idx = (self.decor_frame0 - self.decor_first) + dir * steps;
+	idx = idx - range * floor(idx / range);
+	self.frame = self.decor_first + idx;
+	self.frame1time = e - steps * spd; // time into this frame (framegroup models animate within it)
+
+	// blend in from the previous frame like the engine did for networked frame changes
+	self.lerpfrac = 0;
+	if (steps > 0)
+	{
+		prev = idx - dir;
+		prev = prev - range * floor(prev / range);
+		blend = min(spd, 0.1);
+		self.frame2 = self.decor_first + prev;
+		self.frame2time = self.frame1time + spd;
+		self.lerpfrac = 1 - min(1, self.frame1time / blend);
+	}
+
+	addentity(self);
+	return PREDRAW_NEXT;
+};

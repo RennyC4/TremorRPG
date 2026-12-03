@@ -184,25 +184,31 @@ noref void() CSQC_WorldLoaded =
 	PART_ARROW_HITWALL = particleeffectnum("arrow_wallhit");
 };
 
+float timeofday_received; // set once the server has told us the time of day (CSQC_TIMEOFDAY)
+
+// Day / night lighting for one entity, SSQC -> CSQC use inverted abslight values for some reason
+void(entity c) DayNight_ApplyLight =
+{
+	float light;
+
+	c.drawflags |= 7;
+	if (timeofday == TIME_DAY)
+		light = -200;
+	else if (timeofday == TIME_NIGHT)
+		light = 225;
+	else if (timeofday == TIME_DAWN)
+		light = 1;
+	else
+		light = 190;
+
+	c.abslight = 255 - light; // invert
+};
+
 void() CSQC_DayNight_Update =
 {
-	// update entity lighting on world map client-side, SSQC -> CSQC use inverted abslight values for some reason
+	// update entity lighting on world map client-side
 	for (entity c = world;(c = findfloat(c, worldlight, TRUE));)
-	{
-		float light;
-
-		c.drawflags |= 7;
-		if (timeofday == TIME_DAY)
-			light = -200;
-		else if (timeofday == TIME_NIGHT)
-			light = 225;
-		else if (timeofday == TIME_DAWN)
-			light = 1;
-		else
-			light = 190;
-
-		c.abslight = 255 - light; // invert
-	}
+		DayNight_ApplyLight(c);
 };
 
 void(string rendererdescription) CSQC_RendererRestarted =
@@ -829,6 +835,7 @@ void() CSQC_Parse_Event =
 	if (event == CSQC_TIMEOFDAY)
 	{
 		timeofday = readbyte();
+		timeofday_received = TRUE;
 		CSQC_DayNight_Update();
 	}
 
@@ -1131,6 +1138,8 @@ void(float flIsNew) CSQC_Ent_Update =
             self.drawmask = MASK_ENGINE;
             self.view_ofs = '0 0 48';
             self.worldlight = TRUE;
+            if (timeofday_received) // day / night lighting now, not only at the next time-of-day change (also after coming back into range)
+                DayNight_ApplyLight(self);
             setsize(self, [-16, -16, 0], [16, 16, 56]);
 
             self.prediction_error = '0 0 0';
@@ -1230,6 +1239,8 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.drawmask = MASK_ENGINE;
 			self.view_ofs = '0 0 48';
 			self.worldlight = TRUE;
+			if (timeofday_received) // day / night lighting now, not only at the next time-of-day change (also after coming back into range)
+				DayNight_ApplyLight(self);
 			self.movetype = MOVETYPE_STEP;
 		}
 
@@ -1425,6 +1436,8 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.drawmask = MASK_ENGINE;
 			self.view_ofs = '0 0 48';
 			self.worldlight = TRUE;
+			if (timeofday_received) // day / night lighting now, not only at the next time-of-day change (also after coming back into range)
+				DayNight_ApplyLight(self);
 		}
 		self.modelindex = readshort();
 		self.origin_x = readcoord();
@@ -1453,6 +1466,8 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.drawmask = MASK_ENGINE;
 			self.view_ofs = '0 0 48';
 			self.worldlight = TRUE;
+			if (timeofday_received) // day / night lighting now, not only at the next time-of-day change (also after coming back into range)
+				DayNight_ApplyLight(self);
 		}
 
 		if (deltaFlags & ESF_ORIGIN)
@@ -1595,6 +1610,85 @@ void(float flIsNew) CSQC_Ent_Update =
 
 		self.origin = self.arrow_org0;
 		setorigin(self, self.origin);
+	}
+
+	//
+	// Tree / ore node: must match ResNode_SendEntity (sv_misc.qc)
+	//
+	if (flEntType == ENT_RESNODE)
+	{
+		float rn_flags = readbyte();
+
+		if (flIsNew)
+		{
+			self.classname = "resnode";
+			self.solid = SOLID_NOT;
+			self.movetype = MOVETYPE_NONE;
+			self.predraw = ResNode_PreDraw;
+			self.drawmask = MASK_ENGINE;
+			self.worldlight = TRUE; // day / night lighting, like the server applied before
+		}
+
+		if (rn_flags & RN_SEND_INIT)
+		{
+			self.origin_x = readcoord();
+			self.origin_y = readcoord();
+			self.origin_z = readcoord();
+			self.angles_y = readshort() / 100;
+			self.angles_z = readshort() / 100;
+			self.scale = readfloat();
+			setorigin(self, self.origin);
+		}
+
+		if (rn_flags & RN_SEND_STATE)
+		{
+			self.rn_state = readbyte();
+			self.modelindex = readshort();
+			self.rn_time0 = time - readbyte() / 10; // how far into this state the server already was
+		}
+
+		if (flIsNew && timeofday_received)
+			DayNight_ApplyLight(self);
+	}
+
+	//
+	// Animated misc_model: must match Decor_SendEntity (sv_misc.qc)
+	//
+	if (flEntType == ENT_DECOR)
+	{
+		if (flIsNew)
+		{
+			self.classname = "decor";
+			self.solid = SOLID_NOT;
+			self.movetype = MOVETYPE_NONE;
+			self.predraw = Decor_PreDraw;
+			self.drawmask = MASK_ENGINE;
+			self.worldlight = TRUE; // day / night lighting, like the server applied before
+		}
+
+		self.origin_x = readcoord();
+		self.origin_y = readcoord();
+		self.origin_z = readcoord();
+		self.angles_x = readshort() / 100;
+		self.angles_y = readshort() / 100;
+		self.angles_z = readshort() / 100;
+		self.modelindex = readshort();
+		self.scale = readfloat();
+		self.skin = readbyte();
+		self.alpha = readfloat();
+		self.effects = readfloat();
+		self.colormod_x = readfloat();
+		self.colormod_y = readfloat();
+		self.colormod_z = readfloat();
+		self.decor_first = readshort();
+		self.decor_last = readshort();
+		self.decor_frame0 = readshort();
+		self.decor_speed = readfloat();
+		self.decor_time0 = time;
+		setorigin(self, self.origin);
+
+		if (flIsNew && timeofday_received)
+			DayNight_ApplyLight(self);
 	}
 };
 

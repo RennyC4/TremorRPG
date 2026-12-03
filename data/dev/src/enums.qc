@@ -13,6 +13,16 @@
 #define ENT_ALLY 9
 #define ENT_FISHNODE 10
 #define ENT_ARROW 11 // arrows in flight, simulated client-side (sv_combat.qc / cl_misc.qc)
+#define ENT_RESNODE 12 // trees and ore nodes, fall / fade animated client-side (sv_misc.qc / cl_misc.qc)
+#define ENT_DECOR 13 // animated misc_model, frames advanced client-side (sv_misc.qc / cl_misc.qc)
+
+// ENT_RESNODE send flags and states
+#define RN_SEND_INIT 1 // origin, yaw / roll, scale
+#define RN_SEND_STATE 2 // state, modelindex, time since the state started
+#define RN_HIDDEN 0 // no model (chopped down / mined out, waiting to respawn)
+#define RN_STANDING 1
+#define RN_FALLING 2 // tree falling over and fading out
+#define RN_FADING 3 // ore fading out
 
 //
 // Network optimizations (2026-12-03): shared between SSQC and CSQC

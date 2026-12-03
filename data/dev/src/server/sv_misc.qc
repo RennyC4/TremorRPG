@@ -174,11 +174,32 @@ void() misc_barrel =
 .float first_frame; // The starting frame of the animation
 .float last_frame; // The ending frame of the animation
 
-void() misc_model_think =
+// Animated misc_models are CSQC entities (ENT_DECOR): sent once, the client steps the frames itself
+// (cl_misc.qc Decor_PreDraw). The server used to change .frame every step, an update to every client each time.
+// Must match the ENT_DECOR reader in cl_main.qc CSQC_Ent_Update.
+float(entity ePVEnt, float flChanged) Decor_SendEntity =
 {
-    self.nextthink = time + fabs(self.speed);
-    self.frame = self.frame + sign(self.speed);
-    self.frame = wrap(self.frame, self.first_frame, self.last_frame);
+	// Not distance culled: scenery that pops in looks wrong, and once sent it costs nothing
+	WriteByte(MSG_ENTITY, ENT_DECOR);
+	WriteCoord(MSG_ENTITY, self.origin_x);
+	WriteCoord(MSG_ENTITY, self.origin_y);
+	WriteCoord(MSG_ENTITY, self.origin_z);
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+	WriteShort(MSG_ENTITY, self.modelindex);
+	WriteFloat(MSG_ENTITY, self.scale);
+	WriteByte(MSG_ENTITY, self.skin);
+	WriteFloat(MSG_ENTITY, self.alpha);
+	WriteFloat(MSG_ENTITY, self.effects);
+	WriteFloat(MSG_ENTITY, self.colormod_x);
+	WriteFloat(MSG_ENTITY, self.colormod_y);
+	WriteFloat(MSG_ENTITY, self.colormod_z);
+	WriteShort(MSG_ENTITY, self.first_frame);
+	WriteShort(MSG_ENTITY, self.last_frame);
+	WriteShort(MSG_ENTITY, self.frame); // starting frame
+	WriteFloat(MSG_ENTITY, self.speed); // seconds per frame, negative = backwards
+	return TRUE;
 };
 
 /*
@@ -224,6 +245,67 @@ void() misc_model =
     if (!self.speed)
         self.speed = 10 / 60;
 
-	self.nextthink = time + self.speed;
-	self.think = misc_model_think;
+	// Frames are advanced client-side (Decor_SendEntity), no think needed
+	self.SendEntity = Decor_SendEntity;
+	self.SendFlags = 1;
+};
+
+//
+// Trees and ore nodes (ENT_RESNODE). CSQC entities so the fall / fade-out animation runs client-side
+// (cl_misc.qc ResNode_PreDraw) from a single state change, instead of the server changing angles / alpha
+// 10 times a second. The server still changes .alpha / .angles_x for its own checks, those aren't sent.
+// Must match the ENT_RESNODE reader in cl_main.qc CSQC_Ent_Update.
+//
+
+.float rn_state; // RN_* (enums.qc)
+.float rn_state_time;
+
+float(entity ePVEnt, float flChanged) ResNode_SendEntity =
+{
+	// Not distance culled: trees popping in and out would look wrong, and a standing one costs nothing once sent
+	WriteByte(MSG_ENTITY, ENT_RESNODE);
+	WriteByte(MSG_ENTITY, flChanged & (RN_SEND_INIT | RN_SEND_STATE));
+
+	if (flChanged & RN_SEND_INIT)
+	{
+		WriteCoord(MSG_ENTITY, self.origin_x);
+		WriteCoord(MSG_ENTITY, self.origin_y);
+		WriteCoord(MSG_ENTITY, self.origin_z);
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y)); // pitch is the fall animation, client-side
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+		WriteFloat(MSG_ENTITY, self.scale);
+	}
+
+	if (flChanged & RN_SEND_STATE)
+	{
+		float elapsed = rint((time - self.rn_state_time) * 10); // tenths of a second, so late joiners see the same point of the animation
+		if (elapsed > 255)
+			elapsed = 255;
+		if (elapsed < 0)
+			elapsed = 0;
+
+		WriteByte(MSG_ENTITY, self.rn_state);
+		WriteShort(MSG_ENTITY, self.modelindex); // 0 while hidden (setmodel __NULL__)
+		WriteByte(MSG_ENTITY, elapsed);
+	}
+
+	return TRUE;
+};
+
+void(entity e, float state) ResNode_SetState =
+{
+	if (e.rn_state == state)
+		return;
+	e.rn_state = state;
+	e.rn_state_time = time;
+	e.SendFlags |= RN_SEND_STATE;
+};
+
+// Called from the spawn functions (misc_tree, misc_ore_copper ...)
+void(entity e, float state) ResNode_Init =
+{
+	e.rn_state = state;
+	e.rn_state_time = time;
+	e.SendEntity = ResNode_SendEntity;
+	e.SendFlags |= RN_SEND_INIT | RN_SEND_STATE;
 };

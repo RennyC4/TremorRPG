@@ -145,6 +145,7 @@ void() tree_respawn =
 
     setmodel(self, self.mdl);
 	setsize(self, self.mins, self.maxs);
+	ResNode_SetState(self, RN_STANDING); // clients: show it again (sv_misc.qc)
 };
 
 // Fade tree out on death
@@ -157,6 +158,7 @@ void() tree_remove =
 
 		tree_lumberdrop();
 		self.cnt = TRUE;
+		ResNode_SetState(self, RN_FALLING); // clients animate the fall and fade themselves (sv_misc.qc)
 	}
 
 	if (self.angles_x > -90)
@@ -169,6 +171,7 @@ void() tree_remove =
 	else
 	{
 		setmodel(self, __NULL__); // don't draw tree
+		ResNode_SetState(self, RN_HIDDEN);
 		self.think = tree_respawn;
 		float respawn_time = 120 + random() * 480;  // 120–600 seconds
 		self.nextthink = time + respawn_time;
@@ -320,6 +323,8 @@ void() misc_tree =
 	self.origin_z += 64;
 	setorigin(self, self.origin);
 	droptofloor();
+
+	ResNode_Init(self, RN_STANDING); // networked as a CSQC entity (sv_misc.qc)
 };
 
 //
@@ -352,4 +357,6 @@ void() misc_tree2 =
 	self.origin_z += 64;
 	setorigin(self, self.origin);
 	droptofloor();
+
+	ResNode_Init(self, RN_STANDING); // networked as a CSQC entity (sv_misc.qc)
 };

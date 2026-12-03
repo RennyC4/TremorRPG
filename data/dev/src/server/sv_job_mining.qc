@@ -97,6 +97,8 @@ void() ore_respawn =
 
 	setmodel(self, self.mdl);
 	setsize(self, self.mins, self.maxs);
+	self.SendFlags |= RN_SEND_INIT; // new random yaw
+	ResNode_SetState(self, RN_STANDING); // clients: show it (sv_misc.qc)
 
 	// Start idle checking loop
 	self.think = ore_idle_check;
@@ -110,6 +112,9 @@ void() ore_remove =
 {
 	self.solid = SOLID_NOT;
 	self.takedamage = DAMAGE_NO;
+
+	if (self.rn_state == RN_STANDING)
+		ResNode_SetState(self, RN_FADING); // clients fade it out themselves (sv_misc.qc)
 
 	if (!self.cnt && !self.ore_nodrop)
 	{
@@ -129,6 +134,7 @@ void() ore_remove =
 	float respawn_time = 120 + random() * 480;
 
 	setmodel(self, __NULL__);
+	ResNode_SetState(self, RN_HIDDEN);
 	self.think = ore_respawn;
 	self.nextthink = time + respawn_time;
 };
@@ -275,4 +281,6 @@ void() misc_ore_copper =
 
 	self.think = ore_respawn;
 	self.nextthink = time + respawn_time;
+
+	ResNode_Init(self, RN_HIDDEN); // networked as a CSQC entity, shown by ore_respawn (sv_misc.qc)
 };
