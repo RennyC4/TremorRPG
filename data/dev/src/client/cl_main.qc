@@ -225,10 +225,62 @@ void() LocalPlayer_Predict =
 	self = oself;
 };
 
+// Step smoothing: when the player steps up/down a ledge (stairs, rocks) the predicted origin jumps by up
+// to tremor_stepheight in one frame. Instead of the camera popping, it lags behind and eases into place.
+// Only the camera is smoothed; the model still steps, so feet stay on the stairs.
+const float STEP_SMOOTH_HALFLIFE = 0.045;	// seconds for the remaining step offset to halve
+const float STEP_SMOOTH_MIN = 1.5;			// height changes smaller than this aren't treated as steps
+float view_step_z;							// current camera offset (negative = camera still below after stepping up)
+vector step_prev_org;
+float step_prev_onground;
+float step_have_prev;
+
+void() LocalPlayer_StepSmooth =
+{
+	view_step_z = view_step_z * pow(0.5, frametime / STEP_SMOOTH_HALFLIFE);
+	if (fabs(view_step_z) < 0.01)
+		view_step_z = 0;
+
+	if (!localplayer)
+	{
+		step_have_prev = FALSE;
+		view_step_z = 0;
+		return;
+	}
+
+	vector org = localplayer.origin;
+	float onground = (localplayer.flags & FL_ONGROUND) && pm_enabled;
+
+	if (step_have_prev && onground && step_prev_onground)
+	{
+		vector d = org - step_prev_org;
+		if (vlen([d_x, d_y, 0]) < 64) // not a teleport
+		{
+			// Height change explained by walking along the ground slope (terrain) isn't a step
+			float expected = 0;
+			if (pm_groundnormal_z > 0.1)
+				expected = -(pm_groundnormal_x * d_x + pm_groundnormal_y * d_y) / pm_groundnormal_z;
+
+			float stepz = d_z - expected;
+			if (fabs(stepz) > STEP_SMOOTH_MIN)
+				view_step_z -= stepz;
+		}
+	}
+
+	// Cap the lag so running up long staircases can't leave the camera far behind
+	float maxlag = max(pm_stepheight, 8) * 1.5;
+	view_step_z = bound(-maxlag, view_step_z, maxlag);
+
+	step_prev_org = org;
+	step_prev_onground = onground;
+	step_have_prev = TRUE;
+};
+
 // CALLED EVERY CLIENT RENDER FRAME
 void(float width, float height, float menushown) CSQC_UpdateView =
 {
 	LocalPlayer_Predict();
+	LocalPlayer_StepSmooth();
 
 	//================
 	// DEVELOPER MODE: used for terrain editing
@@ -271,7 +323,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	else
 		setproperty(VF_DRAWCROSSHAIR, 0);
 
-	setproperty(VF_ORIGIN, vPlayerOrigin + [0, 0, getstatf(STAT_VIEWHEIGHT)]);
+	setproperty(VF_ORIGIN, vPlayerOrigin + [0, 0, getstatf(STAT_VIEWHEIGHT) + view_step_z]);
 	setproperty(VF_ANGLES, view_angles);
 
 	addentities(MASK_VIEWMODEL | MASK_ENGINE);
