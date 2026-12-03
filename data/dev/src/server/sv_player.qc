@@ -1219,15 +1219,26 @@ float(entity e) Player_NetFlags =
 	return f;
 };
 
+// The view pitch as sent to other clients: -90..90 degrees (+ = looking down) in 2 degree steps, fits
+// WriteChar. Other clients only use it to bend the spine (cl_anim.qc Anim_Lean), and smooth it there.
+float(entity p) Player_PitchQ =
+{
+	float a = anglemod(p.v_angle_x);
+	if (a > 180)
+		a -= 360;
+	return rint(bound(-90, a, 90) / 2);
+};
+
 // Decides which parts of the player entity changed and need sending, then remembers the sent
 // values (last_*). This is the only place last_* is written: SendEntity is called once per client
 // (and again after packet loss), so it must only write data.
 // Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
-// seen on the other end (mouse pitch, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
+// seen on the other end (pitch changes under 2 degrees, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
 void(float flIsNew) Player_SendFlags =
 {
     float flChanged = 0;
     float yaw_q = Net_AngleQ(self.v_angle_y);
+    float pitch_q = Player_PitchQ(self);
     vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
     float netflags = Player_NetFlags(self);
     float alpha_q = rint(self.alpha * 255);
@@ -1245,8 +1256,8 @@ void(float flIsNew) Player_SendFlags =
         if (self.origin != self.last_origin)
             flChanged |= ESF_ORIGIN;
 
-        // ANGLES (only yaw is drawn by other clients, see Player_PreDraw)
-        if (yaw_q != self.last_yaw_q)
+        // ANGLES (yaw turns the model, the pitch only bends its spine, see Player_PreDraw / Anim_Lean)
+        if (yaw_q != self.last_yaw_q || pitch_q != self.last_pitch_q)
             flChanged |= ESF_ANGLES;
 
         // VELOCITY (sent in whole units)
@@ -1305,7 +1316,11 @@ void(float flIsNew) Player_SendFlags =
 
     // --- Remember what is being sent ---
     if (flChanged & ESF_ORIGIN)       self.last_origin = self.origin;
-    if (flChanged & ESF_ANGLES)       self.last_yaw_q = yaw_q;
+    if (flChanged & ESF_ANGLES)
+    {
+        self.last_yaw_q = yaw_q;
+        self.last_pitch_q = pitch_q;
+    }
     if (flChanged & ESF_VELOCITY)     self.last_velocity = vel_q;
     if (flChanged & ESF_FLAGS)        self.last_flags = netflags;
     if (flChanged & ESF_EFFECTS)
@@ -1769,9 +1784,13 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteCoord(MSG_ENTITY, self.origin_z);
     }
 
-    // --- ANGLES --- yaw only, hundredths of a degree (other clients draw players with no pitch / roll)
+    // --- ANGLES --- yaw in hundredths of a degree, then the view pitch in 2 degree steps (other clients draw
+    // players with no pitch / roll, the pitch only bends the spine)
     if (flChanged & ESF_ANGLES)
+    {
         WriteShort(MSG_ENTITY, Net_AngleQ(self.v_angle_y));
+        WriteChar(MSG_ENTITY, Player_PitchQ(self));
+    }
 
     // --- VELOCITY --- whole units
     if (flChanged & ESF_VELOCITY)

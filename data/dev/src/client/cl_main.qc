@@ -177,6 +177,10 @@ void() CSQC_Ent_Remove =
 		remove(self.armor_vfx);
 	if (self.helmet_vfx)
 		remove(self.helmet_vfx);
+	if (self.upper_ent) // players' upper body animation state (cl_anim.qc)
+		remove(self.upper_ent);
+	if (self.upper_skel) // and its skeleton object
+		skel_delete(self.upper_skel);
 	//
 	remove(self);
 };
@@ -1242,7 +1246,13 @@ void(float flIsNew) CSQC_Ent_Update =
 
         // --- Update other fields as usual ---
         // Must match Player_SendEntity (sv_player.qc)
-        if (deltaFlags & ESF_ANGLES) { self.angles_x = 0; self.angles_y = readshort() / 100; self.angles_z = 0; } // yaw only, hundredths of a degree
+        if (deltaFlags & ESF_ANGLES) // yaw in hundredths of a degree, then the view pitch in 2 degree steps (only bends the spine, see Anim_Lean)
+        {
+            self.angles_x = 0;
+            self.angles_y = readshort() / 100;
+            self.angles_z = 0;
+            self.look_pitch = readchar() * 2;
+        }
         if (deltaFlags & ESF_VELOCITY) { self.velocity_x = readshort(); self.velocity_y = readshort(); self.velocity_z = readshort(); } // whole units
         if (deltaFlags & ESF_FLAGS)
         {

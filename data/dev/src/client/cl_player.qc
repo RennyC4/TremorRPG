@@ -37,8 +37,14 @@ void() Skeleton_ObjectDraw =
 		self.anim_state = ANIM_IDLE;
 	}
 
-	Anim_Pose(self);     // build the skeleton, cross-fading between clips (cl_anim.qc)
+	// build the skeleton, cross-fading between clips (cl_anim.qc)
+	if (self.classname == "player")
+		Anim_PosePlayer(self); // legs and upper body can play separate clips
+	else
+		Anim_Pose(self);
 	Skeleton_Animate();  // dodge rotation on top
+	if (self.classname == "player")
+		Anim_Lean(self); // bend the spine with the look pitch
 
 	// draw lantern
 	if (self.effects == EF_BRIGHTLIGHT)

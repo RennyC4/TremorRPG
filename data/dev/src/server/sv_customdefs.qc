@@ -236,5 +236,6 @@ void(entity p) Save_MarkQuests =
 
 // Player network delta: quantized values last flagged for sending
 .float last_yaw_q;
+.float last_pitch_q; // players: Player_PitchQ, sent with the yaw (other clients bend the spine with it)
 .vector last_angles_q; // monsters / allies: Net_AngleQ of each angle
 .float last_alpha_q;
