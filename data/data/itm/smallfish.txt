@@ -1,1 +1,7 @@
 price=6
+description=^2Small Fish^7
+description=
+description=A small fish, maybe once sold it'll find a better home
+description=
+description=Consume to regain a sliver of health and
+description=stamina

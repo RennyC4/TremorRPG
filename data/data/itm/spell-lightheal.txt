@@ -1,1 +1,10 @@
 price=65
+description=^6Magic Spell:^2 Light Heal^7
+description=
+description=^5Power:^7 25 - 50
+description=^5Type:^7 Defensive
+description=^5Cast Time:^7 3s
+description=^5Mana Use:^7 20
+description=^5Distance:^7 Self
+description=
+description=A small healing spell for light wounds

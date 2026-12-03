@@ -182,39 +182,67 @@ void(string id, vector pos, vector size, float maxlen, __inout string text, __in
 float tt_clear_finished;
 string tt_cache_id; // last tooltip file read
 string tt_cache;    // its contents
+// Tooltip text for an item: the description= lines in its item file (itm/<name>.txt), one per line.
+// Falls back to the old desc/<name>.txt file for items that don't have description lines yet.
+string(string itemkey) Tooltip_ItemText =
+{
+	string contents = "";
+	string line;
+	float found = FALSE;
+	float v;
+
+	// item files are lowercase (the server reads them that way too, and Linux file names are case sensitive)
+	v = fopen(strcat("itm/", strtolower(itemkey), ".txt"), FILE_READ);
+	if (v >= 0)
+	{
+		while ((line = fgets(v)))
+		{
+			if (strtolower(substring(line, 0, 12)) == "description=")
+			{
+				contents = strcat(contents, substring(line, 12, strlen(line)), "\n");
+				found = TRUE;
+			}
+		}
+		fclose(v);
+	}
+
+	if (found)
+		return contents;
+
+	// old separate description file
+	v = fopen(strcat("desc/", itemkey, ".txt"), FILE_READ);
+	if (v >= 0)
+	{
+		while ((line = fgets(v)))
+			contents = strcat(contents, line, "\n");
+		fclose(v);
+		return contents;
+	}
+
+	print(strcat("sui_tooltip: no description for ", itemkey, " (add description= lines to itm/", strtolower(itemkey), ".txt)\n"));
+	return "";
+};
+
 void(string id, vector pos, vector size, string text) sui_tooltip =
 {
 	sui_push_frame(pos, size);
 	sui_fill([0, 0], size, MENU_BG_DARK, 0.6, 0);
-	sui_text([0, 0], MENU_TEXT_SMALL, text, MENU_TEXT_1, 1, 0);	
+	sui_text([0, 0], MENU_TEXT_SMALL, text, MENU_TEXT_1, 1, 0);
 	sui_action_element([0, 0], size, id, sui_noop);
 	sui_pop_frame();
 
-	// open desc_itemname.txt for reading tooltip text
 	if (sui_is_hovered(id))
 	{
 		// Only read the file when the hovered tooltip changes, not every frame
 		if (id != tt_cache_id)
 		{
-			string contents = "";
-			string line = "";
-			string readfile = strcat(id, ".txt");
-			float v = fopen(readfile, FILE_READ);
-			if (v >= 0)
-			{
-				while ((line = fgets(v)))
-					contents = strcat(contents, line, "\n");
-				fclose(v);
-			}
-			else
-				print(strcat("sui_tooltip: Missing: ", id, ".txt file\n")); // print missing tooltip file
+			// ids are "desc/<ItemNameWithoutSpaces>"
+			string itemkey = id;
+			if (substring(id, 0, 5) == "desc/")
+				itemkey = substring(id, 5, strlen(id));
 
-			if (tt_cache_id)
-				strunzone(tt_cache_id);
-			if (tt_cache)
-				strunzone(tt_cache);
-			tt_cache_id = strzone(id);
-			tt_cache = strzone(contents);
+			tt_cache_id = id; // FTE strings are garbage collected, no strzone needed
+			tt_cache = Tooltip_ItemText(itemkey);
 		}
 		tt_contents = tt_cache;
 

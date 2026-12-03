@@ -7,3 +7,6 @@ attack_speed=1.5
 attack_stamina=25
 attack_length=64
 required_level=1
+description=^2Hatchet^7
+description=
+description=A regular hatchet, not very well suited for combat

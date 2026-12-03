@@ -7,3 +7,6 @@ attack_speed=1.5
 attack_stamina=25
 attack_length=64
 required_level=1
+description=^2Mining Pick^7
+description=
+description=A plain ole mining pick, not very well suited for combat

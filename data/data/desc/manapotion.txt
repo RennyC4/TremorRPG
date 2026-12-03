@@ -1,4 +1,0 @@
-^2Mana Potion^7
-
-Restores 50% of mana per use,
-can only carry a limited quantity

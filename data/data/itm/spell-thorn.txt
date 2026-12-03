@@ -1,1 +1,10 @@
 price=22
+description=^6Magic Spell:^2 Thorn^7
+description=
+description=^5Power:^7 7 - 14
+description=^5Type:^7 Offensive
+description=^5Cast Time:^7 Instant
+description=^5Mana Use:^7 8
+description=^5Distance:^7 500
+description=
+description=Sends an invisible blast of piercing wind at a target

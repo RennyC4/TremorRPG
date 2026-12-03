@@ -1,1 +1,4 @@
 price=1
+description=^2Old Boot^7
+description=
+description=A boot, it's old and water damaged. Junk.

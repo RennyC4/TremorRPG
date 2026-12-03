@@ -1,2 +1,5 @@
 price=6
 name=Copper Ore
+description=^2Copper Ore^7
+description=
+description=A common rock that sells for very little
