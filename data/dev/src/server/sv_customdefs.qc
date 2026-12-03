@@ -91,3 +91,118 @@ void(entity removing) player_chain_remove =
 .float last_attack_seq;
 
 void(entity player) NPC_SendMarkers; // sv_npc.qc: "!" / "?" over quest NPCs
+
+//
+// Network optimizations (2026-12-03)
+//
+
+// Distance culling for networked entities. The overworld is terrain (.hmp) which has no PVS,
+// so without this every client receives every entity in the zone.
+// sv_netcull_dist: 0 = off. Keep it >= 2000 (client lock-on range, LOCK_ON_DIST in cl_lockon.qc).
+float net_cull_dist;
+
+// TRUE if 'self' should be networked to 'viewer'
+float(entity viewer) Net_InRange =
+{
+	if (net_cull_dist <= 0)
+		return TRUE;
+	if (!viewer)
+		return TRUE; // world = demo (MVD) recording, which should see everything
+	if (viewer == self)
+		return TRUE; // never hide a player from themselves
+	vector d = self.origin - viewer.origin;
+	return (d * d) <= (net_cull_dist * net_cull_dist);
+};
+
+// customizeentityforclient version for regular (non-CSQC) entities: self = entity, other = client
+float() Net_CustomizeInRange =
+{
+	return Net_InRange(other);
+};
+
+// Distance culling for a regular (non-CSQC) entity such as a dropped item.
+// (The compiler flags customizeentityforclient as deprecated because CSQC entities should use SendEntity
+// instead, which the CSQC entities here do. For plain engine entities it is the right tool, so expect one
+// deprecation warning from this line.)
+void(entity e) Net_CullByDistance =
+{
+	e.customizeentityforclient = Net_CustomizeInRange;
+};
+
+// Is this entity a connected client we can send to?
+float(entity to) Net_IsClient =
+{
+	return (to && clienttype(to) == CLIENTTYPE_REAL);
+};
+
+// One line for the client's "event" console. Same output as the old
+// stuffcmd(to, sprintf("conecho event %s\n", text)), without running a console command.
+void(entity to, string text) EventLog =
+{
+	if (!Net_IsClient(to))
+		return;
+
+	msg_entity = to;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_EVENTLOG);
+	WriteString(MSG_MULTICAST, text);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Common event lines as a byte id + value, the client formats the text (EVLOG_* in enums.qc)
+void(entity to, float id, float value) EventLogId =
+{
+	if (!Net_IsClient(to))
+		return;
+
+	msg_entity = to;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_EVENTLOG_ID);
+	WriteByte(MSG_MULTICAST, id);
+	WriteFloat(MSG_MULTICAST, value);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Play a sample on one client only. Same result as the old stuffcmd(to, "play <sample>\n").
+void(entity to, string sample) Client_PlaySound =
+{
+	if (!Net_IsClient(to))
+		return;
+
+	msg_entity = to;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_LOCALSOUND);
+	WriteString(MSG_MULTICAST, sample);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Inventory / spell list changed: resend it the next time the matching menu is open (see PlayerPreThink)
+.float inv_dirty;
+.float spells_dirty;
+.float menu_last_seen;
+
+// Deferred saves: item pickups and quest progress don't write files on the spot,
+// they are written within SAVE_DEFER_TIME seconds (or sooner by any full save).
+#define SAVE_DEFER_TIME 10
+.float inv_save_pending;
+.float quest_save_pending;
+.float save_pending_time;
+
+void(entity p) Save_MarkInventory =
+{
+	p.inv_save_pending = TRUE;
+	if (!p.save_pending_time)
+		p.save_pending_time = time + SAVE_DEFER_TIME;
+};
+
+void(entity p) Save_MarkQuests =
+{
+	p.quest_save_pending = TRUE;
+	if (!p.save_pending_time)
+		p.save_pending_time = time + SAVE_DEFER_TIME;
+};
+
+// Player network delta: quantized values last flagged for sending
+.float last_yaw_q;
+.vector last_angles_q; // monsters / allies: Net_AngleQ of each angle
+.float last_alpha_q;

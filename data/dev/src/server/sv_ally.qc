@@ -14,7 +14,7 @@ void(float flIsNew) Ally_SendFlags =
     else
     {
         if (self.origin != self.last_origin) flChanged |= ESF_ORIGIN;
-        if (self.angles != self.last_angles) flChanged |= ESF_ANGLES;
+        if ([Net_AngleQ(self.angles_x), Net_AngleQ(self.angles_y), Net_AngleQ(self.angles_z)] != self.last_angles_q) flChanged |= ESF_ANGLES; // compared as sent
         if (self.velocity != self.last_velocity) flChanged |= ESF_VELOCITY;
         if (self.flags != self.last_flags) flChanged |= ESF_FLAGS;
         if (self.effects != self.last_effects) flChanged |= ESF_EFFECTS;
@@ -24,11 +24,15 @@ void(float flIsNew) Ally_SendFlags =
         if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed) flChanged |= ESF_ANIMATION;
 	}
 
-	self.SendFlags = flChanged;
+	self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
 };
 
+// Must match the ENT_ALLY reader in cl_main.qc CSQC_Ent_Update
 float(entity ePVEnt, float flChanged) Ally_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
     WriteByte(MSG_ENTITY, ENT_ALLY);
 	WriteShort(MSG_ENTITY, flChanged);
 
@@ -41,9 +45,10 @@ float(entity ePVEnt, float flChanged) Ally_SendEntity =
 
     if (flChanged & ESF_ANGLES)
     {
-        WriteCoord(MSG_ENTITY, self.angles_x);
-        WriteCoord(MSG_ENTITY, self.angles_y);
-        WriteCoord(MSG_ENTITY, self.angles_z);
+        // hundredths of a degree, -180..180
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
     }
 
     if (flChanged & ESF_VELOCITY)
@@ -70,7 +75,7 @@ float(entity ePVEnt, float flChanged) Ally_SendEntity =
 
     if (flChanged & ESF_MISC)
     {
-        WriteByte(MSG_ENTITY, self.alpha);
+        WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // was WriteByte(alpha), which cut it to 0 or 1
         WriteString(MSG_ENTITY, self.displayname);
         WriteByte(MSG_ENTITY, self.speed);
         WriteByte(MSG_ENTITY, self.level);

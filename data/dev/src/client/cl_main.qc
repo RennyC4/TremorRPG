@@ -79,6 +79,7 @@ void() CSQC_Precache =
 	precache_model("models/bow0.glb");
 	precache_model("models/armor0.glb");
 	precache_model("models/arrow2.glb");
+	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/bonfire.glb");
 
 	precache_model("models/hatchet0.glb");
@@ -876,18 +877,19 @@ void() CSQC_Parse_Event =
 			localsound("misc/talk.wav");
 		}
 	}
+	// Quest log header: clears the log. The quests follow one per CSQC_QUESTENTRY packet
+	// (reliable, in order), so the log can't outgrow the size of a single message.
 	if (event == CSQC_QUESTINFO)
 	{
-		float count;
 		float h;
 		float p;
 
-		count = readbyte();
+		quest_expected = readbyte();
 
-		if (count > MAX_QUESTS)
-			count = MAX_QUESTS;
+		if (quest_expected > MAX_QUESTS)
+			quest_expected = MAX_QUESTS;
 
-		quest_count = count;
+		quest_count = 0;
 
 		//
 		// Clear old quests
@@ -916,53 +918,137 @@ void() CSQC_Parse_Event =
 			quest_log[h].reward_item = "";
 			quest_log[h].reward_item_count = 0;
 		}
+	}
 
-		//
-		// Read quests
-		//
+	// One quest of the log (after a CSQC_QUESTINFO header)
+	if (event == CSQC_QUESTENTRY)
+	{
+		float qobj_count;
 
-		for (h = 0; h < count; h++)
+		// Read everything even if there's no room, so nothing is left unread in the message
+		string qe_id = readstring();
+		string qe_name = readstring();
+		//quest_log[qe_slot].description = readstring(); // crashes, needs it's own packet
+
+		qobj_count = readbyte();
+
+		float qe_slot = quest_count;
+		float qe_keep = (qe_slot < quest_expected && qe_slot < MAX_QUESTS);
+		float qe_o;
+
+		if (qe_keep)
 		{
-			quest_log[h].id = readstring();
-			quest_log[h].name = readstring();
-			//quest_log[h].description = readstring(); // crashes, needs it's own packet
+			quest_log[qe_slot].id = qe_id;
+			quest_log[qe_slot].name = qe_name;
+			quest_log[qe_slot].objective_count = min(qobj_count, MAX_QUEST_OBJECTIVES);
+		}
 
-			//
-			// Objectives
-			//
+		//
+		// Objectives
+		//
 
-			quest_log[h].objective_count = readbyte();
+		for (qe_o = 0; qe_o < qobj_count; qe_o++)
+		{
+			string qe_text = readstring();
+			float qe_progress = readshort();
+			float qe_needed = readfloat();
 
-			if (quest_log[h].objective_count > MAX_QUEST_OBJECTIVES)
-				quest_log[h].objective_count = MAX_QUEST_OBJECTIVES;
-
-			for (p = 0; p < quest_log[h].objective_count; p++)
+			if (qe_keep && qe_o < MAX_QUEST_OBJECTIVES)
 			{
-				quest_log[h].objective_text[p] = readstring();
-				quest_log[h].objective_progress[p] = readshort();
-				quest_log[h].objective_needed[p] = readfloat();
+				quest_log[qe_slot].objective_text[qe_o] = qe_text;
+				quest_log[qe_slot].objective_progress[qe_o] = qe_progress;
+				quest_log[qe_slot].objective_needed[qe_o] = qe_needed;
 			}
+		}
 
-			//
-			// Status
-			//
+		//
+		// Status and rewards
+		//
 
-			quest_log[h].status = readbyte();
+		float qe_status = readbyte();
+		float qe_exp = readfloat();
+		float qe_gold = readfloat();
+		string qe_item = readstring();
+		float qe_item_count = readfloat();
 
-			//
-			// Rewards
-			//
-
-			quest_log[h].reward_exp = readfloat();
-			quest_log[h].reward_gold = readfloat();
-
-			quest_log[h].reward_item = readstring();
-			quest_log[h].reward_item_count = readfloat();
+		if (qe_keep)
+		{
+			quest_log[qe_slot].status = qe_status;
+			quest_log[qe_slot].reward_exp = qe_exp;
+			quest_log[qe_slot].reward_gold = qe_gold;
+			quest_log[qe_slot].reward_item = qe_item;
+			quest_log[qe_slot].reward_item_count = qe_item_count;
+			quest_count = qe_slot + 1;
 		}
 	}
+
+	// Objective progress changed (sent instead of the whole log, see Quest_SendProgress)
+	if (event == CSQC_QUEST_PROGRESS)
+	{
+		string qp_id = readstring();
+		float qp_objective = readbyte();
+		float qp_progress = readshort();
+		float qp_i;
+
+		for (qp_i = 0; qp_i < quest_count; qp_i++)
+		{
+			if (quest_log[qp_i].id == qp_id)
+			{
+				if (qp_objective < quest_log[qp_i].objective_count)
+					quest_log[qp_i].objective_progress[qp_objective] = qp_progress;
+				break;
+			}
+		}
+	}
+
+	// One line for the "event" console (was stuffcmd "conecho event ...")
+	if (event == CSQC_EVENTLOG)
+	{
+		string ev_text = readstring();
+
+		// conecho always ended the line itself, and the old command text ended at the first newline
+		while (substring(ev_text, -1, 1) == "\n")
+			ev_text = substring(ev_text, 0, strlen(ev_text) - 1);
+
+		con_printf("event", "%s\n", ev_text);
+	}
+
+	// Common event lines, sent as an id + number (EVLOG_* in enums.qc), same text as before
+	if (event == CSQC_EVENTLOG_ID)
+	{
+		float ev_id = readbyte();
+		float ev_value = readfloat();
+
+		if (ev_id == EVLOG_HIT)
+			con_printf("event", "%s\n", strcat("You hit for ^2", ftos(ev_value), " ^7damage"));
+		else if (ev_id == EVLOG_TAKEN)
+			con_printf("event", "%s\n", strcat("You've taken ^1", ftos(ev_value), " ^7damage"));
+		else if (ev_id == EVLOG_STAGGERED)
+			con_printf("event", "%s\n", "^1You've been staggered!");
+		else if (ev_id == EVLOG_PARRY)
+			con_printf("event", "%s\n", "^2Successful parry!");
+		else if (ev_id == EVLOG_BACKSTAB)
+			con_printf("event", "%s\n", sprintf("^1Backstab! +%g damage !!", ev_value));
+		else if (ev_id == EVLOG_ENGAGE)
+			con_printf("event", "%s\n", "^1You engage in combat!");
+	}
+
+	// Sound for this player only (was stuffcmd "play ...")
+	if (event == CSQC_LOCALSOUND)
+		localsound(readstring());
+
+	// Zone chat: the line is built here, own name in ^3, others in ^5
+	if (event == CSQC_SAY_ZONE)
+	{
+		float zone_own = readbyte();
+		string zone_name = readstring();
+		string zone_text = readstring();
+		CSQC_WrapAndAddChat(strcat("[^2Zone^7]", (zone_own ? "^3" : "^5"), zone_name, "^7: ", zone_text));
+	}
+
 	if (event == CSQC_QUEST_NOTIFY)
 	{
-		quest_notify_image = readstring();
+		quest_notify_image = "progs/q_acpt.png"; // no longer sent by the server
 		quest_notify_name = readstring();
 
 		quest_notify_time = time + 6;
@@ -1086,10 +1172,21 @@ void(float flIsNew) CSQC_Ent_Update =
         }
 
         // --- Update other fields as usual ---
-        if (deltaFlags & ESF_ANGLES) { self.angles_x = readcoord(); self.angles_y = readcoord(); self.angles_z = readcoord(); }
-        if (deltaFlags & ESF_VELOCITY) { self.velocity_x = readcoord(); self.velocity_y = readcoord(); self.velocity_z = readcoord(); }
-        if (deltaFlags & ESF_FLAGS) self.flags = readfloat();
-        if (deltaFlags & ESF_EFFECTS) self.effects = readfloat();
+        // Must match Player_SendEntity (sv_player.qc)
+        if (deltaFlags & ESF_ANGLES) { self.angles_x = 0; self.angles_y = readshort() / 100; self.angles_z = 0; } // yaw only, hundredths of a degree
+        if (deltaFlags & ESF_VELOCITY) { self.velocity_x = readshort(); self.velocity_y = readshort(); self.velocity_z = readshort(); } // whole units
+        if (deltaFlags & ESF_FLAGS)
+        {
+            // only the bits the client uses: 1 = FL_ONGROUND, 2 = FL_CLIENT
+            float netflags = readbyte();
+            if (netflags & 1) self.flags |= FL_ONGROUND; else self.flags &= ~FL_ONGROUND;
+            if (netflags & 2) self.flags |= FL_CLIENT; else self.flags &= ~FL_CLIENT;
+        }
+        if (deltaFlags & ESF_EFFECTS)
+        {
+            self.effects = readfloat();
+            self.alpha = readbyte() / 255; // stealth transparency (0 = opaque)
+        }
         if (deltaFlags & ESF_MODEL) self.modelindex = readshort();
         if (deltaFlags & ESF_NAME) self.netname = readstring();
         if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); }
@@ -1112,7 +1209,10 @@ void(float flIsNew) CSQC_Ent_Update =
         if (flIsNew)
             setorigin(self, self.origin);
 
-		entity_state_update(self, self.origin, self.angles, self.velocity, time);
+		// Only movement updates go into the interpolation history (health / animation-only updates
+		// used to reset it and made moving players hitch)
+		if (flIsNew || (deltaFlags & (ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY)))
+			entity_state_update(self, self.origin, self.angles, self.velocity, time);
     }
 
 	//
@@ -1140,11 +1240,12 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.origin_z = readcoord();
 		}
 
+		// Must match Monster_SendEntity (sv_enemy.qc)
 		if (deltaFlags & ESF_ANGLES)
 		{
-			//self.angles_x = readcoord();
-			self.angles_y = readcoord();
-			self.angles_z = readcoord();
+			// pitch isn't sent; yaw and roll in hundredths of a degree
+			self.angles_y = readshort() / 100;
+			self.angles_z = readshort() / 100;
 		}
 
 		if (deltaFlags & ESF_VELOCITY)
@@ -1171,12 +1272,16 @@ void(float flIsNew) CSQC_Ent_Update =
 
 		if (deltaFlags & ESF_MISC)
 		{
-			self.alpha = readbyte();
 			self.displayname = readstring();
 			self.speed = readbyte();
 			self.level = readbyte();
+		}
+
+		if (deltaFlags & ESF_STATE)
+		{
+			self.alpha = readbyte() / 255; // 0 = opaque
 			self.ai_mode = readbyte();
-			self.movetype = readshort();
+			self.movetype = readbyte();
 		}
 
 		if (deltaFlags & ESF_EQUIPMENT)
@@ -1197,7 +1302,8 @@ void(float flIsNew) CSQC_Ent_Update =
 			}
 		}
 
-		entity_state_update(self, self.origin, self.angles, self.velocity, time);
+		if (flIsNew || (deltaFlags & (ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY)))
+			entity_state_update(self, self.origin, self.angles, self.velocity, time);
 	}
 
 	//
@@ -1303,7 +1409,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		self.origin_y = readcoord();
 		self.origin_z = readcoord();
 		setorigin(self, self.origin);
-		ambientsound(self.origin, "bonfire2.wav", 0.5, ATTN_STATIC);
+		Bonfire_AmbientSound(self.origin); // once per bonfire: resends / re-entering range used to stack another loop each time
 	}
 	
 	//
@@ -1356,11 +1462,13 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.origin_z = readcoord();
 		}
 
+		// Must match Ally_SendEntity (sv_ally.qc)
 		if (deltaFlags & ESF_ANGLES)
 		{
-			self.angles_x = readcoord();
-			self.angles_y = readcoord();
-			self.angles_z = readcoord();
+			// hundredths of a degree
+			self.angles_x = readshort() / 100;
+			self.angles_y = readshort() / 100;
+			self.angles_z = readshort() / 100;
 		}
 
 		if (deltaFlags & ESF_VELOCITY)
@@ -1387,7 +1495,7 @@ void(float flIsNew) CSQC_Ent_Update =
 
 		if (deltaFlags & ESF_MISC)
 		{
-			self.alpha = readbyte();
+			self.alpha = readbyte() / 255; // 0 = opaque
 			self.displayname = readstring();
 			self.speed = readbyte();
 			self.level = readbyte();
@@ -1406,7 +1514,8 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.attack_speed = readbyte() / 10; // sent in tenths
 		}
 
-		entity_state_update(self, self.origin, self.angles, self.velocity, time);
+		if (flIsNew || (deltaFlags & (ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY)))
+			entity_state_update(self, self.origin, self.angles, self.velocity, time);
 	}
 	
 	//
@@ -1456,6 +1565,36 @@ void(float flIsNew) CSQC_Ent_Update =
 
 			self.was_alive = is_alive;
 		}
+	}
+
+	//
+	// Arrow: must match Arrow_SendEntity (sv_combat.qc)
+	//
+	if (flEntType == ENT_ARROW)
+	{
+		if (flIsNew)
+		{
+			self.classname = "arrow";
+			self.solid = SOLID_NOT;
+			self.movetype = MOVETYPE_NONE; // Arrow_PreDraw moves it, not CSQC physics
+			self.predraw = Arrow_PreDraw;
+			self.drawmask = MASK_ENGINE;
+			setmodel(self, "models/arrow.glb");
+		}
+
+		self.arrow_org0_x = readcoord();
+		self.arrow_org0_y = readcoord();
+		self.arrow_org0_z = readcoord();
+		self.arrow_vel0_x = readcoord();
+		self.arrow_vel0_y = readcoord();
+		self.arrow_vel0_z = readcoord();
+		self.angles_x = readshort() / 100;
+		self.angles_y = readshort() / 100;
+		self.angles_z = 0;
+		self.arrow_time0 = time;
+
+		self.origin = self.arrow_org0;
+		setorigin(self, self.origin);
 	}
 };
 

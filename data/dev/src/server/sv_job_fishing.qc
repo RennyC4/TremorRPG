@@ -22,6 +22,9 @@ void(entity e) Fishing_ForceOff =
 //
 float(entity ePVEnt, float flChanged) FishingNode_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_FISHNODE);
 	WriteShort(MSG_ENTITY, flChanged);
 
@@ -53,7 +56,8 @@ void() fishing_node_remove =
 //
 void() fishing_node_idle_check =
 {
-	self.angles_y += random_range(-3, 3);
+	// (removed: angles_y += random_range(-3, 3). Fishing nodes are CSQC entities that only send origin and
+	// health, so the angle change was never seen by anyone)
 
 	if (time >= self.fishing_node_idle_expire)
 	{
@@ -164,7 +168,7 @@ void() Fishing_Bobber_SearchNode =
 			AddToInventory(self.owner, item_name, 1);
 
 			string eventlog_print = strcat("^4Fishing:^2 You caught ", item_name, "!");
-			stuffcmd(self.owner, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self.owner, eventlog_print);
 
 			sound(self, CHAN_VOICE, "fishsplash.wav", 1, ATTN_NORM);
 
@@ -187,7 +191,7 @@ void() Fishing_Bobber_SearchNode =
 	if (!found)
 	{
 		eventlog_print = (strcat("^4Fishing:^1 Miss!"));
-		stuffcmd(self.owner, sprintf("conecho event %s\n", eventlog_print));
+		EventLog(self.owner, eventlog_print);
 	}
 
 	Fishing_ForceOff(self.owner);
@@ -244,7 +248,7 @@ void() DoJob_Fishing_Bobber =
 		if (self.flags & FL_ONGROUND)
 		{
 			string eventlog_print = (strcat("^4Fishing: ^1Failed!"));
-			stuffcmd(self.owner, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self.owner, eventlog_print);
 
 			Fishing_ForceOff(self.owner);
 			sub_remove();
@@ -277,7 +281,7 @@ void() DoJob_Fishing =
 	sound(self, CHAN_WEAPON, "fishcast.wav", 1, ATTN_NORM);
 
 	string eventlog_print = (strcat("^4Fishing:^2 Line cast ..."));
-	stuffcmd(self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 
 	makevectors(self.angles);
 
@@ -305,6 +309,7 @@ void() DoJob_Fishing =
 
 	bobber.think = DoJob_Fishing_Bobber;
 	bobber.nextthink = time + 1;
+	Net_CullByDistance(bobber); // not sent to clients further than sv_netcull_dist
 };
 
 //

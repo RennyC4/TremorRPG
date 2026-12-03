@@ -453,7 +453,11 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	fclose(f);
 
 	sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
-	Quest_SavePlayer(targ);
+	targ.inv_save_pending = FALSE; // the inventory was just written
+	Quest_SavePlayer(targ); // clears quest_save_pending
+
+	if (!targ.inv_save_pending && !targ.quest_save_pending)
+		targ.save_pending_time = 0;
 };
 
 // ============================================================
@@ -815,6 +819,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		self.inventory[i] = "";
 		self.inventory_count[i] = 0;
 	}
+	self.inv_dirty = TRUE; // resend to CSQC with the loaded inventory
 
 	float start;
 	string item;
@@ -852,6 +857,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	// ========================================================
 
 	self.spell_count = 0;
+	self.spells_dirty = TRUE; // resend to CSQC with the loaded spells
 	start = FindSection("SPELLS");
 
 	if (start >= 0)
@@ -919,6 +925,8 @@ void(entity targ) SaveInventory =
 	float inventory_section;
 	float next_section;
 
+	targ.inv_save_pending = FALSE; // see Save_MarkInventory / Player_FlushPendingSaves
+
 	filename = strcat("chr/", targ.loginname, ".chr");
 
 	if (!LoadCharacterFile(filename))
@@ -978,4 +986,15 @@ void(entity targ) SaveInventory =
 	}
 
 	fclose(f);
+};
+
+// Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests (sv_customdefs.qc).
+// Called from PlayerPostThink once save_pending_time has passed.
+void(entity p) Player_FlushPendingSaves =
+{
+	if (p.inv_save_pending)
+		SaveInventory(p);
+	if (p.quest_save_pending)
+		Quest_SavePlayer(p);
+	p.save_pending_time = 0;
 };

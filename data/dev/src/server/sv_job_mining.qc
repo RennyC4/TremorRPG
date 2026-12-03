@@ -44,6 +44,7 @@ void() mining_oredrop =
 
 	ore.think = mining_ore_think;
 	ore.nextthink = time + 1;
+	Net_CullByDistance(ore); // not sent to clients further than sv_netcull_dist
 };
 
 //
@@ -152,11 +153,11 @@ void() Pick_CheckBreak =
 
 		if (random() < break_chance)
 		{
-			stuffcmd(self, sprintf("play %s\n", "item/equip.wav"));
+			Client_PlaySound(self, "item/equip.wav");
 			sprint(self, PRINT_HIGH, "^1Your mining pick broke!\n");
 
 			string eventlog_print = strcat("^1Your mining pick broke!\n");
-			stuffcmd(self, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self, eventlog_print);
 
 			CSEv_User_UnequipMainhand_();			
 			RemoveFromInventory(self, "Mining Pick", 1);

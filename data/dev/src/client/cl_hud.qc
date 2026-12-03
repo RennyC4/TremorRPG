@@ -24,6 +24,7 @@ string(string s) StripColors;
 #define QUEST_TURNEDIN  4
 
 float quest_count;
+float quest_expected; // quests announced by the last CSQC_QUESTINFO header (cl_main.qc)
 float quest_selected;
 
 string quest_id[MAX_QUESTS];

@@ -259,3 +259,66 @@ float(void) FishNode_PreDraw =
     addentity(self);
     return PREDRAW_NEXT;
 };
+//
+// Bonfire ambient loop: ambientsound() is permanent, so only start it once per bonfire position.
+// The bonfire entity can be sent again (packet loss, or coming back into sv_netcull_dist range)
+// and each time used to add another copy of the loop.
+//
+
+#define MAX_BONFIRE_AMBIENT 64
+vector bonfire_ambient_org[MAX_BONFIRE_AMBIENT];
+float bonfire_ambient_count;
+
+void(vector org) Bonfire_AmbientSound =
+{
+	float i;
+
+	for (i = 0; i < bonfire_ambient_count; i++)
+	{
+		if (bonfire_ambient_org[i] == org)
+			return;
+	}
+
+	if (bonfire_ambient_count >= MAX_BONFIRE_AMBIENT)
+		return;
+
+	bonfire_ambient_org[bonfire_ambient_count] = org;
+	bonfire_ambient_count++;
+	ambientsound(org, "bonfire2.wav", 0.5, ATTN_STATIC);
+};
+
+//
+// Arrows (ENT_ARROW): the server sends the position and velocity when the arrow is fired, and again
+// if it bounces or stops (sv_combat.qc Arrow_SendEntity). The flight arc is simulated here.
+//
+
+.vector arrow_org0;
+.vector arrow_vel0;
+.float arrow_time0;
+
+float(void) Arrow_PreDraw =
+{
+	if (self.arrow_vel0 != '0 0 0')
+	{
+		float dt = time - self.arrow_time0;
+		float grav = getstatf(STAT_PM_GRAVITY); // the server's sv_gravity
+
+		if (dt < 0)
+			dt = 0;
+		if (dt > 10) // a real flight lands long before this, don't let one that fell off the map fly off forever
+			dt = 10;
+
+		vector vel = self.arrow_vel0;
+		vel_z = vel_z - grav * dt;
+
+		self.origin = self.arrow_org0 + self.arrow_vel0 * dt;
+		self.origin_z = self.origin_z - 0.5 * grav * dt * dt;
+		self.angles = vectoangles(vel);
+	}
+	else
+		self.origin = self.arrow_org0; // stuck / stopped: angles as sent by the server
+
+	setorigin(self, self.origin);
+	addentity(self);
+	return PREDRAW_NEXT;
+};

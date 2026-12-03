@@ -39,6 +39,9 @@ void() set_prop =
 
 float(entity ePVEnt, float flChanged) Dlight_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_DLIGHT);
 	WriteCoord(MSG_ENTITY, self.origin_x);
 	WriteCoord(MSG_ENTITY, self.origin_y);
@@ -67,6 +70,9 @@ void() set_dlight =
 
 float(entity ePVEnt, float flChanged) Fountain_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_FOUNTAIN);
 	WriteCoord(MSG_ENTITY, self.origin_x);
 	WriteCoord(MSG_ENTITY, self.origin_y);
@@ -89,6 +95,9 @@ void() part_fountain =
 
 float(entity ePVEnt, float flChanged) WallTorch1_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_WALLTORCH1);
 	WriteCoord(MSG_ENTITY, self.origin_x);
 	WriteCoord(MSG_ENTITY, self.origin_y);
@@ -115,6 +124,9 @@ void() misc_walltorch1 =
 
 float(entity ePVEnt, float flChanged) WallTorch2_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_WALLTORCH2);
 	WriteCoord(MSG_ENTITY, self.origin_x);
 	WriteCoord(MSG_ENTITY, self.origin_y);

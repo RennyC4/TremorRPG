@@ -124,10 +124,8 @@ void() Compass_Draw =
 // -----------
 void() Coords_Draw =
 {
-	vector org = [
-		getstatf(STAT_PLAYER_X),
-		getstatf(STAT_PLAYER_Y)
-	];
+	// predicted origin (the server no longer mirrors the origin into STAT_PLAYER_X/Y/Z every frame)
+	vector org = [vPlayerOrigin_x, vPlayerOrigin_y];
 
 	string txt = strcat(
 		"X: ", ftoa_prec(org_x, 0),

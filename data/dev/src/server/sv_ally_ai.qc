@@ -19,6 +19,7 @@ void() ally_death =
 	//self.nextthink = time;
 
 	Ally_SendFlags(FALSE); // Send delta snapshot
+	NPC_CommitState(self); // otherwise the next think would send the same changes again
 };
 
 void() ally_ai_melee =
@@ -64,6 +65,13 @@ void() ally_ai_update_state =
 
 void() ally_ai_think =
 {
+	// Nobody around to look at: check again in a second instead of every 0.1s (AI_PlayerNearby is in sv_enemy_ai.qc)
+	if (!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range)))
+	{
+		self.nextthink = time + 1 + random() * 0.5;
+		return;
+	}
+
     ally_ai_update_state();  // ALL logic + movement
     Ally_SendFlags(FALSE);   // delta compare
     NPC_CommitState(self);   // snapshot

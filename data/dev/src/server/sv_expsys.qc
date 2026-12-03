@@ -18,7 +18,7 @@ void(entity targ) Player_CheckLevelUp =
         sound(targ, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
 
         string eventlog_print = strcat("^3Level ", ftos(targ.level), " reached! +15 SP\n");
-        stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
+        EventLog(targ, eventlog_print);
 
         // Cap XP properly and calculate next level XP
 		targ.exp_oldnext = targ.exp_next; // keep any overflow exp, exp is a running total
@@ -85,7 +85,7 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
 
     // Feedback
     string eventlog_print = strcat("^2", ftos(amount), "^7 exp received!\n");
-    stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
+    EventLog(targ, eventlog_print);
 
     // Level up check
     Player_CheckLevelUp(targ);
@@ -106,7 +106,7 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
     targ.gold += amount;
 
     string eventlog_print = strcat("^3", ftos(amount), "^7 gold received!\n");
-    stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
+    EventLog(targ, eventlog_print);
 };
 
 // MonsterReward, Only reward players who did ≥10% of total damage

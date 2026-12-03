@@ -22,6 +22,7 @@ void() Quest_LoadAll;
 void() StartFrame =
 {
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
+	net_cull_dist = cvar("sv_netcull_dist"); // entity network culling distance (sv_customdefs.qc)
 };
 
 // Send SSQC values to CSQC
@@ -29,9 +30,8 @@ void() SSQC_SendValuesToCSQC =
 {
 	clientstat(STAT_GUID, EV_STRING, guid);
 	clientstat(STAT_LOGGEDIN, EV_FLOAT, loggedin);
-	clientstat(STAT_PLAYER_X, EV_FLOAT, origin_x);
-	clientstat(STAT_PLAYER_Y, EV_FLOAT, origin_y);
-	clientstat(STAT_PLAYER_Z, EV_FLOAT, origin_z);
+	// STAT_PLAYER_X/Y/Z are no longer sent: they changed every frame while moving.
+	// The client draws its coordinates from the predicted origin instead (cl_compass.qc).
 	clientstat(STAT_MENU, EV_FLOAT, menu);
 	clientstat(STAT_ZONENAME, EV_STRING, zonename);
 	clientstat(STAT_ZONENAME_TIME, EV_FLOAT, zonename_finished);
@@ -219,6 +219,8 @@ void() worldspawn =
 	// additional cvar setup
 	registercvar("sv_multilogin", "0");
 	registercvar("sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
+	registercvar("sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
+	net_cull_dist = cvar("sv_netcull_dist");
 
 	// Tremor player physics, see sh_physics.qc
 	registercvar("tremor_physics", "1"); // 0 = engine physics
@@ -321,14 +323,11 @@ void() daynight_think =
 				c.abslight = 190;
 		}
 
-        for (entity b = world; (b = find(b, classname, "player")); )
-        {
-            msg_entity = b;
-            WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-            WriteByte(MSG_MULTICAST, CSQC_TIMEOFDAY);
-            WriteByte(MSG_MULTICAST, timeofday);
-            multicast(self.origin, MULTICAST_ONE);
-        }
+        // one reliable broadcast (was an unreliable packet per player, a lost one left that player on the wrong time of day)
+        WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+        WriteByte(MSG_MULTICAST, CSQC_TIMEOFDAY);
+        WriteByte(MSG_MULTICAST, timeofday);
+        multicast('0 0 0', MULTICAST_ALL_R);
     }
 
     // hold longer during DAY/NIGHT, shorter during transitions
@@ -436,21 +435,22 @@ void(string str) SV_ParseClientCommand =
 		if (strlen(raw) > CHAT_MAX_CHARS)
 			raw = substring(raw, 0, CHAT_MAX_CHARS);
 
-		string msg;
+		string msg; // also used by the nearby chat below
+
+		// The client builds "[^2Zone^7]^3Name^7: text" itself (^3 for your own lines, ^5 for others),
+		// so no separate string has to be built and sent per recipient
 		for (entity e = world; (e = find(e, classname, "player")); )
 		{
-			if (self == e)
-				msg = strcat("[^2Zone^7]^3", self.netname, "^7: ", raw);
-			else
-				msg = strcat("[^2Zone^7]^5", self.netname, "^7: ", raw);
-
-			SendChat_Message(e, msg);
-
-			// print each message to server console
-			print(msg, "\n");
+			msg_entity = e;
+			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+			WriteByte(MSG_MULTICAST, CSQC_SAY_ZONE);
+			WriteByte(MSG_MULTICAST, (e == self)); // 1 = your own line
+			WriteString(MSG_MULTICAST, self.netname);
+			WriteString(MSG_MULTICAST, raw);
+			multicast('0 0 0', MULTICAST_ONE_R);
 		}
 
-		//print (msg, "\n"); // print to server console
+		print(strcat("[^2Zone^7]^5", self.netname, "^7: ", raw), "\n"); // print to server console once
 		return;
 	}
 
@@ -473,7 +473,9 @@ void(string str) SV_ParseClientCommand =
 		// Remove ending quote
 		if (substring(bubble_msg, strlen(bubble_msg)-1, 1) == "\"")
 			bubble_msg = substring(bubble_msg, 0, strlen(bubble_msg)-1);
-		
+
+		if (strlen(bubble_msg) > CHAT_MAX_CHARS) // the bubble goes to everyone nearby, cap it like the chat line
+			bubble_msg = substring(bubble_msg, 0, CHAT_MAX_CHARS);
 		if (strlen(raw) > CHAT_MAX_CHARS)
 			raw = substring(raw, 0, CHAT_MAX_CHARS);
 
@@ -485,7 +487,8 @@ void(string str) SV_ParseClientCommand =
 			else
 				msg = strcat("[^1Nearby^7]^5", self.netname, "^7: ", raw);
 
-			if (vlen(e.origin - self.origin) <= 1250)
+			vector chat_d = e.origin - self.origin;
+			if ((chat_d * chat_d) <= 1250 * 1250)
 			{
 				SendChat_Message_Nearby(e, self, bubble_msg); // Chat 'bubble'
 				SendChat_Message(e, msg); // Chat text box

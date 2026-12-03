@@ -20,8 +20,9 @@ void(string itemname) LearnSpell =
 	{
 		self.spell[self.spell_count] = itemname;
 		sprint(self, PRINT_HIGH, strcat(itemname, " has been learned!\n"));
-		stuffcmd (self, sprintf("play %s\n", "learnspell.wav")); // sound
+		Client_PlaySound(self, "learnspell.wav"); // sound
 		self.spell_count += 1;
+		self.spells_dirty = TRUE;
 	}
 	else
 		sprint(self, PRINT_HIGH, "You cannot learn any more spells\n");
@@ -99,7 +100,7 @@ void(string spellname) CSEv_EquipSpell_s =
 		self.spell_power_max = 0;
 	}
 
-	stuffcmd (self, sprintf("play %s\n", "equipspell.wav")); // sound
+	Client_PlaySound(self, "equipspell.wav"); // sound
 	sprint(self, PRINT_HIGH, strcat("Magic spell: ", requested, " memorized\n"));
 };
 
@@ -136,12 +137,7 @@ void(float damage, vector ang) Cast_Thorn =
 
 	if (trace_fraction == 1)
 	{
-		entity snd = spawn();
-		setmodel(snd, string_null);
-		setorigin (snd, trace_endpos);
-		snd.think = sub_remove;
-		snd.nextthink = time + 0.1;
-		sound (snd, CHAN_AUTO, "magic/thorn_misc.wav", 1, ATTN_STATIC);
+		pointsound(trace_endpos, "magic/thorn_misc.wav", 1, ATTN_STATIC); // was a temporary entity just to carry the sound
 
 		pointparticles(PART_MAGIC_THORN2, trace_endpos);
 		return; // hit nothing
@@ -197,17 +193,12 @@ void(float damage, vector ang) Cast_Thorn =
 			sound (trace_ent, CHAN_AUTO, "magic/thorn_misc.wav", 1, ATTN_STATIC);
 			pointparticles(PART_MAGIC_THORN2, trace_endpos);
 			string eventlog_print = (strcat("^2Successful parry!"));
-			stuffcmd (trace_ent, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(trace_ent, eventlog_print);
 		}
 	}
 	else
 	{
-		snd = spawn();
-		setmodel(snd, string_null);
-		setorigin (snd, trace_endpos);
-		snd.think = sub_remove;
-		snd.nextthink = time + 0.1;
-		sound (snd, CHAN_AUTO, "magic/thorn_misc.wav", 1, ATTN_STATIC);
+		pointsound(trace_endpos, "magic/thorn_misc.wav", 1, ATTN_STATIC);
 
 		pointparticles(PART_MAGIC_THORN2, trace_endpos);
 	}
@@ -222,7 +213,7 @@ void(float amount) Cast_LightHeal =
 		self.health = self.max_health;
 
 	string eventlog_print = (strcat("^6Light Heal: ^2+", ftos(amount), "hp\n"));
-	stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 	sound (self, CHAN_AUTO, "magic/lightheal.wav", 1, ATTN_NORM);
 
 	pointparticles(PART_MAGIC_LIGHTHEAL, self.origin);
@@ -236,7 +227,7 @@ void() Cast_Levitate =
 	self.levitate_finished = time + lev_time;
 
 	string eventlog_print = strcat("^6Levitate Time: ^2", ftos(lev_time), " sec\n");
-	stuffcmd(self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 
 	sound(self, CHAN_AUTO, "magic/levitate.wav", 1, ATTN_NORM);
 	pointparticles(PART_MAGIC_LEVITATE, self.origin);
@@ -251,8 +242,8 @@ void() Player_CastMagic = // called from player postthink
 	if (self.cast_finished > time)
 	{
 		self.anistate = ANISTATE_CASTING;
-		makevectors(self.angles);
-		pointparticles(PART_MAGIC_CASTING_ORB, self.origin + v_right * 12 + v_up * 16);
+		// The casting orb is drawn client-side (Player_CastingFX in cl_player.qc): it used to be a
+		// pointparticles broadcast to every client on every frame of the cast.
 		if (self.casting_loop < time)
 		{
 			pointparticles(PART_MAGIC_CASTING, self.origin);

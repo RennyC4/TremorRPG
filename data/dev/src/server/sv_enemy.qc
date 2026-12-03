@@ -143,8 +143,11 @@ void(string lootfile, vector pos) Spawn_LootChest =
 
     chest.think = itemchest_think;
     chest.nextthink = time + 1;
+    Net_CullByDistance(chest); // not sent to clients further than sv_netcull_dist
 };
 
+// Which parts of the monster changed since the last NPC_CommitState (called right after this)
+// Must match the ENT_MONSTER reader in cl_main.qc CSQC_Ent_Update.
 void(float flIsNew) Monster_SendFlags =
 {
     float flChanged = 0;
@@ -152,12 +155,13 @@ void(float flIsNew) Monster_SendFlags =
     if (flIsNew)
     {
         flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
-                    ESF_HEALTH | ESF_MODEL | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC;
+                    ESF_HEALTH | ESF_MODEL | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_STATE;
     }
     else
     {
         if (self.origin != self.last_origin) flChanged |= ESF_ORIGIN;
-        if (self.angles != self.last_angles) flChanged |= ESF_ANGLES;
+        // only yaw and roll are sent (pitch from PitchToTarget is server-side only), compared as sent
+        if (Net_AngleQ(self.angles_y) != self.last_angles_q_y || Net_AngleQ(self.angles_z) != self.last_angles_q_z) flChanged |= ESF_ANGLES;
         if (self.velocity != self.last_velocity) flChanged |= ESF_VELOCITY;
         if (self.flags != self.last_flags) flChanged |= ESF_FLAGS;
         if (self.effects != self.last_effects) flChanged |= ESF_EFFECTS;
@@ -165,14 +169,19 @@ void(float flIsNew) Monster_SendFlags =
         if (self.modelindex != self.last_modelindex) flChanged |= ESF_MODEL;
         if (self.main_hand != self.last_main_hand || self.off_hand != self.last_off_hand) flChanged |= ESF_EQUIPMENT;
         if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed || self.attack_seq != self.last_attack_seq) flChanged |= ESF_ANIMATION;
-		if (self.alpha != self.last_alpha || self.displayname != self.last_displayname || self.speed != self.last_speed || self.level != self.last_level || self.ai_mode != self.last_ai_mode || self.movetype != self.last_movetype) flChanged |= ESF_MISC;
+		// name / speed / level almost never change, ai_mode changes all through combat: kept apart so the name isn't resent
+		if (self.displayname != self.last_displayname || self.speed != self.last_speed || self.level != self.last_level) flChanged |= ESF_MISC;
+		if (self.alpha != self.last_alpha || self.ai_mode != self.last_ai_mode || self.movetype != self.last_movetype) flChanged |= ESF_STATE;
     }
 
-    self.SendFlags = flChanged;
+    self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
 };
 
 float(entity ePVEnt, float flChanged) Monster_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
     WriteByte(MSG_ENTITY, ENT_MONSTER);
 	WriteShort(MSG_ENTITY, flChanged);
 
@@ -185,9 +194,9 @@ float(entity ePVEnt, float flChanged) Monster_SendEntity =
 
     if (flChanged & ESF_ANGLES)
     {
-        //WriteCoord(MSG_ENTITY, self.angles_x);
-        WriteCoord(MSG_ENTITY, self.angles_y);
-        WriteCoord(MSG_ENTITY, self.angles_z);
+        // hundredths of a degree, -180..180
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
     }
 
     if (flChanged & ESF_VELOCITY)
@@ -214,12 +223,16 @@ float(entity ePVEnt, float flChanged) Monster_SendEntity =
 
     if (flChanged & ESF_MISC)
     {
-		WriteByte(MSG_ENTITY, self.alpha);
 		WriteString(MSG_ENTITY, self.displayname);
 		WriteByte(MSG_ENTITY, self.speed);
 		WriteByte(MSG_ENTITY, self.level);
+    }
+
+    if (flChanged & ESF_STATE)
+    {
+		WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // was WriteByte(alpha), which turned 0.25 into 0
 		WriteByte(MSG_ENTITY, self.ai_mode);
-		WriteShort(MSG_ENTITY, self.movetype);
+		WriteByte(MSG_ENTITY, self.movetype);
     }
 
     if (flChanged & ESF_EQUIPMENT)

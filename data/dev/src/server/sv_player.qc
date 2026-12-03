@@ -6,10 +6,11 @@ float(entity ePVEnt, float flChanged) Player_SendEntity;
 .float sparm_read_pending;
 
 void() ClientConnect = {};
-void() CSEv_ShutDownMenus = {stuffcmd (self, sprintf("play %s\n", "menu/menu_close.wav"));self.menu = MENU_OFF;};
+void() CSEv_ShutDownMenus = {Client_PlaySound(self, "menu/menu_close.wav");self.menu = MENU_OFF;};
 void(entity targ, float type) CSEv_Player_SaveChar;
 void(entity player) SendPlayerInventory;
 void(entity player) SendMagicSpells;
+void(entity p) Player_FlushPendingSaves; // sv_saveload.qc
 void() ClientKill = {};
 void() SetNewParms = {};
 void(float elapsedtime) SV_PausedTic = {};
@@ -515,14 +516,14 @@ void() CSEv_PlayerShowStats =
 	{
 		self.menushut_finished = time + 0.2; // prevent +attack misfire
 		self.menu = MENU_OFF;
-		stuffcmd (self, sprintf("play %s\n", "menu/menu_close.wav")); // sound
+		Client_PlaySound(self, "menu/menu_close.wav"); // sound
 	}
 	else if (self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_open.wav")); // sound
+			Client_PlaySound(self, "menu/menu_open.wav"); // sound
 		else
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav")); // sound
+			Client_PlaySound(self, "menu/menu_next.wav"); // sound
 		self.menu = MENU_CHARACTER;
 	}
 };
@@ -537,14 +538,14 @@ void() CSEv_PlayerShowInventory =
 	{
 		self.menushut_finished = time + 0.2; // prevent +attack misfire
 		self.menu = MENU_OFF;
-		stuffcmd (self, sprintf("play %s\n", "menu/menu_close.wav")); // sound
+		Client_PlaySound(self, "menu/menu_close.wav"); // sound
 	}
 	else if (self.menu == MENU_CHARACTER || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_open.wav")); // sound
+			Client_PlaySound(self, "menu/menu_open.wav"); // sound
 		else
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav")); // sound
+			Client_PlaySound(self, "menu/menu_next.wav"); // sound
 		self.menu = MENU_INVENTORY;
 	}		
 };
@@ -559,14 +560,14 @@ void() CSEv_PlayerShowMagic =
 	{
 		self.menushut_finished = time + 0.2; // prevent +attack misfire
 		self.menu = MENU_OFF;
-		stuffcmd (self, sprintf("play %s\n", "menu/menu_close.wav")); // sound
+		Client_PlaySound(self, "menu/menu_close.wav"); // sound
 	}
 	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_open.wav")); // sound
+			Client_PlaySound(self, "menu/menu_open.wav"); // sound
 		else
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav")); // sound
+			Client_PlaySound(self, "menu/menu_next.wav"); // sound
 		self.menu = MENU_MAGIC;
 	}
 };
@@ -581,23 +582,23 @@ void() CSEv_PlayerShowQuestLog =
 	{
 		self.menushut_finished = time + 0.2; // prevent +attack misfire
 		self.menu = MENU_OFF;
-		stuffcmd (self, sprintf("play %s\n", "menu/menu_close.wav"));
+		Client_PlaySound(self, "menu/menu_close.wav");
 	}
 	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC ||  self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_open.wav"));
+			Client_PlaySound(self, "menu/menu_open.wav");
 		else
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav"));
+			Client_PlaySound(self, "menu/menu_next.wav");
 
 		self.menu = MENU_QUESTLOG;
 	}
 };
 
 // called from CSQC button
-void() CSEv_PlayerShowBuySell = {stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav"));self.menu = MENU_BUYSELL;};
-void() CSEv_PlayerShowDialogue = {stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav"));self.menu = MENU_DIALOGUE;};
-void() CSEv_PlayerShowBanking = {stuffcmd (self, sprintf("play %s\n", "menu/menu_next.wav"));self.menu = MENU_BANKING;};
+void() CSEv_PlayerShowBuySell = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BUYSELL;};
+void() CSEv_PlayerShowDialogue = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_DIALOGUE;};
+void() CSEv_PlayerShowBanking = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BANKING;};
 
 // called from CSQC (PVP button)
 void() CSEv_User_TogglePVP_ =
@@ -610,7 +611,7 @@ void() CSEv_User_TogglePVP_ =
 	if (!self.pvp)
 	{
 		sprint(self, PRINT_HIGH, "PVP: ^8Unavailable\n");
-		stuffcmd (self, sprintf("play %s\n", "menu/btn_generic.wav"));
+		Client_PlaySound(self, "menu/btn_generic.wav");
 		return;
 	}
 
@@ -619,7 +620,7 @@ void() CSEv_User_TogglePVP_ =
 	{
 		self.pvp = 2;
 		sprint(self, PRINT_HIGH, "PVP: ^2Disabled\n");
-		stuffcmd (self, sprintf("play %s\n", "menu/btn_pvp.wav"));
+		Client_PlaySound(self, "menu/btn_pvp.wav");
 		return;
 	}
 
@@ -636,7 +637,7 @@ void() CSEv_User_TogglePVP_ =
 
 	self.pvp = 1;
 	sprint(self, PRINT_HIGH, "PVP: ^1Enabled\n");
-	stuffcmd (self, sprintf("play %s\n", "menu/btn_pvp.wav"));
+	Client_PlaySound(self, "menu/btn_pvp.wav");
 };
 
 void() CheckImpulses =
@@ -676,7 +677,7 @@ void() Player_Use =
 		self.movetype = MOVETYPE_WALK; // start movement
 
 		string eventlog_print = "^5You stand back up ...\n";
-		stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+		EventLog(self, eventlog_print);
 		self.anistate = ANISTATE_NONE;
 		self.bonfire = FALSE;
 		self.bonfire_finished = time + 1; // fixes input bleed
@@ -1185,17 +1186,51 @@ void() PlayerPreThink =
 		//		forceinfokey(self, "name", "");
 	}
 
-	if (self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL)
+	// Inventory / spell list go to CSQC only when they changed (inv_dirty / spells_dirty) or a menu
+	// was just opened. They used to be resent on the reliable channel every frame while the menu was open.
+	if (self.menu != self.menu_last_seen)
+	{
+		self.menu_last_seen = self.menu;
+		self.inv_dirty = TRUE;
+		self.spells_dirty = TRUE;
+	}
+	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL) && self.inv_dirty)
+	{
 		SendPlayerInventory(self); // send inventory to CSQC
-	if (self.menu == MENU_MAGIC)
+		self.inv_dirty = FALSE;
+	}
+	if (self.menu == MENU_MAGIC && self.spells_dirty)
+	{
 		SendMagicSpells(self); // send magic spells to CSQC
+		self.spells_dirty = FALSE;
+	}
 
 	CheckImpulses();
 };
 
+// The only .flags bits the client reads from the network: 1 = FL_ONGROUND, 2 = FL_CLIENT
+float(entity e) Player_NetFlags =
+{
+	float f = 0;
+	if (e.flags & FL_ONGROUND)
+		f |= 1;
+	if (e.flags & FL_CLIENT)
+		f |= 2;
+	return f;
+};
+
+// Decides which parts of the player entity changed and need sending, then remembers the sent
+// values (last_*). This is the only place last_* is written: SendEntity is called once per client
+// (and again after packet loss), so it must only write data.
+// Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
+// seen on the other end (mouse pitch, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
 void(float flIsNew) Player_SendFlags =
 {
     float flChanged = 0;
+    float yaw_q = Net_AngleQ(self.v_angle_y);
+    vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
+    float netflags = Player_NetFlags(self);
+    float alpha_q = rint(self.alpha * 255);
 
     // On first spawn, send all fields
     if (flIsNew)
@@ -1210,18 +1245,18 @@ void(float flIsNew) Player_SendFlags =
         if (self.origin != self.last_origin)
             flChanged |= ESF_ORIGIN;
 
-        // ANGLES
-        if (self.v_angle != self.last_v_angle)
+        // ANGLES (only yaw is drawn by other clients, see Player_PreDraw)
+        if (yaw_q != self.last_yaw_q)
             flChanged |= ESF_ANGLES;
 
-        // VELOCITY
-        if (self.velocity != self.last_velocity)
+        // VELOCITY (sent in whole units)
+        if (vel_q != self.last_velocity)
             flChanged |= ESF_VELOCITY;
 
-        // FLAGS / EFFECTS
-        if (self.flags != self.last_flags)
+        // FLAGS (only FL_ONGROUND / FL_CLIENT are used by the client) / EFFECTS + ALPHA
+        if (netflags != self.last_flags)
             flChanged |= ESF_FLAGS;
-        if (self.effects != self.last_effects)
+        if (self.effects != self.last_effects || alpha_q != self.last_alpha_q)
             flChanged |= ESF_EFFECTS;
 
         // HEALTH
@@ -1268,7 +1303,53 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_NAME;
     }
 
-    self.SendFlags = flChanged;
+    // --- Remember what is being sent ---
+    if (flChanged & ESF_ORIGIN)       self.last_origin = self.origin;
+    if (flChanged & ESF_ANGLES)       self.last_yaw_q = yaw_q;
+    if (flChanged & ESF_VELOCITY)     self.last_velocity = vel_q;
+    if (flChanged & ESF_FLAGS)        self.last_flags = netflags;
+    if (flChanged & ESF_EFFECTS)
+    {
+        self.last_effects = self.effects;
+        self.last_alpha_q = alpha_q;
+    }
+    if (flChanged & ESF_MODEL)        self.last_modelindex = self.modelindex;
+    if (flChanged & ESF_NAME)         self.last_netname = self.netname;
+    if (flChanged & ESF_HEALTH)
+    {
+        self.last_health = self.health;
+        self.last_max_health = self.max_health;
+    }
+    if (flChanged & ESF_LEVEL)        self.last_level = self.level;
+    if (flChanged & ESF_PVP)          self.last_pvp = self.pvp;
+    if (flChanged & ESF_EQUIPMENT)
+    {
+        self.last_main_hand = self.main_hand;
+        self.last_off_hand = self.off_hand;
+        self.last_armorname = self.armorname;
+        self.last_helmetname = self.helmetname;
+    }
+    if (flChanged & ESF_ANIMATION)
+    {
+        self.last_anistate = self.anistate;
+        self.last_cast_finished = self.cast_finished;
+        self.last_attack_type = self.attack_type;
+        self.last_blocking = self.blocking;
+    }
+    if (flChanged & ESF_MISC)
+    {
+        self.last_climbing = self.climbing;
+        self.last_bonfire = self.bonfire;
+        self.last_crouch = self.crouch;
+        self.last_dodgedir = self.dodgedir;
+        self.last_stepdodge = self.stepdodge_counter;
+        self.last_waterlevel = self.waterlevel;
+        self.last_levitate_finished = self.levitate_finished;
+		self.last_melee_finished = self.melee_finished;
+    }
+
+    // OR in: assigning would wipe bits raised earlier this frame that the engine hasn't picked up yet
+    self.SendFlags |= flChanged;
 };
 
 // Ran after physics
@@ -1281,6 +1362,10 @@ void() PlayerPostThink =
 
 	if (!self.loggedin)
 		return;
+
+	// Deferred saves (item pickups, quest progress): written at most SAVE_DEFER_TIME seconds later
+	if (self.save_pending_time && time >= self.save_pending_time)
+		Player_FlushPendingSaves(self);
 
 	float calc;
 
@@ -1403,7 +1488,7 @@ void() PlayerPostThink =
 				self.pvp = 1;
 				self.pvp_autoflagged = TRUE;
 				string eventlog_print = "^1You've been auto flagged for PVP!\n";
-				stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+				EventLog(self, eventlog_print);
 			}
 		}
 		else // count
@@ -1420,7 +1505,7 @@ void() PlayerPostThink =
 		self.incombat = FALSE;
 		self.incombat_finished = time;
 		eventlog_print = (strcat("^2You've left combat\n"));
-		stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+		EventLog(self, eventlog_print);
 	}
 
 	// Alpha transparency handler for crouch/sneaking
@@ -1488,7 +1573,7 @@ void() PlayerDeath =
 	string h = ftos(g);
 
 	string eventlog_print = "^1You're dead!\n";
-	stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 
 	self.menu = MENU_OFF; // flip all menus off
 	self.incombat = FALSE;
@@ -1661,9 +1746,17 @@ void(float type) PlayerSpawn =
 
 // ======================================
 // Send only changed entity data
+// Called once per client that needs an update (and again after packet loss),
+// so it only writes: the change bookkeeping is in Player_SendFlags.
+// Must match the ENT_PLAYER reader in cl_main.qc CSQC_Ent_Update.
 // ======================================
 float(entity ePVEnt, float flChanged) Player_SendEntity =
 {
+	// Too far away from this client: hide it (the engine removes it on their side and
+	// sends it again in full when it comes back in range)
+	if (!Net_InRange(ePVEnt))
+		return FALSE;
+
     // Unique identifier for player entity
     WriteByte(MSG_ENTITY, ENT_PLAYER);
 	WriteShort(MSG_ENTITY, flChanged);
@@ -1676,25 +1769,25 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteCoord(MSG_ENTITY, self.origin_z);
     }
 
-    // --- ANGLES ---
+    // --- ANGLES --- yaw only, hundredths of a degree (other clients draw players with no pitch / roll)
     if (flChanged & ESF_ANGLES)
-    {
-        WriteCoord(MSG_ENTITY, self.v_angle_x);
-        WriteCoord(MSG_ENTITY, self.v_angle_y);
-        WriteCoord(MSG_ENTITY, self.v_angle_z);
-    }
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.v_angle_y));
 
-    // --- VELOCITY ---
+    // --- VELOCITY --- whole units
     if (flChanged & ESF_VELOCITY)
     {
-        WriteCoord(MSG_ENTITY, self.velocity_x);
-        WriteCoord(MSG_ENTITY, self.velocity_y);
-        WriteCoord(MSG_ENTITY, self.velocity_z);
+        WriteShort(MSG_ENTITY, rint(self.velocity_x));
+        WriteShort(MSG_ENTITY, rint(self.velocity_y));
+        WriteShort(MSG_ENTITY, rint(self.velocity_z));
     }
 
     // --- FLAGS & EFFECTS ---
-    if (flChanged & ESF_FLAGS)   WriteFloat(MSG_ENTITY, self.flags);
-    if (flChanged & ESF_EFFECTS) WriteFloat(MSG_ENTITY, self.effects);
+    if (flChanged & ESF_FLAGS)   WriteByte(MSG_ENTITY, Player_NetFlags(self)); // 1 = FL_ONGROUND, 2 = FL_CLIENT
+    if (flChanged & ESF_EFFECTS)
+    {
+        WriteFloat(MSG_ENTITY, self.effects);
+        WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // stealth transparency, 0 = opaque
+    }
 
     // --- MODEL & NAME ---
     if (flChanged & ESF_MODEL) WriteShort(MSG_ENTITY, self.modelindex);
@@ -1740,47 +1833,6 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.waterlevel);
         WriteFloat(MSG_ENTITY, self.levitate_finished);
         WriteFloat(MSG_ENTITY, self.melee_finished);
-    }
-
-    // --- Update last sent values ---
-    if (flChanged & ESF_ORIGIN)       self.last_origin = self.origin;
-    if (flChanged & ESF_ANGLES)       self.last_v_angle = self.v_angle;
-    if (flChanged & ESF_VELOCITY)     self.last_velocity = self.velocity;
-    if (flChanged & ESF_FLAGS)        self.last_flags = self.flags;
-    if (flChanged & ESF_EFFECTS)      self.last_effects = self.effects;
-    if (flChanged & ESF_MODEL)        self.last_modelindex = self.modelindex;
-    if (flChanged & ESF_NAME)         self.last_netname = self.netname;
-    if (flChanged & ESF_HEALTH)
-    {
-        self.last_health = self.health;
-        self.last_max_health = self.max_health;
-    }
-    if (flChanged & ESF_LEVEL)        self.last_level = self.level;
-    if (flChanged & ESF_PVP)          self.last_pvp = self.pvp;
-    if (flChanged & ESF_EQUIPMENT)
-    {
-        self.last_main_hand = self.main_hand;
-        self.last_off_hand = self.off_hand;
-        self.last_armorname = self.armorname;
-        self.last_helmetname = self.helmetname;
-    }
-    if (flChanged & ESF_ANIMATION)
-    {
-        self.last_anistate = self.anistate;
-        self.last_cast_finished = self.cast_finished;
-        self.last_attack_type = self.attack_type;
-        self.last_blocking = self.blocking;
-    }
-    if (flChanged & ESF_MISC)
-    {
-        self.last_climbing = self.climbing;
-        self.last_bonfire = self.bonfire;
-        self.last_crouch = self.crouch;
-        self.last_dodgedir = self.dodgedir;
-        self.last_stepdodge = self.stepdodge_counter;
-        self.last_waterlevel = self.waterlevel;
-        self.last_levitate_finished = self.levitate_finished;
-		self.last_melee_finished = self.melee_finished;
     }
 
     return TRUE;
@@ -1861,6 +1913,13 @@ void() PutClientInServer =
 void() ClientDisconnect =
 {
 	CSEv_Player_SaveChar(self, 1); // save character on disconnect, do not update X/Y position
+
+	// The full save above already wrote inventory and quests. Don't let deferred saves
+	// or stale menu state carry over to whoever gets this client slot next.
+	self.inv_save_pending = FALSE;
+	self.quest_save_pending = FALSE;
+	self.save_pending_time = 0;
+	self.menu_last_seen = 0;
 
 	player_chain_remove(self); // clean up removed player
 	setmodel (self, string_null);

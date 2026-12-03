@@ -531,8 +531,7 @@ void() monster_ai_update_state =
 
 			Player_UpdateCombat(targ);
 
-			string eventlog_print = "^1You engage in combat!\n";
-			stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
+			EventLogId(targ, EVLOG_ENGAGE, 0); // "^1You engage in combat!"
 
 			break; // Stop after acquiring the first valid target
 		}
@@ -863,8 +862,37 @@ void() monster_ai_update_state =
     }
 };
 
+// Is any logged in player within 'dist' of self?
+float(float dist) AI_PlayerNearby =
+{
+	vector d;
+	for (entity p = world; (p = find(p, classname, "player")); )
+	{
+		d = p.origin - self.origin;
+		if ((d * d) <= dist * dist)
+			return TRUE;
+	}
+	return FALSE;
+};
+
+#define AI_WAKE_DIST 3000 // monsters / allies with no player this close sleep (no movement, no network updates)
+
 void() monster_ai_think =
 {
+	// Sleep while idle and nobody is around: no patrol movement and no updates to send.
+	// Wakes up within ~1.5s of a player coming into range, which is far outside sight_range.
+	if (!self.enemy && (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL) &&
+		!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range + 500)))
+	{
+		self.health = self.max_health; // what idle regeneration would get to anyway
+		self.ai_mode = AI_IDLE;
+		self.anistate = ANISTATE_NONE;
+		Monster_SendFlags(FALSE);
+		NPC_CommitState(self);
+		self.nextthink = time + 1 + random() * 0.5;
+		return;
+	}
+
     monster_ai_update_state();   // Monster logic + movement
     Monster_SendFlags(FALSE);    // delta compare
     NPC_CommitState(self);   // snapshot

@@ -266,6 +266,7 @@ void(entity e) NPC_CommitState =
 {
     e.last_origin = e.origin;
     e.last_angles = e.angles;
+    e.last_angles_q = [Net_AngleQ(e.angles_x), Net_AngleQ(e.angles_y), Net_AngleQ(e.angles_z)]; // angles as sent
     e.last_velocity = e.velocity;
     e.last_flags = e.flags;
     e.last_effects = e.effects;
@@ -311,8 +312,7 @@ void(string id) CSEv_QuestAccept_s =
 	msg_entity = self;
 
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_QUEST_NOTIFY);
-	WriteString(MSG_MULTICAST, "progs/q_acpt.png"); // TODO: Optimize this, strings = expensive
+	WriteByte(MSG_MULTICAST, CSQC_QUEST_NOTIFY); // the client uses progs/q_acpt.png itself (the path used to be sent every time)
 
 	if (q)
 		WriteString(MSG_MULTICAST, q.quest_name);
@@ -394,11 +394,14 @@ void() npc_use =
 	NPC_SendDialogue(self, self.user);
 
 	self.user.menu = MENU_DIALOGUE;
-	stuffcmd (self.user, sprintf("play %s\n", "menu/menu_open.wav"));
+	Client_PlaySound(self.user, "menu/menu_open.wav");
 };
 
 float(entity ePVEnt, float flChanged) NPC_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_NPC);
 
 	WriteShort(MSG_ENTITY, self.modelindex);
@@ -669,6 +672,9 @@ void() set_npc =
 
 float(entity ePVEnt, float flChanged) Bonfire_SendEntity =
 {
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
 	WriteByte(MSG_ENTITY, ENT_BONFIRE);
 	WriteCoord(MSG_ENTITY, self.origin_x);
 	WriteCoord(MSG_ENTITY, self.origin_y);
@@ -707,7 +713,8 @@ void() bonfire_use =
 			CSEv_Player_SaveChar(self.user, 0); // full save
 
 			string eventlog_print = "^5You rest at the bonfire\n";
-			stuffcmd (self.user, sprintf("conecho event %s\nwf\n", eventlog_print));
+			EventLog(self.user, eventlog_print);
+			stuffcmd (self.user, "wf\n");
 
 			self.user.bonfire = TRUE;
 			self.user.bonfire_finished = time + 3;

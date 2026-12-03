@@ -251,7 +251,7 @@ void(string itemname, float id) Player_EquipItem =
 	fclose(v);
 
 	// --- Equip sound and message ---
-	stuffcmd(self, sprintf("play %s\n", "item/equip.wav")); // play sound
+	Client_PlaySound(self, "item/equip.wav"); // play sound
 	sprint(self, PRINT_HIGH, strcat(itemname, " equipped\n"));
 };
 
@@ -274,11 +274,11 @@ void(float id, string itemname) Player_UseItem =
 			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_HEALTHPOTION, self.origin);
 
-			stuffcmd (self, sprintf("play %s\n", "drink.wav")); // sound
+			Client_PlaySound(self, "drink.wav"); // sound
 			sprint(self, PRINT_HIGH, strcat(itemname, " used\n"));
 
 			string eventlog_print = (strcat(itemname, " used\n"));
-			stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self, eventlog_print);
 
 			RemoveFromInventory(self, itemname, 1);
 		}
@@ -327,11 +327,11 @@ void(float id, string itemname) Player_UseItem =
 			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_MANAPOTION, self.origin);
 
-			stuffcmd (self, sprintf("play %s\n", "drink.wav")); // sound
+			Client_PlaySound(self, "drink.wav"); // sound
 			sprint(self, PRINT_HIGH, strcat(itemname, " used\n"));
 
 			eventlog_print = (strcat(itemname, " used\n"));
-			stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self, eventlog_print);
 
 			RemoveFromInventory(self, itemname, 1);	
 		}
@@ -353,9 +353,9 @@ void(float id, string itemname) Player_UseItem =
 		if (self.stamina >= 100) // cap
 			self.stamina = 100;
 
-		stuffcmd (self, sprintf("play %s\n", "eat.wav")); // sound
+		Client_PlaySound(self, "eat.wav"); // sound
 		eventlog_print = (strcat("^5", itemname, ":^2 +5 HP +5 Stam"));
-		stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+		EventLog(self, eventlog_print);
 
 		RemoveFromInventory(self, itemname, 1);
 	}
@@ -391,7 +391,7 @@ void() CSEv_User_UnequipMainhand_ =
     self.attack_length = 32;
     self.main_hand = "Unarmed";
 
-    stuffcmd(self, sprintf("play %s\n", "item/equip.wav")); // play sound
+    Client_PlaySound(self, "item/equip.wav"); // play sound
     sprint(self, PRINT_HIGH, "Main hand unequipped\n");
 };
 
@@ -410,7 +410,7 @@ void() CSEv_User_UnequipOffhand_ =
 	self.projectile_power_min = 0;
 	self.projectile_power_max = 0;
 
-	stuffcmd (self, sprintf("play %s\n", "item/equip.wav")); // sound
+	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, strcat("Off hand unequipped\n"));
 };
 
@@ -428,7 +428,7 @@ void() CSEv_User_UnequipArmor_ =
 	self.armorname = "Plain Clothes";
 	self.armorvalue = 0;
 
-	stuffcmd (self, sprintf("play %s\n", "item/equip.wav")); // sound
+	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, strcat("Armor unequipped\n"));
 };
 
@@ -446,6 +446,6 @@ void() CSEv_User_UnequipHelmet_ =
 	self.helmetname = "None";
 	self.helmetvalue = 0;
 
-	stuffcmd (self, sprintf("play %s\n", "item/equip.wav")); // sound
+	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, strcat("Helmet unequipped\n"));
 };

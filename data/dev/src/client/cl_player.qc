@@ -972,6 +972,19 @@ void() Player_Screen =
 	Draw_QuestObjectiveComplete();
 };
 
+// Spell charging orb at the caster's hand. The server used to send this as a pointparticles
+// to every client on every frame of the cast; cast_finished already arrives with ESF_ANIMATION.
+.float cast_orb_next;
+void() Player_CastingFX =
+{
+	if (self.cast_finished <= time || self.cast_orb_next > time || self.health <= 0)
+		return;
+
+	makevectors([0, self.angles_y, 0]);
+	pointparticles(PART_MAGIC_CASTING_ORB, self.origin + v_right * 12 + v_up * 16);
+	self.cast_orb_next = time + (1 / 60);
+};
+
 float SERVER_FRAME_INTERVAL = 0.05;
 float(void) Player_PreDraw =
 {
@@ -986,6 +999,7 @@ float(void) Player_PreDraw =
 		Player_Animate();      // pick this frame's clip first...
 		Skeleton_ObjectDraw(); // ...then pose the skeleton and attachments from it (was a frame behind)
 		Player_Think();
+		Player_CastingFX();
 
 		addentity(self);
     }
@@ -1019,6 +1033,7 @@ float(void) Player_PreDraw =
 
         Skeleton_ObjectDraw();
 		FootstepThink(); // Hear other players walking
+		Player_CastingFX();
         addentity(self);
     }
 

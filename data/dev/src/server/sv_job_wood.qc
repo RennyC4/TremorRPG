@@ -72,9 +72,9 @@ void() CSEv_PlayerSellLumber =
     sprint(self, PRINT_HIGH, "Sold ", s_count, " Lumber for ^3", s_gold, "^7 gold.\n");
 
     string eventlog_print = strcat("Sold ", s_count, " Lumber ^2+^3", s_gold, "g");
-    stuffcmd(self, sprintf("conecho event %s\n", eventlog_print));
+    EventLog(self, eventlog_print);
 
-    stuffcmd(self, sprintf("play %s\n", "menu/menu_buysell.wav"));
+    Client_PlaySound(self, "menu/menu_buysell.wav");
 
     SendPlayerInventory(self);
 };
@@ -120,6 +120,7 @@ void() tree_lumberdrop =
 
 	lumber.think = tree_lumberdrop_think;
 	lumber.nextthink = time + 1;
+	Net_CullByDistance(lumber); // not sent to clients further than sv_netcull_dist
 };
 
 void() tree_respawn =
@@ -196,11 +197,11 @@ void() Hatchet_CheckBreak =
 
         if (random() < break_chance)
         {
-            stuffcmd(self, sprintf("play %s\n", "item/equip.wav")); // play sound
+            Client_PlaySound(self, "item/equip.wav"); // play sound
             sprint(self, PRINT_HIGH, "^1Your hatchet broke!\n");
 
 			string eventlog_print = strcat("^1Your hatchet broke!\n");
-			stuffcmd(self, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self, eventlog_print);
 
 			CSEv_User_UnequipMainhand_();			
             RemoveFromInventory(self, "Hatchet", 1);

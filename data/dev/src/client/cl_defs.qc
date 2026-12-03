@@ -3184,6 +3184,20 @@ void(entity target) entity_interpolate =
     // Small interpolation delay (smooths motion)
     float interp_delay = 0.1;
 
+    // First update after standing still: prev_update_time is from before the pause, which made the
+    // entity crawl towards its new position for the whole pause length and then jump. Treat it as a
+    // normal update interval instead.
+    if (dt > 0.25)
+    {
+        if (!target.prev_update_time) // very first update: there's no previous position to come from
+        {
+            target.prev_origin = target.last_origin;
+            target.prev_angles = target.last_angles;
+        }
+        target.prev_update_time = target.last_update_time - interp_delay;
+        dt = interp_delay;
+    }
+
     float frac = (time - target.prev_update_time - interp_delay) / dt;
     frac = bound(0, frac, 1);
 

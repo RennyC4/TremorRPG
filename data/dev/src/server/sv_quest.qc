@@ -339,18 +339,19 @@ void(entity player) Quest_SendLog =
 	// Send packet
 	//
 
-	msg_entity = player;
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_QUESTINFO);
-
 	//
-	// Quest count
+	// Header: quest count. Each quest then follows in its own CSQC_QUESTENTRY packet,
+	// so the log can't outgrow the size of a single message as quests are added.
 	//
 
 	if (send_count > MAX_QUESTS)
 		send_count = MAX_QUESTS;
 
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_QUESTINFO);
 	WriteByte(MSG_MULTICAST, send_count);
+	multicast(player.origin, MULTICAST_ONE_R);
 
 	//
 	// Quest data
@@ -385,6 +386,9 @@ void(entity player) Quest_SendLog =
 		// Basic quest information
 		//
 
+		msg_entity = player;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_QUESTENTRY);
 		WriteString(MSG_MULTICAST, q.quest_id);
 		WriteString(MSG_MULTICAST, q.quest_name);
 		//WriteString(MSG_ONE, q.quest_description); // crashes, needs it's own packet
@@ -429,6 +433,7 @@ void(entity player) Quest_SendLog =
 
 		WriteString(MSG_MULTICAST, q.reward_item);
 		WriteFloat(MSG_MULTICAST, q.reward_item_count);
+		multicast(player.origin, MULTICAST_ONE_R);
 		
 		sent++;
 		
@@ -436,8 +441,6 @@ void(entity player) Quest_SendLog =
 	}
 
 	//dprint(sprintf("^5Quest_SendLog: sending %g quests\n", send_count));
-
-	multicast(player.origin, MULTICAST_ONE_R);
 
 	// Quests changed, so the "!" / "?" over NPCs may have too
 	NPC_SendMarkers(player);
@@ -984,7 +987,7 @@ void(entity targ, float amount) GiveQuestExperience =
     targ.exp += amount;
 
     string eventlog_print = strcat("^2", ftos(amount), "^7 exp received!\n");
-    stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
+    EventLog(targ, eventlog_print);
 
     Player_CheckLevelUp(targ);
 };
@@ -1035,7 +1038,7 @@ void(entity player, string id) Quest_TurnIn =
 	//
 
 	string eventlog_print = strcat("^3", q.quest_name, " completed\n");
-	stuffcmd(player, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(player, eventlog_print);
 
 	//
 	// Give experience
@@ -1059,10 +1062,10 @@ void(entity player, string id) Quest_TurnIn =
 	{
 		if (q.reward_item_count > 0)
 		{
-			stuffcmd (player, sprintf("play %s\n", "item/get.wav")); // sound
+			Client_PlaySound(player, "item/get.wav"); // sound
 			AddToInventory(player, q.reward_item, q.reward_item_count);
 			eventlog_print = strcat("Acquired ", ftos(q.reward_item_count), " ", q.reward_item, "\n");
-			stuffcmd(player, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(player, eventlog_print);
 		}
 	}
 
@@ -1109,6 +1112,22 @@ void(entity player, string id) Quest_TurnIn =
 //   Quest_Event(player, "collect", "herb", 1);
 //
 
+// Objective progress changed: send just that number (CSQC_QUEST_PROGRESS) instead of the whole quest log.
+// The log only carries the first 8 objectives of a quest, same limit as Quest_SendLog.
+void(entity player, entity quest, float slot, float objective) Quest_SendProgress =
+{
+	if (objective >= 8)
+		return;
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_QUEST_PROGRESS);
+	WriteString(MSG_MULTICAST, quest.quest_id);
+	WriteByte(MSG_MULTICAST, objective);
+	WriteShort(MSG_MULTICAST, player.player_quest_objective_progress[Quest_ObjectiveIndex(slot, objective)]);
+	multicast([0,0,0], MULTICAST_ONE_R);
+};
+
 void(entity player, string type, string target, float amount) Quest_Event =
 {
 	entity quest;
@@ -1119,6 +1138,7 @@ void(entity player, string type, string target, float amount) Quest_Event =
 	float complete;
 	float changed;
 	float updated;
+	float status_changed = FALSE;
 
 	if (!player)
 		return;
@@ -1167,6 +1187,7 @@ void(entity player, string type, string target, float amount) Quest_Event =
 					if (player.player_quest_objective_progress[Quest_ObjectiveIndex(i, objective)] < 0)
 						player.player_quest_objective_progress[Quest_ObjectiveIndex(i, objective)] = 0;
 
+					Quest_SendProgress(player, quest, i, objective);
 					changed = TRUE;
 					updated = TRUE;
 
@@ -1223,6 +1244,7 @@ void(entity player, string type, string target, float amount) Quest_Event =
 					multicast([0,0,0], MULTICAST_ONE_R);
 				}
 
+				Quest_SendProgress(player, quest, i, objective);
 				changed = TRUE;
 				updated = TRUE;
 
@@ -1252,17 +1274,29 @@ void(entity player, string type, string target, float amount) Quest_Event =
 		}
 
 		if (complete)
+		{
 			player.player_quest_status[i] = QUEST_COMPLETE;
+			status_changed = TRUE;
+		}
 	}
 
 	//
 	// Update client and save
 	//
+	// Progress numbers already went out with Quest_SendProgress. The whole log (and the NPC "!" / "?"
+	// markers, which only depend on quest status and level) is only resent when a quest's status changed.
+	// Plain progress is saved within SAVE_DEFER_TIME seconds, a status change is saved right away.
+	//
 
 	if (updated)
 	{
-		Quest_SavePlayer(player);
-		Quest_SendLog(player);
+		if (status_changed)
+		{
+			Quest_SavePlayer(player);
+			Quest_SendLog(player);
+		}
+		else
+			Save_MarkQuests(player);
 	}
 };
 
@@ -1285,6 +1319,8 @@ void(entity player) Quest_SavePlayer =
 
 	if (player.classname != "player")
 		return;
+
+	player.quest_save_pending = FALSE; // see Save_MarkQuests / Player_FlushPendingSaves
 
 	filename = strcat("chr/", player.loginname, ".qst");
 	f = fopen(filename, FILE_WRITE);

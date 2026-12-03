@@ -118,11 +118,12 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 			string printgold = ftos(price);
 			sprint (self, PRINT_HIGH, itemname, " bought!\n");
 			string eventlog_print = strcat(itemname, " bought! ^1-^3", printgold, "g");
-			stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(self, eventlog_print);
 
-			stuffcmd (self, sprintf("play %s\n", "menu/menu_buysell.wav")); // sound
+			Client_PlaySound(self, "menu/menu_buysell.wav"); // sound
 
             self.inventory_count[i] += count;
+			self.inv_dirty = TRUE;
 			return;
         }
     }
@@ -153,13 +154,14 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 	string printgold = ftos(price);
 	sprint (self, PRINT_HIGH, itemname, " bought!\n");
 	string eventlog_print = strcat(itemname, " bought! ^1-^3", printgold, "g");
-	stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 
-	stuffcmd (self, sprintf("play %s\n", "menu/menu_buysell.wav")); // sound
+	Client_PlaySound(self, "menu/menu_buysell.wav"); // sound
 	
     self.inventory[self.inv_count] = itemname;
     self.inventory_count[self.inv_count] = count;
     self.inv_count++;
+	self.inv_dirty = TRUE;
 	
 	if (itemname == "Hatchet")
 		self.hatchet_durability = 100;
@@ -221,9 +223,9 @@ void(string itemname) CSEv_PlayerSellItem_s =
 	string printgold = ftos(price);
 	sprint (self, PRINT_HIGH, itemname, " sold!\n");
 	string eventlog_print = strcat(itemname, " sold! ^2+^3", printgold, "g");
-	stuffcmd (self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 
-	stuffcmd (self, sprintf("play %s\n", "menu/menu_buysell.wav")); // sound
+	Client_PlaySound(self, "menu/menu_buysell.wav"); // sound
 
 	// Latern check
 	if (itemname == "Lantern" && self.lantern)
@@ -236,6 +238,7 @@ void(string itemname) CSEv_PlayerSellItem_s =
     {
         if (self.inventory[i] == itemname)
         {
+            self.inv_dirty = TRUE;
             self.inventory_count[i] -= count;
             if (self.inventory_count[i] <= 0)
             {
@@ -267,6 +270,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 		if (targ.inventory[i] == itemname)
 		{	
 			targ.inventory_count[i] += count;
+			targ.inv_dirty = TRUE;
 			Quest_Event(targ, "collect", strtolower(itemname), count); // stacking onto an existing item counts as collecting too
 			return TRUE;
 		}
@@ -284,6 +288,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 	targ.inventory[targ.inv_count] = itemname;
 	targ.inventory_count[targ.inv_count] = count;
 	targ.inv_count++;
+	targ.inv_dirty = TRUE;
 	return TRUE;
 };
 
@@ -296,6 +301,7 @@ void(entity player, string itemname, float count) RemoveFromInventory =
     {
         if (player.inventory[i] == itemname)
         {
+            player.inv_dirty = TRUE;
             player.inventory_count[i] -= count;
             if (player.inventory_count[i] <= 0)
             {
@@ -323,6 +329,7 @@ void(entity player) DeleteInventory =
 	}
 
 	player.inv_count = 0; // Reset inventory count
+	player.inv_dirty = TRUE;
 };
 
 // item check thinking
@@ -419,11 +426,12 @@ void(string itemname) CSEv_DropItem_s =
 
 	itemchest.think = itemchest_think;
 	itemchest.nextthink = time + 1;
+	Net_CullByDistance(itemchest); // not sent to clients further than sv_netcull_dist
 
 	sound(self, CHAN_AUTO, "item/drop.wav", 1, ATTN_NORM);
 
 	string eventlog_print = strcat("Dropped ", ftos(dropcount), " ", itemname, "\n");
-	stuffcmd(self, sprintf("conecho event %s\n", eventlog_print));
+	EventLog(self, eventlog_print);
 
 	// Lantern check
 	if (!strcmp(itemname, "Lantern") && self.lantern)
@@ -589,9 +597,9 @@ void() Item_Touch =
 				if (AddToInventory(other, e.netname, amount))
 				{
 					string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
-					stuffcmd(other, sprintf("conecho event %s\n", eventlog_print));
+					EventLog(other, eventlog_print);
 					sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
-					SaveInventory(other);
+					Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
 					remove(e);
 				}
 				else
@@ -662,11 +670,11 @@ void() Item_Touch =
             amount = 1;
 
         eventlog_print = strcat("Acquired ", ftos(amount), " ", self.netname, "\n");
-        stuffcmd(other, sprintf("conecho event %s\n", eventlog_print));
+        EventLog(other, eventlog_print);
 
         sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
 
-        SaveInventory(other);
+        Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
         remove(self);
     }
     else if (self.stagger_finished < time)

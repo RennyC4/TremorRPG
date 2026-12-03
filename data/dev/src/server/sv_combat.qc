@@ -109,7 +109,7 @@ void() DoAttack_ShieldBash =
 		{
 			float parry = TRUE;
 			string eventlog_print = (strcat("^2Successful parry!"));
-			stuffcmd (trace_ent, sprintf("conecho event %s\n", eventlog_print));
+			EventLog(trace_ent, eventlog_print);
 			trace_ent.anistate = ANISTATE_PARRY;
 			trace_ent.melee_finished = time + 0.5;
 
@@ -313,11 +313,11 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         sound(targ, CHAN_AUTO, "backstab.wav", 1, ATTN_NORM);
 
         if (self.classname == "player")
-            stuffcmd(self, sprintf("conecho event ^1Backstab! +%g damage !!\n", bs_damage));
+            EventLogId(self, EVLOG_BACKSTAB, bs_damage);
 
         if (targ.classname == "player" && targ.stagger_finished < time)
         {
-            stuffcmd(targ, "conecho event ^1You've been staggered!\n");
+            EventLogId(targ, EVLOG_STAGGERED, 0);
             targ.lockview_finished = targ.stagger_finished = time + 3.5;
         }
     }
@@ -349,7 +349,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
             }
             else if (targ.stagger_finished < time)
             {
-                stuffcmd(targ, "conecho event ^1You've been staggered!\n");
+                EventLogId(targ, EVLOG_STAGGERED, 0);
                 damage -= ceil(targ.blockvalue / 2);
                 targ.stamina = 0;
                 targ.blocking = FALSE;
@@ -360,7 +360,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         {
             parry = TRUE;
             sound(targ, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
-            stuffcmd(targ, "conecho event ^2Successful parry!\n");
+            EventLogId(targ, EVLOG_PARRY, 0);
 
             targ.melee_finished = time + 0.75;
             targ.anistate = ANISTATE_PARRY;
@@ -455,9 +455,59 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 // ARROWS
 // =======================================
 
+.float arrow_stopped_sent;
+
+// Arrows are CSQC entities: the client gets the launch position and velocity once and simulates
+// the arc itself (cl_misc.qc Arrow_PreDraw). They are sent again only when they stop.
+// Must match the ENT_ARROW reader in cl_main.qc CSQC_Ent_Update.
+float(entity ePVEnt, float flChanged) Arrow_SendEntity =
+{
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
+	WriteByte(MSG_ENTITY, ENT_ARROW);
+	WriteCoord(MSG_ENTITY, self.origin_x);
+	WriteCoord(MSG_ENTITY, self.origin_y);
+	WriteCoord(MSG_ENTITY, self.origin_z);
+	WriteCoord(MSG_ENTITY, self.velocity_x);
+	WriteCoord(MSG_ENTITY, self.velocity_y);
+	WriteCoord(MSG_ENTITY, self.velocity_z);
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x)); // used once the arrow has stopped
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+	return TRUE;
+};
+
+.vector arrow_sent_vel;
+.float arrow_sent_time;
+
+// Send the arrow's current position and velocity to clients again
+void(entity a) Arrow_Resync =
+{
+	a.arrow_sent_vel = a.velocity;
+	a.arrow_sent_time = time;
+	a.SendFlags |= 1;
+};
+
 void() arrow_think =
 {
-	self.angles = vectoangles(self.velocity);
+	if (self.velocity == '0 0 0')
+	{
+		// Stopped without sticking (landed on something that isn't BSP): tell clients once, so they stop simulating it
+		if (!self.arrow_stopped_sent)
+		{
+			self.arrow_stopped_sent = TRUE;
+			Arrow_Resync(self);
+		}
+	}
+	else
+	{
+		self.angles = vectoangles(self.velocity);
+
+		// Clients assume a plain gravity arc. If it bounced or slid off something, send the new path.
+		vector expect = self.arrow_sent_vel - [0, 0, cvar("sv_gravity") * (time - self.arrow_sent_time)];
+		if (vlen(self.velocity - expect) > 50)
+			Arrow_Resync(self);
+	}
 	self.nextthink = time + 0.1;
 };
 
@@ -523,7 +573,7 @@ void() arrow_touch =
 						if (other.classname == "player")
 						{
 							string eventlog_print = "^1You've been staggered!";
-							stuffcmd(other, sprintf("conecho event %s\n", eventlog_print));
+							EventLog(other, eventlog_print);
 						}
 
 						damage -= ceil(other.blockvalue / 2); // partial block
@@ -540,7 +590,7 @@ void() arrow_touch =
 				sound(other, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
 
 				eventlog_print = "^2Successful parry!";
-				stuffcmd(other, sprintf("conecho event %s\n", eventlog_print));
+				EventLog(other, eventlog_print);
 				
 				other.melee_finished = time + 0.75;
 				other.anistate = ANISTATE_PARRY;
@@ -587,11 +637,14 @@ void() arrow_touch =
 	if (other.solid == SOLID_BSP && self.velocity != '0 0 0')
 	{
 		sound(self, CHAN_BODY, "arrow2.wav", 1, ATTN_NORM);
+		self.angles = vectoangles(self.velocity); // stuck at the angle it hit with (clients draw it with these)
 		self.movetype = MOVETYPE_FLY;
 		self.velocity = '0 0 0';
 		self.touch = info_null;
 		self.think = sub_remove;
 		self.nextthink = time + 6;
+		self.arrow_stopped_sent = TRUE;
+		Arrow_Resync(self); // clients: stop simulating, it's stuck here
 		
 		// Particle on object hit
 		pointparticles(PART_ARROW_HITWALL, self.origin);
@@ -677,6 +730,8 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 	arrow.touch = arrow_touch;
 	arrow.think = arrow_think;
 	arrow.nextthink = time + 0.1;
+	arrow.SendEntity = Arrow_SendEntity; // simulated client-side, see Arrow_SendEntity
+	Arrow_Resync(arrow);
 
 	sound(self, CHAN_WEAPON, "arrow1.wav", 1, ATTN_NORM);
 
@@ -717,7 +772,7 @@ void(entity targ, entity attacker) DoDeath =
                 steal = targ.gold;
             attacker.gold += steal;
             string eventlog_print = strcat("^3", ftos(steal), "^7 gold stolen!\n");
-            stuffcmd(attacker, sprintf("conecho event %s\n", eventlog_print));
+            EventLog(attacker, eventlog_print);
         }
     }
 
@@ -760,30 +815,23 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		RegisterAttacker(targ, attacker, damage);
 	}
 
-	string eventlog_print;
+	// Event log lines go out as a byte id + the number, the client builds the text (EVLOG_* in enums.qc)
 
-	// attacker feedback
+	// attacker feedback: "You hit for ^2<damage> ^7damage"
 	if (attacker.classname == "player")
-	{
-		eventlog_print = strcat("You hit for ^2", ftos(damage), " ^7damage\n");
-		stuffcmd(attacker, sprintf("conecho event %s\n", eventlog_print));
-	}
+		EventLogId(attacker, EVLOG_HIT, damage);
 
-	// victim feedback
+	// victim feedback: "You've taken ^1<damage> ^7damage"
 	if (targ.classname == "player" && !silent)
-	{
-		eventlog_print = strcat("You've taken ^1", ftos(damage), " ^7damage\n");
-		stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
-	}
+		EventLogId(targ, EVLOG_TAKEN, damage);
 
 	// PVP engage
 	if (targ.classname == "player" && attacker.classname == "player")
 	{
 		if (targ.incombat_finished < time)
 		{
-			eventlog_print = "^1You engage in combat!\n";
-			stuffcmd(attacker, sprintf("conecho event %s\n", eventlog_print));
-			stuffcmd(targ, sprintf("conecho event %s\n", eventlog_print));
+			EventLogId(attacker, EVLOG_ENGAGE, 0); // "^1You engage in combat!"
+			EventLogId(targ, EVLOG_ENGAGE, 0);
 			targ.incombat_finished = attacker.incombat_finished = time + 30;
 		}
 	}
@@ -797,7 +845,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		targ.manapot_finished = time;
 		targ.potion_use_finished = time;
 
-		stuffcmd(targ, "conecho event ^1You drop your potion!\n");
+		EventLog(targ, "^1You drop your potion!");
 	}
 
 	// cancel Fishing
@@ -920,11 +968,11 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 			sound(targ, CHAN_AUTO, "backstab.wav", 1, ATTN_NORM);
 
 			if (attacker.classname == "player")
-				stuffcmd(attacker, sprintf("conecho event ^1Backstab! +%g damage !!\n", bs_damage));
+				EventLogId(attacker, EVLOG_BACKSTAB, bs_damage);
 
 			if (targ.classname == "player" && targ.stagger_finished < time)
 			{
-				stuffcmd(targ, "conecho event ^1You've been staggered!\n");
+				EventLogId(targ, EVLOG_STAGGERED, 0);
 				targ.lockview_finished = targ.stagger_finished = time + 3;
 			}
 
@@ -958,7 +1006,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 }
                 else if (targ.stagger_finished < time)
                 {
-                    stuffcmd(targ, "conecho event ^1You've been staggered!\n");
+                    EventLogId(targ, EVLOG_STAGGERED, 0);
                     dmg -= ceil(targ.blockvalue / 2);
                     targ.stamina = 0;
                     targ.blocking = FALSE;
@@ -969,7 +1017,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             {
                 parry = TRUE;
                 sound(targ, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
-                stuffcmd(targ, "conecho event ^2Successful parry!\n");
+                EventLogId(targ, EVLOG_PARRY, 0);
 
                 targ.melee_finished = time + 0.75;
                 targ.anistate = ANISTATE_PARRY;
