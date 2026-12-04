@@ -1,0 +1,71 @@
+// Tremor RPG foliage: wind sway for tree leaves, drawn by glsl/tremor_foliage.glsl
+// (and glsl/tremor_foliage_rtlight.glsl for lanterns and other dynamic lights).
+//
+// The vertex shader moves the leaves in the GPU, so it costs a few ALU ops per vertex and nothing on the CPU,
+// and every tree sways a little differently (the phase comes from the tree's world position).
+// The trunk material isn't touched, so it stays still; the leaf crown leans downwind and flutters,
+// most at the top of the tree and hardly at all where the branches meet the trunk.
+// A felled tree lies flat, so its leaves stop moving on their own.
+//
+// Tuning cvars (uniforms, so changing them takes effect at once, no reload needed):
+//   tremor_wind "x y s"    x y = direction the wind blows towards, s = strength
+//                          (default "0.8 0.6 0.25" = a slight breeze; 1 = windy; 0 = still)
+//   tremor_wind_speed      how fast it moves (default 1)
+//
+// These replace the shaders FTE generates from tree.glb's own material, with the same settings
+// (double-sided, alpha blended, PBR metal 0 / roughness 0.5). FTE names gltf materials
+// "<model path>/<material index>/<material name>" (mod_gltf_privatematerials 1, the default).
+// The second block covers mod_gltf_privatematerials 0.
+// FTE only reads shader scripts at startup / vid_reload, so restart the game after changing this file.
+
+models/tree.glb/1/tree-branches-mix-diffuse.002
+{
+	cull disable
+	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE
+	{
+		map $diffuse
+		blendfunc blend
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 0 0.5 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#ORM
+		{
+			map $diffuse
+			blendfunc add
+			nodepth
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 0 0.5 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+tree-branches-mix-diffuse.002
+{
+	cull disable
+	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE
+	{
+		map $diffuse
+		blendfunc blend
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 0 0.5 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#ORM
+		{
+			map $diffuse
+			blendfunc add
+			nodepth
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 0 0.5 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}

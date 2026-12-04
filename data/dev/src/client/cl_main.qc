@@ -250,6 +250,7 @@ noref void() CSQC_WorldLoaded =
 
 	Weather_Init(); // rain effects, sound and cell cache (cl_weather.qc)
 	Water_Init(); // water shader lighting cvars (cl_water.qc)
+	Wind_Init(); // tree leaf wind cvar (cl_wind.qc)
 };
 
 float timeofday_received; // set once the server has told us the time of day (CSQC_TIMEOFDAY)
@@ -452,6 +453,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
 	Weather_Update(); // rain around the camera, also needs the final camera position (cl_weather.qc)
 	Water_Update(); // water shader lighting from time of day + rain (cl_water.qc)
+	Wind_Update(); // tree leaf wind from the rain: stronger in showers, blowing with the rain (cl_wind.qc)
 	Water_DrawPlane(getproperty(VF_ORIGIN)); // the terrain water plane (cl_water.qc)
 	renderscene(); // does what you think it does
 
