@@ -150,7 +150,9 @@ void() SetCheckStringParms = // read updated client string parms
 .float climb_stamina_finished;
 void() PlayerClimb =
 {
-	makevectors (self.angles);
+	// aim with the movement direction (v_angle yaw, set every tick by sh_physics.qc), flat,
+	// so holding forward into a wall always finds it whatever the camera pitch is
+	makevectors ([0, self.v_angle_y, 0]);
 	vector source = self.origin + '0 0 16';
 	traceline (source, source + v_forward * 24, MOVE_NORMAL, self);
 
@@ -189,7 +191,7 @@ void() PlayerClimb =
 	}
 
 	// check for ledge to climb over
-	makevectors (self.angles);
+	makevectors ([0, self.v_angle_y, 0]);
 	vector start = self.origin;
 	start_z += 8;
 	v_forward_z = 0;

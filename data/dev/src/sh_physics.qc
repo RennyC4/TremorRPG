@@ -598,6 +598,10 @@ void(entity e) Tremor_PlayerPhysics =
 	PM_UpdateVars(); // the server does this once per frame in StartFrame
 #endif
 
+#ifdef SSQC
+	e.v_angle = input_angles; // before the engine physics branch too: wall climbing aims with v_angle
+#endif
+
 	if (!pm_enabled || e.movetype != MOVETYPE_WALK || e.waterlevel >= 2)
 	{
 		e.pm_sliding = FALSE;
@@ -609,17 +613,21 @@ void(entity e) Tremor_PlayerPhysics =
 	if (dt <= 0)
 		return;
 
-#ifdef SSQC
-	e.v_angle = input_angles;
-#endif
-
 	PM_Unstick(e);
 
 	// touching ground or a slide at the end of the last tick?
 	float wascontact = (e.flags & FL_ONGROUND) || e.pm_sliding;
 	float vn;
 
+	// Climbing a wall (PlayerClimb in sv_player.qc, networked as .climbing) goes up slower than
+	// PM_LEAVEGROUND_SPEED at low climbing skill (50 + skill * 0.35), so starting a climb from the
+	// ground counted as walking: the climb speed was flattened onto the ground and nothing happened.
+	// While climbing and moving up, never count as being on the ground.
+	float climbingup = (e.climbing && e.velocity_z > 0);
+
 	float ground = PM_GroundTrace(e, 2);
+	if (ground != PM_GROUND_NONE && climbingup)
+		ground = PM_GROUND_NONE;
 	if (ground != PM_GROUND_NONE)
 	{
 		vn = e.velocity * pm_groundnormal;
@@ -737,6 +745,8 @@ void(entity e) Tremor_PlayerPhysics =
 
 	// final ground state, used by jumping, fall damage and animations
 	float endground = PM_GroundTrace(e, 2);
+	if (endground != PM_GROUND_NONE && climbingup && e.velocity_z > 0)
+		endground = PM_GROUND_NONE; // still climbing up (see climbingup above)
 	if (endground != PM_GROUND_NONE)
 	{
 		vn = e.velocity * pm_groundnormal;
