@@ -1274,6 +1274,7 @@ void() Social_DrawInspect =
 	string pvptext;
 	float isfriend = (Social_FriendIndex(si_name) >= 0);
 	float bx;
+	string sval_str;
 
 	Calc_DPS(si_atmin, si_atmax, si_atspeed, si_attype, si_projmin, si_projmax,
 		si_skill[0], si_skill[1], si_skill[2], si_skill[3], si_skill[11], dps, dps_type);
@@ -1322,7 +1323,12 @@ void() Social_DrawInspect =
 	for (i = 0; i < SOCIAL_SKILLS; i++)
 	{
 		sui_text(p, Social_TextSize() * 0.85, strcat("^7", SkillName(i)), MENU_TEXT_1, 1, 0);
-		sui_text(p + [UI(108), 0], Social_TextSize() * 0.85, strcat("^3", ftos(si_skill[i])), MENU_TEXT_1, 1, 0);
+		// job skills (18-20: Mining, Fishing, Wood Cutting) have one decimal, like the Skills screen (cl_hud.qc)
+		if (i > 17)
+			sval_str = sprintf("%.1f", si_skill[i]);
+		else
+			sval_str = ftos(si_skill[i]);
+		sui_text(p + [UI(108), 0], Social_TextSize() * 0.85, strcat("^3", sval_str), MENU_TEXT_1, 1, 0);
 		p_y += UI(7.8);
 	}
 
