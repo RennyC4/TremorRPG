@@ -22,6 +22,156 @@ const float TIME_DUSK = 2;
 const float TIME_NIGHT = 3;
 
 //
+// Lantern light and flame (2026-12-03 optimization pass)
+//
+// The light used to be the first part of the "lantern" particle effect (haze.cfg, lighttime 0.1). A particle
+// light has no key, so every pointparticles call (one per lantern per frame) made a NEW light that lived 0.1s:
+// about 6 overlapping lights per lantern at 60 fps, 14 at 144 fps. Each one is a full extra lighting pass over
+// everything within 250 units, and the engine's light pool is a fixed size, so a handful of lanterns filled it
+// and lights started stealing each other's slots. It also made lanterns brighter at higher frame rates.
+//
+// Now:
+// - one dynamiclight_add per lantern per frame (no stacking, so brightness doesn't depend on fps). Its colour
+//   is scaled by tremor_lantern_brightness, since a single light is dimmer than the old stack.
+// - your own lantern always lights. Other players' lanterns light only within tremor_lantern_lightdist, and
+//   only the nearest tremor_lantern_maxlights of them (Lantern_SelectLights). A light fades in/out over
+//   ~0.25s when it's picked or dropped, and fades over the last LANTERN_LIGHT_FADEBAND units of distance.
+// - the flame particles are skipped for lanterns past tremor_lantern_partdist, past the network fade edge,
+//   or well behind the camera. They live 0.01-0.15s, so skipping them off-screen isn't visible.
+// - the particle effect number is looked up once in CSQC_Init, not with a string lookup every frame.
+//
+
+float PART_LANTERN; // particleeffectnum("lantern"), set in CSQC_Init
+
+var float autocvar_tremor_lantern_maxlights = 8;     // other players' lantern lights at once (nearest first). 0 = only yours, -1 = no limit
+var float autocvar_tremor_lantern_lightdist = 1200;  // other players' lanterns further than this give no light. 0 = no limit
+var float autocvar_tremor_lantern_partdist = 1500;   // lanterns further than this draw no flame particles. 0 = no limit
+var float autocvar_tremor_lantern_brightness = 3;    // colour multiplier for the lantern light
+
+#define LANTERN_LIGHT_RADIUS 250
+#define LANTERN_LIGHT_RGB '0.7 0.5 0.3'
+#define LANTERN_LIGHT_FADEBAND 200   // distance fade at the edge of tremor_lantern_lightdist
+#define LANTERN_LIGHT_FADERATE 4     // 1 / seconds to fade in or out when picked or dropped
+#define LANTERN_BEHIND_CAMERA 256    // flame particles skipped this far behind the view plane (third person margin)
+
+.float lantern_lit;       // TRUE while this player's lantern is drawn (set in Skeleton_ObjectDraw)
+.float lantern_pick;      // TRUE if Lantern_SelectLights picked it to give light this frame
+.float lantern_lightfrac; // 0..1, eased toward lantern_pick
+.float lantern_dist2;     // squared distance to the local player, this frame
+.float lantern_inrange;   // within tremor_lantern_lightdist this frame
+
+vector lantern_viewfwd;   // view forward, for the behind-the-camera test (Lantern_SelectLights)
+
+// Once per frame, before addentities: decide which lanterns give light (they're drawn from the player predraw).
+void() Lantern_SelectLights =
+{
+	float maxl = autocvar_tremor_lantern_maxlights;
+	float maxd = autocvar_tremor_lantern_lightdist;
+	entity e;
+	float candidates = 0;
+
+	// view forward from view_angles without makevectors, so v_forward etc. aren't touched
+	float p = view_angles_x * (M_PI / 180);
+	float y = view_angles_y * (M_PI / 180);
+	lantern_viewfwd = [cos(p) * cos(y), cos(p) * sin(y), -sin(p)];
+
+	for (e = world; (e = findfloat(e, lantern_lit, TRUE));)
+	{
+		e.lantern_pick = FALSE;
+
+		if (e.entnum == player_localentnum)
+		{
+			e.lantern_pick = TRUE; // your own lantern always lights, and doesn't count toward the limit
+			continue;
+		}
+
+		vector d = e.origin - vPlayerOrigin;
+		e.lantern_dist2 = d * d;
+		e.lantern_inrange = (maxd <= 0 || e.lantern_dist2 <= maxd * maxd);
+
+		if (e.lantern_inrange)
+			candidates++;
+	}
+
+	if (!candidates || !maxl)
+		return;
+
+	if (maxl < 0 || candidates <= maxl)
+	{
+		// everything in range fits
+		for (e = world; (e = findfloat(e, lantern_lit, TRUE));)
+			if (e.lantern_inrange)
+				e.lantern_pick = TRUE;
+		return;
+	}
+
+	// more lanterns than lights: pick the nearest maxl (maxl passes, fine for the counts involved)
+	for (float k = 0; k < maxl; k++)
+	{
+		entity best = world;
+		float bestd = 0;
+
+		for (e = world; (e = findfloat(e, lantern_lit, TRUE));)
+		{
+			if (e.lantern_pick || !e.lantern_inrange)
+				continue;
+			if (!best || e.lantern_dist2 < bestd)
+			{
+				best = e;
+				bestd = e.lantern_dist2;
+			}
+		}
+
+		if (!best)
+			break;
+		best.lantern_pick = TRUE;
+	}
+};
+
+// Light and flame for one lantern at org. self = the player carrying it.
+void(vector org) Lantern_Draw =
+{
+	float islocal = (self.entnum == player_localentnum);
+	float dist = sqrt(self.lantern_dist2); // only used for other players
+
+	// light: ease toward picked / not picked, so lights don't pop when the nearest set changes
+	float target = self.lantern_pick ? 1 : 0;
+	if (self.lantern_lightfrac < target)
+		self.lantern_lightfrac = min(target, self.lantern_lightfrac + frametime * LANTERN_LIGHT_FADERATE);
+	else if (self.lantern_lightfrac > target)
+		self.lantern_lightfrac = max(target, self.lantern_lightfrac - frametime * LANTERN_LIGHT_FADERATE);
+
+	float lev = self.lantern_lightfrac;
+	if (!islocal)
+	{
+		lev *= self.net_fade;
+
+		float maxd = autocvar_tremor_lantern_lightdist;
+		if (maxd > 0)
+			lev *= bound(0, (maxd - dist) / LANTERN_LIGHT_FADEBAND, 1);
+	}
+
+	if (lev > 0.02)
+		dynamiclight_add(org, LANTERN_LIGHT_RADIUS, LANTERN_LIGHT_RGB * (autocvar_tremor_lantern_brightness * lev), 0, "", PFLAGS_NOSHADOW);
+
+	// flame particles
+	if (!islocal)
+	{
+		if (self.net_fade <= 0)
+			return; // past the network culling edge, the lantern model isn't drawn either
+
+		float pd = autocvar_tremor_lantern_partdist;
+		if (pd > 0 && dist > pd)
+			return;
+	}
+
+	if ((org - vPlayerOrigin) * lantern_viewfwd < -LANTERN_BEHIND_CAMERA)
+		return; // behind the camera
+
+	pointparticles(PART_LANTERN, org, [0, 0, 0]);
+};
+
+//
 // Player skeleton attach objects
 //
 
@@ -47,10 +197,10 @@ void() Skeleton_ObjectDraw =
 		Anim_Lean(self); // bend the spine with the look pitch
 
 	// draw lantern
-	if (self.effects == EF_BRIGHTLIGHT)
+	if (self.effects & EF_BRIGHTLIGHT)
 	{
-		var float PART_LANTERN = particleeffectnum("lantern");
-		
+		self.lantern_lit = TRUE; // Lantern_SelectLights
+
 		if (!self.lantern_vfx)
 		{
 			self.lantern_vfx = spawn();
@@ -78,13 +228,20 @@ void() Skeleton_ObjectDraw =
 			ang_z += (-1 * ang_z); // flip
 			self.lantern_vfx.angles = ang;
 
-			pointparticles(PART_LANTERN, org, [0, 0, 0]);
+			Lantern_Draw(org); // light + flame particles
 		}
 	}
-	else if (self.lantern_vfx)
+	else
 	{
-		remove(self.lantern_vfx);
-		self.lantern_vfx = world;
+		self.lantern_lit = FALSE;
+		self.lantern_pick = FALSE;
+		self.lantern_lightfrac = 0; // fades in again next time it's lit
+
+		if (self.lantern_vfx)
+		{
+			remove(self.lantern_vfx);
+			self.lantern_vfx = world;
+		}
 	}
 
 	//

@@ -245,6 +245,7 @@ noref void() CSQC_WorldLoaded =
 	PART_WIZARD_F = particleeffectnum("wizard_f");
 	PART_MELEE_HITWALL = particleeffectnum("melee_wallhit");
 	PART_ARROW_HITWALL = particleeffectnum("arrow_wallhit");
+	PART_LANTERN = particleeffectnum("lantern"); // declared in cl_player.qc
 
 	Weather_Init(); // rain effects, sound and cell cache (cl_weather.qc)
 };
@@ -387,6 +388,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	clearscene(); // clear and update our global screen resolution vars
 	
 	DrawDynamicLights();
+	Lantern_SelectLights(); // which lanterns give light this frame, drawn from the player predraw (cl_player.qc)
 
 	setproperty(VF_DRAWENGINESBAR, 0); // disable quake status bar
 
