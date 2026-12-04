@@ -6,6 +6,7 @@
 .float attack_triggered; // ensures one attack event per animation
 .float air_walk_timer; // counts down after leaving the ground
 .float ground_grace_timer;
+.float blockwalk_back; // last frame's backwards-or-not for BlockWalk (Anim_WalkingBack keeps a dead zone)
 
 //
 // Special animations sent from SSQC
@@ -27,6 +28,8 @@ void() OtherPlayer_Anistate =
 {
 	float speed = 1;
 	float f;
+
+	self.anim_reverse = FALSE; // only BlockWalk plays backwards (Player_Animate)
 
 	// -------------------
 	// Animation selection
@@ -217,6 +220,10 @@ void() Skeleton_Animate =
 
 void() Player_Animate =
 {
+	float blockwalk_reverse = FALSE; // BlockWalk walking backwards: play it in reverse (set below)
+
+	self.anim_reverse = FALSE;
+
 	float player_loggedin = getstatf(STAT_LOGGEDIN);
 	if (!player_loggedin)
 		return;
@@ -918,6 +925,10 @@ void() Player_Animate =
             {
                 if (self.anim_state != ANIM_BLOCKWALK)
                     self.frame = frameforname(self.modelindex, "BlockWalk"), self.anim_state = ANIM_BLOCKWALK;
+
+                // Walking backwards with the shield up: play the walk in reverse (same rule as Anim_LegsUpdate)
+                self.blockwalk_back = Anim_WalkingBack(self.blockwalk_back, forwarddot);
+                blockwalk_reverse = self.blockwalk_back;
             }
             else
             {
@@ -955,5 +966,14 @@ void() Player_Animate =
     // -----------------------------
     // Advance animation time
     // -----------------------------
-    self.frame1time += speed;
+    if (blockwalk_reverse && self.frame == frameforname(self.modelindex, "BlockWalk"))
+    {
+        self.frame1time = Anim_StepLoop(self.modelindex, self.frame, self.frame1time, -speed);
+        self.anim_reverse = TRUE;
+    }
+    else
+    {
+        self.blockwalk_back = blockwalk_reverse; // not walking with the shield up: start fresh next time
+        self.frame1time += speed;
+    }
 };

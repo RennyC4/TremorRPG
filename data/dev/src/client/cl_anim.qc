@@ -51,6 +51,41 @@ var float autocvar_cl_animlean_max = 30; // players: most the spine bends either
 .float ablend_time2;
 .float ablend_weight2;
 
+// Set by the animation code when the clip in .frame / .frame1time is playing backwards this frame (BlockWalk
+// while walking backwards). Its time then goes down every frame, which must not be taken for a restart.
+.float anim_reverse;
+
+// Backwards-or-not with a dead zone, so walking sideways doesn't flip the direction every frame.
+// forwarddot: normalized velocity . facing. back: what was picked last frame.
+float(float back, float forwarddot) Anim_WalkingBack =
+{
+	if (forwarddot < -0.2)
+		return TRUE;
+	if (forwarddot > 0.2)
+		return FALSE;
+	return back;
+};
+
+// Step a looping clip's time by delta (negative = backwards), keeping it from going below 0
+float(float mi, float clip, float t, float delta) Anim_StepLoop =
+{
+	float dur = frameduration(mi, clip);
+
+	t += delta;
+	if (t < 0)
+	{
+		if (dur > 0)
+		{
+			t = t - floor(t / dur) * dur; // into 0..dur
+			if (t >= dur)
+				t = 0;
+		}
+		else
+			t = 0;
+	}
+	return t;
+};
+
 // smoothstep, so fades start and end gently
 float(float f) Anim_Ease =
 {
@@ -117,7 +152,8 @@ void(entity e) Anim_Update =
 	// A new clip, or the same clip jumped back (restarted). Small backwards steps happen when a clip
 	// holds its last frame with a varying frametime; treating those as restarts would blend between two
 	// near-identical poses, so they're harmless either way.
-	if (e.frame != e.ablend_frame || e.frame1time < e.ablend_time - 0.1)
+	// A clip playing backwards (.anim_reverse) only counts as restarted when its clip changes.
+	if (e.frame != e.ablend_frame || (e.frame1time < e.ablend_time - 0.1 && !e.anim_reverse))
 	{
 		len = Anim_FadeLength(e, e.frame, e.ablend_frame);
 
@@ -347,6 +383,7 @@ void(float rate) Anim_PlayOnce =
 .float leg_frame;  // the legs' movement clip
 .float leg_time;   // and its time (keeps running through actions)
 .float leg_moving; // TRUE when leg_frame is a moving clip (not one of the idles)
+.float leg_reverse; // TRUE when leg_frame plays backwards (BlockWalk while walking backwards)
 
 .entity upper_ent; // holds the upper body's clip and blend state (removed in CSQC_Ent_Remove)
 .float upper_w;    // 0..1 fade of the upper body action over the whole-body pose (eased when used)
@@ -399,6 +436,7 @@ void(entity e) Anim_LegsUpdate =
 	float mi = e.modelindex;
 	float clip = e.leg_frame;
 	float moving = e.leg_moving;
+	float reverse = e.leg_reverse; // kept when the clip is kept (moving straight up or down)
 	float rate = 1;
 	vector vel = e.velocity;
 	float velspeed = vlen(vel);
@@ -435,6 +473,8 @@ void(entity e) Anim_LegsUpdate =
 		{
 			clip = frameforname(mi, "BlockWalk");
 			moving = TRUE;
+			// walking backwards with the shield up: play the walk in reverse
+			reverse = Anim_WalkingBack(e.leg_reverse, forwarddot);
 		}
 		else if (rightdot > 0.5)
 		{
@@ -466,9 +506,17 @@ void(entity e) Anim_LegsUpdate =
 		moving = FALSE;
 	}
 
+	// Only BlockWalk plays backwards (a model without it fell back to Idle above)
+	if (!moving || clip != frameforname(mi, "BlockWalk"))
+		reverse = FALSE;
+
 	e.leg_frame = clip;
 	e.leg_moving = moving;
-	e.leg_time += frametime * rate;
+	e.leg_reverse = reverse;
+	if (reverse)
+		e.leg_time = Anim_StepLoop(mi, clip, e.leg_time, -frametime * rate);
+	else
+		e.leg_time += frametime * rate;
 };
 
 // Add a block of upper body bones, FALSE when there's no room left
@@ -810,7 +858,7 @@ void(entity e, float w) Anim_BuildUpper =
 // .frame / .frame1time are left as the animation code set them.
 void(entity e) Anim_PosePlayer =
 {
-	float realframe, realtime, cls, onground, split, mainframe, maintime, wasclean, hold, len;
+	float realframe, realtime, realreverse, legclock, cls, onground, split, mainframe, maintime, wasclean, hold, len;
 	entity ue;
 
 	// First frame of a model (no skeleton object yet), a model without bones, or the split switched off:
@@ -822,6 +870,7 @@ void(entity e) Anim_PosePlayer =
 		e.leg_frame = e.frame;
 		e.leg_time = e.frame1time;
 		e.leg_moving = FALSE;
+		e.leg_reverse = e.anim_reverse;
 		return;
 	}
 
@@ -844,10 +893,12 @@ void(entity e) Anim_PosePlayer =
 	// The clip for the whole skeleton. Movement clips always run on the legs' clock so the stride carries on
 	// through actions; on the ground the legs pick the movement clip too, which also hides the one frame of
 	// Idle Player_Animate shows when an attack ends while moving.
+	legclock = FALSE;
 	if (split)
 	{
 		mainframe = e.leg_frame;
 		maintime = e.leg_time;
+		legclock = TRUE;
 	}
 	else if (cls & ACLS_LOCO)
 	{
@@ -855,6 +906,7 @@ void(entity e) Anim_PosePlayer =
 		if (onground)
 			mainframe = e.leg_frame;
 		maintime = e.leg_time;
+		legclock = TRUE;
 	}
 	else
 	{
@@ -867,11 +919,19 @@ void(entity e) Anim_PosePlayer =
 	if (e.ablend_frame == realframe && e.ablend_count == 0 && realtime >= e.ablend_time - 0.1)
 		wasclean = TRUE;
 
+	// The legs' clock runs backwards when their clip does (BlockWalk walking backwards)
+	realreverse = e.anim_reverse;
+	if (legclock)
+		e.anim_reverse = e.leg_reverse;
+	else
+		e.anim_reverse = FALSE;
+
 	e.frame = mainframe;
 	e.frame1time = maintime;
 	Anim_Pose(e);
 	e.frame = realframe;
 	e.frame1time = realtime;
+	e.anim_reverse = realreverse;
 
 	// The upper body
 	ue = e.upper_ent;
