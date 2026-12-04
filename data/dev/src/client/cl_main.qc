@@ -252,34 +252,11 @@ noref void() CSQC_WorldLoaded =
 	Weather_Init(); // rain effects, sound and cell cache (cl_weather.qc)
 	Water_Init(); // water shader lighting cvars (cl_water.qc)
 	Wind_Init(); // tree leaf wind cvar (cl_wind.qc)
+	Storm_Init(); // thunderstorm level, lightning bolts and thunder (cl_storm.qc)
+	DayNight_Init(); // smooth day / night from the server's clock (cl_daynight.qc)
 };
 
-float timeofday_received; // set once the server has told us the time of day (CSQC_TIMEOFDAY)
-
-// Day / night lighting for one entity, SSQC -> CSQC use inverted abslight values for some reason
-void(entity c) DayNight_ApplyLight =
-{
-	float light;
-
-	c.drawflags |= 7;
-	if (timeofday == TIME_DAY)
-		light = -200;
-	else if (timeofday == TIME_NIGHT)
-		light = 225;
-	else if (timeofday == TIME_DAWN)
-		light = 1;
-	else
-		light = 190;
-
-	c.abslight = 255 - light; // invert
-};
-
-void() CSQC_DayNight_Update =
-{
-	// update entity lighting on world map client-side
-	for (entity c = world;(c = findfloat(c, worldlight, TRUE));)
-		DayNight_ApplyLight(c);
-};
+// timeofday_received, DayNight_ApplyLight and CSQC_DayNight_Update are in cl_daynight.qc
 
 void(string rendererdescription) CSQC_RendererRestarted =
 {
@@ -452,6 +429,9 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 		Camera_DeathCam();
 
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
+	Storm_Update(); // storm level, lightning flashes and thunder (cl_storm.qc)
+	DayNight_Update(); // time of day: light, fog, sky, entity light, from the server clock (cl_daynight.qc)
+	Storm_DrawBolts(); // lightning bolts, needs the final camera position (cl_storm.qc)
 	Weather_Update(); // rain around the camera, also needs the final camera position (cl_weather.qc)
 	Water_Update(); // water shader lighting from time of day + rain (cl_water.qc)
 	Wind_Update(); // tree leaf wind from the rain: stronger in showers, blowing with the rain (cl_wind.qc)
@@ -1122,6 +1102,10 @@ void() CSQC_Parse_Event =
 	// Sound for this player only (was stuffcmd "play ...")
 	if (event == CSQC_LOCALSOUND)
 		localsound(readstring());
+
+	// Lightning strike, purely for show (cl_storm.qc)
+	if (event == CSQC_LIGHTNING)
+		Storm_ParseStrike();
 
 	// Zone chat: the line is built here, own name in ^3, others in ^5
 	if (event == CSQC_SAY_ZONE)

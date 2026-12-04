@@ -604,7 +604,7 @@ void() Draw_QuestTracker =
 	}
 
 	pos_x = g_width - size_x - UI(8);
-	pos_y = UI(180);
+	pos_y = UI(200); // below the System / PvP buttons (cl_hud.qc)
 
 	pos = [pos_x, pos_y, 0];
 	size = [size_x, size_y, 0];

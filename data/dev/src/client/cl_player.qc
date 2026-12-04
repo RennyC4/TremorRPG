@@ -800,101 +800,26 @@ void() CSQC_Input_Frame =
 	}
 };
 
-// Rain thickens the fog and greys the screen a little (cl_weather.qc, compiled after this file)
-float(float base) Weather_FogDensity;
+// Screen tints, all compiled after this file: time of day (cl_daynight.qc), rain (cl_weather.qc),
+// storm darkening and lightning flashes (cl_storm.qc)
+void(vector scrsz) DayNight_DrawOverlay;
 void(vector scrsz) Weather_DrawOverlay;
+void(vector scrsz) Storm_DrawOverlay;
+void() Clock_Draw;
 
+// Day / night now runs every frame from CSQC_UpdateView (DayNight_Update, cl_daynight.qc): the light, fog and
+// sky change smoothly with the server's clock and keep changing while a menu is open. This only draws the
+// screen tints, under the HUD.
 void() Player_DayNightHandler =
 {
 	if (substring(world.model, -3, 3) != "hmp")
 		return;
 
-	static float next_time_update = 0;
-	float do_fog = FALSE;
-
 	vector scrsz = [g_width, g_height];
 
-	if (time >= next_time_update)
-	{
-		CSQC_DayNight_Update();
-		do_fog = TRUE;
-		next_time_update = time + 1.0;
-	}
-
-	if (timeofday == TIME_DAY) // day
-	{
-		drawfill('0 0', scrsz, '255 255 255', 0);
-
-		if (do_fog)
-		{
-			if (cvar("r_shadow_realtime_world_lightmaps") != 1)
-				cvar_set("r_shadow_realtime_world_lightmaps", "1");
-
-			if (cvar_string("r_skybox") != dayskybox)
-				cvar_set("r_skybox", dayskybox);
-
-			if (cvar("r_skyfog") != 0.5)
-				cvar_set("r_skyfog", "0.5");
-
-				localcmd(strcat("fog ", ftos(Weather_FogDensity(0.02)), "\n"));
-		}
-	}
-	else if (timeofday == TIME_NIGHT) // night
-	{
-		drawfill('0 0', scrsz, '0 0 50', 0.1);
-
-		if (do_fog)
-		{
-			if (cvar("r_shadow_realtime_world_lightmaps") != 0.1)
-				cvar_set("r_shadow_realtime_world_lightmaps", "0.1");
-
-			if (cvar_string("r_skybox") != nightskybox)
-				cvar_set("r_skybox", nightskybox);
-
-			if (cvar("r_skyfog") != 0)
-				cvar_set("r_skyfog", "0");
-
-			localcmd(strcat("fog ", ftos(Weather_FogDensity(0.05)), " 0\n"));
-		}
-	}
-	else if (timeofday == TIME_DAWN) // early morning (dawn)
-	{
-		drawfill('0 0', scrsz, '255 255 255', 0.075);
-
-		if (do_fog)
-		{
-			if (cvar("r_shadow_realtime_world_lightmaps") != 0.5)
-				cvar_set("r_shadow_realtime_world_lightmaps", "0.5");
-
-			if (cvar_string("r_skybox") != dayskybox)
-				cvar_set("r_skybox", dayskybox);
-
-			if (cvar("r_skyfog") != 0.1)
-				cvar_set("r_skyfog", "0.1");
-
-			localcmd(strcat("fog ", ftos(Weather_FogDensity(0.035)), "\n"));
-		}
-	}
-	else // sunset (dusk)
-	{
-		drawfill('0 0', scrsz, '130 25 0', 0.1);
-
-		if (do_fog)
-		{
-			if (cvar("r_shadow_realtime_world_lightmaps") != 0.25)
-				cvar_set("r_shadow_realtime_world_lightmaps", "0.25");
-
-			if (cvar_string("r_skybox") != dayskybox)
-				cvar_set("r_skybox", dayskybox);
-
-			if (cvar("r_skyfog") != 0.8)
-				cvar_set("r_skyfog", "0.8");
-
-			localcmd(strcat("fog ", ftos(Weather_FogDensity(0.035)), " 0.3 .15 0 1\n"));
-		}
-	}
-
+	DayNight_DrawOverlay(scrsz); // night blue, dawn haze, sunset glow
 	Weather_DrawOverlay(scrsz); // overcast tint while it rains
+	Storm_DrawOverlay(scrsz); // storm darkening, lightning flash
 };
 
 float cl_last_menu; // menu state from the last frame, to see menus open and close
@@ -923,6 +848,7 @@ void() Player_Screen =
 			User_LoginScreen();
 		else
 		{
+			Player_DayNightHandler(); // keep the time-of-day tint under menus too, so it doesn't pop when one opens
 			Draw_Health();
 			Draw_Mana();
 			Draw_Stamina();
@@ -930,6 +856,7 @@ void() Player_Screen =
 			Draw_InCombatorPVP();
 			Compass_Draw();
 			Coords_Draw();
+			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
 		}
 
 		if (player_menu == MENU_CHARACTER)
@@ -1024,6 +951,7 @@ void() Player_Screen =
 			}
 			Compass_Draw();
 			Coords_Draw();
+			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
 			Draw_HUDIcons(); // draw hud icons last!
 			if (casting > time)
 				Draw_CastingStat();

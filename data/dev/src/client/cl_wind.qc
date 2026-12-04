@@ -22,6 +22,8 @@ var float autocvar_tremor_wind_auto = 1;
 #define WIND_CALM_DIR '0.8 0.6 0'   // direction it blows towards in clear weather
 #define WIND_RAIN_ADD_MIN 0.2       // extra strength at full rain, for the gentlest shower wind ...
 #define WIND_RAIN_ADD_MAX 0.55      // ... and for the strongest (RAIN_WIND_MIN .. RAIN_WIND_MAX in cl_weather.qc)
+#define WIND_STORM_ADD 0.35         // extra strength in a full thunderstorm (cl_storm.qc storm_level) ...
+#define WIND_STORM_GUST 0.15        // ... give or take this much in gusts
 #define WIND_EASE_STRENGTH 2.0      // seconds to get half way to a new strength
 #define WIND_EASE_DIR 4.0           // seconds to get half way to a new direction
 
@@ -76,6 +78,10 @@ void() Wind_Update =
 				dir = normalize(d);
 		}
 	}
+
+	// thunderstorm: much stronger wind, with gusts (a slow wobble, eased below like everything else)
+	if (storm_level > 0)
+		str = str + storm_level * (WIND_STORM_ADD + WIND_STORM_GUST * sin(cltime * 0.7) * sin(cltime * 0.23 + 1));
 
 	if (wind_snap || vlen(wind_dir) < 0.001)
 	{

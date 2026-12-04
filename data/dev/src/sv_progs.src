@@ -4,6 +4,7 @@ server/sv_defs.qc
 sh_customdefs.qc
 math.qc
 enums.qc
+sh_daynight.qc
 server/sv_customdefs.qc
 sh_physics.qc
 server/sv_areaload.qc

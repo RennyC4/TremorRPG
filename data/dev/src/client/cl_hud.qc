@@ -928,7 +928,7 @@ void() Draw_HUDIcons =
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 
 	pos_x -= UI(8);
-	pos_y += UI(142);
+	pos_y += UI(162); // below the clock and coordinates rows (cl_compass.qc)
 
 	my_button_gfx("button_system", pos, size, "progs/gear.png", "System") ? localcmd("togglemenu\n") : 0;
 

@@ -95,33 +95,20 @@ void() Water_Update =
 		sky = '0.05 0.06 0.07';
 		sun = '0 0 0';
 	}
-	else if (timeofday == TIME_NIGHT)
-	{	// moonlight
-		light = '0.16 0.18 0.28';
-		sky = '0.05 0.07 0.13';
-		sun = normalize('0.3 -0.4 0.8') * 0.35;
-	}
-	else if (timeofday == TIME_DAWN)
-	{
-		light = '0.8 0.72 0.7';
-		sky = '0.55 0.55 0.65';
-		sun = normalize('0.85 0.1 0.3') * 0.8;
-	}
-	else if (timeofday == TIME_DAY)
-	{
-		light = '1 1 1';
-		sky = '0.42 0.62 0.85';
-		sun = normalize('0.45 0.25 0.85');
-	}
 	else
-	{	// dusk
-		light = '0.75 0.5 0.38';
-		sky = '0.6 0.4 0.35';
-		sun = normalize('-0.85 0.1 0.3') * 0.9;
+	{	// blend dawn / day / dusk / night with the time-of-day weights (DayNight_Update sets dn_w_* each frame)
+		light = DN_MixV('0.8 0.72 0.7', '1 1 1', '0.75 0.5 0.38', '0.16 0.18 0.28');
+		sky = DN_MixV('0.55 0.55 0.65', '0.42 0.62 0.85', '0.6 0.4 0.35', '0.05 0.07 0.13');
+		// the sun / moon direction swings over between dusk and night and back at dawn: blend the
+		// highlight strengths separately so it fades out and in rather than sliding across the sky
+		sun = normalize('0.85 0.1 0.3') * (0.8 * dn_w_dawn)
+			+ normalize('0.45 0.25 0.85') * dn_w_day
+			+ normalize('-0.85 0.1 0.3') * (0.9 * dn_w_dusk)
+			+ normalize('0.3 -0.4 0.8') * (0.35 * dn_w_night);
 	}
 
 	// rain: darker, greyer, rougher, sun mostly hidden
-	rough = bound(0, weather_level, 1);
+	rough = bound(0, max(weather_level, storm_level), 1); // storm: rough even before the rain is at its heaviest
 	if (rough > 0)
 	{
 		light = light * (1 - 0.25 * rough);
@@ -129,6 +116,8 @@ void() Water_Update =
 		sky = sky + ([grey, grey, grey] - sky) * (0.6 * rough);
 		sun = sun * (1 - 0.85 * rough);
 	}
+	if (storm_level > 0)
+		light = light * (1 - 0.25 * storm_level); // thunderstorm: darker still
 
 	if (water_snap)
 	{

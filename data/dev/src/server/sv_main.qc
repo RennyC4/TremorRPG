@@ -277,51 +277,57 @@ void() worldspawn =
 };
 
 //
-// day night server handler - spawned inside .hmp
+// Day / night (2026-12-04): one continuous game clock, see sh_daynight.qc
+//
+// The clock is sent as three global stats (where it was at a server time, and how fast it runs). They only
+// change when the clock is set or its speed changes; every client works out the exact hour itself each frame
+// and eases the lighting / fog / sky from it (cl_daynight.qc). The old CSQC_TIMEOFDAY byte is still sent when
+// the dominant state (dawn / day / dusk / night) changes, for the server-lit entities and older code.
+//
+// The time carries on over map changes and restarts: it's saved in the cvar sv_daynight_clock.
+//
+// Server cvars:
+//   sv_daynight_length    real seconds per game day (default 1200 = 20 min, 1 game hour = 50 s). Min 60.
+//   sv_daynight_settime   set it to an hour (0 .. 24, e.g. 18.5 = 6:30 PM) to jump the clock there. It resets
+//                         itself to -1 once done.
+//   sv_daynight_clock     the current hour, saved every few seconds (read at map start)
+//   developer > 0         clock stopped at noon (as before, day / night stays out of the way while editing)
 //
 
 entity daynight;
-float daynight_count;
-float daynight_speed;
+float daynight_base;        // STAT_DAYCLOCK_BASE, read by name by globalstat
+float daynight_t0;          // STAT_DAYCLOCK_T0
+float daynight_rate;        // STAT_DAYCLOCK_RATE
+float daynight_next_save;
 
-void() daynight_think =
+float() DayNight_Hour =
 {
-	// Let's not contend with day/night while developing
-	if (cvar("developer") > 0)
+	return DN_WrapHour(daynight_base + (time - daynight_t0) * daynight_rate);
+};
+
+// Restart the stats from this hour, now. Keeps (time - t0) small, so float precision never matters.
+void(float hour) DayNight_SetClock =
+{
+	daynight_base = DN_WrapHour(hour);
+	daynight_t0 = time;
+};
+
+float() DayNight_Rate =
+{
+	float len = cvar("sv_daynight_length");
+	if (len < 60)
+		len = 60;
+	return 24 / len;
+};
+
+void(float newtimeofday) DayNight_ChangeState =
+{
+	timeofday = newtimeofday;
+
+	// Entities the engine networks itself (barrels, static misc_models) can only be lit from here.
+	// CSQC entities are lit client-side, smoothly (cl_daynight.qc).
+	if (substring(world.model, -3, 3) == "hmp")
 	{
-		remove(self);
-		return;
-	}
-
-    daynight_speed += 0.05;
-    if (daynight_speed >= 2 * M_PI)
-        daynight_speed -= 2 * M_PI;
-
-    daynight_count = (sin(daynight_speed) + 1) * 0.5;
-
-    float cycle = 2 * M_PI;
-    float day_len  = 0.40 * cycle; // 40% of cycle
-    float dusk_len = 0.10 * cycle; // 10%
-    float night_len = 0.40 * cycle; // 40%
-
-    float a = daynight_speed; // 0..2PI
-    float newtimeofday;
-
-    if (a < day_len)
-        newtimeofday = TIME_DAY;
-    else if (a < day_len + dusk_len)
-        newtimeofday = TIME_DUSK;
-    else if (a < day_len + dusk_len + night_len)
-        newtimeofday = TIME_NIGHT;
-    else
-        newtimeofday = TIME_DAWN;
-
-    // only broadcast on change
-    if (newtimeofday != timeofday)
-    {
-        timeofday = newtimeofday;
-
-		// update entity lighting on world map server-side
 		for (entity c = world;(c = findfloat(c, worldlight, TRUE));)
 		{
 			c.drawflags |= 7;
@@ -334,27 +340,56 @@ void() daynight_think =
 			else // dusk
 				c.abslight = 190;
 		}
-
-        // one reliable broadcast (was an unreliable packet per player, a lost one left that player on the wrong time of day)
-        WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-        WriteByte(MSG_MULTICAST, CSQC_TIMEOFDAY);
-        WriteByte(MSG_MULTICAST, timeofday);
-        multicast('0 0 0', MULTICAST_ALL_R);
-    }
-
-    // hold longer during DAY/NIGHT, shorter during transitions
-    if (timeofday == TIME_NIGHT || timeofday == TIME_DAY)
-	{
-		if (timeofday == TIME_DAY)
-			self.nextthink = time + 12;
-		else
-			self.nextthink = time + 8;
 	}
-    else
-        self.nextthink = time + 6; // transition times between day/night
 
-	// for debugging
-	//self.nextthink = time + 0.1;
+	// one reliable broadcast
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_TIMEOFDAY);
+	WriteByte(MSG_MULTICAST, timeofday);
+	multicast('0 0 0', MULTICAST_ALL_R);
+};
+
+void() daynight_think =
+{
+	float h, rate, settime;
+
+	self.nextthink = time + 1;
+
+	// speed changed: carry on from the current hour at the new speed (no jump)
+	rate = DayNight_Rate();
+	if (rate != daynight_rate)
+	{
+		DayNight_SetClock(DayNight_Hour());
+		daynight_rate = rate;
+	}
+
+	// admin: jump to an hour
+	settime = cvar("sv_daynight_settime");
+	if (settime >= 0)
+	{
+		DayNight_SetClock(settime);
+		cvar_set("sv_daynight_settime", "-1");
+		print(strcat("Day/night: clock set to ", DN_ClockString(daynight_base), "\n"));
+	}
+
+	// rebase now and then, so the numbers stay small after days of uptime
+	if (time - daynight_t0 > 600)
+		DayNight_SetClock(DayNight_Hour());
+
+	h = DayNight_Hour();
+
+	if (time >= daynight_next_save)
+	{
+		cvar_set("sv_daynight_clock", ftos(h));
+		daynight_next_save = time + 5;
+	}
+
+	float newtimeofday = DN_Phase(h);
+	if (newtimeofday != timeofday || self.cnt)
+	{
+		self.cnt = FALSE;
+		DayNight_ChangeState(newtimeofday);
+	}
 };
 
 // restarts .hmp every 24 hours
@@ -369,18 +404,53 @@ void() spawn_cleanup =
 	cleanup.nextthink = time + 86400; // 24 hour auto-restart
 };
 
+// registercvar leaves a cvar alone if it already exists, even when it's empty (made by typing its name in the
+// console, a cfg, another process ...). An empty cvar reads as 0, which here would mean a 60 s day / the clock
+// jumping to midnight. So: register it, and give it the default if it has no value.
+void(string name, string def) Cvar_EnsureDefault =
+{
+	registercvar(name, def);
+	if (cvar_string(name) == "")
+		cvar_set(name, def);
+};
+
 void() spawn_daynight =
 {
-	if (substring(world.model, -3, 3) != "hmp")
-		return;
+	Cvar_EnsureDefault("sv_daynight_length", ftos(DN_DEFAULT_LENGTH));
+	Cvar_EnsureDefault("sv_daynight_settime", "-1");
+	Cvar_EnsureDefault("sv_daynight_clock", ftos(DN_DEFAULT_START));
+
 	if (daynight) // only spawn once
 		return;
+
+	globalstat(STAT_DAYCLOCK_BASE, EV_FLOAT, "daynight_base");
+	globalstat(STAT_DAYCLOCK_T0, EV_FLOAT, "daynight_t0");
+	globalstat(STAT_DAYCLOCK_RATE, EV_FLOAT, "daynight_rate");
+
 	if (cvar("developer") > 0)
+	{	// editing: clock stopped at noon
+		daynight_base = 12;
+		daynight_t0 = time;
+		daynight_rate = 0;
+		timeofday = TIME_DAY;
 		return;
+	}
+
+	// The clock runs on every map, so the time is right when you come back out of a dungeon.
+	// Only the overworld (.hmp) shows it in its lighting.
+	DayNight_SetClock(cvar("sv_daynight_clock"));
+	daynight_rate = DayNight_Rate();
+	timeofday = DN_Phase(daynight_base); // what joining players are told ...
+	daynight_next_save = time + 5;
+	// says which speed is in use: an sv_daynight_length set earlier (console, a cfg, a server process left
+	// running) stays in force, because registercvar never overwrites an existing value
+	print(strcat("Day/night: ", ftos(rint(24 / daynight_rate)), " s per game day (sv_daynight_length), time ", DN_ClockString(daynight_base), "\n"));
 
 	daynight = spawn();
+	daynight.classname = "daynight";
 	daynight.think = daynight_think;
-	daynight.nextthink = time + 0.1;
+	daynight.nextthink = time + 0.1; // ... and the map's entities exist by then: light them in the first think
+	daynight.cnt = TRUE;
 };
 
 float(entity e) CheckChatFlood =

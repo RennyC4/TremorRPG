@@ -119,46 +119,55 @@ void() Compass_Draw =
 	}
 };
 
-// -----------
-// coordinates
-// -----------
+// -----------------------------------
+// clock + coordinates, under the minimap
+// -----------------------------------
+// Two rows the exact width of the minimap (centre g_width - 65, half width 56.25, bottom edge at 121.25,
+// see the minimap call in cl_player.qc), text centred: the in-game time right under the map, the
+// coordinates under that. The System / PvP buttons (cl_hud.qc) and the quest tracker (cl_hud_quest.qc)
+// start below these rows.
+#define HUDROW_LEFT 121.25      // left edge, from the right side of the screen
+#define HUDROW_WIDTH 112.5
+#define HUDROW_HEIGHT 16
+#define HUDROW_CLOCK_Y 123      // top of the clock row
+#define HUDROW_COORDS_Y 141     // top of the coordinates row
+
+void(float top, string txt, vector col) HudRow_Draw =
+{
+	float s = UI_Scale();
+	vector size = [s * 10, s * 10];
+	vector box = [g_width - s * HUDROW_LEFT, s * top];
+	vector boxsize = [s * HUDROW_WIDTH, s * HUDROW_HEIGHT];
+
+	drawfill(box, boxsize, '0 0 0', 0.35, 0);
+
+	float tw = stringwidth(txt, FALSE, size);
+	vector pos = [box_x + (boxsize_x - tw) * 0.5, box_y + s * 3];
+
+	drawstring(pos + [s, s], txt, size, '0 0 0', 0.65, 0); // shadow, like the compass labels
+	drawstring(pos, txt, size, col, 1, 0);
+};
+
 void() Coords_Draw =
 {
 	// predicted origin (the server no longer mirrors the origin into STAT_PLAYER_X/Y/Z every frame)
-	vector org = [vPlayerOrigin_x, vPlayerOrigin_y];
+	string txt = strcat("X: ", ftoa_prec(vPlayerOrigin_x, 0), "   Y: ", ftoa_prec(vPlayerOrigin_y, 0));
+	HudRow_Draw(HUDROW_COORDS_Y, txt, COMPASS_FG);
+};
 
-	string txt = strcat(
-		"X: ", ftoa_prec(org_x, 0),
-		" Y: ", ftoa_prec(org_y, 0)
-	);
+// In-game time, 12-hour. The hour comes from the server's day / night clock (cl_daynight.qc); the text is
+// tinted warm by day and cool at night.
+void() Clock_Draw =
+{
+	vector col;
 
-	vector scale = [UI_Scale() * 10, UI_Scale() * 10];
+	if (!dn_clock_valid)
+		return;
 
-	float tw = stringwidth(txt, scale_x, 0);
+	if (substring(world.model, -3, 3) == "hmp") // dn_w_* were set for this hour by DayNight_Update
+		col = DN_MixV('1 0.85 0.7', '1 0.95 0.8', '1 0.75 0.55', '0.7 0.8 1');
+	else
+		col = COMPASS_FG;
 
-	// =========================================================
-	// FIXED COMPASS-RELATIVE ANCHOR (NOT SCREEN EDGE CALC)
-	// =========================================================
-	vector base;
-	base_x = g_width - (UI_Scale() * 90);   // locked HUD column
-	base_y = UI_Scale() * 125;                // aligned under compass
-
-	vector pos;
-	pos_x = base_x;
-	pos_y = base_y;
-
-	// =========================================================
-	// BACKGROUND (stable box, not text-driven width shift)
-	// =========================================================
-	drawfill(
-		[pos_x - (UI_Scale() * 8),
-		 pos_y - (UI_Scale() * 4)],
-		[UI_Scale() * 90, UI_Scale() * 16],
-		'0 0 0',
-		0.35,
-		0
-	);
-
-	// TEXT (no longer used for positioning math)
-	drawstring(pos, txt, scale, COMPASS_FG, 1, 0);
+	HudRow_Draw(HUDROW_CLOCK_Y, DN_ClockString(dn_hour), col);
 };

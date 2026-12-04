@@ -69,6 +69,11 @@
 #define RAIN_SCAN_PER_FRAME 128     // engine entity numbers checked per frame when looking for buildings ...
 #define RAIN_SCAN_FIRST 4096        // ... and during the first pass after a map load (no rain until it's done)
 
+#define RAIN_STORM_DROPS 0.5        // extra drops in a full thunderstorm (x1.5)
+#define RAIN_STORM_WIND 1.0         // extra drift in a full thunderstorm (x2)
+
+float storm_level;          // thunderstorm strength 0..1, eased in cl_storm.qc (compiled after this file)
+
 #define RAIN_SOUND "ambience/rain.wav"
 #define RAIN_SND_CHANNEL 12
 #define RAIN_SND_VOLUME 0.7         // at intensity 1, in the open
@@ -499,7 +504,7 @@ void() Weather_Update =
 {
 	float target, ft, k, cx, cy, slot, st, catchz, d, dot, lod, need, fall, v, n, rate, night, cull_yaw;
 	float camcx, camcy, open, known, w, vol, wa, ws;
-	vector cam, ang, ctr, org, vel;
+	vector cam, ang, ctr, org, vel, wind;
 
 	if (autocvar_tremor_rain <= 0 || !rain_order_ready)
 	{
@@ -583,8 +588,10 @@ void() Weather_Update =
 	makevectors([0, ang_y, 0]);
 	cull_yaw = (fabs(ang_x) < 50); // looking far up or down, rain all around can be on screen
 	night = (timeofday == TIME_NIGHT);
-	rate = RAIN_DROPS * weather_level * bound(0, autocvar_tremor_rain_density, 2) * ft;
-	vel = weather_wind - [0, 0, RAIN_SPEED];
+	// a thunderstorm (cl_storm.qc) brings more drops and drives them sideways harder
+	rate = RAIN_DROPS * weather_level * bound(0, autocvar_tremor_rain_density, 2) * ft * (1 + RAIN_STORM_DROPS * storm_level);
+	wind = weather_wind * (1 + RAIN_STORM_WIND * storm_level);
+	vel = wind - [0, 0, RAIN_SPEED];
 
 	for (k = 0; k < RAIN_CELLS; k++)
 	{
@@ -635,7 +642,7 @@ void() Weather_Update =
 		}
 
 		// Spawned upwind, so the drops land in this cell
-		org = [ctr_x - weather_wind_x * fall / RAIN_SPEED, ctr_y - weather_wind_y * fall / RAIN_SPEED, catchz + fall];
+		org = [ctr_x - wind_x * fall / RAIN_SPEED, ctr_y - wind_y * fall / RAIN_SPEED, catchz + fall];
 		if (need > fall)
 			org_z = cam_z + RAIN_ABOVE;
 

@@ -7,6 +7,7 @@ sh_physics.qc
 sui_sys.qc
 math.qc
 enums.qc
+sh_daynight.qc
 
 client/csaddon/csfixups.qc
 client/csaddon/editor_lights.qc
@@ -35,8 +36,10 @@ client/cl_ally.qc
 client/cl_camera.qc
 client/cl_misc.qc
 client/cl_weather.qc
+client/cl_storm.qc
 client/cl_water.qc
 client/cl_wind.qc
+client/cl_daynight.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc
