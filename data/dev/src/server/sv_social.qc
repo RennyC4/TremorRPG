@@ -1,0 +1,1988 @@
+//
+// Social (2026-12-04): friends list, player guilds, inspect, emotes (the "Social" button / "show_social")
+//
+// NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false"): never put a call with
+// side effects, or an index that's only valid when the left side is true, on the right of them.
+//
+// FRIENDS
+//   One-way like WoW: adding someone needs no answer from them. Up to SOCIAL_MAX_FRIENDS names per
+//   character, kept on the player (.friend_name) and saved in chr/<name>.fri, one name per line.
+//
+// GUILDS
+//   chr/guilds.gld holds every guild of the server:
+//
+//     [GUILD]
+//     NAME=Knights of the Fen
+//     MOTD=Raid at dusk
+//     MEMBER=2:14:RenegadeC        (rank:level:name, rank 2 = Guild Master, 1 = Officer, 0 = Member)
+//
+//   The map nodes of the cluster are separate processes that all use this one file, so the file is the
+//   master copy: every change reloads it, changes it and writes it back in the same frame, then tells the
+//   other nodes to reload ("tr_gsync"). A character is in at most one guild. The guild name is sent with the
+//   player entity (ESF_GUILD) and drawn under their name as <Guild Name>.
+//
+// ACROSS MAP NODES
+//   clusterevent can only address a player by the name they connected with, not their character name, so
+//   every event here is a broadcast (dest "") carrying the character names itself, and each node only acts
+//   for its own players. Fields inside the info string are separated by ":", which character names and guild
+//   names can't contain; free text (zone, message) always comes last. Without a cluster, clusterevent does
+//   nothing and everything works for the players on the server.
+//
+// CSQC side: cl_social.qc. Shared constants: enums.qc.
+//
+
+#define GUILD_FILE "chr/guilds.gld"
+#define SOCIAL_INVITE_WAIT 3 // seconds to wait for another map node to answer a guild invitation
+#define SOCIAL_REFRESH_TIME 15 // seconds between online state refreshes while the Social screen is open
+#define GUILD_MAX 128 // guilds on the server
+#define GUILD_SLOTS 4096 // guild members on the server, all guilds together
+
+string guild_name[GUILD_MAX];
+string guild_motd[GUILD_MAX];
+float guild_used[GUILD_MAX];
+float guild_high; // guild indexes in use are below this
+
+string gm_name[GUILD_SLOTS]; // "" = free slot
+float gm_guild[GUILD_SLOTS]; // guild index
+float gm_rank[GUILD_SLOTS];
+float gm_level[GUILD_SLOTS]; // level when last seen, for the roster of offline members
+float gm_high; // member slots in use are below this
+
+string social_node_token; // marks this node's own broadcasts, so it doesn't act on them twice
+
+// =========================================================
+// HELPERS
+// =========================================================
+
+float(string a, string b) Social_SameName =
+{
+	return (strtolower(a) == strtolower(b));
+};
+
+// A player in the world on this map node, by character name (any case). world if there's none.
+entity(string pname) Social_FindPlayer =
+{
+	entity e;
+
+	if (pname == "")
+		return world;
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.loggedin)
+			continue;
+		if (Social_SameName(e.loginname, pname))
+			return e;
+	}
+	return world;
+};
+
+// The text from part n on (0 = whole string) of a ":" separated string
+string(string s, float n) Social_Rest =
+{
+	float ofs = 0;
+	float sep;
+
+	while (n > 0)
+	{
+		sep = strstrofs(s, ":", ofs);
+		if (sep < 0)
+			return "";
+		ofs = sep + 1;
+		n = n - 1;
+	}
+	return substring(s, ofs, strlen(s) - ofs);
+};
+
+// Part n (0, 1, 2 ...) of a ":" separated string
+string(string s, float n) Social_Part =
+{
+	string rest = Social_Rest(s, n);
+	float sep = strstrofs(rest, ":", 0);
+
+	if (sep < 0)
+		return rest;
+	return substring(rest, 0, sep);
+};
+
+// fgets keeps a "\r" at the end of lines from files edited on Windows
+string(string line) Social_StripCR =
+{
+	float len = strlen(line);
+
+	if (len > 0)
+	{
+		if (substring(line, len - 1, 1) == "\r")
+			return substring(line, 0, len - 1);
+	}
+	return line;
+};
+
+string() Social_NodeToken =
+{
+	if (social_node_token == "")
+		social_node_token = sprintf("node%g:%g", floor(random() * 1000000), time);
+	return social_node_token;
+};
+
+// A line in the player's chat box
+void(entity to, string text) Social_Notify =
+{
+	if (!Net_IsClient(to))
+		return;
+
+	msg_entity = to;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SAY);
+	WriteString(MSG_MULTICAST, text);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// A line in the chat box of a player who may be on another map node
+void(string pname, string text) Social_NotifyName =
+{
+	entity e = Social_FindPlayer(pname);
+
+	if (e)
+	{
+		Social_Notify(e, text);
+		return;
+	}
+	clusterevent("", Social_NodeToken(), "tr_gnote", strcat(pname, ":", text));
+};
+
+// Does this flood check pass? (one Social action per SOCIAL_ACTION_DELAY)
+#define SOCIAL_ACTION_DELAY 0.25
+float(entity p) Social_FloodOk =
+{
+	if (p.social_next_action > time)
+		return FALSE;
+	p.social_next_action = time + SOCIAL_ACTION_DELAY;
+	return TRUE;
+};
+
+// Logged in and in the world
+float(entity p) Social_CanAct =
+{
+	if (p.classname != "player")
+		return FALSE;
+	if (!p.loggedin)
+		return FALSE;
+	return TRUE;
+};
+
+// The character's name as saved (its case), "" if there's no such character.
+// Uses the character file parser (LoadCharacterFile), so don't call it while a save is being read.
+string(string pname) Social_CanonicalName =
+{
+	entity e;
+	string saved;
+
+	pname = strtrim(pname);
+	if (pname == "")
+		return "";
+	if (strlen(pname) > CHARNAME_MAX)
+		return "";
+	if (!CharName_IsSafe(pname))
+		return "";
+
+	e = Social_FindPlayer(pname);
+	if (e)
+		return e.loginname;
+
+	if (!LoadCharacterFile(strcat("chr/", pname, ".chr")))
+		return "";
+
+	saved = ReadSaveString("LOGINNAME");
+	if (saved == "")
+		return pname;
+	return saved;
+};
+
+// =========================================================
+// PRESENCE (online / level / zone of friends and guild members)
+// =========================================================
+
+void(entity to, string pname, float isonline, float lvl, string zone) Social_SendPresence =
+{
+	if (!Net_IsClient(to))
+		return;
+
+	msg_entity = to;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_PRESENCE);
+	WriteString(MSG_MULTICAST, pname);
+	WriteByte(MSG_MULTICAST, isonline);
+	WriteShort(MSG_MULTICAST, lvl);
+	WriteString(MSG_MULTICAST, zone);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Ask the other map nodes about these players (names separated by "\n"). Nodes that have one of them
+// answer with "tr_pres", which becomes a CSQC_SOCIAL_PRESENCE for the asking player.
+void(entity p, string names) Social_PingRemote =
+{
+	if (names == "")
+		return;
+	clusterevent("", p.loginname, "tr_ping", names);
+};
+
+// =========================================================
+// FRIENDS
+// =========================================================
+
+float(entity p, string pname) Friends_Index =
+{
+	float i;
+
+	for (i = 0; i < p.friend_count; i++)
+	{
+		if (Social_SameName(p.friend_name[i], pname))
+			return i;
+	}
+	return -1;
+};
+
+void(entity p) Friends_Clear =
+{
+	float i;
+
+	for (i = 0; i < SOCIAL_MAX_FRIENDS; i++)
+		p.friend_name[i] = "";
+	p.friend_count = 0;
+};
+
+void(entity p) Friends_Load =
+{
+	float f;
+	string line;
+
+	Friends_Clear(p);
+
+	if (!CharName_IsSafe(p.loginname))
+		return;
+
+	f = fopen(strcat("chr/", p.loginname, ".fri"), FILE_READ);
+	if (f < 0)
+		return; // no friends yet
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		if (line == "")
+			continue;
+		if (p.friend_count >= SOCIAL_MAX_FRIENDS)
+			break;
+		if (Friends_Index(p, line) >= 0)
+			continue;
+
+		p.friend_name[p.friend_count] = line;
+		p.friend_count = p.friend_count + 1;
+	}
+	fclose(f);
+};
+
+void(entity p) Friends_Save =
+{
+	float f;
+	float i;
+
+	if (!CharName_IsSafe(p.loginname))
+		return;
+
+	f = fopen(strcat("chr/", p.loginname, ".fri"), FILE_WRITE);
+	if (f < 0)
+	{
+		print("^1Social: can't write the friends list of ", p.loginname, "\n");
+		return;
+	}
+
+	for (i = 0; i < p.friend_count; i++)
+		fputs(f, p.friend_name[i], "\n");
+	fclose(f);
+};
+
+// The whole friends list to the client (CSQC_SOCIAL_FRIENDS + one CSQC_SOCIAL_FRIEND each), then ask the
+// other map nodes about the friends that aren't on this one
+void(entity p) Friends_Send =
+{
+	float i;
+	entity e;
+	string remote = "";
+
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_FRIENDS);
+	WriteByte(MSG_MULTICAST, p.friend_count);
+	multicast('0 0 0', MULTICAST_ONE_R);
+
+	for (i = 0; i < p.friend_count; i++)
+	{
+		e = Social_FindPlayer(p.friend_name[i]);
+
+		msg_entity = p;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_SOCIAL_FRIEND);
+		WriteString(MSG_MULTICAST, p.friend_name[i]);
+		if (e)
+		{
+			WriteByte(MSG_MULTICAST, TRUE);
+			WriteShort(MSG_MULTICAST, e.level);
+			WriteString(MSG_MULTICAST, e.zonename);
+		}
+		else
+		{
+			WriteByte(MSG_MULTICAST, FALSE);
+			WriteShort(MSG_MULTICAST, 0);
+			WriteString(MSG_MULTICAST, "");
+
+			if (remote == "")
+				remote = p.friend_name[i];
+			else
+				remote = strcat(remote, "\n", p.friend_name[i]);
+		}
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
+
+	Social_PingRemote(p, remote);
+};
+
+void(string fname) CSEv_SocialAddFriend_s =
+{
+	string cname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	fname = strtrim(fname);
+	if (fname == "")
+		return;
+
+	if (Social_SameName(fname, self.loginname))
+	{
+		Social_Notify(self, "^1You can't add yourself as a friend.");
+		return;
+	}
+	if (Friends_Index(self, fname) >= 0)
+	{
+		Social_Notify(self, sprintf("^3%s is already on your friends list.", fname));
+		return;
+	}
+	if (self.friend_count >= SOCIAL_MAX_FRIENDS)
+	{
+		Social_Notify(self, sprintf("^1Your friends list is full (%g).", SOCIAL_MAX_FRIENDS));
+		return;
+	}
+
+	cname = Social_CanonicalName(fname);
+	if (cname == "")
+	{
+		Social_Notify(self, sprintf("^1There's no character named %s.", fname));
+		return;
+	}
+
+	self.friend_name[self.friend_count] = cname;
+	self.friend_count = self.friend_count + 1;
+	Friends_Save(self);
+
+	Social_Notify(self, sprintf("^5%s ^7added to your friends list.", cname));
+	Client_PlaySound(self, "menu/menu_next.wav");
+	Friends_Send(self);
+};
+
+void(string fname) CSEv_SocialRemoveFriend_s =
+{
+	float idx;
+	float i;
+	string removed;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	idx = Friends_Index(self, fname);
+	if (idx < 0)
+		return;
+
+	removed = self.friend_name[idx];
+	for (i = idx; i < self.friend_count - 1; i++)
+		self.friend_name[i] = self.friend_name[i + 1];
+	self.friend_count = self.friend_count - 1;
+	self.friend_name[self.friend_count] = "";
+	Friends_Save(self);
+
+	Social_Notify(self, sprintf("^5%s ^7removed from your friends list.", removed));
+	Client_PlaySound(self, "menu/menu_close.wav");
+	Friends_Send(self);
+};
+
+// =========================================================
+// GUILD DATA (chr/guilds.gld)
+// =========================================================
+
+void() Guild_Clear =
+{
+	float i;
+
+	for (i = 0; i < guild_high; i++)
+	{
+		guild_used[i] = FALSE;
+		guild_name[i] = "";
+		guild_motd[i] = "";
+	}
+	for (i = 0; i < gm_high; i++)
+	{
+		gm_name[i] = "";
+		gm_guild[i] = 0;
+		gm_rank[i] = 0;
+		gm_level[i] = 0;
+	}
+	guild_high = 0;
+	gm_high = 0;
+};
+
+// Index of the guild with this name (any case), -1 if there's none
+float(string gname) Guild_Find =
+{
+	float g;
+
+	if (gname == "")
+		return -1;
+
+	for (g = 0; g < guild_high; g++)
+	{
+		if (!guild_used[g])
+			continue;
+		if (Social_SameName(guild_name[g], gname))
+			return g;
+	}
+	return -1;
+};
+
+// Member slot of this character (any case), -1 if they're not in a guild
+float(string pname) Guild_MemberSlot =
+{
+	float m;
+
+	if (pname == "")
+		return -1;
+
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			continue;
+		if (Social_SameName(gm_name[m], pname))
+			return m;
+	}
+	return -1;
+};
+
+float(float g) Guild_MemberCount =
+{
+	float m;
+	float n = 0;
+
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			continue;
+		if (gm_guild[m] == g)
+			n++;
+	}
+	return n;
+};
+
+float() Guild_FreeIndex =
+{
+	float g;
+
+	for (g = 0; g < guild_high; g++)
+	{
+		if (!guild_used[g])
+			return g;
+	}
+	if (guild_high >= GUILD_MAX)
+		return -1;
+
+	g = guild_high;
+	guild_high = guild_high + 1;
+	guild_used[g] = FALSE;
+	guild_name[g] = "";
+	guild_motd[g] = "";
+	return g;
+};
+
+float() Guild_FreeSlot =
+{
+	float m;
+
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			return m;
+	}
+	if (gm_high >= GUILD_SLOTS)
+		return -1;
+
+	m = gm_high;
+	gm_high = gm_high + 1;
+	gm_name[m] = "";
+	return m;
+};
+
+void(float m) Guild_FreeMemberSlot =
+{
+	gm_name[m] = "";
+	gm_guild[m] = 0;
+	gm_rank[m] = 0;
+	gm_level[m] = 0;
+};
+
+// Remove a guild and all of its members
+void(float g) Guild_Delete =
+{
+	float m;
+
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			continue;
+		if (gm_guild[m] == g)
+			Guild_FreeMemberSlot(m);
+	}
+	guild_used[g] = FALSE;
+	guild_name[g] = "";
+	guild_motd[g] = "";
+};
+
+// Read the file into memory (the file is the master copy, see the top of this file)
+void() Guild_Load =
+{
+	float f;
+	string line;
+	float g = -1;
+	float m;
+	float sep;
+	string key;
+	string value;
+	string mname;
+
+	Guild_Clear();
+
+	f = fopen(GUILD_FILE, FILE_READ);
+	if (f < 0)
+		return; // no guilds yet
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		if (line == "")
+			continue;
+
+		if (line == "[GUILD]")
+		{
+			g = Guild_FreeIndex();
+			if (g >= 0)
+				guild_used[g] = TRUE;
+			continue;
+		}
+		if (g < 0)
+			continue;
+
+		sep = strstrofs(line, "=", 0);
+		if (sep < 0)
+			continue;
+
+		key = substring(line, 0, sep);
+		value = substring(line, sep + 1, strlen(line) - sep - 1);
+
+		if (key == "NAME")
+			guild_name[g] = value;
+		else if (key == "MOTD")
+			guild_motd[g] = value;
+		else if (key == "MEMBER")
+		{
+			mname = Social_Rest(value, 2);
+			if (mname == "")
+				continue;
+
+			// Appended in file order: every slot is free after Guild_Clear, so no search for a free one
+			if (gm_high >= GUILD_SLOTS)
+				continue;
+			m = gm_high;
+			gm_high = gm_high + 1;
+
+			gm_name[m] = mname;
+			gm_guild[m] = g;
+			gm_rank[m] = bound(GUILD_RANK_MEMBER, stof(Social_Part(value, 0)), GUILD_RANK_LEADER);
+			gm_level[m] = stof(Social_Part(value, 1));
+		}
+	}
+	fclose(f);
+
+	// A guild without a name can't be shown or found: drop it
+	for (g = 0; g < guild_high; g++)
+	{
+		if (!guild_used[g])
+			continue;
+		if (guild_name[g] == "")
+			Guild_Delete(g);
+	}
+};
+
+float() Guild_Save =
+{
+	float f;
+	float g;
+	float m;
+
+	f = fopen(GUILD_FILE, FILE_WRITE);
+	if (f < 0)
+	{
+		print("^1Social: can't write ", GUILD_FILE, "\n");
+		return FALSE;
+	}
+
+	for (g = 0; g < guild_high; g++)
+	{
+		if (!guild_used[g])
+			continue;
+
+		fputs(f, "[GUILD]\n");
+		fputs(f, "NAME=", guild_name[g], "\n");
+		fputs(f, "MOTD=", guild_motd[g], "\n");
+
+		for (m = 0; m < gm_high; m++)
+		{
+			if (gm_name[m] == "")
+				continue;
+			if (gm_guild[m] != g)
+				continue;
+			fputs(f, sprintf("MEMBER=%g:%g:%s\n", gm_rank[m], gm_level[m], gm_name[m]));
+		}
+		fputs(f, "\n");
+	}
+
+	fclose(f);
+	return TRUE;
+};
+
+// Remove a character from whatever guild they're in (used when a new character takes the name of a deleted
+// one). A Guild Master is replaced by the highest ranked member, an empty guild is removed. TRUE if changed.
+float(string pname) Guild_PurgeName =
+{
+	float m = Guild_MemberSlot(pname);
+	float g;
+	float best;
+	float i;
+
+	if (m < 0)
+		return FALSE;
+
+	g = gm_guild[m];
+	Guild_FreeMemberSlot(m);
+
+	if (!Guild_MemberCount(g))
+	{
+		Guild_Delete(g);
+		return TRUE;
+	}
+
+	// still has a leader?
+	for (i = 0; i < gm_high; i++)
+	{
+		if (gm_name[i] == "")
+			continue;
+		if (gm_guild[i] == g)
+		{
+			if (gm_rank[i] == GUILD_RANK_LEADER)
+				return TRUE;
+		}
+	}
+
+	best = -1;
+	for (i = 0; i < gm_high; i++)
+	{
+		if (gm_name[i] == "")
+			continue;
+		if (gm_guild[i] != g)
+			continue;
+		if (best < 0)
+			best = i;
+		else if (gm_rank[i] > gm_rank[best])
+			best = i;
+	}
+	if (best >= 0)
+		gm_rank[best] = GUILD_RANK_LEADER;
+	return TRUE;
+};
+
+// =========================================================
+// GUILD -> PLAYERS
+// =========================================================
+
+// Set the player's guild name (networked, drawn under their name) and rank from the loaded guild data
+void(entity p) Guild_ApplyToPlayer =
+{
+	float m = Guild_MemberSlot(p.loginname);
+
+	if (m < 0)
+	{
+		p.guildname = "";
+		p.guild_rank = GUILD_RANK_MEMBER;
+		return;
+	}
+	p.guildname = guild_name[gm_guild[m]];
+	p.guild_rank = gm_rank[m];
+};
+
+// Guild header (CSQC_SOCIAL_GUILD) and, when full, the roster (one CSQC_SOCIAL_GMEMBER per member).
+// Members on other map nodes are asked for with one "tr_gwho" broadcast.
+void(entity p, float full) Guild_SendInfo =
+{
+	float m;
+	float g = -1;
+	float mcount = 0;
+	entity e;
+	string gname = "";
+	string gmotd = "";
+
+	if (!Net_IsClient(p))
+		return;
+
+	m = Guild_MemberSlot(p.loginname);
+	if (m >= 0)
+	{
+		g = gm_guild[m];
+		gname = guild_name[g];
+		gmotd = guild_motd[g];
+		mcount = Guild_MemberCount(g);
+	}
+	else
+		full = FALSE;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_GUILD);
+	WriteString(MSG_MULTICAST, gname);
+	WriteString(MSG_MULTICAST, gmotd);
+	WriteByte(MSG_MULTICAST, p.guild_rank);
+	WriteByte(MSG_MULTICAST, full);
+	WriteByte(MSG_MULTICAST, mcount);
+	multicast('0 0 0', MULTICAST_ONE_R);
+
+	if (!full)
+		return;
+
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			continue;
+		if (gm_guild[m] != g)
+			continue;
+
+		e = Social_FindPlayer(gm_name[m]);
+
+		msg_entity = p;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_SOCIAL_GMEMBER);
+		WriteString(MSG_MULTICAST, gm_name[m]);
+		WriteByte(MSG_MULTICAST, gm_rank[m]);
+		if (e)
+		{
+			WriteByte(MSG_MULTICAST, TRUE);
+			WriteShort(MSG_MULTICAST, e.level);
+			WriteString(MSG_MULTICAST, e.zonename);
+		}
+		else
+		{
+			WriteByte(MSG_MULTICAST, FALSE);
+			WriteShort(MSG_MULTICAST, gm_level[m]);
+			WriteString(MSG_MULTICAST, "");
+		}
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
+
+	clusterevent("", p.loginname, "tr_gwho", gname);
+};
+
+// Put right one player's guild (client side too) after an action found it different from what they thought
+void(entity p) Guild_FixPlayer =
+{
+	Guild_ApplyToPlayer(p);
+	Guild_SendInfo(p, (p.menu == MENU_SOCIAL));
+};
+
+// After the guild data changed: update the guild name / rank of the players on this node, and resend the
+// guild screen to the ones whose guild changed or who are in guild gname ("" = everyone in a guild)
+void(string gname) Guild_RefreshLocal =
+{
+	entity p;
+	string old;
+	float oldrank;
+	float resend;
+
+	for (p = world; (p = find(p, classname, "player")); )
+	{
+		if (!p.loggedin)
+			continue;
+
+		old = p.guildname;
+		oldrank = p.guild_rank;
+		Guild_ApplyToPlayer(p);
+
+		resend = FALSE;
+		if (old != p.guildname || oldrank != p.guild_rank)
+			resend = TRUE;
+		else if (p.guildname != "")
+		{
+			if (gname == "")
+				resend = TRUE;
+			else if (Social_SameName(p.guildname, gname))
+				resend = TRUE;
+		}
+
+		if (resend)
+			Guild_SendInfo(p, (p.menu == MENU_SOCIAL));
+	}
+};
+
+// Write the guild data and let every node (this one included) catch up
+void(string gname) Guild_Commit =
+{
+	Guild_Save();
+	clusterevent("", Social_NodeToken(), "tr_gsync", gname);
+	Guild_RefreshLocal(gname);
+};
+
+// A line for every online member of guild gname, on every node
+void(string gname, string text) Guild_Message =
+{
+	entity p;
+
+	for (p = world; (p = find(p, classname, "player")); )
+	{
+		if (!p.loggedin)
+			continue;
+		if (p.guildname == "")
+			continue;
+		if (Social_SameName(p.guildname, gname))
+			Social_Notify(p, text);
+	}
+	clusterevent("", Social_NodeToken(), "tr_gmsg", strcat(gname, ":", text));
+};
+
+// The player's own member slot after reloading the guild file, -1 (and a message) if they're not in a guild
+float(entity p) Guild_MySlot =
+{
+	float m;
+
+	Guild_Load();
+	m = Guild_MemberSlot(p.loginname);
+	if (m < 0)
+	{
+		Social_Notify(p, "^1You are not in a guild.");
+		Guild_FixPlayer(p); // the client may still show an old guild: put it right
+	}
+	return m;
+};
+
+// =========================================================
+// GUILD ACTIONS (sent by the Social screen, cl_social.qc)
+// =========================================================
+
+void(string gname) CSEv_SocialGuildCreate_s =
+{
+	string err;
+	float g;
+	float m;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	gname = strtrim(gname);
+	err = Guild_NameError(gname);
+	if (err != "")
+	{
+		Social_Notify(self, strcat("^1", err));
+		return;
+	}
+
+	Guild_Load();
+
+	if (Guild_MemberSlot(self.loginname) >= 0)
+	{
+		Social_Notify(self, "^1You are already in a guild. Leave it first.");
+		Guild_FixPlayer(self);
+		return;
+	}
+	if (Guild_Find(gname) >= 0)
+	{
+		Social_Notify(self, sprintf("^1A guild named %s already exists.", gname));
+		return;
+	}
+
+	g = Guild_FreeIndex();
+	if (g < 0)
+	{
+		Social_Notify(self, "^1The server can't hold any more guilds.");
+		return;
+	}
+	m = Guild_FreeSlot();
+	if (m < 0)
+	{
+		Social_Notify(self, "^1The server can't hold any more guild members.");
+		return;
+	}
+
+	guild_used[g] = TRUE;
+	guild_name[g] = gname;
+	guild_motd[g] = "";
+
+	gm_name[m] = self.loginname;
+	gm_guild[m] = g;
+	gm_rank[m] = GUILD_RANK_LEADER;
+	gm_level[m] = self.level;
+
+	Guild_Commit(gname);
+
+	Social_Notify(self, sprintf("^2You founded the guild <%s>! ^7Invite players from the Social screen or by right-clicking them.", gname));
+	Client_PlaySound(self, "menu/btn_login.wav");
+};
+
+// Pending invitation on a player of this node, and the dialog on their screen
+void(entity invitee, string inviter, string gname) Guild_ReceiveInvite =
+{
+	invitee.ginvite_guild = gname;
+	invitee.ginvite_from = inviter;
+	invitee.ginvite_expire = time + GUILD_INVITE_TIME;
+
+	if (Net_IsClient(invitee))
+	{
+		msg_entity = invitee;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_SOCIAL_INVITE);
+		WriteString(MSG_MULTICAST, gname);
+		WriteString(MSG_MULTICAST, inviter);
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
+
+	Social_Notify(invitee, sprintf("^5%s ^7invites you to join ^2<%s>^7.", inviter, gname));
+	Client_PlaySound(invitee, "menu/menu_open.wav");
+};
+
+// Drop the pending invitation and its dialog
+void(entity p) Guild_ClearInvite =
+{
+	p.ginvite_guild = "";
+	p.ginvite_from = "";
+	p.ginvite_expire = 0;
+
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_INVITE);
+	WriteString(MSG_MULTICAST, "");
+	WriteString(MSG_MULTICAST, "");
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+void(string who) CSEv_SocialGuildInvite_s =
+{
+	float m;
+	float g;
+	string gname;
+	string cname;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	who = strtrim(who);
+	if (who == "")
+		return;
+
+	m = Guild_MySlot(self);
+	if (m < 0)
+		return;
+
+	g = gm_guild[m];
+	gname = guild_name[g];
+
+	if (gm_rank[m] < GUILD_RANK_OFFICER)
+	{
+		Social_Notify(self, "^1Only officers and the Guild Master can invite players.");
+		return;
+	}
+	if (Social_SameName(who, self.loginname))
+	{
+		Social_Notify(self, "^1You can't invite yourself.");
+		return;
+	}
+
+	cname = Social_CanonicalName(who);
+	if (cname == "")
+	{
+		Social_Notify(self, sprintf("^1There's no character named %s.", who));
+		return;
+	}
+	if (Guild_MemberSlot(cname) >= 0)
+	{
+		Social_Notify(self, sprintf("^3%s is already in a guild.", cname));
+		return;
+	}
+	if (Guild_MemberCount(g) >= GUILD_MAX_MEMBERS)
+	{
+		Social_Notify(self, sprintf("^1Your guild is full (%g members).", GUILD_MAX_MEMBERS));
+		return;
+	}
+
+	e = Social_FindPlayer(cname);
+	if (e)
+	{
+		Guild_ReceiveInvite(e, self.loginname, gname);
+		Social_Notify(self, sprintf("^7Guild invitation sent to ^5%s^7.", e.loginname));
+		return;
+	}
+
+	// Maybe on another map node: that node answers with "tr_ginvres", otherwise Social_Think
+	// says they're not online once SOCIAL_INVITE_WAIT has passed
+	self.ginvite_wait_name = cname;
+	self.ginvite_wait_time = time + SOCIAL_INVITE_WAIT;
+	clusterevent("", self.loginname, "tr_ginvite", strcat(cname, ":", gname));
+};
+
+void(float accept) CSEv_SocialGuildAnswer_f =
+{
+	string gname;
+	string inviter;
+	float g;
+	float m;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	gname = self.ginvite_guild;
+	inviter = self.ginvite_from;
+
+	if (gname == "" || self.ginvite_expire < time)
+	{
+		Guild_ClearInvite(self);
+		Social_Notify(self, "^3You have no guild invitation.");
+		return;
+	}
+	Guild_ClearInvite(self);
+
+	if (!accept)
+	{
+		Social_Notify(self, sprintf("^7You declined the invitation to <%s>.", gname));
+		Social_NotifyName(inviter, sprintf("^5%s ^7declines your guild invitation.", self.loginname));
+		return;
+	}
+
+	Guild_Load();
+
+	if (Guild_MemberSlot(self.loginname) >= 0)
+	{
+		Social_Notify(self, "^1You are already in a guild. Leave it first.");
+		Guild_FixPlayer(self);
+		return;
+	}
+	g = Guild_Find(gname);
+	if (g < 0)
+	{
+		Social_Notify(self, sprintf("^1The guild <%s> no longer exists.", gname));
+		return;
+	}
+	if (Guild_MemberCount(g) >= GUILD_MAX_MEMBERS)
+	{
+		Social_Notify(self, sprintf("^1<%s> is full.", guild_name[g]));
+		return;
+	}
+	m = Guild_FreeSlot();
+	if (m < 0)
+	{
+		Social_Notify(self, "^1The server can't hold any more guild members.");
+		return;
+	}
+
+	gname = guild_name[g]; // the guild's own spelling
+	gm_name[m] = self.loginname;
+	gm_guild[m] = g;
+	gm_rank[m] = GUILD_RANK_MEMBER;
+	gm_level[m] = self.level;
+
+	Guild_Commit(gname);
+
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has joined the guild.", self.loginname));
+	Client_PlaySound(self, "menu/btn_login.wav");
+	if (guild_motd[g] != "")
+		Social_Notify(self, strcat("^2Guild Message of the Day: ^7", guild_motd[g]));
+};
+
+void() CSEv_SocialGuildLeave =
+{
+	float m;
+	float g;
+	string gname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	m = Guild_MySlot(self);
+	if (m < 0)
+		return;
+
+	g = gm_guild[m];
+	gname = guild_name[g];
+
+	if (Guild_MemberCount(g) <= 1)
+	{
+		Guild_Delete(g);
+		Guild_Commit(gname);
+		Social_Notify(self, sprintf("^7You left <%s>. As its last member, the guild has been disbanded.", gname));
+		Client_PlaySound(self, "menu/menu_close.wav");
+		return;
+	}
+
+	if (gm_rank[m] == GUILD_RANK_LEADER)
+	{
+		Social_Notify(self, "^1Make another member Guild Master before you leave, or disband the guild.");
+		return;
+	}
+
+	Guild_FreeMemberSlot(m);
+	Guild_Commit(gname);
+
+	Social_Notify(self, sprintf("^7You left <%s>.", gname));
+	Client_PlaySound(self, "menu/menu_close.wav");
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has left the guild.", self.loginname));
+};
+
+void() CSEv_SocialGuildDisband =
+{
+	float m;
+	float g;
+	string gname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	m = Guild_MySlot(self);
+	if (m < 0)
+		return;
+
+	g = gm_guild[m];
+	gname = guild_name[g];
+
+	if (gm_rank[m] != GUILD_RANK_LEADER)
+	{
+		Social_Notify(self, "^1Only the Guild Master can disband the guild.");
+		return;
+	}
+
+	// Tell the members while they're still in it (the message goes to the members of gname)
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has disbanded the guild.", self.loginname));
+
+	Guild_Delete(g);
+	Guild_Commit(gname);
+	Client_PlaySound(self, "menu/menu_close.wav");
+};
+
+// Shared checks for actions on another member: TRUE and their slot in social_target_slot if allowed.
+// rank_needed: the rank you need. Your rank must also be above theirs.
+float social_target_slot;
+float(entity p, string who, float rank_needed) Guild_CanActOn =
+{
+	float m;
+	float t;
+
+	social_target_slot = -1;
+
+	m = Guild_MySlot(p);
+	if (m < 0)
+		return FALSE;
+
+	if (gm_rank[m] < rank_needed)
+	{
+		if (rank_needed == GUILD_RANK_LEADER)
+			Social_Notify(p, "^1Only the Guild Master can do that.");
+		else
+			Social_Notify(p, "^1Only officers and the Guild Master can do that.");
+		return FALSE;
+	}
+
+	t = Guild_MemberSlot(who);
+	if (t < 0)
+	{
+		Social_Notify(p, sprintf("^1%s is not in your guild.", who));
+		return FALSE;
+	}
+	if (gm_guild[t] != gm_guild[m])
+	{
+		Social_Notify(p, sprintf("^1%s is not in your guild.", who));
+		return FALSE;
+	}
+	if (t == m)
+	{
+		Social_Notify(p, "^1You can't do that to yourself.");
+		return FALSE;
+	}
+	if (gm_rank[t] >= gm_rank[m])
+	{
+		Social_Notify(p, sprintf("^1%s's rank is too high for that.", gm_name[t]));
+		return FALSE;
+	}
+
+	social_target_slot = t;
+	return TRUE;
+};
+
+void(string who) CSEv_SocialGuildKick_s =
+{
+	float t;
+	string gname;
+	string tname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	if (!Guild_CanActOn(self, who, GUILD_RANK_OFFICER))
+		return;
+	t = social_target_slot;
+
+	gname = guild_name[gm_guild[t]];
+	tname = gm_name[t];
+
+	Guild_FreeMemberSlot(t);
+	Guild_Commit(gname);
+
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7was removed from the guild by ^5%s^7.", tname, self.loginname));
+	Social_NotifyName(tname, sprintf("^1You have been removed from <%s>.", gname));
+};
+
+void(string who) CSEv_SocialGuildPromote_s =
+{
+	float t;
+	string gname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	if (!Guild_CanActOn(self, who, GUILD_RANK_LEADER))
+		return;
+	t = social_target_slot;
+
+	if (gm_rank[t] != GUILD_RANK_MEMBER)
+	{
+		Social_Notify(self, sprintf("^3%s is already an officer. Use \"Make Guild Master\" to hand over the guild.", gm_name[t]));
+		return;
+	}
+
+	gname = guild_name[gm_guild[t]];
+	gm_rank[t] = GUILD_RANK_OFFICER;
+	Guild_Commit(gname);
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has been promoted to Officer.", gm_name[t]));
+};
+
+void(string who) CSEv_SocialGuildDemote_s =
+{
+	float t;
+	string gname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	if (!Guild_CanActOn(self, who, GUILD_RANK_LEADER))
+		return;
+	t = social_target_slot;
+
+	if (gm_rank[t] != GUILD_RANK_OFFICER)
+	{
+		Social_Notify(self, sprintf("^3%s is already a member.", gm_name[t]));
+		return;
+	}
+
+	gname = guild_name[gm_guild[t]];
+	gm_rank[t] = GUILD_RANK_MEMBER;
+	Guild_Commit(gname);
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7is now a Member.", gm_name[t]));
+};
+
+// Hand the guild over: they become Guild Master, you become an officer
+void(string who) CSEv_SocialGuildSetLeader_s =
+{
+	float t;
+	float m;
+	string gname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	if (!Guild_CanActOn(self, who, GUILD_RANK_LEADER))
+		return;
+	t = social_target_slot;
+	m = Guild_MemberSlot(self.loginname); // valid: Guild_CanActOn found it
+
+	gname = guild_name[gm_guild[t]];
+	gm_rank[t] = GUILD_RANK_LEADER;
+	gm_rank[m] = GUILD_RANK_OFFICER;
+	Guild_Commit(gname);
+	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7is the new Guild Master.", gm_name[t]));
+};
+
+void(string newmotd) CSEv_SocialGuildMotd_s =
+{
+	float m;
+	float g;
+	string gname;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	m = Guild_MySlot(self);
+	if (m < 0)
+		return;
+
+	if (gm_rank[m] < GUILD_RANK_OFFICER)
+	{
+		Social_Notify(self, "^1Only officers and the Guild Master can set the message of the day.");
+		return;
+	}
+
+	g = gm_guild[m];
+	gname = guild_name[g];
+	guild_motd[g] = Guild_CleanMotd(newmotd);
+	Guild_Commit(gname);
+
+	if (guild_motd[g] == "")
+		Guild_Message(gname, "^2[Guild] ^7The message of the day was cleared.");
+	else
+		Guild_Message(gname, strcat("^2Guild Message of the Day: ^7", guild_motd[g]));
+};
+
+// =========================================================
+// INSPECT (right-click a player)
+// =========================================================
+
+#define SOCIAL_INSPECT_DIST 1500
+
+void(entity to, entity e) Social_SendInspect =
+{
+	if (!Net_IsClient(to))
+		return;
+
+	msg_entity = to;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_INSPECT);
+	WriteString(MSG_MULTICAST, e.loginname);
+	WriteString(MSG_MULTICAST, e.guildname);
+	WriteString(MSG_MULTICAST, e.gender);
+	WriteFloat(MSG_MULTICAST, e.level);
+	WriteFloat(MSG_MULTICAST, e.health);
+	WriteFloat(MSG_MULTICAST, e.max_health);
+	WriteFloat(MSG_MULTICAST, e.max_mana);
+	WriteFloat(MSG_MULTICAST, e.armorvalue);
+	WriteFloat(MSG_MULTICAST, e.helmetvalue);
+	WriteFloat(MSG_MULTICAST, e.attack_power_min);
+	WriteFloat(MSG_MULTICAST, e.attack_power_max);
+	WriteFloat(MSG_MULTICAST, e.attack_speed);
+	WriteFloat(MSG_MULTICAST, e.attack_type);
+	WriteFloat(MSG_MULTICAST, e.projectile_power_min);
+	WriteFloat(MSG_MULTICAST, e.projectile_power_max);
+	WriteFloat(MSG_MULTICAST, e.blockvalue);
+	WriteFloat(MSG_MULTICAST, e.spell_power_min);
+	WriteFloat(MSG_MULTICAST, e.spell_power_max);
+	WriteByte(MSG_MULTICAST, e.pvp);
+	WriteString(MSG_MULTICAST, e.main_hand);
+	WriteString(MSG_MULTICAST, e.off_hand);
+	WriteString(MSG_MULTICAST, e.armorname);
+	WriteString(MSG_MULTICAST, e.helmetname);
+	WriteString(MSG_MULTICAST, e.spell_equipped);
+
+	// Skills, in the order of SkillName (cl_hud.qc)
+	WriteFloat(MSG_MULTICAST, e.skill_unarmed);
+	WriteFloat(MSG_MULTICAST, e.skill_slash);
+	WriteFloat(MSG_MULTICAST, e.skill_pierce);
+	WriteFloat(MSG_MULTICAST, e.skill_bash);
+	WriteFloat(MSG_MULTICAST, e.skill_stealth);
+	WriteFloat(MSG_MULTICAST, e.skill_backstab);
+	WriteFloat(MSG_MULTICAST, e.skill_offensivemagic);
+	WriteFloat(MSG_MULTICAST, e.skill_defensivemagic);
+	WriteFloat(MSG_MULTICAST, e.skill_neutralmagic);
+	WriteFloat(MSG_MULTICAST, e.skill_endurance);
+	WriteFloat(MSG_MULTICAST, e.skill_spellresist);
+	WriteFloat(MSG_MULTICAST, e.skill_archery);
+	WriteFloat(MSG_MULTICAST, e.skill_healthregen);
+	WriteFloat(MSG_MULTICAST, e.skill_manaregen);
+	WriteFloat(MSG_MULTICAST, e.skill_haggle);
+	WriteFloat(MSG_MULTICAST, e.skill_climb);
+	WriteFloat(MSG_MULTICAST, e.skill_swim);
+	WriteFloat(MSG_MULTICAST, e.skill_acrobatic);
+	WriteFloat(MSG_MULTICAST, e.skill_mining);
+	WriteFloat(MSG_MULTICAST, e.skill_fishing);
+	WriteFloat(MSG_MULTICAST, e.skill_woodcutting);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+void(string who) CSEv_SocialInspect_s =
+{
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	e = Social_FindPlayer(who);
+	if (!e)
+	{
+		Social_Notify(self, sprintf("^3%s is not nearby.", who));
+		return;
+	}
+	if (e == self)
+		return;
+	if (vlen(e.origin - self.origin) > SOCIAL_INSPECT_DIST)
+	{
+		Social_Notify(self, sprintf("^3%s is too far away to inspect.", e.loginname));
+		return;
+	}
+
+	Social_SendInspect(self, e);
+};
+
+// =========================================================
+// EMOTES (text for now, see Emote_Text in enums.qc)
+// =========================================================
+
+#define SOCIAL_EMOTE_DELAY 2
+#define SOCIAL_EMOTE_DIST 1000
+
+void(float id) CSEv_SocialEmote_f =
+{
+	entity e;
+	string text;
+
+	if (!Social_CanAct(self))
+		return;
+	if (self.deadflag != DEAD_NO)
+		return;
+	if (id < 0 || id >= EMOTE_COUNT || id != floor(id))
+		return;
+	if (self.social_next_emote > time)
+		return;
+	self.social_next_emote = time + SOCIAL_EMOTE_DELAY;
+
+	text = strcat("^6", Emote_Text(id, self.loginname));
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.loggedin)
+			continue;
+		if (vlen(e.origin - self.origin) > SOCIAL_EMOTE_DIST)
+			continue;
+		Social_Notify(e, text);
+	}
+	// Emote animations: hook them here once they exist (id is the emote)
+};
+
+// =========================================================
+// SOCIAL SCREEN
+// =========================================================
+
+// Everything the Social screen shows, fresh from the files
+void(entity p) Social_SendAll =
+{
+	Friends_Send(p);
+	Guild_Load(); // other nodes may have changed it
+	Guild_ApplyToPlayer(p);
+	Guild_SendInfo(p, TRUE);
+	p.social_refresh_time = time + SOCIAL_REFRESH_TIME;
+
+	if (p.ginvite_guild != "")
+	{
+		if (p.ginvite_expire >= time)
+		{
+			msg_entity = p;
+			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+			WriteByte(MSG_MULTICAST, CSQC_SOCIAL_INVITE);
+			WriteString(MSG_MULTICAST, p.ginvite_guild);
+			WriteString(MSG_MULTICAST, p.ginvite_from);
+			multicast('0 0 0', MULTICAST_ONE_R);
+		}
+	}
+};
+
+// called from CSQC ("show_social" console command + button)
+void() CSEv_PlayerShowSocial =
+{
+	if (self.deadflag != DEAD_NO)
+		return;
+	if (!Social_CanAct(self))
+		return;
+
+	if (self.menu == MENU_SOCIAL)
+	{
+		self.menushut_finished = time + 0.2; // prevent +attack misfire
+		self.menu = MENU_OFF;
+		Client_PlaySound(self, "menu/menu_close.wav");
+	}
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
+	{
+		if (self.menu == MENU_OFF)
+			Client_PlaySound(self, "menu/menu_open.wav");
+		else
+			Client_PlaySound(self, "menu/menu_next.wav");
+
+		self.menu = MENU_SOCIAL;
+		Social_SendAll(self);
+	}
+};
+
+// "Refresh" on the Social screen
+void() CSEv_SocialRefresh =
+{
+	if (!Social_CanAct(self))
+		return;
+	if (self.menu != MENU_SOCIAL)
+		return;
+	if (self.social_refresh_time > time + SOCIAL_REFRESH_TIME - 2) // at most every 2 seconds
+		return;
+	Social_SendAll(self);
+};
+
+// Online state of friends and guild members again (while the Social screen is open). Players on this
+// node are sent right away, the others are asked for. Nobody is marked offline here: that comes from
+// "tr_offline" when they leave, so the list doesn't flicker.
+void(entity p) Social_RefreshPresence =
+{
+	float i;
+	float m;
+	entity e;
+	string remote = "";
+
+	for (i = 0; i < p.friend_count; i++)
+	{
+		e = Social_FindPlayer(p.friend_name[i]);
+		if (e)
+			Social_SendPresence(p, e.loginname, TRUE, e.level, e.zonename);
+		else if (remote == "")
+			remote = p.friend_name[i];
+		else
+			remote = strcat(remote, "\n", p.friend_name[i]);
+	}
+	Social_PingRemote(p, remote);
+
+	if (p.guildname == "")
+		return;
+
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			continue;
+		e = Social_FindPlayer(gm_name[m]);
+		if (!e)
+			continue;
+		if (e.guildname == "")
+			continue;
+		if (Social_SameName(e.guildname, p.guildname))
+			Social_SendPresence(p, e.loginname, TRUE, e.level, e.zonename);
+	}
+	clusterevent("", p.loginname, "tr_gwho", p.guildname);
+};
+
+// =========================================================
+// LOGIN / LOGOUT (hooks in sv_saveload.qc / sv_player.qc)
+// =========================================================
+
+// Tell a player of this node that pname came online (fresh login) or changed map (fresh FALSE)
+void(entity e, string pname, float fresh, float lvl, string gname, string zone) Social_OnlineNotice =
+{
+	float isfriend = (Friends_Index(e, pname) >= 0);
+	float ismate = FALSE;
+
+	if (gname != "")
+	{
+		if (e.guildname != "")
+			ismate = Social_SameName(e.guildname, gname);
+	}
+
+	if (!isfriend && !ismate)
+		return;
+
+	Social_SendPresence(e, pname, TRUE, lvl, zone);
+
+	if (!fresh)
+		return;
+
+	if (isfriend)
+		Social_Notify(e, sprintf("^5%s ^7has come online.", pname));
+	else
+		Social_Notify(e, sprintf("^2[Guild] ^5%s ^7has come online.", pname));
+};
+
+// pname left this node: mark them offline for e, then ask the other nodes, in case they only changed map
+void(entity e, string pname, string gname) Social_OfflineNotice =
+{
+	float isfriend = (Friends_Index(e, pname) >= 0);
+	float ismate = FALSE;
+
+	if (gname != "")
+	{
+		if (e.guildname != "")
+			ismate = Social_SameName(e.guildname, gname);
+	}
+
+	if (!isfriend && !ismate)
+		return;
+
+	Social_SendPresence(e, pname, FALSE, 0, "");
+	clusterevent("", e.loginname, "tr_ping", pname);
+};
+
+// After the character was loaded: fresh = a login (says "has come online"), FALSE = arrived from another map
+void(entity p, float fresh) Social_PlayerLoaded =
+{
+	entity e;
+	float m;
+
+	Friends_Load(p);
+	Friends_Send(p); // the right-click player menu offers Add / Remove Friend from it
+
+	Guild_Load();
+	Guild_ApplyToPlayer(p);
+
+	// Remember the level for the roster of offline members
+	m = Guild_MemberSlot(p.loginname);
+	if (m >= 0)
+	{
+		if (gm_level[m] != p.level)
+		{
+			gm_level[m] = p.level;
+			Guild_Save();
+		}
+	}
+
+	p.ginvite_guild = "";
+	p.ginvite_from = "";
+	p.ginvite_expire = 0;
+	p.ginvite_wait_name = "";
+	p.social_refresh_time = 0;
+
+	Guild_SendInfo(p, FALSE); // the client needs its own guild and rank (right-click menu)
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e == p)
+			continue;
+		if (!e.loggedin)
+			continue;
+		Social_OnlineNotice(e, p.loginname, fresh, p.level, p.guildname, p.zonename);
+	}
+	clusterevent("", p.loginname, "tr_online", sprintf("%g:%g:%s:%s", fresh, p.level, p.guildname, p.zonename));
+
+	if (fresh)
+	{
+		if (m >= 0)
+		{
+			if (guild_motd[gm_guild[m]] != "")
+				Social_Notify(p, strcat("^2Guild Message of the Day: ^7", guild_motd[gm_guild[m]]));
+		}
+	}
+};
+
+// A brand new character: nothing may carry over from a deleted character that had the same name
+void(entity p) Social_NewCharacter =
+{
+	string gname = "";
+	float m;
+
+	Friends_Clear(p);
+	Friends_Save(p); // overwrites a leftover friends file
+
+	Guild_Load();
+	m = Guild_MemberSlot(p.loginname);
+	if (m >= 0)
+		gname = guild_name[gm_guild[m]];
+	if (Guild_PurgeName(p.loginname))
+		Guild_Commit(gname);
+
+	Social_PlayerLoaded(p, TRUE);
+};
+
+// The player is leaving this node (logout, or moving to another map)
+void(entity p) Social_PlayerLeft =
+{
+	entity e;
+	float m;
+	string pname = p.loginname;
+	string gname = p.guildname;
+
+	if (p.loggedin && p.classname == "player" && pname != "")
+	{
+		// Remember the level for the roster of offline members
+		if (gname != "")
+		{
+			Guild_Load();
+			m = Guild_MemberSlot(pname);
+			if (m >= 0)
+			{
+				if (gm_level[m] != p.level)
+				{
+					gm_level[m] = p.level;
+					Guild_Save();
+				}
+			}
+		}
+
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (e == p)
+				continue;
+			if (!e.loggedin)
+				continue;
+			Social_OfflineNotice(e, pname, gname);
+		}
+		clusterevent("", pname, "tr_offline", gname);
+	}
+
+	Friends_Clear(p);
+	p.guildname = "";
+	p.guild_rank = GUILD_RANK_MEMBER;
+	p.ginvite_guild = "";
+	p.ginvite_from = "";
+	p.ginvite_expire = 0;
+	p.ginvite_wait_name = "";
+	p.ginvite_wait_time = 0;
+	p.social_refresh_time = 0;
+	p.social_next_action = 0;
+	p.social_next_emote = 0;
+};
+
+// Every frame from PlayerPreThink, logged in players only
+void(entity p) Social_Think =
+{
+	if (p.ginvite_wait_name != "")
+	{
+		if (time > p.ginvite_wait_time)
+		{
+			Social_Notify(p, sprintf("^3%s is not online.", p.ginvite_wait_name));
+			p.ginvite_wait_name = "";
+		}
+	}
+
+	if (p.ginvite_guild != "")
+	{
+		if (time > p.ginvite_expire)
+		{
+			Social_Notify(p, sprintf("^3The invitation to <%s> has expired.", p.ginvite_guild));
+			Guild_ClearInvite(p);
+		}
+	}
+
+	if (p.menu == MENU_SOCIAL)
+	{
+		if (time > p.social_refresh_time)
+		{
+			p.social_refresh_time = time + SOCIAL_REFRESH_TIME;
+			Social_RefreshPresence(p);
+		}
+	}
+};
+
+// =========================================================
+// MAP CLUSTER EVENTS (see the top of this file)
+// =========================================================
+
+#define SOCIAL_PING_MAX 64
+
+void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
+{
+	entity e;
+	entity r;
+	float n;
+	float i;
+	string names[SOCIAL_PING_MAX];
+	string who;
+	string gname;
+	string text;
+
+	// Someone asks which of these players (info, "\n" separated) are here: answer for each one we have
+	if (cmd == "tr_ping")
+	{
+		if (Social_FindPlayer(from))
+			return; // asked from this node: its own players were answered directly
+
+		n = tokenizebyseparator(info, "\n");
+		if (n > SOCIAL_PING_MAX)
+			n = SOCIAL_PING_MAX;
+		for (i = 0; i < n; i++)
+			names[i] = argv(i); // copied first: nothing below may change argv under the loop
+		for (i = 0; i < n; i++)
+		{
+			e = Social_FindPlayer(names[i]);
+			if (e)
+				clusterevent("", e.loginname, "tr_pres", sprintf("%s:%g:%s", from, e.level, e.zonename));
+		}
+		return;
+	}
+
+	// Answer to tr_ping / tr_gwho: from is online on another node. info = asker:level:zone
+	if (cmd == "tr_pres")
+	{
+		r = Social_FindPlayer(Social_Part(info, 0));
+		if (r)
+			Social_SendPresence(r, from, TRUE, stof(Social_Part(info, 1)), Social_Rest(info, 2));
+		return;
+	}
+
+	// Someone wants the online members of guild info
+	if (cmd == "tr_gwho")
+	{
+		if (Social_FindPlayer(from))
+			return; // asked from this node, answered directly
+
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			if (e.guildname == "")
+				continue;
+			if (Social_SameName(e.guildname, info))
+				clusterevent("", e.loginname, "tr_pres", sprintf("%s:%g:%s", from, e.level, e.zonename));
+		}
+		return;
+	}
+
+	// from logged in or changed map. info = fresh:level:guild:zone
+	if (cmd == "tr_online")
+	{
+		if (Social_FindPlayer(from))
+			return; // they're here: this node told its players already (or they're still leaving it)
+
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			Social_OnlineNotice(e, from, stof(Social_Part(info, 0)), stof(Social_Part(info, 1)), Social_Part(info, 2), Social_Rest(info, 3));
+		}
+		return;
+	}
+
+	// from left a node. info = their guild
+	if (cmd == "tr_offline")
+	{
+		if (Social_FindPlayer(from))
+			return; // they moved to this map
+
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			Social_OfflineNotice(e, from, info);
+		}
+		return;
+	}
+
+	// The guild file changed on node from. info = the guild
+	if (cmd == "tr_gsync")
+	{
+		if (from == Social_NodeToken())
+			return;
+		Guild_Load();
+		Guild_RefreshLocal(info);
+		return;
+	}
+
+	// Message for the members of a guild. info = guild:text
+	if (cmd == "tr_gmsg")
+	{
+		if (from == Social_NodeToken())
+			return;
+
+		gname = Social_Part(info, 0);
+		text = Social_Rest(info, 1);
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			if (e.guildname == "")
+				continue;
+			if (Social_SameName(e.guildname, gname))
+				Social_Notify(e, text);
+		}
+		return;
+	}
+
+	// Message for one player. info = name:text
+	if (cmd == "tr_gnote")
+	{
+		e = Social_FindPlayer(Social_Part(info, 0));
+		if (e)
+			Social_Notify(e, Social_Rest(info, 1));
+		return;
+	}
+
+	// from invites a player of another node. info = invitee:guild
+	if (cmd == "tr_ginvite")
+	{
+		who = Social_Part(info, 0);
+		gname = Social_Rest(info, 1);
+
+		e = Social_FindPlayer(who);
+		if (!e)
+			return;
+		if (Social_FindPlayer(from))
+			return; // the inviter is here too, they were handled directly
+
+		if (e.guildname != "")
+			text = sprintf("^3%s is already in a guild.", e.loginname);
+		else
+		{
+			Guild_ReceiveInvite(e, from, gname);
+			text = sprintf("^7Guild invitation sent to ^5%s^7.", e.loginname);
+		}
+		clusterevent("", e.loginname, "tr_ginvres", strcat(from, ":", text));
+		return;
+	}
+
+	// Answer to tr_ginvite from the invitee's node. info = inviter:text
+	if (cmd == "tr_ginvres")
+	{
+		e = Social_FindPlayer(Social_Part(info, 0));
+		if (!e)
+			return;
+		if (Social_SameName(e.ginvite_wait_name, from))
+			e.ginvite_wait_name = "";
+		Social_Notify(e, Social_Rest(info, 1));
+		return;
+	}
+};

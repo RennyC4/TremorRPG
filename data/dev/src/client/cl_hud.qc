@@ -493,6 +493,17 @@ void() Draw_NameTag_ChatBubble =
 				drawstring(pos,b.netname,scale,'.5 .5 1',1,0);
 			else
 				drawstring(pos,b.netname,scale,'1 .25 .25',1,0);
+
+			// Guild name under the name, like WoW (cl_social.qc)
+			if (b.guildname != "")
+			{
+				string gtag = strcat("<", b.guildname, ">");
+				vector gscale = [9,9];
+				vector gpos = project(top) - [stringwidth(gtag, FALSE, gscale) * 0.5, -11, 0];
+
+				drawstring(gpos + [1,1,0], gtag, gscale, '0 0 0', 1, 0); // shadow
+				drawstring(gpos, gtag, gscale, '.55 .9 .55', 1, 0);
+			}
 		}
 
         // ----------------------
@@ -922,6 +933,10 @@ void() Draw_HUDIcons =
 	pos_x += UI(38);
 
 	my_button_gfx("button_questlog", pos, size, "progs/questlog.png", "Quest Log") ? sendevent("PlayerShowQuestLog", "") : 0;
+
+	pos_x += UI(38);
+
+	my_button_gfx("button_social", pos, size, "progs/social.png", "Social") ? sendevent("PlayerShowSocial", "") : 0; // friends, guild, emotes (cl_social.qc)
 
 	// =========================================================
 	// TOP LEFT BUTTONS (System / PvP)

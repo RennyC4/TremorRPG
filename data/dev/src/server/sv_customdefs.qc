@@ -255,3 +255,25 @@ void(entity p) Save_MarkHotbar =
 	if (!p.save_pending_time)
 		p.save_pending_time = time + SAVE_DEFER_TIME;
 };
+
+//
+// Social (2026-12-04): friends, guilds, inspect, emotes. See sv_social.qc and enums.qc
+//
+.string friend_name[SOCIAL_MAX_FRIENDS]; // friends list (chr/<name>.fri)
+.float friend_count;
+.string guildname; // networked with ESF_GUILD and drawn under the player's name, "" = not in a guild
+.string last_guildname; // last sent (Player_SendFlags)
+.float guild_rank; // GUILD_RANK_*
+.string ginvite_guild; // pending guild invitation, "" = none
+.string ginvite_from;
+.float ginvite_expire;
+.string ginvite_wait_name; // invited someone on another map node: says "not online" if no node answers
+.float ginvite_wait_time;
+.float social_next_action; // flood limit for the Social events
+.float social_next_emote;
+.float social_refresh_time; // next online state refresh while the Social screen is open
+
+void(entity p, float fresh) Social_PlayerLoaded; // sv_social.qc: character loaded (fresh = login, FALSE = map change)
+void(entity p) Social_NewCharacter; // sv_social.qc: brand new character
+void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
+void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink

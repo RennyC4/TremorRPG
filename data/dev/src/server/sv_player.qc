@@ -256,7 +256,7 @@ void() CSEv_PlayerJump =
     if (!(self.flags & FL_ONGROUND))
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || 
-        self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG)
+        self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL)
         return;
 
     // Skill-based calculations
@@ -330,7 +330,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL)
 		return;
 
 	if (self.stamina >= 25)
@@ -526,7 +526,7 @@ void() CSEv_PlayerShowStats =
 		self.menu = MENU_OFF;
 		Client_PlaySound(self, "menu/menu_close.wav"); // sound
 	}
-	else if (self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
+	else if (self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
 			Client_PlaySound(self, "menu/menu_open.wav"); // sound
@@ -548,7 +548,7 @@ void() CSEv_PlayerShowInventory =
 		self.menu = MENU_OFF;
 		Client_PlaySound(self, "menu/menu_close.wav"); // sound
 	}
-	else if (self.menu == MENU_CHARACTER || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
 			Client_PlaySound(self, "menu/menu_open.wav"); // sound
@@ -570,7 +570,7 @@ void() CSEv_PlayerShowMagic =
 		self.menu = MENU_OFF;
 		Client_PlaySound(self, "menu/menu_close.wav"); // sound
 	}
-	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
 			Client_PlaySound(self, "menu/menu_open.wav"); // sound
@@ -592,7 +592,7 @@ void() CSEv_PlayerShowQuestLog =
 		self.menu = MENU_OFF;
 		Client_PlaySound(self, "menu/menu_close.wav");
 	}
-	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC ||  self.menu == MENU_OFF)
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
 	{
 		if (self.menu == MENU_OFF)
 			Client_PlaySound(self, "menu/menu_open.wav");
@@ -1220,6 +1220,13 @@ void() PlayerPreThink =
 		self.hotbar_dirty = FALSE;
 	}
 
+	// Guild invitations, Social screen refresh (sv_social.qc)
+	if (self.loggedin)
+	{
+		if (self.classname == "player")
+			Social_Think(self);
+	}
+
 	CheckImpulses();
 };
 
@@ -1265,7 +1272,7 @@ void(float flIsNew) Player_SendFlags =
     {
         flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
                     ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION |
-                    ESF_MISC | ESF_MODEL | ESF_NAME;
+                    ESF_MISC | ESF_MODEL | ESF_NAME | ESF_GUILD;
     }
     else
     {
@@ -1329,6 +1336,10 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_MODEL;
         if (self.netname != self.last_netname)
             flChanged |= ESF_NAME;
+
+        // GUILD (sv_social.qc), drawn under the name
+        if (self.guildname != self.last_guildname)
+            flChanged |= ESF_GUILD;
     }
 
     // --- Remember what is being sent ---
@@ -1347,6 +1358,7 @@ void(float flIsNew) Player_SendFlags =
     }
     if (flChanged & ESF_MODEL)        self.last_modelindex = self.modelindex;
     if (flChanged & ESF_NAME)         self.last_netname = self.netname;
+    if (flChanged & ESF_GUILD)        self.last_guildname = self.guildname;
     if (flChanged & ESF_HEALTH)
     {
         self.last_health = self.health;
@@ -1865,6 +1877,9 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteFloat(MSG_ENTITY, self.melee_finished);
     }
 
+    // --- GUILD --- (sv_social.qc) "" = not in a guild
+    if (flChanged & ESF_GUILD) WriteString(MSG_ENTITY, self.guildname);
+
     return TRUE;
 };
 
@@ -1951,6 +1966,7 @@ void() ClientDisconnect =
 	self.save_pending_time = 0;
 	self.menu_last_seen = 0;
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
+	Social_PlayerLeft(self); // friends / guild members see them go, social state cleared for the next client (sv_social.qc)
 
 	player_chain_remove(self); // clean up removed player
 	setmodel (self, string_null);
@@ -1991,8 +2007,10 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 	// The client sends its saved login token here, never the password.
 	// CSEv_ResumeCharacter_ss also does the GUID lock check.
 	resume_by_token = TRUE;
+	resume_is_transfer = TRUE; // no "has come online" for friends (sv_social.qc)
 	CSEv_ResumeCharacter_ss(LOGIN_NAME, LOGIN_PASSWORD);
 	resume_by_token = FALSE;
+	resume_is_transfer = FALSE;
 
 	// Resuming failed (bad token / guid lock), send them back to the login screen instead of spawning them
 	if (!resume_ok)
@@ -2088,6 +2106,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		forceinfokey(self, "name", LOGIN_NAME);
 		self.displayname = self.loginname;
 		PlayerSpawn(1); // Put player in game
+		Social_NewCharacter(self); // empty friends list, no guild (sv_social.qc)
 		NPC_SendMarkers(self); // "!" over the starting quest givers
 		IssueLoginToken(self); // so "Use Last Login" works without storing the password
 		CSEv_Player_SaveChar(self, 0); // full save on creation

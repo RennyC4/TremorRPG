@@ -47,6 +47,7 @@ string EncodePassword(string username, string password)
 // Only a hash of the token is kept in the save, so a leaked save or client file never reveals the password.
 
 float resume_by_token; // TRUE while CSEv_ResumeCharacter_ss checks a login token instead of a password
+float resume_is_transfer; // TRUE while CSEv_ResumeCharacter_ss runs for a map transfer, not a login
 float resume_ok; // set by CSEv_ResumeCharacter_ss when the character was loaded
 
 // QC has no secure random source, so several random() calls are mixed with time and the client guid
@@ -970,6 +971,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		IssueLoginToken(self);
 		CSEv_Player_SaveChar(self, 1); // store the new token hash right away
 	}
+
+	// Friends list and guild; friends / guild members are told "has come online" on a login (sv_social.qc)
+	Social_PlayerLoaded(self, !resume_is_transfer);
 
 	resume_ok = TRUE;
 };

@@ -841,6 +841,7 @@ void() Player_Screen =
 	}
 
 	Hotbar_BeginFrame(player_menu); // cl_hotbar.qc: cancels a binding whose screen closed
+	Social_BeginFrame(player_menu); // cl_social.qc: the player menu / inspect window close when a menu opens
 
 	if (player_menu > 0)
 	{
@@ -914,6 +915,13 @@ void() Player_Screen =
 			Draw_QuestTracker();
 			User_NPCQuestPreview();
 		}		
+		if (player_menu == MENU_SOCIAL)
+		{
+			Draw_EventLog();
+			User_SocialScreen(); // cl_social.qc
+			Draw_HUDIcons();
+			Hotbar_Draw(player_menu); // cl_hotbar.qc
+		}
 
 	}
 	else // Regular gameplay
@@ -1063,6 +1071,8 @@ void() Player_Screen =
 	Draw_QuestAccepted();
 	Draw_QuestComplete();
 	Draw_QuestObjectiveComplete();
+
+	Social_DrawOverlays(player_menu); // right-click player menu, inspect window, guild invitation (cl_social.qc)
 };
 
 // Spell charging orb at the caster's hand. The server used to send this as a pointparticles

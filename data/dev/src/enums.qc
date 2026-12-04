@@ -81,7 +81,7 @@ float(float a) Net_AngleQ =
 // Menus a hotbar slot can be used from: none, or the player's own screens (not NPC dialogue / shops / bank / login)
 float(float menu) Hotbar_MenuAllows =
 {
-	return (menu == MENU_OFF || menu == MENU_CHARACTER || menu == MENU_INVENTORY || menu == MENU_MAGIC || menu == MENU_QUESTLOG);
+	return (menu == MENU_OFF || menu == MENU_CHARACTER || menu == MENU_INVENTORY || menu == MENU_MAGIC || menu == MENU_QUESTLOG || menu == MENU_SOCIAL);
 };
 
 // "Spell - Thorn" -> "Thorn" (the spell list and spell scrolls use the prefix, spell_equipped doesn't)
@@ -90,4 +90,135 @@ string(string s) Hotbar_SpellName =
 	if (substring(s, 0, 8) == "Spell - ")
 		return substring(s, 8, strlen(s) - 8);
 	return s;
+};
+
+//
+// Social (2026-12-04): friends list, player guilds, inspect, emotes. Shared between SSQC and CSQC
+// (sv_social.qc / cl_social.qc).
+//
+// Friends are one-way like WoW (no request to accept) and saved in chr/<name>.fri, one name per line.
+// Guilds are kept in one file for the whole server, chr/guilds.gld, shared by every map node of the cluster.
+//
+#define ESF_GUILD 16384 // player entity send flag: guild name, drawn under the player's name as <Guild Name>
+
+// CGAMEPACKET events (29 is CSQC_HOTBAR)
+#define CSQC_SOCIAL_FRIENDS 30 // byte count: clears the friends list, that many CSQC_SOCIAL_FRIEND packets follow
+#define CSQC_SOCIAL_FRIEND 31 // string name, byte online, short level, string zone
+#define CSQC_SOCIAL_GUILD 32 // string guild ("" = none), string motd, byte your rank, byte roster follows, byte count
+#define CSQC_SOCIAL_GMEMBER 33 // string name, byte rank, byte online, short level, string zone
+#define CSQC_SOCIAL_PRESENCE 34 // string name, byte online, short level, string zone: updates a friend / guild member
+#define CSQC_SOCIAL_INVITE 35 // string guild ("" = none pending), string inviter
+#define CSQC_SOCIAL_INSPECT 36 // another player's stats and gear, see Social_SendInspect (sv_social.qc)
+
+#define SOCIAL_MAX_FRIENDS 50
+#define GUILD_MAX_MEMBERS 100
+#define GUILD_NAME_MIN 3
+#define GUILD_NAME_MAX 24
+#define GUILD_MOTD_MAX 100
+#define GUILD_INVITE_TIME 60 // seconds a guild invitation stays open
+
+#define GUILD_RANK_MEMBER 0
+#define GUILD_RANK_OFFICER 1 // can invite, kick members and set the message of the day
+#define GUILD_RANK_LEADER 2 // everything, one per guild
+
+string(float r) Guild_RankName =
+{
+	if (r == GUILD_RANK_LEADER)
+		return "Guild Master";
+	if (r == GUILD_RANK_OFFICER)
+		return "Officer";
+	return "Member";
+};
+
+// "" when the name can be used for a guild, otherwise why not.
+// Letters, digits, spaces and apostrophes; no space at either end and no double spaces.
+string(string gname) Guild_NameError =
+{
+	float len = strlen(gname);
+	float i;
+	float c;
+	float prev_space = FALSE;
+
+	if (len < GUILD_NAME_MIN || len > GUILD_NAME_MAX)
+		return sprintf("Guild names must be %g to %g characters long.", GUILD_NAME_MIN, GUILD_NAME_MAX);
+
+	for (i = 0; i < len; i++)
+	{
+		c = str2chr(gname, i);
+
+		if (c == 32) // space
+		{
+			if (i == 0 || i == len - 1 || prev_space)
+				return "Guild names can't start or end with a space, or have two spaces in a row.";
+			prev_space = TRUE;
+			continue;
+		}
+		prev_space = FALSE;
+
+		if (c >= 97 && c <= 122) // a-z
+			continue;
+		if (c >= 65 && c <= 90) // A-Z
+			continue;
+		if (c >= 48 && c <= 57) // 0-9
+			continue;
+		if (c == 39) // apostrophe
+			continue;
+
+		return "Guild names can only use letters, numbers, spaces and apostrophes.";
+	}
+	return "";
+};
+
+// Message of the day: one line, no line breaks, at most GUILD_MOTD_MAX characters
+string(string mtext) Guild_CleanMotd =
+{
+	mtext = strreplace("\n", " ", mtext);
+	mtext = strreplace("\r", " ", mtext);
+	mtext = strtrim(mtext);
+	if (strlen(mtext) > GUILD_MOTD_MAX)
+		mtext = substring(mtext, 0, GUILD_MOTD_MAX);
+	return mtext;
+};
+
+// Text emotes from the Social screen. The id is what's sent, so emote animations can be hooked to it later.
+#define EMOTE_COUNT 12
+
+string(float id) Emote_Name =
+{
+	switch (id)
+	{
+		case 0: return "Wave";
+		case 1: return "Bow";
+		case 2: return "Cheer";
+		case 3: return "Dance";
+		case 4: return "Laugh";
+		case 5: return "Salute";
+		case 6: return "Clap";
+		case 7: return "Cry";
+		case 8: return "Point";
+		case 9: return "Shrug";
+		case 10: return "Thank";
+		case 11: return "Flex";
+	}
+	return "";
+};
+
+string(float id, string who) Emote_Text =
+{
+	switch (id)
+	{
+		case 0: return strcat(who, " waves.");
+		case 1: return strcat(who, " bows gracefully.");
+		case 2: return strcat(who, " cheers!");
+		case 3: return strcat(who, " bursts into dance.");
+		case 4: return strcat(who, " laughs.");
+		case 5: return strcat(who, " salutes.");
+		case 6: return strcat(who, " claps excitedly.");
+		case 7: return strcat(who, " cries.");
+		case 8: return strcat(who, " points ahead.");
+		case 9: return strcat(who, " shrugs.");
+		case 10: return strcat(who, " thanks everyone around.");
+		case 11: return strcat(who, " flexes.");
+	}
+	return "";
 };

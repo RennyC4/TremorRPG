@@ -218,12 +218,14 @@ noref void() CSQC_WorldLoaded =
 	registercommand("show_inventory", "Displays inventory information screen\n");
 	registercommand("show_magic", "Displays magic information screen\n");
 	registercommand("show_questlog", "Displays quest log information screen\n");
+	registercommand("show_social", "Displays the social screen: friends, guild, emotes\n");
 	registercommand("toggle_crouch", "Crouching & sneaking\n");
 	registercommand("toggle_camera", "3rd person camera toggle\n");
 	registercommand("+use", "Use what is in front of player\n");
 	registercommand("tremor_physinfo", "Shows the player physics settings received from the server\n");
 	registercommand("hotbar", "Uses hotbar slot 1-10 (keys 1-9 and 0)\n");
 	Hotbar_MigrateBinds(); // keys 1-0 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
+	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
 
 	CSQC_Precache();
 	last_input_time = time + 15; // reset idle cam on map change
@@ -537,6 +539,10 @@ float(string strCommand) CSQC_ConsoleCommand =
 	{
 		sendevent("PlayerShowQuestLog", "");
 	}
+	if (argv(0) == "show_social")
+	{
+		sendevent("PlayerShowSocial", "");
+	}
 	if (argv(0) == "toggle_camera") // send camera mode to SSQC for various reasons
 	{
 		if (!player_menu && !atbonfire)
@@ -583,6 +589,10 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	float health = getstatf(STAT_HEALTH);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
+	// Enter in a Social screen text field submits it, before the UI would take it as a click (cl_social.qc)
+	if (Social_EnterKey(evtype, scanx))
+		return TRUE;
+
 	// Send input to UI if a menu is active, or cursor mode is toggled on
 	// (the login screen sends input to the UI itself further down, don't send it twice)
 	if ((player_menu > 1 || cursor_mode) && player_menu != MENU_LOGIN)
@@ -596,6 +606,11 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 			case IE_KEYDOWN:
 			{
 				string bind = getkeybind(scanx);
+
+				// Social (cl_social.qc): typing in a Social screen field, the right-click player menu in
+				// cursor mode, Escape closing the player menu / inspect window
+				if (Social_KeyDown(player_menu, scanx, bind))
+					return TRUE;
 
 				// Hotbar on the inventory / magic screens: right-click clears the slot under the
 				// cursor or cancels binding, Escape cancels binding before it closes the screen (cl_hotbar.qc).
@@ -922,6 +937,13 @@ void() CSQC_Parse_Event =
 	// hotbar slots (cl_hotbar.qc)
 	if (event == CSQC_HOTBAR)
 		Hotbar_Parse();
+
+	// friends, guild, invitations, inspect (cl_social.qc)
+	if (event >= CSQC_SOCIAL_FRIENDS)
+	{
+		if (event <= CSQC_SOCIAL_INSPECT)
+			Social_Parse(event);
+	}
 
 	// magic update
 	if (event == CSQC_MAGIC)
@@ -1296,6 +1318,7 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); }
         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
+        if (deltaFlags & ESF_GUILD) self.guildname = readstring(); // drawn under the name tag (cl_social.qc)
 
         // Keep the prediction bounding box in sync with the server's crouch state,
         // otherwise client and server collide differently in tight spaces

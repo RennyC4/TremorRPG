@@ -1,0 +1,1539 @@
+//
+// NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false"): never put a call
+// with side effects, or an index that's only valid when the left side is true, on the right of them.
+//
+// Social (2026-12-04): the Social screen (Friends / Guild / Emotes tabs), the right-click player menu,
+// the inspect window and the guild invitation dialog. Server side: sv_social.qc. Shared: enums.qc.
+//
+// - "Social" HUD button / "show_social" (key O) opens the screen, like the Quest Log.
+// - In cursor mode (no menu open), right-click a player: Inspect, Add / Remove Friend, Invite to Guild.
+// - Guild names are drawn under player names as <Guild Name> (Draw_NameTag_ChatBubble, cl_hud.qc).
+// - While a text field of the Social screen has the keyboard, keys type into it instead of running their
+//   binds (Social_KeyDown), and Enter submits it (Social_EnterKey).
+//
+
+void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
+
+#define SOCIAL_TAB_FRIENDS 0
+#define SOCIAL_TAB_GUILD 1
+#define SOCIAL_TAB_EMOTES 2
+
+#define SOCIAL_CONFIRM_LEAVE 1
+#define SOCIAL_CONFIRM_DISBAND 2
+#define SOCIAL_CONFIRM_KICK 3
+#define SOCIAL_CONFIRM_LEADER 4
+#define SOCIAL_CONFIRM_UNFRIEND 5
+
+#define SOCIAL_PICK_DIST 1250 // same as the name tags (Draw_NameTag_ChatBubble)
+#define SOCIAL_SKILLS 21 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
+
+// ---- Friends (CSQC_SOCIAL_FRIENDS / CSQC_SOCIAL_FRIEND, updated by CSQC_SOCIAL_PRESENCE)
+float social_friend_count;
+float social_friend_expected;
+string social_friend_name[SOCIAL_MAX_FRIENDS];
+float social_friend_online[SOCIAL_MAX_FRIENDS];
+float social_friend_level[SOCIAL_MAX_FRIENDS];
+string social_friend_zone[SOCIAL_MAX_FRIENDS];
+float social_friend_order[SOCIAL_MAX_FRIENDS]; // display order, online first
+string social_friend_sel; // selected friend's name
+
+// ---- Guild (CSQC_SOCIAL_GUILD / CSQC_SOCIAL_GMEMBER)
+string social_guild; // "" = not in a guild
+string social_guild_motd;
+float social_guild_rank;
+float social_gm_total; // members of the guild (from the header, also without the roster)
+float social_gm_count; // roster entries received
+float social_gm_expected;
+string social_gm_name[GUILD_MAX_MEMBERS];
+float social_gm_rank[GUILD_MAX_MEMBERS];
+float social_gm_online[GUILD_MAX_MEMBERS];
+float social_gm_level[GUILD_MAX_MEMBERS];
+string social_gm_zone[GUILD_MAX_MEMBERS];
+float social_gm_order[GUILD_MAX_MEMBERS]; // display order: online first, then by rank
+float social_gm_dirty; // roster changed, sort again
+string social_gm_sel; // selected member's name
+
+// ---- Guild invitation (CSQC_SOCIAL_INVITE)
+string social_invite_guild; // "" = none
+string social_invite_from;
+float social_invite_time;
+
+// ---- Inspect window (CSQC_SOCIAL_INSPECT)
+float social_inspect_open;
+string si_name, si_guild, si_gender;
+float si_level, si_health, si_maxhealth, si_maxmana, si_armor, si_helmet;
+float si_atmin, si_atmax, si_atspeed, si_attype, si_projmin, si_projmax, si_block, si_spmin, si_spmax, si_pvp;
+string si_mainhand, si_offhand, si_armorname, si_helmetname, si_spell;
+float si_skill[SOCIAL_SKILLS];
+
+// ---- Right-click player menu
+float social_ctx_open;
+string social_ctx_name;
+string social_ctx_guild;
+float social_ctx_level;
+vector social_ctx_pos; // top-left, screen coordinates
+vector social_ctx_size;
+
+// ---- Social screen
+float social_tab;
+string social_in_friend;
+float social_cur_friend;
+string social_in_gname;
+float social_cur_gname;
+string social_in_invite;
+float social_cur_invite;
+string social_in_motd;
+float social_cur_motd;
+float social_motd_editing;
+float social_confirm; // SOCIAL_CONFIRM_*, 0 = no question open
+string social_confirm_name;
+vector social_friend_scroll;
+vector social_roster_scroll;
+string social_focus_id; // text field that has the keyboard ("" = none), see Social_FocusedField
+float social_focus_frame;
+string social_submit_id; // Enter was pressed in this field (Social_EnterKey), handled while drawing
+float social_last_menu;
+string social_cursor_key; // key name for "toggle_cursor", shown on the invitation dialog
+float social_cursor_key_next;
+
+// =========================================================
+// HELPERS
+// =========================================================
+
+float(string a, string b) Social_SameName =
+{
+	return (strtolower(a) == strtolower(b));
+};
+
+float(string pname) Social_FriendIndex =
+{
+	float i;
+
+	for (i = 0; i < social_friend_count; i++)
+	{
+		if (Social_SameName(social_friend_name[i], pname))
+			return i;
+	}
+	return -1;
+};
+
+float(string pname) Social_MemberIndex =
+{
+	float i;
+
+	for (i = 0; i < social_gm_count; i++)
+	{
+		if (Social_SameName(social_gm_name[i], pname))
+			return i;
+	}
+	return -1;
+};
+
+// Officers and the Guild Master can invite
+float() Social_CanInvite =
+{
+	if (social_guild == "")
+		return FALSE;
+	return (social_guild_rank >= GUILD_RANK_OFFICER);
+};
+
+vector() Social_TextSize =
+{
+	return MENU_TEXT_SMALL * UI_TextScale();
+};
+
+void(vector pos, string text) Social_Text =
+{
+	sui_text(pos, Social_TextSize(), text, MENU_TEXT_1, 1, 0);
+};
+
+// Shorten text with "..." until it fits maxw
+string(string s, float maxw) Social_Fit =
+{
+	vector tsize = Social_TextSize();
+	float n;
+	string cut;
+
+	if (stringwidth(s, TRUE, tsize) <= maxw)
+		return s;
+
+	n = strlen(s);
+	while (n > 0)
+	{
+		n = n - 1;
+		cut = strcat(substring(s, 0, n), "^7...");
+		if (stringwidth(cut, TRUE, tsize) <= maxw)
+			return cut;
+	}
+	return "";
+};
+
+// A selectable list row: hover / selected highlight, TRUE when clicked
+float(string id, vector pos, vector size, float selected) Social_Row =
+{
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, size);
+
+	if (selected)
+		sui_fill([0, 0], size, MENU_HIGHLIGHT, 0.35, 0);
+	else if (sui_is_hovered(id))
+		sui_fill([0, 0], size, MENU_HIGHLIGHT, 0.15, 0);
+
+	sui_action_element([0, 0], size, id, sui_noop);
+	sui_pop_frame();
+
+	return sui_is_clicked(id);
+};
+
+// Call right after a text field's text_input_control: remembers that it has the keyboard
+void(string id) Social_TrackFocus =
+{
+	if (sui_is_last_clicked(id))
+	{
+		social_focus_id = id;
+		social_focus_frame = framecount;
+	}
+};
+
+// The Social screen text field that has the keyboard, "" if none (only valid while the screen is drawn)
+string() Social_FocusedField =
+{
+	if (social_focus_frame < framecount - 1)
+		return "";
+	return social_focus_id;
+};
+
+// Enter was pressed in this field: TRUE once
+float(string id) Social_Submitted =
+{
+	if (social_submit_id != id)
+		return FALSE;
+	social_submit_id = "";
+	return TRUE;
+};
+
+string() Social_CursorKeyName =
+{
+	float n;
+
+	if (time >= social_cursor_key_next)
+	{
+		social_cursor_key_next = time + 2;
+		n = tokenize(findkeysforcommandex("toggle_cursor"));
+		if (n > 0)
+			social_cursor_key = strtoupper(argv(0));
+		else
+			social_cursor_key = "";
+	}
+	return social_cursor_key;
+};
+
+// Keys 1-0 style migration for the new key: bind O to the Social screen if nothing is bound to it yet
+// and O is free (older configs never had it)
+void() Social_MigrateBinds =
+{
+	float keynum;
+
+	if (tokenize(findkeysforcommandex("show_social")) > 0)
+		return;
+
+	keynum = stringtokeynum("o");
+	if (keynum < 0)
+		return;
+	if (getkeybind(keynum) == "")
+		localcmd("bind o \"show_social\"\n");
+};
+
+// =========================================================
+// NETWORK (called from CSQC_Parse_Event, cl_main.qc)
+// =========================================================
+
+void() Social_SortFriends =
+{
+	float i;
+	float n = 0;
+
+	for (i = 0; i < social_friend_count; i++)
+	{
+		if (social_friend_online[i])
+		{
+			social_friend_order[n] = i;
+			n = n + 1;
+		}
+	}
+	for (i = 0; i < social_friend_count; i++)
+	{
+		if (!social_friend_online[i])
+		{
+			social_friend_order[n] = i;
+			n = n + 1;
+		}
+	}
+};
+
+// Should roster entry a be listed before entry b?
+float(float a, float b) Social_RosterBefore =
+{
+	if (social_gm_online[a] != social_gm_online[b])
+		return (social_gm_online[a] > social_gm_online[b]);
+	return (social_gm_rank[a] > social_gm_rank[b]);
+};
+
+void() Social_SortRoster =
+{
+	float i;
+	float j;
+	float k;
+	float stop;
+
+	for (i = 0; i < social_gm_count; i++)
+		social_gm_order[i] = i;
+
+	// insertion sort, stable (equal entries keep the server's order)
+	for (i = 1; i < social_gm_count; i++)
+	{
+		k = social_gm_order[i];
+		j = i - 1;
+		stop = FALSE;
+		while (j >= 0 && !stop)
+		{
+			if (Social_RosterBefore(k, social_gm_order[j]))
+			{
+				social_gm_order[j + 1] = social_gm_order[j];
+				j = j - 1;
+			}
+			else
+				stop = TRUE;
+		}
+		social_gm_order[j + 1] = k;
+	}
+	social_gm_dirty = FALSE;
+};
+
+void(float ev) Social_Parse =
+{
+	string pname;
+	string gname;
+	string zone;
+	string gmotd;
+	float isonline;
+	float lvl;
+	float rank;
+	float full;
+	float n;
+	float i;
+
+	if (ev == CSQC_SOCIAL_FRIENDS)
+	{
+		n = readbyte();
+		social_friend_expected = min(n, SOCIAL_MAX_FRIENDS);
+		social_friend_count = 0;
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_FRIEND)
+	{
+		pname = readstring();
+		isonline = readbyte();
+		lvl = readshort();
+		zone = readstring();
+
+		if (social_friend_count < social_friend_expected)
+		{
+			i = social_friend_count;
+			social_friend_name[i] = pname;
+			social_friend_online[i] = isonline;
+			social_friend_level[i] = lvl;
+			social_friend_zone[i] = zone;
+			social_friend_count = i + 1;
+		}
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_GUILD)
+	{
+		gname = readstring();
+		gmotd = readstring();
+		rank = readbyte();
+		full = readbyte();
+		n = readbyte();
+
+		if (gname != social_guild)
+		{
+			social_gm_count = 0;
+			social_gm_expected = 0;
+			social_gm_sel = "";
+			social_motd_editing = FALSE;
+		}
+
+		social_guild = gname;
+		social_guild_motd = gmotd;
+		social_guild_rank = rank;
+		social_gm_total = n;
+
+		if (gname == "")
+		{
+			social_gm_count = 0;
+			social_gm_expected = 0;
+			social_gm_total = 0;
+		}
+		else if (full)
+		{
+			social_gm_count = 0;
+			social_gm_expected = min(n, GUILD_MAX_MEMBERS);
+		}
+		social_gm_dirty = TRUE;
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_GMEMBER)
+	{
+		pname = readstring();
+		rank = readbyte();
+		isonline = readbyte();
+		lvl = readshort();
+		zone = readstring();
+
+		if (social_gm_count < social_gm_expected)
+		{
+			i = social_gm_count;
+			social_gm_name[i] = pname;
+			social_gm_rank[i] = rank;
+			social_gm_online[i] = isonline;
+			social_gm_level[i] = lvl;
+			social_gm_zone[i] = zone;
+			social_gm_count = i + 1;
+			social_gm_dirty = TRUE;
+		}
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_PRESENCE)
+	{
+		pname = readstring();
+		isonline = readbyte();
+		lvl = readshort();
+		zone = readstring();
+
+		for (i = 0; i < social_friend_count; i++)
+		{
+			if (!Social_SameName(social_friend_name[i], pname))
+				continue;
+			social_friend_online[i] = isonline;
+			if (isonline)
+			{
+				social_friend_level[i] = lvl;
+				social_friend_zone[i] = zone;
+			}
+			else
+				social_friend_zone[i] = "";
+		}
+		for (i = 0; i < social_gm_count; i++)
+		{
+			if (!Social_SameName(social_gm_name[i], pname))
+				continue;
+			social_gm_online[i] = isonline;
+			if (isonline)
+			{
+				social_gm_level[i] = lvl; // offline members keep the level they were last seen with
+				social_gm_zone[i] = zone;
+			}
+			else
+				social_gm_zone[i] = "";
+			social_gm_dirty = TRUE;
+		}
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_INVITE)
+	{
+		social_invite_guild = readstring();
+		social_invite_from = readstring();
+		social_invite_time = time;
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_INSPECT)
+	{
+		si_name = readstring();
+		si_guild = readstring();
+		si_gender = readstring();
+		si_level = readfloat();
+		si_health = readfloat();
+		si_maxhealth = readfloat();
+		si_maxmana = readfloat();
+		si_armor = readfloat();
+		si_helmet = readfloat();
+		si_atmin = readfloat();
+		si_atmax = readfloat();
+		si_atspeed = readfloat();
+		si_attype = readfloat();
+		si_projmin = readfloat();
+		si_projmax = readfloat();
+		si_block = readfloat();
+		si_spmin = readfloat();
+		si_spmax = readfloat();
+		si_pvp = readbyte();
+		si_mainhand = readstring();
+		si_offhand = readstring();
+		si_armorname = readstring();
+		si_helmetname = readstring();
+		si_spell = readstring();
+		for (i = 0; i < SOCIAL_SKILLS; i++)
+			si_skill[i] = readfloat();
+
+		social_inspect_open = TRUE;
+		social_ctx_open = FALSE;
+		localsound("menu/menu_open.wav");
+		return;
+	}
+};
+
+// =========================================================
+// ACTIONS
+// =========================================================
+
+void() Social_AddFriendFromField =
+{
+	string n = strtrim(social_in_friend);
+
+	if (n == "")
+		return;
+	sendevent("SocialAddFriend", "s", n);
+	social_in_friend = "";
+	social_cur_friend = 0;
+};
+
+void() Social_InviteFromField =
+{
+	string n = strtrim(social_in_invite);
+
+	if (n == "")
+		return;
+	sendevent("SocialGuildInvite", "s", n);
+	social_in_invite = "";
+	social_cur_invite = 0;
+};
+
+void() Social_CreateGuildFromField =
+{
+	string n = strtrim(social_in_gname);
+	string err = Guild_NameError(n);
+
+	if (err != "")
+	{
+		CSQC_WrapAndAddChat(strcat("^1", err)); // same rules as the server, without the round trip
+		return;
+	}
+	sendevent("SocialGuildCreate", "s", n);
+};
+
+void() Social_SaveMotd =
+{
+	sendevent("SocialGuildMotd", "s", Guild_CleanMotd(social_in_motd));
+	social_motd_editing = FALSE;
+};
+
+void(float accept) Social_AnswerInvite =
+{
+	sendevent("SocialGuildAnswer", "f", accept);
+	social_invite_guild = "";
+	social_invite_from = "";
+};
+
+void(float what, string pname) Social_AskConfirm =
+{
+	social_confirm = what;
+	social_confirm_name = pname;
+};
+
+void() Social_DoConfirm =
+{
+	if (social_confirm == SOCIAL_CONFIRM_LEAVE)
+		sendevent("SocialGuildLeave", "");
+	else if (social_confirm == SOCIAL_CONFIRM_DISBAND)
+		sendevent("SocialGuildDisband", "");
+	else if (social_confirm == SOCIAL_CONFIRM_KICK)
+		sendevent("SocialGuildKick", "s", social_confirm_name);
+	else if (social_confirm == SOCIAL_CONFIRM_LEADER)
+		sendevent("SocialGuildSetLeader", "s", social_confirm_name);
+	else if (social_confirm == SOCIAL_CONFIRM_UNFRIEND)
+	{
+		sendevent("SocialRemoveFriend", "s", social_confirm_name);
+		if (Social_SameName(social_friend_sel, social_confirm_name))
+			social_friend_sel = "";
+	}
+
+	social_confirm = 0;
+	social_confirm_name = "";
+};
+
+// =========================================================
+// SOCIAL SCREEN: FRIENDS TAB
+// =========================================================
+
+void(vector wsize) Social_DrawFriendsTab =
+{
+	vector list_pos = [UI(10), UI(68)];
+	vector list_size = [wsize_x - UI(20), UI(188)];
+	vector row_size = [list_size_x - UI(10), UI(14)];
+	vector row;
+	float list_index;
+	float i;
+	float online = 0;
+	float sel;
+	string status;
+
+	for (i = 0; i < social_friend_count; i++)
+	{
+		if (social_friend_online[i])
+			online = online + 1;
+	}
+	Social_SortFriends();
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), UI(54)], sprintf("^5Friends ^7(%g/%g)   ^2%g online", social_friend_count, SOCIAL_MAX_FRIENDS, online));
+
+	// ---- list
+	sui_fill(list_pos, list_size, MENU_BG_DARK, 0.5, 0);
+	sui_border_box(list_pos, list_size, 1, MENU_BORDER, 0.3, 0);
+
+	if (!social_friend_count)
+		Social_Text(list_pos + [UI(8), UI(8)], "^8Your friends list is empty. Add friends by name below, or right-click a player.");
+
+	sui_list_view_begin("soc_friend_list", list_pos + [UI(2), UI(2)], list_size - [UI(4), UI(4)], row_size, social_friend_count, social_friend_scroll, [UI(4), UI(4)]);
+	while ((list_index = sui_list_item(row)) >= 0)
+	{
+		i = social_friend_order[list_index];
+		sel = Social_SameName(social_friend_sel, social_friend_name[i]);
+
+		if (Social_Row(strcat("soc_fr_", ftos(list_index)), row, row_size, sel))
+		{
+			social_friend_sel = social_friend_name[i];
+			localsound("menu/menu_next.wav");
+		}
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		if (social_friend_online[i])
+		{
+			status = social_friend_zone[i];
+			if (status == "")
+				status = "Online";
+			Social_Text(row + [UI(4), UI(3)], strcat("^7", social_friend_name[i]));
+			if (social_friend_level[i] > 0)
+				Social_Text(row + [UI(170), UI(3)], strcat("^3Lv ", ftos(social_friend_level[i])));
+			Social_Text(row + [UI(225), UI(3)], Social_Fit(strcat("^2", status), row_size_x - UI(230)));
+		}
+		else
+		{
+			Social_Text(row + [UI(4), UI(3)], strcat("^8", social_friend_name[i]));
+			Social_Text(row + [UI(225), UI(3)], "^8Offline");
+		}
+	}
+	sui_list_view_end();
+
+	// ---- add by name
+	float y = UI(264);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), y + UI(5)], "^5Name");
+
+	sui_fill([UI(50), y], [UI(130), UI(18)], MENU_BG_DARK, 0.75, 0);
+	text_input_control("soc_in_friend", [UI(50), y], [UI(130), UI(18)], CHARNAME_MAX, social_in_friend, social_cur_friend, FALSE);
+	sui_border_box([UI(50), y], [UI(130), UI(18)], 1, MENU_BORDER, 0.3, 0);
+	Social_TrackFocus("soc_in_friend");
+
+	if (my_button("soc_add_friend", [UI(185), y], [UI(70), UI(18)], "Add Friend", ""))
+		Social_AddFriendFromField();
+	if (Social_Submitted("soc_in_friend"))
+		Social_AddFriendFromField();
+
+	// ---- selected friend
+	if (social_friend_sel != "")
+	{
+		if (Social_FriendIndex(social_friend_sel) < 0)
+			social_friend_sel = ""; // removed meanwhile
+	}
+	if (social_friend_sel != "")
+	{
+		if (Social_CanInvite())
+		{
+			if (my_button("soc_fr_invite", [UI(280), y], [UI(95), UI(18)], "Invite to Guild", ""))
+				sendevent("SocialGuildInvite", "s", social_friend_sel);
+		}
+		if (my_button("soc_fr_remove", [UI(380), y], [UI(60), UI(18)], "^1Remove", ""))
+			Social_AskConfirm(SOCIAL_CONFIRM_UNFRIEND, social_friend_sel);
+	}
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), UI(292)], "^8Tip: in cursor mode, right-click a player to inspect them, add them or invite them.");
+};
+
+// =========================================================
+// SOCIAL SCREEN: GUILD TAB
+// =========================================================
+
+// Pending invitation box (also drawn as a dialog outside the Social screen, Social_DrawInviteDialog)
+float() Social_InvitePending =
+{
+	if (social_invite_guild == "")
+		return FALSE;
+	if (time > social_invite_time + GUILD_INVITE_TIME)
+	{
+		social_invite_guild = "";
+		social_invite_from = "";
+		return FALSE;
+	}
+	return TRUE;
+};
+
+void(vector wsize) Social_DrawNoGuild =
+{
+	vector boxpos;
+	float y = UI(60);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), y], "^7You are not in a guild.");
+	y += UI(20);
+
+	if (Social_InvitePending())
+	{
+		boxpos = [UI(10), y];
+		sui_fill(boxpos, [wsize_x - UI(20), UI(46)], MENU_BG_DARK, 0.6, 0);
+		sui_border_box(boxpos, [wsize_x - UI(20), UI(46)], 1, MENU_BUTTON_BORDER, 0.5, 0);
+		Social_Text(boxpos + [UI(8), UI(7)], sprintf("^5%s ^7invites you to join ^2<%s>", social_invite_from, social_invite_guild));
+
+		if (my_button("soc_inv_accept", boxpos + [UI(8), UI(22)], [UI(80), UI(16)], "^2Accept", ""))
+			Social_AnswerInvite(TRUE);
+		if (my_button("soc_inv_decline", boxpos + [UI(95), UI(22)], [UI(80), UI(16)], "^1Decline", ""))
+			Social_AnswerInvite(FALSE);
+
+		y += UI(58);
+	}
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), y], "^5Found a guild");
+	y += UI(16);
+
+	Social_Text([UI(12), y + UI(5)], "Name");
+	sui_fill([UI(50), y], [UI(200), UI(18)], MENU_BG_DARK, 0.75, 0);
+	text_input_control("soc_in_gname", [UI(50), y], [UI(200), UI(18)], GUILD_NAME_MAX, social_in_gname, social_cur_gname, FALSE);
+	sui_border_box([UI(50), y], [UI(200), UI(18)], 1, MENU_BORDER, 0.3, 0);
+	Social_TrackFocus("soc_in_gname");
+
+	if (my_button("soc_gcreate", [UI(255), y], [UI(100), UI(18)], "Create Guild", ""))
+		Social_CreateGuildFromField();
+	if (Social_Submitted("soc_in_gname"))
+		Social_CreateGuildFromField();
+
+	y += UI(26);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), y], sprintf("^8%g to %g letters, numbers, spaces or apostrophes. You become its Guild Master.", GUILD_NAME_MIN, GUILD_NAME_MAX));
+	y += UI(12);
+	Social_Text([UI(12), y], "^8Its name is shown under your name, and under the names of everyone who joins.");
+};
+
+void(vector wsize) Social_DrawGuild =
+{
+	vector tsize = Social_TextSize();
+	vector list_pos = [UI(10), UI(98)];
+	vector list_size = [wsize_x - UI(20), UI(150)];
+	vector row_size = [list_size_x - UI(10), UI(14)];
+	vector row;
+	float list_index;
+	float i;
+	float online = 0;
+	float sel;
+	float selidx;
+	float x;
+	float y;
+	string status;
+	string rankcol;
+
+	if (social_gm_dirty)
+		Social_SortRoster();
+
+	for (i = 0; i < social_gm_count; i++)
+	{
+		if (social_gm_online[i])
+			online = online + 1;
+	}
+
+	// ---- header
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_text([UI(12), UI(52)], tsize * 1.25, strcat("^2<", social_guild, ">"), MENU_TEXT_1, 1, 0);
+	Social_Text([UI(12), UI(67)], sprintf("^7Your rank: ^3%s   ^7Members: ^7%g ^2(%g online)", Guild_RankName(social_guild_rank), social_gm_total, online));
+
+	// ---- message of the day
+	y = UI(80);
+	if (social_motd_editing)
+	{
+		sui_fill([UI(12), y - UI(2)], [UI(300), UI(16)], MENU_BG_DARK, 0.75, 0);
+		text_input_control("soc_in_motd", [UI(12), y - UI(2)], [UI(300), UI(16)], GUILD_MOTD_MAX, social_in_motd, social_cur_motd, FALSE);
+		sui_border_box([UI(12), y - UI(2)], [UI(300), UI(16)], 1, MENU_BORDER, 0.3, 0);
+		Social_TrackFocus("soc_in_motd");
+
+		if (my_button("soc_motd_save", [UI(318), y - UI(2)], [UI(55), UI(16)], "^2Save", ""))
+			Social_SaveMotd();
+		if (Social_Submitted("soc_in_motd"))
+			Social_SaveMotd();
+		if (my_button("soc_motd_cancel", [UI(378), y - UI(2)], [UI(60), UI(16)], "Cancel", ""))
+			social_motd_editing = FALSE;
+	}
+	else
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		if (social_guild_motd == "")
+			Social_Text([UI(12), y + UI(2)], "^5MOTD: ^8(none)");
+		else
+			Social_Text([UI(12), y + UI(2)], Social_Fit(strcat("^5MOTD: ^7", social_guild_motd), UI(350)));
+
+		if (social_guild_rank >= GUILD_RANK_OFFICER)
+		{
+			if (my_button("soc_motd_edit", [UI(378), y - UI(2)], [UI(60), UI(16)], "Edit", ""))
+			{
+				social_motd_editing = TRUE;
+				social_in_motd = social_guild_motd;
+				social_cur_motd = strlen(social_in_motd);
+			}
+		}
+	}
+
+	// ---- roster
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill(list_pos, list_size, MENU_BG_DARK, 0.5, 0);
+	sui_border_box(list_pos, list_size, 1, MENU_BORDER, 0.3, 0);
+
+	if (!social_gm_count)
+		Social_Text(list_pos + [UI(8), UI(8)], "^8Loading the roster ...");
+
+	sui_list_view_begin("soc_roster", list_pos + [UI(2), UI(2)], list_size - [UI(4), UI(4)], row_size, social_gm_count, social_roster_scroll, [UI(4), UI(4)]);
+	while ((list_index = sui_list_item(row)) >= 0)
+	{
+		i = social_gm_order[list_index];
+		sel = Social_SameName(social_gm_sel, social_gm_name[i]);
+
+		if (Social_Row(strcat("soc_gm_", ftos(list_index)), row, row_size, sel))
+		{
+			social_gm_sel = social_gm_name[i];
+			localsound("menu/menu_next.wav");
+		}
+
+		rankcol = "^7";
+		if (social_gm_rank[i] == GUILD_RANK_LEADER)
+			rankcol = "^3";
+		else if (social_gm_rank[i] == GUILD_RANK_OFFICER)
+			rankcol = "^5";
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		if (social_gm_online[i])
+		{
+			status = social_gm_zone[i];
+			if (status == "")
+				status = "Online";
+			Social_Text(row + [UI(4), UI(3)], strcat("^7", social_gm_name[i]));
+			Social_Text(row + [UI(110), UI(3)], strcat(rankcol, Guild_RankName(social_gm_rank[i])));
+			Social_Text(row + [UI(215), UI(3)], strcat("^3Lv ", ftos(social_gm_level[i])));
+			Social_Text(row + [UI(270), UI(3)], Social_Fit(strcat("^2", status), row_size_x - UI(275)));
+		}
+		else
+		{
+			Social_Text(row + [UI(4), UI(3)], strcat("^8", social_gm_name[i]));
+			Social_Text(row + [UI(110), UI(3)], strcat("^8", Guild_RankName(social_gm_rank[i])));
+			if (social_gm_level[i] > 0)
+				Social_Text(row + [UI(215), UI(3)], strcat("^8Lv ", ftos(social_gm_level[i])));
+			Social_Text(row + [UI(270), UI(3)], "^8Offline");
+		}
+	}
+	sui_list_view_end();
+
+	// ---- selected member: what your rank allows on theirs
+	y = UI(254);
+	selidx = -1;
+	if (social_gm_sel != "")
+	{
+		selidx = Social_MemberIndex(social_gm_sel);
+		if (selidx < 0)
+			social_gm_sel = ""; // left meanwhile
+	}
+
+	x = UI(10);
+	if (selidx >= 0)
+	{
+		if (social_gm_rank[selidx] < social_guild_rank)
+		{
+			if (social_guild_rank == GUILD_RANK_LEADER)
+			{
+				if (social_gm_rank[selidx] == GUILD_RANK_MEMBER)
+				{
+					if (my_button("soc_gm_promote", [x, y], [UI(70), UI(16)], "Promote", ""))
+						sendevent("SocialGuildPromote", "s", social_gm_name[selidx]);
+					x += UI(75);
+				}
+				else
+				{
+					if (my_button("soc_gm_demote", [x, y], [UI(70), UI(16)], "Demote", ""))
+						sendevent("SocialGuildDemote", "s", social_gm_name[selidx]);
+					x += UI(75);
+				}
+				if (my_button("soc_gm_leader", [x, y], [UI(115), UI(16)], "Make Guild Master", ""))
+					Social_AskConfirm(SOCIAL_CONFIRM_LEADER, social_gm_name[selidx]);
+				x += UI(120);
+			}
+			if (my_button("soc_gm_kick", [x, y], [UI(70), UI(16)], "^1Remove", ""))
+				Social_AskConfirm(SOCIAL_CONFIRM_KICK, social_gm_name[selidx]);
+			x += UI(75);
+		}
+		if (Social_FriendIndex(social_gm_name[selidx]) < 0)
+		{
+			if (!Social_SameName(social_gm_name[selidx], LOGIN_NAME))
+			{
+				if (my_button("soc_gm_friend", [x, y], [UI(80), UI(16)], "Add Friend", ""))
+					sendevent("SocialAddFriend", "s", social_gm_name[selidx]);
+			}
+		}
+	}
+
+	// ---- invite / leave / disband
+	y = UI(276);
+	if (Social_CanInvite())
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		Social_Text([UI(12), y + UI(5)], "^5Invite");
+		sui_fill([UI(62), y], [UI(120), UI(18)], MENU_BG_DARK, 0.75, 0);
+		text_input_control("soc_in_invite", [UI(62), y], [UI(120), UI(18)], CHARNAME_MAX, social_in_invite, social_cur_invite, FALSE);
+		sui_border_box([UI(62), y], [UI(120), UI(18)], 1, MENU_BORDER, 0.3, 0);
+		Social_TrackFocus("soc_in_invite");
+
+		if (my_button("soc_invite", [UI(187), y], [UI(50), UI(18)], "Invite", ""))
+			Social_InviteFromField();
+		if (Social_Submitted("soc_in_invite"))
+			Social_InviteFromField();
+	}
+
+	if (my_button("soc_gleave", [UI(300), y], [UI(70), UI(18)], "Leave Guild", ""))
+		Social_AskConfirm(SOCIAL_CONFIRM_LEAVE, "");
+	if (social_guild_rank == GUILD_RANK_LEADER)
+	{
+		if (my_button("soc_gdisband", [UI(375), y], [UI(65), UI(18)], "^1Disband", ""))
+			Social_AskConfirm(SOCIAL_CONFIRM_DISBAND, "");
+	}
+};
+
+// =========================================================
+// SOCIAL SCREEN: EMOTES TAB
+// =========================================================
+
+void(vector wsize) Social_DrawEmotesTab =
+{
+	float i;
+	float col;
+	float line;
+	vector bpos;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), UI(56)], "^7Emotes are shown in the chat of the players around you.");
+
+	for (i = 0; i < EMOTE_COUNT; i++)
+	{
+		col = i - floor(i / 4) * 4;
+		line = floor(i / 4);
+		bpos = [UI(20) + col * UI(105), UI(80) + line * UI(30)];
+		if (my_button(strcat("soc_emote_", ftos(i)), bpos, [UI(100), UI(24)], Emote_Name(i), ""))
+			sendevent("SocialEmote", "f", i);
+	}
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(12), UI(186)], "^8Emote animations will come with a later update.");
+};
+
+// =========================================================
+// SOCIAL SCREEN
+// =========================================================
+
+void(vector wsize) Social_DrawConfirm =
+{
+	vector cpos;
+	vector csize = [UI(260), UI(80)];
+	string question = "";
+
+	if (social_confirm == SOCIAL_CONFIRM_LEAVE)
+		question = sprintf("Leave <%s>?", social_guild);
+	else if (social_confirm == SOCIAL_CONFIRM_DISBAND)
+		question = sprintf("^1Disband <%s>? ^7This can't be undone.", social_guild);
+	else if (social_confirm == SOCIAL_CONFIRM_KICK)
+		question = sprintf("Remove %s from the guild?", social_confirm_name);
+	else if (social_confirm == SOCIAL_CONFIRM_LEADER)
+		question = sprintf("Make %s Guild Master? You become an officer.", social_confirm_name);
+	else if (social_confirm == SOCIAL_CONFIRM_UNFRIEND)
+		question = sprintf("Remove %s from your friends?", social_confirm_name);
+
+	cpos = [(wsize_x - csize_x) * 0.5, (wsize_y - csize_y) * 0.5];
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill([0, 0], wsize, '0 0 0', 0.4, 0);
+	sui_fill(cpos, csize, MENU_BG_DARK, 0.95, 0);
+	sui_border_box(cpos, csize, 1, MENU_BORDER, 0.6, 0);
+	Social_Text(cpos + [UI(10), UI(14)], Social_Fit(question, csize_x - UI(20)));
+
+	if (my_button("soc_confirm_yes", cpos + [UI(35), UI(48)], [UI(80), UI(18)], "^2Yes", ""))
+		Social_DoConfirm();
+	if (my_button("soc_confirm_no", cpos + [UI(145), UI(48)], [UI(80), UI(18)], "No", ""))
+	{
+		social_confirm = 0;
+		social_confirm_name = "";
+	}
+};
+
+void() User_SocialScreen =
+{
+	vector wsz = [UI(460), UI(310)];
+	float t;
+	string tabname;
+
+	if (getstatf(STAT_HEALTH) <= 0)
+		return;
+
+	social_focus_id = ""; // set again by the field that has the keyboard (Social_TrackFocus)
+
+	drawfill('0 0', [g_width, g_height], '0 0 0', 0.65);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_push_frame([0, 0], wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG, 0.75, 0);
+	sui_border_box([0, 0], wsz, 2, MENU_BORDER, 0.3, 0);
+
+	// ---- title
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, UI(5)], MENU_TEXT_MEDIUM * UI_TextScale(), "^2Social", MENU_TEXT_1, 1, 0);
+
+	// ---- tabs
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	for (t = 0; t < 3; t++)
+	{
+		if (t == SOCIAL_TAB_FRIENDS)
+			tabname = "Friends";
+		else if (t == SOCIAL_TAB_GUILD)
+			tabname = "Guild";
+		else
+			tabname = "Emotes";
+
+		if (social_tab == t)
+		{
+			sui_fill([UI(10) + t * UI(85), UI(28)], [UI(80), UI(16)], MENU_HIGHLIGHT, 0.35, 0);
+			sui_fill([UI(10) + t * UI(85), UI(44)], [UI(80), UI(2)], MENU_HIGHLIGHT, 1, 0);
+		}
+		if (my_button(strcat("soc_tab_", ftos(t)), [UI(10) + t * UI(85), UI(28)], [UI(80), UI(16)], tabname, ""))
+		{
+			if (social_tab != t)
+			{
+				social_tab = t;
+				social_confirm = 0;
+				localsound("menu/menu_next.wav");
+			}
+		}
+	}
+
+	if (social_tab != SOCIAL_TAB_EMOTES)
+	{
+		if (my_button("soc_refresh", [wsz_x - UI(80), UI(28)], [UI(70), UI(16)], "Refresh", ""))
+			sendevent("SocialRefresh", "");
+	}
+
+	// ---- tab contents
+	if (social_tab == SOCIAL_TAB_FRIENDS)
+		Social_DrawFriendsTab(wsz);
+	else if (social_tab == SOCIAL_TAB_GUILD)
+	{
+		if (social_guild == "")
+			Social_DrawNoGuild(wsz);
+		else
+			Social_DrawGuild(wsz);
+	}
+	else
+		Social_DrawEmotesTab(wsz);
+
+	if (social_confirm)
+		Social_DrawConfirm(wsz);
+
+	// ---- close
+	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
+	if (my_button("soc_close", [0, 0], [UI(15), UI(15)], "X", ""))
+		sendevent("ShutDownMenus", "");
+
+	sui_pop_frame();
+
+	social_submit_id = ""; // an Enter for a field that wasn't drawn this frame is dropped
+	if (Social_FocusedField() != "")
+		sui_hijack_kb_nav(KB_DIR_UP | KB_DIR_DOWN | KB_DIR_LEFT | KB_DIR_RIGHT); // arrows / WASD stay in the field
+};
+
+// =========================================================
+// RIGHT-CLICK PLAYER MENU (cursor mode, no menu open)
+// =========================================================
+
+// The other player under the mouse cursor, nearest first. world if none.
+entity() Social_PlayerUnderCursor =
+{
+	entity b;
+	entity best = world;
+	float bestdist = 0;
+	float dist;
+	vector eye = getproperty(VF_ORIGIN);
+	vector st;
+	vector sb;
+	float h;
+	float w;
+	float midx;
+
+	for (b = world; (b = find(b, classname, "player")); )
+	{
+		if (b.entnum == player_localentnum)
+			continue;
+		if (b.modelindex == 0)
+			continue;
+		if (b.netname == "")
+			continue;
+		if (b.alpha > 0)
+		{
+			if (b.alpha < 0.35)
+				continue; // sneaking: can't be picked out
+		}
+
+		dist = vlen(b.origin - vPlayerOrigin);
+		if (dist > SOCIAL_PICK_DIST)
+			continue;
+
+		st = project(b.origin + [0, 0, b.maxs_z + 14]); // above the head, the name tag counts too
+		sb = project(b.origin);
+		if (st_z <= 0)
+			continue;
+		if (sb_z <= 0)
+			continue;
+
+		h = sb_y - st_y;
+		if (h < 12)
+			h = 12;
+		w = max(h * 0.45, 14);
+		midx = (st_x + sb_x) * 0.5;
+
+		if (cursor_pos_x < midx - w * 0.5)
+			continue;
+		if (cursor_pos_x > midx + w * 0.5)
+			continue;
+		if (cursor_pos_y < st_y)
+			continue;
+		if (cursor_pos_y > st_y + h)
+			continue;
+
+		// not behind a wall
+		traceline(eye, b.origin + [0, 0, b.maxs_z * 0.6], TRUE, world);
+		if (trace_fraction < 1)
+			continue;
+
+		if (!best || dist < bestdist)
+		{
+			best = b;
+			bestdist = dist;
+		}
+	}
+	return best;
+};
+
+// Right mouse button pressed. TRUE if it opened / closed the player menu (the click is used up).
+float(float player_menu) Social_RightClick =
+{
+	entity b;
+
+	if (player_menu != MENU_OFF)
+		return FALSE;
+	if (!cursor_mode)
+		return FALSE;
+	if (!getstatf(STAT_LOGGEDIN))
+		return FALSE;
+
+	b = Social_PlayerUnderCursor();
+	if (!b)
+	{
+		if (social_ctx_open)
+		{
+			social_ctx_open = FALSE;
+			return TRUE;
+		}
+		return FALSE;
+	}
+
+	social_ctx_open = TRUE;
+	social_ctx_name = b.netname;
+	social_ctx_guild = b.guildname;
+	social_ctx_level = b.level;
+	social_ctx_pos = [cursor_pos_x + 4, cursor_pos_y + 4];
+	localsound("menu/menu_next.wav");
+	return TRUE;
+};
+
+void() Social_DrawContextMenu =
+{
+	float rows = 3; // Inspect, Add / Remove Friend, Cancel
+	float can_invite = FALSE;
+	float row_h = UI(16);
+	float pad = UI(4);
+	float header_h = UI(26);
+	float y;
+	vector bsize;
+	float isfriend = (Social_FriendIndex(social_ctx_name) >= 0);
+
+	if (Social_CanInvite())
+	{
+		if (social_ctx_guild == "")
+		{
+			can_invite = TRUE;
+			rows = rows + 1;
+		}
+	}
+
+	social_ctx_size = [UI(130), header_h + rows * (row_h + UI(2)) + pad];
+	bsize = [social_ctx_size_x - pad * 2, row_h];
+
+	// keep it on screen
+	if (social_ctx_pos_x + social_ctx_size_x > g_width)
+		social_ctx_pos_x = g_width - social_ctx_size_x;
+	if (social_ctx_pos_y + social_ctx_size_y > g_height)
+		social_ctx_pos_y = g_height - social_ctx_size_y;
+	if (social_ctx_pos_x < 0)
+		social_ctx_pos_x = 0;
+	if (social_ctx_pos_y < 0)
+		social_ctx_pos_y = 0;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(social_ctx_pos, social_ctx_size);
+
+	sui_fill([0, 0], social_ctx_size, MENU_BG_DARK, 0.95, 0);
+	sui_border_box([0, 0], social_ctx_size, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([pad, pad], Social_Fit(sprintf("^5%s ^3Lv %g", social_ctx_name, social_ctx_level), social_ctx_size_x - pad * 2));
+	if (social_ctx_guild != "")
+		Social_Text([pad, pad + UI(11)], Social_Fit(strcat("^2<", social_ctx_guild, ">"), social_ctx_size_x - pad * 2));
+
+	y = header_h;
+
+	if (my_button("soc_ctx_inspect", [pad, y], bsize, "Inspect", ""))
+	{
+		sendevent("SocialInspect", "s", social_ctx_name);
+		social_ctx_open = FALSE;
+	}
+	y += row_h + UI(2);
+
+	if (isfriend)
+	{
+		if (my_button("soc_ctx_friend", [pad, y], bsize, "Remove Friend", ""))
+		{
+			sendevent("SocialRemoveFriend", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+	}
+	else
+	{
+		if (my_button("soc_ctx_friend", [pad, y], bsize, "Add Friend", ""))
+		{
+			sendevent("SocialAddFriend", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+	}
+	y += row_h + UI(2);
+
+	if (can_invite)
+	{
+		if (my_button("soc_ctx_invite", [pad, y], bsize, "Invite to Guild", ""))
+		{
+			sendevent("SocialGuildInvite", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+
+	if (my_button("soc_ctx_cancel", [pad, y], bsize, "Cancel", ""))
+		social_ctx_open = FALSE;
+
+	sui_pop_frame();
+};
+
+// =========================================================
+// INSPECT WINDOW
+// =========================================================
+
+void() Social_DrawInspect =
+{
+	vector wsz = [UI(380), UI(270)];
+	vector p;
+	float i;
+	float dps = 0;
+	string dps_type = "";
+	string pvptext;
+	float isfriend = (Social_FriendIndex(si_name) >= 0);
+	float bx;
+
+	Calc_DPS(si_atmin, si_atmax, si_atspeed, si_attype, si_projmin, si_projmax,
+		si_skill[0], si_skill[1], si_skill[2], si_skill[3], si_skill[11], dps, dps_type);
+
+	if (si_pvp == 1)
+		pvptext = "^1PvP: On";
+	else
+		pvptext = "^2PvP: Off";
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_push_frame([0, 0], wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG, 0.85, 0);
+	sui_border_box([0, 0], wsz, 2, MENU_BORDER, 0.4, 0);
+
+	// ---- header
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_text([UI(10), UI(6)], MENU_TEXT_MEDIUM * UI_TextScale() * 0.75, strcat("^5", si_name), MENU_TEXT_1, 1, 0);
+	Social_Text([UI(10), UI(22)], sprintf("^7Level %g %s", si_level, si_gender));
+	if (si_guild != "")
+		Social_Text([UI(10), UI(33)], strcat("^2<", si_guild, ">"));
+
+	// ---- gear and stats (left)
+	p = [UI(10), UI(50)];
+	sui_fill(p - [UI(4), UI(4)], [UI(220), UI(190)], MENU_BG_DARK, 0.5, 0);
+	Social_Text(p, "^6Equipment"); p_y += UI(13);
+	Social_Text(p, Social_Fit(strcat("^5Main Hand: ^7", si_mainhand), UI(210))); p_y += UI(11);
+	Social_Text(p, Social_Fit(strcat("^5Off Hand: ^7", si_offhand), UI(210))); p_y += UI(11);
+	Social_Text(p, Social_Fit(strcat("^5Armor: ^7", si_armorname), UI(210))); p_y += UI(11);
+	Social_Text(p, Social_Fit(strcat("^5Helmet: ^7", si_helmetname), UI(210))); p_y += UI(11);
+	Social_Text(p, Social_Fit(strcat("^5Spell: ^7", si_spell), UI(210))); p_y += UI(17);
+
+	Social_Text(p, "^6Stats"); p_y += UI(13);
+	Social_Text(p, sprintf("^5Health: ^7%g / %g", ceil(si_health), si_maxhealth)); p_y += UI(11);
+	Social_Text(p, sprintf("^5Mana: ^7%g", si_maxmana)); p_y += UI(11);
+	Social_Text(p, sprintf("^5Attack: ^7%g-%g", si_atmin, si_atmax)); p_y += UI(11);
+	Social_Text(p, Social_Fit(sprintf("^1DPS: ^7%.2f ^8(%s)", dps, dps_type), UI(210))); p_y += UI(11);
+	Social_Text(p, sprintf("^5Spell Power: ^7%g-%g", si_spmin, si_spmax)); p_y += UI(11);
+	Social_Text(p, sprintf("^5Armor: ^7%g   ^5Block: ^7%g", si_armor + si_helmet, si_block)); p_y += UI(11);
+	Social_Text(p, pvptext);
+
+	// ---- skills (right)
+	p = [UI(240), UI(50)];
+	sui_fill(p - [UI(4), UI(4)], [UI(134), UI(190)], MENU_BG_DARK, 0.5, 0);
+	Social_Text(p, "^6Skills"); p_y += UI(12);
+	for (i = 0; i < SOCIAL_SKILLS; i++)
+	{
+		sui_text(p, Social_TextSize() * 0.85, strcat("^7", SkillName(i)), MENU_TEXT_1, 1, 0);
+		sui_text(p + [UI(108), 0], Social_TextSize() * 0.85, strcat("^3", ftos(si_skill[i])), MENU_TEXT_1, 1, 0);
+		p_y += UI(7.8);
+	}
+
+	// ---- buttons
+	bx = UI(10);
+	if (isfriend)
+	{
+		if (my_button("soc_insp_friend", [bx, UI(244)], [UI(90), UI(18)], "Remove Friend", ""))
+			sendevent("SocialRemoveFriend", "s", si_name);
+	}
+	else
+	{
+		if (my_button("soc_insp_friend", [bx, UI(244)], [UI(90), UI(18)], "Add Friend", ""))
+			sendevent("SocialAddFriend", "s", si_name);
+	}
+	bx += UI(95);
+
+	if (Social_CanInvite())
+	{
+		if (si_guild == "")
+		{
+			if (my_button("soc_insp_invite", [bx, UI(244)], [UI(95), UI(18)], "Invite to Guild", ""))
+				sendevent("SocialGuildInvite", "s", si_name);
+		}
+	}
+
+	if (my_button("soc_insp_close", [wsz_x - UI(70), UI(244)], [UI(60), UI(18)], "Close", ""))
+		social_inspect_open = FALSE;
+
+	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
+	if (my_button("soc_insp_x", [0, 0], [UI(15), UI(15)], "X", ""))
+		social_inspect_open = FALSE;
+
+	sui_pop_frame();
+};
+
+// =========================================================
+// GUILD INVITATION DIALOG (outside the Social screen)
+// =========================================================
+
+void(float player_menu) Social_DrawInviteDialog =
+{
+	vector wsz = [UI(280), UI(62)];
+	vector pos;
+	string key;
+
+	pos = [(g_width - wsz_x) * 0.5, UI(70)];
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG_DARK, 0.9, 0);
+	sui_border_box([0, 0], wsz, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(8), UI(7)], Social_Fit(sprintf("^5%s ^7invites you to join ^2<%s>", social_invite_from, social_invite_guild), wsz_x - UI(16)));
+
+	if (!cursor_mode)
+	{
+		key = Social_CursorKeyName();
+		if (key == "")
+			Social_Text([UI(8), UI(22)], "^8Turn on the mouse cursor to answer.");
+		else
+			Social_Text([UI(8), UI(22)], sprintf("^8Press %s for the mouse cursor to answer.", key));
+	}
+
+	if (my_button("soc_dlg_accept", [UI(8), UI(38)], [UI(80), UI(16)], "^2Accept", ""))
+		Social_AnswerInvite(TRUE);
+	if (my_button("soc_dlg_decline", [UI(95), UI(38)], [UI(80), UI(16)], "^1Decline", ""))
+		Social_AnswerInvite(FALSE);
+
+	sui_pop_frame();
+};
+
+// =========================================================
+// FRAME / INPUT HOOKS (cl_player.qc Player_Screen, cl_main.qc CSQC_InputEvent)
+// =========================================================
+
+// Start of the HUD frame
+void(float player_menu) Social_BeginFrame =
+{
+	if (player_menu != MENU_OFF)
+	{
+		social_ctx_open = FALSE; // the player menu and inspect window belong to the game view
+		social_inspect_open = FALSE;
+	}
+	if (!cursor_mode)
+		social_ctx_open = FALSE;
+
+	if (player_menu != social_last_menu)
+	{
+		if (player_menu == MENU_SOCIAL)
+		{
+			social_confirm = 0;
+			social_motd_editing = FALSE;
+		}
+		social_last_menu = player_menu;
+	}
+};
+
+// End of the HUD frame: the windows that float over the game
+void(float player_menu) Social_DrawOverlays =
+{
+	if (player_menu == MENU_LOGIN)
+		return;
+	if (!getstatf(STAT_LOGGEDIN))
+		return;
+	if (getstatf(STAT_HEALTH) <= 0)
+		return;
+
+	if (player_menu == MENU_OFF)
+	{
+		if (social_inspect_open)
+			Social_DrawInspect();
+		if (social_ctx_open)
+			Social_DrawContextMenu();
+	}
+
+	if (player_menu != MENU_SOCIAL)
+	{
+		if (Social_InvitePending())
+			Social_DrawInviteDialog(player_menu);
+	}
+};
+
+// Enter in a Social screen text field submits it. Called before the UI sees the key: the UI would take
+// Enter as a click. TRUE = used up.
+float(float evtype, float scanx) Social_EnterKey =
+{
+	string fid;
+
+	if (evtype != IE_KEYDOWN)
+	{
+		if (evtype != IE_KEYUP)
+			return FALSE;
+	}
+	if (scanx != K_ENTER)
+	{
+		if (scanx != K_KP_ENTER)
+			return FALSE;
+	}
+	if (getstatf(STAT_MENU) != MENU_SOCIAL)
+		return FALSE;
+
+	fid = Social_FocusedField();
+	if (fid == "")
+		return FALSE;
+
+	if (evtype == IE_KEYDOWN)
+		social_submit_id = fid;
+	return TRUE;
+};
+
+// Key pressed (after the UI saw it). TRUE = used up, the key's bind doesn't run.
+float(float player_menu, float scanx, string bind) Social_KeyDown =
+{
+	// Typing in a text field: keys only type (Escape first leaves the field, mouse buttons still click)
+	if (player_menu == MENU_SOCIAL)
+	{
+		if (Social_FocusedField() != "")
+		{
+			if (scanx >= K_MOUSE1)
+			{
+				if (scanx <= K_MOUSE10)
+					return FALSE;
+			}
+			return TRUE;
+		}
+	}
+
+	if (scanx == K_MOUSE2)
+	{
+		if (Social_RightClick(player_menu))
+			return TRUE;
+	}
+
+	// A left click outside the player menu closes it (and still does what it does)
+	if (scanx == K_MOUSE1)
+	{
+		if (social_ctx_open)
+		{
+			if (cursor_pos_x < social_ctx_pos_x || cursor_pos_y < social_ctx_pos_y
+				|| cursor_pos_x > social_ctx_pos_x + social_ctx_size_x || cursor_pos_y > social_ctx_pos_y + social_ctx_size_y)
+				social_ctx_open = FALSE;
+		}
+	}
+
+	// Escape closes the player menu / inspect window before anything else
+	if (bind == "togglemenu")
+	{
+		if (social_ctx_open)
+		{
+			social_ctx_open = FALSE;
+			return TRUE;
+		}
+		if (social_inspect_open)
+		{
+			if (player_menu == MENU_OFF)
+			{
+				social_inspect_open = FALSE;
+				return TRUE;
+			}
+		}
+		if (player_menu == MENU_SOCIAL)
+		{
+			if (social_confirm)
+			{
+				social_confirm = 0;
+				return TRUE;
+			}
+		}
+	}
+	return FALSE;
+};

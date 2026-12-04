@@ -164,3 +164,6 @@ float(entity armor, entity wearer, string mdl) Armor_Pose =
 	armor.scale = wearer.scale;
 	return TRUE;
 };
+
+// Guild name of a player entity (ESF_GUILD), drawn under the name tag as <Guild Name>, "" = none (cl_social.qc)
+.string guildname;

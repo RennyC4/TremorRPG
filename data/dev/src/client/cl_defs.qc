@@ -2823,6 +2823,7 @@ const float MENU_MAGIC = 6; // user magic screen
 const float MENU_BANKING = 7; // user banking screen
 const float MENU_QUESTLOG = 8; // user quest log screen
 const float MENU_QUESTPREVIEW = 9; // for NPC interaction
+const float MENU_SOCIAL = 10; // user social screen: friends, guild, emotes (cl_social.qc)
 
 //
 // Quest notification
