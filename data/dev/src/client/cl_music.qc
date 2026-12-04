@@ -37,6 +37,13 @@ float cl_mus_length[2];   // its length (0 = not known yet)
 float cl_mus_pool[2];     // MUSIC_* it was picked from
 float cl_mus_index[2];    // its index in that pool
 
+// Track that was playing when combat music started, so it can carry on from the same spot when combat ends.
+// Only used if combat ends back in the same pool (e.g. not if you walked into another zone while fighting).
+string cl_mus_resume_track; // "" = nothing to resume
+float cl_mus_resume_pool;
+float cl_mus_resume_index;
+float cl_mus_resume_pos;    // seconds into the track
+
 //
 // Music pools
 //
@@ -160,9 +167,11 @@ float() Music_Volume =
 
 //
 // Start a track (cross-fades from whatever is playing)
+// offset: seconds into the track to start from (0 = from the beginning). Only used when the track is
+// actually (re)started; if it's already playing or still fading out it just carries on where it is.
 //
 
-void(string track, float pool, float index) Music_Play =
+void(string track, float pool, float index, float offset) Music_PlayAt =
 {
 	float other = 1 - cl_music_slot;
 	float slot;
@@ -186,17 +195,26 @@ void(string track, float pool, float index) Music_Play =
 	else
 		slot = other;
 
-	sound(self, Music_Channel(slot), track, 0, 0, 100, 0, 0); // starts silent, Music_FadeUpdate raises it
+	if (offset < 0)
+		offset = 0;
+
+	// starts silent, Music_FadeUpdate raises it. The last argument (timeofs) starts the sample 'offset' seconds in.
+	sound(self, Music_Channel(slot), track, 0, 0, 100, 0, offset);
 
 	cl_mus_track[slot] = track;
 	cl_mus_level[slot] = 0;
 	cl_mus_sent[slot] = 0;
-	cl_mus_start[slot] = time;
+	cl_mus_start[slot] = time - offset; // so time - start is the position in the track, also when resumed
 	cl_mus_length[slot] = soundlength(track); // 0 if not known yet, Music_Update asks again
 	cl_mus_pool[slot] = pool;
 	cl_mus_index[slot] = index;
 
 	cl_music_slot = slot;
+};
+
+void(string track, float pool, float index) Music_Play =
+{
+	Music_PlayAt(track, pool, index, 0);
 };
 
 //
@@ -208,6 +226,15 @@ void() Player_Music =
 	float music;
 	float track;
 	float i;
+	float slot;
+	float length;
+	string resume_track;
+	float resume_pool, resume_index, resume_pos;
+
+	resume_track = "";
+	resume_pool = MUSIC_NONE;
+	resume_index = 0;
+	resume_pos = 0;
 
 	if (!cl_music_ready)
 	{
@@ -220,6 +247,7 @@ void() Player_Music =
 			cl_mus_level[i] = 0;
 			cl_mus_sent[i] = -1;
 		}
+		cl_mus_resume_track = "";
 	}
 
 	music = getstatf(STAT_MUSIC);
@@ -228,6 +256,30 @@ void() Player_Music =
 		return;
 
 	cl_last_music_mode = music;
+
+	if (music == MUSIC_COMBAT)
+	{
+		// Entering combat: remember the track being heard and where it is, to resume it afterwards.
+		// (Not when going from one combat pool track to another, and not if nothing is playing.)
+		slot = cl_music_slot;
+		if (cl_music_wanted && cl_mus_track[slot] != "" && cl_mus_pool[slot] != MUSIC_COMBAT)
+		{
+			cl_mus_resume_track = cl_mus_track[slot];
+			cl_mus_resume_pool = cl_mus_pool[slot];
+			cl_mus_resume_index = cl_mus_index[slot];
+			cl_mus_resume_pos = time - cl_mus_start[slot];
+		}
+	}
+	else
+	{
+		// Any other music: take the saved track (if any) and forget it, so it's only ever used once,
+		// right after the combat it was saved for.
+		resume_track = cl_mus_resume_track;
+		resume_pool = cl_mus_resume_pool;
+		resume_index = cl_mus_resume_index;
+		resume_pos = cl_mus_resume_pos;
+		cl_mus_resume_track = "";
+	}
 
 	if (music == MUSIC_NONE || !Music_PoolCount(music))
 	{
@@ -244,6 +296,26 @@ void() Player_Music =
 	if (cl_mus_track[1 - cl_music_slot] != "" && cl_mus_pool[1 - cl_music_slot] == music)
 	{
 		Music_Play(cl_mus_track[1 - cl_music_slot], music, cl_mus_index[1 - cl_music_slot]);
+		return;
+	}
+
+	// Leaving combat back into the pool that was playing before it: resume that track where it was
+	if (resume_track != "" && resume_pool == music)
+	{
+		length = soundlength(resume_track);
+		if (length > 0 && resume_pos >= length - MUSIC_FADE_TIME)
+		{
+			// it was about to end anyway: go on to the next track of the pool instead
+			track = Music_NextTrack(Music_PoolCount(music), resume_index);
+			if (Music_PoolTrack(music, track) == resume_track)
+				resume_pos = 0; // one-track pool: start it again from the top
+			else
+			{
+				Music_Play(Music_PoolTrack(music, track), music, track);
+				return;
+			}
+		}
+		Music_PlayAt(resume_track, music, resume_index, resume_pos);
 		return;
 	}
 
