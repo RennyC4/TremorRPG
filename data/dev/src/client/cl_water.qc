@@ -1,0 +1,174 @@
+//
+// Water look (glsl/tremor_water.glsl, scripts/tremor_water.shader)
+//
+// The water shader has no lightmap, so it takes its lighting from cvars. This sets them from the
+// time of day and the rain, and eases between them so dawn/dusk and showers don't snap.
+// The cvars are only written when they've moved enough to see (at most 10 times a second):
+// the shader reads them as uniforms, so changing them is free (no recompile).
+//
+// set tremor_water_auto 0 to stop this touching them and tune tremor_water_* by hand.
+//
+
+var float autocvar_tremor_water_auto = 1;
+
+// The terrain water plane. world.hmp has water at exactly this height in every section
+// (_defaultwaterheight 4, and every .hms section stores 4), so it is one flat plane.
+// The engine's own terrain water is hidden (scripts/tremor_water.shader, "water" is nodraw), because
+// FTE re-queues it for every shadow-map pass and it ended up drawn several times over (flicker/stripes).
+#define WATER_PLANE_Z 4
+#define WATER_PLANE_CELL 4096   // quad size
+#define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
+
+vector water_light, water_sky, water_sun;   // current (eased) values
+float water_rough;
+vector water_light_w, water_sky_w, water_sun_w; // last values written to the cvars
+float water_rough_w;
+float water_snap;           // jump straight to the targets (map load)
+float water_next_write;
+
+void() Water_Init =
+{
+	// The shader registers these too, whichever runs first wins with the same defaults.
+	registercvar("tremor_water_light", "1 1 1");
+	registercvar("tremor_water_sky", "0.42 0.62 0.85");
+	registercvar("tremor_water_sun", "0.45 0.25 0.85");
+	registercvar("tremor_water_rough", "0");
+	registercvar("tremor_water_alpha", "0.6");
+
+	water_snap = TRUE;
+	water_next_write = 0;
+};
+
+static float(vector a, vector b) Water_Diff =
+{
+	vector d = a - b;
+	return max(fabs(d_x), max(fabs(d_y), fabs(d_z)));
+};
+
+static string(vector v) Water_Vec =
+{
+	return sprintf("%.3f %.3f %.3f", v_x, v_y, v_z);
+};
+
+// Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
+// for every view that should show water (main view, minimap).
+void(vector centre) Water_DrawPlane =
+{
+	float x, y, x0, y0, x1, y1;
+	float cx = floor(centre_x / WATER_PLANE_CELL) * WATER_PLANE_CELL;
+	float cy = floor(centre_y / WATER_PLANE_CELL) * WATER_PLANE_CELL;
+
+	if (substring(world.model, -3, 3) != "hmp")
+		return; // only the terrain world has the plane; BSP water draws itself
+
+	for (y = -WATER_PLANE_CELLS; y < WATER_PLANE_CELLS; y++)
+	{
+		y0 = cy + y * WATER_PLANE_CELL;
+		y1 = y0 + WATER_PLANE_CELL;
+		for (x = -WATER_PLANE_CELLS; x < WATER_PLANE_CELLS; x++)
+		{
+			x0 = cx + x * WATER_PLANE_CELL;
+			x1 = x0 + WATER_PLANE_CELL;
+			// texcoords = world / 64, the same as the engine's terrain water
+			R_BeginPolygon("tremor_water_plane", 0, FALSE);
+			R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
+			R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
+			R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
+			R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
+			R_EndPolygon();
+		}
+	}
+};
+
+// Every frame, from CSQC_UpdateView (after Weather_Update, which sets weather_level)
+void() Water_Update =
+{
+	vector light, sky, sun;
+	float rough, k, grey;
+
+	if (autocvar_tremor_water_auto <= 0)
+		return;
+
+	if (substring(world.model, -3, 3) != "hmp")
+	{	// dungeons / interiors: dim, no sky, no sun
+		light = '0.35 0.4 0.45';
+		sky = '0.05 0.06 0.07';
+		sun = '0 0 0';
+	}
+	else if (timeofday == TIME_NIGHT)
+	{	// moonlight
+		light = '0.16 0.18 0.28';
+		sky = '0.05 0.07 0.13';
+		sun = normalize('0.3 -0.4 0.8') * 0.35;
+	}
+	else if (timeofday == TIME_DAWN)
+	{
+		light = '0.8 0.72 0.7';
+		sky = '0.55 0.55 0.65';
+		sun = normalize('0.85 0.1 0.3') * 0.8;
+	}
+	else if (timeofday == TIME_DAY)
+	{
+		light = '1 1 1';
+		sky = '0.42 0.62 0.85';
+		sun = normalize('0.45 0.25 0.85');
+	}
+	else
+	{	// dusk
+		light = '0.75 0.5 0.38';
+		sky = '0.6 0.4 0.35';
+		sun = normalize('-0.85 0.1 0.3') * 0.9;
+	}
+
+	// rain: darker, greyer, rougher, sun mostly hidden
+	rough = bound(0, weather_level, 1);
+	if (rough > 0)
+	{
+		light = light * (1 - 0.25 * rough);
+		grey = (sky_x + sky_y + sky_z) * (0.45 / 3);
+		sky = sky + ([grey, grey, grey] - sky) * (0.6 * rough);
+		sun = sun * (1 - 0.85 * rough);
+	}
+
+	if (water_snap)
+	{
+		water_light = light;
+		water_sky = sky;
+		water_sun = sun;
+		water_rough = rough;
+	}
+	else
+	{	// ease over a couple of seconds
+		k = 1 - pow(0.5, bound(0, frametime, 0.25) / 1.4); // half way every 1.4 s
+		water_light = water_light + (light - water_light) * k;
+		water_sky = water_sky + (sky - water_sky) * k;
+		water_sun = water_sun + (sun - water_sun) * k;
+		water_rough = water_rough + (rough - water_rough) * k;
+	}
+
+	if (!water_snap && cltime < water_next_write)
+		return;
+	water_next_write = cltime + 0.1;
+
+	if (water_snap || Water_Diff(water_light, water_light_w) > 0.004)
+	{
+		cvar_set("tremor_water_light", Water_Vec(water_light));
+		water_light_w = water_light;
+	}
+	if (water_snap || Water_Diff(water_sky, water_sky_w) > 0.004)
+	{
+		cvar_set("tremor_water_sky", Water_Vec(water_sky));
+		water_sky_w = water_sky;
+	}
+	if (water_snap || Water_Diff(water_sun, water_sun_w) > 0.004)
+	{
+		cvar_set("tremor_water_sun", Water_Vec(water_sun));
+		water_sun_w = water_sun;
+	}
+	if (water_snap || fabs(water_rough - water_rough_w) > 0.01)
+	{
+		cvar_set("tremor_water_rough", sprintf("%.3f", water_rough));
+		water_rough_w = water_rough;
+	}
+	water_snap = FALSE;
+};

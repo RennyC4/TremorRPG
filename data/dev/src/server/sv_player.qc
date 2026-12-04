@@ -828,17 +828,12 @@ void() FallDamage_Update =
 };
 
 .float swim_stamina_finished;
-.float underwatersfx_finished;
 .float drowning_finished;
 void() WaterUpdate =
 {
-	// Underwater loop: stop it as soon as the head is out. This used to be checked only while still
-	// waist deep, so jumping or climbing straight out of deep water left it playing for up to 10 seconds.
-	if (self.waterlevel < 3 && self.underwatersfx_finished > time)
-	{
-		stuffcmd (self, sprintf("stopsound %s\n", "inwater.wav")); // sound
-		self.underwatersfx_finished = time;
-	}
+	// The underwater sound loop is played by the client now (Player_UnderwaterSound, cl_player.qc).
+	// It used to be stuffcmd "play"/"stopsound" from here, but FTE's stopsound command stops EVERY
+	// sound (it ignores the name), so coming up for air killed the music.
 
 	if (self.waterlevel > 1)
 	{
@@ -848,16 +843,6 @@ void() WaterUpdate =
 			sprint(self, PRINT_HIGH, strcat("Lantern is unlit\n"));
 			self.effects &= ~EF_BRIGHTLIGHT;
 			self.lantern = FALSE;
-		}
-
-		if (self.waterlevel >= 3)
-		{
-
-			if (self.underwatersfx_finished < time)
-			{
-				stuffcmd (self, sprintf("play %s\n", "inwater.wav")); // sound
-				self.underwatersfx_finished = time + 9.9;
-			}
 		}
 
 		float stamcalc = 0.01 + (self.skill_swim * 0.0025); // stamina calculation
@@ -1743,12 +1728,6 @@ void(float type) PlayerSpawn =
 	}
 	else // respawning from death
 	{
-		if (self.underwatersfx_finished > time) // remove left over sound
-		{
-			stuffcmd (self, sprintf("stopsound %s\n", "inwater.wav")); // sound
-			self.underwatersfx_finished = time;
-		}
-
 		centerprint (self, ""); // clear centerprint
 		self.melee_finished = time + 1; // prevent attack on respawn
 

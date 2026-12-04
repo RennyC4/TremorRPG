@@ -35,6 +35,7 @@ client/cl_ally.qc
 client/cl_camera.qc
 client/cl_misc.qc
 client/cl_weather.qc
+client/cl_water.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc

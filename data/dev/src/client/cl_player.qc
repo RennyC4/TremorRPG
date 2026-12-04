@@ -1504,6 +1504,52 @@ void() Player_Alerts =
 		lowmana_warned = FALSE;
 };
 
+//
+// Underwater ambience, heard only by this player.
+// The server used to send stuffcmd "play inwater.wav" / "stopsound inwater.wav", but FTE's stopsound
+// command stops EVERY sound (it ignores the name), so surfacing (or bobbing at the surface) killed
+// the music. It now plays on its own channel of the local player and only that channel is stopped.
+//
+#define CHAN_UNDERWATER 12      // and 13. Music uses 10 and 11.
+#define UNDERWATER_LOOP 9.9     // restart interval, same as the server used. inwater.wav is 11.3 s, so
+                                // consecutive copies overlap; they alternate channels so neither is cut.
+#define UNDERWATER_GRACE 0.25   // keep playing this long after the head comes up (bobbing at the surface)
+
+float underwater_started;      // when the loop was last (re)started, 0 = not playing
+float underwater_out_since;    // when the head came up, 0 = still under
+float underwater_alt;          // which of the two channels the next copy goes on
+
+void() Player_UnderwaterSound =
+{
+	if (self.waterlevel >= 3 && self.health > 0)
+	{
+		underwater_out_since = 0;
+		if (!underwater_started || time >= underwater_started + UNDERWATER_LOOP || time < underwater_started)
+		{
+			sound(self, CHAN_UNDERWATER + underwater_alt, "inwater.wav", 1, ATTN_NONE, 100, 0, 0);
+			underwater_alt = 1 - underwater_alt;
+			underwater_started = time;
+		}
+		return;
+	}
+
+	if (!underwater_started)
+		return;
+
+	if (!underwater_out_since)
+		underwater_out_since = time;
+
+	if (self.health <= 0 || time - underwater_out_since >= UNDERWATER_GRACE || time < underwater_out_since)
+	{
+		// stop only these two channels
+		soundupdate(self, CHAN_UNDERWATER, "", -1, 0, 100, 0, 0);
+		soundupdate(self, CHAN_UNDERWATER + 1, "", -1, 0, 100, 0, 0);
+		underwater_started = 0;
+		underwater_out_since = 0;
+		underwater_alt = 0;
+	}
+};
+
 void() Player_Think =
 {
 	float player_loggedin = getstatf(STAT_LOGGEDIN);
@@ -1527,6 +1573,8 @@ void() Player_Think =
 		PlayerOnGround = FALSE;
 
 	Player_DoAttack(); // attack goes before health check for respawning
+
+	Player_UnderwaterSound(); // before the health check, so dying underwater stops it
 
 	if (self.health <= 0)
 		return;
