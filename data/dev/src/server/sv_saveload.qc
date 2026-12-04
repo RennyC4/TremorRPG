@@ -18,6 +18,7 @@
 //	[SKILLS]
 //	[INVENTORY]
 //	[SPELLS]
+//	[HOTBAR]
 //	[SECURITY]
 //
 
@@ -189,6 +190,61 @@ float(string section) FindSection =
 	}
 
 	return -1;
+};
+
+// ============================================================
+// HOTBAR (2026-12-04, sv_hotbar.qc)
+// ============================================================
+// One line per slot: HOTBAR_1=I:Health Potion (item), HOTBAR_2=S:Thorn (spell), HOTBAR_3= (empty).
+// Older saves have no [HOTBAR] section: every slot loads empty.
+
+void(float f, entity targ) Hotbar_WriteEntries =
+{
+	float i;
+	string value;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		value = "";
+		if (targ.hotbar_type[i] == HOTBAR_ITEM)
+			value = strcat("I:", targ.hotbar_name[i]);
+		else if (targ.hotbar_type[i] == HOTBAR_SPELL)
+			value = strcat("S:", targ.hotbar_name[i]);
+
+		SaveString(f, strcat("HOTBAR_", ftos(i + 1)), value);
+	}
+};
+
+// Read the slots from the loaded save (LoadCharacterFile)
+void(entity targ) Hotbar_ReadEntries =
+{
+	float i;
+	string value;
+	string name;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		targ.hotbar_type[i] = HOTBAR_EMPTY;
+		targ.hotbar_name[i] = "";
+
+		value = ReadSaveString(strcat("HOTBAR_", ftos(i + 1)));
+		name = strtrim(substring(value, 2, 999));
+
+		if (name == "")
+			continue;
+
+		if (substring(value, 0, 2) == "I:")
+			targ.hotbar_type[i] = HOTBAR_ITEM;
+		else if (substring(value, 0, 2) == "S:")
+			targ.hotbar_type[i] = HOTBAR_SPELL;
+		else
+			continue;
+
+		targ.hotbar_name[i] = name;
+	}
+
+	targ.hotbar_dirty = TRUE; // send the loaded bar to CSQC
+	targ.hotbar_save_pending = FALSE;
 };
 
 // ============================================================
@@ -439,6 +495,12 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	}
 
 	// ========================================================
+	// HOTBAR (after SPELLS: the inventory loader reads up to [SPELLS], the spell loader up to the next section)
+	// ========================================================
+	SaveSection(f, "HOTBAR");
+	Hotbar_WriteEntries(f, targ);
+
+	// ========================================================
 	// SECURITY
 	// ========================================================
 
@@ -454,6 +516,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
 	targ.inv_save_pending = FALSE; // the inventory was just written
+	targ.hotbar_save_pending = FALSE; // and the hotbar
 	Quest_SavePlayer(targ); // clears quest_save_pending
 
 	if (!targ.inv_save_pending && !targ.quest_save_pending)
@@ -881,6 +944,12 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	}
 
 	// ========================================================
+	// HOTBAR
+	// ========================================================
+
+	Hotbar_ReadEntries(self);
+
+	// ========================================================
 	// FINALIZE
 	// ========================================================
 
@@ -988,12 +1057,80 @@ void(entity targ) SaveInventory =
 	fclose(f);
 };
 
-// Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests (sv_customdefs.qc).
+// ============================================================
+// SAVE HOTBAR ONLY
+// ============================================================
+// Rewrites just the [HOTBAR] section, like SaveInventory. A save without one (made before the hotbar
+// existed) gets it added in front of [SECURITY].
+
+void(entity targ) SaveHotbar =
+{
+	string filename;
+	float f;
+	float i;
+	float hotbar_section;
+	float next_section;
+
+	targ.hotbar_save_pending = FALSE; // see Save_MarkHotbar / Player_FlushPendingSaves
+
+	filename = strcat("chr/", targ.loginname, ".chr");
+
+	if (!LoadCharacterFile(filename))
+		return;
+
+	hotbar_section = FindSection("HOTBAR");
+
+	if (hotbar_section >= 0)
+	{
+		// Find next section after the hotbar
+		next_section = save_line_count;
+
+		for (i = hotbar_section + 1; i < save_line_count; i++)
+		{
+			if (substring(save_lines[i],0,1) == "[")
+			{
+				next_section = i;
+				break;
+			}
+		}
+	}
+	else
+	{
+		hotbar_section = FindSection("SECURITY");
+		if (hotbar_section < 0)
+			hotbar_section = save_line_count;
+		next_section = hotbar_section; // insert, nothing to replace
+	}
+
+	f = fopen(filename, FILE_WRITE);
+	if (f < 0)
+		return;
+
+	// Everything before the hotbar
+	for (i = 0; i < hotbar_section; i++)
+		fputs(f, save_lines[i], "\n");
+
+	// The hotbar
+	fputs(f, "[HOTBAR]\n");
+	Hotbar_WriteEntries(f, targ);
+	if (next_section < save_line_count)
+		fputs(f, "\n"); // blank line before the next section, like SaveSection writes
+
+	// Everything after the hotbar
+	for (i = next_section; i < save_line_count; i++)
+		fputs(f, save_lines[i], "\n");
+
+	fclose(f);
+};
+
+// Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests / Save_MarkHotbar (sv_customdefs.qc).
 // Called from PlayerPostThink once save_pending_time has passed.
 void(entity p) Player_FlushPendingSaves =
 {
 	if (p.inv_save_pending)
 		SaveInventory(p);
+	if (p.hotbar_save_pending)
+		SaveHotbar(p);
 	if (p.quest_save_pending)
 		Quest_SavePlayer(p);
 	p.save_pending_time = 0;

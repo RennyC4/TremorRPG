@@ -172,6 +172,7 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 
             self.inventory_count[i] += count;
 			self.inv_dirty = TRUE;
+			self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
 			return;
         }
     }
@@ -210,6 +211,7 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
     self.inventory_count[self.inv_count] = count;
     self.inv_count++;
 	self.inv_dirty = TRUE;
+	self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
 	
 	if (itemname == "Hatchet")
 		self.hatchet_durability = 100;
@@ -297,6 +299,7 @@ void(string itemname) CSEv_PlayerSellItem_s =
         if (self.inventory[i] == itemname)
         {
             self.inv_dirty = TRUE;
+            self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
             self.inventory_count[i] -= count;
             if (self.inventory_count[i] <= 0)
             {
@@ -329,6 +332,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 		{	
 			targ.inventory_count[i] += count;
 			targ.inv_dirty = TRUE;
+			targ.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
 			Quest_Event(targ, "collect", strtolower(itemname), count); // stacking onto an existing item counts as collecting too
 			return TRUE;
 		}
@@ -349,6 +353,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 	targ.inventory_count[targ.inv_count] = count;
 	targ.inv_count++;
 	targ.inv_dirty = TRUE;
+	targ.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
 	return TRUE;
 };
 
@@ -362,6 +367,7 @@ void(entity player, string itemname, float count) RemoveFromInventory =
         if (player.inventory[i] == itemname)
         {
             player.inv_dirty = TRUE;
+            player.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
             player.inventory_count[i] -= count;
             if (player.inventory_count[i] <= 0)
             {
@@ -390,6 +396,7 @@ void(entity player) DeleteInventory =
 
 	player.inv_count = 0; // Reset inventory count
 	player.inv_dirty = TRUE;
+	player.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
 };
 
 // item check thinking
@@ -575,16 +582,6 @@ void(string itemname) CSEv_UseItem_s =
 		Player_EquipItem(itemname, 3);
 	
 	Quest_Event(self, "use", strtolower(itemname), 1);
-};
-
-// Quick-use hotkeys (quick_health / quick_mana) from CSQC
-// Only the two potions are allowed, and they go through CSEv_UseItem_s so ownership is checked
-void(float id, string itemname) CSEv_Player_UseItem_fs =
-{
-	if (id == 0 && itemname == "Health Potion")
-		CSEv_UseItem_s(itemname);
-	else if (id == 2 && itemname == "Mana Potion")
-		CSEv_UseItem_s(itemname);
 };
 
 // called whenever we need to send player/client ONLY inventory data to CSQC

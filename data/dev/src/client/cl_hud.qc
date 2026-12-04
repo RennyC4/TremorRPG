@@ -9,6 +9,9 @@ vector magic_scroll_offset;
 float(vector startpos, float max_width, string text) UI_DrawWrappedText;
 void(vector pos) Draw_3DPDoll;
 string(string s) StripColors;
+float(float type, string name) Hotbar_IsPicking; // cl_hotbar.qc
+void(float type, string name) Hotbar_TogglePick; // cl_hotbar.qc
+float() Hotbar_TextBaseline; // cl_hotbar.qc
 
 //
 // Quest log - client side
@@ -645,7 +648,7 @@ void() Draw_CastingStat =
 
 	// position
 	float str_width = stringwidth(cast_string, 1, [12, 12]);
-	vector text_pos = [(g_width / 2) - (str_width / 2), g_height - 15];
+	vector text_pos = [(g_width / 2) - (str_width / 2), Hotbar_TextBaseline() - 15]; // above the hotbar (cl_hotbar.qc)
 
 	// text effects
 	float wobble = sin(time * 3) * 0.5;
@@ -1664,6 +1667,12 @@ void() User_MagicScreen =
 
 		vector btn_size = [UI(32), UI(10)];
 		my_button(btn, row - [UI(8), 0], btn_size, "Equip", "") ? sendevent("EquipSpell", "s", s) : 0;
+
+		// Hotbar: pick this spell, then a slot (cl_hotbar.qc). Yellow while it waits for the slot.
+		string bind_btn = strcat("spellbind_", ftos(list_index));
+		string bind_label = Hotbar_IsPicking(HOTBAR_SPELL, s) ? "^3Bind" : "Bind";
+		if (my_button(bind_btn, row - [UI(50), 0], btn_size, bind_label, ""))
+			Hotbar_TogglePick(HOTBAR_SPELL, s);
 	}
 
 	sui_list_view_end();
@@ -1798,6 +1807,12 @@ void() User_InventoryScreen =
 
 		my_button(use_btn, row - [UI(8), 0], btn_size, "Use", "") ? sendevent("UseItem", "s", item) : 0;
 		my_button(drop_btn, row - [UI(50), 0], btn_size, "Drop", "") ? sendevent("DropItem", "s", item) : 0;
+
+		// Hotbar: pick this item, then a slot (cl_hotbar.qc). Yellow while it waits for the slot.
+		string bind_btn = strcat("b_", item);
+		string bind_label = Hotbar_IsPicking(HOTBAR_ITEM, item) ? "^3Bind" : "Bind";
+		if (my_button(bind_btn, row - [UI(92), 0], btn_size, bind_label, ""))
+			Hotbar_TogglePick(HOTBAR_ITEM, item);
 	}
 
 	sui_list_view_end();

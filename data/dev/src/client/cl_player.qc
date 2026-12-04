@@ -840,6 +840,8 @@ void() Player_Screen =
 		cl_last_menu = player_menu;
 	}
 
+	Hotbar_BeginFrame(player_menu); // cl_hotbar.qc: cancels a binding whose screen closed
+
 	if (player_menu > 0)
 	{
 		setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale")); // enable mouse cursor when menus are active
@@ -864,12 +866,14 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_SkillsScreen();
 			Draw_HUDIcons();
+			Hotbar_Draw(player_menu); // cl_hotbar.qc
 		}
 		if (player_menu == MENU_INVENTORY)
 		{
 			Draw_EventLog();
 			User_InventoryScreen();
 			Draw_HUDIcons();
+			Hotbar_Draw(player_menu); // after the screen: drawn over its backdrop, slots clickable for binding
 			Draw_ToolTip(); // tool tips draw over everything else
 		}
 		if (player_menu == MENU_MAGIC)
@@ -877,6 +881,7 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_MagicScreen();
 			Draw_HUDIcons();
+			Hotbar_Draw(player_menu); // after the screen: drawn over its backdrop, slots clickable for binding
 			Draw_ToolTip(); // tool tips draw over everything else
 		}
 		if (player_menu == MENU_DIALOGUE)
@@ -901,6 +906,7 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_QuestLogScreen();
 			Draw_HUDIcons();
+			Hotbar_Draw(player_menu); // cl_hotbar.qc
 		}		
 		if (player_menu == MENU_QUESTPREVIEW)
 		{
@@ -953,6 +959,7 @@ void() Player_Screen =
 			Coords_Draw();
 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
 			Draw_HUDIcons(); // draw hud icons last!
+			Hotbar_Draw(player_menu); // cl_hotbar.qc, before the casting text which sits above it
 			if (casting > time)
 				Draw_CastingStat();
 		}
@@ -964,7 +971,7 @@ void() Player_Screen =
 			{
 				string msg1 = "You possess skill points!";
 				float tw = (stringwidth(msg1, 0, [12,12]) / 2);
-				vector txtpos = [(g_width * 0.5) - tw, g_height - 25];
+				vector txtpos = [(g_width * 0.5) - tw, Hotbar_TextBaseline() - 25]; // above the hotbar (cl_hotbar.qc)
 				float fade = 0.5 + 0.5 * sin(time * 2);
 				vector colour = [fade, 0, 0];
 

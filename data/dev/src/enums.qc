@@ -65,3 +65,29 @@ float(float a) Net_AngleQ =
 // 0 = clear, up to 1 = heavy rain. Clients ease towards it and draw / play everything locally (cl_weather.qc).
 // 109 / 110 are the netcull distances, 111-113 the player physics stats.
 #define STAT_WEATHER 114
+
+//
+// Hotbar (2026-12-04): shared between SSQC and CSQC (sv_hotbar.qc / cl_hotbar.qc)
+//
+// 10 quick slots, each bound to an item or a spell. The server owns the bindings (saved with the
+// character) and sends the whole bar to its owner with CSQC_HOTBAR when a binding or the count of a
+// bound item changes. Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10".
+#define CSQC_HOTBAR 29 // (28 is CSQC_LIGHTNING, sh_daynight.qc) per slot: byte type, [string name], [float count for items]
+#define HOTBAR_SLOTS 10
+#define HOTBAR_EMPTY 0
+#define HOTBAR_ITEM 1 // used / equipped like the inventory "Use" button
+#define HOTBAR_SPELL 2 // memorized like the magic screen "Equip" button (name without "Spell - ")
+
+// Menus a hotbar slot can be used from: none, or the player's own screens (not NPC dialogue / shops / bank / login)
+float(float menu) Hotbar_MenuAllows =
+{
+	return (menu == MENU_OFF || menu == MENU_CHARACTER || menu == MENU_INVENTORY || menu == MENU_MAGIC || menu == MENU_QUESTLOG);
+};
+
+// "Spell - Thorn" -> "Thorn" (the spell list and spell scrolls use the prefix, spell_equipped doesn't)
+string(string s) Hotbar_SpellName =
+{
+	if (substring(s, 0, 8) == "Spell - ")
+		return substring(s, 8, strlen(s) - 8);
+	return s;
+};

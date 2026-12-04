@@ -11,6 +11,8 @@ void(entity targ, float type) CSEv_Player_SaveChar;
 void(entity player) SendPlayerInventory;
 void(entity player) SendMagicSpells;
 void(entity p) Player_FlushPendingSaves; // sv_saveload.qc
+void(entity p) Hotbar_Send; // sv_hotbar.qc
+void(entity p) Hotbar_Clear; // sv_hotbar.qc
 void() ClientKill = {};
 void() SetNewParms = {};
 void(float elapsedtime) SV_PausedTic = {};
@@ -1211,6 +1213,12 @@ void() PlayerPreThink =
 		SendMagicSpells(self); // send magic spells to CSQC
 		self.spells_dirty = FALSE;
 	}
+	// The hotbar is on screen all the time, so it goes out whenever a binding or a bound item's count changed
+	if (self.hotbar_dirty && self.loggedin && self.classname == "player")
+	{
+		Hotbar_Send(self); // sv_hotbar.qc
+		self.hotbar_dirty = FALSE;
+	}
 
 	CheckImpulses();
 };
@@ -1942,6 +1950,7 @@ void() ClientDisconnect =
 	self.quest_save_pending = FALSE;
 	self.save_pending_time = 0;
 	self.menu_last_seen = 0;
+	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
 
 	player_chain_remove(self); // clean up removed player
 	setmodel (self, string_null);
@@ -2073,6 +2082,8 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		self.pvp = FALSE;
 
 		self.spell_equipped = "None";
+
+		Hotbar_Clear(self); // a new character starts with an empty hotbar
 
 		forceinfokey(self, "name", LOGIN_NAME);
 		self.displayname = self.loginname;

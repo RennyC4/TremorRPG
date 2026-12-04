@@ -1,0 +1,687 @@
+//
+// NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false"): never put a call
+// with side effects, or an index that's only valid when the left side is true, on the right of them.
+//
+// Hotbar (2026-12-04): 10 quick slots for items and spells, like a WoW action bar
+//
+// - Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10" (default.cfg; Hotbar_MigrateBinds updates older configs).
+//   Using an item slot works like the inventory "Use" button (drink, eat, equip...), a spell slot
+//   memorizes the spell like the magic screen "Equip" button.
+// - The slots can be clicked whenever the mouse cursor is on (cursor mode or a menu).
+// - Binding: "Bind" on an inventory / magic screen row, then click a slot or press its key.
+//   Esc or right-click cancels. Right-click a slot on those screens to clear it.
+// - The server owns the bindings and saves them with the character (sv_hotbar.qc). It sends the whole
+//   bar with CSQC_HOTBAR, including the inventory count of every bound item.
+//
+// Drawn at the bottom centre between the event log and the chat box, or above the chat box when the
+// screen is too narrow for that (4:3, 5:4).
+//
+
+float hotbar_type[HOTBAR_SLOTS]; // HOTBAR_EMPTY / HOTBAR_ITEM / HOTBAR_SPELL
+string hotbar_name[HOTBAR_SLOTS]; // item name, or spell name without "Spell - "
+float hotbar_count[HOTBAR_SLOTS]; // items: how many are in the inventory
+float hotbar_flash[HOTBAR_SLOTS]; // time the slot was last used, for the press flash
+
+// Binding: the item / spell whose "Bind" button was clicked, waiting for a slot
+float hotbar_pick_type; // HOTBAR_EMPTY = not binding
+string hotbar_pick_name;
+float hotbar_pick_menu; // the screen it was started from, binding is cancelled when that screen closes
+
+float hotbar_hover; // slot under the mouse cursor + 1, 0 = none (set while drawing)
+
+// Layout, worked out every frame by Hotbar_Layout
+float hotbar_shown; // drawn this frame
+float hotbar_top; // top of the bar, texts at the bottom centre go above it (Hotbar_TextBaseline)
+vector hotbar_origin; // top-left of slot 1
+vector hotbar_slotsize;
+float hotbar_gap;
+float hotbar_pad; // inside a slot
+float hotbar_fs; // font size of the slot texts
+
+// Key names shown on the slots, refreshed now and then from the real binds
+string hotbar_keylabel[HOTBAR_SLOTS];
+float hotbar_keylabel_next;
+
+// Name wrapping cache (two lines per slot)
+string hotbar_wrapkey[HOTBAR_SLOTS];
+string hotbar_line1[HOTBAR_SLOTS];
+string hotbar_line2[HOTBAR_SLOTS];
+
+#define HOTBAR_SIDE_MARGIN 236 // UI units left free on each side: the event log (left) and chat box (right) are 230 wide
+#define HOTBAR_SLOT_MAX 56 // slot width, UI units
+#define HOTBAR_SLOT_MIN 40 // narrower than this between the event log and the chat box: use the raised layout
+#define HOTBAR_SLOT_HEIGHT 36
+#define HOTBAR_GAP 3
+#define HOTBAR_FLASH_TIME 0.2
+
+vector HOTBAR_KEY_COLOUR = '1 0.85 0.4';
+vector HOTBAR_SPELL_COLOUR = '0.45 0.9 0.9';
+
+// =========================================================
+// NETWORK
+// =========================================================
+
+// CSQC_HOTBAR (cl_main.qc CSQC_Parse_Event)
+void() Hotbar_Parse =
+{
+	float i;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		hotbar_type[i] = readbyte();
+		hotbar_name[i] = "";
+		hotbar_count[i] = 0;
+
+		if (hotbar_type[i] != HOTBAR_EMPTY)
+			hotbar_name[i] = readstring();
+		if (hotbar_type[i] == HOTBAR_ITEM)
+			hotbar_count[i] = readfloat();
+	}
+};
+
+// =========================================================
+// STATE
+// =========================================================
+
+// Holding / wearing it (from the equipment stats)
+float(string itemname) Hotbar_IsEquipped =
+{
+	if (itemname == "" || itemname == "None" || itemname == "Unarmed" || itemname == "Empty")
+		return FALSE;
+
+	return (getstats(STAT_MAINHAND) == itemname || getstats(STAT_OFFHAND) == itemname
+		|| getstats(STAT_ARMORNAME) == itemname || getstats(STAT_HELMETNAME) == itemname);
+};
+
+// Count in the client's copy of the inventory (sent while the inventory screen is open)
+float(string itemname) Hotbar_InventoryCount =
+{
+	float i;
+
+	for (i = 0; i < inv_count && i < MAX_INVENTORY; i++)
+	{
+		if (inventory[i] == itemname)
+			return inventory_count[i];
+	}
+	return 0;
+};
+
+// TRUE while this item / spell is waiting for a slot (the inventory / magic screens highlight its "Bind" button)
+float(float type, string name) Hotbar_IsPicking =
+{
+	return (hotbar_pick_type != HOTBAR_EMPTY && hotbar_pick_type == type && hotbar_pick_name == name);
+};
+
+// Returns TRUE if a binding was cancelled
+float() Hotbar_CancelPick =
+{
+	if (hotbar_pick_type == HOTBAR_EMPTY)
+		return FALSE;
+
+	hotbar_pick_type = HOTBAR_EMPTY;
+	hotbar_pick_name = "";
+	return TRUE;
+};
+
+// "Bind" button: start choosing a slot for this item / spell, or stop if it already was
+void(float type, string name) Hotbar_TogglePick =
+{
+	if (Hotbar_IsPicking(type, name))
+	{
+		Hotbar_CancelPick();
+		return;
+	}
+
+	hotbar_pick_type = type;
+	hotbar_pick_name = name;
+	hotbar_pick_menu = getstatf(STAT_MENU);
+};
+
+// Bind the item / spell being picked to a slot
+void(float slot) Hotbar_Assign =
+{
+	float type = hotbar_pick_type;
+	string name = hotbar_pick_name;
+
+	Hotbar_CancelPick();
+
+	if (type == HOTBAR_SPELL)
+		name = Hotbar_SpellName(name);
+
+	sendevent("HotbarSet", "ffs", slot, type, name);
+
+	// Show it right away, the server answers with the real bar (and reverts it if it was refused)
+	hotbar_type[slot] = type;
+	hotbar_name[slot] = name;
+	hotbar_count[slot] = (type == HOTBAR_ITEM) ? Hotbar_InventoryCount(name) : 0;
+	hotbar_flash[slot] = time;
+};
+
+// Empty a slot (right-click on the inventory / magic screens)
+void(float slot) Hotbar_ClearSlot =
+{
+	if (hotbar_type[slot] == HOTBAR_EMPTY)
+		return;
+
+	sendevent("HotbarSet", "ffs", slot, HOTBAR_EMPTY, "");
+
+	hotbar_type[slot] = HOTBAR_EMPTY;
+	hotbar_name[slot] = "";
+	hotbar_count[slot] = 0;
+};
+
+// Key press ("hotbar N") or click on a slot. slot: 0-9.
+void(float slot) Hotbar_Activate =
+{
+	float player_menu = getstatf(STAT_MENU);
+
+	if (!getstatf(STAT_LOGGEDIN) || player_menu == MENU_LOGIN)
+		return;
+
+	// Choosing a slot for an item / spell: this is the slot
+	if (hotbar_pick_type != HOTBAR_EMPTY)
+	{
+		Hotbar_Assign(slot);
+		return;
+	}
+
+	if (!Hotbar_MenuAllows(player_menu) || getstatf(STAT_HEALTH) <= 0)
+		return;
+	if (hotbar_type[slot] == HOTBAR_EMPTY)
+		return;
+
+	hotbar_flash[slot] = time;
+
+	// Already holding / wearing it, and no spare one to use
+	if (hotbar_type[slot] == HOTBAR_ITEM && hotbar_count[slot] <= 0 && Hotbar_IsEquipped(hotbar_name[slot]))
+		return;
+
+	sendevent("HotbarUse", "f", slot);
+};
+
+// "hotbar N" console command, N = 1..10 (cl_main.qc CSQC_ConsoleCommand)
+void(string arg) Hotbar_Command =
+{
+	float n = stof(arg);
+
+	if (n < 1 || n > HOTBAR_SLOTS || n != floor(n))
+	{
+		print(sprintf("usage: hotbar <1-%g>\n", HOTBAR_SLOTS));
+		return;
+	}
+	Hotbar_Activate(n - 1);
+};
+
+// Right mouse button down (cl_main.qc CSQC_InputEvent). Returns TRUE if the hotbar used the click.
+float(float player_menu) Hotbar_RightClick =
+{
+	if (player_menu != MENU_INVENTORY && player_menu != MENU_MAGIC)
+		return FALSE;
+
+	// Cancels choosing a slot
+	if (Hotbar_CancelPick())
+		return TRUE;
+
+	// Clears the slot under the cursor (nested: && doesn't short-circuit, hotbar_type[-1] would be read)
+	if (hotbar_hover > 0)
+	{
+		if (hotbar_type[hotbar_hover - 1] != HOTBAR_EMPTY)
+		{
+			Hotbar_ClearSlot(hotbar_hover - 1);
+			return TRUE;
+		}
+	}
+	return FALSE;
+};
+
+// Old configs bound 1-9 to "impulse 1-9" (only impulse 1 did anything: a developer / cheat helper, still
+// available as "impulse 1" in the console). Move those keys, and an unbound 0, to the hotbar.
+// Keys bound to anything else are left alone. Called from CSQC_WorldLoaded.
+// Also unbinds the removed quick_health / quick_mana commands (z / x), potions go on the hotbar now.
+void() Hotbar_MigrateBinds =
+{
+	float n;
+	float keynum;
+	string keyname;
+	string current;
+
+	for (n = 1; n <= HOTBAR_SLOTS; n++)
+	{
+		keyname = (n == HOTBAR_SLOTS) ? "0" : ftos(n);
+		keynum = stringtokeynum(keyname);
+		if (keynum < 0)
+			continue;
+
+		current = getkeybind(keynum);
+		if (current == "" || current == strcat("impulse ", ftos(n)))
+			localcmd(sprintf("bind %s \"hotbar %g\"\n", keyname, n));
+	}
+
+	_sui_unbind("quick_health"); // sui_sys.qc: unbinds every key bound to the command
+	_sui_unbind("quick_mana");
+};
+
+// Called at the start of Player_Screen every frame
+void(float player_menu) Hotbar_BeginFrame =
+{
+	hotbar_shown = FALSE;
+	hotbar_hover = 0;
+
+	// Binding only lasts while the screen it was started from is open
+	if (hotbar_pick_type != HOTBAR_EMPTY && (player_menu != hotbar_pick_menu || getstatf(STAT_HEALTH) <= 0))
+		Hotbar_CancelPick();
+};
+
+// Texts drawn at the bottom centre of the screen (casting, bonfire) use this as their bottom edge
+float() Hotbar_TextBaseline =
+{
+	if (hotbar_shown)
+		return hotbar_top;
+	return g_height;
+};
+
+// =========================================================
+// LAYOUT
+// =========================================================
+
+void() Hotbar_Layout =
+{
+	float gap = UI(HOTBAR_GAP);
+	float gaps = gap * (HOTBAR_SLOTS - 1);
+	float left_edge = UI(HOTBAR_SIDE_MARGIN);
+	float right_edge = g_width - UI(HOTBAR_SIDE_MARGIN);
+	float slot_w;
+	float total;
+	float left;
+	float bottom;
+
+	hotbar_fs = max(4.5, UI(9));
+	hotbar_pad = UI(2.5);
+	hotbar_gap = gap;
+
+	// The memorized spell's name is drawn right of the mana bar (cl_hud.qc Draw_Mana), keep clear of it
+	string spellname = getstats(STAT_SPELLEQUIPPED);
+	if (spellname != "")
+		left_edge = max(left_edge, UI(178) + stringwidth(spellname, FALSE, MENU_TEXT_SMALL) + UI(6));
+
+	slot_w = min(UI(HOTBAR_SLOT_MAX), (right_edge - left_edge - gaps) / HOTBAR_SLOTS);
+
+	if (slot_w >= UI(HOTBAR_SLOT_MIN))
+	{
+		// Wide screens: between the event log and the chat box, just above the exp bar.
+		// Centred on the screen when that fits, otherwise pushed right of the spell name.
+		total = slot_w * HOTBAR_SLOTS + gaps;
+		left = min(max(left_edge, (g_width - total) * 0.5), right_edge - total);
+		bottom = g_height * 0.99 - UI(5); // the exp bar starts at 99% (Draw_Exp)
+	}
+	else
+	{
+		// Narrow screens: above the chat box (its top is at g_height - UI(107), Draw_ChatLog), right of the event log
+		left_edge = UI(HOTBAR_SIDE_MARGIN);
+		right_edge = g_width - UI(8);
+		slot_w = min(UI(HOTBAR_SLOT_MAX), (right_edge - left_edge - gaps) / HOTBAR_SLOTS);
+		total = slot_w * HOTBAR_SLOTS + gaps;
+		left = left_edge + (right_edge - left_edge - total) * 0.5;
+		bottom = g_height - UI(115);
+	}
+
+	// Tall enough for the key row and two lines of name, even when the font is at its minimum size
+	float slot_h = max(UI(HOTBAR_SLOT_HEIGHT), hotbar_pad * 2 + hotbar_fs * 3 + UI(2));
+
+	hotbar_slotsize = [slot_w, slot_h];
+	hotbar_origin = [left, bottom - slot_h];
+	hotbar_top = hotbar_origin_y - UI(3); // the panel behind the slots
+};
+
+// =========================================================
+// TEXT FITTING
+// =========================================================
+
+// Longest start of 'text' that fits in maxw (at least one character)
+float(string text, vector size, float maxw) Hotbar_FitChars =
+{
+	float n;
+	float len = strlen(text);
+
+	for (n = len; n > 1; n--)
+	{
+		if (stringwidth(substring(text, 0, n), FALSE, size) <= maxw)
+			return n;
+	}
+	return min(1, len);
+};
+
+// 'text' cut short with ".." if it doesn't fit in maxw
+string(string text, vector size, float maxw) Hotbar_Ellipsis =
+{
+	float n;
+
+	if (stringwidth(text, FALSE, size) <= maxw)
+		return text;
+
+	for (n = strlen(text) - 1; n > 0; n--)
+	{
+		if (stringwidth(strcat(substring(text, 0, n), ".."), FALSE, size) <= maxw)
+			return strcat(substring(text, 0, n), "..");
+	}
+	return "..";
+};
+
+// Split a name over at most two lines (between words where possible) into hotbar_line1/2[slot]
+void(float slot, string text, float fs, float maxw) Hotbar_Wrap =
+{
+	vector size = [fs, fs];
+	float len = strlen(text);
+	float cut = -1;
+	float i;
+	string key = sprintf("%s|%g|%g", text, fs, maxw);
+
+	if (hotbar_wrapkey[slot] == key)
+		return; // same name and size as last time
+
+	hotbar_wrapkey[slot] = key;
+	hotbar_line1[slot] = text;
+	hotbar_line2[slot] = "";
+
+	if (stringwidth(text, FALSE, size) <= maxw)
+		return;
+
+	// Last space that leaves a first line that fits
+	for (i = 1; i < len; i++)
+	{
+		if (substring(text, i, 1) == " " && stringwidth(substring(text, 0, i), FALSE, size) <= maxw)
+			cut = i;
+	}
+
+	if (cut > 0)
+	{
+		hotbar_line1[slot] = substring(text, 0, cut);
+		hotbar_line2[slot] = strtrim(substring(text, cut + 1, len - cut - 1));
+	}
+	else
+	{
+		// The first word alone is too long: break it where it stops fitting
+		cut = Hotbar_FitChars(text, size, maxw);
+		hotbar_line1[slot] = substring(text, 0, cut);
+		hotbar_line2[slot] = substring(text, cut, len - cut);
+	}
+
+	hotbar_line2[slot] = Hotbar_Ellipsis(hotbar_line2[slot], size, maxw);
+};
+
+// =========================================================
+// DRAWING
+// =========================================================
+
+void(vector pos, vector size, vector colour, float alpha) Hotbar_Box =
+{
+	drawfill(pos, [size_x, 1], colour, alpha, 0); // top
+	drawfill(pos + [0, size_y - 1], [size_x, 1], colour, alpha, 0); // bottom
+	drawfill(pos + [0, 1], [1, size_y - 2], colour, alpha, 0); // left
+	drawfill(pos + [size_x - 1, 1], [1, size_y - 2], colour, alpha, 0); // right
+};
+
+void(vector pos, string text, vector size, vector colour, float alpha) Hotbar_Text =
+{
+	drawstring(pos + [UI(1), UI(1)], text, size, '0 0 0', alpha, 0); // shadow
+	drawstring(pos, text, size, colour, alpha, 0);
+};
+
+void() Hotbar_RefreshKeyLabels =
+{
+	float i;
+	float n;
+
+	if (time < hotbar_keylabel_next)
+		return;
+	hotbar_keylabel_next = time + 0.5;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		n = tokenize(findkeysforcommandex(sprintf("hotbar %g", i + 1)));
+		if (n > 0)
+			hotbar_keylabel[i] = argv(0);
+		else
+			hotbar_keylabel[i] = "";
+	}
+};
+
+void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
+{
+	vector sz = hotbar_slotsize;
+	vector fsz = [hotbar_fs, hotbar_fs];
+	float pad = hotbar_pad;
+	float type = hotbar_type[i];
+	string name = hotbar_name[i];
+	float active = FALSE; // the memorized spell / an item being held or worn
+	float usable = TRUE;
+	string corner = ""; // top right: stack count, "E" (equipped) or a red "0"
+	vector corner_colour = MENU_TEXT_1;
+
+	if (type == HOTBAR_SPELL)
+		active = (name == spell_now);
+	else if (type == HOTBAR_ITEM)
+	{
+		active = Hotbar_IsEquipped(name);
+
+		if (hotbar_count[i] > 1)
+			corner = ftos(hotbar_count[i]);
+		else if (hotbar_count[i] <= 0)
+		{
+			if (active)
+			{
+				corner = "E";
+				corner_colour = '0.45 1 0.45';
+			}
+			else
+			{
+				corner = "0";
+				corner_colour = '1 0.3 0.3';
+				usable = FALSE;
+			}
+		}
+	}
+
+	// Background
+	if (hovered)
+		drawfill(pos, sz, MENU_BUTTON + MENU_HIGHLIGHT * 0.25, 0.9, 0);
+	else
+		drawfill(pos, sz, MENU_BG_DARK, (type == HOTBAR_EMPTY) ? 0.45 : 0.8, 0);
+
+	// Press flash
+	float since = time - hotbar_flash[i];
+	if (hotbar_flash[i] > 0 && since >= 0 && since < HOTBAR_FLASH_TIME)
+		drawfill(pos, sz, '1 1 1', 0.35 * (1 - since / HOTBAR_FLASH_TIME), 0);
+
+	// Border: double and bright for the active one
+	if (active)
+	{
+		Hotbar_Box(pos, sz, MENU_HIGHLIGHT, 1);
+		Hotbar_Box(pos + [1, 1], sz - [2, 2], MENU_HIGHLIGHT, 0.6);
+	}
+	else
+		Hotbar_Box(pos, sz, MENU_BORDER, 0.6);
+
+	// Choosing a slot: every slot pulses
+	if (hotbar_pick_type != HOTBAR_EMPTY)
+		Hotbar_Box(pos, sz, HOTBAR_KEY_COLOUR, 0.5 + 0.4 * sin(time * 6));
+
+	// Key, top left (half the width at most, the corner text gets the other half)
+	string key = hotbar_keylabel[i];
+	if (key != "")
+	{
+		key = substring(key, 0, Hotbar_FitChars(key, fsz, sz_x * 0.5 - pad));
+		Hotbar_Text(pos + [pad, pad], key, fsz, HOTBAR_KEY_COLOUR, (type == HOTBAR_EMPTY) ? 0.55 : 1);
+	}
+
+	// Count / equipped, top right
+	if (corner != "")
+	{
+		float cw = stringwidth(corner, FALSE, fsz);
+		Hotbar_Text(pos + [sz_x - pad - cw, pad], corner, fsz, corner_colour, 1);
+	}
+
+	// Name, centred in the space below the key row
+	if (type != HOTBAR_EMPTY)
+	{
+		float maxw = sz_x - pad * 2;
+		Hotbar_Wrap(i, name, hotbar_fs, maxw);
+
+		string l1 = hotbar_line1[i];
+		string l2 = hotbar_line2[i];
+		vector colour = (type == HOTBAR_SPELL) ? HOTBAR_SPELL_COLOUR : MENU_TEXT_1;
+		float alpha = usable ? 1 : 0.45;
+
+		float area_top = pos_y + pad + hotbar_fs + UI(1);
+		float area_h = pos_y + sz_y - pad - area_top;
+		float lines = (l2 != "") ? 2 : 1;
+		float text_h = hotbar_fs * lines + UI(1) * (lines - 1);
+		float y = area_top + (area_h - text_h) * 0.5;
+
+		Hotbar_Text([pos_x + (sz_x - stringwidth(l1, FALSE, fsz)) * 0.5, y], l1, fsz, colour, alpha);
+		if (l2 != "")
+			Hotbar_Text([pos_x + (sz_x - stringwidth(l2, FALSE, fsz)) * 0.5, y + hotbar_fs + UI(1)], l2, fsz, colour, alpha);
+	}
+};
+
+// Full name and hints above the slot under the cursor
+void(float i, float binding_screen) Hotbar_DrawTooltip =
+{
+	string line1;
+	string line2 = "";
+	string line3 = "";
+	vector size = MENU_TEXT_SMALL;
+	float type = hotbar_type[i];
+
+	if (type == HOTBAR_EMPTY)
+	{
+		line1 = "^7Empty slot";
+		if (binding_screen)
+			line2 = "^8Use \"Bind\" on an item or spell";
+	}
+	else
+	{
+		if (type == HOTBAR_SPELL)
+		{
+			line1 = strcat("^5", hotbar_name[i]);
+			line2 = (hotbar_name[i] == getstats(STAT_SPELLEQUIPPED)) ? "^2Memorized" : "^7Spell: click or press the key to memorize";
+		}
+		else
+		{
+			line1 = strcat("^7", hotbar_name[i]);
+			if (Hotbar_IsEquipped(hotbar_name[i]))
+				line2 = "^2Equipped";
+			else if (hotbar_count[i] <= 0)
+				line2 = "^1None left";
+			else
+				line2 = sprintf("^7In inventory: %g", hotbar_count[i]);
+		}
+		if (binding_screen)
+			line3 = "^8Right-click to clear";
+	}
+
+	float w = max(stringwidth(line1, TRUE, size), max(stringwidth(line2, TRUE, size), stringwidth(line3, TRUE, size)));
+	float lines = 1 + (line2 != "") + (line3 != "");
+	float line_h = size_y + 2;
+	vector box = [w + 8, lines * line_h + 4];
+
+	vector slot_pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+	vector pos;
+	pos_x = bound(2, slot_pos_x + (hotbar_slotsize_x - box_x) * 0.5, g_width - box_x - 2);
+	pos_y = hotbar_top - box_y - UI(3);
+
+	drawfill(pos, box, MENU_BG_DARK, 0.92, 0);
+	Hotbar_Box(pos, box, MENU_BORDER, 0.6);
+
+	vector tpos = pos + [4, 3];
+	drawstring(tpos, line1, size, '1 1 1', 1, 0);
+	if (line2 != "")
+	{
+		tpos_y += line_h;
+		drawstring(tpos, line2, size, '1 1 1', 1, 0);
+	}
+	if (line3 != "")
+	{
+		tpos_y += line_h;
+		drawstring(tpos, line3, size, '1 1 1', 1, 0);
+	}
+};
+
+// "Bind <name>: ..." above the bar while choosing a slot
+void() Hotbar_DrawPickPrompt =
+{
+	string shown = hotbar_pick_name;
+	string colour = "^7";
+
+	if (hotbar_pick_type == HOTBAR_SPELL)
+	{
+		shown = Hotbar_SpellName(shown);
+		colour = "^5";
+	}
+
+	string msg = strcat("^3Bind ", colour, shown, "^7: click a slot or press its key  ^8(Esc / right-click: cancel)");
+	vector size = MENU_TEXT_SMALL;
+	float w = stringwidth(msg, TRUE, size);
+
+	if (w > g_width * 0.95) // shrink to fit narrow screens
+	{
+		size = size * (g_width * 0.95 / w);
+		w = stringwidth(msg, TRUE, size);
+	}
+
+	vector pos = [(g_width - w) * 0.5, hotbar_top - size_y - UI(5)];
+	drawfill(pos - [4, 2], [w + 8, size_y + 4], MENU_BG_DARK, 0.85, 0);
+	drawstring(pos + [1, 1], msg, size, '0 0 0', 1, 0); // shadow
+	drawstring(pos, msg, size, '1 1 1', 1, 0);
+};
+
+// Draw the bar. Called from Player_Screen (cl_player.qc) during play and on the player's own screens.
+void(float player_menu) Hotbar_Draw =
+{
+	float i;
+	float binding_screen = (player_menu == MENU_INVENTORY || player_menu == MENU_MAGIC);
+	string spell_now = getstats(STAT_SPELLEQUIPPED);
+
+	Hotbar_Layout();
+	Hotbar_RefreshKeyLabels();
+	hotbar_shown = TRUE;
+	hotbar_hover = 0;
+
+	// Panel behind the slots
+	float total_w = hotbar_slotsize_x * HOTBAR_SLOTS + hotbar_gap * (HOTBAR_SLOTS - 1);
+	vector panel_pos = hotbar_origin - [UI(3), UI(3)];
+	vector panel_size = [total_w + UI(6), hotbar_slotsize_y + UI(6)];
+	drawfill(panel_pos, panel_size, MENU_BG, 0.45, 0);
+	Hotbar_Box(panel_pos, panel_size, MENU_BORDER, 0.3);
+
+	// Full screen frame aligned to the top left, so the click areas below are in screen coordinates
+	// whatever alignment the HUD code before this left on the root frame
+	sui_push_frame([0, 0], [g_width, g_height]);
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		vector pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+		string id = strcat("hotbar_slot", ftos(i));
+		float hovered = FALSE;
+
+		// Clickable only while the mouse cursor is on (cursor mode, or a menu turned it on)
+		if (cursor_mode)
+		{
+			sui_action_element(pos, hotbar_slotsize, id, sui_noop);
+			hovered = sui_is_hovered(id);
+			if (hovered)
+				hotbar_hover = i + 1;
+			if (sui_is_clicked(id))
+				Hotbar_Activate(i);
+		}
+
+		Hotbar_DrawSlot(i, pos, hovered, spell_now);
+	}
+
+	sui_pop_frame();
+
+	if (hotbar_pick_type != HOTBAR_EMPTY)
+		Hotbar_DrawPickPrompt();
+	else if (hotbar_hover > 0)
+		Hotbar_DrawTooltip(hotbar_hover - 1, binding_screen);
+};

@@ -239,3 +239,19 @@ void(entity p) Save_MarkQuests =
 .float last_pitch_q; // players: Player_PitchQ, sent with the yaw (other clients bend the spine with it)
 .vector last_angles_q; // monsters / allies: Net_AngleQ of each angle
 .float last_alpha_q;
+
+//
+// Hotbar (2026-12-04): see sv_hotbar.qc and enums.qc
+//
+.float hotbar_type[HOTBAR_SLOTS]; // HOTBAR_EMPTY / HOTBAR_ITEM / HOTBAR_SPELL
+.string hotbar_name[HOTBAR_SLOTS]; // item name, or spell name without the "Spell - " prefix
+.float hotbar_dirty; // send the bar to its owner on the next PlayerPreThink (binding or bound item count changed)
+.float hotbar_save_pending; // bindings changed, written within SAVE_DEFER_TIME (or by any full save)
+.float hotbar_next_use; // flood limit for CSEv_HotbarUse_f
+
+void(entity p) Save_MarkHotbar =
+{
+	p.hotbar_save_pending = TRUE;
+	if (!p.save_pending_time)
+		p.save_pending_time = time + SAVE_DEFER_TIME;
+};

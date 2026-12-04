@@ -157,8 +157,16 @@ name_command bindlist[] =
 	{ "Player List", "+showscores" },
 	{ "Chat (Zone)", "messagemode" },
 	{ "Chat (Nearby)", "messagemode2" },
-	{ "Quick Health Potion", "quick_health" },
-	{ "Quick Mana Potion", "quick_mana" },
+	{ "Hotbar Slot 1", "hotbar 1" },
+	{ "Hotbar Slot 2", "hotbar 2" },
+	{ "Hotbar Slot 3", "hotbar 3" },
+	{ "Hotbar Slot 4", "hotbar 4" },
+	{ "Hotbar Slot 5", "hotbar 5" },
+	{ "Hotbar Slot 6", "hotbar 6" },
+	{ "Hotbar Slot 7", "hotbar 7" },
+	{ "Hotbar Slot 8", "hotbar 8" },
+	{ "Hotbar Slot 9", "hotbar 9" },
+	{ "Hotbar Slot 10", "hotbar 10" },
 };
 
 void(string id, vector pos, vector size, string name, string command) bind_button =

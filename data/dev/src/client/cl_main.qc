@@ -221,9 +221,9 @@ noref void() CSQC_WorldLoaded =
 	registercommand("toggle_crouch", "Crouching & sneaking\n");
 	registercommand("toggle_camera", "3rd person camera toggle\n");
 	registercommand("+use", "Use what is in front of player\n");
-	registercommand("quick_health", "Use a health potion\n");
-	registercommand("quick_mana", "Use a mana potion\n");
 	registercommand("tremor_physinfo", "Shows the player physics settings received from the server\n");
+	registercommand("hotbar", "Uses hotbar slot 1-10 (keys 1-9 and 0)\n");
+	Hotbar_MigrateBinds(); // keys 1-0 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
 
 	CSQC_Precache();
 	last_input_time = time + 15; // reset idle cam on map change
@@ -485,6 +485,13 @@ float(string strCommand) CSQC_ConsoleCommand =
 	if (cvar("developer") > 0) // terrain editor
 		return editor_brushes_command();
 
+	// Hotbar slot keys 1-9 and 0 (cl_hotbar.qc)
+	if (argv(0) == "hotbar")
+	{
+		Hotbar_Command(argv(1));
+		return TRUE;
+	}
+
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
@@ -499,11 +506,6 @@ float(string strCommand) CSQC_ConsoleCommand =
 		 // Tremor Attack
 		if (argv(0) == "t_attack")
 			User_DoAttack = TRUE;
-
-		if (argv(0) == "quick_health")
-			sendevent("Player_UseItem", "fs", 0, "Health Potion");
-		if (argv(0) == "quick_mana")
-			sendevent("Player_UseItem", "fs", 2, "Mana Potion");
 	}
 
 	if (argv(0) == "toggle_crouch")
@@ -594,6 +596,21 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 			case IE_KEYDOWN:
 			{
 				string bind = getkeybind(scanx);
+
+				// Hotbar on the inventory / magic screens: right-click clears the slot under the
+				// cursor or cancels binding, Escape cancels binding before it closes the screen (cl_hotbar.qc).
+				// Nested ifs on purpose: && doesn't short-circuit here (fteqcc.ini "flag lo false"), so
+				// "a && f()" would call f() on every key press.
+				if (scanx == K_MOUSE2)
+				{
+					if (Hotbar_RightClick(player_menu))
+						return TRUE;
+				}
+				if (bind == "togglemenu")
+				{
+					if (Hotbar_CancelPick())
+						return TRUE;
+				}
 
 				// Escape closes existing menus
 				if (bind == "togglemenu" && player_menu > 0)
@@ -901,6 +918,10 @@ void() CSQC_Parse_Event =
 	// motd
 	if (event == CSQC_MOTD)
 		motd = readstring();
+
+	// hotbar slots (cl_hotbar.qc)
+	if (event == CSQC_HOTBAR)
+		Hotbar_Parse();
 
 	// magic update
 	if (event == CSQC_MAGIC)
