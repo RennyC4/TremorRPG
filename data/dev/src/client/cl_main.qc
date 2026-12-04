@@ -136,6 +136,7 @@ void() CSQC_Precache =
 	precache_model("models/quiver.glb");
 	precache_model("models/bow0.glb");
 	precache_model("models/armor0.glb");
+	precache_model("models/armor0_f.glb"); // female rig's armor (Armor_SkinnedModel)
 	precache_model("models/arrow2.glb");
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)

@@ -472,40 +472,11 @@ void() Skeleton_ObjectDraw =
 			self.armor_vfx.worldlight = TRUE;
 			self.armor_vfx.drawmask = MASK_ENGINE; // visible for other players, the local player block below overrides this
 		}
-		else
-		{
-			org = gettaginfo(self, gettagindex(self, "mixamorig:Spine2"));
-			offset = '0 0 0';  // offset relative to the bone
 
-			//
-			// Models to draw
-			//
-
-			// Chest armor
-			if (self.armorname == "Padded Armor")
-			{
-				setmodel(self.armor_vfx, "models/armor0.glb");
-				if (gender == "Female")
-				{
-					self.armor_vfx.scale = 0.88;
-					offset = '0 3 3';  // offset relative to the bone
-				}
-			}
-		}
-
-		// local offset into world space
-		org += v_forward * offset_x;
-		org += v_right   * offset_y;
-		org += v_up      * offset_z;
-
-		self.armor_vfx.origin = org;
-
-		// angles
-		ang = vectoangles(v_forward, v_up);
-		self.armor_vfx.angles = ang;
-
-		// prevent player model intrusion
-		if (self.entnum == player_localentnum)
+		// Skinned to our skeleton (see Armor_Pose): same origin and angles as the body, posed by its bones
+		if (!Armor_Pose(self.armor_vfx, self, Armor_SkinnedModel(self.armorname, self.modelindex)))
+			self.armor_vfx.drawmask = 0; // no armor model for this body, or no skeleton yet
+		else if (self.entnum == player_localentnum) // prevent player model intrusion
 		{
 			if (!camera_mode && thirdcam_dist < 30) // First-person mode
 			{
@@ -528,6 +499,8 @@ void() Skeleton_ObjectDraw =
 				}
 			}
 		}
+		else
+			self.armor_vfx.drawmask = MASK_ENGINE;
 
 		// Stealth causes objects to alpha, same with monsters running back to their spawn point
 		if (self.crouch || self.ai_mode == AI_RUNBACK)
@@ -540,8 +513,7 @@ void() Skeleton_ObjectDraw =
 	}
 	else if (self.armor_vfx)
 	{
-		if (self.armor_vfx.skeletonindex)
-			skel_delete(self.armor_vfx.skeletonindex);
+		self.armor_vfx.skeletonindex = 0; // our own skeleton object (Armor_Pose), not the armor's to delete
 
 		remove(self.armor_vfx);
 		self.armor_vfx = world;

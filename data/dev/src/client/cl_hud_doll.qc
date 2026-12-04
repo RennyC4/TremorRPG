@@ -175,39 +175,8 @@ void() Doll_ObjectDraw =
 			doll.armor_vfx.drawflags = 7; // override engine lighting
 			doll.armor_vfx.abslight = 500; // new lighting level
 		}
-		else
-		{
-			org = gettaginfo(doll, gettagindex(doll, "mixamorig:Spine2"));
-			offset = '0 0 0';  // offset relative to the bone
-
-			//
-			// Models to draw
-			//
-
-			// Chest armor
-			if (doll_armor == "Padded Armor")
-			{
-				setmodel(doll.armor_vfx, "models/armor0.glb");
-
-				doll.armor_vfx.scale = 1;
-				if (gender == "Female")
-				{
-					doll.armor_vfx.scale = 0.88;
-					offset = '0 3 3';  // offset relative to the bone
-				}
-			}
-
-			// local offset into world space
-			org += v_forward * offset_x;
-			org += v_right   * offset_y;
-			org += v_up      * offset_z;
-
-			doll.armor_vfx.origin = org;
-
-			// angles
-			ang = vectoangles(v_forward, v_up);
-			doll.armor_vfx.angles = ang;
-		}
+		// The armor is skinned to the doll's skeleton: posed in Draw_3DPDoll (Armor_Pose),
+		// after the doll has turned for this frame
 	}
 	else
 	{
@@ -324,6 +293,7 @@ void(vector pos) Draw_3DPDoll =
 	}
 
 	if (doll.armor_vfx)
+	if (Armor_Pose(doll.armor_vfx, doll, Armor_SkinnedModel(doll_armor, doll.modelindex)))
 	{
 		entdraw(doll.armor_vfx, pos, size, -245);
 		addentity(doll.armor_vfx);

@@ -124,3 +124,43 @@ void(entity e, float fade) Net_AddEntityFaded =
 	addentity(e);
 	e.alpha = a;
 };
+
+//
+// Skinned body armor
+//
+// Body armor models are skinned to a copy of the wearer's rig (same bones, same order), so they are
+// drawn with the wearer's own skeleton object and bend with the spine, shoulders and hips instead of
+// riding the Spine2 bone rigidly. Each body model has its own rig, so the armor must be the one built
+// for the wearer's model.
+//
+
+// The armor model for this armor on this body model, or "" if there's none to draw
+string(string armorname, float bodymodel) Armor_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (armorname == "Padded Armor")
+	{
+		if (body == "models/player_m.glb")
+			return "models/armor0.glb";
+		if (body == "models/player_f.glb")
+			return "models/armor0_f.glb";
+	}
+	return ""; // unknown armor or a body without a matching rig
+};
+
+// Pose an armor entity with its wearer's skeleton. FALSE if it can't be drawn this frame.
+// The skeleton object belongs to the wearer: never skel_delete it through the armor entity.
+float(entity armor, entity wearer, string mdl) Armor_Pose =
+{
+	if (mdl == "" || !wearer.skeletonindex)
+		return FALSE;
+
+	if (armor.model != mdl)
+		setmodel(armor, mdl);
+	armor.skeletonindex = wearer.skeletonindex;
+	armor.origin = wearer.origin;
+	armor.angles = wearer.angles;
+	armor.scale = wearer.scale;
+	return TRUE;
+};
