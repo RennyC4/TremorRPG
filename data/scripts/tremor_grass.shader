@@ -1,0 +1,80 @@
+// Tremor RPG ground clutter: grass on the grass-painted terrain, drawn by glsl/tremor_grass.glsl.
+//
+// models/tremor_grass.iqm uses this material. cl_grass.qc draws that model around the camera; the vertex
+// shader puts every tuft on the terrain and hides the ones that aren't on grass.
+//
+// The textures (rebuild with dev/tools/grass/grass_bake.py after editing the terrain):
+//   textures/tremor_grass_blades.png   the blade clumps (alpha tested)
+//   textures/tremor_grass_height.png   terrain heights, read exactly (no filtering)
+//   textures/tremor_grass_mask.png     where grass grows / ground light / grass vs grass2 (read exactly, the shader blends)
+//
+// Every render mode that draws this model is given the grass program, so the field is never drawn flat:
+// normal view, dynamic lights (lanterns, torches), depth-only and crepuscular (sun ray) passes.
+// It doesn't cast shadows (noshadows here, RF_NOSHADOW on the entity).
+//
+// Tuning cvars: tremor_grass, tremor_grass_density, tremor_grass_distance, tremor_grass_tint,
+// tremor_grass_tint2 (see glsl/tremor_grass.glsl and cl_grass.qc). Uniforms, so no reload needed.
+// FTE only reads shader scripts at startup / vid_reload, so restart the game after changing this file.
+
+tremor_grass
+{
+	cull disable
+	nopicmip
+	surfaceparm noshadows
+	surfaceparm nomarks
+	program tremor_grass
+	{
+		map textures/tremor_grass_blades
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_grass_mask
+	}
+
+	bemode rtlight
+	{
+		program tremor_grass#RTLIGHT
+		{
+			map textures/tremor_grass_blades
+			blendfunc add
+		}
+		{
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		}
+		{
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_mask
+		}
+	}
+
+	bemode depthonly
+	{
+		program tremor_grass#DEPTHONLY
+		{
+			map textures/tremor_grass_blades
+			depthwrite
+			maskcolor
+		}
+		{
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		}
+		{
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_mask
+		}
+	}
+
+	bemode crepuscular
+	{
+		program tremor_grass#CREPUSCULAR
+		{
+			map textures/tremor_grass_blades
+		}
+		{
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		}
+		{
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_mask
+		}
+	}
+}

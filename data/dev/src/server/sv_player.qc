@@ -5,7 +5,7 @@
 float(entity ePVEnt, float flChanged) Player_SendEntity;
 .float sparm_read_pending;
 
-void() ClientConnect = {};
+void() ClientConnect = {SpinDown_ClientJoined();}; // sv_spindown.qc
 void() CSEv_ShutDownMenus = {Client_PlaySound(self, "menu/menu_close.wav");self.menu = MENU_OFF;};
 void(entity targ, float type) CSEv_Player_SaveChar;
 void(entity player) SendPlayerInventory;

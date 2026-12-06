@@ -41,6 +41,7 @@ client/cl_weather.qc
 client/cl_storm.qc
 client/cl_water.qc
 client/cl_wind.qc
+client/cl_grass.qc
 client/cl_daynight.qc
 client/cl_main.qc
 client/cl_scoreboard.qc

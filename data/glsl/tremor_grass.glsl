@@ -1,0 +1,303 @@
+!!ver 100 150
+!!permu FOG
+!!samps blades=0 hmap=1 gmask=2
+!!samps =PCF shadowmap
+!!samps =CUBE projectionmap
+!!cvarf tremor_grass_density=1.0
+!!cvarf tremor_grass_distance=1024
+!!cvar3f tremor_grass_tint=0.31 0.31 0.11
+!!cvar3f tremor_grass_tint2=0.57 0.53 0.36
+!!cvar3f tremor_wind=0.8 0.6 0.25
+!!cvarf tremor_wind_speed=1.0
+!!cvarf tremor_grass_debug=0
+
+// Tremor RPG ground clutter: wind-swept grass on the grass-painted terrain (scripts/tremor_grass.shader).
+//
+// cl_grass.qc draws one model (models/tremor_grass.iqm): a repeating field of crossed-quad tufts around the
+// camera. Its entity is moved in GRASS_TILE steps, never rotated or scaled. All placement happens here:
+//  - every vertex is put on the terrain, using an exact copy of the terrain's heights and triangle split
+//    (textures/tremor_grass_height.png, made by dev/tools/grass/grass_bake.py)
+//  - tufts only appear where the terrain is painted with grass / grass2, and not on steep slopes, under water,
+//    in holes or inside buildings (R of textures/tremor_grass_mask.png)
+//  - they shrink into the ground towards tremor_grass_distance, and sway with tremor_wind like the trees
+//  - they're lit like the ground under them (G of the mask = the terrain's light, times e_lmscale) and tinted
+//    with the average colour of the grass texture under them (B of the mask picks grass or grass2)
+// Each tuft makes the same decisions for all of its vertices (they're all based on the tuft's anchor),
+// and a hidden tuft is moved outside the view, so it costs no pixels.
+//
+// Permutations: (none) = normal pass, RTLIGHT (+PCF/SPOT/CUBE) = dynamic lights, DEPTHONLY, CREPUSCULAR.
+// All of them compute gl_Position the same way (invariant), so the light passes line up exactly.
+//
+// Cvars (uniforms, so changes apply at once):
+//   tremor_grass_density   0..1   fraction of tufts drawn (default 1)
+//   tremor_grass_distance  how far grass is drawn, up to 1280 (default 1024); it shrinks away from 70% of this
+//   tremor_grass_tint      colour of grass on the "grass" texture   (average colour of textures/grass.jpg)
+//   tremor_grass_tint2     colour of grass on the "grass2" texture  (average colour of textures/grass2.jpg)
+//   tremor_wind, tremor_wind_speed   shared with the trees (cl_wind.qc)
+//   tremor_grass_debug     diagnostics: 1 = all tufts within 600 units, no mask; 2 = also flat at eye height;
+//                          3 = flat, coloured by the raw mask; 4 = flat, coloured by density / world light / tint
+
+// ---- texture layout, must match dev/tools/grass/grass_bake.py ----
+#define GRASS_ORIGIN -32768.0	// world x/y of texel 0 in both textures
+#define HMAP_SIZE 1024.0
+#define HMAP_STEP 64.0			// one texel per terrain vertex (1024 unit sections, 16 quads each)
+#define HEIGHT_BASE -4096.0
+#define MASK_SIZE 2048.0
+#define MASK_STEP 32.0
+// ---- must match dev/tools/grass/grass_assets.py ----
+#define GRASS_MAXDIST 1280.0	// the field model holds tufts out to this distance
+
+#include "sys/fog.h"
+
+varying vec2 tc;
+varying vec4 gdata;		// x = 0 at a blade's foot .. 1 at its tip, y = ground light, z = grass2 share, w = random
+#ifdef RTLIGHT
+	varying vec3 lightvector;
+	#if defined(PCF) || defined(CUBE) || defined(SPOT)
+		varying vec4 vtexprojcoord;
+	#endif
+#endif
+
+#ifdef VERTEX_SHADER
+#if __VERSION__ >= 130
+	#define GRASS_TEX texture		// texture2D isn't in core profiles
+#else
+	#define GRASS_TEX texture2D
+#endif
+
+attribute vec2 v_texcoord;
+attribute vec4 v_colour;	// x y = tuft anchor (model space), z = foot 0 .. tip 1, w = random
+uniform vec3 e_origin;
+uniform vec3 e_eyepos;		// model space
+uniform float e_time;
+uniform float cvar_tremor_grass_density;
+uniform float cvar_tremor_grass_distance;
+uniform vec3 cvar_tremor_wind;
+uniform float cvar_tremor_wind_speed;
+uniform float cvar_tremor_grass_debug;	// 1 = every tuft, ignore the mask; 2 = also ignore the height texture
+#ifdef RTLIGHT
+	uniform vec3 l_lightposition;	// model space
+	#if defined(PCF) || defined(CUBE) || defined(SPOT)
+		uniform mat4 l_cubematrix;
+	#endif
+#endif
+
+float grass_hash(vec2 p)
+{
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float grass_noise(vec2 p)
+{
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	float a = grass_hash(i);
+	float b = grass_hash(i + vec2(1.0, 0.0));
+	float c = grass_hash(i + vec2(0.0, 1.0));
+	float d = grass_hash(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// height of the terrain vertex at grid cell 'cell' (integer), and the flags of the quad it starts
+vec2 grass_hfetch(vec2 cell)
+{
+	vec3 t = floor(GRASS_TEX(s_hmap, (cell + 0.5) / HMAP_SIZE).rgb * 255.0 + 0.5);
+	return vec2((t.r * 256.0 + t.g) * 0.125 + HEIGHT_BASE, t.b);
+}
+
+// grass mask at world x/y, blended between the 4 nearest samples here instead of by the texture unit:
+// filtered (linear + mipmapped + anisotropic) textures read back as zero in NVIDIA vertex shaders, so the mask
+// is loaded $nearest like the height map and only ever read at texel centres.
+vec4 grass_mask(vec2 w)
+{
+	vec2 g = (w - GRASS_ORIGIN) / MASK_STEP;
+	vec2 i = floor(g);
+	vec2 f = g - i;
+	vec4 a = GRASS_TEX(s_gmask, (i + 0.5) / MASK_SIZE);
+	vec4 b = GRASS_TEX(s_gmask, (i + vec2(1.5, 0.5)) / MASK_SIZE);
+	vec4 c = GRASS_TEX(s_gmask, (i + vec2(0.5, 1.5)) / MASK_SIZE);
+	vec4 d = GRASS_TEX(s_gmask, (i + 1.5) / MASK_SIZE);
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// terrain height at world x/y, split into triangles the same way as the engine's terrain mesh
+float grass_ground(vec2 w)
+{
+	vec2 g = (w - GRASS_ORIGIN) / HMAP_STEP;
+	vec2 i = floor(g);
+	vec2 f = g - i;
+	vec2 a = grass_hfetch(i);
+	float h00 = a.x;
+	float h10 = grass_hfetch(i + vec2(1.0, 0.0)).x;
+	float h01 = grass_hfetch(i + vec2(0.0, 1.0)).x;
+	float h11 = grass_hfetch(i + vec2(1.0, 1.0)).x;
+	float flags = a.y - (a.y >= 96.0 ? 128.0 : 0.0);	// 128 = hole (the mask already keeps grass out of holes)
+	float h;
+	if (flags >= 32.0)
+	{	// split 00-11
+		if (f.x >= f.y)
+			h = h00 + f.x * (h10 - h00) + f.y * (h11 - h10);
+		else
+			h = h00 + f.y * (h01 - h00) + f.x * (h11 - h01);
+	}
+	else
+	{	// split 10-01
+		if (f.x + f.y <= 1.0)
+			h = h00 + f.x * (h10 - h00) + f.y * (h01 - h00);
+		else
+			h = h11 + (1.0 - f.x) * (h01 - h11) + (1.0 - f.y) * (h10 - h11);
+	}
+	return h;
+}
+
+// how far the wind pushes a vertex (world units); feet stay put, tips move most
+vec3 grass_wind(vec2 aw, float tip)
+{
+	float str = cvar_tremor_wind.z;
+	vec2 dir = cvar_tremor_wind.xy;
+	float dl = length(dir);
+	dir = (dl > 0.001) ? dir / dl : vec2(0.7071, 0.7071);
+
+	float t = e_time * cvar_tremor_wind_speed;
+	float along = dot(aw, dir);
+	float wave = 0.5 + 0.5 * sin(along * 0.012 - t * 1.6);	// bands of wind rolling downwind over the field
+	float gust = 0.6 + 0.4 * sin(t * 0.37 + along * 0.002) * sin(t * 0.13 + 1.7);
+	float ph = dot(aw, vec2(0.071, 0.053));
+	float flutter = sin(t * 4.3 + ph) * 0.6 + sin(t * 6.7 + ph * 1.7) * 0.4;
+
+	float lean = (0.3 + 0.7 * wave) * gust;
+	vec2 xy = dir * (lean * 11.0 + flutter * 1.4) + vec2(-dir.y, dir.x) * (flutter * 0.9);
+	xy *= max(str, 0.0) * tip * tip;
+	return vec3(xy, -0.3 * length(xy));	// bending lowers the tip a little
+}
+
+void main ()
+{
+	vec2 anchor = v_colour.xy;
+	float tip = v_colour.z;
+	vec2 aw = e_origin.xy + anchor;			// exact (1/16 unit steps, origin in GRASS_TILE steps)
+
+	vec4 m = grass_mask(aw);
+	float r1 = grass_hash(aw);
+	float r2 = grass_hash(aw + vec2(37.0, 17.0));
+	float patches = grass_noise(aw * (1.0 / 380.0));
+
+	float dist = length(anchor - e_eyepos.xy);
+	float maxd = clamp(cvar_tremor_grass_distance, 64.0, GRASS_MAXDIST);
+	float fade = 1.0 - smoothstep(maxd * 0.7, maxd, dist);
+
+	float amount = m.r * (0.75 + 0.5 * patches);			// thinner and thicker patches
+	float keep = clamp(cvar_tremor_grass_density, 0.0, 1.0) * smoothstep(0.15, 0.45, amount);	// half-grass ground still gets grass
+	float scale = fade * mix(0.65, 1.35, r2) * mix(0.6, 1.0, smoothstep(0.2, 0.6, amount)) * mix(0.8, 1.15, patches);
+
+	tc = v_texcoord;
+	gdata = vec4(tip, m.g, m.b, r2);
+	if (cvar_tremor_grass_debug > 2.5)	// diagnostics: show the raw mask (3) or the cvar uniforms (4) as colours
+		gdata = (cvar_tremor_grass_debug < 3.5) ? vec4(m.rgb, 1.0) : vec4(cvar_tremor_grass_density, cvar_tremor_grass_distance / 1024.0, 0.0, 1.0);
+
+	if (cvar_tremor_grass_debug > 0.5)
+	{	// diagnostics: draw every tuft near the camera at full size
+		keep = 2.0;
+		scale = (dist < 600.0) ? 1.0 : 0.0;
+	}
+
+	vec3 mp;
+	if (r1 >= keep || scale < 0.05)
+	{
+		mp = vec3(0.0);
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);	// not drawn: outside the view volume, so it's clipped
+	}
+	else
+	{
+		vec2 xy = anchor + (v_position.xy - anchor) * scale;	// model space x/y at rest
+		float ground = grass_ground(e_origin.xy + xy);
+		if (cvar_tremor_grass_debug > 1.5)
+			ground = e_origin.z + e_eyepos.z - 40.0;	// a flat field just below the eye
+		float up = v_position.z * mix(1.0, scale, tip);		// the sunk foot keeps its depth
+		vec3 wind = grass_wind(aw, tip) * scale;
+		mp = vec3(xy + wind.xy, ground - e_origin.z + up + wind.z);
+		gl_Position = m_modelviewprojection * vec4(mp, 1.0);
+	}
+
+#ifdef RTLIGHT
+	lightvector = l_lightposition - mp;
+	#if defined(PCF) || defined(SPOT) || defined(CUBE)
+		vtexprojcoord = l_cubematrix * vec4(mp, 1.0);
+	#endif
+#endif
+}
+#endif
+
+
+
+#ifdef FRAGMENT_SHADER
+#ifdef PCF
+	#include "sys/pcf.h"
+#endif
+
+uniform vec4 e_lmscale;
+uniform float cvar_tremor_grass_debug;
+uniform vec3 cvar_tremor_grass_tint;
+uniform vec3 cvar_tremor_grass_tint2;
+#ifdef RTLIGHT
+	uniform float l_lightradius;
+	uniform vec3 l_lightcolour;
+	uniform vec3 l_lightcolourscale;
+#endif
+
+void main ()
+{
+	vec4 b = texture2D(s_blades, tc);
+	if (b.a < 0.5)
+		discard;
+
+#if defined(DEPTHONLY) || defined(CREPUSCULAR)
+	gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+#else
+	if (cvar_tremor_grass_debug > 2.5)
+	{	// 3: red = grass amount, green = ground light, blue = grass2 share
+		// 4: red = tremor_grass_density, green = e_lmscale (world light), blue = tremor_grass_tint green x 3
+		#ifdef RTLIGHT
+			discard;
+		#else
+			if (cvar_tremor_grass_debug < 3.5)
+				gl_FragColor = vec4(gdata.xyz, 1.0);
+			else
+				gl_FragColor = vec4(gdata.x, e_lmscale.r, cvar_tremor_grass_tint.g * 3.0, 1.0);
+			return;
+		#endif
+	}
+	vec3 col = b.rgb * mix(cvar_tremor_grass_tint, cvar_tremor_grass_tint2, gdata.z);
+	col *= 2.0 * mix(0.85, 1.12, gdata.w);	// the texture is about half brightness; a little variety per tuft
+	col *= mix(0.55, 1.0, gdata.x);			// darker down in the grass
+
+	#ifdef RTLIGHT
+		// the same lighting the terrain gets from dynamic lights (terrain.glsl): distance falloff, an upward normal
+		vec3 nl = normalize(lightvector);
+		float colorscale = max(1.0 - (dot(lightvector, lightvector) / (l_lightradius * l_lightradius)), 0.0);
+		colorscale *= (l_lightcolourscale.x + l_lightcolourscale.y * max(nl.z, 0.0));
+		#if defined(SPOT)
+			if (vtexprojcoord.w < 0.0)
+				discard;
+			vec2 spot = ((vtexprojcoord.st) / vtexprojcoord.w);
+			colorscale *= 1.0 - (dot(spot, spot));
+		#endif
+		#ifdef PCF
+			colorscale *= ShadowmapFilter(s_shadowmap, vtexprojcoord);
+		#endif
+		col *= colorscale * l_lightcolour;
+		#ifdef CUBE
+			col *= textureCube(s_projectionmap, vtexprojcoord.xyz).rgb;
+		#endif
+		gl_FragColor = fog4additive(vec4(col, 1.0));
+	#else
+		// lit like the ground under it: the terrain's own light (mask G) times the world light scale
+		col *= gdata.y * e_lmscale.rgb;
+		gl_FragColor = fog4(vec4(col, 1.0));
+	#endif
+#endif
+}
+#endif

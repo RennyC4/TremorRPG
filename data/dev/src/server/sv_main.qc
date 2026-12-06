@@ -24,6 +24,7 @@ void() StartFrame =
 {
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
+	SpinDown_Frame(); // slow the tick rate while nobody is connected (sv_spindown.qc)
 };
 
 // Send SSQC values to CSQC
@@ -227,6 +228,7 @@ void() worldspawn =
 	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");
 
 	Weather_Init(); // random rain on the overworld, see sv_weather.qc
+	SpinDown_Init(); // spin down while nobody is connected, see sv_spindown.qc
 
 	// Tremor player physics, see sh_physics.qc
 	registercvar("tremor_physics", "1"); // 0 = engine physics
