@@ -15,10 +15,10 @@
 //                           For testing / events: "sv_weather_force 1" starts heavy rain, "sv_weather_force -1"
 //                           hands the weather back to the random schedule (the current rain or clear spell
 //                           then runs for a fresh random duration).
-//   sv_weather_clear_min    shortest dry spell, seconds (default 1200 = 20 min)
-//   sv_weather_clear_max    longest dry spell, seconds (default 3600 = 60 min)
-//   sv_weather_rain_min     shortest rain spell, seconds (default 240 = 4 min)
-//   sv_weather_rain_max     longest rain spell, seconds (default 720 = 12 min)
+//   sv_weather_clear_min    shortest dry spell, seconds (default 600 = 10 min)
+//   sv_weather_clear_max    longest dry spell, seconds (default 1500 = 25 min)
+//   sv_weather_rain_min     shortest rain spell, seconds (default 180 = 3 min)
+//   sv_weather_rain_max     longest rain spell, seconds (default 480 = 8 min)
 //
 // Thunderstorms (2026-12-04): some rain spells are storms (sv_weather_storm_chance). The server sends the
 // storm strength as a second global stat (STAT_STORM, sh_daynight.qc) and picks when and where lightning
@@ -35,8 +35,8 @@
 //
 
 #define WEATHER_THINK 1            // seconds between checks of the schedule / cvars
-#define WEATHER_SHIFT_MIN 90       // while raining, the intensity can change every 90 .. 240 s
-#define WEATHER_SHIFT_MAX 240
+#define WEATHER_SHIFT_MIN 60       // while raining, the intensity can change every 60 .. 150 s
+#define WEATHER_SHIFT_MAX 150
 #define WEATHER_FIRST_MIN 60       // first rain after a map start: 60 s .. sv_weather_clear_max
 
 #define WEATHER_LIGHT 0.35
@@ -319,10 +319,10 @@ void() Weather_Init =
 {
 	Cvar_EnsureDefault("sv_weather", "1"); // sv_main.qc
 	Cvar_EnsureDefault("sv_weather_force", "-1"); // sv_main.qc
-	Cvar_EnsureDefault("sv_weather_clear_min", "1200"); // sv_main.qc
-	Cvar_EnsureDefault("sv_weather_clear_max", "3600"); // sv_main.qc
-	Cvar_EnsureDefault("sv_weather_rain_min", "240"); // sv_main.qc
-	Cvar_EnsureDefault("sv_weather_rain_max", "720"); // sv_main.qc
+	Cvar_EnsureDefault("sv_weather_clear_min", "600"); // sv_main.qc
+	Cvar_EnsureDefault("sv_weather_clear_max", "1500"); // sv_main.qc
+	Cvar_EnsureDefault("sv_weather_rain_min", "180"); // sv_main.qc
+	Cvar_EnsureDefault("sv_weather_rain_max", "480"); // sv_main.qc
 	Cvar_EnsureDefault("sv_weather_storm_chance", "0.3"); // sv_main.qc
 	Cvar_EnsureDefault("sv_lightning", "1"); // sv_main.qc
 	Cvar_EnsureDefault("sv_lightning_min", "6"); // sv_main.qc

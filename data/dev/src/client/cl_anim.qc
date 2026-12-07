@@ -24,6 +24,8 @@
 // - Upper / lower body split: attacks, casts, drinking and blocking play on the upper body while the
 //   legs keep their own movement clip (cl_animsplit, 0 = off).
 // - Spine lean: the spine bends forward when looking down and back when looking up (cl_animlean).
+// - Turning in place: standing still, the legs stay planted while the upper body turns with the aim,
+//   and shuffle around to catch up when the twist gets too big, Halo style (cl_animturn).
 
 var float autocvar_cl_animblend = 1; // "var" so it stays a cvar, not a constant
 var float autocvar_cl_animsplit = 1; // players: actions on the upper body over the legs' movement, 0 = off
@@ -1143,4 +1145,413 @@ void(entity e) Anim_Lean =
 	Anim_BendBone(s, e.lean_bone0, bend * 0.4);
 	Anim_BendBone(s, e.lean_bone1, bend * 0.3);
 	Anim_BendBone(s, e.lean_bone2, bend * 0.3);
+};
+
+// -----------------------------------------------------------------------------
+// Players: turning in place (Halo style leg shuffle)
+// -----------------------------------------------------------------------------
+//
+// The model always faces the aim (.angles_y). Standing still, the legs now keep facing where they were
+// (.legturn_yaw, world yaw) while the upper body turns with the aim: the Hips bone is turned back by the
+// difference and Spine / Spine1 / Spine2 turn forward again by the same amount, so the chest, arms, head
+// and everything held face the aim exactly as before. Only the hips and legs are left behind.
+//
+// When the twist goes past cl_animturn_angle the feet shuffle around: the legs turn to face the aim
+// again (faster the bigger the twist) while the feet take turns lifting off the ground, leading with the
+// foot on the side of the turn. The player models have no turn clips, so the steps are made here: the
+// foot in the air is lifted straight up with a two bone IK (knee bends, thigh aims, foot stays flat).
+// Standing twisted for cl_animturn_settle seconds also straightens the legs out with a step.
+//
+// Moving, in the air, and during whole-body clips (dodges, jumps, climbing, sitting, death...) the legs
+// catch up with the aim within a few hundredths of a second and the steps fade out.
+//
+// Runs after Anim_PosePlayer (so it works on top of the upper body split and its twist) and before
+// Skeleton_Animate (dodge) and Anim_Lean (spine bend), which both still work as before on top of it.
+//
+// cl_animturn: 1 = on, 0 = off (the legs always face the aim, as before)
+// cl_animturn_angle: degrees the upper body turns away from the legs before the feet shuffle
+// cl_animturn_max: most the upper body ever turns away from the legs (turning faster drags them along)
+// cl_animturn_speed: degrees per second the legs turn while shuffling, plus 3x the twist left
+// cl_animturn_lift: how high the feet lift while shuffling, as a fraction of the leg's length (0 = no steps)
+// cl_animturn_steptime: seconds per step
+// cl_animturn_settle: seconds standing still before a leftover twist straightens out (0 = never)
+
+var float autocvar_cl_animturn = 1;
+var float autocvar_cl_animturn_angle = 45;
+var float autocvar_cl_animturn_max = 90;
+var float autocvar_cl_animturn_speed = 180;
+var float autocvar_cl_animturn_lift = 0.12;
+var float autocvar_cl_animturn_steptime = 0.2;
+var float autocvar_cl_animturn_settle = 2;
+
+.float legturn_model;   // modelindex the bones below were found for
+.float legturn_hips;    // mixamorig:Hips
+.float legturn_spine0;  // mixamorig:Spine
+.float legturn_spine1;  // mixamorig:Spine1
+.float legturn_spine2;  // mixamorig:Spine2
+.float legturn_uplegl;  // mixamorig:LeftUpLeg / LeftLeg / LeftFoot
+.float legturn_legl;
+.float legturn_footl;
+.float legturn_uplegr;  // mixamorig:RightUpLeg / RightLeg / RightFoot
+.float legturn_legr;
+.float legturn_footr;
+.float legturn_yaw;     // world yaw the legs face
+.float legturn_lastyaw; // .angles_y last frame
+.float legturn_still;   // seconds the aim hasn't turned
+.float legturn_shuffle; // TRUE while the legs are turning to catch up
+.float legturn_step;    // foot in the air: 0 = none, 1 = left, 2 = right
+.float legturn_phase;   // 0..1 through that step
+.float legturn_liftw;   // 0..1, fades the steps out when the legs aren't standing
+
+// An angle into -180..180
+float(float a) Anim_Wrap180 =
+{
+	return a - 360 * floor((a + 180) / 360);
+};
+
+// Turn a bone on its own joint by deg degrees around k, a direction in model space (right-hand rule:
+// k = '0 0 1' and a positive angle turns it to the left, seen from above). Like Anim_BendBone, with any axis.
+void(float s, float bone, vector k, float deg) Anim_TurnBone =
+{
+	float parent, sgn, c, sn, rad;
+	vector pf, pr, pu, kl, org, f, r, u;
+
+	if (!bone || deg == 0)
+		return;
+
+	// The axis in the parent bone's own axes, which is what the bone's orientation is relative to
+	parent = skel_get_boneparent(s, bone);
+	if (parent)
+	{
+		skel_get_boneabs(s, parent); // parent's orientation in model space -> v_forward / v_right / v_up
+		pf = normalize(v_forward);
+		pr = normalize(v_right);
+		pu = normalize(v_up);
+
+		// v_right is the parent's -Y axis (Quake convention); work out the sign instead of assuming it
+		sgn = 1;
+		if (dotproduct(pr, crossproduct(pu, pf)) < 0)
+			sgn = -1;
+
+		kl_x = dotproduct(pf, k);
+		kl_y = sgn * dotproduct(pr, k);
+		kl_z = dotproduct(pu, k);
+		kl = normalize(kl);
+	}
+	else
+		kl = normalize(k); // relative to the model itself
+
+	org = skel_get_bonerel(s, bone); // position and orientation relative to the parent
+	f = v_forward;
+	r = v_right;
+	u = v_up;
+
+	rad = deg * (M_PI / 180);
+	c = cos(rad);
+	sn = sin(rad);
+
+	// Rotating the orientation only (not the position) turns the bone on its own joint
+	f = Anim_Rotate(f, kl, c, sn);
+	r = Anim_Rotate(r, kl, c, sn);
+	u = Anim_Rotate(u, kl, c, sn);
+	skel_set_bone(s, bone, org, f, r, u);
+};
+
+// Give a bone this model space orientation (unit X / Y / Z axes), keeping its position and its scale
+void(float s, float bone, vector x, vector y, vector z) Anim_SetBoneAbsAxes =
+{
+	float parent, sf, sr, su, rsgn;
+	vector px, py, pz, org, f, r, u, nf, ny, nu;
+
+	parent = skel_get_boneparent(s, bone);
+	if (parent)
+	{
+		Anim_BoneAbsAxes(s, parent);
+		px = anim_ax0;
+		py = anim_ax1;
+		pz = anim_ax2;
+	}
+	else
+	{
+		px = '1 0 0';
+		py = '0 1 0';
+		pz = '0 0 1';
+	}
+
+	org = skel_get_bonerel(s, bone);
+	f = v_forward;
+	r = v_right;
+	u = v_up;
+	sf = vlen(f);
+	sr = vlen(r);
+	su = vlen(u);
+
+	// skel_get_bonerel / skel_set_bone give "right" as -Y (Quake convention): see which way round this one is
+	rsgn = -1;
+	if (dotproduct(r, crossproduct(u, f)) > 0)
+		rsgn = 1;
+
+	// The wanted axes in the parent's axes
+	nf_x = dotproduct(px, x);
+	nf_y = dotproduct(py, x);
+	nf_z = dotproduct(pz, x);
+	ny_x = dotproduct(px, y);
+	ny_y = dotproduct(py, y);
+	ny_z = dotproduct(pz, y);
+	nu_x = dotproduct(px, z);
+	nu_y = dotproduct(py, z);
+	nu_z = dotproduct(pz, z);
+
+	skel_set_bone(s, bone, org, nf * sf, ny * (sr * rsgn), nu * su);
+};
+
+// Lift a foot straight up by frac of the leg's length (two bone IK): the knee bends just enough, the
+// thigh aims the ankle at the spot above it, and the foot keeps the orientation it had. fwd is the way
+// the legs face (model space, flat), only used when the leg is perfectly straight.
+void(float s, float upleg, float leg, float foot, vector fwd, float frac) Anim_LiftLeg =
+{
+	float a, b, cmin, cmax, c1, bend0, bend1, ang;
+	vector hip, knee, ank, tgt, u, v, n, x, y, fx, fy, fz;
+
+	if (!upleg || !leg || !foot || frac <= 0)
+		return;
+
+	hip = skel_get_boneabs(s, upleg);
+	knee = skel_get_boneabs(s, leg);
+	ank = skel_get_boneabs(s, foot);
+	Anim_BoneAbsAxes(s, foot); // the foot's orientation now, put back at the end
+	fx = anim_ax0;
+	fy = anim_ax1;
+	fz = anim_ax2;
+
+	u = knee - hip; // thigh
+	v = ank - knee; // shin
+	a = vlen(u);
+	b = vlen(v);
+	if (a <= 0 || b <= 0)
+		return;
+
+	tgt = ank + '0 0 1' * (frac * (a + b));
+
+	// The knee bend (angle between thigh and shin, 0 = straight) that puts the ankle as far from the hip as the target
+	cmin = fabs(a - b) + 0.01 * (a + b);
+	cmax = 0.999 * (a + b);
+	c1 = bound(cmin, vlen(tgt - hip), cmax);
+	bend0 = acos(bound(-1, dotproduct(u, v) / (a * b), 1));
+	bend1 = M_PI - acos(bound(-1, (a * a + b * b - c1 * c1) / (2 * a * b), 1));
+
+	// Bend around the knee's hinge: turning the shin around thigh x shin by a positive angle bends it more.
+	// A straight leg has no hinge yet: bend it so the knee goes forward.
+	n = crossproduct(u, v);
+	if (vlen(n) < 0.02 * a * b)
+		n = crossproduct(fwd, v);
+	if (vlen(n) <= 0)
+		return;
+	Anim_TurnBone(s, leg, normalize(n), (bend1 - bend0) * (180 / M_PI));
+
+	// Aim the thigh so the ankle lands on the target
+	x = skel_get_boneabs(s, foot) - hip;
+	y = tgt - hip;
+	n = crossproduct(x, y);
+	if (vlen(n) > 0.0001 * vlen(x) * vlen(y))
+	{
+		ang = acos(bound(-1, dotproduct(x, y) / (vlen(x) * vlen(y)), 1));
+		Anim_TurnBone(s, upleg, normalize(n), ang * (180 / M_PI));
+	}
+
+	// The foot keeps its orientation (stays flat)
+	Anim_SetBoneAbsAxes(s, foot, fx, fy, fz);
+};
+
+// Call after Anim_PosePlayer, before Skeleton_Animate and Anim_Lean
+void(entity e) Anim_TurnInPlace =
+{
+	float s = e.skeletonindex;
+	float yaw, d, standing, velspeed, rate, step, steptime, lift, maxturn, rad;
+	vector fwd;
+
+	if (!s || !e.modelindex)
+		return;
+
+	yaw = e.angles_y;
+
+	// First time, or the model changed: find the bones, legs facing the aim
+	if (e.legturn_model != e.modelindex)
+	{
+		e.legturn_model = e.modelindex;
+		e.legturn_hips = skel_find_bone(s, "mixamorig:Hips");
+		e.legturn_spine0 = skel_find_bone(s, "mixamorig:Spine");
+		e.legturn_spine1 = skel_find_bone(s, "mixamorig:Spine1");
+		e.legturn_spine2 = skel_find_bone(s, "mixamorig:Spine2");
+		e.legturn_uplegl = skel_find_bone(s, "mixamorig:LeftUpLeg");
+		e.legturn_legl = skel_find_bone(s, "mixamorig:LeftLeg");
+		e.legturn_footl = skel_find_bone(s, "mixamorig:LeftFoot");
+		e.legturn_uplegr = skel_find_bone(s, "mixamorig:RightUpLeg");
+		e.legturn_legr = skel_find_bone(s, "mixamorig:RightLeg");
+		e.legturn_footr = skel_find_bone(s, "mixamorig:RightFoot");
+		e.legturn_yaw = yaw;
+		e.legturn_lastyaw = yaw;
+		e.legturn_still = 0;
+		e.legturn_shuffle = FALSE;
+		e.legturn_step = 0;
+		e.legturn_phase = 0;
+		e.legturn_liftw = 0;
+	}
+
+	// Switched off, or not a Mixamo rig: the legs face the aim, as before
+	if (autocvar_cl_animturn <= 0 || !e.legturn_hips || !e.legturn_spine0)
+	{
+		e.legturn_yaw = yaw;
+		e.legturn_lastyaw = yaw;
+		e.legturn_still = 0;
+		e.legturn_shuffle = FALSE;
+		e.legturn_step = 0;
+		e.legturn_phase = 0;
+		e.legturn_liftw = 0;
+		return;
+	}
+
+	// How long the aim has stayed put
+	if (fabs(Anim_Wrap180(yaw - e.legturn_lastyaw)) > 0.01)
+		e.legturn_still = 0;
+	else
+		e.legturn_still += frametime;
+	e.legturn_lastyaw = yaw;
+
+	// Standing on the ground over an idle or an upper body action (same "still" rule as the legs' clips)
+	velspeed = vlen(e.velocity);
+	if (e.levitate_finished > time)
+		velspeed *= 0.75;
+
+	standing = FALSE;
+	if (velspeed < 5 && (e.flags & FL_ONGROUND) && (Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER)))
+		standing = TRUE;
+
+	// How far the aim is turned away from the legs (+ = to the left)
+	d = Anim_Wrap180(yaw - e.legturn_yaw);
+
+	if (standing)
+	{
+		// Twisted too far, or twisted and standing still a while: shuffle round
+		if (!e.legturn_shuffle)
+		{
+			if (fabs(d) > autocvar_cl_animturn_angle)
+				e.legturn_shuffle = TRUE;
+			else if (autocvar_cl_animturn_settle > 0 && e.legturn_still > autocvar_cl_animturn_settle && fabs(d) > 10)
+				e.legturn_shuffle = TRUE;
+		}
+
+		rate = 0;
+		if (e.legturn_shuffle)
+			rate = max(0, autocvar_cl_animturn_speed) + 3 * fabs(d);
+	}
+	else
+	{
+		// Moving, in the air or a whole-body clip: catch up right away
+		e.legturn_shuffle = FALSE;
+		rate = 720 + 10 * fabs(d);
+	}
+
+	// Turn the legs toward the aim
+	step = rate * frametime;
+	if (fabs(d) <= step)
+	{
+		d = 0;
+		e.legturn_shuffle = FALSE;
+	}
+	else if (d > 0)
+		d -= step;
+	else
+		d += step;
+
+	// Never twist further than the most: turning faster than the legs drags them along
+	maxturn = autocvar_cl_animturn_max;
+	if (maxturn > 0)
+		d = bound(-maxturn, d, maxturn);
+
+	e.legturn_yaw = Anim_Wrap180(yaw - d);
+
+	// Steps: start one when the shuffle starts, leading with the foot on the side the legs turn to
+	if (e.legturn_shuffle && !e.legturn_step)
+	{
+		if (d > 0)
+			e.legturn_step = 1; // turning left: left foot first
+		else
+			e.legturn_step = 2;
+		e.legturn_phase = 0;
+	}
+
+	// Steps fade in standing, and out quickly otherwise
+	if (standing)
+		e.legturn_liftw = min(1, e.legturn_liftw + frametime / 0.1);
+	else
+		e.legturn_liftw = max(0, e.legturn_liftw - frametime / 0.1);
+
+	if (e.legturn_step)
+	{
+		steptime = max(0.05, autocvar_cl_animturn_steptime);
+		e.legturn_phase += frametime / steptime;
+		if (e.legturn_phase >= 1)
+		{
+			if (e.legturn_shuffle && standing)
+			{
+				// still turning: the other foot
+				if (e.legturn_step == 1)
+					e.legturn_step = 2;
+				else
+					e.legturn_step = 1;
+				e.legturn_phase -= 1;
+				if (e.legturn_phase >= 1)
+					e.legturn_phase = 0;
+			}
+			else
+			{
+				// done turning: this foot was the last one, it's down now
+				e.legturn_step = 0;
+				e.legturn_phase = 0;
+			}
+		}
+	}
+
+	if (e.legturn_liftw <= 0)
+	{
+		e.legturn_step = 0;
+		e.legturn_phase = 0;
+	}
+
+	// Hips (and the legs with them) turned back to face where the legs face
+	if (d != 0)
+		Anim_TurnBone(s, e.legturn_hips, '0 0 1', -d);
+
+	// The foot in the air
+	if (e.legturn_step && autocvar_cl_animturn_lift > 0)
+	{
+		lift = autocvar_cl_animturn_lift * sin(M_PI * e.legturn_phase) * Anim_Ease(e.legturn_liftw);
+
+		// The legs' facing in model space (the model faces +X)
+		rad = -d * (M_PI / 180);
+		fwd_x = cos(rad);
+		fwd_y = sin(rad);
+		fwd_z = 0;
+
+		if (e.legturn_step == 1)
+			Anim_LiftLeg(s, e.legturn_uplegl, e.legturn_legl, e.legturn_footl, fwd, lift);
+		else
+			Anim_LiftLeg(s, e.legturn_uplegr, e.legturn_legr, e.legturn_footr, fwd, lift);
+	}
+
+	// The upper body turned forward again by the same amount, spread over the spine so it doesn't kink.
+	// Each turn is around the model's up axis on top of its parent's, so they add up to exactly d and
+	// the chest ends up where it was.
+	if (d != 0)
+	{
+		if (e.legturn_spine1 && e.legturn_spine2)
+		{
+			Anim_TurnBone(s, e.legturn_spine0, '0 0 1', d * 0.4);
+			Anim_TurnBone(s, e.legturn_spine1, '0 0 1', d * 0.3);
+			Anim_TurnBone(s, e.legturn_spine2, '0 0 1', d * 0.3);
+		}
+		else
+			Anim_TurnBone(s, e.legturn_spine0, '0 0 1', d);
+	}
 };

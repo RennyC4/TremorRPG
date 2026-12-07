@@ -189,7 +189,10 @@ void() Skeleton_ObjectDraw =
 
 	// build the skeleton, cross-fading between clips (cl_anim.qc)
 	if (self.classname == "player")
+	{
 		Anim_PosePlayer(self); // legs and upper body can play separate clips
+		Anim_TurnInPlace(self); // standing: legs stay planted and shuffle round when turning
+	}
 	else
 		Anim_Pose(self);
 	Skeleton_Animate();  // dodge rotation on top
