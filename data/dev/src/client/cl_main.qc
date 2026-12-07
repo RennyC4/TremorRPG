@@ -1286,6 +1286,9 @@ void(float flIsNew) CSQC_Ent_Update =
     if (flEntType == ENT_PLAYER)
     {
 		float deltaFlags = readshort();
+		if (deltaFlags < 0)
+			deltaFlags += 65536; // ESF_FULLPREC (32768) arrives as the sign bit
+		float fullprec = (deltaFlags & ESF_FULLPREC); // own player / demo: full precision origin + velocity (enums.qc)
 
         if (flIsNew)
         {
@@ -1320,9 +1323,18 @@ void(float flIsNew) CSQC_Ent_Update =
         // --- Update origin if flagged ---
         if (deltaFlags & ESF_ORIGIN)
         {
-            self.origin_x = readcoord();
-            self.origin_y = readcoord();
-            self.origin_z = readcoord();
+			if (fullprec)
+			{
+				self.origin_x = readcoord();
+				self.origin_y = readcoord();
+				self.origin_z = readcoord();
+			}
+			else
+			{
+				self.origin_x = Net_ReadOrgQ();
+				self.origin_y = Net_ReadOrgQ();
+				self.origin_z = Net_ReadOrgQ();
+			}
 
             // --- Local player auto-resync ---
             if (self.entnum == player_localentnum)
@@ -1346,7 +1358,21 @@ void(float flIsNew) CSQC_Ent_Update =
             self.angles_z = 0;
             self.look_pitch = readchar() * 2;
         }
-        if (deltaFlags & ESF_VELOCITY) { self.velocity_x = readshort(); self.velocity_y = readshort(); self.velocity_z = readshort(); } // whole units
+        if (deltaFlags & ESF_VELOCITY)
+        {
+			if (fullprec) // whole units
+			{
+				self.velocity_x = readshort();
+				self.velocity_y = readshort();
+				self.velocity_z = readshort();
+			}
+			else // 8 unit steps
+			{
+				self.velocity_x = Net_ReadVelQ();
+				self.velocity_y = Net_ReadVelQ();
+				self.velocity_z = Net_ReadVelQ();
+			}
+        }
         if (deltaFlags & ESF_FLAGS)
         {
             // only the bits the client uses: 1 = FL_ONGROUND, 2 = FL_CLIENT, 4 = sliding (sh_physics.qc PMNET_*)

@@ -3239,6 +3239,7 @@ float(entity target,vector i_move, vector i_angles,float i_buttons,float i_impul
 
 void(entity e) Tremor_PlayerPhysics; // sh_physics.qc
 void(entity e, float netflags) PM_SetNetFlags; // sh_physics.qc
+void(entity e) PM_ClientFrame; // sh_physics.qc
 
 // Prediction smoothing state (local player only)
 .vector pred_base_origin;	// server state the last prediction started from
@@ -3274,6 +3275,8 @@ vector(entity target, vector base_org, vector base_vel, float base_netflags, flo
 // Called ONCE per render frame from CSQC_UpdateView, before the camera is placed
 void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict =
 {
+	PM_ClientFrame(target); // physics settings + maxspeed from the server's stats, once for all the replays below
+
 	// Ease out any earlier correction (frame-rate independent)
 	target.pred_smooth_error = target.pred_smooth_error * pow(0.5, frametime / PRED_ERROR_HALFLIFE);
 	if (vlen(target.pred_smooth_error) < 0.01)

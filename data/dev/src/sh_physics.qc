@@ -186,8 +186,33 @@ float(float nz) PM_GroundKind =
 // on bumpy ground, which turned off stepping and was the main cause of getting stuck on small rises.
 // So when the box reports something too steep to walk on, look straight down under the middle and the
 // four corners of the feet and use the flattest surface that's really there.
+//
+// Cached: one physics tick asks this up to four times, and the first ask of a tick is from the spot where the
+// last tick's final ask was made. When the answer was the world (terrain / map brushes, which don't move) and
+// the box is in exactly the same place with the same size, the answer can't have changed, so it's reused.
+// Players standing still then cost no traces at all, and moving players save one or two boxes (and up to
+// ten foot traces on terrain edges) per tick. That's per input packet per player on the server, and per
+// replayed input per frame in client prediction. Server and client cache the same way, so prediction stays exact.
+.vector pm_gc_org;    // where the cached answer was traced from
+.vector pm_gc_mins;
+.vector pm_gc_maxs;
+.float pm_gc_dist;    // 0 = nothing cached
+.vector pm_gc_normal; // the ground's normal there
+
 float(entity e, float dist) PM_GroundTrace =
 {
+	if (e.pm_gc_dist == dist && e.origin == e.pm_gc_org && e.mins == e.pm_gc_mins && e.maxs == e.pm_gc_maxs)
+	{
+		float ckind = PM_GroundKind(e.pm_gc_normal_z);
+		if (ckind != PM_GROUND_NONE)
+		{
+			pm_groundnormal = e.pm_gc_normal;
+			pm_groundent = world;
+		}
+		return ckind;
+	}
+	e.pm_gc_dist = 0;
+
 	tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, dist], MOVE_NORMAL, e);
 
 	if (trace_startsolid || trace_fraction == 1)
@@ -221,6 +246,16 @@ float(entity e, float dist) PM_GroundTrace =
 		}
 	}
 
+	// only the world is cached: an entity underneath (a platform, another player, a felled tree) can move or go away
+	if (ge == world)
+	{
+		e.pm_gc_org = e.origin;
+		e.pm_gc_mins = e.mins;
+		e.pm_gc_maxs = e.maxs;
+		e.pm_gc_normal = n;
+		e.pm_gc_dist = dist;
+	}
+
 	float kind = PM_GroundKind(n_z);
 	if (kind != PM_GROUND_NONE)
 	{
@@ -237,12 +272,21 @@ float(entity e, float dist) PM_GroundTrace =
 // Try straight up first, then up and outward in 8 directions at growing distances: on a steep slope
 // the nearest free space is out from the slope, not straight up. If nothing works, go back to the last
 // position where they weren't stuck. World only, so overlapping a monster doesn't pop you around.
+.vector pm_safemaxs; // box size pm_safeorigin was checked with (standing up from a crouch grows it)
+.vector pm_snap_org;  // where the stick-to-ground snap last left the player (Tremor_PlayerPhysics)
+.vector pm_snap_maxs;
 void(entity e) PM_Unstick =
 {
+	// Already checked free at exactly this spot with this box: the world doesn't move, so it still is.
+	// (A standing player used to pay for this trace on every input packet.)
+	if (e.origin == e.pm_safeorigin && e.maxs == e.pm_safemaxs && e.pm_safeorigin != '0 0 0')
+		return;
+
 	tracebox(e.origin, e.mins, e.maxs, e.origin, MOVE_NOMONSTERS, e);
 	if (!trace_startsolid)
 	{
 		e.pm_safeorigin = e.origin;
+		e.pm_safemaxs = e.maxs;
 		return;
 	}
 
@@ -270,6 +314,7 @@ void(entity e) PM_Unstick =
 			{
 				e.origin = tryorg;
 				e.pm_safeorigin = tryorg;
+				e.pm_safemaxs = e.maxs;
 				return;
 			}
 		}
@@ -583,21 +628,25 @@ void(entity e, vector wishdir, float wishspeed, float dt) PM_SlideAccelerate =
 	}
 };
 
-void(entity e) Tremor_PlayerPhysics =
-{
 #ifdef CSQC
+// Client: read the server's physics settings once per frame, before prediction replays the inputs
+// (entity_predict in cl_defs.qc). Stats can't change during a frame, so reading them again for every
+// replayed input (up to ping x packet rate of them, twice when a new server state arrives) was wasted work.
+void(entity e) PM_ClientFrame =
+{
 	// the server changes maxspeed (attacks, blocking, crouching), the client gets it as a stat
 	float ms = getstatf(STAT_PM_MAXSPEED);
 	if (ms > 0)
 		e.maxspeed = ms;
 	else
 		e.maxspeed = 320;
-#endif
 
-#ifdef CSQC
 	PM_UpdateVars(); // the server does this once per frame in StartFrame
+};
 #endif
 
+void(entity e) Tremor_PlayerPhysics =
+{
 #ifdef SSQC
 	e.v_angle = input_angles; // before the engine physics branch too: wall climbing aims with v_angle
 #endif
@@ -726,12 +775,18 @@ void(entity e) Tremor_PlayerPhysics =
 	}
 
 	float premovespeed = vlen(e.velocity);
+	vector premoveorg = e.origin;
 	pm_impact = 0;
 	PM_StepSlideMove(e, dt, ground != PM_GROUND_NONE);
 
+	// Standing still on the world, exactly where the last snap left us: the snap below would find the same
+	// spot again, so skip its trace (an idle player used to cost it on every input packet).
+	float atrest = (ground == PM_GROUND_WALK && pm_groundent == world && e.velocity == '0 0 0'
+		&& e.origin == premoveorg && e.origin == e.pm_snap_org && e.maxs == e.pm_snap_maxs);
+
 	// stick to the ground walking downhill / over small dips, instead of skipping off it.
 	// Walking off onto something too steep to stand on puts you on it, sliding, instead of falling.
-	if (ground != PM_GROUND_NONE)
+	if (ground != PM_GROUND_NONE && !atrest)
 	{
 		tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, pm_stepheight], MOVE_NORMAL, e);
 		if (!trace_allsolid && !trace_startsolid && trace_fraction < 1)
@@ -741,6 +796,8 @@ void(entity e) Tremor_PlayerPhysics =
 			if (PM_GroundTrace(e, 2) == PM_GROUND_NONE)
 				e.origin = beforesnap; // a cliff edge: nothing to stand or slide on there, fall
 		}
+		e.pm_snap_org = e.origin;
+		e.pm_snap_maxs = e.maxs;
 	}
 
 	// final ground state, used by jumping, fall damage and animations

@@ -1259,6 +1259,8 @@ float(entity p) Player_PitchQ =
 // (and again after packet loss), so it must only write data.
 // Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
 // seen on the other end (pitch changes under 2 degrees, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
+#define PLAYER_ORG_SEND_EPSILON_SQ 0.015625 // (1/8 unit)^2, see ORIGIN below
+
 void(float flIsNew) Player_SendFlags =
 {
     float flChanged = 0;
@@ -1277,8 +1279,14 @@ void(float flIsNew) Player_SendFlags =
     }
     else
     {
-        // ORIGIN
-        if (self.origin != self.last_origin)
+        // ORIGIN. Moves under 1/8 unit (what other clients can see) aren't sent on their own: terrain traces can
+        // leave a standing player shifting by tiny fractions, and every one of those used to cost a full origin
+        // to every client in range. When the velocity or ground state changes too (stopping, landing) the exact
+        // origin goes with it, so the owner's prediction still starts from where the server really stopped.
+        vector org_d = self.origin - self.last_origin;
+        if (org_d * org_d > PLAYER_ORG_SEND_EPSILON_SQ)
+            flChanged |= ESF_ORIGIN;
+        else if (org_d != '0 0 0' && (vel_q != self.last_velocity || netflags != self.last_flags))
             flChanged |= ESF_ORIGIN;
 
         // ANGLES (yaw turns the model, the pitch only bends its spine, see Player_PreDraw / Anim_Lean)
@@ -1397,14 +1405,23 @@ void(float flIsNew) Player_SendFlags =
     self.SendFlags |= flChanged;
 };
 
+void() PlayerPostThink_Game;
+
 // Ran after physics
 void() PlayerPostThink =
 {
 	if (cvar("developer") > 0)
 		return;
 
-	Player_SendFlags(FALSE);
+	PlayerPostThink_Game();
 
+	// Last, so the update sent for this tick includes what PostThink itself changed (animation state, landing,
+	// dodge pushes, stealth alpha, regen). It used to run first, so those went out one input packet later.
+	Player_SendFlags(FALSE);
+};
+
+void() PlayerPostThink_Game =
+{
 	if (!self.loggedin)
 		return;
 
@@ -1807,16 +1824,32 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 	if (!Net_InRange(ePVEnt))
 		return FALSE;
 
+	// Full precision position / velocity only for the player's own client (prediction) and demos (world).
+	// Everyone else gets the compact form (enums.qc ESF_FULLPREC).
+	float fullprec = (!ePVEnt || ePVEnt == self);
+
     // Unique identifier for player entity
     WriteByte(MSG_ENTITY, ENT_PLAYER);
-	WriteShort(MSG_ENTITY, flChanged);
+	if (fullprec)
+		WriteShort(MSG_ENTITY, flChanged | ESF_FULLPREC); // 32768+: read back as negative, cl_main.qc adds 65536
+	else
+		WriteShort(MSG_ENTITY, flChanged);
 
     // --- ORIGIN ---
     if (flChanged & ESF_ORIGIN)
     {
-        WriteCoord(MSG_ENTITY, self.origin_x);
-        WriteCoord(MSG_ENTITY, self.origin_y);
-        WriteCoord(MSG_ENTITY, self.origin_z);
+		if (fullprec)
+		{
+			WriteCoord(MSG_ENTITY, self.origin_x);
+			WriteCoord(MSG_ENTITY, self.origin_y);
+			WriteCoord(MSG_ENTITY, self.origin_z);
+		}
+		else
+		{
+			Net_WriteOrgQ(self.origin_x);
+			Net_WriteOrgQ(self.origin_y);
+			Net_WriteOrgQ(self.origin_z);
+		}
     }
 
     // --- ANGLES --- yaw in hundredths of a degree, then the view pitch in 2 degree steps (other clients draw
@@ -1827,12 +1860,22 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteChar(MSG_ENTITY, Player_PitchQ(self));
     }
 
-    // --- VELOCITY --- whole units
+    // --- VELOCITY --- whole units for the owner (prediction), 8 unit steps for everyone else
+    // (they only use it to extrapolate a few ms and to pick the run / jump animation)
     if (flChanged & ESF_VELOCITY)
     {
-        WriteShort(MSG_ENTITY, rint(self.velocity_x));
-        WriteShort(MSG_ENTITY, rint(self.velocity_y));
-        WriteShort(MSG_ENTITY, rint(self.velocity_z));
+		if (fullprec)
+		{
+			WriteShort(MSG_ENTITY, rint(self.velocity_x));
+			WriteShort(MSG_ENTITY, rint(self.velocity_y));
+			WriteShort(MSG_ENTITY, rint(self.velocity_z));
+		}
+		else
+		{
+			Net_WriteVelQ(self.velocity_x);
+			Net_WriteVelQ(self.velocity_y);
+			Net_WriteVelQ(self.velocity_z);
+		}
     }
 
     // --- FLAGS & EFFECTS ---

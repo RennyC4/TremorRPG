@@ -70,6 +70,46 @@ float(float a) Net_AngleQ =
 };
 
 //
+// Player movement compaction (2026-12-07). Position and velocity are what player physics changes every tick,
+// so they are most of a moving player's update. Only the player's own client (prediction replays its inputs
+// from them) and demo recording get them at full precision. Everyone else only draws the player, so they get:
+//   origin    1/8 unit fixed point, 3 bytes per axis (+-1048575 units)            9 bytes instead of 12
+//   velocity  8 units/s steps in a signed byte per axis (+-1016)                   3 bytes instead of 6
+// The writer sets ESF_FULLPREC on full precision updates, so the reader never has to guess the format
+// (demos, spectators). 32768 doesn't fit a signed short: the reader adds 65536 back (cl_main.qc).
+//
+#define ESF_FULLPREC 32768
+
+#ifdef SSQC
+void(float v) Net_WriteOrgQ =
+{
+	v = bound(-8388607, rint(v * 8), 8388607);
+	float hi = floor(v / 256);
+	WriteShort(MSG_ENTITY, hi);
+	WriteByte(MSG_ENTITY, v - hi * 256);
+};
+
+void(float v) Net_WriteVelQ =
+{
+	WriteChar(MSG_ENTITY, bound(-127, rint(v / 8), 127));
+};
+#endif
+
+#ifdef CSQC
+float() Net_ReadOrgQ =
+{
+	float hi = readshort();
+	float lo = readbyte();
+	return (hi * 256 + lo) / 8;
+};
+
+float() Net_ReadVelQ =
+{
+	return readchar() * 8;
+};
+#endif
+
+//
 // Weather (2026-12-03): shared between SSQC and CSQC
 //
 // The server decides the weather (sv_weather.qc) and sends the target rain intensity as a global stat:
