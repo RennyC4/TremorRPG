@@ -1010,6 +1010,12 @@ void(float maxw, vector fsize) Chat_Rewrap =
 	chat_wrap_dirty = FALSE;
 };
 
+// Top edge of the exp bar (Draw_Exp). The chat box sits directly on it.
+float() ExpBar_Top =
+{
+	return g_height * 0.99;
+};
+
 // Chat box size and top-left corner, also used by the chat input box drawn inside it (cl_chat.qc)
 vector() ChatBox_Size =
 {
@@ -1021,10 +1027,9 @@ vector() ChatBox_Pos =
 	vector size = ChatBox_Size();
 
 	float offset_right = UI(0);
-	float offset_bottom = UI(7);
 
-	// bottom-right anchored
-	return [g_width - size_x - offset_right, g_height - size_y - offset_bottom];
+	// bottom-right anchored, bottom edge flush with the top of the exp bar
+	return [g_width - size_x - offset_right, ExpBar_Top() - size_y];
 };
 
 void() Draw_ChatLog =
@@ -1327,7 +1332,7 @@ void() Draw_Exp =
     // Bar positions and dimensions
     vector pos;
     pos_x = g_width * 0.0001;
-    pos_y = g_height * 0.99;
+    pos_y = ExpBar_Top();
     pos_z = 0;
 
     float bar_height = 8;
@@ -1466,7 +1471,7 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 //
 // Paper doll equipment slots + drag and drop (2026-12-07)
 //
-// A column of slots right of the 3D doll: Helmet, Armor, Greaves, Main Hand, Off Hand, each showing the
+// A column of slots right of the 3D doll: Helmet, Armor, Cape, Greaves, Main Hand, Off Hand, each showing the
 // equipped item's icon (cl_icons.qc). On the inventory screen:
 //  - drag an inventory row onto its slot (or onto the doll) = equip it (same "UseItem" event as the Use button);
 //  - drag a slot onto the inventory list = unequip it (the User_Unequip* events);
@@ -1503,8 +1508,9 @@ float(float i) EqSlot_AtRow =
 {
 	if (i == 0) return EQUIP_HELMET;
 	if (i == 1) return EQUIP_ARMOR;
-	if (i == 2) return EQUIP_GREAVES;
-	if (i == 3) return EQUIP_MAINHAND;
+	if (i == 2) return EQUIP_CAPE;
+	if (i == 3) return EQUIP_GREAVES;
+	if (i == 4) return EQUIP_MAINHAND;
 	return EQUIP_OFFHAND;
 };
 
@@ -1513,6 +1519,7 @@ string(float slot) EqSlot_Label =
 	if (slot == EQUIP_HELMET) return "Head";
 	if (slot == EQUIP_ARMOR) return "Chest";
 	if (slot == EQUIP_GREAVES) return "Legs";
+	if (slot == EQUIP_CAPE) return "Back";
 	if (slot == EQUIP_MAINHAND) return "Main";
 	return "Off";
 };
@@ -1522,6 +1529,7 @@ string(float slot) EqSlot_Name =
 	if (slot == EQUIP_HELMET) return "Helmet";
 	if (slot == EQUIP_ARMOR) return "Armor";
 	if (slot == EQUIP_GREAVES) return "Greaves";
+	if (slot == EQUIP_CAPE) return "Cape";
 	if (slot == EQUIP_MAINHAND) return "Main Hand";
 	return "Off Hand";
 };
@@ -1533,6 +1541,7 @@ string(float slot) EqSlot_Item =
 	if (slot == EQUIP_HELMET) s = getstats(STAT_HELMETNAME);
 	else if (slot == EQUIP_ARMOR) s = getstats(STAT_ARMORNAME);
 	else if (slot == EQUIP_GREAVES) s = getstats(STAT_GREAVESNAME);
+	else if (slot == EQUIP_CAPE) s = getstats(STAT_CAPENAME);
 	else if (slot == EQUIP_MAINHAND) s = getstats(STAT_MAINHAND);
 	else s = getstats(STAT_OFFHAND);
 
@@ -1557,6 +1566,7 @@ void(float slot) EqSlot_Unequip =
 	if (slot == EQUIP_HELMET) sendevent("User_UnequipHelmet", "");
 	else if (slot == EQUIP_ARMOR) sendevent("User_UnequipArmor", "");
 	else if (slot == EQUIP_GREAVES) sendevent("User_UnequipGreaves", "");
+	else if (slot == EQUIP_CAPE) sendevent("User_UnequipCape", "");
 	else if (slot == EQUIP_MAINHAND) sendevent("User_UnequipMainhand", "");
 	else sendevent("User_UnequipOffhand", "");
 };
@@ -1853,6 +1863,11 @@ void() UI_DrawPlayerSummary =
 	if (greaves == "")
 		greaves = "None"; // stat not sent yet
 
+	string cape = getstats(STAT_CAPENAME);
+	float capeval = getstatf(STAT_CAPEVALUE);
+	if (cape == "")
+		cape = "None";
+
 	string spell_selected = getstats(STAT_SPELLEQUIPPED);
 	float spmin = getstatf(STAT_SPELLMIN);
 	float spmax = getstatf(STAT_SPELLMAX);
@@ -1955,7 +1970,8 @@ void() UI_DrawPlayerSummary =
 	LINE(strcat("^5Armor: ^7", armor, " (^2+", ftos(armorval), "^7)"))
 	LINE(strcat("^5Helmet: ^7", helmet, " (^2+", ftos(helmetval), "^7)"))
 	LINE(strcat("^5Greaves: ^7", greaves, " (^2+", ftos(greavesval), "^7)"))
-	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval)))
+	LINE(strcat("^5Cape: ^7", cape, " (^2+", ftos(capeval), "^7)"))
+	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval)))
 
 	info_y += UI_Scale()*5;
 

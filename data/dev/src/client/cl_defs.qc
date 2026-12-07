@@ -3035,6 +3035,7 @@ float LockOn_CycleToggle; // same
 .string armorname;
 .string helmetname;
 .string greavesname; // leg armor, "None" when empty (ESF_EQUIPMENT)
+.string capename; // back slot, "None" when empty (ESF_EQUIPMENT, 2026-12-07)
 .float spawnflags;
 .float floattext_time;
 .string floattext_msg;
@@ -3053,6 +3054,7 @@ float LockOn_CycleToggle; // same
 .entity armor_vfx;
 .entity helmet_vfx;
 .entity greaves_vfx; // skinned like the body armor (Greaves_SkinnedModel)
+.entity cape_vfx; // cloth simulated, own skeleton object (Cape_Model, cl_cloth.qc)
 
 // Animation States, typically used for other players server -> client stuff
 .float anistate;

@@ -597,6 +597,43 @@ def spell_unknown(path):
     finish(img, path)
 
 
+def cape(path):
+    """Tattered Cape: a hanging red cloak, collar at the top, ragged bottom, a hole and a patch."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    cloth = (128, 44, 36, 255)
+    # outline: narrow collar widening to a ragged hem
+    pts = [(96, 30), (160, 30), (178, 60), (196, 130), (214, 206),
+           (200, 226), (188, 210), (176, 232), (160, 214), (146, 236), (130, 216), (114, 234),
+           (100, 212), (86, 230), (72, 208), (58, 224), (42, 204), (60, 130), (78, 60)]
+    poly(d, pts, cloth)
+    m = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    # folds
+    f = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(f)
+    for x0, x1 in ((112, 92), (128, 128), (144, 166)):
+        fd.line([(x0, 44), (x1, 222)], fill=shade(cloth, 0.62), width=7)
+    for x0, x1 in ((104, 74), (152, 186)):
+        fd.line([(x0, 50), (x1, 210)], fill=shade(cloth, 1.25), width=4)
+    img.paste(f, (0, 0), Image.composite(f.split()[3], Image.new("L", (S, S), 0), m))
+    d = ImageDraw.Draw(img)
+    # collar band with a clasp
+    d.rounded_rectangle([88, 26, 168, 46], 8, fill=shade(cloth, 0.6), outline=OUTLINE, width=5)
+    d.ellipse([118, 26, 138, 46], fill=(196, 168, 92, 255), outline=OUTLINE, width=4)
+    # patch
+    d.polygon([(140, 120), (170, 124), (168, 152), (138, 150)], fill=(110, 92, 66, 255), outline=OUTLINE)
+    for k in range(0, 30, 8):
+        d.line([(142 + k, 118), (144 + k, 126)], fill=(200, 180, 130, 255), width=3)
+    # holes
+    d.ellipse([92, 150, 108, 172], fill=OUTLINE)
+    d.ellipse([96, 154, 104, 168], fill=(0, 0, 0, 0))
+    d.ellipse([150, 186, 162, 200], fill=OUTLINE)
+    d.ellipse([153, 189, 159, 197], fill=(0, 0, 0, 0))
+    poly(d, pts, None)
+    finish(drop_shadow(img), path)
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "icons"
     os.makedirs(out, exist_ok=True)
@@ -609,6 +646,7 @@ def main():
     tunic((190, 170, 130, 255), p("item_plainclothes"))
     tunic((150, 110, 70, 255), p("item_paddedarmor"), padded=True)
     greaves(p("item_paddedgreaves"))
+    cape(p("item_tatteredcape"))
     blade_weapon(p("item_brokensword"), 190, 30, (150, 150, 158, 255), (110, 100, 80, 255), (80, 55, 40, 255), broken=True)
     blade_weapon(p("item_shortsword"), 180, 30, (200, 205, 215, 255), (190, 160, 80, 255), (90, 50, 35, 255))
     blade_weapon(p("item_rustydagger"), 120, 26, (160, 140, 120, 255), (100, 80, 60, 255), (70, 50, 35, 255), rust=True)

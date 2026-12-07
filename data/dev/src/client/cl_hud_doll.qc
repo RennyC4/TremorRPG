@@ -26,6 +26,7 @@ string doll_offhand;
 string doll_armor;
 string doll_helmet;
 string doll_greaves;
+string doll_cape;
 
 void() Doll_ObjectDraw =
 {
@@ -227,12 +228,19 @@ void() Doll_ObjectDraw =
 			// angles
 			ang = vectoangles(v_forward, v_up);
 			doll.helmet_vfx.angles = ang;
+
+			// cloth: no wind in here, the doll turning sways it (cl_cloth.qc)
+			if (doll.helmet_vfx.model != "")
+				Cloth_HoodUpdate(doll.helmet_vfx, org, v_forward, v_right, v_up, doll.helmet_vfx.scale, CLOTH_F_ALWAYS);
 		}
 	}
 	else
 	{
 		if (doll.helmet_vfx)
+		{
+			Cloth_Release(doll.helmet_vfx);
 			setmodel(doll.helmet_vfx, __NULL__);
+		}
 	}
 
 	//
@@ -253,6 +261,31 @@ void() Doll_ObjectDraw =
 	{
 		if (doll.greaves_vfx)
 			setmodel(doll.greaves_vfx, __NULL__);
+	}
+
+	//
+	// cape (2026-12-07): cloth simulated, posed in Draw_3DPDoll after the doll turns
+	//
+
+	if (Cape_Model(doll_cape) != "")
+	{
+		if (!doll.cape_vfx)
+		{
+			doll.cape_vfx = spawn();
+			doll.cape_vfx.owner = doll;
+			doll.cape_vfx.drawflags = 7; // override engine lighting
+			doll.cape_vfx.abslight = 500; // new lighting level
+		}
+		if (doll.cape_vfx.model != Cape_Model(doll_cape))
+			setmodel(doll.cape_vfx, Cape_Model(doll_cape));
+	}
+	else
+	{
+		if (doll.cape_vfx)
+		{
+			Cloth_Release(doll.cape_vfx);
+			setmodel(doll.cape_vfx, __NULL__);
+		}
 	}
 };
 
@@ -331,6 +364,14 @@ void(vector pos) Draw_3DPDoll =
 	{
 		entdraw(doll.greaves_vfx, pos, size, -245);
 		addentity(doll.greaves_vfx);
+	}
+
+	if (doll.cape_vfx)
+	if (doll.cape_vfx.model != "")
+	{
+		Cloth_CapeUpdate(doll.cape_vfx, doll, CLOTH_F_ALWAYS);
+		entdraw(doll.cape_vfx, pos, size, -245);
+		addentity(doll.cape_vfx);
 	}
 	
 	entdraw(doll, pos, size, -245); // draw main character

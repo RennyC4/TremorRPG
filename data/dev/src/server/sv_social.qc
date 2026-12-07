@@ -1471,6 +1471,12 @@ void(entity to, entity e) Social_SendInspect =
 	WriteFloat(MSG_MULTICAST, e.skill_mining);
 	WriteFloat(MSG_MULTICAST, e.skill_fishing);
 	WriteFloat(MSG_MULTICAST, e.skill_woodcutting);
+
+	// Greaves and cape (2026-12-07), after the skills: cl_social.qc reads them last
+	WriteString(MSG_MULTICAST, e.greavesname);
+	WriteString(MSG_MULTICAST, e.capename);
+	WriteFloat(MSG_MULTICAST, e.greavesvalue);
+	WriteFloat(MSG_MULTICAST, e.capevalue);
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 

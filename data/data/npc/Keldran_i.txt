@@ -1,4 +1,4 @@
-13
+14
 Short Sword
 200
 Health Potion
@@ -7,6 +7,8 @@ Padded Armor
 300
 Padded Greaves
 225
+Tattered Cape
+60
 Rusty Dagger
 115
 Flimsy Buckler

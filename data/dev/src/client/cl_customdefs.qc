@@ -165,6 +165,15 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 	return "";
 };
 
+// Capes (2026-12-07): one cloth model fits both body rigs (cl_cloth.qc maps it onto the wearer).
+// The model for this cape, or "" if there's none to draw
+string(string capename) Cape_Model =
+{
+	if (capename == "Tattered Cape")
+		return "models/cape0.glb";
+	return "";
+};
+
 // Pose an armor entity with its wearer's skeleton. FALSE if it can't be drawn this frame.
 // The skeleton object belongs to the wearer: never skel_delete it through the armor entity.
 float(entity armor, entity wearer, string mdl) Armor_Pose =

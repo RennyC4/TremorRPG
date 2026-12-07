@@ -818,6 +818,8 @@ void() Guard_DoHit =
 
 	damage -= targ.armorvalue;
 	damage -= targ.helmetvalue;
+	damage -= targ.greavesvalue; // (2026-12-07: greaves and cape count here too, as in sv_combat.qc)
+	damage -= targ.capevalue;
 	damage = ceil(damage);
 	if (damage < 1)
 		damage = 1;

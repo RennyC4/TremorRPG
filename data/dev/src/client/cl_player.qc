@@ -622,6 +622,10 @@ void() Skeleton_ObjectDraw =
 		ang = vectoangles(v_forward, v_up);
 		self.helmet_vfx.angles = ang;
 
+		// cloth (2026-12-07): the hood's mantle and point, in the head bone's axes (still in v_forward ...)
+		if (self.helmet_vfx.model != "")
+			Cloth_HoodUpdate(self.helmet_vfx, org, v_forward, v_right, v_up, self.helmet_vfx.scale, CLOTH_F_WIND);
+
 		// prevent player model intrusion
 		if (self.entnum == player_localentnum)
 		{
@@ -658,11 +662,63 @@ void() Skeleton_ObjectDraw =
 	}
 	else if (self.helmet_vfx)
 	{
-		if (self.helmet_vfx.skeletonindex)
-			skel_delete(self.helmet_vfx.skeletonindex);
+		Cloth_Release(self.helmet_vfx); // its own skeleton object (cl_cloth.qc) and cloth pool slot
 
 		remove(self.helmet_vfx);
 		self.helmet_vfx = world;
+	}
+
+	//
+	// cape (2026-12-07): a cloth simulated model with its own skeleton object (cl_cloth.qc), drawn where the
+	// wearer is. Same first / third person rules as the armor.
+	//
+
+	string cape_mdl = (self.capename != "" && self.capename != "None") ? Cape_Model(self.capename) : ""; // monsters send no cape
+	if (cape_mdl != "")
+	{
+		if (!self.cape_vfx)
+		{
+			self.cape_vfx = spawn();
+			self.cape_vfx.owner = self;
+			self.cape_vfx.worldlight = TRUE;
+			self.cape_vfx.drawmask = MASK_ENGINE;
+		}
+		if (self.cape_vfx.model != cape_mdl)
+			setmodel(self.cape_vfx, cape_mdl);
+
+		Cloth_CapeUpdate(self.cape_vfx, self, CLOTH_F_WIND);
+
+		if (self.entnum == player_localentnum)
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.cape_vfx.drawmask = MASK_ENGINE;
+				self.cape_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.cape_vfx.drawmask = MASK_ENGINE;
+				self.cape_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.cape_vfx.drawmask = 0;
+				self.cape_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.cape_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+			self.cape_vfx.effects = self.effects;
+		else
+			self.cape_vfx.effects = 0;
+	}
+	else if (self.cape_vfx)
+	{
+		Cloth_Release(self.cape_vfx);
+		remove(self.cape_vfx);
+		self.cape_vfx = world;
 	}
 
 	// Attachment transparency, set every frame: stealth / runback alpha (as above) combined with the
@@ -683,6 +739,8 @@ void() Skeleton_ObjectDraw =
 		self.helmet_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.greaves_vfx)
 		self.greaves_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.cape_vfx)
+		self.cape_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 };
 
 //
@@ -1189,12 +1247,28 @@ void() Player_CastingFX =
 
 //
 // Hover highlight: the other player under the mouse cursor (hover_player, Social_HoverUpdate in cl_social.qc)
-// is drawn fullbright with a warm tint, so it stands out by day and by night. The body gets it only for its
+// is drawn brighter with a warm tint, so it stands out by day and by night. The body gets it only for its
 // own addentity call (Player_PreDraw), the attachments (drawn by the engine) get it set here every frame.
 //
+// Players and their gear are world-lit (cl_daynight.qc: drawflags 7 = MLS_ABSLIGHT, light = abslight / 255).
+// FTE's R_CalcModelLighting returns on MLS_ABSLIGHT before it ever looks at RF_FULLBRIGHT, so EF_FULLBRIGHT
+// alone does nothing on them (that was why the highlight didn't show). The highlight raises abslight instead.
+// EF_FULLBRIGHT is still added for entities not world-lit yet (drawflags 0), where it is what works.
+//
 #define HOVER_TINT '1.3 1.25 1.05'
+#define HOVER_LIGHT_SCALE 2.25  // hovered: 2.25x the current world light...
+#define HOVER_LIGHT_MIN 480     // ...but at least this much (night is 30, so the player clearly lights up)
 
-.float hover_fb; // TRUE if the hover highlight added EF_FULLBRIGHT to this attachment's effects
+.float hover_fb;        // TRUE if the hover highlight added EF_FULLBRIGHT to this attachment's effects
+.float hover_abs;       // TRUE while the hover highlight has raised this attachment's abslight
+.float hover_abs_base;  // its abslight before that (what it gets back)
+.float hover_abs_set;   // the raised value we wrote, to see if day / night has written a new one since
+
+// The highlighted light level for an entity whose normal light level is base
+float(float base) Hover_AbsLight =
+{
+	return max(base * HOVER_LIGHT_SCALE, HOVER_LIGHT_MIN);
+};
 
 void(entity e, float lit) Hover_ApplyTo =
 {
@@ -1209,6 +1283,16 @@ void(entity e, float lit) Hover_ApplyTo =
 			e.effects |= EF_FULLBRIGHT;
 			e.hover_fb = TRUE;
 		}
+
+		if (!e.hover_abs)
+		{
+			e.hover_abs = TRUE;
+			e.hover_abs_base = e.abslight;
+		}
+		else if (e.abslight != e.hover_abs_set)
+			e.hover_abs_base = e.abslight; // day / night (CSQC_DayNight_Update) gave it a new light level meanwhile
+		e.hover_abs_set = Hover_AbsLight(e.hover_abs_base);
+		e.abslight = e.hover_abs_set;
 	}
 	else
 	{
@@ -1217,6 +1301,12 @@ void(entity e, float lit) Hover_ApplyTo =
 		{
 			e.effects &= ~EF_FULLBRIGHT; // only take away what we added
 			e.hover_fb = FALSE;
+		}
+		if (e.hover_abs)
+		{
+			if (e.abslight == e.hover_abs_set)
+				e.abslight = e.hover_abs_base; // put back the world light (unless day / night already has)
+			e.hover_abs = FALSE;
 		}
 	}
 };
@@ -1236,6 +1326,7 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.armor_vfx, lit);
 	Hover_ApplyTo(pl.helmet_vfx, lit);
 	Hover_ApplyTo(pl.greaves_vfx, lit);
+	Hover_ApplyTo(pl.cape_vfx, lit);
 };
 
 float SERVER_FRAME_INTERVAL = 0.05;
@@ -1294,12 +1385,18 @@ float(void) Player_PreDraw =
 		float hover_lit = (hover_player != world && self == hover_player);
 		Player_HoverApply(self, hover_lit);
 
-		// fullbright only for this draw: .effects is the server's (lantern bit etc.), so it's put back after
+		// brighter only for this draw: .effects is the server's (lantern bit etc.) and .abslight is day / night's,
+		// so both are put back after. abslight is what counts on world-lit players (see Hover_ApplyTo).
 		float hover_oldfx = self.effects;
+		float hover_oldabs = self.abslight;
 		if (hover_lit)
+		{
 			self.effects |= EF_FULLBRIGHT;
+			self.abslight = Hover_AbsLight(self.abslight);
+		}
         Net_AddEntityFaded(self, self.net_fade);
 		self.effects = hover_oldfx;
+		self.abslight = hover_oldabs;
     }
 
     return PREDRAW_NEXT;
@@ -1643,6 +1740,8 @@ void() Player_Think =
 		doll_helmet  = self.helmetname;
 	if (doll_greaves != self.greavesname)
 		doll_greaves = self.greavesname;
+	if (doll_cape != self.capename)
+		doll_cape = self.capename;
 	//
 	
 	if (self.flags & FL_ONGROUND)

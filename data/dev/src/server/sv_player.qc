@@ -1323,7 +1323,8 @@ void(float flIsNew) Player_SendFlags =
             self.off_hand != self.last_off_hand ||
             self.armorname != self.last_armorname ||
 			self.helmetname != self.last_helmetname ||
-			self.greavesname != self.last_greavesname)
+			self.greavesname != self.last_greavesname ||
+			self.capename != self.last_capename)
             flChanged |= ESF_EQUIPMENT;
 
         // ANIMATION
@@ -1386,6 +1387,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_armorname = self.armorname;
         self.last_helmetname = self.helmetname;
         self.last_greavesname = self.greavesname;
+        self.last_capename = self.capename;
     }
     if (flChanged & ESF_ANIMATION)
     {
@@ -1833,6 +1835,14 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 	// Everyone else gets the compact form (enums.qc ESF_FULLPREC).
 	float fullprec = (!ePVEnt || ePVEnt == self);
 
+	// Only the bits this function really writes data for. When the entity is new to a client (first sight,
+	// back in range, after a reconnect) FTE asks for EVERY send flag (0xffffff), and that includes 32768 =
+	// ESF_FULLPREC. Unmasked, other players' clients were told "full precision" while getting the compact
+	// origin / velocity: they read 6 bytes too many, so angles, velocity, flags, effects and the modelindex
+	// were garbage (broken skeleton) and the name lost its first 6 letters ("RenegadeC" -> "deC").
+	flChanged &= ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS | ESF_MODEL | ESF_NAME |
+		ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_GUILD;
+
     // Unique identifier for player entity
     WriteByte(MSG_ENTITY, ENT_PLAYER);
 	if (fullprec)
@@ -1914,6 +1924,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteString(MSG_ENTITY, self.armorname);
 		WriteString(MSG_ENTITY, self.helmetname);
 		WriteString(MSG_ENTITY, self.greavesname); // cl_main.qc reads it after the helmet
+		WriteString(MSG_ENTITY, self.capename); // and the cape after the greaves (2026-12-07)
     }
 
     // --- ANIMATION & ACTION STATES ---
@@ -2160,6 +2171,8 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		self.helmetvalue = 0;
 		self.greavesname = "None";
 		self.greavesvalue = 0;
+		self.capename = "None";
+		self.capevalue = 0;
 		self.pvp = FALSE;
 
 		self.spell_equipped = "None";

@@ -415,6 +415,9 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "GREAVES", targ.greavesname);
 	SaveFloat(f, "GREAVES_VALUE", targ.greavesvalue);
 
+	SaveString(f, "CAPE", targ.capename);
+	SaveFloat(f, "CAPE_VALUE", targ.capevalue);
+
 	// future-proof slots
 	// NOTE: I'll add this later
 
@@ -792,6 +795,15 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.greavesvalue =
 		ReadSaveFloat("GREAVES_VALUE",0);
+
+	// Cape (2026-12-07): older saves have no CAPE line
+	self.capename =
+		ReadSaveString("CAPE");
+	if (self.capename == "")
+		self.capename = "None";
+
+	self.capevalue =
+		ReadSaveFloat("CAPE_VALUE",0);
 
 	// Future slots
 	/*

@@ -416,10 +416,18 @@ string(string tname) GBank_CleanTabName =
 #define EQUIP_OFFHAND 2 // shields, bows
 #define EQUIP_HELMET 3
 #define EQUIP_GREAVES 4
-#define EQUIP_SLOTS 5
+#define EQUIP_CAPE 5 // back (2026-12-07)
+#define EQUIP_SLOTS 6
 
 #define STAT_GREAVESNAME 115 // "None" when empty
-#define STAT_GREAVESVALUE 116
+// 90: a free slot among the working float clientstats (89 / 91). At 116 the value always arrived
+// as 0 on the client (2026-12-07): no float clientstat above 101 has worked in this game so far.
+#define STAT_GREAVESVALUE 90
+// Cape (2026-12-07). Why 116 failed for greaves: float stat 116 is STAT_DAYCLOCK_T0, a globalstat
+// (sh_daynight.qc; 115-118 are taken by the day clock and the storm), which overwrote it. String and
+// float stats are separate tables, so STAT_GREAVESNAME at 115 was fine. 119 and 120 are used by nothing.
+#define STAT_CAPEVALUE 119
+#define STAT_CAPENAME 120 // "None" when empty
 
 float(string itemname) Item_EquipSlot =
 {
@@ -442,6 +450,9 @@ float(string itemname) Item_EquipSlot =
 
 	if (itemname == "Padded Greaves")
 		return EQUIP_GREAVES;
+
+	if (itemname == "Tattered Cape")
+		return EQUIP_CAPE;
 
 	return EQUIP_NONE;
 };

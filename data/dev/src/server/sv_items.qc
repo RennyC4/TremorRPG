@@ -286,6 +286,44 @@ void(string itemname, float id) Player_EquipItem =
 		self.greavesvalue = greavesvalue_e;
 	}
 
+	// --- CAPE EQUIP --- (2026-12-07)
+	else if (id == EQUIP_CAPE)
+	{
+		string capename_e = "";
+		float capevalue_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				capename_e = value;
+			else if (key == "armor")
+				capevalue_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (self.capename != "None" && self.capename != "" && !AddToInventory(self, self.capename, 1))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.capename = capename_e;
+		self.capevalue = capevalue_e;
+	}
+
 	fclose(v);
 
 	// --- Equip sound and message ---
@@ -507,4 +545,23 @@ void() CSEv_User_UnequipGreaves_ =
 
 	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, "Greaves unequipped\n");
+};
+
+void() CSEv_User_UnequipCape_ =
+{
+	if (self.capename == "None" || self.capename == "")
+	{
+		sprint(self, PRINT_HIGH, "No cape to take off\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.capename, 1))
+		return;
+
+	self.capename = "None";
+	self.capevalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Cape unequipped\n");
 };
