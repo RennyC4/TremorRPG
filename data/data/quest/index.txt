@@ -1,5 +1,6 @@
 bandit_hunt
 bandit_leader
+bandit_purge
 halvar1
 keldran1
 keldran2

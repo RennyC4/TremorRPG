@@ -34,6 +34,7 @@ entity quest_list;
 .string quest_target;
 .float quest_count;
 .float quest_repeatable;
+.float quest_cooldown; // repeatable quests: seconds (real time) after turn-in before it can be taken again
 .float quest_level;
 .float reward_exp;
 .float reward_gold;
@@ -54,6 +55,11 @@ entity quest_list;
 .string player_quest_id[64];
 .float player_quest_status[64];
 .float player_quest_completions[64]; // times turned in, so repeatable quests still count as done while being repeated
+// Real time (UTC) of the last turn-in, for quest cooldowns. Kept as day + second of day because a single
+// float can't hold a unix timestamp exactly (24 bit mantissa).
+.float player_quest_done_day[64];
+.float player_quest_done_sec[64];
+.float quest_marker_refresh; // server time to resend NPC markers (a quest cooldown ran out), 0 = none
 .float player_quest_objective_progress[512];
 
 //
@@ -95,6 +101,8 @@ float(entity player, string id) Quest_CanOffer;
 float(entity player, string id) Quest_CanTurnIn;
 float(entity player, string id) Quest_IsActive;
 float(entity player, string id) Quest_IsCompleted;
+float(entity player, float slot) Quest_CooldownLeft;
+void(entity player) Quest_ScheduleMarkerRefresh;
 
 void(entity player) Quest_SendLog; // CSQC
 void(entity player, string id) Quest_SendPreview;
@@ -107,6 +115,113 @@ void(entity player, string id) Quest_SendPreview;
 float(float quest, float objective) Quest_ObjectiveIndex =
 {
 	return (quest * 8) + objective;
+};
+
+//
+// Real time clock for quest cooldowns
+//
+// Server time resets on every map/server restart, so cooldowns use the wall clock (UTC, no DST jumps).
+// strftime is parsed with substring rather than tokenize, because callers (NPC_CollectQuests) are
+// in the middle of their own argv() loop.
+//
+
+float quest_now_day;
+float quest_now_sec;
+float quest_now_stamp;
+float quest_now_valid; // initialized globals are const in fteqcc, so use a flag
+
+// Days since 1970-01-01 for a civil date (Howard Hinnant's days_from_civil)
+float(float y, float m, float d) Quest_DaysFromCivil =
+{
+	float era, yoe, doy, doe;
+
+	if (m <= 2)
+		y -= 1;
+
+	era = floor(y / 400);
+	yoe = y - era * 400;
+
+	if (m > 2)
+		doy = floor((153 * (m - 3) + 2) / 5) + d - 1;
+	else
+		doy = floor((153 * (m + 9) + 2) / 5) + d - 1;
+
+	doe = yoe * 365 + floor(yoe / 4) - floor(yoe / 100) + doy;
+
+	return era * 146097 + doe - 719468;
+};
+
+// Fills quest_now_day / quest_now_sec, once per server frame
+void() Quest_UpdateNow =
+{
+	string s;
+
+	if (quest_now_valid && quest_now_stamp == time)
+		return;
+
+	quest_now_valid = TRUE;
+	quest_now_stamp = time;
+
+	s = strftime(FALSE, "%Y%m%d%H%M%S"); // always 14 characters
+
+	quest_now_day = Quest_DaysFromCivil(stof(substring(s, 0, 4)), stof(substring(s, 4, 2)), stof(substring(s, 6, 2)));
+	quest_now_sec = stof(substring(s, 8, 2)) * 3600 + stof(substring(s, 10, 2)) * 60 + stof(substring(s, 12, 2));
+};
+
+// Seconds until a turned in repeatable quest can be taken again, 0 = available now
+float(entity player, float slot) Quest_CooldownLeft =
+{
+	entity q;
+	float elapsed;
+
+	if (slot < 0 || slot >= player.player_quest_count)
+		return 0;
+
+	if (player.player_quest_status[slot] != QUEST_TURNEDIN)
+		return 0;
+
+	q = Quest_PlayerDefinition(player, slot);
+
+	if (!q || q.quest_cooldown <= 0)
+		return 0;
+
+	if (!player.player_quest_done_day[slot]) // never stamped (older save)
+		return 0;
+
+	Quest_UpdateNow();
+
+	elapsed = (quest_now_day - player.player_quest_done_day[slot]) * 86400 + (quest_now_sec - player.player_quest_done_sec[slot]);
+
+	// Clock moved backwards (server clock changed): don't lock the quest for that long
+	if (elapsed < 0)
+		return 0;
+
+	if (elapsed >= q.quest_cooldown)
+		return 0;
+
+	return q.quest_cooldown - elapsed;
+};
+
+// NPC "!" markers are only resent when quests change, so when a cooldown runs out nothing would update
+// them. Remember when the next one ends; PlayerPostThink resends the markers then.
+void(entity player) Quest_ScheduleMarkerRefresh =
+{
+	float i;
+	float left;
+	float soonest = 0;
+
+	for (i = 0; i < player.player_quest_count; i++)
+	{
+		left = Quest_CooldownLeft(player, i);
+
+		if (left > 0 && (!soonest || left < soonest))
+			soonest = left;
+	}
+
+	if (soonest)
+		player.quest_marker_refresh = time + soonest + 1;
+	else
+		player.quest_marker_refresh = 0;
 };
 
 float(entity player, string id) Quest_IsActive =
@@ -612,6 +727,9 @@ void(entity q, string filename) Quest_Load =
 		else if (key == "repeatable")
 			q.quest_repeatable = stof(value);
 
+		else if (key == "cooldown")
+			q.quest_cooldown = stof(value); // seconds
+
 		else if (key == "level")
 			q.quest_level = stof(value);
 
@@ -754,9 +872,9 @@ float(entity player, string id) Quest_CanOffer =
 		if (player.player_quest_status[slot] == QUEST_LOCKED)
 			return TRUE;
 
-		// Repeatable quests can be taken again once turned in
+		// Repeatable quests can be taken again once turned in (and the cooldown, if any, has passed)
 		if (player.player_quest_status[slot] == QUEST_TURNEDIN && q.quest_repeatable)
-			return TRUE;
+			return Quest_CooldownLeft(player, slot) <= 0;
 
 		return FALSE;
 	}
@@ -876,6 +994,8 @@ void(entity player, string id) Quest_Accept =
 		slot = player.player_quest_count;
 		player.player_quest_count++;
 		player.player_quest_completions[slot] = 0;
+		player.player_quest_done_day[slot] = 0;
+		player.player_quest_done_sec[slot] = 0;
 	}
 
 	//
@@ -944,6 +1064,8 @@ void(entity player, string id) Quest_Unlock =
 	player.player_quest_status[slot] = QUEST_AVAILABLE;
 	player.player_quest_progress[slot] = 0;
 	player.player_quest_completions[slot] = 0;
+	player.player_quest_done_day[slot] = 0;
+	player.player_quest_done_sec[slot] = 0;
 
 	player.player_quest_count++;
 
@@ -1090,6 +1212,11 @@ void(entity player, string id) Quest_TurnIn =
 	player.player_quest_status[slot] = QUEST_TURNEDIN;
 	player.player_quest_completions[slot] += 1;
 
+	// Cooldown starts now
+	Quest_UpdateNow();
+	player.player_quest_done_day[slot] = quest_now_day;
+	player.player_quest_done_sec[slot] = quest_now_sec;
+
 	//
 	// Unlock next quest
 	//
@@ -1103,6 +1230,7 @@ void(entity player, string id) Quest_TurnIn =
 
 	Quest_SavePlayer(player);
 	Quest_SendLog(player);
+	Quest_ScheduleMarkerRefresh(player);
 
 	//
 	// Completion popup
@@ -1373,15 +1501,17 @@ void(entity player) Quest_SavePlayer =
 
 		//
 		// Save:
-		// quest_id|status|objective1,objective2,...|completions
+		// quest_id|status|objective1,objective2,...|completions|turnin_day|turnin_sec
 		//
 
 		line = sprintf(
-			"%s|%g|%s|%g\n",
+			"%s|%g|%s|%g|%g|%g\n",
 			player.player_quest_id[i],
 			player.player_quest_status[i],
 			progress,
-			player.player_quest_completions[i]
+			player.player_quest_completions[i],
+			player.player_quest_done_day[i],
+			player.player_quest_done_sec[i]
 		);
 
 		fputs(f, line);
@@ -1465,12 +1595,33 @@ void(entity player) Quest_LoadPlayer =
 
 		// Optional 4th field: completions (older saves don't have it)
 		float pos3;
+		float pos4;
+		float pos5;
 		float completions;
+		float done_day;
+		float done_sec;
+		done_day = 0;
+		done_sec = 0;
 		pos3 = strstrofs(line, "|", pos2 + 1);
 		if (pos3 >= 0)
 		{
 			progress = substring(line, pos2 + 1, pos3 - pos2 - 1);
-			completions = stof(substring(line, pos3 + 1, strlen(line)));
+
+			// Optional 5th/6th fields: time of the last turn-in, for cooldowns (older saves don't have them)
+			pos4 = strstrofs(line, "|", pos3 + 1);
+			if (pos4 >= 0)
+			{
+				completions = stof(substring(line, pos3 + 1, pos4 - pos3 - 1));
+
+				pos5 = strstrofs(line, "|", pos4 + 1);
+				if (pos5 >= 0)
+				{
+					done_day = stof(substring(line, pos4 + 1, pos5 - pos4 - 1));
+					done_sec = stof(substring(line, pos5 + 1, strlen(line)));
+				}
+			}
+			else
+				completions = stof(substring(line, pos3 + 1, strlen(line)));
 		}
 		else
 		{
@@ -1509,6 +1660,8 @@ void(entity player) Quest_LoadPlayer =
 		player.player_quest_id[slot] = id;
 		player.player_quest_status[slot] = stof(status);
 		player.player_quest_completions[slot] = completions;
+		player.player_quest_done_day[slot] = done_day;
+		player.player_quest_done_sec[slot] = done_sec;
 
 		//
 		// Load objective progress
@@ -1541,6 +1694,8 @@ void(entity player) Quest_LoadPlayer =
 		player.player_quest_count++;
 	}
 	fclose(f);
+
+	Quest_ScheduleMarkerRefresh(player);
 };
 
 void(string id) CSEv_QuestDescription_s =

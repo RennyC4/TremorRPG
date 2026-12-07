@@ -345,6 +345,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	if (cvar("developer") > 0)
 	{
 		clearscene();
+		hover_player = world; // no hover highlight in developer mode (cl_social.qc)
 
 		setproperty(VF_DRAWENGINESBAR, 0);
 		setproperty(VF_DRAWCROSSHAIR, 1);
@@ -447,6 +448,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Water_DrawPlane(getproperty(VF_ORIGIN)); // the terrain water plane (cl_water.qc)
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	renderscene(); // does what you think it does
+	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)
 
 	CSQC_DrawMonsterPlaques();
 	CSQC_DrawNPCMarkers(); // "!" / "?" over quest NPCs

@@ -1141,6 +1141,57 @@ entity() Social_PlayerUnderCursor =
 	return best;
 };
 
+// =========================================================
+// HOVER HIGHLIGHT (cursor mode, no menu open)
+// =========================================================
+// The other player under the mouse cursor is drawn lit up (Player_HoverApply, cl_player.qc). It uses the
+// same picking as the right-click menu, so whoever lights up is whoever a right-click would open.
+// Worked out after renderscene with the final camera, so the player predraws use it on the next frame
+// (the predraws run in addentities, before the camera is placed).
+
+var float autocvar_tremor_hover_highlight = 1; // 0 = no highlight on the player under the mouse cursor
+
+entity hover_player; // world if none
+
+void(float player_menu) Social_HoverUpdate =
+{
+	entity b;
+
+	hover_player = world;
+
+	if (!autocvar_tremor_hover_highlight)
+		return;
+	if (!cursor_mode)
+		return;
+	if (player_menu != MENU_OFF)
+		return;
+	if (!getstatf(STAT_LOGGEDIN))
+		return;
+
+	// right-click menu open: keep its player lit instead of whoever is under the cursor now
+	if (social_ctx_open)
+	{
+		for (b = world; (b = find(b, classname, "player")); )
+		{
+			if (b.entnum == player_localentnum)
+				continue;
+			if (b.netname == social_ctx_name)
+			{
+				if (b.alpha > 0)
+				{
+					if (b.alpha < 0.35)
+						return; // started sneaking: don't give them away
+				}
+				hover_player = b;
+				return;
+			}
+		}
+		return;
+	}
+
+	hover_player = Social_PlayerUnderCursor();
+};
+
 // Right mouse button pressed. TRUE if it opened / closed the player menu (the click is used up).
 float(float player_menu) Social_RightClick =
 {

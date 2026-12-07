@@ -338,6 +338,48 @@ void(string id) CSEv_QuestTurnIn_s =
 		NPC_SendDialogue(self.npc_last_talk, self);
 };
 
+// Talking to an NPC whose repeatable quest is on cooldown: say when it's back
+void(entity npc, entity player) NPC_NotifyCooldowns =
+{
+	string line;
+	string id;
+	float pos;
+	float slot;
+	float left;
+	entity q;
+
+	line = npc.npc_quests;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(strtrim(id));
+		if (id == "")
+			continue;
+
+		slot = Quest_PlayerHas(player, id);
+		left = Quest_CooldownLeft(player, slot);
+		if (left <= 0)
+			continue;
+
+		q = Quest_Find(id);
+		if (!q)
+			continue;
+
+		EventLog(player, sprintf("^3%s^7 can be repeated in %g min\n", q.quest_name, ceil(left / 60)));
+	}
+};
+
 void() npc_use =
 {
 	if (!self.user)
@@ -389,6 +431,7 @@ void() npc_use =
 		self.user.npc_vendor = 3; // Sell wood button
 
 	Quest_Event(self.user, "talk", strtolower(self.netname), 1); // quest update tracking
+	NPC_NotifyCooldowns(self, self.user);
 
 	// Open player NPC window
 	NPC_SendDialogue(self, self.user);

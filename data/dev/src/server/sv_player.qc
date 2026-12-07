@@ -1411,6 +1411,13 @@ void() PlayerPostThink =
 	if (self.save_pending_time && time >= self.save_pending_time)
 		Player_FlushPendingSaves(self);
 
+	// A repeatable quest's cooldown ran out: show its "!" again
+	if (self.quest_marker_refresh && time >= self.quest_marker_refresh)
+	{
+		NPC_SendMarkers(self);
+		Quest_ScheduleMarkerRefresh(self);
+	}
+
 	float calc;
 
 	WaterUpdate();

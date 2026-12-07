@@ -1091,6 +1091,56 @@ void() Player_CastingFX =
 	self.cast_orb_next = time + (1 / 60);
 };
 
+//
+// Hover highlight: the other player under the mouse cursor (hover_player, Social_HoverUpdate in cl_social.qc)
+// is drawn fullbright with a warm tint, so it stands out by day and by night. The body gets it only for its
+// own addentity call (Player_PreDraw), the attachments (drawn by the engine) get it set here every frame.
+//
+#define HOVER_TINT '1.3 1.25 1.05'
+
+.float hover_fb; // TRUE if the hover highlight added EF_FULLBRIGHT to this attachment's effects
+
+void(entity e, float lit) Hover_ApplyTo =
+{
+	if (!e)
+		return;
+
+	if (lit)
+	{
+		e.colormod = HOVER_TINT;
+		if (!(e.effects & EF_FULLBRIGHT))
+		{
+			e.effects |= EF_FULLBRIGHT;
+			e.hover_fb = TRUE;
+		}
+	}
+	else
+	{
+		e.colormod = '1 1 1';
+		if (e.hover_fb)
+		{
+			e.effects &= ~EF_FULLBRIGHT; // only take away what we added
+			e.hover_fb = FALSE;
+		}
+	}
+};
+
+// After Skeleton_ObjectDraw, which (re)creates the attachments and resets some of their effects
+void(entity pl, float lit) Player_HoverApply =
+{
+	// players don't network a colormod, so this is ours to set
+	if (lit)
+		pl.colormod = HOVER_TINT;
+	else
+		pl.colormod = '1 1 1';
+	Hover_ApplyTo(pl.lantern_vfx, lit);
+	Hover_ApplyTo(pl.weapon_vfx, lit);
+	Hover_ApplyTo(pl.arrow_vfx, lit);
+	Hover_ApplyTo(pl.offhand_vfx, lit);
+	Hover_ApplyTo(pl.armor_vfx, lit);
+	Hover_ApplyTo(pl.helmet_vfx, lit);
+};
+
 float SERVER_FRAME_INTERVAL = 0.05;
 float(void) Player_PreDraw =
 {
@@ -1143,7 +1193,16 @@ float(void) Player_PreDraw =
 		FootstepThink(); // Hear other players walking
 		if (self.net_fade > 0)
 			Player_CastingFX();
+
+		float hover_lit = (hover_player != world && self == hover_player);
+		Player_HoverApply(self, hover_lit);
+
+		// fullbright only for this draw: .effects is the server's (lantern bit etc.), so it's put back after
+		float hover_oldfx = self.effects;
+		if (hover_lit)
+			self.effects |= EF_FULLBRIGHT;
         Net_AddEntityFaded(self, self.net_fade);
+		self.effects = hover_oldfx;
     }
 
     return PREDRAW_NEXT;
