@@ -1226,7 +1226,7 @@ float(float player_menu) Social_RightClick =
 
 void() Social_DrawContextMenu =
 {
-	float rows = 3; // Inspect, Add / Remove Friend, Cancel
+	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
 	float can_invite = FALSE;
 	float row_h = UI(16);
 	float pad = UI(4);
@@ -1273,6 +1273,14 @@ void() Social_DrawContextMenu =
 	if (my_button("soc_ctx_inspect", [pad, y], bsize, "Inspect", ""))
 	{
 		sendevent("SocialInspect", "s", social_ctx_name);
+		social_ctx_open = FALSE;
+	}
+	y += row_h + UI(2);
+
+	// Opens the chat input box as a "Tell" box for them (cl_chat.qc)
+	if (my_button("soc_ctx_whisper", [pad, y], bsize, "Whisper", ""))
+	{
+		ChatInput_Open(CHATTYPE_WHISPER, social_ctx_name, "");
 		social_ctx_open = FALSE;
 	}
 	y += row_h + UI(2);

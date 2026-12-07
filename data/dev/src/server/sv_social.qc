@@ -1522,7 +1522,7 @@ void(float id) CSEv_SocialEmote_f =
 		return;
 	self.social_next_emote = time + SOCIAL_EMOTE_DELAY;
 
-	text = strcat("^6", Emote_Text(id, self.loginname));
+	text = strcat("^xF84", Emote_Text(id, self.loginname)); // emote orange, like /e (cl_chat.qc)
 
 	for (e = world; (e = find(e, classname, "player")); )
 	{
@@ -1806,11 +1806,14 @@ void(entity p) Social_PlayerLeft =
 	p.social_refresh_time = 0;
 	p.social_next_action = 0;
 	p.social_next_emote = 0;
+	Chat_PlayerLeft(p); // sv_chat.qc
 };
 
 // Every frame from PlayerPreThink, logged in players only
 void(entity p) Social_Think =
 {
+	Chat_Think(p); // whisper to another map node that nobody answered (sv_chat.qc)
+
 	if (p.ginvite_wait_name != "")
 	{
 		if (time > p.ginvite_wait_time)
@@ -1855,6 +1858,10 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 	string who;
 	string gname;
 	string text;
+
+	// Whispers and guild / officer chat (sv_chat.qc)
+	if (Chat_ClusterEvent(from, cmd, info))
+		return;
 
 	// Someone asks which of these players (info, "\n" separated) are here: answer for each one we have
 	if (cmd == "tr_ping")

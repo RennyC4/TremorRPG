@@ -281,6 +281,15 @@ void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
 
 //
+// Chat (2026-12-07): see sv_chat.qc and enums.qc
+//
+.string whisper_wait_name; // whispered someone on another map node: "not playing" if no node answers in time
+.float whisper_wait_time;
+void(entity p) Chat_Think; // sv_chat.qc: every frame, from Social_Think
+float(string from, string cmd, string info) Chat_ClusterEvent; // sv_chat.qc: TRUE = it was a chat event
+void(entity p) Chat_PlayerLeft; // sv_chat.qc: from Social_PlayerLeft
+
+//
 // Guild Bank (2026-12-06): see sv_guildbank.qc and enums.qc
 //
 .float gbank_view; // tab being looked at (0 .. GBANK_TABS-1), GBANK_VIEW_LOG or GBANK_VIEW_SETTINGS

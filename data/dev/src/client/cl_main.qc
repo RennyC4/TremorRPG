@@ -246,8 +246,12 @@ noref void() CSQC_WorldLoaded =
 	registercommand("+use", "Use what is in front of player\n");
 	registercommand("tremor_physinfo", "Shows the player physics settings received from the server\n");
 	registercommand("hotbar", "Uses hotbar slot 1-10 (keys 1-9 and 0)\n");
+	registercommand("chat_open", "Opens the chat input box (Enter)\n");
+	registercommand("chat_slash", "Opens the chat input box with a / typed (for chat commands)\n");
+	registercommand("chat_reply", "Opens the chat input box to whisper the last player who whispered you\n");
 	Hotbar_MigrateBinds(); // keys 1-0 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
+	Chat_MigrateBinds(); // say / say_team prompt keys unbound, Enter and / open the chat (cl_chat.qc)
 
 	CSQC_Precache();
 	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
@@ -508,6 +512,10 @@ float(string strCommand) CSQC_ConsoleCommand =
 {
 	tokenize(strCommand);
 
+	// Chat keys: Enter, "/" (cl_chat.qc). Before the developer check, so chat works in developer mode too
+	if (ChatInput_Command(argv(0)))
+		return TRUE;
+
 	// Player physics settings as received from the server (sh_physics.qc)
 	if (argv(0) == "tremor_physinfo")
 	{
@@ -604,6 +612,15 @@ float(string strCommand) CSQC_ConsoleCommand =
 
 float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 {
+	// Typing in the chat input box (cl_chat.qc): keys type instead of running their binds.
+	// Before the developer check, so the box can be closed in developer mode too.
+	if (ChatInput_InputEvent(evtype, scanx, chary))
+	{
+		last_input_time = time;
+		player_idle = FALSE;
+		return TRUE;
+	}
+
 	if (cvar("developer") > 0) // Terrain editor
 		return wrap_InputEvent(evtype, scanx, chary);
 
@@ -1018,20 +1035,10 @@ void() CSQC_Parse_Event =
 		string msg = readstring();
 		CSQC_WrapAndAddChat(msg); // add to chat box
 	}
-	if (event == CSQC_SAY_NEARBY)
-	{
-		float entread = readentitynum();
-		msg = readstring();
-		entity speaker = findfloat(world, entnum, entread);
-
-		//print("Received nearby msg from ent:", ftos(entnum), " text:", msg, "\n"); // DEBUG
-
-		if (speaker)
-		{
-			FloatingText_Add(speaker, msg);
-			localsound("misc/talk.wav");
-		}
-	}
+	// Player chat: say, yell, emote, guild, officer, whispers, zone (cl_chat.qc). Replaces CSQC_SAY_NEARBY /
+	// CSQC_SAY_ZONE, which the server no longer sends. CSQC_SAY above is still used for system lines.
+	if (event == CSQC_CHAT)
+		Chat_Receive();
 	// Quest log header: clears the log. The quests follow one per CSQC_QUESTENTRY packet
 	// (reliable, in order), so the log can't outgrow the size of a single message.
 	if (event == CSQC_QUESTINFO)
@@ -1195,15 +1202,6 @@ void() CSQC_Parse_Event =
 	// Lightning strike, purely for show (cl_storm.qc)
 	if (event == CSQC_LIGHTNING)
 		Storm_ParseStrike();
-
-	// Zone chat: the line is built here, own name in ^3, others in ^5
-	if (event == CSQC_SAY_ZONE)
-	{
-		float zone_own = readbyte();
-		string zone_name = readstring();
-		string zone_text = readstring();
-		CSQC_WrapAndAddChat(strcat("[^2Zone^7]", (zone_own ? "^3" : "^5"), zone_name, "^7: ", zone_text));
-	}
 
 	if (event == CSQC_QUEST_NOTIFY)
 	{

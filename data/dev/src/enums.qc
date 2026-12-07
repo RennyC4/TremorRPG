@@ -50,7 +50,7 @@
 #define CSQC_LOCALSOUND 24 // string: sample to play locally (replaces stuffcmd "play ...")
 #define CSQC_QUEST_PROGRESS 25 // string quest id, byte objective, short progress
 #define CSQC_QUESTENTRY 26 // one quest of the quest log, after a CSQC_QUESTINFO header
-#define CSQC_SAY_ZONE 27 // byte self/other, string name, string text: zone chat, formatted client-side
+#define CSQC_SAY_ZONE 27 // retired (2026-12-07): zone chat is a CSQC_CHAT packet now. Not sent any more, don't reuse
 
 // CSQC_EVENTLOG_ID ids
 #define EVLOG_HIT 1 // "You hit for ^2<value> ^7damage"
@@ -284,7 +284,7 @@ string(float id, string who) Emote_Text =
 //
 #define CSQC_GBANK_INFO 37 // header: guild, gold, tabs, your rank, what you may still take today, tab names / ranks, limits
 #define CSQC_GBANK_TAB 38 // byte tab, byte n, n x (byte slot, string item, float count): the contents of one tab
-#define CSQC_GBANK_LOG 39 // byte total, byte index, string line (total 0 = empty log). Next free CGAMEPACKET id: 40
+#define CSQC_GBANK_LOG 39 // byte total, byte index, string line (total 0 = empty log). CSQC_CHAT (40) is below
 
 #define GBANK_TABS 4
 #define GBANK_SLOTS 30 // per tab, one item type per slot (stacks have no limit, like the inventory)
@@ -379,3 +379,26 @@ string(string tname) GBank_CleanTabName =
 		tname = substring(tname, 0, GBANK_TABNAME_MAX);
 	return tname;
 };
+
+//
+// Chat (2026-12-07): WoW style chat, shared between SSQC and CSQC (sv_chat.qc / cl_chat.qc).
+//
+// Enter opens the chat input box at the bottom of the chat box, "/" opens it with a "/" typed. Lines go to the
+// last used channel (Say, Guild, Officer, Zone, or a whisper target); /s /y /g /o /1 /w /r /e switch.
+// The engine's say / say_team (messagemode, messagemode2) are retired: the server ignores them.
+//
+#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]. Next free CGAMEPACKET id: 41
+
+#define CHATTYPE_SAY 1 // players within CHAT_SAY_DIST
+#define CHATTYPE_YELL 2 // players within CHAT_YELL_DIST
+#define CHATTYPE_EMOTE 3 // /e text: "Name text", players within CHAT_SAY_DIST
+#define CHATTYPE_GUILD 4 // every online member, all map nodes
+#define CHATTYPE_OFFICER 5 // online officers and the Guild Master, all map nodes
+#define CHATTYPE_WHISPER 6 // to one player, any map node. Received: name = who whispered you
+#define CHATTYPE_WHISPER_TO 7 // only received: your own whisper went through, name = who it went to
+#define CHATTYPE_ZONE 8 // everyone on this map node (the old zone chat)
+
+#define CHAT_MAX_CHARS 255 // one chat message
+#define CHAT_SAY_DIST 1250 // the old nearby chat range, chat bubbles are drawn this far too
+#define CHAT_YELL_DIST 5000
+#define CHAT_WHISPER_WAIT 3 // seconds to wait for another map node to answer a whisper

@@ -24,6 +24,7 @@ client/cl_sui.qc
 client/cl_icons.qc
 client/cl_lockon.qc
 client/cl_hud.qc
+client/cl_chat.qc
 client/cl_hud_doll.qc
 client/cl_hud_quest.qc
 client/cl_hotbar.qc

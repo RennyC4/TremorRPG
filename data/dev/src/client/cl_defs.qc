@@ -3129,6 +3129,7 @@ string chat_lines[MAX_CHAT_LINES]; // wrapped lines, [0] = newest, strzoned
 float chat_wrap_dirty; // a message was added since the last wrap
 float chat_wrap_width; // width the lines were wrapped to
 float chat_wrap_font; // drawfont the lines were measured with
+float chat_input_active; // the chat input box is open (cl_chat.qc): the chat box shows one line less above it
 
 .vector prev_angles;
 .vector last_angles;

@@ -828,6 +828,32 @@ void() Player_DayNightHandler =
 	Storm_DrawOverlay(scrsz); // storm darkening, lightning flash
 };
 
+// Name of the key that talks / interacts (e.g. "F"), for the "Press <key> to ..." prompts.
+// The default binds put that on +button3 (bindlevel f 30 "+button3"); +use is checked as a fallback.
+// Re-read every 2 seconds so a rebind shows up without a restart; "USE" if nothing is bound.
+string player_use_key;
+float player_use_key_next;
+
+string() Player_UseKeyName =
+{
+	if (time >= player_use_key_next || player_use_key == "")
+	{
+		player_use_key_next = time + 2;
+		string k = "USE";
+		if (tokenize(findkeysforcommandex("+button3")) > 0)
+			k = strtoupper(argv(0));
+		else if (tokenize(findkeysforcommandex("+use")) > 0)
+			k = strtoupper(argv(0));
+		if (k != player_use_key)
+		{
+			if (player_use_key != "")
+				strunzone(player_use_key);
+			player_use_key = strzone(k);
+		}
+	}
+	return player_use_key;
+};
+
 float cl_last_menu; // menu state from the last frame, to see menus open and close
 
 void() Player_Screen =
@@ -848,6 +874,7 @@ void() Player_Screen =
 
 	Hotbar_BeginFrame(player_menu); // cl_hotbar.qc: cancels a binding whose screen closed
 	Social_BeginFrame(player_menu); // cl_social.qc: the player menu / inspect window close when a menu opens
+	ChatInput_BeginFrame(); // cl_chat.qc: the chat input box closes when a menu opens
 
 	if (player_menu > 0)
 	{
@@ -983,6 +1010,8 @@ void() Player_Screen =
 				Draw_CastingStat();
 		}
 
+		ChatInput_Draw(); // the chat input box while typing, over the bottom of the chat box (cl_chat.qc)
+
 		// bonfire SP reminder text
 		if (atbonfire)
 		{
@@ -1002,7 +1031,7 @@ void() Player_Screen =
 		else if (Draw_BonfireUse)
 		{
 			// Fetch actual key bound to +use
-			string keyName = "USE";
+			string keyName = Player_UseKeyName();
 
 			// Build message parts
 			string preText  = "Press ";
@@ -1038,7 +1067,7 @@ void() Player_Screen =
 		if (Draw_NPCUse)
 		{
 			// Fetch actual key bound to +use
-			keyName = "USE";
+			keyName = Player_UseKeyName();
 
 			// Build message parts
 			preText  = "Press ";
@@ -1071,7 +1100,10 @@ void() Player_Screen =
 		}
 			
 		if (time - last_input_time > idle_threshold)
-			player_idle = TRUE; // turn on camera orbit
+		{
+			if (!chat_input_active) // not while the chat input box is open (cl_chat.qc)
+				player_idle = TRUE; // turn on camera orbit
+		}
 
 		if (!cursor_mode)
 			setcursormode(FALSE,"", 0, 0);

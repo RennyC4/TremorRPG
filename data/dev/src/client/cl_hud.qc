@@ -1010,23 +1010,30 @@ void(float maxw, vector fsize) Chat_Rewrap =
 	chat_wrap_dirty = FALSE;
 };
 
-void() Draw_ChatLog =
+// Chat box size and top-left corner, also used by the chat input box drawn inside it (cl_chat.qc)
+vector() ChatBox_Size =
 {
-	// =========================================================
-	// PANEL SIZE (scaled)
-	// =========================================================
-	vector size = [UI(230), UI(100)];
+	return [UI(230), UI(100)];
+};
+
+vector() ChatBox_Pos =
+{
+	vector size = ChatBox_Size();
 
 	float offset_right = UI(0);
 	float offset_bottom = UI(7);
 
+	// bottom-right anchored
+	return [g_width - size_x - offset_right, g_height - size_y - offset_bottom];
+};
+
+void() Draw_ChatLog =
+{
 	// =========================================================
-	// POSITION (bottom-right anchored properly)
+	// PANEL SIZE AND POSITION (scaled, bottom-right)
 	// =========================================================
-	vector pos;
-	pos_x = g_width - size_x - offset_right;
-	pos_y = g_height - size_y - offset_bottom;
-	pos = [pos_x, pos_y];
+	vector size = ChatBox_Size();
+	vector pos = ChatBox_Pos();
 
 	// =========================================================
 	// FRAME
@@ -1051,7 +1058,12 @@ void() Draw_ChatLog =
 
 	float line_step = UI(12);
 
-	for (i = MAX_CHAT_LINES - 1; i >= 0; i--)
+	// The chat input box (cl_chat.qc) covers the bottom of the box: the oldest line makes room for it
+	float first_line = MAX_CHAT_LINES - 1;
+	if (chat_input_active)
+		first_line = MAX_CHAT_LINES - 2;
+
+	for (i = first_line; i >= 0; i--)
 	{
 		if (chat_lines[i] == "")
 			continue;

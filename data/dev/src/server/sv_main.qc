@@ -455,135 +455,30 @@ void() spawn_daynight =
 	daynight.cnt = TRUE;
 };
 
-float(entity e) CheckChatFlood =
-{
-    // If enough time passed, reset counter
-    if (time - e.chat_last_time > CHAT_FLOOD_RESET)
-        e.chat_flood_count = 0;
-
-    // Increase counter
-    e.chat_flood_count += 1;
-
-    // Detect flooding
-    if (e.chat_flood_count > CHAT_FLOOD_LIMIT)
-        return TRUE;
-
-    // Detect spam speed
-    if (time - e.chat_last_time < CHAT_FLOOD_TIME)
-        return TRUE;
-
-    e.chat_last_time = time;
-
-    return FALSE;
-};
-
-void(entity to, string msg) SendChat_Message =
-{
-    msg_entity = to;
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-    WriteByte(MSG_MULTICAST, CSQC_SAY); // zone chat packet
-    WriteString(MSG_MULTICAST, msg);
-    multicast(self.origin, MULTICAST_ONE_R);
-};
-
-void(entity to, entity speaker, string msg) SendChat_Message_Nearby =
-{
-    msg_entity = to;
-
-    WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-    WriteByte(MSG_MULTICAST, CSQC_SAY_NEARBY);
-    WriteEntity(MSG_MULTICAST, speaker);
-    WriteString(MSG_MULTICAST, msg);
-
-    multicast(to.origin, MULTICAST_ONE_R);
-};
-
-#define CHAT_MAX_CHARS 90
+// Player chat (2026-12-07) is in sv_chat.qc: the chat input box sends it with sendevent (CSEv_Chat_fs,
+// CSEv_ChatWhisper_ss), not with the engine's say / say_team.
 void(string str) SV_ParseClientCommand =
 {
     float numargs = tokenize_console(str);
     if (numargs < 1)
         return;
 
-	// Chat needs a character: before logging in the name isn't enforced yet (PlayerPreThink), so anyone on the
-	// login screen could post zone / nearby chat under any character's name
-	if ((argv(0) == "say" || argv(0) == "say_team") && !self.loggedin)
-		return;
-
-	// Zone chat
-	if (argv(0) == "say")
+	// say / say_team are retired: the engine would broadcast them to everyone unfiltered, so they're
+	// swallowed here. A logged in player who still sends one (console, an old messagemode bind) is told how
+	// to chat now.
+	if (argv(0) == "say" || argv(0) == "say_team")
 	{
-		if (CheckChatFlood(self))
+		if (self.loggedin)
 		{
-			sprint(self, PRINT_HIGH, "^1Spam limit reached, please wait\n");
-			return;
-		}
-
-		string raw = substring(str, 4, strlen(str));
-
-		if (strlen(raw) > CHAT_MAX_CHARS)
-			raw = substring(raw, 0, CHAT_MAX_CHARS);
-
-		string msg; // also used by the nearby chat below
-
-		// The client builds "[^2Zone^7]^3Name^7: text" itself (^3 for your own lines, ^5 for others),
-		// so no separate string has to be built and sent per recipient
-		for (entity e = world; (e = find(e, classname, "player")); )
-		{
-			msg_entity = e;
-			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-			WriteByte(MSG_MULTICAST, CSQC_SAY_ZONE);
-			WriteByte(MSG_MULTICAST, (e == self)); // 1 = your own line
-			WriteString(MSG_MULTICAST, self.netname);
-			WriteString(MSG_MULTICAST, raw);
-			multicast('0 0 0', MULTICAST_ONE_R);
-		}
-
-		print(strcat("[^2Zone^7]^5", self.netname, "^7: ", raw), "\n"); // print to server console once
-		return;
-	}
-
-	// Nearby chat
-	if (argv(0) == "say_team")
-	{
-		if (CheckChatFlood(self))
-		{
-			sprint(self, PRINT_HIGH, "^1Spam limit reached, please wait\n");
-			return;
-		}
-
-		raw = substring(str, 9, strlen(str));
-		string bubble_msg = raw; // only the spoken text
-
-		// Remove starting quote
-		if (substring(bubble_msg, 0, 1) == "\"")
-			bubble_msg = substring(bubble_msg, 1, strlen(bubble_msg));
-
-		// Remove ending quote
-		if (substring(bubble_msg, strlen(bubble_msg)-1, 1) == "\"")
-			bubble_msg = substring(bubble_msg, 0, strlen(bubble_msg)-1);
-
-		if (strlen(bubble_msg) > CHAT_MAX_CHARS) // the bubble goes to everyone nearby, cap it like the chat line
-			bubble_msg = substring(bubble_msg, 0, CHAT_MAX_CHARS);
-		if (strlen(raw) > CHAT_MAX_CHARS)
-			raw = substring(raw, 0, CHAT_MAX_CHARS);
-
-		// For Nearby chat
-		for (entity e = world; (e = find(e, classname, "player")) ;)
-		{
-			if (self == e) // local player colour coded text
-				msg = strcat("[^1Nearby^7]^3", self.netname, "^7: ", raw);
-			else
-				msg = strcat("[^1Nearby^7]^5", self.netname, "^7: ", raw);
-
-			vector chat_d = e.origin - self.origin;
-			if ((chat_d * chat_d) <= 1250 * 1250)
+			if (Net_IsClient(self))
 			{
-				SendChat_Message_Nearby(e, self, bubble_msg); // Chat 'bubble'
-				SendChat_Message(e, msg); // Chat text box
+				msg_entity = self;
+				WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+				WriteByte(MSG_MULTICAST, CSQC_SAY);
+				WriteString(MSG_MULTICAST, "^xFF0Press Enter to chat. Type /help for the chat commands.");
+				multicast('0 0 0', MULTICAST_ONE_R);
 			}
 		}
-		print (msg, "\n"); // print to server console
 		return;
 	}
 
