@@ -8,6 +8,9 @@
 // - Tabs along the top (the Guild Master can buy more), then "Log" and, for the Guild Master, "Settings".
 // - A tab: the bank's items on the left, your inventory on the right. Pick a row, enter an amount (empty =
 //   the whole stack) and press Take / Store. Gold below: Deposit / Withdraw with the amount in the gold field.
+// - Rows show the item's icon (cl_icons.qc, List_DrawIcon in cl_hud.qc), like the inventory screen.
+// - Drag and drop (2026-12-07): drag a row onto the other list to Take / Store it, with the amount in the
+//   Amount field (empty = the whole stack), exactly like the buttons. The server does all the checks.
 // - While a text field here (or on the personal Banking screen) has the keyboard, keys type into it instead
 //   of running their binds (GBank_KeyDown), Enter submits the tab name (GBank_EnterKey).
 //
@@ -53,6 +56,22 @@ vector gbc_log_scroll;
 string gbc_focus_id; // text field that has the keyboard, see GBank_FocusedField
 float gbc_focus_frame;
 string gbc_submit_id; // Enter was pressed in this field (GBank_EnterKey)
+
+// ---- drag and drop (GBank_UpdateDrag)
+#define GBANK_DRAG_NONE 0
+#define GBANK_DRAG_BANK 1 // a bank row: drop on your inventory = Take
+#define GBANK_DRAG_INV 2  // an inventory row: drop on the bank = Store
+#define GBANK_DRAG_START 6 // pixels the mouse must move before a held row becomes a drag
+float gbc_drag_from; // GBANK_DRAG_*
+float gbc_drag_active; // moved far enough: it's a drag, not a click
+string gbc_drag_item;
+float gbc_drag_slot; // bank slot (GBANK_DRAG_BANK)
+float gbc_drag_view; // tab it started in
+vector gbc_drag_start; // screen position of the press
+vector gbc_bank_box_pos; // the two panels in screen coordinates (drop targets)
+vector gbc_bank_box_size;
+vector gbc_inv_box_pos;
+vector gbc_inv_box_size;
 
 // =========================================================
 // NETWORK (called from CSQC_Parse_Event, cl_main.qc)
@@ -211,8 +230,155 @@ void(float view) GBank_SetView =
 	gbc_sel_bank = "";
 	gbc_rename_tab = -1;
 	gbc_bank_scroll = '0 0 0';
+	gbc_drag_from = GBANK_DRAG_NONE;
+	gbc_drag_active = FALSE;
 	sendevent("GBankView", "f", view);
 	localsound("menu/menu_next.wav");
+};
+
+// =========================================================
+// DRAG AND DROP
+// =========================================================
+
+void() GBank_DragReset =
+{
+	gbc_drag_from = GBANK_DRAG_NONE;
+	gbc_drag_active = FALSE;
+	gbc_drag_item = "";
+	gbc_drag_slot = -1;
+};
+
+// Call for each row right after its Social_Row: a mouse press on the row starts a (possible) drag
+void(string id, float from, string item, float slot) GBank_DragCheckRow =
+{
+	if (gbc_drag_from != GBANK_DRAG_NONE)
+		return;
+	if (!_cursor_is_mouse_active)
+		return; // keyboard "confirm" also holds, but never drags
+	if (!sui_click_held())
+		return;
+	if (!sui_is_held(id))
+		return;
+
+	gbc_drag_from = from;
+	gbc_drag_active = FALSE;
+	gbc_drag_item = item;
+	gbc_drag_slot = slot;
+	gbc_drag_view = gbc_view;
+	gbc_drag_start = _cursor_click;
+};
+
+float(vector pos, vector size) GBank_CursorIn =
+{
+	return is_2dpoint_in_bbox(_cursor_position, pos, size);
+};
+
+// The panel the current drag can be dropped on (screen coordinates), FALSE if none
+float(__inout vector pos, __inout vector size) GBank_DropTarget =
+{
+	if (gbc_drag_from == GBANK_DRAG_BANK)
+	{
+		pos = gbc_inv_box_pos;
+		size = gbc_inv_box_size;
+		return TRUE;
+	}
+	if (gbc_drag_from == GBANK_DRAG_INV)
+	{
+		pos = gbc_bank_box_pos;
+		size = gbc_bank_box_size;
+		return TRUE;
+	}
+	return FALSE;
+};
+
+// Once per frame after both lists (GBank_DrawTabView): start the drag when the mouse has moved,
+// drop it when the button comes up
+void() GBank_UpdateDrag =
+{
+	vector tpos = '0 0 0';
+	vector tsize = '0 0 0';
+	float found;
+	float i;
+
+	if (gbc_drag_from == GBANK_DRAG_NONE)
+		return;
+
+	if (gbc_drag_view != gbc_view)
+	{
+		GBank_DragReset(); // the view changed under it
+		return;
+	}
+
+	if (sui_click_held())
+	{
+		if (!gbc_drag_active)
+		{
+			if (vlen(_cursor_position - gbc_drag_start) >= GBANK_DRAG_START)
+				gbc_drag_active = TRUE;
+		}
+		return;
+	}
+
+	// Button released: a plain click only selects the row (Social_Row did that)
+	if (!gbc_drag_active)
+	{
+		GBank_DragReset();
+		return;
+	}
+
+	if (GBank_DropTarget(tpos, tsize))
+	{
+		if (GBank_CursorIn(tpos, tsize))
+		{
+			if (gbc_drag_from == GBANK_DRAG_BANK)
+			{
+				// still the same item in that slot?
+				if (gbc_tab_shown == gbc_view)
+				{
+					if (gbc_item[gbc_drag_slot] == gbc_drag_item)
+					{
+						sendevent("GBankWithdraw", "sff", gbc_drag_item, gbc_drag_slot, stof(gbc_in_amount));
+						localsound("menu/menu_next.wav");
+					}
+				}
+			}
+			else
+			{
+				// still carrying it?
+				found = FALSE;
+				for (i = 0; i < inv_count; i++)
+				{
+					if (inventory[i] == gbc_drag_item)
+					{
+						if (inventory_count[i] > 0)
+							found = TRUE;
+					}
+				}
+				if (found)
+				{
+					sendevent("GBankDeposit", "sf", gbc_drag_item, stof(gbc_in_amount));
+					localsound("menu/menu_next.wav");
+				}
+			}
+		}
+	}
+
+	GBank_DragReset();
+};
+
+// The dragged item's icon under the mouse. Screen coordinates, call outside every sui frame.
+void() GBank_DrawDrag =
+{
+	vector isize;
+
+	if (!gbc_drag_active)
+		return;
+	if (gbc_drag_from == GBANK_DRAG_NONE)
+		return;
+
+	isize = [UI(LIST_ICON_SIZE), UI(LIST_ICON_SIZE)] * 1.5;
+	drawfill(_cursor_position - isize * 0.5 - '1 1 0', isize + '2 2 0', MENU_BG_DARK, 0.7, 0);
+	Icon_Draw(_cursor_position - isize * 0.5, isize, gbc_drag_item, FALSE);
 };
 
 // =========================================================
@@ -224,7 +390,7 @@ void(vector wsize) GBank_DrawTabView =
 	vector lpos = [UI(10), UI(52)];
 	vector psize = [UI(255), UI(200)];
 	vector rpos = [UI(275), UI(52)];
-	vector row_size = [psize_x - UI(14), UI(14)];
+	vector row_size = [psize_x - UI(14), UI(LIST_ICON_ROW)]; // icon rows, like the inventory screen
 	vector row;
 	float order[GBANK_SLOTS];
 	float n = 0;
@@ -235,6 +401,18 @@ void(vector wsize) GBank_DrawTabView =
 	float can_take;
 	float y;
 	string line;
+	string rid;
+	vector tpos = '0 0 0';
+	vector tsize = '0 0 0';
+
+	// The two panels in screen coordinates, for drag and drop
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	gbc_bank_box_pos = lpos;
+	gbc_bank_box_size = psize;
+	sui_transform_box(gbc_bank_box_pos, gbc_bank_box_size);
+	gbc_inv_box_pos = rpos;
+	gbc_inv_box_size = psize;
+	sui_transform_box(gbc_inv_box_pos, gbc_inv_box_size);
 
 	// ---- the bank's side
 	GBank_Panel(lpos, psize, sprintf("^5%s ^8(withdraw: %s)", GBank_TabLabel(gbc_view), GBank_RankPlural(gbc_tabrank[gbc_view])));
@@ -270,21 +448,25 @@ void(vector wsize) GBank_DrawTabView =
 	{
 		s = order[li];
 		sel = (gbc_sel_slot == s);
-		if (Social_Row(strcat("gb_bank_", ftos(s)), row, row_size, sel))
+		rid = strcat("gb_bank_", ftos(s));
+		if (Social_Row(rid, row, row_size, sel))
 		{
 			gbc_sel_slot = s;
 			gbc_sel_bank = gbc_item[s];
 			gbc_sel_inv = "";
 			localsound("menu/menu_next.wav");
 		}
+		GBank_DragCheckRow(rid, GBANK_DRAG_BANK, gbc_item[s], s);
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		List_DrawIcon(row, gbc_item[s], FALSE);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		line = sprintf("^7%s ^7[^2%g^7]", gbc_item[s], gbc_count[s]);
-		Social_Text(row + [UI(4), UI(3)], Social_Fit(line, row_size_x - UI(8)));
+		Social_Text(row + [UI(LIST_ICON_TEXT_X), UI(6)], Social_Fit(line, row_size_x - UI(LIST_ICON_TEXT_X) - UI(4)));
 	}
 	sui_list_view_end();
 
 	// ---- your inventory
-	GBank_Panel(rpos, psize, "^5Your inventory");
+	GBank_Panel(rpos, psize, "^5Your inventory ^8(drag items across)");
 
 	if (gbc_sel_inv != "")
 	{
@@ -308,18 +490,38 @@ void(vector wsize) GBank_DrawTabView =
 	while ((li = sui_list_item(row)) >= 0)
 	{
 		sel = (gbc_sel_inv == inventory[li]);
-		if (Social_Row(strcat("gb_inv_", ftos(li)), row, row_size, sel))
+		rid = strcat("gb_inv_", ftos(li));
+		if (Social_Row(rid, row, row_size, sel))
 		{
 			gbc_sel_inv = inventory[li];
 			gbc_sel_slot = -1;
 			gbc_sel_bank = "";
 			localsound("menu/menu_next.wav");
 		}
+		GBank_DragCheckRow(rid, GBANK_DRAG_INV, inventory[li], -1);
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		List_DrawIcon(row, inventory[li], FALSE);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		line = sprintf("^5%s ^7[^2%g^7]", inventory[li], inventory_count[li]);
-		Social_Text(row + [UI(4), UI(3)], Social_Fit(line, row_size_x - UI(8)));
+		Social_Text(row + [UI(LIST_ICON_TEXT_X), UI(6)], Social_Fit(line, row_size_x - UI(LIST_ICON_TEXT_X) - UI(4)));
 	}
 	sui_list_view_end();
+
+	// ---- drag and drop: light up the panel it can go to, drop it on release
+	if (gbc_drag_active)
+	{
+		if (GBank_DropTarget(tpos, tsize))
+		{
+			if (GBank_CursorIn(tpos, tsize))
+				drawfill(tpos, tsize, MENU_HIGHLIGHT, 0.12, 0);
+			// outline in screen coordinates
+			drawfill(tpos, [tsize_x, 2], MENU_HIGHLIGHT, 0.9, 0);
+			drawfill(tpos + [0, tsize_y - 2], [tsize_x, 2], MENU_HIGHLIGHT, 0.9, 0);
+			drawfill(tpos, [2, tsize_y], MENU_HIGHLIGHT, 0.9, 0);
+			drawfill(tpos + [tsize_x - 2, 0], [2, tsize_y], MENU_HIGHLIGHT, 0.9, 0);
+		}
+	}
+	GBank_UpdateDrag();
 
 	// ---- amount + Take / Store
 	y = UI(258);
@@ -531,6 +733,7 @@ void() User_GuildBankScreen =
 		gbc_bank_scroll = '0 0 0';
 		gbc_inv_scroll = '0 0 0';
 		gbc_log_scroll = '0 0 0';
+		GBank_DragReset();
 	}
 	gbc_last_frame = framecount;
 	gbc_focus_id = ""; // set again by the field that has the keyboard (GBank_TrackFocus)
@@ -665,6 +868,13 @@ void() User_GuildBankScreen =
 		sendevent("ShutDownMenus", "");
 
 	sui_pop_frame();
+
+	// A drag only lives in a tab view (GBank_UpdateDrag runs there)
+	if (!gbc_received)
+		GBank_DragReset();
+	else if (gbc_view >= GBANK_TABS)
+		GBank_DragReset();
+	GBank_DrawDrag(); // on top of everything
 
 	gbc_submit_id = ""; // an Enter for a field that wasn't drawn this frame is dropped
 	if (GBank_FocusedField() != "")
