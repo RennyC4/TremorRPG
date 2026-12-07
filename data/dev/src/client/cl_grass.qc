@@ -10,13 +10,19 @@
 //    them with the same wind as the trees (tremor_wind, cl_wind.qc)
 // It's one model, so it costs one entity and a few draw calls; the CPU does nothing per tuft.
 //
+// Far grass (2026-12-06): the near field only reaches GRASS_NEARDIST. When tremor_grass_distance is set further
+// (Settings menu: Grass Distance, up to GRASS_FARDIST) a second model is drawn the same way,
+// models/tremor_grass_far.iqm: a ring from GRASS_NEARDIST to GRASS_FARDIST with every 4th tuft only, which the
+// shader makes bigger. The two models never hold the same tuft, and the shader blends the near field into the
+// far ring's thinner pattern before the near field ends. At GRASS_NEARDIST or less nothing changes.
+//
 // The textures come from the terrain itself. After editing world.hmp's terrain (heights, painting, holes) or
 // moving a set_prop building, run data/dev/tools/grass/grass_bake.py and restart the game.
 //
 // Cvars:
 //   tremor_grass 0/1          off / on (default 1)
 //   tremor_grass_density 0..1 fraction of the tufts drawn (default 1)
-//   tremor_grass_distance     how far it's drawn, up to 1280 (default 1024)
+//   tremor_grass_distance     how far it's drawn, 64 .. 4096 (default 1024); above 1280 the far ring is drawn too
 //   tremor_grass_tint "r g b" / tremor_grass_tint2 "r g b"   colour on grass / grass2
 //
 // Grass switches itself off (with one console message) if gl_compress is on, d_mipcap doesn't start at 0 or
@@ -27,10 +33,14 @@ var float autocvar_tremor_grass = 1;
 var float autocvar_tremor_grass_debug = 0;   // see Grass_Draw: prints the grass state, the shader draws every tuft
 
 #define GRASS_MODEL "models/tremor_grass.iqm"
+#define GRASS_FAR_MODEL "models/tremor_grass_far.iqm"
+#define GRASS_NEARDIST 1280         // the near model's reach; must match GRASS_RADIUS in grass_assets.py and the shader
+#define GRASS_FARDIST 4096          // the far ring's reach; must match FAR_RADIUS in grass_assets.py and the shader
 #define GRASS_TILE 256              // the model's repeat; must match GRASS_TILE in dev/tools/grass/grass_assets.py
 #define GRASS_MAP "world.hmp"       // the textures are baked for this map only
 
 entity grass_ent;
+entity grass_far_ent;       // the far ring, only drawn when tremor_grass_distance > GRASS_NEARDIST
 float grass_next_check;
 float grass_blocked;        // a texture setting would corrupt the baked height texture, see Grass_SettingsOK
 float grass_warned;
@@ -61,6 +71,22 @@ void(string name, string value) Grass_Cvar =
 		cvar_set(name, value);
 };
 
+// Spawns (or reuses) one of the grass entities and sets it up; returns it.
+entity(entity e, string mdl) Grass_SetupEnt =
+{
+	if (!e)
+		e = spawn();
+	else if (wasfreed(e))
+		e = spawn();
+	setmodel(e, mdl);
+	e.drawmask = 0;                 // only drawn by Grass_Draw, never by addentities()
+	e.renderflags = RF_NOSHADOW;    // no shadows from it (the shader keeps it out of them too)
+	e.angles = '0 0 0';             // the shader relies on no rotation and no scale
+	e.scale = 1;
+	e.solid = SOLID_NOT;
+	return e;
+};
+
 // From CSQC_WorldLoaded
 void() Grass_Init =
 {
@@ -73,18 +99,12 @@ void() Grass_Init =
 	Grass_Cvar("tremor_grass_debug", "0");
 
 	precache_model(GRASS_MODEL);
+	precache_model(GRASS_FAR_MODEL);
 
-	if (!grass_ent)
-		grass_ent = spawn();
-	else if (wasfreed(grass_ent))
-		grass_ent = spawn();
+	grass_ent = Grass_SetupEnt(grass_ent, GRASS_MODEL);
 	grass_ent.classname = "grass_field";
-	setmodel(grass_ent, GRASS_MODEL);
-	grass_ent.drawmask = 0;                 // only drawn by Grass_Draw, never by addentities()
-	grass_ent.renderflags = RF_NOSHADOW;    // no shadows from it (the shader keeps it out of them too)
-	grass_ent.angles = '0 0 0';             // the shader relies on no rotation and no scale
-	grass_ent.scale = 1;
-	grass_ent.solid = SOLID_NOT;
+	grass_far_ent = Grass_SetupEnt(grass_far_ent, GRASS_FAR_MODEL);
+	grass_far_ent.classname = "grass_field_far";
 
 	grass_next_check = 0;
 	grass_warned = FALSE;
@@ -106,6 +126,10 @@ void(vector vieworg) Grass_Draw =
 				num_for_edict(grass_ent), wasfreed(grass_ent), grass_ent.model, grass_ent.modelindex, grass_ent.origin));
 		else
 			print("grass: no entity (Grass_Init didn't run)\n");
+		if (grass_far_ent)
+			print(sprintf("grass: far entity %g, freed %g, model \"%s\", modelindex %g, drawn %g\n",
+				num_for_edict(grass_far_ent), wasfreed(grass_far_ent), grass_far_ent.model, grass_far_ent.modelindex,
+				cvar("tremor_grass_distance") > GRASS_NEARDIST));
 	}
 
 	if (autocvar_tremor_grass <= 0)
@@ -135,4 +159,15 @@ void(vector vieworg) Grass_Draw =
 	if (autocvar_tremor_grass_debug > 0)
 		grass_ent.origin_z = vieworg_z - 40; // if the shader isn't running, the flat field shows up just below the eye
 	addentity(grass_ent);
+
+	// the far ring: same origin, so its tufts line up with the near field's. The shader blends towards it
+	// exactly when this is true (it compares the same distance with the same GRASS_NEARDIST).
+	// (nested ifs: this project compiles with && / || not short-circuiting)
+	if (cvar("tremor_grass_distance") > GRASS_NEARDIST)
+	if (grass_far_ent)
+	if (!wasfreed(grass_far_ent))
+	{
+		grass_far_ent.origin = grass_ent.origin;
+		addentity(grass_far_ent);
+	}
 };

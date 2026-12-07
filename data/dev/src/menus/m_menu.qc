@@ -103,8 +103,11 @@ void(string id, vector pos, vector size, vector minmaxsteps, __inout float value
 	sui_push_frame(pos, size);
 	
 	value = sui_slidercontrol(id, [0, 0], size, minmaxsteps, value, sui_slider_noop);
+	float minval = minmaxsteps[0];
 	float maxval = minmaxsteps[1];
-	float sliderx = (value / maxval) * size_x;
+	float sliderx = 0;
+	if (maxval > minval)
+		sliderx = bound(0, (value - minval) / (maxval - minval), 1) * size_x;	// from the slider's minimum, not from 0
 	sui_fill([0, size_y * 0.25], [size_x, size_y * 0.5], MENU_BG_DARK, 1.0, 0);
 	
 	float is_active = sui_is_held(id) || (sui_is_hovered(id) && !sui_click_held());
@@ -242,6 +245,21 @@ void() settings_waterdetail =
 		localcmd ("seta r_tremor_water_detail 0\n");
 };
 
+// Grass Distance: tremor_grass_distance (client/cl_grass.qc, glsl/tremor_grass.glsl), how far grass is drawn.
+// 256 .. 4096 in steps of 256; the default 1024 is the game's normal look. Above 1280 a second, thinner grass
+// model is drawn out to the chosen distance, which costs more GPU time the further it goes.
+// The default here must match Grass_Init's, so the cvar is right even before a game has been started.
+// Saved with seta (cl_grass.qc creates it without the archive flag), only when the value changes.
+var float autocvar_tremor_grass_distance = 1024;
+void(vector pos, vector size) settings_grassdistance =
+{
+	float old = autocvar_tremor_grass_distance;
+	cvar_slider(pos, size, [256, 4096, 15], "tremor_grass_distance", "Grass Distance", "%.0f");
+	float now = cvar("tremor_grass_distance");
+	if (now != old)
+		localcmd(sprintf("seta tremor_grass_distance %.0f\n", now));
+};
+
 string autocvar_minimap;
 void() settings_minimap =
 {
@@ -269,7 +287,7 @@ void() settings_menu =
 	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
 
 	vector pos = [0, 0];
-	vector size = [360, 304];	// 24 taller than the other menus, for the Water Detail row
+	vector size = [360, 344];	// 64 taller than the other menus, for the Water Detail and Grass Distance rows
 
 	sui_push_frame(pos, size);
 
@@ -331,6 +349,9 @@ void() settings_menu =
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Medium", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "High", MENU_TEXT_1, 1, 0);
+
+	ypos += 24;
+	settings_grassdistance([xpos, ypos], [width, 32]);
 
 	ypos = 32;
 	xpos = 8 + width + 8 + 8;

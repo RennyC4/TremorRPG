@@ -31,9 +31,12 @@ grass stops (SLOPE_FULL / SLOPE_NONE), how far above the water grass starts, how
 
 grass_assets.py   (only to change the look of the tufts)
 ---------------
-Rebuilds models/tremor_grass.iqm (the field of tufts) and textures/tremor_grass_blades.png (the blade clumps).
-Settings at the top: tuft spacing, size, quads per tuft. If you change GRASS_TILE or GRASS_RADIUS, change the
-matching values in cl_grass.qc (GRASS_TILE) and tremor_grass.glsl (GRASS_MAXDIST) too.
+Rebuilds models/tremor_grass.iqm (the field of tufts), models/tremor_grass_far.iqm (the far ring, every 4th tuft,
+drawn only when the grass distance is above 1280) and textures/tremor_grass_blades.png (the blade clumps).
+Settings at the top: tuft spacing, size, quads per tuft. If you change GRASS_TILE, TUFTS_PER_SIDE, GRASS_RADIUS,
+FAR_RADIUS or FAR_EVERY, change the matching values in cl_grass.qc (GRASS_TILE, GRASS_NEARDIST, GRASS_FARDIST),
+tremor_grass.glsl (GRASS_TILE, GRASS_CELL, GRASS_NEARDIST, GRASS_MAXDIST, grass_lodkeep) and the Grass Distance
+slider's maximum in menus/m_menu.qc too.
 
     python grass_assets.py
 
@@ -46,7 +49,8 @@ In-game cvars (no restart needed)
 ---------------------------------
   tremor_grass 0/1            off / on
   tremor_grass_density 0..1   fraction of tufts drawn (lower = faster)
-  tremor_grass_distance       draw distance, up to 1280 (default 1024)
+  tremor_grass_distance       draw distance, 64 .. 4096 (default 1024). Settings menu: Grass Distance (256 .. 4096).
+                              Above 1280 the far ring is drawn as well, which costs more GPU time
   tremor_grass_tint  "r g b"  colour on the "grass" texture   (default 0.31 0.31 0.11)
   tremor_grass_tint2 "r g b"  colour on the "grass2" texture  (default 0.57 0.53 0.36)
   tremor_wind / tremor_wind_speed   the same wind as the trees

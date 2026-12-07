@@ -14,12 +14,17 @@
 // Tremor RPG ground clutter: wind-swept grass on the grass-painted terrain (scripts/tremor_grass.shader).
 //
 // cl_grass.qc draws one model (models/tremor_grass.iqm): a repeating field of crossed-quad tufts around the
-// camera. Its entity is moved in GRASS_TILE steps, never rotated or scaled. All placement happens here:
+// camera, out to GRASS_NEARDIST. When tremor_grass_distance is further than that it also draws
+// models/tremor_grass_far.iqm, a ring from GRASS_NEARDIST to GRASS_MAXDIST that only has every 4th tuft (every
+// other row and column). Both entities are moved in the same GRASS_TILE steps, never rotated or scaled, and
+// never hold the same tuft. All placement happens here:
 //  - every vertex is put on the terrain, using an exact copy of the terrain's heights and triangle split
 //    (textures/tremor_grass_height.png, made by dev/tools/grass/grass_bake.py)
 //  - tufts only appear where the terrain is painted with grass / grass2, and not on steep slopes, under water,
 //    in holes or inside buildings (R of textures/tremor_grass_mask.png)
 //  - they shrink into the ground towards tremor_grass_distance, and sway with tremor_wind like the trees
+//  - with the far ring on, from GRASS_LOD0 to GRASS_LOD1 the tufts the far ring doesn't have shrink away and
+//    the ones it has grow (GRASS_LODGROW_XY / _Z) to fill in, so there's no seam where the two models meet
 //  - they're lit like the ground under them (G of the mask = the terrain's light, times e_lmscale) and tinted
 //    with the average colour of the grass texture under them (B of the mask picks grass or grass2)
 // Each tuft makes the same decisions for all of its vertices (they're all based on the tuft's anchor),
@@ -30,7 +35,8 @@
 //
 // Cvars (uniforms, so changes apply at once):
 //   tremor_grass_density   0..1   fraction of tufts drawn (default 1)
-//   tremor_grass_distance  how far grass is drawn, up to 1280 (default 1024); it shrinks away from 70% of this
+//   tremor_grass_distance  how far grass is drawn, up to 4096 (default 1024); it shrinks away from 70% of this.
+//                          Above 1280 the far ring is drawn too (Settings menu: Grass Distance)
 //   tremor_grass_tint      colour of grass on the "grass" texture   (average colour of textures/grass.jpg)
 //   tremor_grass_tint2     colour of grass on the "grass2" texture  (average colour of textures/grass2.jpg)
 //   tremor_wind, tremor_wind_speed   shared with the trees (cl_wind.qc)
@@ -44,8 +50,16 @@
 #define HEIGHT_BASE -4096.0
 #define MASK_SIZE 2048.0
 #define MASK_STEP 32.0
-// ---- must match dev/tools/grass/grass_assets.py ----
-#define GRASS_MAXDIST 1280.0	// the field model holds tufts out to this distance
+// ---- must match dev/tools/grass/grass_assets.py and cl_grass.qc ----
+#define GRASS_TILE 256.0		// the pattern's repeat
+#define GRASS_CELL 25.6			// GRASS_TILE / TUFTS_PER_SIDE: each tuft sits inside its own cell of the tile
+#define GRASS_NEARDIST 1280.0	// the near field model holds tufts out to this distance (GRASS_RADIUS)
+#define GRASS_MAXDIST 4096.0	// the far ring model holds tufts out to this distance (FAR_RADIUS)
+// ---- the change from the near field to the far ring (only while the far ring is drawn) ----
+#define GRASS_LOD0 800.0		// tufts start to change here
+#define GRASS_LOD1 1200.0		// and are done here; must stay below GRASS_NEARDIST
+#define GRASS_LODGROW_XY 1.6	// the kept tufts get this much wider
+#define GRASS_LODGROW_Z 1.25	// and this much taller
 
 #include "sys/fog.h"
 
@@ -99,6 +113,15 @@ float grass_noise(vec2 p)
 	float c = grass_hash(i + vec2(0.0, 1.0));
 	float d = grass_hash(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// 1 for the tufts the far ring also has (every other row and column of the tile: FAR_EVERY in grass_assets.py),
+// 0 for the others. Tufts are jittered at most 0.42 of a cell from its centre, so the cell is exact.
+float grass_lodkeep(vec2 anchor)
+{
+	vec2 c = floor(mod(anchor, GRASS_TILE) / GRASS_CELL);
+	vec2 odd = mod(c, 2.0);
+	return (odd.x < 0.5 && odd.y < 0.5) ? 1.0 : 0.0;
 }
 
 // height of the terrain vertex at grid cell 'cell' (integer), and the flags of the quad it starts
@@ -189,9 +212,17 @@ void main ()
 	float maxd = clamp(cvar_tremor_grass_distance, 64.0, GRASS_MAXDIST);
 	float fade = 1.0 - smoothstep(maxd * 0.7, maxd, dist);
 
+	// far ring drawn (cl_grass.qc draws it exactly when the distance is past GRASS_NEARDIST): blend towards
+	// its thinner, bigger tufts. Tufts it doesn't have are gone by GRASS_LOD1, before the near field ends.
+	float lod = (maxd > GRASS_NEARDIST) ? smoothstep(GRASS_LOD0, GRASS_LOD1, dist) : 0.0;
+	float lodkeep = grass_lodkeep(anchor);
+	float lodshrink = mix(1.0 - lod, 1.0, lodkeep);
+	float growxy = mix(1.0, GRASS_LODGROW_XY, lod * lodkeep);
+	float growz = mix(1.0, GRASS_LODGROW_Z, lod * lodkeep);
+
 	float amount = m.r * (0.75 + 0.5 * patches);			// thinner and thicker patches
 	float keep = clamp(cvar_tremor_grass_density, 0.0, 1.0) * smoothstep(0.15, 0.45, amount);	// half-grass ground still gets grass
-	float scale = fade * mix(0.65, 1.35, r2) * mix(0.6, 1.0, smoothstep(0.2, 0.6, amount)) * mix(0.8, 1.15, patches);
+	float scale = fade * lodshrink * mix(0.65, 1.35, r2) * mix(0.6, 1.0, smoothstep(0.2, 0.6, amount)) * mix(0.8, 1.15, patches);
 
 	tc = v_texcoord;
 	gdata = vec4(tip, m.g, m.b, r2);
@@ -212,12 +243,12 @@ void main ()
 	}
 	else
 	{
-		vec2 xy = anchor + (v_position.xy - anchor) * scale;	// model space x/y at rest
+		vec2 xy = anchor + (v_position.xy - anchor) * (scale * growxy);	// model space x/y at rest
 		float ground = grass_ground(e_origin.xy + xy);
 		if (cvar_tremor_grass_debug > 1.5)
 			ground = e_origin.z + e_eyepos.z - 40.0;	// a flat field just below the eye
-		float up = v_position.z * mix(1.0, scale, tip);		// the sunk foot keeps its depth
-		vec3 wind = grass_wind(aw, tip) * scale;
+		float up = v_position.z * mix(1.0, scale * growz, tip);	// the sunk foot keeps its depth
+		vec3 wind = grass_wind(aw, tip) * (scale * growz);
 		mp = vec3(xy + wind.xy, ground - e_origin.z + up + wind.z);
 		gl_Position = m_modelviewprojection * vec4(mp, 1.0);
 	}

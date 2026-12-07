@@ -3,6 +3,8 @@
 Tremor RPG ground clutter: builds the grass field model and the blade texture.
 
     models/tremor_grass.iqm             the field of grass tufts that cl_grass.qc draws around the camera
+    models/tremor_grass_far.iqm         the far ring (GRASS_RADIUS .. FAR_RADIUS), every other tuft only;
+                                        only drawn when tremor_grass_distance is above GRASS_RADIUS
     textures/tremor_grass_blades.png    two clumps of grass blades (alpha tested)
 
 Only needs running again to change the look of the tufts (size, spacing, blades). Terrain edits need
@@ -24,7 +26,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 GRASS_TILE = 256          # pattern size; must match GRASS_TILE in cl_grass.qc
-GRASS_RADIUS = 1280       # furthest a tuft can be drawn; must match GRASS_MAXDIST in tremor_grass.glsl
+GRASS_RADIUS = 1280       # the near field's reach; must match GRASS_NEARDIST in tremor_grass.glsl and cl_grass.qc
+FAR_RADIUS = 4096         # the far ring's reach = furthest a tuft can be drawn; must match GRASS_MAXDIST in
+                          # tremor_grass.glsl and GRASS_FARDIST in cl_grass.qc (and the Settings slider's max)
+FAR_EVERY = 2             # the far ring keeps the tufts in every FAR_EVERY-th row and column of the tile
+                          # (1/4 of them); the shader picks the same ones (grass_lodkeep in tremor_grass.glsl)
 TUFTS_PER_SIDE = 10       # 10 x 10 tufts per tile (one per ~25.6 units)
 TUFT_WIDTH = 30.0         # width of each crossed quad
 TUFT_HEIGHT = 24.0        # height of a tuft at scale 1 (the shader varies it 0.65 .. 1.35)
@@ -38,7 +44,10 @@ def q16(v):
     return np.round(np.asarray(v, np.float64) * 16.0) / 16.0
 
 
-def build_field():
+def build_field(rmin=-1.0, rmax=GRASS_RADIUS, every=1):
+    """tufts whose distance from the camera's GRASS_TILE square is in (rmin, rmax], only those in every
+    every-th row and column of the tile. The tile itself is always the same (same random numbers), so the
+    near field and the far ring share their tufts exactly and never overlap."""
     rng = np.random.default_rng(SEED)
     cell = GRASS_TILE / TUFTS_PER_SIDE
     # one tile of tufts
@@ -47,10 +56,12 @@ def build_field():
         for i in range(TUFTS_PER_SIDE):
             x = (i + 0.5 + rng.uniform(-0.42, 0.42)) * cell
             y = (j + 0.5 + rng.uniform(-0.42, 0.42)) * cell
-            tile.append((x, y, rng.uniform(0, math.pi), rng.uniform(0, 1), rng.integers(0, 2),
-                         rng.uniform(0.85, 1.15), rng.uniform(0, 2 * math.pi)))
-    # repeat it over every tile that can hold a tuft within GRASS_RADIUS of a camera in [0,TILE)^2
-    n = int(math.ceil(GRASS_RADIUS / GRASS_TILE)) + 1
+            t = (x, y, rng.uniform(0, math.pi), rng.uniform(0, 1), rng.integers(0, 2),
+                 rng.uniform(0.85, 1.15), rng.uniform(0, 2 * math.pi))
+            if i % every == 0 and j % every == 0:   # tested after the random numbers, so the tile stays the same
+                tile.append(t)
+    # repeat it over every tile that can hold a tuft within rmax of a camera in [0,TILE)^2
+    n = int(math.ceil(rmax / GRASS_TILE)) + 1
     tufts = []
     for ty in range(-n, n + 1):
         for tx in range(-n, n + 1):
@@ -58,7 +69,8 @@ def build_field():
                 ax, ay = tx * GRASS_TILE + x, ty * GRASS_TILE + y
                 dx = max(0.0 - ax, 0.0, ax - GRASS_TILE)
                 dy = max(0.0 - ay, 0.0, ay - GRASS_TILE)
-                if dx * dx + dy * dy <= GRASS_RADIUS * GRASS_RADIUS:
+                d2 = dx * dx + dy * dy
+                if d2 <= rmax * rmax and (rmin < 0 or d2 > rmin * rmin):
                     tufts.append((ax, ay, rot, rnd, var, wsc, lean))
     return tufts
 
@@ -220,14 +232,20 @@ def main():
     args = ap.parse_args()
     tufts = build_field()
     pos, tc, col, tris = build_mesh(tufts)
+    far = build_field(GRASS_RADIUS, FAR_RADIUS, FAR_EVERY)
+    fpos, ftc, fcol, ftris = build_mesh(far)
     mp = os.path.join(args.data, "models", "tremor_grass.iqm")
+    fp = os.path.join(args.data, "models", "tremor_grass_far.iqm")
     tp = os.path.join(args.data, "textures", "tremor_grass_blades.png")
     os.makedirs(os.path.dirname(mp), exist_ok=True)
     os.makedirs(os.path.dirname(tp), exist_ok=True)
     meshes = write_iqm(mp, pos, tc, col, tris)
+    fmeshes = write_iqm(fp, fpos, ftc, fcol, ftris)
     build_blades(tp)
     print("%d tufts, %d vertices, %d triangles in %d meshes" % (len(tufts), len(pos), len(tris), len(meshes)))
     print("wrote", mp)
+    print("far: %d tufts, %d vertices, %d triangles in %d meshes" % (len(far), len(fpos), len(ftris), len(fmeshes)))
+    print("wrote", fp)
     print("wrote", tp)
 
 
