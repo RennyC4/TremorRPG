@@ -13,7 +13,15 @@
 //   tremor_water_sun   "x y z"   direction to the sun/moon, length = highlight strength
 //   tremor_water_rough 0..1      calm .. stormy
 //   tremor_water_alpha 0..1      opacity looking straight down (default 0.6)
-//   r_tremor_water_detail 0/1    0 = cheaper (one normal map read, no detail layer); recompiles shaders
+//   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium (default), 2 High; recompiles shaders
+//
+// Passes 2 and 3 of the program shaders below are extra textures for the program (s_hmap, s_shore), not
+// extra draws. Only the High setting on the terrain water plane (tremor_water#SHORE) reads them:
+//   textures/tremor_grass_height   terrain heights (dev/tools/grass/grass_bake.py), shared with the grass
+//   textures/tremor_water_shore    distance to the shore (dev/tools/water/water_bake.py)
+// Both are $nearest and read texel by texel; the shader does its own smooth blending, so Texture Filtering
+// (gl_texturemode) can't turn the shore into hard 32-unit blocks.
+// The BSP waters list them too so every user of the program has the same texture slots.
 
 // Terrain water (world.hmp: _defaultwatertexture "water") is NOT drawn by the engine any more.
 // FTE adds terrain water to its scene-polygon list during every terrain walk, including the ones made for
@@ -29,9 +37,10 @@ water
 }
 
 // The water plane drawn by cl_water.qc (Water_DrawPlane). Two-sided so it's visible when swimming underneath.
+// #SHORE: the High water detail adds shore foam, shallows and a soft waterline here (world coordinates).
 tremor_water_plane
 {
-	program tremor_water
+	program tremor_water#SHORE
 	diffusemap textures/water
 	normalmap textures/water_norm
 	surfaceparm nodlight
@@ -43,6 +52,12 @@ tremor_water_plane
 		map $diffuse
 		blendfunc blend
 		depthwrite
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
 }
 
@@ -60,6 +75,12 @@ tremor_water_plane
 		blendfunc blend
 		depthwrite
 	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
+	}
 }
 
 *water7_3
@@ -73,5 +94,11 @@ tremor_water_plane
 		map $diffuse
 		blendfunc blend
 		depthwrite
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
 }

@@ -215,6 +215,33 @@ void() settings_lighting =
 		localcmd ("tremor_lighting simple\n");
 };
 
+// Water Detail: r_tremor_water_detail 0 Low / 1 Medium (default) / 2 High (glsl/tremor_water.glsl).
+// The engine creates a missing autocvar from this default when the menu loads, so it must be the same
+// default as the shader's (!!cvardf r_tremor_water_detail=1): a plain "string autocvar_..." would create it
+// empty, and the water shader would then be built with an empty value.
+// Set with seta, so it's saved with the config. Changing it rebuilds the shaders (the screen may hitch once).
+var float autocvar_r_tremor_water_detail = 1;
+float() settings_waterdetail_level =
+{
+	float d = autocvar_r_tremor_water_detail;
+	if (d <= 0)
+		return 0;
+	if (d >= 2)
+		return 2;
+	return 1;
+};
+
+void() settings_waterdetail =
+{
+	float d = settings_waterdetail_level();
+	if (d == 0)
+		localcmd ("seta r_tremor_water_detail 1\n");
+	else if (d == 1)
+		localcmd ("seta r_tremor_water_detail 2\n");
+	else
+		localcmd ("seta r_tremor_water_detail 0\n");
+};
+
 string autocvar_minimap;
 void() settings_minimap =
 {
@@ -242,7 +269,7 @@ void() settings_menu =
 	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
 
 	vector pos = [0, 0];
-	vector size = [360, 280];
+	vector size = [360, 304];	// 24 taller than the other menus, for the Water Detail row
 
 	sui_push_frame(pos, size);
 
@@ -294,6 +321,16 @@ void() settings_menu =
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Simple", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
+
+	ypos += 22;
+	my_button("wd_btn", [xpos, ypos], [width / 2, 20], "Water Detail") ? settings_waterdetail() : 0;
+	float water_detail = settings_waterdetail_level();
+	if (water_detail == 0)
+		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Low", MENU_TEXT_1, 1, 0);
+	else if (water_detail == 1)
+		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Medium", MENU_TEXT_1, 1, 0);
+	else
+		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "High", MENU_TEXT_1, 1, 0);
 
 	ypos = 32;
 	xpos = 8 + width + 8 + 8;

@@ -1,6 +1,6 @@
 !!ver 100 450
 !!permu FOG
-!!samps diffuse normalmap
+!!samps diffuse normalmap hmap=1 shore=2
 !!cvar3f tremor_water_light=1 1 1
 !!cvar3f tremor_water_sky=0.42 0.62 0.85
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
@@ -13,13 +13,26 @@
 // One pass, no extra scene renders. r_waterstyle 2+ draws the whole scene again for
 // refraction/reflection every frame, which is what costs so much and what upsets particles.
 // This fakes the look instead:
-//  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0)
+//  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0, three at 2)
 //  - fresnel mix between the water body colour and a sky colour (reflection)
 //  - a sun/moon highlight
 //  - the body colour comes from the surface's own texture (a blurred mip), so each water keeps its tint
 // Lighting, sky colour and sun come from tremor_water_* cvars that cl_water.qc sets per time of day.
 //
-// Cost: 2-4 texture reads and some ALU per pixel, about the same as a lightmapped wall.
+// r_tremor_water_detail (Settings > Water Detail; compile-time, changing it rebuilds the shaders):
+//   0 = Low     one wave layer, no detail layer                                     ~2 texture reads
+//   1 = Medium  two wave layers + near-camera detail (the default)                  ~4 texture reads
+//   2 = High    Medium + a third fine wave layer near the camera, and on the terrain water plane
+//               (program tremor_water#SHORE): shore foam, foam lines rolling in to the beach,
+//               lighter and clearer shallows, and a soft edge where the water meets the ground  ~14 reads
+//
+// The shore effects read two baked textures (passes 1 and 2 of the shader):
+//   s_hmap   textures/tremor_grass_height.png  exact terrain heights (dev/tools/grass/grass_bake.py), for the
+//            water depth at each pixel - the same texture the grass uses, so no extra memory
+//   s_shore  textures/tremor_water_shore.png   distance to the shore (dev/tools/water/water_bake.py), blended here
+// Both are loaded $nearest and read texel by texel, so they look the same whatever gl_texturemode is.
+// The foam's breakup noise is computed (water_noise), not read from a texture, for the same reason.
+// Rebuild both after editing the terrain.
 
 #include "sys/defs.h"
 #include "sys/fog.h"
@@ -44,6 +57,103 @@ void main ()
 #endif
 
 #ifdef FRAGMENT_SHADER
+
+#if defined(SHORE) && r_tremor_water_detail > 1
+#define HQ_SHORE
+#endif
+
+#ifdef HQ_SHORE
+// ---- height texture layout, must match dev/tools/grass/grass_bake.py (and glsl/tremor_grass.glsl) ----
+#define HMAP_ORIGIN -32768.0
+#define HMAP_SIZE 1024.0
+#define HMAP_STEP 64.0
+#define HEIGHT_BASE -4096.0
+// ---- shore texture layout, must match dev/tools/water/water_bake.py ----
+#define SHORE_ORIGIN vec2(-17408.0, -15360.0)
+#define SHORE_SIZE vec2(1024.0, 1280.0)
+#define SHORE_STEP 32.0
+
+// the height texture is loaded $nearest and has to be read at full resolution (exact texel values)
+#if __VERSION__ >= 130
+	#define WATER_TEXLOD0(s, uv) textureLod(s, uv, 0.0)
+#else
+	#define WATER_TEXLOD0(s, uv) texture2D(s, uv, -16.0)
+#endif
+
+// Smooth value noise for the foam. Computed, not read from a texture, so it stays smooth whatever
+// gl_texturemode is (with Texture Filtering off, textures are read in hard-edged texels).
+float water_hash(vec2 q)
+{
+	vec3 p3 = fract(vec3(q.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float water_noise(vec2 q)
+{
+	vec2 i = floor(q);
+	vec2 f = q - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(water_hash(i), water_hash(i + vec2(1.0, 0.0)), f.x),
+		mix(water_hash(i + vec2(0.0, 1.0)), water_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// height of the terrain vertex at grid cell 'cell' (integer), and the flags of the quad it starts
+vec2 water_hfetch(vec2 cell)
+{
+	vec3 t = floor(WATER_TEXLOD0(s_hmap, (cell + 0.5) / HMAP_SIZE).rgb * 255.0 + 0.5);
+	return vec2((t.r * 256.0 + t.g) * 0.125 + HEIGHT_BASE, t.b);
+}
+
+// distance to the shore at world x/y (+ in the water, - on land), in units.
+// Read as 4 exact texels and blended here: the texture stores 2 units per step, and the GPU's own filtering
+// of 8-bit textures can round to those steps (stair-stepped foam), or be nearest with Texture Filtering off.
+float water_shoredist(vec2 w)
+{
+	vec2 g = (w - SHORE_ORIGIN) / SHORE_STEP;
+	vec2 i = floor(g);
+	vec2 f = g - i;
+	float a = WATER_TEXLOD0(s_shore, (i + 0.5) / SHORE_SIZE).r;
+	float b = WATER_TEXLOD0(s_shore, (i + vec2(1.5, 0.5)) / SHORE_SIZE).r;
+	float c = WATER_TEXLOD0(s_shore, (i + vec2(0.5, 1.5)) / SHORE_SIZE).r;
+	float d = WATER_TEXLOD0(s_shore, (i + 1.5) / SHORE_SIZE).r;
+	float v = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	return (v * 255.0 - 32.0) * 2.0;
+}
+
+// terrain height at world x/y, split into triangles the same way as the engine's terrain mesh
+// (a copy of grass_ground in tremor_grass.glsl). Holes count as very deep, so they get no shore effects.
+float water_ground(vec2 w)
+{
+	vec2 g = (w - HMAP_ORIGIN) / HMAP_STEP;
+	vec2 i = floor(g);
+	vec2 f = g - i;
+	vec2 a = water_hfetch(i);
+	if (a.y >= 96.0)
+		return HEIGHT_BASE;	// hole
+	float h00 = a.x;
+	float h10 = water_hfetch(i + vec2(1.0, 0.0)).x;
+	float h01 = water_hfetch(i + vec2(0.0, 1.0)).x;
+	float h11 = water_hfetch(i + vec2(1.0, 1.0)).x;
+	float h;
+	if (a.y >= 32.0)
+	{	// split 00-11
+		if (f.x >= f.y)
+			h = h00 + f.x * (h10 - h00) + f.y * (h11 - h10);
+		else
+			h = h00 + f.y * (h01 - h00) + f.x * (h11 - h01);
+	}
+	else
+	{	// split 10-01
+		if (f.x + f.y <= 1.0)
+			h = h00 + f.x * (h10 - h00) + f.y * (h01 - h00);
+		else
+			h = h11 + (1.0 - f.x) * (h01 - h11) + (1.0 - f.y) * (h10 - h11);
+	}
+	return h;
+}
+#endif
+
 void main ()
 {
 	vec3 eye = v_eyepos - wpos;
@@ -71,6 +181,14 @@ void main ()
 #else
 	vec2 slope = n1.xy / max(n1.z, 0.2) * 1.3;
 	float nlen = length(n1);
+#endif
+#if r_tremor_water_detail > 1
+	// High: a third, fine layer of ripples close to the camera (rotated the other way, faster)
+	vec2 uv3 = vec2(p.x * 0.6 + p.y * 0.8, p.y * 0.6 - p.x * 0.8) * (1.0 / 72.0) + fract(t * speed * vec2(0.027, -0.019));
+	vec3 n3 = texture2D(s_normalmap, uv3).xyz * 2.0 - 1.0;
+	float near3 = 1.0 - smoothstep(200.0, 1400.0, dist);
+	slope += n3.xy / max(n3.z, 0.2) * (0.45 * near3);
+	nlen = min(nlen, mix(1.0, length(n3), near3));
 #endif
 	// Mipmapping averages the normals of a pixel's footprint, so they get shorter where there is more
 	// detail than pixels. Toksvig: use that to widen the highlight, so it doesn't sparkle and shimmer.
@@ -115,8 +233,24 @@ void main ()
 	}
 	else
 	{
+#ifdef HQ_SHORE
+		// how far it is to the shore (+ in the water, - under the ground near the waterline), and how deep the
+		// water is (the plane is flat, the ground comes from the height texture). The depth is only needed right
+		// at the waterline, so open water skips those 4 reads (explicit-LOD reads, fine inside a branch).
+		float shoredist = water_shoredist(p);
+		float depth = 1000.0;
+		if (shoredist < 64.0)
+			depth = wpos.z - water_ground(p);
+
+		// shallows: lighter and clearer close to the shore
+		float shallow = 1.0 - smoothstep(0.0, 160.0, shoredist);
+		body = mix(body, body * 1.45 + vec3(0.025, 0.04, 0.03) * light, shallow * 0.75);
+#endif
 		col = mix(body, sky, fresnel);
 		alpha = mix(cvar_tremor_water_alpha, 1.0, fresnel);
+#ifdef HQ_SHORE
+		alpha *= 1.0 - 0.4 * shallow * (1.0 - fresnel);
+#endif
 
 		// sun / moon highlight
 		float sunlen = length(cvar_tremor_water_sun);
@@ -131,6 +265,37 @@ void main ()
 			col += spec * light;
 			alpha = min(1.0, alpha + spec);
 		}
+
+#ifdef HQ_SHORE
+		// Foam. Breakup noise at two scales, drifting slowly (0..1, about 0.5 +- 0.15).
+		// (no fract() on the drift: a wrap would make the foam jump; the values stay small enough for hours)
+		float fn = water_noise(p * (1.0 / 41.0) + t * vec2(0.25, -0.18));
+		float fn2 = water_noise(p * (1.0 / 15.0) - t * vec2(0.21, 0.33));
+		float noise = fn * 0.65 + fn2 * 0.35;
+		float wobble = (noise - 0.5) * 2.0;		// about -0.5 .. 0.5
+
+		// a band of foam along the waterline, ragged and breathing a little
+		float surge = 0.5 + 0.5 * sin(t * 0.9 + p.x * 0.004 + p.y * 0.003);
+		float band = 1.0 - smoothstep(4.0, 20.0 + 10.0 * surge + 5.0 * rough, shoredist + wobble * 16.0);
+		band *= smoothstep(0.28, 0.50, noise + 0.3 * band);
+
+		// lines of foam rolling in to the beach: phase grows with distance from the shore, so as time
+		// goes on each line moves shorewards; a sharp front on the shore side, fading out behind it
+		float ph = fract(shoredist * (1.0 / 30.0) + t * (0.28 + 0.14 * rough) + wobble * 0.3);
+		float lines = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.45, ph));
+		lines *= smoothstep(4.0, 14.0, shoredist) * (1.0 - smoothstep(40.0, 110.0, shoredist));	// only close in
+		lines *= smoothstep(0.36, 0.58, noise);				// broken up, not complete rings
+		lines *= 0.85 * (1.0 - smoothstep(1500.0, 3000.0, dist));	// thinner than a pixel further out
+
+		float foam = max(band, lines) * mix(0.55, 1.0, nearf);
+		foam = clamp(foam * (1.0 + 0.3 * rough), 0.0, 1.0);
+
+		// soft edge where the water meets the ground, instead of a hard line (the foam runs closer in)
+		alpha *= smoothstep(0.0, 1.5, depth);
+		vec3 foamcol = vec3(0.90, 0.94, 0.96) * light + zenith * 0.08;
+		col = mix(col, foamcol, foam);
+		alpha = max(alpha, foam * 0.92 * smoothstep(0.0, 0.4, depth));
+#endif
 	}
 
 	gl_FragColor = vec4(col, alpha) * e_colourident;
