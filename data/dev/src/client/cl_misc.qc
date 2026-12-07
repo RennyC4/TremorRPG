@@ -136,13 +136,47 @@ float(void) WallTorch2_PreDraw =
 // Bonfire
 //
 
+// Particle detail (2026-12-06), see "Bonfire" in haze.cfg
+#define BONFIRE_LOD_FAR 1200     // past this, spawn "cu_flame_far" (same brightness, fewer flame sprites)
+#define BONFIRE_BEHIND_DIST 600  // past this, don't spawn while the bonfire is well behind the camera
+
+float bonfire_fx_far; // effect numbers, looked up on first use
+float bonfire_fx_classic;
+float bonfire_fx_ready;
+
 float(void) Bonfire_PreDraw =
 {
 	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
 
     if (self.last_update_time < time && fade > 0)
     {
-        pointparticles(PART_BONFIRE, self.origin);
+		vector fx_to = self.origin + '0 0 40' - vPlayerOrigin; // player to the middle of the flames (VF_ORIGIN isn't set yet in every view path)
+		float fx_dist = vlen(fx_to);
+		float emit_now = TRUE;
+
+		if (fx_dist > BONFIRE_BEHIND_DIST)
+		{
+			makevectors([0, view_angles_y, 0]); // view yaw, like Fountain_PreDraw
+			if ((fx_to * v_forward) < fx_dist * -0.2) // more than ~100 degrees off the view direction (horizontally)
+				emit_now = FALSE;
+		}
+
+		if (emit_now)
+		{
+			if (!bonfire_fx_ready)
+			{
+				bonfire_fx_far = particleeffectnum("cu_flame_far");
+				bonfire_fx_classic = particleeffectnum("cu_flame_classic");
+				bonfire_fx_ready = TRUE;
+			}
+
+			if (cvar("tremor_bonfire_classic")) // A/B against the original effect
+				pointparticles(bonfire_fx_classic, self.origin);
+			else if (fx_dist > BONFIRE_LOD_FAR)
+				pointparticles(bonfire_fx_far, self.origin);
+			else
+				pointparticles(PART_BONFIRE, self.origin);
+		}
         self.last_update_time = time + 0.2;
     }
 

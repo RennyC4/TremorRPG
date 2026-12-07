@@ -1,0 +1,138 @@
+//
+// Ground clutter: grass on the grass-painted parts of the overworld terrain (2026-12-04)
+//
+// FTE's own clutter (r_clutter_density / fte_clutter) can't do this on a heightmap: for terrain it uses one
+// shader for the whole map, so grass would grow everywhere (sand, dirt, cliffs, under water). Instead:
+//  - models/tremor_grass.iqm is a field of grass tufts, a pattern that repeats every GRASS_TILE units
+//  - this draws it every frame around the camera, moved in GRASS_TILE steps so every tuft stays put in the world
+//  - the vertex shader (glsl/tremor_grass.glsl) puts each tuft on the terrain and only keeps the ones on
+//    grass / grass2 (read from textures/tremor_grass_mask.png), shrinks them away with distance and sways
+//    them with the same wind as the trees (tremor_wind, cl_wind.qc)
+// It's one model, so it costs one entity and a few draw calls; the CPU does nothing per tuft.
+//
+// The textures come from the terrain itself. After editing world.hmp's terrain (heights, painting, holes) or
+// moving a set_prop building, run data/dev/tools/grass/grass_bake.py and restart the game.
+//
+// Cvars:
+//   tremor_grass 0/1          off / on (default 1)
+//   tremor_grass_density 0..1 fraction of the tufts drawn (default 1)
+//   tremor_grass_distance     how far it's drawn, up to 1280 (default 1024)
+//   tremor_grass_tint "r g b" / tremor_grass_tint2 "r g b"   colour on grass / grass2
+//
+// Grass switches itself off (with one console message) if gl_compress is on, d_mipcap doesn't start at 0 or
+// gl_max_size is below 2048: those change the height texture as it's loaded, which would misplace the grass.
+//
+
+var float autocvar_tremor_grass = 1;
+var float autocvar_tremor_grass_debug = 0;   // see Grass_Draw: prints the grass state, the shader draws every tuft
+
+#define GRASS_MODEL "models/tremor_grass.iqm"
+#define GRASS_TILE 256              // the model's repeat; must match GRASS_TILE in dev/tools/grass/grass_assets.py
+#define GRASS_MAP "world.hmp"       // the textures are baked for this map only
+
+entity grass_ent;
+float grass_next_check;
+float grass_blocked;        // a texture setting would corrupt the baked height texture, see Grass_SettingsOK
+float grass_warned;
+float grass_next_debug;
+
+// The shader reads exact terrain heights out of textures/tremor_grass_height.png. These settings would change
+// that texture when it's loaded (lossy compression, dropping its top mip level, shrinking it), which would put
+// the grass at the wrong height, so grass is switched off while any of them is set.
+float() Grass_SettingsOK =
+{
+	float maxsize;
+	if (cvar("gl_compress") != 0)
+		return FALSE;
+	if (stof(cvar_string("d_mipcap")) > 0)      // first number = the top mip level used
+		return FALSE;
+	maxsize = cvar("gl_max_size");
+	if (maxsize > 0 && maxsize < 2048)
+		return FALSE;
+	return TRUE;
+};
+
+// Create a cvar with a default. FTE's registercvar only uses the value when it's given 3 arguments
+// (callargc > 2), so registercvar(name, value) creates an EMPTY cvar. Also repairs one left empty.
+void(string name, string value) Grass_Cvar =
+{
+	registercvar(name, value, 0);
+	if (cvar_string(name) == "")
+		cvar_set(name, value);
+};
+
+// From CSQC_WorldLoaded
+void() Grass_Init =
+{
+	// The shader reads these as uniforms; an empty one reads as 0 (density 0 hides every tuft, tint 0 is black).
+	Grass_Cvar("tremor_grass", "1");
+	Grass_Cvar("tremor_grass_density", "1");
+	Grass_Cvar("tremor_grass_distance", "1024");
+	Grass_Cvar("tremor_grass_tint", "0.31 0.31 0.11");
+	Grass_Cvar("tremor_grass_tint2", "0.57 0.53 0.36");
+	Grass_Cvar("tremor_grass_debug", "0");
+
+	precache_model(GRASS_MODEL);
+
+	if (!grass_ent)
+		grass_ent = spawn();
+	else if (wasfreed(grass_ent))
+		grass_ent = spawn();
+	grass_ent.classname = "grass_field";
+	setmodel(grass_ent, GRASS_MODEL);
+	grass_ent.drawmask = 0;                 // only drawn by Grass_Draw, never by addentities()
+	grass_ent.renderflags = RF_NOSHADOW;    // no shadows from it (the shader keeps it out of them too)
+	grass_ent.angles = '0 0 0';             // the shader relies on no rotation and no scale
+	grass_ent.scale = 1;
+	grass_ent.solid = SOLID_NOT;
+
+	grass_next_check = 0;
+	grass_warned = FALSE;
+};
+
+// Every frame from CSQC_UpdateView, with the final camera position, before renderscene().
+void(vector vieworg) Grass_Draw =
+{
+	if (autocvar_tremor_grass_debug > 0 && cltime >= grass_next_debug)
+	{
+		// diagnostics, every 2 seconds: is it drawn, with what model, where
+		grass_next_debug = cltime + 2;
+		print(sprintf("grass: on %g, map \"%s\", blocked %g, view %v\n", autocvar_tremor_grass, world.model, grass_blocked, vieworg));
+		print(sprintf("grass: density \"%s\", distance \"%s\", tint \"%s\", tint2 \"%s\", world lightmaps \"%s\"\n",
+			cvar_string("tremor_grass_density"), cvar_string("tremor_grass_distance"), cvar_string("tremor_grass_tint"),
+			cvar_string("tremor_grass_tint2"), cvar_string("r_shadow_realtime_world_lightmaps")));
+		if (grass_ent)
+			print(sprintf("grass: entity %g, freed %g, model \"%s\", modelindex %g, origin %v\n",
+				num_for_edict(grass_ent), wasfreed(grass_ent), grass_ent.model, grass_ent.modelindex, grass_ent.origin));
+		else
+			print("grass: no entity (Grass_Init didn't run)\n");
+	}
+
+	if (autocvar_tremor_grass <= 0)
+		return;
+	if (substring(world.model, -strlen(GRASS_MAP), strlen(GRASS_MAP)) != GRASS_MAP)
+		return; // dungeons and other maps have no baked grass
+	if (!grass_ent || wasfreed(grass_ent))
+		return;
+
+	if (cltime >= grass_next_check)
+	{
+		grass_next_check = cltime + 1;
+		grass_blocked = !Grass_SettingsOK();
+		if (grass_blocked && !grass_warned)
+		{
+			grass_warned = TRUE;
+			print("Grass is off: it needs gl_compress 0, d_mipcap starting at 0 and gl_max_size 0 or at least 2048\n");
+		}
+	}
+	if (grass_blocked)
+		return;
+
+	// snap to the pattern so the tufts don't slide; z isn't used (the shader puts them on the ground)
+	grass_ent.origin_x = floor(vieworg_x / GRASS_TILE) * GRASS_TILE;
+	grass_ent.origin_y = floor(vieworg_y / GRASS_TILE) * GRASS_TILE;
+	grass_ent.origin_z = 0;
+	if (autocvar_tremor_grass_debug > 0)
+		grass_ent.origin_z = vieworg_z - 40; // if the shader isn't running, the flat field shows up just below the eye
+	addentity(grass_ent);
+};

@@ -1,0 +1,24 @@
+id=bandit_purge
+name=Bandit Purge
+
+description=The bandits keep coming back. Sarzac wants me to thin out their numbers again to keep them away from Elderfen
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,bandit,5,Kill bandits
+
+# Repeatable every 30 minutes (real time, seconds)
+repeatable=1
+cooldown=1800
+level=1
+
+requires=bandit_hunt
+
+# 15% of Bandit Problem (250 exp), rounded up
+reward_exp=38
+reward_gold=0
+reward_item=
+reward_item_count=0
