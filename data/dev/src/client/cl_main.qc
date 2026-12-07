@@ -1632,7 +1632,8 @@ void(float flIsNew) CSQC_Ent_Update =
 	//
 	if (flEntType == ENT_ALLY)
 	{
-        deltaFlags = readshort();
+		// One byte of ALLY_SEND_* flags (enums.qc). Must match Ally_SendEntity (sv_ally.qc)
+		deltaFlags = readbyte();
 
 		if (flIsNew)
 		{
@@ -1646,79 +1647,54 @@ void(float flIsNew) CSQC_Ent_Update =
 				DayNight_ApplyLight(self);
 		}
 
-		// origin / angles / velocity hold INTERPOLATED values between updates (entity_interpolate).
+		// origin / angles hold INTERPOLATED values between updates (entity_interpolate).
 		// Start from the last server snapshot, otherwise an update that only changes some of them stores the
 		// half-interpolated rest as the new snapshot and the entity lags or stops short of where it really is.
 		if (!flIsNew)
 		{
 			self.origin = self.last_origin;
 			self.angles = self.last_angles;
-			self.velocity = self.last_velocity;
 		}
+		self.velocity = '0 0 0'; // not sent: guards move by setorigin, their velocity is always 0
 
-		if (deltaFlags & ESF_ORIGIN)
+		if (deltaFlags & ALLY_SEND_INIT)
 		{
-			self.origin_x = readcoord();
-			self.origin_y = readcoord();
-			self.origin_z = readcoord();
-		}
-
-		// Must match Ally_SendEntity (sv_ally.qc)
-		if (deltaFlags & ESF_ANGLES)
-		{
-			// hundredths of a degree
-			self.angles_x = readshort() / 100;
-			self.angles_y = readshort() / 100;
-			self.angles_z = readshort() / 100;
-		}
-
-		if (deltaFlags & ESF_VELOCITY)
-		{
-			self.velocity_x = readcoord();
-			self.velocity_y = readcoord();
-			self.velocity_z = readcoord();
-		}
-
-		if (deltaFlags & ESF_FLAGS)
-			self.flags = readfloat();
-
-		if (deltaFlags & ESF_EFFECTS)
-			self.effects = readfloat();
-
-		if (deltaFlags & ESF_MODEL)
 			self.modelindex = readshort();
-
-		if (deltaFlags & ESF_HEALTH)
-		{
-			self.health = readshort();
-			self.max_health = readshort();
-		}
-
-		if (deltaFlags & ESF_MISC)
-		{
-			self.alpha = readbyte() / 255; // 0 = opaque
-			self.displayname = readstring();
-			self.speed = readbyte();
-			self.level = readbyte();
-			self.ai_mode = readbyte();
-		}
-
-		if (deltaFlags & ESF_EQUIPMENT)
-		{
-			self.main_hand = readstring();
-			self.off_hand = readstring();
-		}
-
-		if (deltaFlags & ESF_ANIMATION)
-		{
-			self.anistate = readbyte();
 			self.attack_speed = readbyte() / 10; // sent in tenths
 		}
 
-		if (flIsNew || (deltaFlags & (ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY)))
+		if (deltaFlags & ALLY_SEND_XY)
+		{
+			self.origin_x = readcoord();
+			self.origin_y = readcoord();
+		}
+
+		if (deltaFlags & ALLY_SEND_Z)
+			self.origin_z = readcoord();
+
+		if (deltaFlags & ALLY_SEND_YAW)
+		{
+			// hundredths of a degree, guards never pitch or roll
+			self.angles_x = 0;
+			self.angles_y = readshort() / 100;
+			self.angles_z = 0;
+		}
+
+		if (deltaFlags & ALLY_SEND_ANIM)
+		{
+			float ally_anim = readbyte();
+			self.ally_walk = FALSE;
+			if (ally_anim >= ALLY_ANIM_WALK)
+			{
+				ally_anim -= ALLY_ANIM_WALK;
+				self.ally_walk = TRUE; // patrolling: Walk clip instead of Run (cl_ally.qc)
+			}
+			self.anistate = ally_anim;
+		}
+
+		if (flIsNew || (deltaFlags & (ALLY_SEND_XY | ALLY_SEND_Z | ALLY_SEND_YAW)))
 			entity_state_update(self, self.origin, self.angles, self.velocity, time);
 	}
-	
 	//
 	// Fishing Node
 	//

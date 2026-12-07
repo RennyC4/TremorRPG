@@ -34,6 +34,9 @@ float	RANGE_FAR				= 4;
 
 void(entity targ) Player_UpdateCombat =
 {
+	if (targ.classname != "player") // monsters also fight town guards
+		return;
+
 	targ.incombat = TRUE;
 	targ.incombat_finished = time + 15;
 };
@@ -687,7 +690,10 @@ void() monster_ai_update_state =
 		if (self.ai_mode != AI_RUNBACK)
 			self.ai_mode = AI_CHASE;
 
-		if (self.enemy.flags & FL_CLIENT && self.enemy.classname == "player" && self.enemy.health > 0)
+		// Players, and town guards that hit it (DoDamage makes the attacker the enemy). Guards can't be hurt,
+		// the monster just fights back until the guards kill it or it gives up (leash)
+		if (((self.enemy.flags & FL_CLIENT) && self.enemy.classname == "player" && self.enemy.health > 0) ||
+			((self.enemy.flags & FL_ALLY) && self.enemy.deadflag == DEAD_NO))
 		{
 			dist = vlen((self.enemy.origin - self.origin));
 

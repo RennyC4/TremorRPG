@@ -2,6 +2,8 @@
 // Ally animation handler
 //
 
+.float ally_walk; // patrolling: Walk clip instead of Run, sent with the animation byte (ALLY_ANIM_WALK, cl_main.qc)
+
 // Picks the clip (.frame) and advances .frame1time. Blending between clips is done afterwards by Anim_Pose().
 void() Ally_Animate =
 {
@@ -78,7 +80,17 @@ void() Ally_Animate =
 	else if (self.anistate == ANISTATE_NONE)
 		self.frame = frameforname(self.modelindex, "Idle");
 	else if (self.anistate == ANISTATE_RUN)
-		self.frame = frameforname(self.modelindex, "Run");
+	{
+		// Patrolling: Walk clip (models without one run)
+		float walkclip = -1;
+		if (self.ally_walk)
+			walkclip = frameforname(self.modelindex, "Walk");
+
+		if (walkclip >= 0)
+			self.frame = walkclip;
+		else
+			self.frame = frameforname(self.modelindex, "Run");
+	}
 
 	self.frame1time += frametime;
 };

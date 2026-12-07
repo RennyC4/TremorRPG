@@ -29,9 +29,20 @@
 // Network optimizations (2026-12-03): shared between SSQC and CSQC
 //
 
-// Extra entity send flag (monsters / allies): ai_mode, alpha, movetype.
+// Extra entity send flag (monsters): ai_mode, alpha, movetype.
 // Kept apart from ESF_MISC so frequent AI state changes don't resend the name string.
 #define ESF_STATE 8192
+
+// ENT_ALLY (town guards) send flags, one byte (2026-12-07). Clients only draw guards, so only what drawing
+// needs is sent: no name, level, health, velocity, flags, effects or equipment (the client never read them).
+// Must match Ally_SendEntity (sv_ally.qc) and the ENT_ALLY reader in cl_main.qc.
+#define ALLY_SEND_INIT 1   // modelindex (short), attack_speed (byte, tenths): at spawn, or if they ever change
+#define ALLY_SEND_XY 2     // origin x, y (coords)
+#define ALLY_SEND_Z 4      // origin z (coord), apart from x / y: flat ground doesn't resend it
+#define ALLY_SEND_YAW 8    // yaw (short, hundredths of a degree). Guards never pitch or roll
+#define ALLY_SEND_ANIM 16  // anistate (byte), + ALLY_ANIM_WALK while patrolling (Walk clip instead of Run)
+#define ALLY_SEND_ALL 31
+#define ALLY_ANIM_WALK 128
 
 // CGAMEPACKET events, continuing after CSQC_NPCMARKERS (21)
 #define CSQC_EVENTLOG 22 // string: one line for the "event" console (replaces stuffcmd "conecho event ...")

@@ -20,6 +20,16 @@ void(entity e) Fishing_ForceOff;
 .float attack_event_fired;
 .float attack_event_next;
 
+// A new swing: DoRadiusDamage only hits each target once per attack_id. Town guards call this (sv_ally_ai.qc),
+// players and monsters bump it in CSEv_DoAttack_Melee_v.
+void(entity e) Combat_NextAttackId =
+{
+	if (!e.attack_id)
+		e.attack_id = 1;
+	else
+		e.attack_id = (e.attack_id + 1) % 100000; // wrap after 100k
+};
+
 float(entity enemy, entity defender) check_block =
 {
     vector vec = enemy.origin - defender.origin;
@@ -517,10 +527,25 @@ void() arrow_touch =
 	float blocked = FALSE;
 	makevectors(self.angles);
 
+	// Town guards can't be hurt: arrows glance off them
+	if (other != self.owner && (other.flags & FL_ALLY))
+	{
+		sound(other, CHAN_AUTO, "shield1.wav", 1, ATTN_NORM);
+		remove(self);
+		return;
+	}
+
 	if (other != self.owner && other.takedamage && other.health > 0 && other.deadflag == DEAD_NO && other.godmode_finished < time)
 	{
         if ((self.owner.flags & FL_MONSTER) && (other.flags & FL_MONSTER))
             return; // monsters cannot hit each other
+
+		// Guards' arrows only hurt monsters
+		if ((self.owner.flags & FL_ALLY) && !(other.flags & FL_MONSTER))
+		{
+			remove(self);
+			return;
+		}
 
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
@@ -665,7 +690,7 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 			return;
 		self.attack_event_fired = TRUE;
 	}
-	else if (!(self.flags & FL_MONSTER))
+	else if (!(self.flags & (FL_MONSTER | FL_ALLY))) // monsters and guards (sv_ally_ai.qc)
 		return;
 
 	entity arrow = spawn();
@@ -695,7 +720,7 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 		arrow.velocity = forward * 1000;
 		arrow.angles = vectoangles(arrow.velocity);
 	}
-	else // monster
+	else // monster / guard
 	{
 		if (self.enemy)
 		{
@@ -735,8 +760,8 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 
 	sound(self, CHAN_WEAPON, "arrow1.wav", 1, ATTN_NORM);
 
-	// Monsters don't need to check inventory
-	if (self.flags & FL_MONSTER)
+	// Monsters and guards don't need to check inventory
+	if (self.flags & (FL_MONSTER | FL_ALLY))
 		return;
 
 	// Remove one arrow from inventory
@@ -757,6 +782,31 @@ void(entity targ, entity attacker) DoDeath =
 		{
 			MonsterReward(targ, attacker);
 			Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
+		}
+		else if (attacker.flags & FL_ALLY)
+		{
+			// A town guard finished it off: the players who fought it still get their rewards, and the one who
+			// did the most damage gets the quest kill
+			entity credit = world;
+			entity cp;
+			float best_dmg = 0;
+			for (float ci = 0; ci < 8; ci++)
+			{
+				cp = targ.attackers[ci];
+				if (!cp || cp.classname != "player" || !cp.loggedin)
+					continue;
+				if (targ.attacker_damage[ci] > best_dmg)
+				{
+					best_dmg = targ.attacker_damage[ci];
+					credit = cp;
+				}
+			}
+
+			if (credit)
+			{
+				MonsterReward(targ, credit);
+				Quest_Event(credit, "kill", strtolower(targ.monster_id), 1); // quest system update
+			}
 		}
     }
 
@@ -795,6 +845,10 @@ void(entity targ, entity attacker) DoDeath =
 void(entity targ, entity attacker, float damage, float silent) DoDamage =
 {
 	if (!targ)
+		return;
+	if (targ.flags & FL_ALLY) // town guards can't be hurt or killed
+		return;
+	if ((attacker.flags & FL_ALLY) && !(targ.flags & FL_MONSTER)) // guards only ever hurt monsters
 		return;
 	if (targ.health < 1 || targ.deadflag == DEAD_DEAD)
 		return;
@@ -893,6 +947,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             continue;
 	    if ((targ.flags & FL_MONSTER) && (attacker.flags & FL_MONSTER))
 			continue; // skip monster vs monster
+		if ((attacker.flags & FL_ALLY) && !(targ.flags & FL_MONSTER))
+			continue; // guards' cleaves only hit monsters
+		if (targ.flags & FL_ALLY)
+			continue; // guards can't be hurt
 		if (targ == self)
 			continue;
         if (vlen(targ.origin - org) > radius)

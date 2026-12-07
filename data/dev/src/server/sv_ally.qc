@@ -2,29 +2,29 @@
 // Allies: Most are defined in the maps themselves (hmp / bsp), allies are town guards etc and are special characters
 //
 
+// The animation byte clients get: anistate, plus ALLY_ANIM_WALK when the run is a patrol walk.
+// The AI state itself isn't sent, so idle / patrol / chase / attack changes cost nothing unless the clip changes.
+float(float ani, float mode) Ally_NetAnim =
+{
+	if (ani == ANISTATE_RUN && mode == AI_PATROL)
+		return ani + ALLY_ANIM_WALK;
+	return ani;
+};
+
+// Which parts of the guard changed since the last NPC_CommitState (called right after this). ALLY_SEND_* in enums.qc
 void(float flIsNew) Ally_SendFlags =
 {
-    float flChanged = 0;
+	float flChanged = 0;
 
-    if (flIsNew)
-    {
-        flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
-                    ESF_HEALTH | ESF_MODEL | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC;
-    }
-    else
-    {
-        if (self.origin != self.last_origin) flChanged |= ESF_ORIGIN;
-        if ([Net_AngleQ(self.angles_x), Net_AngleQ(self.angles_y), Net_AngleQ(self.angles_z)] != self.last_angles_q) flChanged |= ESF_ANGLES; // compared as sent
-        if (self.velocity != self.last_velocity) flChanged |= ESF_VELOCITY;
-        if (self.flags != self.last_flags) flChanged |= ESF_FLAGS;
-        if (self.effects != self.last_effects) flChanged |= ESF_EFFECTS;
-        if (self.health != self.last_health || self.max_health != self.last_max_health) flChanged |= ESF_HEALTH;
-        if (self.modelindex != self.last_modelindex) flChanged |= ESF_MODEL;
-        if (self.main_hand != self.last_main_hand || self.off_hand != self.last_off_hand) flChanged |= ESF_EQUIPMENT;
-        if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed) flChanged |= ESF_ANIMATION;
-        // alpha / name / speed / level / ai_mode: were only ever sent at spawn, later changes never reached clients
-        if (self.alpha != self.last_alpha || self.displayname != self.last_displayname || self.speed != self.last_speed ||
-            self.level != self.last_level || self.ai_mode != self.last_ai_mode) flChanged |= ESF_MISC;
+	if (flIsNew)
+		flChanged = ALLY_SEND_ALL;
+	else
+	{
+		if (self.origin_x != self.last_origin_x || self.origin_y != self.last_origin_y) flChanged |= ALLY_SEND_XY;
+		if (self.origin_z != self.last_origin_z) flChanged |= ALLY_SEND_Z;
+		if (Net_AngleQ(self.angles_y) != self.last_angles_q_y) flChanged |= ALLY_SEND_YAW; // compared as sent
+		if (Ally_NetAnim(self.anistate, self.ai_mode) != Ally_NetAnim(self.last_anistate, self.last_ai_mode)) flChanged |= ALLY_SEND_ANIM;
+		if (self.modelindex != self.last_modelindex || self.attack_speed != self.last_attack_speed) flChanged |= ALLY_SEND_INIT;
 	}
 
 	self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
@@ -36,79 +36,48 @@ float(entity ePVEnt, float flChanged) Ally_SendEntity =
 	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
-    WriteByte(MSG_ENTITY, ENT_ALLY);
-	WriteShort(MSG_ENTITY, flChanged);
+	// New to this client: the engine passes every bit, keep only ours so they fit the byte
+	float bits = flChanged & ALLY_SEND_ALL;
 
-    if (flChanged & ESF_ORIGIN)
-    {
-        WriteCoord(MSG_ENTITY, self.origin_x);
-        WriteCoord(MSG_ENTITY, self.origin_y);
-        WriteCoord(MSG_ENTITY, self.origin_z);
-    }
+	WriteByte(MSG_ENTITY, ENT_ALLY);
+	WriteByte(MSG_ENTITY, bits);
 
-    if (flChanged & ESF_ANGLES)
-    {
-        // hundredths of a degree, -180..180
-        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
-        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
-        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
-    }
+	if (bits & ALLY_SEND_INIT)
+	{
+		WriteShort(MSG_ENTITY, self.modelindex);
+		WriteByte(MSG_ENTITY, rint(self.attack_speed * 10)); // tenths, so fractional speeds survive the byte
+	}
 
-    if (flChanged & ESF_VELOCITY)
-    {
-        WriteCoord(MSG_ENTITY, self.velocity_x);
-        WriteCoord(MSG_ENTITY, self.velocity_y);
-        WriteCoord(MSG_ENTITY, self.velocity_z);
-    }
+	if (bits & ALLY_SEND_XY)
+	{
+		WriteCoord(MSG_ENTITY, self.origin_x);
+		WriteCoord(MSG_ENTITY, self.origin_y);
+	}
 
-    if (flChanged & ESF_FLAGS)
-        WriteFloat(MSG_ENTITY, self.flags);
+	if (bits & ALLY_SEND_Z)
+		WriteCoord(MSG_ENTITY, self.origin_z);
 
-    if (flChanged & ESF_EFFECTS)
-        WriteFloat(MSG_ENTITY, self.effects);
+	if (bits & ALLY_SEND_YAW)
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y)); // hundredths of a degree, -180..180
 
-    if (flChanged & ESF_MODEL)
-        WriteShort(MSG_ENTITY, self.modelindex);
+	if (bits & ALLY_SEND_ANIM)
+		WriteByte(MSG_ENTITY, Ally_NetAnim(self.anistate, self.ai_mode));
 
-    if (flChanged & ESF_HEALTH)
-    {
-        WriteShort(MSG_ENTITY, self.health);
-        WriteShort(MSG_ENTITY, self.max_health);
-    }
-
-    if (flChanged & ESF_MISC)
-    {
-        WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // was WriteByte(alpha), which cut it to 0 or 1
-        WriteString(MSG_ENTITY, self.displayname);
-        WriteByte(MSG_ENTITY, self.speed);
-        WriteByte(MSG_ENTITY, self.level);
-        WriteByte(MSG_ENTITY, self.ai_mode);
-    }
-
-    if (flChanged & ESF_EQUIPMENT)
-    {
-        WriteString(MSG_ENTITY, self.main_hand);
-        WriteString(MSG_ENTITY, self.off_hand);
-    }
-
-    if (flChanged & ESF_ANIMATION)
-    {
-        WriteByte(MSG_ENTITY, self.anistate);
-        WriteByte(MSG_ENTITY, self.attack_speed * 10); // tenths, so fractional speeds survive the byte
-    }
-
-    return TRUE;
+	return TRUE;
 };
 
 void() ally_respawn =
 {
+	// Guards can't die (see sv_ally_ai.qc), kept in case something calls it
 	self.solid = SOLID_SLIDEBOX;
 	self.deadflag = DEAD_NO;
-	self.takedamage = DAMAGE_AIM;
+	self.takedamage = DAMAGE_NO; // can't be hurt
 	self.alpha = 1; // remove me when we have animations + proper model
 	self.health = self.max_health;
-	self.radius_candamage = TRUE;
+	self.radius_candamage = FALSE;
 	self.ai_mode = AI_IDLE; // return to idling
+	self.anistate = ANISTATE_NONE;
+	self.enemy = self.goalentity = world;
 
 	setorigin (self, self.saveorigin); // respawn at initial spawn spot
 
@@ -118,6 +87,31 @@ void() ally_respawn =
 
 void() set_ally =
 {
+	// Guards with no stats set in the map get the same ones as the other Elderfen guards
+	if (self.attack_power_max <= 0)
+	{
+		self.attack_power_min = 200;
+		self.attack_power_max = 400;
+		if (!self.attack_type)
+			self.attack_type = 1; // slash (guard.glb only has a Slash clip)
+	}
+	if (!self.max_health)
+		self.max_health = 500;
+	if (!self.speed)
+		self.speed = 25;
+	if (!self.attack_speed)
+		self.attack_speed = 1.5;
+	if (!self.attack_length)
+		self.attack_length = 90;
+	if (!self.turn_speed)
+		self.turn_speed = 20;
+	if (!self.sight_range)
+		self.sight_range = 500;
+	if (!self.exp)
+		self.exp = 1;
+	if (self.displayname == "")
+		self.displayname = "Guard";
+
 	if (self.model)
 		precache_model(self.model); // model
 
@@ -132,29 +126,21 @@ void() set_ally =
 
 	self.solid = SOLID_SLIDEBOX;
 	self.movetype = MOVETYPE_STEP;
-	if (!self.max_health)
-		self.health = 1;
-	else
-		self.health = self.max_health;
-	self.takedamage = DAMAGE_NO; // change later ...
-	self.radius_candamage = FALSE; // cannot be affected by radius damage, change later ...
+	self.health = self.max_health;
+	self.takedamage = DAMAGE_NO; // guards can't be hurt or killed (DoDamage refuses them too)
+	self.radius_candamage = FALSE; // cannot be affected by radius damage
 	self.classname = "ally";
 	self.idealangles = self.angles;
 	self.worldlight = TRUE;
+	self.view_ofs = '0 0 48'; // monster archers aim here
 
 	self.flags |= FL_ALLY;
 	self.th_die = ally_death;
 
-	if (!self.sight_range)
-		self.sight_range = 500;
-	if (!self.exp)
-		self.exp = 1;
-	if (!self.noise)
-		self.noise = "monsters/sight1.wav";
-	if (!self.ai_move_dist)
-		self.ai_move_dist = 2000;
+	// "ai_move_dist": 1 = stands at its post, > 1 = wander radius for a guard outside every trigger_zone
+	// (0 = GUARD_PATROL_RADIUS), see sv_ally_ai.qc
 
-	self.saveorigin = self.origin + v_up * 5; // stash initial spawn spot
+	self.saveorigin = self.origin; // stash initial spawn spot (settled onto the ground on the first think)
 
 	setmodel(self, self.model);
 	setsize(self, [-16, -16, 0], [16, 16, 56]);
@@ -167,4 +153,25 @@ void() set_ally =
 
 	self.SendEntity = Ally_SendEntity;
 	NPC_CommitState(self);
+};
+
+/*QUAKED path_corner (0.5 0.3 0) (-8 -8 -8) (8 8 8)
+Patrol path for guards (set_ally), like Quake's monster paths.
+A guard's "target" names the first corner, each corner's "target" names the next one.
+"wait" seconds to stand at this corner (negative: stop here for good). No "target": the path ends here.
+*/
+void() path_corner =
+{
+	if (self.targetname == "")
+	{
+		dprint("path_corner without a targetname\n");
+		remove(self);
+		return;
+	}
+
+	self.solid = SOLID_NOT;
+	self.movetype = MOVETYPE_NONE;
+	self.modelindex = 0;
+	setsize(self, '-8 -8 -8', '8 8 8');
+	setorigin(self, self.origin);
 };

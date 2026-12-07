@@ -2,21 +2,28 @@
 // trigger_zone - used for when the player enters different zones (dungeons, towns, etc)
 //
 
+#define ZONE_NOMONSTERS 1 // trigger_zone spawnflag: monsters that touch it give up and run back to their spawn
+
 void() trigger_zone_touch =
 {
 	// =========================================================
-	// MONSTER BEHAVIOR - prevent crossing territories
+	// MONSTER BEHAVIOR
 	// =========================================================
-	if (other.flags & FL_MONSTER && other.ai_mode != AI_RUNBACK)
+	// Monsters may walk into towns now, the town guards deal with them (sv_ally_ai.qc).
+	// Spawnflag 1 (ZONE_NOMONSTERS) still keeps them out of a zone, the old way.
+	if (other.flags & FL_MONSTER)
 	{
-		other.enemy = world;
-		other.ai_mode = AI_RUNBACK;
-		other.anistate = ANISTATE_RUN;
+		if ((self.spawnflags & ZONE_NOMONSTERS) && other.ai_mode != AI_RUNBACK)
+		{
+			other.enemy = world;
+			other.ai_mode = AI_RUNBACK;
+			other.anistate = ANISTATE_RUN;
 
-		// clear movement states
-		other.avoid_dir = 0;
-		other.avoid_time = 0;
-		other.velocity = '0 0 0';
+			// clear movement states
+			other.avoid_dir = 0;
+			other.avoid_time = 0;
+			other.velocity = '0 0 0';
+		}
 
 		return; // don't process player logic
 	}
