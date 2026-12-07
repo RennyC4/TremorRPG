@@ -17,19 +17,37 @@
 // The engine already culls lights against the view frustum, skips shadowmap faces that are off-screen and
 // lowers shadowmap resolution with distance, so none of that is repeated here.
 //
+// Daylight dimming (2026-12-07): on the overworld the set_dlights (town torches) are dimmed by day and come
+// up to full strength at dusk / night, following the same blend weights as the rest of day / night
+// (cl_daynight.qc). Only the colour (brightness) is scaled, not the radius, so the lit area stays the same.
+// Bonfires aren't dimmed. Dungeons (no day / night) keep full brightness.
+// Their red-orange colour (1 0.33 0) at full strength by day tinted shaded spots red, most visibly the floor
+// of the town fountain seen through the water.
+//   tremor_dlight_day   brightness by full day (default 0.3; 1 = no dimming)
+//   tremor_dlight_dawn  brightness at the dawn peak (default 0.6); dusk and night are always full
+//
 
 #define DLIGHT_DRAW_DIST 2000      // lights further than this from the player aren't added at all
 #define DLIGHT_SHADOW_HYSTERESIS 64 // shadows go off past shadowdist + this, and come back inside shadowdist
 
 var float autocvar_tremor_dlight_shadowdist = 800; // "var" so it stays a cvar, not a constant. 0 = never drop shadows
+var float autocvar_tremor_dlight_day = 0.3;   // set_dlight brightness by full day on the overworld (1 = no dimming)
+var float autocvar_tremor_dlight_dawn = 0.6;  // and at the dawn peak; dusk and night are full brightness
 
 .float is_dlight;        // set on ENT_DLIGHT and ENT_BONFIRE entities, see CSQC_Ent_Update
+.float dlight_daydim;    // set on ENT_DLIGHT (set_dlight) only: dimmed by day on the overworld
 .float dlight_shadowlod; // TRUE while this light's shadows are dropped for distance
 
 void() DrawDynamicLights =
 {
 	float simple_lighting = (autocvar_tremor_lighting == "simple");
 	float shadowdist = autocvar_tremor_dlight_shadowdist;
+
+	// daylight dimming for set_dlights (weights from DayNight_Update, which runs later in the frame: one frame
+	// behind, which can't be seen). dn_was_hmp is FALSE in dungeons and before the first update.
+	float dayscale = 1;
+	if (dn_was_hmp)
+		dayscale = DN_Mix(bound(0, autocvar_tremor_dlight_dawn, 1), bound(0, autocvar_tremor_dlight_day, 1), 1, 1);
 
 	for (entity f = world; (f = findfloat(f, is_dlight, TRUE));)
 	{
@@ -96,7 +114,11 @@ void() DrawDynamicLights =
 			lev = 5; // stop dlight culling flicker
 		}
 
-		dynamiclight_add(f.origin + f.view_ofs, lev, [f.color_x, f.color_y, f.color_z], f.style, "", f.pflags);
+		vector dlcol = [f.color_x, f.color_y, f.color_z];
+		if (f.dlight_daydim)
+			dlcol = dlcol * dayscale;
+
+		dynamiclight_add(f.origin + f.view_ofs, lev, dlcol, f.style, "", f.pflags);
 	}
 };
 
@@ -228,6 +250,7 @@ noref void() CSQC_WorldLoaded =
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
 
 	CSQC_Precache();
+	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
 	last_input_time = time + 15; // reset idle cam on map change
 	
 	//
@@ -1587,6 +1610,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.classname = "dlight";
 			self.is_dlight = TRUE; // DrawDynamicLights
+			self.dlight_daydim = TRUE; // dimmed by day (DrawDynamicLights)
 			self.solid = SOLID_NOT;
 			self.predraw = Dlight_PreDraw;
 			self.drawmask = MASK_ENGINE;

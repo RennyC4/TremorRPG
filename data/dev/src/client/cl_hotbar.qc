@@ -42,11 +42,6 @@ float hotbar_fs; // font size of the slot texts
 string hotbar_keylabel[HOTBAR_SLOTS];
 float hotbar_keylabel_next;
 
-// Name wrapping cache (two lines per slot)
-string hotbar_wrapkey[HOTBAR_SLOTS];
-string hotbar_line1[HOTBAR_SLOTS];
-string hotbar_line2[HOTBAR_SLOTS];
-
 #define HOTBAR_SIDE_MARGIN 236 // UI units left free on each side: the event log (left) and chat box (right) are 230 wide
 #define HOTBAR_SLOT_MAX 56 // slot width, UI units
 #define HOTBAR_SLOT_MIN 40 // narrower than this between the event log and the chat box: use the raised layout
@@ -55,7 +50,6 @@ string hotbar_line2[HOTBAR_SLOTS];
 #define HOTBAR_FLASH_TIME 0.2
 
 vector HOTBAR_KEY_COLOUR = '1 0.85 0.4';
-vector HOTBAR_SPELL_COLOUR = '0.45 0.9 0.9';
 
 // =========================================================
 // NETWORK
@@ -351,64 +345,6 @@ float(string text, vector size, float maxw) Hotbar_FitChars =
 	return min(1, len);
 };
 
-// 'text' cut short with ".." if it doesn't fit in maxw
-string(string text, vector size, float maxw) Hotbar_Ellipsis =
-{
-	float n;
-
-	if (stringwidth(text, FALSE, size) <= maxw)
-		return text;
-
-	for (n = strlen(text) - 1; n > 0; n--)
-	{
-		if (stringwidth(strcat(substring(text, 0, n), ".."), FALSE, size) <= maxw)
-			return strcat(substring(text, 0, n), "..");
-	}
-	return "..";
-};
-
-// Split a name over at most two lines (between words where possible) into hotbar_line1/2[slot]
-void(float slot, string text, float fs, float maxw) Hotbar_Wrap =
-{
-	vector size = [fs, fs];
-	float len = strlen(text);
-	float cut = -1;
-	float i;
-	string key = sprintf("%s|%g|%g", text, fs, maxw);
-
-	if (hotbar_wrapkey[slot] == key)
-		return; // same name and size as last time
-
-	hotbar_wrapkey[slot] = key;
-	hotbar_line1[slot] = text;
-	hotbar_line2[slot] = "";
-
-	if (stringwidth(text, FALSE, size) <= maxw)
-		return;
-
-	// Last space that leaves a first line that fits
-	for (i = 1; i < len; i++)
-	{
-		if (substring(text, i, 1) == " " && stringwidth(substring(text, 0, i), FALSE, size) <= maxw)
-			cut = i;
-	}
-
-	if (cut > 0)
-	{
-		hotbar_line1[slot] = substring(text, 0, cut);
-		hotbar_line2[slot] = strtrim(substring(text, cut + 1, len - cut - 1));
-	}
-	else
-	{
-		// The first word alone is too long: break it where it stops fitting
-		cut = Hotbar_FitChars(text, size, maxw);
-		hotbar_line1[slot] = substring(text, 0, cut);
-		hotbar_line2[slot] = substring(text, cut, len - cut);
-	}
-
-	hotbar_line2[slot] = Hotbar_Ellipsis(hotbar_line2[slot], size, maxw);
-};
-
 // =========================================================
 // DRAWING
 // =========================================================
@@ -488,6 +424,16 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 	else
 		drawfill(pos, sz, MENU_BG_DARK, (type == HOTBAR_EMPTY) ? 0.45 : 0.8, 0);
 
+	// Icon (cl_icons.qc), a square centred in the slot. Dimmed when there are none left to use.
+	if (type != HOTBAR_EMPTY)
+	{
+		float icon_side = min(sz_x, sz_y) - pad * 2;
+		vector icon_pos = pos + [(sz_x - icon_side) * 0.5, (sz_y - icon_side) * 0.5];
+		Icon_Draw(icon_pos, [icon_side, icon_side], name, (type == HOTBAR_SPELL));
+		if (!usable)
+			drawfill(icon_pos, [icon_side, icon_side], '0 0 0', 0.55, 0);
+	}
+
 	// Press flash
 	float since = time - hotbar_flash[i];
 	if (hotbar_flash[i] > 0 && since >= 0 && since < HOTBAR_FLASH_TIME)
@@ -521,27 +467,7 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 		Hotbar_Text(pos + [sz_x - pad - cw, pad], corner, fsz, corner_colour, 1);
 	}
 
-	// Name, centred in the space below the key row
-	if (type != HOTBAR_EMPTY)
-	{
-		float maxw = sz_x - pad * 2;
-		Hotbar_Wrap(i, name, hotbar_fs, maxw);
-
-		string l1 = hotbar_line1[i];
-		string l2 = hotbar_line2[i];
-		vector colour = (type == HOTBAR_SPELL) ? HOTBAR_SPELL_COLOUR : MENU_TEXT_1;
-		float alpha = usable ? 1 : 0.45;
-
-		float area_top = pos_y + pad + hotbar_fs + UI(1);
-		float area_h = pos_y + sz_y - pad - area_top;
-		float lines = (l2 != "") ? 2 : 1;
-		float text_h = hotbar_fs * lines + UI(1) * (lines - 1);
-		float y = area_top + (area_h - text_h) * 0.5;
-
-		Hotbar_Text([pos_x + (sz_x - stringwidth(l1, FALSE, fsz)) * 0.5, y], l1, fsz, colour, alpha);
-		if (l2 != "")
-			Hotbar_Text([pos_x + (sz_x - stringwidth(l2, FALSE, fsz)) * 0.5, y + hotbar_fs + UI(1)], l2, fsz, colour, alpha);
-	}
+	// The name isn't written on the slot any more, the icon shows what it is (full name in the tooltip)
 };
 
 // Full name and hints above the slot under the cursor

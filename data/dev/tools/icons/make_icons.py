@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""Tremor RPG: 2D inventory / spell icons (64x64 RGBA PNG).
+
+Item icons are drawn on a transparent background (the game draws the slot behind them).
+Spell icons are full square paintings with their own background and frame.
+Drawn at 4x and scaled down for smooth edges. Run: python3 make_icons.py <outdir>
+"""
+import math
+import os
+import random
+import sys
+
+from PIL import Image, ImageDraw, ImageFilter
+
+S = 256          # working size
+OUT = 64         # output size
+OUTLINE = (16, 12, 10, 255)
+
+
+def new():
+    return Image.new("RGBA", (S, S), (0, 0, 0, 0))
+
+
+def finish(img, path):
+    img.resize((OUT, OUT), Image.LANCZOS).save(path)
+
+
+def shade(c, f):
+    return tuple(max(0, min(255, int(v * f))) for v in c[:3]) + ((c[3],) if len(c) == 4 else (255,))
+
+
+def poly(d, pts, fill, outline=OUTLINE, width=8):
+    d.polygon(pts, fill=fill)
+    if outline:
+        d.line(list(pts) + [pts[0]], fill=outline, width=width, joint="curve")
+
+
+def thick_line(d, pts, colour, width):
+    d.line(pts, fill=colour, width=width, joint="curve")
+    r = width / 2
+    for x, y in (pts[0], pts[-1]):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=colour)
+
+
+def outlined_line(d, pts, colour, width, ow=8):
+    thick_line(d, pts, OUTLINE, width + ow * 2)
+    thick_line(d, pts, colour, width)
+
+
+def rot(pts, cx, cy, deg):
+    a = math.radians(deg)
+    ca, sa = math.cos(a), math.sin(a)
+    return [(cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca) for x, y in pts]
+
+
+def glow(img, colour, centre, radius, strength=1.0):
+    g = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    cx, cy = centre
+    for i in range(12, 0, -1):
+        r = radius * i / 12
+        a = int(255 * strength * (1 - i / 13) ** 1.6)
+        gd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=colour[:3] + (a,))
+    g = g.filter(ImageFilter.GaussianBlur(radius / 6))
+    return Image.alpha_composite(img, g)
+
+
+def drop_shadow(img):
+    """Soft dark halo behind the drawing so it reads on any slot colour."""
+    a = img.split()[3]
+    sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    sh.putalpha(a.filter(ImageFilter.GaussianBlur(6)).point(lambda v: int(v * 0.55)))
+    base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    base.paste(sh, (4, 6), sh)
+    return Image.alpha_composite(base, img)
+
+
+# ---------------------------------------------------------------- items
+
+def potion(liquid, path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    # cork and neck
+    poly(d, [(108, 30), (148, 30), (146, 62), (110, 62)], (150, 105, 60, 255))
+    poly(d, [(104, 60), (152, 60), (152, 96), (104, 96)], (190, 215, 225, 200))
+    # round flask
+    d.ellipse([46, 78, 210, 238], fill=OUTLINE)
+    d.ellipse([56, 88, 200, 228], fill=(190, 215, 225, 170))
+    # liquid (lower part of the flask)
+    m = Image.new("L", (S, S), 0)
+    md = ImageDraw.Draw(m)
+    md.ellipse([60, 92, 196, 224], fill=255)
+    md.rectangle([0, 0, S, 130], fill=0)
+    liq = Image.new("RGBA", (S, S), liquid)
+    img.paste(liq, (0, 0), m)
+    d = ImageDraw.Draw(img)
+    # liquid surface and darker bottom
+    d.ellipse([66, 122, 190, 140], fill=shade(liquid, 1.35))
+    d.chord([60, 92, 196, 224], 20, 160, fill=shade(liquid, 0.7))
+    # glass shine
+    d.arc([74, 104, 170, 200], 190, 250, fill=(255, 255, 255, 220), width=10)
+    d.ellipse([150, 150, 166, 166], fill=(255, 255, 255, 160))
+    # neck ring
+    d.rectangle([100, 92, 156, 104], fill=(120, 90, 60, 255), outline=OUTLINE, width=4)
+    img = glow(img, liquid, (128, 160), 90, 0.35)
+    finish(drop_shadow(img), path)
+
+
+def old_boot(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    leather = (120, 78, 44, 255)
+    pts = [(92, 34), (160, 34), (162, 150), (222, 176), (226, 214), (60, 214), (58, 186), (88, 160)]
+    poly(d, pts, leather)
+    # sole
+    poly(d, [(56, 206), (228, 206), (226, 228), (58, 228)], (60, 40, 26, 255))
+    # cuff
+    poly(d, [(86, 30), (166, 30), (164, 58), (88, 58)], shade(leather, 0.8))
+    # laces
+    for y in (80, 104, 128):
+        d.line([(100, y), (152, y + 8)], fill=(210, 190, 150, 255), width=6)
+        d.line([(100, y + 8), (152, y)], fill=(210, 190, 150, 255), width=6)
+    # hole and patch
+    d.ellipse([186, 182, 204, 196], fill=(30, 20, 14, 255))
+    poly(d, [(70, 168), (100, 164), (104, 192), (72, 196)], (150, 120, 70, 255), width=4)
+    d.line([(76, 172), (98, 190)], fill=OUTLINE, width=3)
+    # wear highlight
+    d.arc([96, 120, 230, 230], 250, 300, fill=shade(leather, 1.4), width=6)
+    finish(drop_shadow(img), path)
+
+
+def small_fish(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    body = (120, 160, 190, 255)
+    # tail
+    poly(d, [(58, 128), (18, 84), (30, 128), (18, 172)], shade(body, 0.85))
+    # body
+    d.ellipse([44, 78, 232, 178], fill=OUTLINE)
+    d.ellipse([52, 86, 224, 170], fill=body)
+    d.chord([52, 86, 224, 170], 0, 180, fill=(225, 230, 220, 255))
+    d.ellipse([52, 86, 224, 170], outline=OUTLINE, width=6)
+    # dorsal fin
+    poly(d, [(100, 90), (130, 56), (170, 70), (176, 92)], shade(body, 0.75), width=6)
+    # gill + eye
+    d.arc([150, 96, 196, 160], 120, 240, fill=OUTLINE, width=5)
+    d.ellipse([186, 106, 204, 124], fill=(250, 250, 250, 255), outline=OUTLINE, width=4)
+    d.ellipse([193, 112, 201, 120], fill=OUTLINE)
+    # scales
+    for x in range(80, 150, 20):
+        for y in (108, 128):
+            d.arc([x, y, x + 20, y + 20], 270, 90, fill=shade(body, 0.75), width=3)
+    d.arc([70, 94, 200, 130], 200, 330, fill=(255, 255, 255, 180), width=5)
+    finish(drop_shadow(img), path)
+
+
+def tunic(cloth, path, padded=False):
+    img = new()
+    d = ImageDraw.Draw(img)
+    pts = [(92, 34), (164, 34), (222, 70), (204, 118), (182, 108), (182, 226),
+           (74, 226), (74, 108), (52, 118), (34, 70)]
+    poly(d, pts, cloth)
+    # neck
+    d.chord([100, 18, 156, 62], 0, 180, fill=OUTLINE)
+    d.chord([106, 22, 150, 56], 0, 180, fill=shade(cloth, 0.55))
+    if padded:
+        # quilting
+        m = Image.new("L", (S, S), 0)
+        ImageDraw.Draw(m).polygon(pts, fill=255)
+        q = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        qd = ImageDraw.Draw(q)
+        for k in range(-200, 260, 26):
+            qd.line([(k, 0), (k + 256, 256)], fill=shade(cloth, 0.6), width=4)
+            qd.line([(k + 256, 0), (k, 256)], fill=shade(cloth, 0.6), width=4)
+        img.paste(q, (0, 0), Image.composite(q.split()[3], Image.new("L", (S, S), 0), m))
+        d = ImageDraw.Draw(img)
+        # belt with buckle
+        d.rectangle([74, 168, 182, 186], fill=(70, 46, 30, 255), outline=OUTLINE, width=4)
+        d.rectangle([118, 164, 138, 190], fill=(200, 170, 90, 255), outline=OUTLINE, width=4)
+        poly(d, pts, None)
+    else:
+        # lacing and hem
+        d.line([(128, 60), (128, 112)], fill=shade(cloth, 0.6), width=4)
+        for y in (70, 86, 102):
+            d.line([(118, y), (138, y + 6)], fill=(110, 80, 50, 255), width=4)
+        d.line([(76, 210), (180, 210)], fill=shade(cloth, 0.7), width=5)
+        d.rectangle([74, 150, 182, 162], fill=shade(cloth, 0.75))
+        poly(d, pts, None)
+    d.line([(70, 112), (70, 220)], fill=shade(cloth, 1.25), width=5)
+    finish(drop_shadow(img), path)
+
+
+def blade_weapon(path, length, width, steel, guard_col, grip_col, broken=False, rust=False, curve=0):
+    img = new()
+    d = ImageDraw.Draw(img)
+    cx = 128
+    tip = 128 - length // 2 - 20
+    base = tip + length
+    half = width / 2
+    blade = [(cx, tip), (cx + half, tip + half * 2.2), (cx + half, base), (cx - half, base), (cx - half, tip + half * 2.2)]
+    if broken:
+        blade = [(cx - half, tip + 58), (cx - 6, tip + 40), (cx + 2, tip + 66), (cx + 8, tip + 46), (cx + half, tip + 72), (cx + half, base), (cx - half, base)]
+    blade = rot(blade, 128, 128, 45)
+    poly(d, blade, steel)
+    # fuller / edge highlight
+    hl = rot([(cx - 2, tip + (80 if broken else 30)), (cx - 2, base - 8)], 128, 128, 45)
+    d.line(hl, fill=shade(steel, 1.3), width=5)
+    if rust:
+        random.seed(3)
+        for _ in range(16):
+            t = random.uniform(0.15, 0.95)
+            x = blade[0][0] + (blade[3][0] - blade[0][0]) * t + random.uniform(-8, 8)
+            y = blade[0][1] + (blade[3][1] - blade[0][1]) * t + random.uniform(-8, 8)
+            r = random.uniform(3, 7)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(140, 70, 30, 230))
+    # guard
+    g = rot([(cx - 34, base), (cx + 34, base), (cx + 34, base + 14), (cx - 34, base + 14)], 128, 128, 45)
+    poly(d, g, guard_col, width=6)
+    # grip + pommel
+    gr = rot([(cx - 8, base + 14), (cx + 8, base + 14), (cx + 8, base + 58), (cx - 8, base + 58)], 128, 128, 45)
+    poly(d, gr, grip_col, width=6)
+    pc = rot([(cx, base + 66)], 128, 128, 45)[0]
+    d.ellipse([pc[0] - 12, pc[1] - 12, pc[0] + 12, pc[1] + 12], fill=guard_col, outline=OUTLINE, width=5)
+    finish(drop_shadow(img), path)
+
+
+def club(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    wood = (140, 96, 56, 255)
+    pts = [(92, 24), (150, 20), (168, 60), (160, 140), (142, 232), (118, 232), (104, 140), (84, 60)]
+    pts = rot(pts, 128, 128, 30)
+    poly(d, pts, wood)
+    # knots and grain
+    for (x, y, r) in ((122, 60, 9), (148, 90, 7), (118, 112, 6)):
+        p = rot([(x, y)], 128, 128, 30)[0]
+        d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=shade(wood, 0.6), outline=OUTLINE, width=3)
+    g = rot([(112, 40), (112, 200)], 128, 128, 30)
+    d.line(g, fill=shade(wood, 1.25), width=4)
+    wrap = rot([(110, 190), (146, 190), (144, 220), (116, 220)], 128, 128, 30)
+    poly(d, wrap, (90, 60, 40, 255), width=5)
+    finish(drop_shadow(img), path)
+
+
+def tool(path, head):
+    img = new()
+    d = ImageDraw.Draw(img)
+    wood = (150, 105, 62, 255)
+    handle = rot([(120, 40), (136, 40), (136, 236), (120, 236)], 128, 128, 35)
+    poly(d, handle, wood)
+    metal = (165, 170, 178, 255)
+    if head == "hatchet":
+        h = [(108, 34), (136, 34), (150, 44), (200, 24), (212, 70), (200, 116), (150, 96), (136, 104), (108, 104)]
+        h = rot(h, 128, 128, 35)
+        poly(d, h, metal)
+        e = rot([(200, 30), (210, 70), (200, 110)], 128, 128, 35)
+        d.line(e, fill=(235, 240, 245, 255), width=6)
+    else:  # pick
+        h = [(30, 70), (90, 34), (128, 26), (166, 34), (226, 70), (220, 80), (160, 58), (138, 60), (138, 80), (118, 80), (118, 60), (96, 58), (36, 80)]
+        h = rot(h, 128, 128, 35)
+        poly(d, h, metal)
+        e = rot([(60, 64), (110, 40), (150, 40), (200, 64)], 128, 128, 35)
+        d.line(e, fill=(230, 235, 240, 255), width=5)
+    finish(drop_shadow(img), path)
+
+
+def fishing_rod(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    outlined_line(d, [(54, 220), (214, 34)], (150, 110, 64, 255), 8, 4)
+    outlined_line(d, [(54, 220), (96, 172)], (70, 50, 36, 255), 14, 4)
+    # reel
+    d.ellipse([84, 160, 116, 192], fill=(170, 175, 185, 255), outline=OUTLINE, width=5)
+    # line + hook + bobber
+    d.line([(214, 34), (222, 150)], fill=(235, 235, 235, 255), width=3)
+    d.ellipse([210, 130, 234, 154], fill=(220, 50, 40, 255), outline=OUTLINE, width=4)
+    d.chord([210, 130, 234, 154], 0, 180, fill=(245, 245, 245, 255))
+    d.ellipse([210, 130, 234, 154], outline=OUTLINE, width=4)
+    d.arc([206, 160, 228, 190], 0, 200, fill=(190, 195, 205, 255), width=5)
+    d.line([(222, 154), (222, 172)], fill=(190, 195, 205, 255), width=4)
+    finish(drop_shadow(img), path)
+
+
+def bow(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    wood = (150, 100, 55, 255)
+    # limb as a thick arc
+    d.arc([20, 30, 196, 226], 280, 80, fill=OUTLINE, width=30)
+    d.arc([24, 34, 192, 222], 282, 78, fill=wood, width=18)
+    # string
+    top = (128 + 0, 38)
+    bot = (128 + 0, 218)
+    p1 = (108 + 88 * math.cos(math.radians(-78)), 128 + 98 * math.sin(math.radians(-78)))
+    p2 = (108 + 88 * math.cos(math.radians(78)), 128 + 98 * math.sin(math.radians(78)))
+    d.line([p1, p2], fill=(235, 230, 210, 255), width=4)
+    # grip
+    d.rectangle([182, 108, 200, 148], fill=(80, 50, 30, 255), outline=OUTLINE, width=4)
+    finish(drop_shadow(img), path)
+
+
+def arrow(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    outlined_line(d, [(50, 206), (196, 60)], (175, 140, 90, 255), 8, 4)
+    head = rot([(128, 18), (150, 64), (128, 56), (106, 64)], 128, 128, 45)
+    head = [(x + 40, y - 40) for x, y in head]
+    poly(d, head, (140, 140, 150, 255), width=5)
+    for k in (0, 18):
+        f1 = [(60 + k, 196 - k), (40 + k, 176 - k), (40 + k, 216 - k)]
+        f1 = [(60 + k, 196 - k), (34 + k, 190 - k), (46 + k, 170 - k)]
+        poly(d, f1, (200, 60, 50, 255), width=4)
+        f2 = [(60 + k, 196 - k), (66 + k, 222 - k), (86 + k, 210 - k)]
+        poly(d, f2, (230, 230, 220, 255), width=4)
+    finish(drop_shadow(img), path)
+
+
+def buckler(path, rim, face, broken=False):
+    img = new()
+    d = ImageDraw.Draw(img)
+    d.ellipse([30, 30, 226, 226], fill=OUTLINE)
+    d.ellipse([38, 38, 218, 218], fill=rim)
+    d.ellipse([58, 58, 198, 198], fill=face, outline=OUTLINE, width=5)
+    # planks / rivets
+    for x in (96, 128, 160):
+        d.line([(x, 62), (x, 194)], fill=shade(face, 0.7), width=4)
+    for a in range(0, 360, 45):
+        x = 128 + 80 * math.cos(math.radians(a))
+        y = 128 + 80 * math.sin(math.radians(a))
+        d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(210, 210, 215, 255), outline=OUTLINE, width=2)
+    d.ellipse([106, 106, 150, 150], fill=(170, 170, 180, 255), outline=OUTLINE, width=5)
+    d.arc([112, 112, 144, 144], 200, 260, fill=(240, 240, 245, 255), width=5)
+    if broken:
+        # missing chunk and crack
+        chunk = [(150, 20), (240, 20), (240, 150), (204, 132), (186, 98), (160, 84)]
+        d.polygon(chunk, fill=(0, 0, 0, 0))
+        d.line([(150, 30), (160, 84), (186, 98), (204, 132), (228, 150)], fill=OUTLINE, width=7)
+        d.line([(160, 84), (146, 104)], fill=OUTLINE, width=5)
+        d.ellipse([106, 106, 150, 150], fill=(170, 170, 180, 255), outline=OUTLINE, width=5)
+        d.arc([112, 112, 144, 144], 200, 260, fill=(240, 240, 245, 255), width=5)
+    finish(drop_shadow(img), path)
+
+
+def hood(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    cloth = (70, 64, 58, 255)
+    pts = [(128, 20), (182, 46), (210, 110), (214, 180), (232, 232), (24, 232), (42, 180), (46, 110), (74, 46)]
+    poly(d, pts, cloth)
+    # face opening in shadow
+    d.ellipse([78, 84, 178, 200], fill=OUTLINE)
+    d.ellipse([84, 90, 172, 194], fill=(14, 12, 12, 255))
+    # eyes
+    d.ellipse([102, 130, 120, 140], fill=(230, 200, 120, 255))
+    d.ellipse([136, 130, 154, 140], fill=(230, 200, 120, 255))
+    # mask
+    d.chord([84, 140, 172, 230], 180, 360, fill=(110, 30, 28, 255))
+    d.rectangle([84, 184, 172, 200], fill=(110, 30, 28, 255))
+    d.line([(60, 120), (50, 210)], fill=shade(cloth, 1.4), width=5)
+    poly(d, pts, None)
+    finish(drop_shadow(img), path)
+
+
+def lantern(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    metal = (60, 58, 56, 255)
+    d.arc([96, 8, 160, 70], 180, 360, fill=OUTLINE, width=14)
+    d.arc([98, 10, 158, 68], 180, 360, fill=metal, width=8)
+    poly(d, [(84, 44), (172, 44), (186, 72), (70, 72)], metal)
+    # glass + flame
+    d.rectangle([84, 72, 172, 196], fill=(255, 200, 90, 255), outline=OUTLINE, width=6)
+    img = glow(img, (255, 190, 80, 255), (128, 134), 110, 0.6)
+    d = ImageDraw.Draw(img)
+    d.ellipse([112, 110, 144, 170], fill=(255, 240, 180, 255))
+    d.polygon([(128, 90), (142, 140), (114, 140)], fill=(255, 250, 220, 255))
+    for x in (106, 150):
+        d.line([(x, 74), (x, 194)], fill=metal, width=6)
+    poly(d, [(70, 196), (186, 196), (176, 226), (80, 226)], metal)
+    d.rectangle([84, 72, 172, 196], outline=OUTLINE, width=6)
+    finish(drop_shadow(img), path)
+
+
+def lumber(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    bark = (110, 72, 40, 255)
+    ring = (215, 175, 115, 255)
+    logs = [(40, 120), (128, 120), (84, 50), (172, 50) if False else (84, 50)]
+    positions = [(30, 140), (118, 140), (74, 64)]
+    for (x, y) in positions:
+        # log body going back
+        d.rectangle([x + 40, y, x + 108, y + 84], fill=bark, outline=OUTLINE, width=6)
+        d.ellipse([x + 70, y, x + 140, y + 84], fill=bark, outline=OUTLINE, width=6)
+        d.rectangle([x + 40, y + 6, x + 100, y + 78], fill=bark)
+        # end face
+        d.ellipse([x, y, x + 84, y + 84], fill=OUTLINE)
+        d.ellipse([x + 6, y + 6, x + 78, y + 78], fill=ring)
+        for r in (26, 16, 7):
+            d.ellipse([x + 42 - r, y + 42 - r, x + 42 + r, y + 42 + r], outline=shade(ring, 0.7), width=3)
+    # rope
+    d.line([(150, 64), (150, 224)], fill=(200, 175, 120, 255), width=10)
+    finish(drop_shadow(img), path)
+
+
+def copper_ore(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    rock = (110, 104, 100, 255)
+    pts = [(40, 170), (60, 92), (116, 52), (186, 66), (222, 128), (206, 200), (128, 222), (62, 210)]
+    poly(d, pts, rock)
+    d.polygon([(116, 52), (186, 66), (150, 120), (90, 110)], fill=shade(rock, 1.2))
+    d.polygon([(40, 170), (90, 110), (128, 222), (62, 210)], fill=shade(rock, 0.8))
+    poly(d, pts, None)
+    copper = (205, 110, 55, 255)
+    random.seed(7)
+    for (x, y, r) in ((100, 120, 18), (150, 150, 22), (170, 98, 14), (110, 176, 13), (70, 150, 10)):
+        nug = [(x + r * math.cos(a) * random.uniform(0.7, 1.1), y + r * math.sin(a) * random.uniform(0.7, 1.1))
+               for a in [i * math.pi / 3 for i in range(6)]]
+        poly(d, nug, copper, width=4)
+        d.ellipse([x - r * 0.4, y - r * 0.5, x, y - r * 0.1], fill=(255, 190, 130, 255))
+    finish(drop_shadow(img), path)
+
+
+def sack(path):
+    img = new()
+    d = ImageDraw.Draw(img)
+    cloth = (170, 140, 95, 255)
+    pts = [(96, 60), (160, 60), (204, 120), (214, 190), (188, 228), (68, 228), (42, 190), (52, 120)]
+    poly(d, pts, cloth)
+    poly(d, [(100, 30), (156, 30), (148, 64), (108, 64)], shade(cloth, 0.85))
+    d.line([(100, 64), (156, 64)], fill=(110, 70, 40, 255), width=10)
+    d.text((112, 120), "?", fill=OUTLINE)
+    # big question mark drawn with arcs
+    d.arc([100, 108, 156, 160], 180, 90, fill=OUTLINE, width=12)
+    d.line([(128, 160), (128, 182)], fill=OUTLINE, width=12)
+    d.ellipse([120, 192, 136, 208], fill=OUTLINE)
+    finish(drop_shadow(img), path)
+
+
+# ---------------------------------------------------------------- spells
+
+def spell_base(top, bottom, frame):
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 255))
+    d = ImageDraw.Draw(img)
+    for y in range(S):
+        t = y / (S - 1)
+        c = tuple(int(top[i] * (1 - t) + bottom[i] * t) for i in range(3)) + (255,)
+        d.line([(0, y), (S, y)], fill=c)
+    # vignette
+    v = Image.new("L", (S, S), 0)
+    vd = ImageDraw.Draw(v)
+    for i in range(40):
+        a = int(150 * (1 - i / 40) ** 2)
+        vd.rectangle([i, i, S - 1 - i, S - 1 - i], outline=a, width=1)
+    dark = Image.new("RGBA", (S, S), (0, 0, 0, 255))
+    img = Image.composite(dark, img, v)
+    return img
+
+
+def spell_frame(img, frame):
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, S - 1, S - 1], outline=(10, 10, 12, 255), width=10)
+    d.rectangle([10, 10, S - 11, S - 11], outline=frame, width=6)
+    d.rectangle([16, 16, S - 17, S - 17], outline=shade(frame, 0.5), width=3)
+    for (x, y) in ((13, 13), (S - 14, 13), (13, S - 14), (S - 14, S - 14)):
+        d.ellipse([x - 8, y - 8, x + 8, y + 8], fill=shade(frame, 1.2), outline=(10, 10, 12, 255), width=3)
+    return img
+
+
+def spell_thorn(path):
+    img = spell_base((40, 70, 40), (10, 25, 14), None)
+    d = ImageDraw.Draw(img)
+    # wind streaks
+    for (y, x0, x1, w) in ((70, 30, 190, 6), (110, 20, 150, 5), (190, 60, 220, 6), (220, 30, 140, 4)):
+        d.line([(x0, y), (x1, y - 10)], fill=(170, 230, 200, 150), width=w)
+    img = glow(img, (150, 255, 170, 255), (140, 120), 110, 0.45)
+    d = ImageDraw.Draw(img)
+    # big thorn spike flying right-up
+    thorn = [(40, 200), (230, 40), (90, 220)]
+    poly(d, thorn, (120, 160, 70, 255))
+    d.polygon([(40, 200), (230, 40), (70, 196)], fill=(175, 210, 110, 255))
+    poly(d, thorn, None)
+    # small thorns along the vine
+    vine = [(40, 236), (110, 180), (200, 150), (236, 160)]
+    outlined_line(d, vine, (70, 110, 45, 255), 10, 4)
+    for (x, y, a) in ((80, 205, -60), (150, 165, -80), (210, 152, -100)):
+        t = rot([(x, y - 2), (x + 8, y), (x, y - 26)], x, y, a + 60)
+        poly(d, t, (190, 200, 120, 255), width=3)
+    img = spell_frame(img, (110, 170, 80, 255))
+    finish(img, path)
+
+
+def spell_lightheal(path):
+    img = spell_base((120, 90, 30), (40, 24, 8), None)
+    img = glow(img, (255, 230, 140, 255), (128, 128), 150, 0.9)
+    d = ImageDraw.Draw(img)
+    # rays
+    for a in range(0, 360, 30):
+        x = 128 + 110 * math.cos(math.radians(a))
+        y = 128 + 110 * math.sin(math.radians(a))
+        d.line([(128, 128), (x, y)], fill=(255, 240, 180, 110), width=8)
+    img = glow(img, (255, 250, 220, 255), (128, 128), 70, 1.0)
+    d = ImageDraw.Draw(img)
+    # cross
+    cross = [(108, 52), (148, 52), (148, 108), (204, 108), (204, 148), (148, 148), (148, 204),
+             (108, 204), (108, 148), (52, 148), (52, 108), (108, 108)]
+    poly(d, cross, (255, 255, 245, 255), outline=(150, 100, 20, 255), width=8)
+    # sparkles
+    for (x, y, r) in ((60, 60, 10), (196, 70, 8), (190, 196, 11), (70, 186, 7)):
+        d.polygon([(x, y - r * 2), (x + r * 0.5, y), (x, y + r * 2), (x - r * 0.5, y)], fill=(255, 255, 255, 230))
+        d.polygon([(x - r * 2, y), (x, y + r * 0.5), (x + r * 2, y), (x, y - r * 0.5)], fill=(255, 255, 255, 230))
+    img = spell_frame(img, (230, 190, 90, 255))
+    finish(img, path)
+
+
+def spell_levitate(path):
+    img = spell_base((60, 50, 120), (14, 10, 40), None)
+    d = ImageDraw.Draw(img)
+    # stars
+    random.seed(11)
+    for _ in range(30):
+        x, y = random.uniform(24, 232), random.uniform(24, 232)
+        r = random.uniform(1.5, 3.5)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(220, 210, 255, 200))
+    img = glow(img, (170, 140, 255, 255), (128, 150), 120, 0.6)
+    d = ImageDraw.Draw(img)
+    # upward chevrons
+    for (y, a) in ((200, 120), (160, 170), (120, 220)):
+        d.line([(70, y + 26), (128, y - 18), (186, y + 26)], fill=(200, 180, 255, a), width=12, joint="curve")
+    # feather
+    shaft = [(96, 196), (170, 60)]
+    vane = [(170, 60), (196, 70), (184, 120), (150, 170), (108, 196), (96, 196), (110, 150), (130, 100)]
+    poly(d, vane, (235, 235, 250, 255), outline=(60, 40, 110, 255), width=6)
+    for k in range(6):
+        t = 0.15 + k * 0.13
+        sx = shaft[0][0] + (shaft[1][0] - shaft[0][0]) * t
+        sy = shaft[0][1] + (shaft[1][1] - shaft[0][1]) * t
+        d.line([(sx, sy), (sx + 26, sy + 8)], fill=(180, 170, 220, 255), width=3)
+        d.line([(sx, sy), (sx - 18, sy - 14)], fill=(180, 170, 220, 255), width=3)
+    outlined_line(d, [(84, 220), (172, 58)], (250, 250, 255, 255), 4, 3)
+    img = spell_frame(img, (160, 130, 230, 255))
+    finish(img, path)
+
+
+def spell_unknown(path):
+    img = spell_base((50, 60, 80), (12, 14, 24), None)
+    img = glow(img, (140, 200, 255, 255), (128, 128), 110, 0.6)
+    d = ImageDraw.Draw(img)
+    d.ellipse([48, 48, 208, 208], outline=(190, 220, 255, 255), width=8)
+    d.ellipse([70, 70, 186, 186], outline=(120, 160, 220, 255), width=4)
+    d.line([(128, 60), (100, 128), (156, 128), (128, 196)], fill=(220, 240, 255, 255), width=10, joint="curve")
+    img = spell_frame(img, (120, 160, 210, 255))
+    finish(img, path)
+
+
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else "icons"
+    os.makedirs(out, exist_ok=True)
+    p = lambda n: os.path.join(out, n + ".png")
+
+    potion((200, 30, 40, 255), p("item_healthpotion"))
+    potion((40, 90, 220, 255), p("item_manapotion"))
+    old_boot(p("item_oldboot"))
+    small_fish(p("item_smallfish"))
+    tunic((190, 170, 130, 255), p("item_plainclothes"))
+    tunic((150, 110, 70, 255), p("item_paddedarmor"), padded=True)
+    blade_weapon(p("item_brokensword"), 190, 30, (150, 150, 158, 255), (110, 100, 80, 255), (80, 55, 40, 255), broken=True)
+    blade_weapon(p("item_shortsword"), 180, 30, (200, 205, 215, 255), (190, 160, 80, 255), (90, 50, 35, 255))
+    blade_weapon(p("item_rustydagger"), 120, 26, (160, 140, 120, 255), (100, 80, 60, 255), (70, 50, 35, 255), rust=True)
+    club(p("item_woodclub"))
+    tool(p("item_hatchet"), "hatchet")
+    tool(p("item_miningpick"), "pick")
+    fishing_rod(p("item_fishingrod"))
+    bow(p("item_shortbow"))
+    arrow(p("item_scraparrow"))
+    buckler(p("item_brokenbuckler"), (120, 120, 125, 255), (120, 85, 50, 255), broken=True)
+    buckler(p("item_flimsybuckler"), (150, 150, 158, 255), (150, 105, 60, 255))
+    hood(p("item_bandithood"))
+    lantern(p("item_lantern"))
+    lumber(p("item_lumber"))
+    copper_ore(p("item_copperore"))
+    sack(p("item_unknown"))
+
+    spell_thorn(p("spell_thorn"))
+    spell_lightheal(p("spell_lightheal"))
+    spell_levitate(p("spell_levitate"))
+    spell_unknown(p("spell_unknown"))
+
+
+if __name__ == "__main__":
+    main()

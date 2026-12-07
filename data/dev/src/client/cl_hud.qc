@@ -1613,6 +1613,30 @@ void() User_SkillsScreen =
 };
 
 //
+// Icon rows of the inventory and magic lists (icons: cl_icons.qc)
+//
+
+#define LIST_ICON_ROW 20     // row height, UI units
+#define LIST_ICON_SIZE 18    // icon square, left of the name
+#define LIST_ICON_TEXT_X 24  // the name starts right of the icon
+#define LIST_ICON_BTN_Y 5    // the name and the buttons (10 high) are centred in the row
+
+// Icon box at the left of a list row. The current frame must be aligned top left (SUI_ALIGN_START).
+void(vector row, string name, float is_spell) List_DrawIcon =
+{
+	vector ipos = row + [UI(2), UI(1)];
+	vector isize = [UI(LIST_ICON_SIZE), UI(LIST_ICON_SIZE)];
+
+	sui_fill(ipos, isize, MENU_BG_DARK, 0.7, 0);
+	sui_border_box(ipos, isize, 1, MENU_BORDER, 0.4, 0);
+
+	vector spos = ipos + [1, 1];
+	vector ssize = isize - [2, 2];
+	sui_transform_box(spos, ssize); // to screen coordinates
+	Icon_Draw(spos, ssize, name, is_spell);
+};
+
+//
 // Magic Screen
 //
 
@@ -1674,7 +1698,7 @@ void() User_MagicScreen =
 
 	vector list_pos = [UI(5), UI(0)];
 	vector list_size = [UI(250), UI(300)];
-	vector spell_size = [UI(250), UI(14)];
+	vector spell_size = [UI(250), UI(LIST_ICON_ROW)];
 
 	sui_list_view_begin("magic_scroll", list_pos, list_size, spell_size, spell_count, magic_scroll_offset, [UI(4), UI(4)]);
 
@@ -1691,13 +1715,15 @@ void() User_MagicScreen =
 		string btn  = strcat("spell_", ftos(list_index));
 
 		// =====================================================
-		// SPELL NAME + TOOLTIP
+		// ICON (cl_icons.qc) + SPELL NAME + TOOLTIP
 		// =====================================================
 
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
+		List_DrawIcon(row, s, TRUE);
+
 		float w = stringwidth(s, 1);
-		sui_tooltip(desc, row + [UI(2), UI(1)], [w + 2, UI(10)], strcat("^5", s));
+		sui_tooltip(desc, row + [UI(LIST_ICON_TEXT_X), UI(LIST_ICON_BTN_Y)], [w + 2, UI(10)], strcat("^5", s));
 
 		// =====================================================
 		// EQUIP BUTTON
@@ -1706,12 +1732,12 @@ void() User_MagicScreen =
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 
 		vector btn_size = [UI(32), UI(10)];
-		my_button(btn, row - [UI(8), 0], btn_size, "Equip", "") ? sendevent("EquipSpell", "s", s) : 0;
+		my_button(btn, row + [-UI(8), UI(LIST_ICON_BTN_Y)], btn_size, "Equip", "") ? sendevent("EquipSpell", "s", s) : 0;
 
 		// Hotbar: pick this spell, then a slot (cl_hotbar.qc). Yellow while it waits for the slot.
 		string bind_btn = strcat("spellbind_", ftos(list_index));
 		string bind_label = Hotbar_IsPicking(HOTBAR_SPELL, s) ? "^3Bind" : "Bind";
-		if (my_button(bind_btn, row - [UI(50), 0], btn_size, bind_label, ""))
+		if (my_button(bind_btn, row + [-UI(50), UI(LIST_ICON_BTN_Y)], btn_size, bind_label, ""))
 			Hotbar_TogglePick(HOTBAR_SPELL, s);
 	}
 
@@ -1812,7 +1838,7 @@ void() User_InventoryScreen =
 
 	vector list_pos = [UI(5), UI(0)];
 	vector list_size = [UI(250), UI(300)];
-	vector item_size = [UI(250), UI(14)];
+	vector item_size = [UI(250), UI(LIST_ICON_ROW)];
 
 	sui_list_view_begin("inventory_scroll", list_pos, list_size, item_size, item_count, inventory_scroll_offset, [UI(4), UI(4)]);
 
@@ -1830,13 +1856,15 @@ void() User_InventoryScreen =
 		string label = strcat("^5", item, " ^7[^2", ftos(inv_amounts[list_index]), "^7]");
 
 		// =====================================================
-		// ITEM NAME + TOOLTIP
+		// ICON (cl_icons.qc) + ITEM NAME + TOOLTIP
 		// =====================================================
 
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
+		List_DrawIcon(row, item, FALSE);
+
 		float w = stringwidth(item, 1);
-		sui_tooltip(desc, row + [UI(2), UI(1)], [w + 2, UI(10)], label);
+		sui_tooltip(desc, row + [UI(LIST_ICON_TEXT_X), UI(LIST_ICON_BTN_Y)], [w + 2, UI(10)], label);
 
 		// =====================================================
 		// BUTTONS
@@ -1845,13 +1873,13 @@ void() User_InventoryScreen =
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 		vector btn_size = [UI(32), UI(10)];
 
-		my_button(use_btn, row - [UI(8), 0], btn_size, "Use", "") ? sendevent("UseItem", "s", item) : 0;
-		my_button(drop_btn, row - [UI(50), 0], btn_size, "Drop", "") ? sendevent("DropItem", "s", item) : 0;
+		my_button(use_btn, row + [-UI(8), UI(LIST_ICON_BTN_Y)], btn_size, "Use", "") ? sendevent("UseItem", "s", item) : 0;
+		my_button(drop_btn, row + [-UI(50), UI(LIST_ICON_BTN_Y)], btn_size, "Drop", "") ? sendevent("DropItem", "s", item) : 0;
 
 		// Hotbar: pick this item, then a slot (cl_hotbar.qc). Yellow while it waits for the slot.
 		string bind_btn = strcat("b_", item);
 		string bind_label = Hotbar_IsPicking(HOTBAR_ITEM, item) ? "^3Bind" : "Bind";
-		if (my_button(bind_btn, row - [UI(92), 0], btn_size, bind_label, ""))
+		if (my_button(bind_btn, row + [-UI(92), UI(LIST_ICON_BTN_Y)], btn_size, bind_label, ""))
 			Hotbar_TogglePick(HOTBAR_ITEM, item);
 	}
 
