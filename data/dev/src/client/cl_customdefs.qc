@@ -149,6 +149,22 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 	return ""; // unknown armor or a body without a matching rig
 };
 
+// Greaves (2026-12-07): leg armor, skinned to the body rig the same way (Armor_Pose).
+// The greaves model for these greaves on this body model, or "" if there's none to draw
+string(string greavesname, float bodymodel) Greaves_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (greavesname == "Padded Greaves")
+	{
+		if (body == "models/player_m.glb")
+			return "models/greaves0.glb";
+		if (body == "models/player_f.glb")
+			return "models/greaves0_f.glb";
+	}
+	return "";
+};
+
 // Pose an armor entity with its wearer's skeleton. FALSE if it can't be drawn this frame.
 // The skeleton object belongs to the wearer: never skel_delete it through the armor entity.
 float(entity armor, entity wearer, string mdl) Armor_Pose =

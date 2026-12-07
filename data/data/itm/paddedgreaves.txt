@@ -1,0 +1,10 @@
+price=75
+name=Padded Greaves
+armor=3
+required_level=3
+description=^2Padded Greaves^7
+description=
+description=^5Armor Power:^7 3
+description=
+description=^6Item Level:^7 1
+description=^6Required Level:^7 3

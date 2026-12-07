@@ -1319,7 +1319,8 @@ void(float flIsNew) Player_SendFlags =
         if (self.main_hand != self.last_main_hand ||
             self.off_hand != self.last_off_hand ||
             self.armorname != self.last_armorname ||
-			self.helmetname != self.last_helmetname)
+			self.helmetname != self.last_helmetname ||
+			self.greavesname != self.last_greavesname)
             flChanged |= ESF_EQUIPMENT;
 
         // ANIMATION
@@ -1381,6 +1382,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_off_hand = self.off_hand;
         self.last_armorname = self.armorname;
         self.last_helmetname = self.helmetname;
+        self.last_greavesname = self.greavesname;
     }
     if (flChanged & ESF_ANIMATION)
     {
@@ -1908,6 +1910,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteString(MSG_ENTITY, self.off_hand);
         WriteString(MSG_ENTITY, self.armorname);
 		WriteString(MSG_ENTITY, self.helmetname);
+		WriteString(MSG_ENTITY, self.greavesname); // cl_main.qc reads it after the helmet
     }
 
     // --- ANIMATION & ACTION STATES ---
@@ -2152,6 +2155,8 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		self.armorvalue = 0;
 		self.helmetname = "None";
 		self.helmetvalue = 0;
+		self.greavesname = "None";
+		self.greavesvalue = 0;
 		self.pvp = FALSE;
 
 		self.spell_equipped = "None";

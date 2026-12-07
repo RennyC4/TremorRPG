@@ -402,3 +402,46 @@ string(string tname) GBank_CleanTabName =
 #define CHAT_SAY_DIST 1250 // the old nearby chat range, chat bubbles are drawn this far too
 #define CHAT_YELL_DIST 5000
 #define CHAT_WHISPER_WAIT 3 // seconds to wait for another map node to answer a whisper
+
+//
+// Equipment slots (2026-12-07): shared between SSQC and CSQC
+//
+// Which slot an item goes in when it's used / dropped on the paper doll. The server equips with
+// Player_EquipItem(item, slot) (sv_items.qc); the inventory screen uses it to light up the slot an
+// item can be dragged to (cl_hud.qc). Items not listed here aren't equippable.
+//
+#define EQUIP_NONE -1
+#define EQUIP_MAINHAND 0 // weapons, tools, arrows
+#define EQUIP_ARMOR 1
+#define EQUIP_OFFHAND 2 // shields, bows
+#define EQUIP_HELMET 3
+#define EQUIP_GREAVES 4
+#define EQUIP_SLOTS 5
+
+#define STAT_GREAVESNAME 115 // "None" when empty
+#define STAT_GREAVESVALUE 116
+
+float(string itemname) Item_EquipSlot =
+{
+	// IMPORTANT: capital letters count
+	if (itemname == "Hatchet" || itemname == "Mining Pick" || itemname == "Fishing Rod")
+		return EQUIP_MAINHAND;
+	if (itemname == "Broken Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club")
+		return EQUIP_MAINHAND;
+	if (itemname == "Scrap Arrow")
+		return EQUIP_MAINHAND;
+
+	if (itemname == "Plain Clothes" || itemname == "Padded Armor")
+		return EQUIP_ARMOR;
+
+	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow")
+		return EQUIP_OFFHAND;
+
+	if (itemname == "Bandit Hood")
+		return EQUIP_HELMET;
+
+	if (itemname == "Padded Greaves")
+		return EQUIP_GREAVES;
+
+	return EQUIP_NONE;
+};

@@ -25,6 +25,7 @@ string doll_weapon;
 string doll_offhand;
 string doll_armor;
 string doll_helmet;
+string doll_greaves;
 
 void() Doll_ObjectDraw =
 {
@@ -233,6 +234,26 @@ void() Doll_ObjectDraw =
 		if (doll.helmet_vfx)
 			setmodel(doll.helmet_vfx, __NULL__);
 	}
+
+	//
+	// greaves (2026-12-07): skinned, posed in Draw_3DPDoll like the armor
+	//
+
+	if (doll_greaves != "None" && doll_greaves != "")
+	{
+		if (!doll.greaves_vfx)
+		{
+			doll.greaves_vfx = spawn();
+			doll.greaves_vfx.owner = doll;
+			doll.greaves_vfx.drawflags = 7; // override engine lighting
+			doll.greaves_vfx.abslight = 500; // new lighting level
+		}
+	}
+	else
+	{
+		if (doll.greaves_vfx)
+			setmodel(doll.greaves_vfx, __NULL__);
+	}
 };
 
 void(vector pos) Draw_3DPDoll =
@@ -303,6 +324,13 @@ void(vector pos) Draw_3DPDoll =
 	{
 		entdraw(doll.helmet_vfx, pos, size, -245);
 		addentity(doll.helmet_vfx);
+	}
+
+	if (doll.greaves_vfx)
+	if (Armor_Pose(doll.greaves_vfx, doll, Greaves_SkinnedModel(doll_greaves, doll.modelindex)))
+	{
+		entdraw(doll.greaves_vfx, pos, size, -245);
+		addentity(doll.greaves_vfx);
 	}
 	
 	entdraw(doll, pos, size, -245); // draw main character

@@ -159,6 +159,8 @@ void() CSQC_Precache =
 	precache_model("models/bow0.glb");
 	precache_model("models/armor0.glb");
 	precache_model("models/armor0_f.glb"); // female rig's armor (Armor_SkinnedModel)
+	precache_model("models/greaves0.glb"); // Padded Greaves, male rig (Greaves_SkinnedModel)
+	precache_model("models/greaves0_f.glb"); // and female rig
 	precache_model("models/arrow2.glb");
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
@@ -201,6 +203,11 @@ void() CSQC_Ent_Remove =
 		remove(self.armor_vfx);
 	if (self.helmet_vfx)
 		remove(self.helmet_vfx);
+	if (self.greaves_vfx)
+	{
+		self.greaves_vfx.skeletonindex = 0; // the wearer's skeleton (deleted above), not the greaves'
+		remove(self.greaves_vfx);
+	}
 	if (self.upper_ent) // players' upper body animation state (cl_anim.qc)
 		remove(self.upper_ent);
 	if (self.upper_skel) // and its skeleton object
@@ -1385,7 +1392,7 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); }
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
-        if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); }
+        if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); self.greavesname = readstring(); }
         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
         if (deltaFlags & ESF_GUILD) self.guildname = readstring(); // drawn under the name tag (cl_social.qc)

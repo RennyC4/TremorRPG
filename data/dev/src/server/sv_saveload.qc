@@ -412,6 +412,9 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "HELMET", targ.helmetname);
 	SaveFloat(f, "HELMET_VALUE", targ.helmetvalue);
 
+	SaveString(f, "GREAVES", targ.greavesname);
+	SaveFloat(f, "GREAVES_VALUE", targ.greavesvalue);
+
 	// future-proof slots
 	// NOTE: I'll add this later
 
@@ -780,6 +783,15 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.helmetvalue =
 		ReadSaveFloat("HELMET_VALUE",0);
+
+	// Greaves (2026-12-07): characters saved before the slot existed have no GREAVES line
+	self.greavesname =
+		ReadSaveString("GREAVES");
+	if (self.greavesname == "")
+		self.greavesname = "None";
+
+	self.greavesvalue =
+		ReadSaveFloat("GREAVES_VALUE",0);
 
 	// Future slots
 	/*

@@ -341,6 +341,49 @@ def buckler(path, rim, face, broken=False):
     finish(drop_shadow(img), path)
 
 
+def greaves(path):
+    """Padded Greaves: a pair of quilted leg wraps with knee cops and buckled straps."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    pad = (150, 92, 56, 255)
+    strap = (70, 42, 24, 255)
+    metal = (205, 196, 172, 255)
+    for ox, flip in ((-44, 1), (44, -1)):
+        cx = 128 + ox
+        # leg outline: wide thigh, narrower shin, slanted top (high on the hip side)
+        pts = [(cx - 38 * flip, 30), (cx - 10 * flip, 36), (cx + 32 * flip, 52), (cx + 30 * flip, 90),
+               (cx + 22 * flip, 132), (cx + 24 * flip, 170), (cx + 18 * flip, 228),
+               (cx - 20 * flip, 228), (cx - 26 * flip, 170), (cx - 24 * flip, 132), (cx - 36 * flip, 80)]
+        m = Image.new("L", (S, S), 0)
+        ImageDraw.Draw(m).polygon(pts, fill=255)
+        poly(d, pts, pad)
+        # quilting: vertical channels and rows
+        q = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        qd = ImageDraw.Draw(q)
+        for k in range(-3, 4):
+            qd.line([(cx + k * 15, 0), (cx + k * 13, 256)], fill=shade(pad, 0.55), width=4)
+        for y in range(56, 230, 24):
+            qd.line([(cx - 40, y), (cx + 40, y)], fill=shade(pad, 0.55), width=4)
+        img.paste(q, (0, 0), Image.composite(q.split()[3], Image.new("L", (S, S), 0), m))
+        d = ImageDraw.Draw(img)
+        # top hem
+        d.line([(cx - 34 * flip, 36), (cx + 30 * flip, 52)], fill=shade(strap, 1.1), width=10)
+        # knee cop
+        d.ellipse([cx - 22, 112, cx + 22, 152], fill=(120, 70, 38, 255), outline=OUTLINE, width=5)
+        d.arc([cx - 16, 118, cx + 14, 140], 200, 320, fill=(180, 120, 80, 255), width=4)
+        # straps with buckles on the outside
+        for y, half in ((86, 33), (184, 24)):
+            d.rectangle([cx - half, y - 7, cx + half, y + 7], fill=strap, outline=OUTLINE, width=3)
+            bx = cx - (half - 8) * flip
+            d.rectangle([bx - 7, y - 10, bx + 7, y + 10], outline=OUTLINE, width=6)
+            d.rectangle([bx - 7, y - 10, bx + 7, y + 10], outline=metal, width=3)
+        poly(d, pts, None)
+        # highlight down the outside
+        d.line([(cx - 30 * flip, 96), (cx - 20 * flip, 128)], fill=shade(pad, 1.3), width=4)
+        d.line([(cx - 22 * flip, 196), (cx - 17 * flip, 220)], fill=shade(pad, 1.3), width=4)
+    finish(drop_shadow(img), path)
+
+
 def hood(path):
     img = new()
     d = ImageDraw.Draw(img)
@@ -565,6 +608,7 @@ def main():
     small_fish(p("item_smallfish"))
     tunic((190, 170, 130, 255), p("item_plainclothes"))
     tunic((150, 110, 70, 255), p("item_paddedarmor"), padded=True)
+    greaves(p("item_paddedgreaves"))
     blade_weapon(p("item_brokensword"), 190, 30, (150, 150, 158, 255), (110, 100, 80, 255), (80, 55, 40, 255), broken=True)
     blade_weapon(p("item_shortsword"), 180, 30, (200, 205, 215, 255), (190, 160, 80, 255), (90, 50, 35, 255))
     blade_weapon(p("item_rustydagger"), 120, 26, (160, 140, 120, 255), (100, 80, 60, 255), (70, 50, 35, 255), rust=True)

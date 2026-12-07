@@ -524,6 +524,59 @@ void() Skeleton_ObjectDraw =
 		remove(self.armor_vfx);
 		self.armor_vfx = world;
 	}
+
+	//
+	// draw greaves (2026-12-07): skinned like the armor
+	//
+
+	if (self.greavesname != "" && self.greavesname != "None") // monsters don't send greaves, "" means none
+	{
+		if (!self.greaves_vfx)
+		{
+			self.greaves_vfx = spawn();
+			self.greaves_vfx.owner = self;
+			self.greaves_vfx.worldlight = TRUE;
+			self.greaves_vfx.drawmask = MASK_ENGINE;
+		}
+
+		if (!Armor_Pose(self.greaves_vfx, self, Greaves_SkinnedModel(self.greavesname, self.modelindex)))
+			self.greaves_vfx.drawmask = 0; // no greaves model for this body, or no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.greaves_vfx.drawmask = MASK_ENGINE;
+				self.greaves_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.greaves_vfx.drawmask = MASK_ENGINE;
+				self.greaves_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.greaves_vfx.drawmask = 0;
+				self.greaves_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.greaves_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.greaves_vfx.effects = self.effects;
+			self.greaves_vfx.alpha = self.alpha;
+		}
+		else
+			self.greaves_vfx.effects = 0;
+	}
+	else if (self.greaves_vfx)
+	{
+		self.greaves_vfx.skeletonindex = 0; // the wearer's skeleton object, not ours to delete
+
+		remove(self.greaves_vfx);
+		self.greaves_vfx = world;
+	}
 	
 	//
 	// Draw helmet
@@ -628,6 +681,8 @@ void() Skeleton_ObjectDraw =
 		self.armor_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.helmet_vfx)
 		self.helmet_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.greaves_vfx)
+		self.greaves_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 };
 
 //
@@ -908,6 +963,7 @@ void() Player_Screen =
 			User_InventoryScreen();
 			Draw_HUDIcons();
 			Hotbar_Draw(player_menu); // after the screen: drawn over its backdrop, slots clickable for binding
+			InvDrag_Draw(); // the item being dragged follows the cursor, over the hotbar (cl_hud.qc)
 			Draw_ToolTip(); // tool tips draw over everything else
 		}
 		if (player_menu == MENU_MAGIC)
@@ -1179,6 +1235,7 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.offhand_vfx, lit);
 	Hover_ApplyTo(pl.armor_vfx, lit);
 	Hover_ApplyTo(pl.helmet_vfx, lit);
+	Hover_ApplyTo(pl.greaves_vfx, lit);
 };
 
 float SERVER_FRAME_INTERVAL = 0.05;
@@ -1584,6 +1641,8 @@ void() Player_Think =
 		doll_armor  = self.armorname;
 	if (doll_helmet != self.helmetname)
 		doll_helmet  = self.helmetname;
+	if (doll_greaves != self.greavesname)
+		doll_greaves = self.greavesname;
 	//
 	
 	if (self.flags & FL_ONGROUND)

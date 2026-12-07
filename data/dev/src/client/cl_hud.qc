@@ -1463,6 +1463,358 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 	type_out = type;
 };
 
+//
+// Paper doll equipment slots + drag and drop (2026-12-07)
+//
+// A column of slots right of the 3D doll: Helmet, Armor, Greaves, Main Hand, Off Hand, each showing the
+// equipped item's icon (cl_icons.qc). On the inventory screen:
+//  - drag an inventory row onto its slot (or onto the doll) = equip it (same "UseItem" event as the Use button);
+//  - drag a slot onto the inventory list = unequip it (the User_Unequip* events);
+//  - a plain click on a slot also unequips it (the summary on the Skills / Magic screens too).
+// While dragging, the slot the item fits in is outlined, and the item's icon follows the cursor.
+// A press only becomes a drag after the mouse moves INVDRAG_START pixels. The server checks everything.
+//
+
+#define EQ_SLOT_SIZE 22 // UI units
+
+#define INVDRAG_NONE 0
+#define INVDRAG_ITEM 1 // an inventory row: drop on its slot / the doll = equip
+#define INVDRAG_SLOT 2 // an equipped slot: drop on the inventory list = unequip
+#define INVDRAG_START 6 // pixels the mouse must move before a held row / slot becomes a drag
+
+float invdrag_from; // INVDRAG_*
+float invdrag_active; // moved far enough: a drag, not a click
+string invdrag_item;
+float invdrag_slot; // EQUIP_* of a dragged slot
+vector invdrag_start; // screen position of the press
+float invdrag_enabled; // the inventory screen is drawing this frame (set by User_InventoryScreen)
+float invdrag_seen; // framecount of the last InvDrag_Update
+
+// screen rects, refreshed every frame they're drawn
+vector eqslot_pos[EQUIP_SLOTS];
+vector eqslot_size[EQUIP_SLOTS];
+vector eqdoll_pos;
+vector eqdoll_size;
+vector invpanel_pos;
+vector invpanel_size;
+
+// Slot order down the column, top to bottom
+float(float i) EqSlot_AtRow =
+{
+	if (i == 0) return EQUIP_HELMET;
+	if (i == 1) return EQUIP_ARMOR;
+	if (i == 2) return EQUIP_GREAVES;
+	if (i == 3) return EQUIP_MAINHAND;
+	return EQUIP_OFFHAND;
+};
+
+string(float slot) EqSlot_Label =
+{
+	if (slot == EQUIP_HELMET) return "Head";
+	if (slot == EQUIP_ARMOR) return "Chest";
+	if (slot == EQUIP_GREAVES) return "Legs";
+	if (slot == EQUIP_MAINHAND) return "Main";
+	return "Off";
+};
+
+string(float slot) EqSlot_Name =
+{
+	if (slot == EQUIP_HELMET) return "Helmet";
+	if (slot == EQUIP_ARMOR) return "Armor";
+	if (slot == EQUIP_GREAVES) return "Greaves";
+	if (slot == EQUIP_MAINHAND) return "Main Hand";
+	return "Off Hand";
+};
+
+// What's in a slot, from the stats. "" = nothing (the placeholder names Unarmed / Empty / None)
+string(float slot) EqSlot_Item =
+{
+	string s;
+	if (slot == EQUIP_HELMET) s = getstats(STAT_HELMETNAME);
+	else if (slot == EQUIP_ARMOR) s = getstats(STAT_ARMORNAME);
+	else if (slot == EQUIP_GREAVES) s = getstats(STAT_GREAVESNAME);
+	else if (slot == EQUIP_MAINHAND) s = getstats(STAT_MAINHAND);
+	else s = getstats(STAT_OFFHAND);
+
+	if (s == "Unarmed" || s == "Empty" || s == "None")
+		return "";
+	return s;
+};
+
+// Can this slot be taken off? (Plain Clothes is the starter armor: there's nothing under it)
+float(float slot) EqSlot_CanUnequip =
+{
+	string s = EqSlot_Item(slot);
+	if (s == "")
+		return FALSE;
+	if (slot == EQUIP_ARMOR && s == "Plain Clothes")
+		return FALSE;
+	return TRUE;
+};
+
+void(float slot) EqSlot_Unequip =
+{
+	if (slot == EQUIP_HELMET) sendevent("User_UnequipHelmet", "");
+	else if (slot == EQUIP_ARMOR) sendevent("User_UnequipArmor", "");
+	else if (slot == EQUIP_GREAVES) sendevent("User_UnequipGreaves", "");
+	else if (slot == EQUIP_MAINHAND) sendevent("User_UnequipMainhand", "");
+	else sendevent("User_UnequipOffhand", "");
+};
+
+void() InvDrag_Reset =
+{
+	invdrag_from = INVDRAG_NONE;
+	invdrag_active = FALSE;
+	invdrag_item = "";
+	invdrag_slot = EQUIP_NONE;
+};
+
+// A mouse press on this action element starts a (possible) drag. Inventory screen only.
+void(string id, float from, string item, float slot) InvDrag_Check =
+{
+	if (!invdrag_enabled)
+		return;
+	if (invdrag_from != INVDRAG_NONE)
+		return;
+	if (!_cursor_is_mouse_active)
+		return; // keyboard "confirm" also holds, but never drags
+	if (!sui_click_held())
+		return;
+	if (sui_hold_index(id) < 0)
+		return;
+
+	invdrag_from = from;
+	invdrag_active = FALSE;
+	invdrag_item = item;
+	invdrag_slot = slot;
+	invdrag_start = _cursor_click;
+};
+
+float(vector pos, vector size) InvDrag_CursorIn =
+{
+	return is_2dpoint_in_bbox(_cursor_position, pos, size);
+};
+
+// Is the dragged thing over somewhere it can be dropped?
+float() InvDrag_OverTarget =
+{
+	float slot;
+
+	if (invdrag_from == INVDRAG_ITEM)
+	{
+		slot = Item_EquipSlot(invdrag_item);
+		if (slot == EQUIP_NONE)
+			return FALSE;
+		if (InvDrag_CursorIn(eqslot_pos[slot], eqslot_size[slot]))
+			return TRUE;
+		return InvDrag_CursorIn(eqdoll_pos, eqdoll_size); // anywhere on the doll is fine too
+	}
+	if (invdrag_from == INVDRAG_SLOT)
+		return InvDrag_CursorIn(invpanel_pos, invpanel_size);
+	return FALSE;
+};
+
+void(vector pos, vector size, float thick, float alpha) InvDrag_Outline =
+{
+	drawfill(pos, [size_x, thick], MENU_HIGHLIGHT, alpha, 0);
+	drawfill(pos + [0, size_y - thick], [size_x, thick], MENU_HIGHLIGHT, alpha, 0);
+	drawfill(pos, [thick, size_y], MENU_HIGHLIGHT, alpha, 0);
+	drawfill(pos + [size_x - thick, 0], [thick, size_y], MENU_HIGHLIGHT, alpha, 0);
+};
+
+// Once per frame, after the slots and the inventory list: start the drag when the mouse has moved,
+// light up where it can go, drop it when the button comes up.
+void() InvDrag_Update =
+{
+	float i;
+	float found;
+	float slot;
+	float pulse;
+
+	invdrag_seen = framecount;
+
+	if (invdrag_from == INVDRAG_NONE)
+		return;
+
+	if (sui_click_held())
+	{
+		if (!invdrag_active)
+		{
+			if (vlen(_cursor_position - invdrag_start) >= INVDRAG_START)
+				invdrag_active = TRUE;
+		}
+
+		if (invdrag_active)
+		{
+			tt_contents = ""; // no item tooltips while carrying something
+			pulse = 0.6 + 0.4 * sin(time * 6);
+
+			if (invdrag_from == INVDRAG_ITEM)
+			{
+				slot = Item_EquipSlot(invdrag_item);
+				if (slot != EQUIP_NONE)
+				{
+					if (InvDrag_OverTarget())
+						drawfill(eqslot_pos[slot], eqslot_size[slot], MENU_HIGHLIGHT, 0.35, 0);
+					InvDrag_Outline(eqslot_pos[slot] - '2 2 0', eqslot_size[slot] + '4 4 0', 2, pulse);
+					InvDrag_Outline(eqdoll_pos, eqdoll_size, 1, 0.35);
+				}
+			}
+			else if (invdrag_from == INVDRAG_SLOT)
+			{
+				if (InvDrag_OverTarget())
+					drawfill(invpanel_pos, invpanel_size, MENU_HIGHLIGHT, 0.12, 0);
+				InvDrag_Outline(invpanel_pos, invpanel_size, 2, pulse);
+			}
+		}
+		return;
+	}
+
+	// Button released. A plain click was handled by the row / slot itself.
+	if (invdrag_active && InvDrag_OverTarget())
+	{
+		if (invdrag_from == INVDRAG_ITEM)
+		{
+			// still carrying it?
+			found = FALSE;
+			for (i = 0; i < inv_count; i++)
+			{
+				if (inventory[i] == invdrag_item)
+				{
+					if (inventory_count[i] > 0)
+						found = TRUE;
+				}
+			}
+			if (found)
+			{
+				sendevent("UseItem", "s", invdrag_item);
+				localsound("menu/menu_next.wav");
+			}
+		}
+		else if (invdrag_from == INVDRAG_SLOT)
+		{
+			// still wearing it?
+			if (EqSlot_Item(invdrag_slot) == invdrag_item)
+			{
+				EqSlot_Unequip(invdrag_slot);
+				localsound("menu/menu_next.wav");
+			}
+		}
+	}
+
+	InvDrag_Reset();
+};
+
+// The dragged item's icon under the mouse. Screen coordinates: call after every sui frame is popped,
+// after the hotbar so it's drawn over it.
+void() InvDrag_Draw =
+{
+	vector isize;
+
+	if (!invdrag_active)
+		return;
+	if (invdrag_from == INVDRAG_NONE)
+		return;
+	if (invdrag_seen < framecount - 1)
+		return; // the inventory screen isn't up
+
+	isize = [UI(EQ_SLOT_SIZE), UI(EQ_SLOT_SIZE)] * 1.4;
+	drawfill(_cursor_position - isize * 0.5 - '1 1 0', isize + '2 2 0', MENU_BG_DARK, 0.7, 0);
+	Icon_Draw(_cursor_position - isize * 0.5, isize, invdrag_item, FALSE);
+};
+
+// The slot column, right of the doll box (box = the doll's frame in the current sui frame)
+void(vector boxpos, vector boxsz) UI_DrawEquipSlots =
+{
+	float i;
+	float slot;
+	string item;
+	string id;
+	vector spos;
+	vector ssize = [UI(EQ_SLOT_SIZE), UI(EQ_SLOT_SIZE)];
+	vector ipos;
+	vector isize;
+	float step = (boxsz_y - UI(2)) / EQUIP_SLOTS;
+	float hovered;
+	vector tpos;
+	vector tsize;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]); // boxpos / boxsz are top-left based
+
+	// the doll is a drop target too
+	eqdoll_pos = boxpos;
+	eqdoll_size = boxsz;
+	sui_transform_box(eqdoll_pos, eqdoll_size);
+
+	for (i = 0; i < EQUIP_SLOTS; i++)
+	{
+		slot = EqSlot_AtRow(i);
+		item = EqSlot_Item(slot);
+		id = strcat("eqslot_", ftos(slot));
+
+		spos = [boxpos_x + boxsz_x + UI(4), boxpos_y + UI(1) + i * step + (step - ssize_y) * 0.5];
+
+		sui_action_element(spos, ssize, id, sui_noop);
+		hovered = sui_is_hovered(id);
+
+		sui_fill(spos, ssize, MENU_BG_DARK, 0.8, 0);
+		sui_border_box(spos, ssize, 1, hovered ? MENU_HIGHLIGHT : MENU_BORDER, hovered ? 0.9 : 0.45, 0);
+
+		if (item != "")
+		{
+			ipos = spos + [1, 1];
+			isize = ssize - [2, 2];
+			sui_transform_box(ipos, isize);
+			Icon_Draw(ipos, isize, item, FALSE);
+		}
+		else
+		{
+			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+			sui_text(spos + [UI(2), ssize_y * 0.5 - UI(3)], MENU_TEXT_SMALL * UI_TextScale() * 0.62, strcat("^8", EqSlot_Label(slot)), MENU_TEXT_1, 0.8, 0);
+		}
+
+		// screen rect for drops
+		tpos = spos;
+		tsize = ssize;
+		sui_transform_box(tpos, tsize);
+		eqslot_pos[slot] = tpos;
+		eqslot_size[slot] = tsize;
+
+		// tooltip: the item's description + what you can do with the slot
+		if (hovered && !invdrag_active)
+		{
+			string tid = strcat("eqslot/", ftos(slot), "/", item);
+			if (tid != tt_cache_id)
+			{
+				tt_cache_id = tid;
+				if (item != "")
+				{
+					tt_cache = Tooltip_ItemText(string_remove_spaces(item));
+					if (tt_cache == "")
+						tt_cache = strcat("^2", item, "\n");
+					if (EqSlot_CanUnequip(slot))
+						tt_cache = strcat(tt_cache, "\n^8Click or drag to your inventory to unequip\n");
+				}
+				else
+					tt_cache = strcat("^5", EqSlot_Name(slot), "\n^8Drag an item here to equip it\n");
+			}
+			tt_contents = tt_cache;
+			tt_clear_finished = time + 0.1;
+		}
+
+		// press: maybe a drag (inventory screen); click without dragging: unequip
+		if (EqSlot_CanUnequip(slot))
+		{
+			InvDrag_Check(id, INVDRAG_SLOT, item, slot);
+			if (sui_is_clicked(id) && !invdrag_active)
+			{
+				EqSlot_Unequip(slot);
+				localsound("menu/menu_next.wav");
+			}
+		}
+	}
+};
+
 void() UI_DrawPlayerSummary =
 {
 	string name = LOGIN_NAME;
@@ -1495,6 +1847,11 @@ void() UI_DrawPlayerSummary =
 
 	string helmet = getstats(STAT_HELMETNAME);
 	float helmetval = getstatf(STAT_HELMETVALUE);
+
+	string greaves = getstats(STAT_GREAVESNAME);
+	float greavesval = getstatf(STAT_GREAVESVALUE);
+	if (greaves == "")
+		greaves = "None"; // stat not sent yet
 
 	string spell_selected = getstats(STAT_SPELLEQUIPPED);
 	float spmin = getstatf(STAT_SPELLMIN);
@@ -1569,6 +1926,11 @@ void() UI_DrawPlayerSummary =
 	Draw_3DPDoll(modelpos - [UI_Scale()*25, 0]);
 
 	// =================
+	// EQUIPMENT SLOTS (paper doll column, drag and drop)
+	// =================
+	UI_DrawEquipSlots(boxpos, boxsz);
+
+	// =================
 	// INFO
 	// =================
 	vector info = [UI_Scale()*3, UI_Scale()*20];
@@ -1585,62 +1947,15 @@ void() UI_DrawPlayerSummary =
 	info_y += UI_Scale()*2;
 
 	//
-	// Equipment
+	// Equipment (the slots next to the doll unequip; one line each here)
 	//
-	
-	// Main hand
-	sui_text(info, MENU_TEXT_SMALL * UI_TextScale(), "^5Main Hand", MENU_TEXT_1, 1, 0);
-
-	info_x += UI_Scale()*40;
-
-	my_button("unequip_mainhand", info, [UI_Scale()*35, UI_Scale()*10], "Unequip", "") ? sendevent("User_UnequipMainhand", "", 0) : 0;
-
-	info_x -= UI_Scale()*40;
-	info_y += UI_Scale()*10;
-
-	LINE(strcat(mainhand, " (^8", ftos(atmin), "-", ftos(atmax), "^7)", strcat("  ^1DPS: ^7", dpss, " (^8", dps_type, "^7)")))
-
-	info_y += UI_Scale()*2;
-
-	// Off hand
-	sui_text(info, MENU_TEXT_SMALL * UI_TextScale(), "^5Off Hand", MENU_TEXT_1, 1, 0);
-
-	info_x += UI_Scale()*40;
-
-	my_button("unequip_offhand", info, [UI_Scale()*35, UI_Scale()*10], "Unequip", "") ? sendevent("User_UnequipOffhand", "", 0) : 0;
-
-	info_x -= UI_Scale()*40;
-	info_y += UI_Scale()*10;
-
-	LINE(strcat(offhand, " (^2+", ftos(blocking), "^7)"))
-
-	info_y += UI_Scale()*2;
-
-	// Armor
-	sui_text(info, MENU_TEXT_SMALL * UI_TextScale(), "^5Armor", MENU_TEXT_1, 1, 0);
-
-	info_x += UI_Scale()*40;
-
-	my_button("unequip_armor", info, [UI_Scale()*35, UI_Scale()*10], "Unequip", "") ? sendevent("User_UnequipArmor", "", 0) : 0;
-
-	info_x -= UI_Scale()*40;
-	info_y += UI_Scale()*10;
-
-	LINE(strcat(armor, " (^2+", ftos(armorval), "^7)"))
-
-	info_y += UI_Scale()*2;
-
-	// Helmet
-	sui_text(info, MENU_TEXT_SMALL * UI_TextScale(), "^5Helmet", MENU_TEXT_1, 1, 0);
-
-	info_x += UI_Scale()*40;
-
-	my_button("unequip_helmet", info, [UI_Scale()*35, UI_Scale()*10], "Unequip", "") ? sendevent("User_UnequipHelmet", "", 0) : 0;
-
-	info_x -= UI_Scale()*40;
-	info_y += UI_Scale()*10;
-
-	LINE(strcat(helmet, " (^2+", ftos(helmetval), "^7)"))
+	LINE(strcat("^5Main Hand: ^7", mainhand, " (^8", ftos(atmin), "-", ftos(atmax), "^7)"))
+	LINE(strcat("    ^1DPS: ^7", dpss, " (^8", dps_type, "^7)"))
+	LINE(strcat("^5Off Hand: ^7", offhand, " (^2+", ftos(blocking), "^7)"))
+	LINE(strcat("^5Armor: ^7", armor, " (^2+", ftos(armorval), "^7)"))
+	LINE(strcat("^5Helmet: ^7", helmet, " (^2+", ftos(helmetval), "^7)"))
+	LINE(strcat("^5Greaves: ^7", greaves, " (^2+", ftos(greavesval), "^7)"))
+	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval)))
 
 	info_y += UI_Scale()*5;
 
@@ -1942,6 +2257,12 @@ void() User_InventoryScreen =
 	vector scrsz = [g_width, g_height];
 	drawfill('0 0', scrsz, '0 0 0', 0.65);
 
+	// Drag and drop (UI_DrawEquipSlots / InvDrag_*): only this screen starts drags. A drag left over
+	// from the last time the screen was open is dropped.
+	if (invdrag_seen < framecount - 1)
+		InvDrag_Reset();
+	invdrag_enabled = TRUE;
+
 	// =========================================================
 	// MAIN WINDOW
 	// =========================================================
@@ -1967,6 +2288,12 @@ void() User_InventoryScreen =
 
 	sui_fill([0, 0], [UI_Scale() * 250, UI_Scale() * 300], MENU_BG, 0.75, 0);
 	sui_border_box([0, 0], [UI_Scale() * 250, UI_Scale() * 300], 2, MENU_BORDER, 0.3, 0);
+
+	// screen rect: drop an equipped slot here to unequip it
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	invpanel_pos = [0, 0];
+	invpanel_size = [UI(250), UI(300)];
+	sui_transform_box(invpanel_pos, invpanel_size);
 
 	// =========================================================
 	// TITLE
@@ -2031,6 +2358,12 @@ void() User_InventoryScreen =
 
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
+		// Drag handle: the icon and name part of the row (not the buttons). Registered before the
+		// tooltip so the tooltip still gets the hover; a press on either starts a possible drag.
+		string drag_id = strcat("invrow_", item);
+		sui_action_element(row, [item_size_x - UI(130), UI(LIST_ICON_ROW)], drag_id, sui_noop);
+		InvDrag_Check(drag_id, INVDRAG_ITEM, item, EQUIP_NONE);
+
 		List_DrawIcon(row, item, FALSE);
 
 		float w = stringwidth(item, 1);
@@ -2055,6 +2388,9 @@ void() User_InventoryScreen =
 
 	sui_list_view_end();
 
+	// Drag and drop: highlight targets, drop on release (screen coordinates)
+	InvDrag_Update();
+
 	// =========================================================
 	// CLOSE BUTTON
 	// =========================================================
@@ -2065,4 +2401,6 @@ void() User_InventoryScreen =
 	my_button("close", [0, 0], [UI(15), UI(15)], "X", "" ) ? sendevent("ShutDownMenus", "") : 0;
 
 	sui_pop_frame();
+
+	invdrag_enabled = FALSE; // the Skills / Magic screens draw the same slots: click only there
 };

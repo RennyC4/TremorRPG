@@ -3034,6 +3034,7 @@ float LockOn_CycleToggle; // same
 .float levitate_finished;
 .string armorname;
 .string helmetname;
+.string greavesname; // leg armor, "None" when empty (ESF_EQUIPMENT)
 .float spawnflags;
 .float floattext_time;
 .string floattext_msg;
@@ -3051,6 +3052,7 @@ float LockOn_CycleToggle; // same
 .entity arrow_vfx;
 .entity armor_vfx;
 .entity helmet_vfx;
+.entity greaves_vfx; // skinned like the body armor (Greaves_SkinnedModel)
 
 // Animation States, typically used for other players server -> client stuff
 .float anistate;

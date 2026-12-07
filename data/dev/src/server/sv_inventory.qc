@@ -543,43 +543,11 @@ void(string itemname) CSEv_UseItem_s =
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate")
 		Player_UseItem(3, itemname);
 
-	// Main hand equippables (weapons)
-	if (itemname == "Hatchet")
-		Player_EquipItem(itemname, 0);
-	if (itemname == "Mining Pick")
-		Player_EquipItem(itemname, 0);
-	if (itemname == "Fishing Rod")
-		Player_EquipItem(itemname, 0);
-	if (itemname == "Broken Sword")
-		Player_EquipItem(itemname, 0);
-	else if (itemname == "Short Sword")
-		Player_EquipItem(itemname, 0);
-	else if (itemname == "Rusty Dagger")
-		Player_EquipItem(itemname, 0);
-	else if (itemname == "Wood Club")
-		Player_EquipItem(itemname, 0);
-
-	// Main hand equippables (projectiles)
-	if (itemname == "Scrap Arrow")
-		Player_EquipItem(itemname, 0);
-
-	// Armor equippables
-	if (itemname == "Plain Clothes")
-		Player_EquipItem(itemname, 1);
-	else if (itemname == "Padded Armor")
-		Player_EquipItem(itemname, 1);
-
-	// Off hand equippables (shields, etc)
-	else if (itemname == "Broken Buckler")
-		Player_EquipItem(itemname, 2);
-	else if (itemname == "Flimsy Buckler")
-		Player_EquipItem(itemname, 2);
-	else if (itemname == "Short Bow")
-		Player_EquipItem(itemname, 2);
-		
-	// Helmets
-	if (itemname == "Bandit Hood")
-		Player_EquipItem(itemname, 3);
+	// Equippables: main hand, armor, off hand, helmet, greaves. The item -> slot list is shared with the
+	// client's drag and drop (Item_EquipSlot, enums.qc).
+	float equip_slot = Item_EquipSlot(itemname);
+	if (equip_slot != EQUIP_NONE)
+		Player_EquipItem(itemname, equip_slot);
 	
 	Quest_Event(self, "use", strtolower(itemname), 1);
 };

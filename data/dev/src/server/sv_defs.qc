@@ -2391,6 +2391,8 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .string current_track;
 .string helmetname;
 .float helmetvalue;
+.string greavesname; // leg armor, "None" when empty (2026-12-07)
+.float greavesvalue;
 .entity npc_last_talk;
 
 // Animation States
@@ -2667,6 +2669,7 @@ const float TIME_NIGHT = 3;
 .float last_ai_mode;
 .float last_movetype;
 .string last_helmetname;
+.string last_greavesname;
 
 //
 //
