@@ -3119,10 +3119,16 @@ const float ANISTATE_FISHIDLE = 25;
 #define ANIM_FISHIDLE		34
 
 // Chat setup
-#define CHAT_LINE_CHARS 68
-#define MAX_CHAT_LINES 8
-string chat_lines[MAX_CHAT_LINES];
-float chat_times[MAX_CHAT_LINES];
+// The chat box keeps the raw messages and wraps them by pixel width when it draws
+// (Chat_Rewrap, cl_hud.qc), so lines always fit the box at any resolution / UI scale.
+#define MAX_CHAT_LINES 8 // visible lines in the chat box
+#define MAX_CHAT_MSGS 8 // raw messages kept (each is at least one line)
+string chat_msgs[MAX_CHAT_MSGS]; // [0] = newest, strzoned
+float chat_msg_times[MAX_CHAT_MSGS];
+string chat_lines[MAX_CHAT_LINES]; // wrapped lines, [0] = newest, strzoned
+float chat_wrap_dirty; // a message was added since the last wrap
+float chat_wrap_width; // width the lines were wrapped to
+float chat_wrap_font; // drawfont the lines were measured with
 
 .vector prev_angles;
 .vector last_angles;

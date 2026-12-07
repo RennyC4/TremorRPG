@@ -17,8 +17,9 @@ Needs Python 3 with numpy and Pillow, and grass_bake.py next door (../grass): th
 are shared, so both masks always agree with the terrain the same way.
 
 Mask layout (must match glsl/tremor_rocks.glsl), 2048 x 2048, texel (i, j) = world (-32768 + 32 i, -32768 + 32 j):
-    R = how many stones 0..1 (from the terrain textures in ROCK_TEXTURES, minus steep slopes, water, holes,
-        buildings, and with a boost along the edges where barren ground meets grass)
+    R = how many stones 0..1 (from the terrain textures in ROCK_TEXTURES, far fewer where the ground is also
+        painted grass, none on steep slopes, water, holes or in buildings; a small boost where barren ground
+        meets grass)
     G = ground brightness (the terrain's own light level and painted shading; the same as the grass mask's G)
     B = stone colour 0..1: 0 grey (soil), 0.5 warm brown (red rock), 1 pale (sand); the average of STONE_HUE
         over the stony textures there
@@ -49,11 +50,17 @@ STONE_HUE = {
     "cliff":  0.5,
     "cliff2": 0.5,
 }
-EDGE_BOOST = 0.35        # extra stones where barren ground meets grass (the grass hides most of them)
-EDGE_RADIUS = 2          # in mask texels (32 units): how far the edge boost spreads
+EDGE_BOOST = 0.08        # a few extra stones where barren ground meets grass (was 0.35 until 2026-12-07)
+EDGE_RADIUS = 1          # in mask texels (32 units): how far the edge boost spreads (was 2)
+# fewer stones on grassy ground: the stone amount is multiplied by 1 - GRASS_CUT * smoothstep(GRASS_CUT_FROM,
+# GRASS_CUT_FULL, how much of the ground is painted grass). Mostly-grass ground keeps 1 - GRASS_CUT of its stones.
+GRASS_CUT = 0.9
+GRASS_CUT_FROM, GRASS_CUT_FULL = 0.15, 0.6
 SLOPE_FULL, SLOPE_NONE = 0.74, 0.55     # surface normal z: full stones above SLOPE_FULL, none below SLOPE_NONE
 WATER_MARGIN_NONE, WATER_MARGIN_FULL = 0.5, 3.0   # height above the water: none below +0.5, full from +3
-PROP_CLEAR_BELOW, PROP_CLEAR_ABOVE = 2.0, 400.0   # none where a BSP prop is this close above the ground
+PROP_CLEAR_BELOW, PROP_CLEAR_ABOVE = -4.0, 1024.0 # none where a BSP prop is solid between these heights above the
+                                                  # ground (the same as grass_bake.py: floors flush with the terrain,
+                                                  # tall halls like the town1 tavern)
 
 
 def smooth01(e0, e1, x):
@@ -188,6 +195,7 @@ def main():
     Bs = np.where(R > 0, B, 0)
     B = np.where((STONY <= 1e-4) & (near > 0), spread(Bs, EDGE_RADIUS), B)
 
+    R *= 1.0 - GRASS_CUT * smooth01(GRASS_CUT_FROM, GRASS_CUT_FULL, GRASS)
     R *= smooth01(SLOPE_NONE, SLOPE_FULL, NZ)
     R *= smooth01(water_z + WATER_MARGIN_NONE, water_z + WATER_MARGIN_FULL, H)
     R[HOLE] = 0

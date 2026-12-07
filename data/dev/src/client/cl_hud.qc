@@ -858,6 +858,158 @@ void(float screenwidth, float screenheight) Draw_ZoneName =
 	drawstring(pos, zonename, '18 18', '.9 .1 0', (sin(ZoneName_alpha.doalpha*0.40)*1), 0);
 };
 
+// =========================================================
+// CHAT BOX WORD WRAP
+// Wraps by measured width (stringwidth, colour codes ignored), so a line never
+// runs past the box whatever the font, resolution or UI scale.
+// A continued line keeps the colour that was active where the line broke.
+// =========================================================
+
+// Length of the colour code starting at idx (0 when there is none)
+float(string s, float idx) Chat_ColorCodeLen =
+{
+	string c;
+
+	if (substring(s, idx, 1) != "^")
+		return 0;
+
+	c = substring(s, idx + 1, 1);
+	if (c == "^")
+		return 2; // escaped caret
+	if (str2chr(c, 0) >= 48 && str2chr(c, 0) <= 57)
+		return 2; // ^0 .. ^9
+	if (c == "x" && idx + 4 < strlen(s))
+		return 5; // ^xRGB
+	return 0;
+};
+
+// Colour code still active at the end of s (starting from cur)
+string(string cur, string s) Chat_LastColor =
+{
+	float i, n, len;
+
+	len = strlen(s);
+	i = 0;
+	while (i < len)
+	{
+		n = Chat_ColorCodeLen(s, i);
+		if (n > 0)
+		{
+			if (substring(s, i + 1, 1) != "^")
+				cur = substring(s, i, n);
+			i += n;
+		}
+		else
+			i += 1;
+	}
+	return cur;
+};
+
+void(string line) Chat_PushLine =
+{
+	float i;
+
+	if (line == "")
+		return;
+
+	if (chat_lines[MAX_CHAT_LINES - 1] != "")
+		strunzone(chat_lines[MAX_CHAT_LINES - 1]);
+
+	for (i = MAX_CHAT_LINES - 1; i > 0; i--)
+		chat_lines[i] = chat_lines[i - 1];
+
+	chat_lines[0] = strzone(line);
+};
+
+// Break one message into lines no wider than maxw and push them
+void(string msg, float maxw, vector fsize) Chat_WrapMessage =
+{
+	float pos, len, e, n, cut, has_text;
+	string line, word, cand, color;
+
+	len = strlen(msg);
+	pos = 0;
+	line = "";
+	color = "";
+	has_text = FALSE;
+
+	while (pos <= len)
+	{
+		e = strstrofs(msg, " ", pos);
+		if (e < 0)
+			e = len;
+		word = substring(msg, pos, e - pos);
+		pos = e + 1;
+
+		if (!has_text)
+			cand = strcat(line, word);
+		else
+			cand = strcat(line, " ", word);
+
+		if (!has_text || stringwidth(cand, TRUE, fsize) <= maxw)
+		{
+			line = cand;
+			has_text = TRUE;
+		}
+		else
+		{
+			Chat_PushLine(line);
+			color = Chat_LastColor(color, line);
+			line = strcat(color, word);
+		}
+
+		// a single word wider than the box: cut it by characters
+		while (stringwidth(line, TRUE, fsize) > maxw)
+		{
+			cut = 0;
+			n = 0;
+			while (n < strlen(line))
+			{
+				e = Chat_ColorCodeLen(line, n);
+				if (e == 0)
+					e = 1;
+				if (stringwidth(substring(line, 0, n + e), TRUE, fsize) > maxw)
+					break;
+				n += e;
+				if (e == 1 || substring(line, n - e + 1, 1) == "^")
+					cut = n; // only cut after a visible character
+			}
+			if (cut <= 0)
+				break; // box narrower than one character, give up
+
+			Chat_PushLine(substring(line, 0, cut));
+			color = Chat_LastColor(color, substring(line, 0, cut));
+			line = strcat(color, substring(line, cut, -1));
+		}
+	}
+
+	if (has_text)
+		Chat_PushLine(line);
+};
+
+// Rebuild the visible lines from the stored messages, oldest first
+void(float maxw, vector fsize) Chat_Rewrap =
+{
+	float i;
+
+	for (i = 0; i < MAX_CHAT_LINES; i++)
+	{
+		if (chat_lines[i] != "")
+			strunzone(chat_lines[i]);
+		chat_lines[i] = "";
+	}
+
+	for (i = MAX_CHAT_MSGS - 1; i >= 0; i--)
+	{
+		if (chat_msgs[i] != "")
+			Chat_WrapMessage(chat_msgs[i], maxw, fsize);
+	}
+
+	chat_wrap_width = maxw;
+	chat_wrap_font = drawfont;
+	chat_wrap_dirty = FALSE;
+};
+
 void() Draw_ChatLog =
 {
 	// =========================================================
@@ -886,8 +1038,14 @@ void() Draw_ChatLog =
 	sui_border_box([0, 0], size, 2, '0 0 0', 0.1, 0);
 
 	// =========================================================
-	// CHAT TEXT
+	// CHAT TEXT (wrapped to the box, re-wrapped when the box or font changes)
 	// =========================================================
+	float text_x = UI(2);
+	float wrap_w = size_x - text_x * 2 - UI(2);
+
+	if (chat_wrap_dirty || fabs(wrap_w - chat_wrap_width) > 0.5 || drawfont != chat_wrap_font)
+		Chat_Rewrap(wrap_w, MENU_TEXT_SMALL);
+
 	float y = UI(4);
 	float i;
 
@@ -895,10 +1053,10 @@ void() Draw_ChatLog =
 
 	for (i = MAX_CHAT_LINES - 1; i >= 0; i--)
 	{
-		if (!chat_lines[i])
+		if (chat_lines[i] == "")
 			continue;
 
-		sui_text([UI(2), y], MENU_TEXT_SMALL, chat_lines[i], '1 1 1', 1, 0);
+		sui_text([text_x, y], MENU_TEXT_SMALL, chat_lines[i], '1 1 1', 1, 0);
 
 		y += line_step;
 	}

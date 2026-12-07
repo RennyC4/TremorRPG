@@ -23,9 +23,10 @@ grass height texture (textures/tremor_grass_height.png), so after editing the te
 Then restart the game (or vid_reload). Add  --preview preview.png  to also get a small map of where stones lie.
 
 Settings at the top of the script: which textures get stones and how many (ROCK_TEXTURES), the stone colour per
-texture (STONE_HUE: 0 grey, 0.5 warm brown, 1 pale sandy), how far they spill into the grass (EDGE_BOOST /
-EDGE_RADIUS), how steep a slope can be (SLOPE_FULL / SLOPE_NONE), how far above the water they start, and how
-much room props get.
+texture (STONE_HUE: 0 grey, 0.5 warm brown, 1 pale sandy), how much grass-painted ground thins them out
+(GRASS_CUT: 0.9 = mostly-grass ground keeps a tenth of its stones), how far they spill into the grass
+(EDGE_BOOST / EDGE_RADIUS), how steep a slope can be (SLOPE_FULL / SLOPE_NONE), how far above the water they
+start, and how much room props get.
 
 
 rocks_assets.py   (only to change the stones themselves)

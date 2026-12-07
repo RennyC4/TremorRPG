@@ -475,6 +475,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	renderscene(); // does what you think it does
+	SkyOrb_DrawRays(width, height); // the sun's god rays over the finished 3D view, before any HUD (cl_sky.qc)
 	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)
 
 	CSQC_DrawMonsterPlaques();
@@ -750,19 +751,24 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	return FALSE;
 };
 
+// Store one raw chat message; the chat box wraps it to its own width when it draws
 void(string msg) CSQC_AddChatMessage =
 {
     float i;
 
+    if (chat_msgs[MAX_CHAT_MSGS - 1] != "")
+        strunzone(chat_msgs[MAX_CHAT_MSGS - 1]);
+
     // shift everything down
-    for (i = MAX_CHAT_LINES - 1; i > 0; i--)
+    for (i = MAX_CHAT_MSGS - 1; i > 0; i--)
     {
-        chat_lines[i] = chat_lines[i - 1];
-        chat_times[i] = chat_times[i - 1];
+        chat_msgs[i] = chat_msgs[i - 1];
+        chat_msg_times[i] = chat_msg_times[i - 1];
     }
 
-    chat_lines[0] = msg;
-    chat_times[0] = time;
+    chat_msgs[0] = strzone(msg);
+    chat_msg_times[0] = time;
+    chat_wrap_dirty = TRUE;
 };
 
 string(string s) StripColors =
@@ -786,64 +792,26 @@ string(string s) StripColors =
     return out;
 };
 
+// Add a chat line (may hold several lines separated by \n).
+// Wrapping to the box width happens in Draw_ChatLog (Chat_Rewrap, cl_hud.qc), by measured pixel width.
 void(string msg) CSQC_WrapAndAddChat =
 {
-    string clean = StripColors(msg);
-    float len = strlen(clean);
-    float pos = 0;
+    float nl;
 
-    float real_index = 0; // index into original string
+    // drop trailing newlines (server prints often end with one)
+    while (strlen(msg) > 0 && substring(msg, strlen(msg) - 1, 1) == "\n")
+        msg = substring(msg, 0, strlen(msg) - 1);
 
-    while (pos < len)
+    nl = strstrofs(msg, "\n", 0);
+    while (nl >= 0)
     {
-        float max = CHAT_LINE_CHARS;
-        float end = pos + max;
-
-        if (end >= len)
-        {
-            CSQC_AddChatMessage(substring(msg, real_index, strlen(msg)));
-            break;
-        }
-
-        float cut = end;
-
-        // find last space
-        while (cut > pos && substring(clean, cut, 1) != " ")
-            cut--;
-
-        if (cut == pos)
-            cut = end;
-
-        // Now: get corresponding real string indices
-        float clean_i = 0;
-        float real_i = 0;
-
-        while (clean_i < cut && real_i < strlen(msg))
-        {
-            if (substring(msg, real_i, 1) == "^")
-                real_i += 2;
-            else
-            {
-                clean_i++;
-                real_i++;
-            }
-        }
-
-        string line = substring(msg, real_index, real_i - real_index);
-        CSQC_AddChatMessage(line);
-
-        real_index = real_i;
-
-        // Skip spaces
-        while (real_index < strlen(msg) &&
-               substring(msg, real_index, 1) == " ")
-        {
-            real_index++;
-            pos++;
-        }
-
-        pos = cut;
+        CSQC_AddChatMessage(substring(msg, 0, nl));
+        msg = substring(msg, nl + 1, -1);
+        nl = strstrofs(msg, "\n", 0);
     }
+
+    if (msg != "")
+        CSQC_AddChatMessage(msg);
 };
 
 void(entity speaker, string msg) FloatingText_Add =
