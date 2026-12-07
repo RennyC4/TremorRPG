@@ -278,6 +278,7 @@ noref void() CSQC_WorldLoaded =
 	Water_Init(); // water shader lighting cvars (cl_water.qc)
 	Wind_Init(); // tree leaf wind cvar (cl_wind.qc)
 	Grass_Init(); // grass on the grass-painted terrain (cl_grass.qc)
+	Rocks_Init(); // stones and gravel on sandy / barren terrain (cl_rocks.qc)
 	Storm_Init(); // thunderstorm level, lightning bolts and thunder (cl_storm.qc)
 	DayNight_Init(); // smooth day / night from the server's clock (cl_daynight.qc)
 	SkyOrb_Init(); // sun and moon in the sky, following the clock (cl_sky.qc)
@@ -472,6 +473,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Wind_Update(); // tree leaf wind from the rain: stronger in showers, blowing with the rain (cl_wind.qc)
 	Water_DrawPlane(getproperty(VF_ORIGIN)); // the terrain water plane (cl_water.qc)
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
+	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	renderscene(); // does what you think it does
 	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)
 

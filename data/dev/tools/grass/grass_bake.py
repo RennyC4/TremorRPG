@@ -42,7 +42,9 @@ GRASS_TEXTURES = ("grass", "grass2")    # terrain texture names that get grass (
 GRASS2_TEXTURE = "grass2"               # tinted with tremor_grass_tint2 instead of tremor_grass_tint
 SLOPE_FULL, SLOPE_NONE = 0.80, 0.66     # surface normal z: full grass above SLOPE_FULL, none below SLOPE_NONE
 WATER_MARGIN_NONE, WATER_MARGIN_FULL = 1.0, 6.0   # height above the water: none below +1, full from +6
-PROP_CLEAR_BELOW, PROP_CLEAR_ABOVE = 2.0, 400.0   # no grass where a BSP prop is this close above the ground
+PROP_CLEAR_BELOW, PROP_CLEAR_ABOVE = -4.0, 1024.0 # no grass where a BSP prop is solid between these heights above the ground
+                                                  # (below 0: a floor whose top is flush with or just under the terrain;
+                                                  #  1024: a tall hall's roof still counts, e.g. the town1 tavern at ~500)
 
 # ---------------------------------------------------------------- FTE terrain constants (gl_terrain.h)
 SECTHEIGHTSIZE, SECTTEXSIZE, SECTIONSPERBLOCK = 17, 64, 16
