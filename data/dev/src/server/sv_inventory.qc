@@ -446,7 +446,8 @@ float(entity targ, string itemname, float count) AddToInventory =
 {
     float i;
 
-	if (itemname == "Unarmed" || itemname == "Empty")
+	// Empty equipment slot placeholders are never items (also drops any "None" an older save still has)
+	if (itemname == "" || itemname == "Unarmed" || itemname == "Empty" || itemname == "None")
 		return FALSE; // that'd be silly
 
     // first see if item already exists, then add it

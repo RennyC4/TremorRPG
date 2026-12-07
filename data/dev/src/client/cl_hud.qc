@@ -706,6 +706,10 @@ var float autocvar_minimap_cache = 1; // "var" so it stays a cvar, not a constan
 float minimap_rendered_time;
 vector minimap_rendered_origin;
 float minimap_shader_ready;
+float minimap_prerendered; // Minimap_PreRender looked after the texture this frame
+
+// SetListener (#351) with its velocity argument, which cl_defs.qc's declaration leaves out
+void(vector origin, vector forward, vector right, vector up, float reverbtype, vector velocity) Minimap_SetListener = #351;
 
 .float minimap_drawmask; // drawmask saved while the minimap adds the engine's entities
 
@@ -796,6 +800,78 @@ void(vector center, float scale, float half_px) WorldMap_DrawDots =
 	}
 };
 
+// Is the cached minimap texture due for a re-render?
+float() Minimap_Due =
+{
+	return (time - minimap_rendered_time >= MINIMAP_REFRESH || time < minimap_rendered_time ||
+		vlen(vPlayerOrigin - minimap_rendered_origin) >= MINIMAP_REFRESH_DIST);
+};
+
+// Render the terrain into the "minimap" texture, centred on the player
+void() Minimap_RenderTexture =
+{
+	minimap_rendered_time = time;
+	minimap_rendered_origin = vPlayerOrigin;
+
+	setviewprop(VF_RT_DESTCOLOUR, "minimap", IMGFMT_R8G8B8A8, [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE]);
+	WorldMap_RenderTerrain([0, 0], [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE], minimap_rendered_origin, 90, MINIMAP_RT_FOV, autocvar_minimap == "full");
+	setviewprop(VF_RT_DESTCOLOUR, ""); // back to drawing on the screen
+};
+
+// The underwater screen flash (2026-12-07):
+// Every renderscene() sets the engine's underwater colour tint (v_cshift_water) from where ITS camera is
+// (FTE Surf_SetupFrame -> V_SetContentsColor), and the tint that gets shown is whatever the LAST
+// renderscene of the frame left. The minimap used to re-render from the HUD, after the main view, with its
+// camera 1500 units up in the air. So every 0.25 s (or 64 units moved) the "in air" tint won and the
+// underwater tint vanished for a frame: a flash 4+ times a second while swimming under water.
+// So the texture is rendered here instead, at the start of CSQC_UpdateView, before the main view.
+// FTE's sound listener has the opposite rule (the FIRST renderscene of the frame sets it), so after the
+// main renderscene Minimap_RestoreListener puts the listener back on the main camera.
+// Returns TRUE if it rendered this frame (then Minimap_RestoreListener must be called).
+float() Minimap_PreRender =
+{
+	minimap_prerendered = FALSE;
+
+	// the same conditions as the HUD's minimap (Player_Screen, cl_player.qc), except that it also keeps
+	// the texture fresh behind menus and while idle, so it's never stale when the minimap comes back
+	if (!autocvar_minimap_cache)
+		return FALSE;
+	if (autocvar_minimap == "off" || autocvar_minimap == "")
+		return FALSE;
+	if (substring(world.model, -3, 3) != "hmp")
+		return FALSE;
+	if (getstatf(STAT_HEALTH) <= 0)
+		return FALSE;
+
+	minimap_prerendered = TRUE;
+	if (!Minimap_Due())
+		return FALSE;
+
+	Minimap_RenderTexture();
+	return TRUE;
+};
+
+// After the main renderscene, on a frame Minimap_PreRender rendered: the minimap's render (the first one this
+// frame) took the sound listener up to its camera, so set it to the main camera, as the engine would have.
+void() Minimap_RestoreListener =
+{
+	vector old_fw, old_rt, old_up, vel;
+
+	old_fw = v_forward; // makevectors below mustn't change these for later code
+	old_rt = v_right;
+	old_up = v_up;
+	vel = '0 0 0';
+
+	makevectors(getproperty(VF_ANGLES));
+	if (localplayer)
+		vel = localplayer.velocity; // the engine uses the player's velocity (only for doppler, s_doppler is 0)
+	Minimap_SetListener(getproperty(VF_ORIGIN), v_forward, v_right, v_up, 0, vel);
+
+	v_forward = old_fw;
+	v_right = old_rt;
+	v_up = old_up;
+};
+
 void(vector pos, vector canvas_size) WorldMap_Draw =
 {
 	vector center = pos + canvas_size * 0.5;
@@ -804,17 +880,10 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 
 	if (autocvar_minimap_cache)
 	{
-		// re-render the terrain texture only when it's due
-		if (time - minimap_rendered_time >= MINIMAP_REFRESH || time < minimap_rendered_time ||
-			vlen(vPlayerOrigin - minimap_rendered_origin) >= MINIMAP_REFRESH_DIST)
-		{
-			minimap_rendered_time = time;
-			minimap_rendered_origin = vPlayerOrigin;
-
-			setviewprop(VF_RT_DESTCOLOUR, "minimap", IMGFMT_R8G8B8A8, [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE]);
-			WorldMap_RenderTerrain([0, 0], [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE], minimap_rendered_origin, 90, MINIMAP_RT_FOV, autocvar_minimap == "full");
-			setviewprop(VF_RT_DESTCOLOUR, ""); // back to drawing on the screen
-		}
+		// The texture is normally re-rendered by Minimap_PreRender, before the main view (see there).
+		// This is only a fallback for a frame where that didn't run (e.g. minimap_cache just switched on).
+		if (!minimap_prerendered && Minimap_Due())
+			Minimap_RenderTexture();
 
 		// the texture is centred where it was rendered, shift it by how far we've moved since
 		vector delta = minimap_rendered_origin - vPlayerOrigin;

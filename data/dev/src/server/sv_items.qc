@@ -36,6 +36,18 @@ string(string line) Item_Key =
 //
 //
 
+// Put the item a slot held back in the inventory when something else is equipped over it.
+// TRUE when there's nothing to put back (an empty slot's placeholder name) or it fit, FALSE when the inventory is full.
+// This has to be its own check, not "self.helmetname != "None" && !AddToInventory(...)": && doesn't short-circuit
+// in this project (fteqcc.ini "flag lo false"), so AddToInventory ran even for an empty slot and put a "None"
+// (or "Plain Clothes", or an extra arrow) in the inventory.
+float(string olditem, string placeholder) Equip_ReturnOld =
+{
+	if (olditem == "" || olditem == placeholder)
+		return TRUE;
+	return AddToInventory(self, olditem, 1);
+};
+
 void(string itemname, float id) Player_EquipItem =
 {
 	string line;
@@ -106,17 +118,23 @@ void(string itemname, float id) Player_EquipItem =
 		if (strstrofs(lname, "arrow", 0) == -1)
 		{
 			RemoveFromInventory(self, itemname, 1);
-			if (strstrofs(lname2, "arrow", 0) == -1 && self.main_hand != "Unarmed" && !AddToInventory(self, self.main_hand, 1))
+			if (strstrofs(lname2, "arrow", 0) == -1) // equipped arrows aren't put back (nested: && doesn't short-circuit)
 			{
-				AddToInventory(self, itemname, 1);
+				if (!Equip_ReturnOld(self.main_hand, "Unarmed"))
+				{
+					AddToInventory(self, itemname, 1);
+					fclose(v);
+					return;
+				}
+			}
+		}
+		else if (strstrofs(lname2, "arrow", 0) == -1)
+		{
+			if (!Equip_ReturnOld(self.main_hand, "Unarmed"))
+			{
 				fclose(v);
 				return;
 			}
-		}
-		else if (strstrofs(lname2, "arrow", 0) == -1 && self.main_hand != "Unarmed" && !AddToInventory(self, self.main_hand, 1))
-		{
-			fclose(v);
-			return;
 		}
 
 		// Equip new weapon
@@ -158,7 +176,7 @@ void(string itemname, float id) Player_EquipItem =
 		}
 
 		RemoveFromInventory(self, itemname, 1);
-		if (self.armorname != "Plain Clothes" && !AddToInventory(self, self.armorname, 1))
+		if (!Equip_ReturnOld(self.armorname, "Plain Clothes"))
 		{
 			AddToInventory(self, itemname, 1);
 			fclose(v);
@@ -200,7 +218,7 @@ void(string itemname, float id) Player_EquipItem =
 		}
 
 		RemoveFromInventory(self, itemname, 1);
-		if (self.off_hand != "Empty" && !AddToInventory(self, self.off_hand, 1))
+		if (!Equip_ReturnOld(self.off_hand, "Empty"))
 		{
 			AddToInventory(self, itemname, 1);
 			fclose(v);
@@ -238,7 +256,7 @@ void(string itemname, float id) Player_EquipItem =
 		}
 
 		RemoveFromInventory(self, itemname, 1);
-		if (self.helmetname != "None" && !AddToInventory(self, self.helmetname, 1))
+		if (!Equip_ReturnOld(self.helmetname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
 			fclose(v);
@@ -276,7 +294,7 @@ void(string itemname, float id) Player_EquipItem =
 		}
 
 		RemoveFromInventory(self, itemname, 1);
-		if (self.greavesname != "None" && self.greavesname != "" && !AddToInventory(self, self.greavesname, 1))
+		if (!Equip_ReturnOld(self.greavesname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
 			fclose(v);
@@ -314,7 +332,7 @@ void(string itemname, float id) Player_EquipItem =
 		}
 
 		RemoveFromInventory(self, itemname, 1);
-		if (self.capename != "None" && self.capename != "" && !AddToInventory(self, self.capename, 1))
+		if (!Equip_ReturnOld(self.capename, "None"))
 		{
 			AddToInventory(self, itemname, 1);
 			fclose(v);

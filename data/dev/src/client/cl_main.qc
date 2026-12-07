@@ -418,6 +418,10 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 	CameraOrbit_Update(health, atbonfire, getstatf(STAT_MENU)); // hold-to-orbit camera key (cl_camera.qc)
 
+	// The minimap texture, BEFORE the main view: whichever renderscene comes last sets the underwater tint,
+	// and the minimap's camera is up in the air (cl_hud.qc, Minimap_PreRender).
+	float minimap_listener = Minimap_PreRender();
+
 	clearscene(); // clear and update our global screen resolution vars
 	
 	DrawDynamicLights();
@@ -497,6 +501,8 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)
 	renderscene(); // does what you think it does
+	if (minimap_listener)
+		Minimap_RestoreListener(); // the minimap rendered first this frame and took the sound listener (cl_hud.qc)
 	SkyOrb_DrawRays(width, height); // the sun's god rays over the finished 3D view, before any HUD (cl_sky.qc)
 	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)
 
