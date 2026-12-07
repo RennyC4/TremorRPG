@@ -279,3 +279,12 @@ void(entity p, float fresh) Social_PlayerLoaded; // sv_social.qc: character load
 void(entity p) Social_NewCharacter; // sv_social.qc: brand new character
 void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
+
+//
+// Guild Bank (2026-12-06): see sv_guildbank.qc and enums.qc
+//
+.float gbank_view; // tab being looked at (0 .. GBANK_TABS-1), GBANK_VIEW_LOG or GBANK_VIEW_SETTINGS
+void(string gname) GBank_Wipe; // sv_guildbank.qc: empty bank for a guild that's created / deleted
+float(string gname) GBank_HasContents; // sv_guildbank.qc: gold or items left in it?
+void(string gname) GBank_RefreshViewers; // sv_guildbank.qc: resend to this node's players who have it open
+void(entity p) GBank_GuildChanged; // sv_guildbank.qc: the player's guild / rank changed

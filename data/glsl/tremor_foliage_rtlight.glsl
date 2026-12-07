@@ -328,6 +328,11 @@ void main ()
 		bases.rgb *= bases.a;
 	#endif
 #endif
+#ifdef ALPHATEST
+	//Tremor: the leaves are alpha tested, so light only the parts the base pass drew.
+	if (!(bases.a ALPHATEST))
+		discard;
+#endif
 #ifdef UPPER
 	vec4 uc = texture2D(s_upper, tcbase);
 	bases.rgb += uc.rgb*e_uppercolour*uc.a;

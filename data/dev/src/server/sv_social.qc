@@ -556,6 +556,8 @@ void(float g) Guild_Delete =
 		if (gm_guild[m] == g)
 			Guild_FreeMemberSlot(m);
 	}
+	if (guild_name[g] != "")
+		GBank_Wipe(guild_name[g]); // its guild bank goes with it (sv_guildbank.qc)
 	guild_used[g] = FALSE;
 	guild_name[g] = "";
 	guild_motd[g] = "";
@@ -850,6 +852,13 @@ void(string gname) Guild_RefreshLocal =
 
 		if (resend)
 			Guild_SendInfo(p, (p.menu == MENU_SOCIAL));
+
+		// Left the guild or changed rank while looking at the guild bank (sv_guildbank.qc)
+		if (p.menu == MENU_GUILDBANK)
+		{
+			if (old != p.guildname || oldrank != p.guild_rank)
+				GBank_GuildChanged(p);
+		}
 	}
 };
 
@@ -946,6 +955,7 @@ void(string gname) CSEv_SocialGuildCreate_s =
 	guild_used[g] = TRUE;
 	guild_name[g] = gname;
 	guild_motd[g] = "";
+	GBank_Wipe(gname); // no leftovers from an older guild of the same name (sv_guildbank.qc)
 
 	gm_name[m] = self.loginname;
 	gm_guild[m] = g;
@@ -1154,6 +1164,11 @@ void() CSEv_SocialGuildLeave =
 
 	if (Guild_MemberCount(g) <= 1)
 	{
+		if (GBank_HasContents(gname)) // sv_guildbank.qc
+		{
+			Social_Notify(self, "^1Empty the guild bank first: as its last member, leaving disbands the guild.");
+			return;
+		}
 		Guild_Delete(g);
 		Guild_Commit(gname);
 		Social_Notify(self, sprintf("^7You left <%s>. As its last member, the guild has been disbanded.", gname));
@@ -1196,6 +1211,12 @@ void() CSEv_SocialGuildDisband =
 	if (gm_rank[m] != GUILD_RANK_LEADER)
 	{
 		Social_Notify(self, "^1Only the Guild Master can disband the guild.");
+		return;
+	}
+
+	if (GBank_HasContents(gname)) // sv_guildbank.qc
+	{
+		Social_Notify(self, "^1Empty the guild bank before you disband the guild (any banker NPC).");
 		return;
 	}
 
@@ -1919,6 +1940,15 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 			return;
 		Guild_Load();
 		Guild_RefreshLocal(info);
+		return;
+	}
+
+	// The guild bank of guild info changed on node from (sv_guildbank.qc)
+	if (cmd == "tr_gbsync")
+	{
+		if (from == Social_NodeToken())
+			return;
+		GBank_RefreshViewers(info);
 		return;
 	}
 

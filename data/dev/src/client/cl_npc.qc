@@ -321,6 +321,13 @@ void() User_NPCDialogue =
 	{
 		if (my_button("npc_bank", [UI(-2.5), UI(-2.5)], btn_large, "Banking", ""))
 			sendevent("PlayerShowBanking", "");
+
+		// Guild bank, for players in a guild (cl_guildbank.qc)
+		if (social_guild != "")
+		{
+			if (my_button("npc_gbank", [UI(-92.5), UI(-2.5)], btn_large, "Guild Bank", ""))
+				sendevent("PlayerShowGuildBank", "");
+		}
 	}
 	else if (buysell == 3)
 	{
@@ -695,6 +702,7 @@ void() User_NPCBanking =
 	// input box for numbers
 	sui_fill(pos, '240 25 0', MENU_BG_DARK, 0.75, 0);
 	text_input_control("gold_deposit", pos, [240, 25], 31, BANK_AMOUNT, cursor, FALSE);
+	GBank_TrackFocus("gold_deposit"); // keys type into the field instead of running binds (cl_guildbank.qc)
 	sui_border_box(pos, '240 25 0', 2, MENU_BORDER, 0.3, 0);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_CENTER]);
@@ -720,4 +728,13 @@ void() User_NPCBanking =
 	// Dialogue button
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
 	my_button("npc_talk", pos, [50, 22.5], "Dialogue", "") ? sendevent("PlayerShowDialogue", "") : 0;
+
+	// Guild bank, for players in a guild (cl_guildbank.qc)
+	if (social_guild != "")
+	{
+		sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_END]);
+		my_button("npc_gbank", pos, [70, 22.5], "Guild Bank", "") ? sendevent("PlayerShowGuildBank", "") : 0;
+	}
+
+	sui_pop_frame();
 };

@@ -588,6 +588,8 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	// Enter in a Social screen text field submits it, before the UI would take it as a click (cl_social.qc)
 	if (Social_EnterKey(evtype, scanx))
 		return TRUE;
+	if (GBank_EnterKey(evtype, scanx)) // same for the guild bank's tab name field (cl_guildbank.qc)
+		return TRUE;
 
 	// Send input to UI if a menu is active, or cursor mode is toggled on
 	// (the login screen sends input to the UI itself further down, don't send it twice)
@@ -606,6 +608,10 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				// Social (cl_social.qc): typing in a Social screen field, the right-click player menu in
 				// cursor mode, Escape closing the player menu / inspect window
 				if (Social_KeyDown(player_menu, scanx, bind))
+					return TRUE;
+
+				// Typing in a guild bank / personal bank text field (cl_guildbank.qc)
+				if (GBank_KeyDown(player_menu, scanx))
 					return TRUE;
 
 				// Camera key: tap toggles first / third person on release, hold + mouse orbits (cl_camera.qc).
@@ -979,6 +985,13 @@ void() CSQC_Parse_Event =
 	{
 		if (event <= CSQC_SOCIAL_INSPECT)
 			Social_Parse(event);
+	}
+
+	// guild bank (cl_guildbank.qc)
+	if (event >= CSQC_GBANK_INFO)
+	{
+		if (event <= CSQC_GBANK_LOG)
+			GBank_Parse(event);
 	}
 
 	// magic update

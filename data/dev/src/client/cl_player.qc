@@ -921,6 +921,11 @@ void() Player_Screen =
 			Draw_QuestTracker();
 			User_NPCQuestPreview();
 		}		
+		if (player_menu == MENU_GUILDBANK)
+		{
+			Draw_EventLog();
+			User_GuildBankScreen(); // cl_guildbank.qc
+		}
 		if (player_menu == MENU_SOCIAL)
 		{
 			Draw_EventLog();

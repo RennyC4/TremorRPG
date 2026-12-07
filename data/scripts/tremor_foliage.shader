@@ -12,8 +12,13 @@
 //                          (default "0.8 0.6 0.25" = a slight breeze; 1 = windy; 0 = still)
 //   tremor_wind_speed      how fast it moves (default 1)
 //
-// These replace the shaders FTE generates from tree.glb's own material, with the same settings
-// (double-sided, alpha blended, PBR metal 0 / roughness 0.5). FTE names gltf materials
+// These replace the shaders FTE generates from tree.glb's own material (double-sided, PBR metal 0 /
+// roughness 0.5), except that the leaves are alpha TESTED (cutoff 0.5), not alpha blended.
+// Blended surfaces don't write depth and FTE doesn't sort them back to front per tree, so far trees
+// drew over near ones (and a tree's own leaf cards overlapped in the wrong order). The leaf texture's
+// alpha is ~all 0 or 255, so testing looks the same, writes depth, and needs no sorting at all.
+// noshadows keeps the old behaviour (blended leaves never cast shadows; the shadow pass has no wind).
+// FTE names gltf materials
 // "<model path>/<material index>/<material name>" (mod_gltf_privatematerials 1, the default).
 // The second block covers mod_gltf_privatematerials 0.
 // FTE only reads shader scripts at startup / vid_reload, so restart the game after changing this file.
@@ -21,10 +26,10 @@
 models/tree.glb/1/tree-branches-mix-diffuse.002
 {
 	cull disable
-	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE
+	surfaceparm noshadows
+	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
-		blendfunc blend
 	}
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0 0.5 1
@@ -32,11 +37,10 @@ models/tree.glb/1/tree-branches-mix-diffuse.002
 
 	bemode rtlight
 	{
-		program tremor_foliage_rtlight#ORM
+		program tremor_foliage_rtlight#ORM#ALPHATEST=>0.5
 		{
 			map $diffuse
 			blendfunc add
-			nodepth
 		}
 		fte_basefactor 1 1 1 1
 		fte_specularfactor 1 0 0.5 1
@@ -47,10 +51,10 @@ models/tree.glb/1/tree-branches-mix-diffuse.002
 tree-branches-mix-diffuse.002
 {
 	cull disable
-	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE
+	surfaceparm noshadows
+	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
-		blendfunc blend
 	}
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0 0.5 1
@@ -58,11 +62,10 @@ tree-branches-mix-diffuse.002
 
 	bemode rtlight
 	{
-		program tremor_foliage_rtlight#ORM
+		program tremor_foliage_rtlight#ORM#ALPHATEST=>0.5
 		{
 			map $diffuse
 			blendfunc add
-			nodepth
 		}
 		fte_basefactor 1 1 1 1
 		fte_specularfactor 1 0 0.5 1

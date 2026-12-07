@@ -222,3 +222,109 @@ string(float id, string who) Emote_Text =
 	}
 	return "";
 };
+
+//
+// Guild Bank (2026-12-06): shared between SSQC and CSQC (sv_guildbank.qc / cl_guildbank.qc)
+//
+// WoW style: a guild's shared vault of items and gold, opened at any banker NPC ("Guild Bank" button).
+// Tabs of GBANK_SLOTS slots (the first is free, the Guild Master buys more with guild gold), a per tab
+// minimum rank to withdraw, daily gold / withdrawal limits per rank, and a log of the latest transactions.
+// Every member can deposit. One file per guild: chr/gbank_<guild>.gbk (see sv_guildbank.qc).
+//
+#define CSQC_GBANK_INFO 37 // header: guild, gold, tabs, your rank, what you may still take today, tab names / ranks, limits
+#define CSQC_GBANK_TAB 38 // byte tab, byte n, n x (byte slot, string item, float count): the contents of one tab
+#define CSQC_GBANK_LOG 39 // byte total, byte index, string line (total 0 = empty log). Next free CGAMEPACKET id: 40
+
+#define GBANK_TABS 4
+#define GBANK_SLOTS 30 // per tab, one item type per slot (stacks have no limit, like the inventory)
+#define GBANK_LOG_MAX 30
+#define GBANK_TABNAME_MAX 16
+#define GBANK_GOLD_MAX 10000000
+#define GBANK_UNLIMITED -1 // daily limit value: no limit
+
+#define GBANK_VIEW_LOG 10 // views besides the tabs (0 .. GBANK_TABS-1)
+#define GBANK_VIEW_SETTINGS 11
+
+#define GBANK_LIMIT_GOLD 0
+#define GBANK_LIMIT_ITEMS 1
+
+// Gold from the guild bank that unlocks tab t (tab 0 is free)
+float(float t) GBank_TabCost =
+{
+	if (t == 1)
+		return 250;
+	if (t == 2)
+		return 1000;
+	if (t == 3)
+		return 2500;
+	return 0;
+};
+
+// The values the Guild Master can pick from for the daily limits, as steps (last one = no limit)
+#define GBANK_STEPS 9
+float(float kind, float step) GBank_StepValue =
+{
+	if (step >= GBANK_STEPS - 1)
+		return GBANK_UNLIMITED;
+	if (kind == GBANK_LIMIT_GOLD)
+	{
+		switch (step)
+		{
+			case 0: return 0;
+			case 1: return 10;
+			case 2: return 50;
+			case 3: return 100;
+			case 4: return 250;
+			case 5: return 500;
+			case 6: return 1000;
+			case 7: return 5000;
+		}
+		return 0;
+	}
+	switch (step)
+	{
+		case 0: return 0;
+		case 1: return 1;
+		case 2: return 2;
+		case 3: return 3;
+		case 4: return 5;
+		case 5: return 10;
+		case 6: return 25;
+		case 7: return 50;
+	}
+	return 0;
+};
+
+// Step of a limit value (the nearest step at or below it)
+float(float kind, float value) GBank_StepOf =
+{
+	float s;
+
+	if (value < 0)
+		return GBANK_STEPS - 1;
+	for (s = GBANK_STEPS - 2; s > 0; s--)
+	{
+		if (GBank_StepValue(kind, s) <= value)
+			return s;
+	}
+	return 0;
+};
+
+string(float value) GBank_LimitText =
+{
+	if (value < 0)
+		return "Unlimited";
+	return ftos(value);
+};
+
+// Tab names: one line, no ":" (the file and cluster events use it as a separator), at most GBANK_TABNAME_MAX
+string(string tname) GBank_CleanTabName =
+{
+	tname = strreplace("\n", " ", tname);
+	tname = strreplace("\r", " ", tname);
+	tname = strreplace(":", " ", tname);
+	tname = strtrim(tname);
+	if (strlen(tname) > GBANK_TABNAME_MAX)
+		tname = substring(tname, 0, GBANK_TABNAME_MAX);
+	return tname;
+};
