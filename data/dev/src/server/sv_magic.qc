@@ -62,6 +62,15 @@ void(string spellname) CSEv_EquipSpell_s =
 	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
 
+	// No swapping spells mid-cast: the charged spell fires with the current spell_power_min/max,
+	// so memorizing another spell during the charge would change its power (e.g. Light Heal healing for Thorn's numbers).
+	// Covers the magic screen "Equip" button and hotbar spell slots, which both come through here.
+	if (self.cast_finished > time && self.cast_finished_spell != "")
+	{
+		sprint(self, PRINT_HIGH, "^1You can't change spells while casting!\n");
+		return;
+	}
+
 	if (requested == "None")
 		known = TRUE;
 	else
