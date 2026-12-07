@@ -287,7 +287,9 @@ void(float id, string itemname) Player_UseItem =
 	}
 	else if (id == 1) // lantern
 	{
-		if (!self.waterlevel)
+		// Same threshold as the auto-extinguish in WaterUpdate (sv_player.qc): waist deep (waterlevel 2).
+		// Wading with only the feet wet (waterlevel 1) no longer blocks it.
+		if (self.waterlevel < 2)
 		{
 			if (!self.bonfire)
 			{
