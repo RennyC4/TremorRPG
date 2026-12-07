@@ -19,6 +19,13 @@ var float autocvar_tremor_water_auto = 1;
 #define WATER_PLANE_CELL 4096   // quad size
 #define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
 
+// The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
+// because this file is compiled first and uses them.
+vector sky_sun_dir;         // unit vector towards the sun
+vector sky_moon_dir;        // unit vector towards the moon
+float sky_sun_up;           // 0 .. 1, fades in and out at the horizon
+float sky_moon_up;          // 0 .. 1, the same, and 0 in full daylight
+
 vector water_light, water_sky, water_sun;   // current (eased) values
 float water_rough;
 vector water_light_w, water_sky_w, water_sun_w; // last values written to the cvars
@@ -99,12 +106,10 @@ void() Water_Update =
 	{	// blend dawn / day / dusk / night with the time-of-day weights (DayNight_Update sets dn_w_* each frame)
 		light = DN_MixV('0.8 0.72 0.7', '1 1 1', '0.75 0.5 0.38', '0.16 0.18 0.28');
 		sky = DN_MixV('0.55 0.55 0.65', '0.42 0.62 0.85', '0.6 0.4 0.35', '0.05 0.07 0.13');
-		// the sun / moon direction swings over between dusk and night and back at dawn: blend the
-		// highlight strengths separately so it fades out and in rather than sliding across the sky
-		sun = normalize('0.85 0.1 0.3') * (0.8 * dn_w_dawn)
-			+ normalize('0.45 0.25 0.85') * dn_w_day
-			+ normalize('-0.85 0.1 0.3') * (0.9 * dn_w_dusk)
-			+ normalize('0.3 -0.4 0.8') * (0.35 * dn_w_night);
+		// the glint comes from where the sun and moon really are (cl_sky.qc). Each fades out at the horizon
+		// on its own, so at sunset the sun's glint dies away in the north while the moon's starts in the south.
+		sun = sky_sun_dir * (DN_Mix(0.8, 1, 0.9, 0.9) * sky_sun_up)
+			+ sky_moon_dir * (0.35 * sky_moon_up);
 	}
 
 	// rain: darker, greyer, rougher, sun mostly hidden

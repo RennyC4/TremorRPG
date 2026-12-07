@@ -44,6 +44,7 @@ client/cl_water.qc
 client/cl_wind.qc
 client/cl_grass.qc
 client/cl_daynight.qc
+client/cl_sky.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc

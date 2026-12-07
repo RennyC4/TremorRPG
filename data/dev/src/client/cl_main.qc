@@ -257,6 +257,7 @@ noref void() CSQC_WorldLoaded =
 	Grass_Init(); // grass on the grass-painted terrain (cl_grass.qc)
 	Storm_Init(); // thunderstorm level, lightning bolts and thunder (cl_storm.qc)
 	DayNight_Init(); // smooth day / night from the server's clock (cl_daynight.qc)
+	SkyOrb_Init(); // sun and moon in the sky, following the clock (cl_sky.qc)
 };
 
 // timeofday_received, DayNight_ApplyLight and CSQC_DayNight_Update are in cl_daynight.qc
@@ -441,6 +442,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
 	Storm_Update(); // storm level, lightning flashes and thunder (cl_storm.qc)
 	DayNight_Update(); // time of day: light, fog, sky, entity light, from the server clock (cl_daynight.qc)
+	SkyOrb_Update(); // sun and moon: positions from the hour, quads in the sky, needs the final camera (cl_sky.qc)
 	Storm_DrawBolts(); // lightning bolts, needs the final camera position (cl_storm.qc)
 	Weather_Update(); // rain around the camera, also needs the final camera position (cl_weather.qc)
 	Water_Update(); // water shader lighting from time of day + rain (cl_water.qc)
