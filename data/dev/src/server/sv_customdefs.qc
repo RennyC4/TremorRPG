@@ -91,6 +91,8 @@ void(entity removing) player_chain_remove =
 .float last_attack_seq;
 
 void(entity player) NPC_SendMarkers; // sv_npc.qc: "!" / "?" over quest NPCs
+float(entity player) NPC_PlayerNear; // sv_npc.qc
+void(entity npc, entity player) NPC_SendDialogue; // sv_npc.qc
 
 //
 // Network optimizations (2026-12-03)

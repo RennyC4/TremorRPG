@@ -99,6 +99,7 @@ void(entity npc) NPC_LoadDialogue =
 
 string npc_send_id[NPC_MAX_LISTED_QUESTS];
 string npc_send_name[NPC_MAX_LISTED_QUESTS];
+float npc_send_left[NPC_MAX_LISTED_QUESTS]; // NPC_CollectCooldowns: seconds until the quest can be taken again
 
 // One pass over a newline separated quest list: keep the quests this player can be offered
 // (or turn in), up to NPC_MAX_LISTED_QUESTS. Results go in npc_send_id / npc_send_name.
@@ -130,6 +131,43 @@ float(entity player, string list, float turnins) NPC_CollectQuests =
 
 		npc_send_id[count] = q.quest_id;
 		npc_send_name[count] = q.quest_name;
+		count++;
+	}
+
+	return count;
+};
+
+// Repeatable quests this NPC offers that the player turned in and that are still on cooldown.
+// They are listed greyed out with a timer in the dialogue window. Results go in npc_send_id /
+// npc_send_name / npc_send_left.
+float(entity player, string list) NPC_CollectCooldowns =
+{
+	float n = tokenizebyseparator(list, "\n");
+	float count = 0;
+	float i;
+	float slot;
+	float left;
+	string id;
+	entity q;
+
+	for (i = 0; i < n && count < NPC_MAX_LISTED_QUESTS; i++)
+	{
+		id = strtolower(strtrim(argv(i)));
+		if (id == "")
+			continue;
+
+		q = Quest_Find(id);
+		if (!q || !q.quest_repeatable)
+			continue;
+
+		slot = Quest_PlayerHas(player, id);
+		left = Quest_CooldownLeft(player, slot); // 0 unless turned in and still cooling down (no tokenize inside)
+		if (left <= 0)
+			continue;
+
+		npc_send_id[count] = q.quest_id;
+		npc_send_name[count] = q.quest_name;
+		npc_send_left[count] = left;
 		count++;
 	}
 
@@ -186,6 +224,15 @@ void(entity npc, entity player) NPC_SendDialogue =
 	{
 		WriteString(MSG_MULTICAST, npc_send_id[i]);
 		WriteString(MSG_MULTICAST, npc_send_name[i]);
+	}
+
+	count = NPC_CollectCooldowns(player, npc.npc_quests); // repeatable, on cooldown (shown greyed out)
+	WriteByte(MSG_MULTICAST, count);
+	for (i = 0; i < count; i++)
+	{
+		WriteString(MSG_MULTICAST, npc_send_id[i]);
+		WriteString(MSG_MULTICAST, npc_send_name[i]);
+		WriteFloat(MSG_MULTICAST, npc_send_left[i]); // seconds left
 	}
 
 	multicast([0,0,0], MULTICAST_ONE_R);

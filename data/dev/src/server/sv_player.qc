@@ -1416,6 +1416,10 @@ void() PlayerPostThink =
 	{
 		NPC_SendMarkers(self);
 		Quest_ScheduleMarkerRefresh(self);
+
+		// Still talking to an NPC: refresh its quest list so the greyed out quest becomes clickable
+		if (self.menu != MENU_OFF && NPC_PlayerNear(self))
+			NPC_SendDialogue(self.npc_last_talk, self);
 	}
 
 	float calc;

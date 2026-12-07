@@ -226,6 +226,48 @@ void() User_NPCQuestPreview =
 	sui_pop_frame();
 };
 
+// Seconds -> "m:ss", or "h:mm:ss" from an hour up
+string(float secs) NPC_FormatCooldown =
+{
+	float h, m, s;
+	string out;
+
+	secs = ceil(secs);
+	if (secs < 0)
+		secs = 0;
+
+	h = floor(secs / 3600);
+	m = floor((secs - h * 3600) / 60);
+	s = secs - h * 3600 - m * 60;
+
+	if (h > 0)
+	{
+		out = strcat(ftos(h), ":");
+		if (m < 10)
+			out = strcat(out, "0");
+		out = strcat(out, ftos(m), ":");
+	}
+	else
+		out = strcat(ftos(m), ":");
+
+	if (s < 10)
+		out = strcat(out, "0");
+
+	return strcat(out, ftos(s));
+};
+
+// Same look as my_button, but dimmed and not clickable
+void(vector pos, vector size, string text) NPC_DisabledQuestRow =
+{
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BUTTON, 0.3, 0);
+	sui_border_box([0, 0], size, 1, MENU_TEXT_2, 0.25, 0);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_text([0, 0], MENU_TEXT_SMALL, text, MENU_TEXT_2, 0.6, 0);
+	sui_pop_frame();
+};
+
 void() User_NPCDialogue =
 {
 	vector scrsz = [g_width, g_height];
@@ -340,7 +382,7 @@ void() User_NPCDialogue =
 
 	float npc_quest_count;
 
-	npc_quest_count = npc_available_count + npc_turnin_count;
+	npc_quest_count = npc_available_count + npc_turnin_count + npc_cooldown_count;
 	if (npc_quest_count > 0)
 	{
 		vector quest_pos;
@@ -380,7 +422,7 @@ void() User_NPCDialogue =
 			// TURN INS
 			//
 
-			else
+			else if (i < npc_available_count + npc_turnin_count)
 			{
 				float turn_index;
 				turn_index = i - npc_available_count;
@@ -390,6 +432,18 @@ void() User_NPCDialogue =
 					localsound("q_acpt.wav");
 					sendevent("QuestTurnIn", "s", npc_turnin_id[turn_index]);
 				}
+			}
+
+			//
+			// REPEATABLE QUESTS ON COOLDOWN (greyed out, not clickable; the server resends the list when one is ready)
+			//
+
+			else
+			{
+				float cd_index;
+				cd_index = i - npc_available_count - npc_turnin_count;
+
+				NPC_DisabledQuestRow(item_pos, [UI(180), UI(22.5)], strcat("! ", npc_cooldown_name[cd_index], "  ", NPC_FormatCooldown(npc_cooldown_end[cd_index] - cltime)));
 			}
 		}
 

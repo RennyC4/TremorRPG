@@ -925,6 +925,28 @@ void() CSQC_Parse_Event =
 			npc_turnin_id[b] = "";
 			npc_turnin_name[b] = "";
 		}
+
+		//
+		// Repeatable quests on cooldown (greyed out, with a timer)
+		//
+
+		npc_cooldown_count = readbyte();
+		if (npc_cooldown_count > 32)
+			npc_cooldown_count = 32;
+
+		for (b = 0; b < npc_cooldown_count; b++)
+		{
+			npc_cooldown_id[b] = readstring();
+			npc_cooldown_name[b] = readstring();
+			npc_cooldown_end[b] = cltime + readfloat();
+		}
+
+		for (; b < 32; b++)
+		{
+			npc_cooldown_id[b] = "";
+			npc_cooldown_name[b] = "";
+			npc_cooldown_end[b] = 0;
+		}
 	}
 	// inventory update from an NPC
 	if (event == CSQC_INVENTORY_NPC)

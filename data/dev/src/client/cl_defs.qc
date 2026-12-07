@@ -2974,6 +2974,12 @@ string npc_available_name[32];
 string npc_turnin_id[32];
 string npc_turnin_name[32];
 
+// Repeatable quests on cooldown, shown greyed out with a timer
+float npc_cooldown_count;
+string npc_cooldown_id[32];
+string npc_cooldown_name[32];
+float npc_cooldown_end[32]; // cltime when the cooldown runs out
+
 vector npc_quest_scroll;
 
 // Tooltips
