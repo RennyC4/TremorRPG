@@ -369,6 +369,8 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	float health = getstatf(STAT_HEALTH);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
+	CameraOrbit_Update(health, atbonfire, getstatf(STAT_MENU)); // hold-to-orbit camera key (cl_camera.qc)
+
 	clearscene(); // clear and update our global screen resolution vars
 	
 	DrawDynamicLights();
@@ -376,7 +378,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 	setproperty(VF_DRAWENGINESBAR, 0); // disable quake status bar
 
-	if (!player_idle && health > 0 && !lock_on_active && !atbonfire)
+	if (!player_idle && health > 0 && !lock_on_active && !atbonfire && !camorbit_active && !camorbit_yaw && !camorbit_pitch)
 		setproperty(VF_DRAWCROSSHAIR, 1);
 	else
 		setproperty(VF_DRAWCROSSHAIR, 0);
@@ -391,7 +393,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	{
 		if ((player_idle || atbonfire) && !lock_on_active)
 			Camera_IdleOrbit();
-		else if (camera_mode)
+		else if (camera_mode || camorbit_active) // orbiting also pulls the camera out from first person
 		{
 			if (thirdcam_dist < 100) // zoom out smoothly
 				thirdcam_dist += (200 * frametime);
@@ -406,7 +408,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 			Camera_Third();
 		}
-		if (!camera_mode)
+		if (!camera_mode && !camorbit_active)
 		{
 			if (thirdcam_dist > 45 || thirdcam_distz > 0) // smooth zoom in when camera is off
 			{
@@ -425,6 +427,10 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 					thirdcam_dist = 24;
 				if (thirdcam_distz != 0) // inital cam z origin
 					thirdcam_distz = 0;
+
+				// back in first person: no orbit offset left over
+				camorbit_yaw = 0;
+				camorbit_pitch = 0;
 			}
 		}
 	}
@@ -545,22 +551,8 @@ float(string strCommand) CSQC_ConsoleCommand =
 	{
 		sendevent("PlayerShowSocial", "");
 	}
-	if (argv(0) == "toggle_camera") // send camera mode to SSQC for various reasons
-	{
-		if (!player_menu && !atbonfire)
-		{
-			if (!camera_mode)
-			{
-				sendevent("CameraToggle", "f", 1);
-				camera_mode = TRUE;
-			}
-			else
-			{
-				sendevent("CameraToggle", "f", 0);
-				camera_mode = FALSE;
-			}
-		}
-	}
+	if (argv(0) == "toggle_camera") // the camera key itself is handled in CSQC_InputEvent (tap = toggle, hold = orbit)
+		Camera_ToggleMode();
 	if (argv(0) == "+showscores")
 		showscores = TRUE;
 	else if (argv(0) == "-showscores")
@@ -614,6 +606,17 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				if (Social_KeyDown(player_menu, scanx, bind))
 					return TRUE;
 
+				// Camera key: tap toggles first / third person on release, hold + mouse orbits (cl_camera.qc).
+				// Swallowed here so the toggle_camera bind doesn't also fire on the press.
+				if (bind == "toggle_camera")
+				{
+					if (!player_menu && !atbonfire && !cursor_mode && health > 0)
+					{
+						if (CameraOrbit_KeyDown(scanx))
+							return TRUE;
+					}
+				}
+
 				// Hotbar on the inventory / magic screens: right-click clears the slot under the
 				// cursor or cancels binding, Escape cancels binding before it closes the screen (cl_hotbar.qc).
 				// Nested ifs on purpose: && doesn't short-circuit here (fteqcc.ini "flag lo false"), so
@@ -663,6 +666,9 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 			}
 			case IE_KEYUP:
 			{
+				if (CameraOrbit_KeyUp(scanx)) // camera key released (cl_camera.qc)
+					return TRUE;
+
 				bind = getkeybind(scanx);
 
 				if (bind == "+moveleft")
@@ -681,6 +687,10 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 			}
 			case IE_MOUSEDELTA:
 			{
+				// Camera key held: the mouse orbits the camera instead of turning the player (cl_camera.qc)
+				if (CameraOrbit_MouseDelta(scanx, chary))
+					return TRUE;
+
 				// Disable mouse look under conditions
 				if (player_lockview > time || health <= 0 || lock_on_active || atbonfire)
 					return TRUE;

@@ -2,6 +2,122 @@
 // CSQC cameras
 //
 
+// ============================
+// FREE ORBIT (Morrowind style)
+// Hold the camera key and move the mouse to swing the camera around the player.
+// A quick tap still switches between first and third person.
+// Releasing the key eases the camera back behind the player.
+// ============================
+float camorbit_key;       // scan code of the held camera key, 0 when not held
+float camorbit_presstime; // when it was pressed
+float camorbit_movedist;  // degrees of mouse movement since it was pressed
+float camorbit_active;    // the orbit view is showing this frame
+float camorbit_yaw;       // camera offset from the view angles, degrees
+float camorbit_pitch;
+const float CAMORBIT_HOLD_TIME = 0.25; // held at least this long = orbit, shorter = tap (toggle)
+const float CAMORBIT_MOVE_MIN = 2;     // degrees of mouse movement that turn a press into an orbit
+const float CAMORBIT_PITCH_MIN = -60;  // camera low, looking up (+x is down)
+const float CAMORBIT_PITCH_MAX = 80;   // camera high, looking down
+const float CAMORBIT_RETURN_HALFLIFE = 0.06; // seconds, easing back behind the player
+
+// switch between first and third person (the "toggle_camera" bind / command)
+void() Camera_ToggleMode =
+{
+	float player_menu = getstatf(STAT_MENU);
+	float atbonfire = getstatf(STAT_BONFIRE);
+
+	if (!player_menu && !atbonfire)
+	{
+		if (!camera_mode)
+		{
+			sendevent("CameraToggle", "f", 1); // send camera mode to SSQC for various reasons
+			camera_mode = TRUE;
+		}
+		else
+		{
+			sendevent("CameraToggle", "f", 0);
+			camera_mode = FALSE;
+		}
+	}
+};
+
+// key bound to toggle_camera pressed: start holding. TRUE = event handled
+float(float scanx) CameraOrbit_KeyDown =
+{
+	if (camorbit_key == scanx)
+		return TRUE; // key repeat while held
+	if (camorbit_key)
+		return FALSE; // a second camera key while one is held: leave it to the bind
+
+	camorbit_key = scanx;
+	camorbit_presstime = time;
+	camorbit_movedist = 0;
+	return TRUE;
+};
+
+// key released: a quick tap toggles the camera mode, a hold just ends the orbit. TRUE = event handled
+float(float scanx) CameraOrbit_KeyUp =
+{
+	if (!camorbit_key || scanx != camorbit_key)
+		return FALSE;
+
+	float tap = FALSE;
+	if (camorbit_movedist < CAMORBIT_MOVE_MIN && time - camorbit_presstime < CAMORBIT_HOLD_TIME)
+		tap = TRUE;
+
+	camorbit_key = 0;
+
+	if (tap)
+		Camera_ToggleMode();
+	return TRUE;
+};
+
+// mouse moved: while the key is held it turns the camera, not the player. TRUE = event handled
+float(float dx, float dy) CameraOrbit_MouseDelta =
+{
+	if (!camorbit_key || lock_on_active)
+		return FALSE;
+
+	float sens = cvar("sensitivity");
+	float dyaw = dx * sens * cvar("m_yaw");
+	float dpitch = dy * sens * cvar("m_pitch");
+
+	camorbit_yaw = anglemod(camorbit_yaw - dyaw + 180) - 180; // keep in -180..180 so the return takes the short way
+	camorbit_pitch = bound(CAMORBIT_PITCH_MIN - CAMORBIT_PITCH_MAX, camorbit_pitch + dpitch, CAMORBIT_PITCH_MAX - CAMORBIT_PITCH_MIN);
+	camorbit_movedist += fabs(dyaw) + fabs(dpitch);
+	return TRUE;
+};
+
+// every frame, before the cameras
+void(float health, float atbonfire, float player_menu) CameraOrbit_Update =
+{
+	// cancel (without toggling) if anything takes over the camera or the keyboard
+	if (camorbit_key)
+	{
+		if (health <= 0 || atbonfire || player_menu || cursor_mode)
+			camorbit_key = 0;
+	}
+
+	camorbit_active = FALSE;
+	if (camorbit_key && !lock_on_active)
+	{
+		if (camorbit_movedist >= CAMORBIT_MOVE_MIN || time - camorbit_presstime >= CAMORBIT_HOLD_TIME)
+			camorbit_active = TRUE;
+	}
+
+	// not orbiting: ease back behind the player
+	if (!camorbit_active)
+	{
+		float k = pow(0.5, frametime / CAMORBIT_RETURN_HALFLIFE);
+		camorbit_yaw = camorbit_yaw * k;
+		camorbit_pitch = camorbit_pitch * k;
+		if (fabs(camorbit_yaw) < 0.1)
+			camorbit_yaw = 0;
+		if (fabs(camorbit_pitch) < 0.1)
+			camorbit_pitch = 0;
+	}
+};
+
 // death camera
 void() Camera_DeathCam =
 {
@@ -85,6 +201,18 @@ void() Camera_Third =
 
 	vector plyr_pos = getproperty(VF_ORIGIN);
 	vector ang = getproperty(VF_ANGLES);
+
+	// free orbit offset (held camera key, or easing back after it)
+	if (camorbit_yaw || camorbit_pitch)
+	{
+		float basepitch = ang_x;
+		ang_y = ang_y + camorbit_yaw;
+		ang_x = bound(CAMORBIT_PITCH_MIN, ang_x + camorbit_pitch, CAMORBIT_PITCH_MAX);
+		if (camorbit_active)
+			camorbit_pitch = ang_x - basepitch; // don't wind up past the limits
+		setproperty(VF_ANGLES, ang);
+	}
+
 	makevectors(ang);
 
     vector cam_pos = getproperty(VF_ORIGIN) - v_forward * thirdcam_dist + v_up * thirdcam_distz;
