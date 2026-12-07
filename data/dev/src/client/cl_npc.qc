@@ -468,190 +468,623 @@ void() User_NPCDialogue =
 	sui_pop_frame();
 };
 
+//
+// Shop screen (redesigned 2026-12-07): your bags on the left, the vendor's wares on the right.
+//
+// - Icon rows (List_DrawIcon, cl_hud.qc) in scrolling lists, so long inventories no longer run off the window.
+// - Every row shows its real price: what one costs you to buy (haggle included), and what the vendor pays
+//   for one of yours. Both come from the server (CSQC_SHOP_PRICES, Shop_SendPrices in sv_inventory.qc), so
+//   they are exactly what the server will charge / pay. Unaffordable wares show their price in red.
+// - Sell sells one, All sells the whole stack (PlayerSellItems). Buy buys one (a bundle of 10 for arrows).
+// - Drag and drop: drag one of your items onto the vendor's side to sell the whole stack, drag a ware onto
+//   your side to buy one. A press only becomes a drag after the mouse moves 6 px (SHOP_DRAG_START), so
+//   clicks are unchanged. Mouse only (keyboard confirm never drags). The ghost under the cursor says what
+//   the drop will do and for how much.
+// - Hovering a row shows the item's description plus its price. Gold changes flash next to your gold.
+//
+// NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false").
+//
+
+// ---- CSQC_SHOP_PRICES (Shop_ParsePrices)
+string shop_buy_item[MAX_INVENTORY];
+float shop_buy_price[MAX_INVENTORY];
+float shop_buy_count;
+string shop_sell_item[MAX_INVENTORY];
+float shop_sell_price[MAX_INVENTORY];
+float shop_sell_count;
+
+// ---- screen
+float shop_last_frame; // framecount the screen was last drawn (opening it starts clean)
+vector shop_bag_scroll;
+vector shop_ware_scroll;
+float shop_gold_last; // gold last frame, for the +/- flash
+float shop_gold_delta;
+float shop_gold_flash; // time of the last gold change
+string shop_hover_id; // tooltip shown this frame (Shop_Tooltip), "" = none
+
+// ---- drag and drop (Shop_UpdateDrag)
+#define SHOP_DRAG_NONE 0
+#define SHOP_DRAG_SELL 1 // one of your items: drop on the vendor = sell the stack
+#define SHOP_DRAG_BUY 2  // a ware: drop on your bags = buy one
+#define SHOP_DRAG_START 6 // pixels the mouse must move before a held row becomes a drag
+float shop_drag_from; // SHOP_DRAG_*
+float shop_drag_active; // moved far enough: it's a drag, not a click
+string shop_drag_item;
+vector shop_drag_start; // screen position of the press
+vector shop_bag_box_pos; // the two panels in screen coordinates (drop targets)
+vector shop_bag_box_size;
+vector shop_ware_box_pos;
+vector shop_ware_box_size;
+
+// Called from CSQC_Parse_Event (cl_main.qc). Reads every entry, keeps what fits.
+void() Shop_ParsePrices =
+{
+	float n;
+	float i;
+	string iname;
+	float iprice;
+
+	n = readbyte();
+	shop_buy_count = 0;
+	for (i = 0; i < n; i++)
+	{
+		iname = readstring();
+		iprice = readfloat();
+		if (shop_buy_count < MAX_INVENTORY)
+		{
+			shop_buy_item[shop_buy_count] = iname;
+			shop_buy_price[shop_buy_count] = iprice;
+			shop_buy_count = shop_buy_count + 1;
+		}
+	}
+
+	n = readbyte();
+	shop_sell_count = 0;
+	for (i = 0; i < n; i++)
+	{
+		iname = readstring();
+		iprice = readfloat();
+		if (shop_sell_count < MAX_INVENTORY)
+		{
+			shop_sell_item[shop_sell_count] = iname;
+			shop_sell_price[shop_sell_count] = iprice;
+			shop_sell_count = shop_sell_count + 1;
+		}
+	}
+};
+
+// How many one purchase gives (arrows come in bundles of 10). Same rule as Shop_BundleCount (sv_inventory.qc).
+float(string item) Shop_Bundle =
+{
+	if (strstrofs(strtolower(item), "arrow", 0) != -1)
+		return 10;
+	return 1;
+};
+
+// What one purchase of a ware costs you. The server's number when it has sent one, otherwise the same
+// rule worked out here (Shop_BuyPrice, sv_inventory.qc) from the stock price.
+float(string item, float stockprice) Shop_BuyCost =
+{
+	float i;
+	float price;
+
+	for (i = 0; i < shop_buy_count; i++)
+	{
+		if (shop_buy_item[i] == item)
+			return shop_buy_price[i];
+	}
+
+	price = stockprice - ceil(getstatf(STAT_SKILL_HAGGLE) * 0.5);
+	if (price < 1)
+		price = 1;
+	return price;
+};
+
+// What the vendor pays for ONE of your items, -1 = not known (yet)
+float(string item) Shop_SellValue =
+{
+	float i;
+
+	for (i = 0; i < shop_sell_count; i++)
+	{
+		if (shop_sell_item[i] == item)
+			return shop_sell_price[i];
+	}
+	return -1;
+};
+
+// How many of an item you carry, 0 = none
+float(string item) Shop_Carried =
+{
+	float i;
+
+	for (i = 0; i < inv_count; i++)
+	{
+		if (inventory[i] == item)
+			return max(0, inventory_count[i]);
+	}
+	return 0;
+};
+
+// The vendor's stock price for a ware, 0 = not in stock
+float(string item) Shop_StockPrice =
+{
+	float i;
+
+	for (i = 0; i < npc_inv_count; i++)
+	{
+		if (npc_inventory[i] == item)
+			return max(0, npc_inventory_gold[i]);
+	}
+	return 0;
+};
+
+string(float g) Shop_GoldText =
+{
+	return strcat(ftos(g), "g");
+};
+
+// The item's description and a price line as the tooltip while this row is hovered
+void(string tid, string item, string extra) Shop_Tooltip =
+{
+	if (tid != tt_cache_id)
+	{
+		tt_cache_id = tid;
+		tt_cache = Tooltip_ItemText(string_remove_spaces(item));
+		if (tt_cache == "")
+			tt_cache = strcat("^5", item, "\n");
+		tt_cache = strcat(tt_cache, extra);
+	}
+	tt_contents = tt_cache;
+	tt_clear_finished = time + 0.1;
+	shop_hover_id = tid;
+};
+
+void(vector pos, vector size, string title) Shop_Panel =
+{
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill(pos, size, MENU_BG_DARK, 0.6, 0);
+	sui_fill(pos, [size_x, UI(16)], MENU_BUTTON, 0.7, 0);
+	sui_border_box(pos, size, 1, MENU_BORDER, 0.35, 0);
+	sui_fill(pos + [0, UI(16)], [size_x, 1], MENU_BORDER, 0.35, 0);
+	Social_Text(pos + [UI(6), UI(4)], title);
+};
+
+// Right-aligned price text ending at x = right (row frame, aligned top left)
+void(vector row, float right, string text) Shop_PriceText =
+{
+	float w = stringwidth(text, TRUE, Social_TextSize());
+	Social_Text(row + [right - w, UI(6)], text);
+};
+
+// =========================================================
+// DRAG AND DROP
+// =========================================================
+
+void() Shop_DragReset =
+{
+	shop_drag_from = SHOP_DRAG_NONE;
+	shop_drag_active = FALSE;
+	shop_drag_item = "";
+};
+
+// Call right after a row's drag handle (sui_action_element): a mouse press on it starts a (possible) drag
+void(string id, float from, string item) Shop_DragCheckRow =
+{
+	if (shop_drag_from != SHOP_DRAG_NONE)
+		return;
+	if (!_cursor_is_mouse_active)
+		return; // keyboard "confirm" also holds, but never drags
+	if (!sui_click_held())
+		return;
+	if (!sui_is_held(id))
+		return;
+
+	shop_drag_from = from;
+	shop_drag_active = FALSE;
+	shop_drag_item = item;
+	shop_drag_start = _cursor_click;
+};
+
+float(vector pos, vector size) Shop_CursorIn =
+{
+	return is_2dpoint_in_bbox(_cursor_position, pos, size);
+};
+
+// The panel the current drag can be dropped on (screen coordinates), FALSE if none
+float(__inout vector pos, __inout vector size) Shop_DropTarget =
+{
+	if (shop_drag_from == SHOP_DRAG_SELL)
+	{
+		pos = shop_ware_box_pos;
+		size = shop_ware_box_size;
+		return TRUE;
+	}
+	if (shop_drag_from == SHOP_DRAG_BUY)
+	{
+		pos = shop_bag_box_pos;
+		size = shop_bag_box_size;
+		return TRUE;
+	}
+	return FALSE;
+};
+
+// Once per frame after both lists: start the drag when the mouse has moved, light up the panel it can go
+// to, drop it when the button comes up.
+void() Shop_UpdateDrag =
+{
+	vector tpos = '0 0 0';
+	vector tsize = '0 0 0';
+	float have;
+	float stock;
+	float pulse;
+
+	if (shop_drag_from == SHOP_DRAG_NONE)
+		return;
+
+	if (sui_click_held())
+	{
+		if (!shop_drag_active)
+		{
+			if (vlen(_cursor_position - shop_drag_start) >= SHOP_DRAG_START)
+				shop_drag_active = TRUE;
+		}
+
+		if (shop_drag_active)
+		{
+			tt_contents = ""; // no tooltips while carrying something
+			if (Shop_DropTarget(tpos, tsize))
+			{
+				pulse = 0.6 + 0.4 * sin(time * 6);
+				if (Shop_CursorIn(tpos, tsize))
+					drawfill(tpos, tsize, MENU_HIGHLIGHT, 0.14, 0);
+				drawfill(tpos, [tsize_x, 2], MENU_HIGHLIGHT, pulse, 0);
+				drawfill(tpos + [0, tsize_y - 2], [tsize_x, 2], MENU_HIGHLIGHT, pulse, 0);
+				drawfill(tpos, [2, tsize_y], MENU_HIGHLIGHT, pulse, 0);
+				drawfill(tpos + [tsize_x - 2, 0], [2, tsize_y], MENU_HIGHLIGHT, pulse, 0);
+			}
+		}
+		return;
+	}
+
+	// Button released. A plain click was handled by the buttons themselves.
+	if (shop_drag_active)
+	{
+		if (Shop_DropTarget(tpos, tsize))
+		{
+			if (Shop_CursorIn(tpos, tsize))
+			{
+				if (shop_drag_from == SHOP_DRAG_SELL)
+				{
+					have = Shop_Carried(shop_drag_item); // still carrying it?
+					if (have > 0)
+						sendevent("PlayerSellItems", "sf", shop_drag_item, have);
+				}
+				else
+				{
+					stock = Shop_StockPrice(shop_drag_item); // still for sale?
+					if (stock > 0)
+						sendevent("PlayerBuyItem", "sf", shop_drag_item, stock);
+				}
+			}
+		}
+	}
+
+	Shop_DragReset();
+};
+
+// The dragged item's icon under the mouse with what the drop will do. Screen coordinates: call after the
+// window's frame is popped.
+void() Shop_DrawDrag =
+{
+	vector isize;
+	vector tsize;
+	vector lpos;
+	string label;
+	float have;
+	float unit;
+	float lw;
+
+	if (!shop_drag_active)
+		return;
+	if (shop_drag_from == SHOP_DRAG_NONE)
+		return;
+
+	isize = [UI(LIST_ICON_SIZE), UI(LIST_ICON_SIZE)] * 1.5;
+	drawfill(_cursor_position - isize * 0.5 - '1 1 0', isize + '2 2 0', MENU_BG_DARK, 0.75, 0);
+	Icon_Draw(_cursor_position - isize * 0.5, isize, shop_drag_item, FALSE);
+
+	if (shop_drag_from == SHOP_DRAG_SELL)
+	{
+		have = Shop_Carried(shop_drag_item);
+		unit = Shop_SellValue(shop_drag_item);
+		if (unit >= 0)
+			label = sprintf("^7Sell %g for ^3%s", have, Shop_GoldText(unit * have));
+		else
+			label = sprintf("^7Sell %g", have);
+	}
+	else
+	{
+		unit = Shop_BuyCost(shop_drag_item, Shop_StockPrice(shop_drag_item));
+		if (unit > getstatf(STAT_GOLD))
+			label = sprintf("^7Buy for ^1%s", Shop_GoldText(unit));
+		else
+			label = sprintf("^7Buy for ^3%s", Shop_GoldText(unit));
+	}
+
+	tsize = Social_TextSize();
+	lw = stringwidth(label, TRUE, tsize);
+	lpos = _cursor_position + [-lw * 0.5, isize_y * 0.5 + UI(3)];
+	drawfill(lpos - [UI(3), UI(2)], [lw + UI(6), tsize_y + UI(4)], MENU_BG_DARK, 0.85, 0);
+	drawstring(lpos, label, tsize, MENU_TEXT_1, 1, 0);
+};
+
+// =========================================================
+// THE SCREEN
+// =========================================================
+
 void() User_NPCBuySell =
 {
-	float disp_gold = getstatf(STAT_GOLD);
+	vector wsz = [UI(540), UI(360)];
+	vector lpos = [UI(10), UI(28)];
+	vector rpos = [UI(275), UI(28)];
+	vector psize = [UI(255), UI(286)];
+	vector row_size = [psize_x - UI(14), UI(LIST_ICON_ROW)]; // icon rows, like the inventory screen
+	vector btn_size = [UI(30), UI(12)];
+	vector row;
+	float order[MAX_INVENTORY];
+	float n;
+	float i;
+	float li;
+	float gold = getstatf(STAT_GOLD);
+	float unit;
+	float stock;
+	float cost;
+	float handle_w;
+	float age;
+	string item;
+	string rid;
+	string line;
+	string ptext;
+	string extra;
+
+	// Just opened: start clean
+	if (shop_last_frame < framecount - 1)
+	{
+		shop_bag_scroll = '0 0 0';
+		shop_ware_scroll = '0 0 0';
+		shop_gold_last = gold;
+		shop_gold_flash = -100;
+		Shop_DragReset();
+	}
+	shop_last_frame = framecount;
+	shop_hover_id = "";
+
+	// gold flash
+	if (gold != shop_gold_last)
+	{
+		shop_gold_delta = gold - shop_gold_last;
+		shop_gold_flash = time;
+		shop_gold_last = gold;
+	}
 
 	// darken screen
-	vector scrsz = [g_width, g_height];
-	drawfill('0 0', scrsz, '0 0 0', 0.65);
+	drawfill('0 0', [g_width, g_height], '0 0 0', 0.65);
 
 	// =================
 	// FRAME
 	// =================
-	vector pos;
-	pos_x = UI(0);
-	pos_y = UI(0);
-
-	vector size;
-	size_x = UI(450);
-	size_y = UI(325);
-
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
-	sui_push_frame(pos, size);
+	sui_push_frame([0, 0], wsz);
 
-	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, UI(2), MENU_BORDER, 0.3, 0);
+	sui_fill([0, 0], wsz, MENU_BG, 0.85, 0);
+	sui_border_box([0, 0], wsz, UI(2), MENU_BORDER, 0.3, 0);
 
 	// =================
 	// HEADER
 	// =================
-	vector base;
-	base_x = UI(2.5);
-	base_y = UI(2.5);
-
-	// Player name (left)
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text(base, MENU_TEXT_MEDIUM, strcat("^2", LOGIN_NAME), MENU_TEXT_1, 1, 0);
+	sui_text([UI(10), UI(5)], MENU_TEXT_MEDIUM * UI_TextScale(), strcat("^1", npc_name), MENU_TEXT_1, 1, 0);
 
-	// NPC name (right)
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
-	vector npcpos;
-	npcpos = base;
-	npcpos_x += UI(-3.5);
+	if (my_button("shop_close", [0, 0], [UI(15), UI(15)], "X", ""))
+		sendevent("ShutDownMenus", "");
 
-	sui_text(npcpos, MENU_TEXT_MEDIUM, strcat("^1", npc_name), MENU_TEXT_1, 1, 0);
-
-	// Gold
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_END]);
-	vector goldpos;
-	goldpos = base;
-	goldpos_y += UI(-15);
-
-	sui_text(goldpos, MENU_TEXT_SMALL,
-		strcat("^3Gold: ", ftos(disp_gold)), MENU_TEXT_1, 1, 0);
-
-	// =================
-	// BOTTOM BUTTONS
-	// =================
-	vector btnpos;
-	btnpos_x = UI(2.5);
-	btnpos_y = UI(-2.5);
-
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
-
-	vector btn_size_small;
-	btn_size_small_x = UI(50);
-	btn_size_small_y = UI(22.5);
-
-	my_button("npc_leave", btnpos, btn_size_small, "Leave", "")
-		? sendevent("ShutDownMenus", "") : 0;
-
-	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
-
-	vector talkpos;
-	talkpos = btnpos;
-	talkpos_x += UI(-5);
-
-	vector btn_size_large;
-	btn_size_large_x = UI(85);
-	btn_size_large_y = UI(22.5);
-
-	my_button("npc_talk", talkpos, btn_size_large, "Dialogue", "")
-		? sendevent("PlayerShowDialogue", "") : 0;
-
-	// =================
-	// PANELS
-	// =================
-	vector panel_pos;
-	panel_pos_x = UI(2.5);
-	panel_pos_y = UI(25);
-
-	vector panel_size;
-	panel_size = size;
-	panel_size_x = panel_size_x / 2;
-	panel_size_x -= UI(5);
-	panel_size_y -= UI(50);
-
-	// -----------------
-	// PLAYER INVENTORY
-	// -----------------
+	// The two panels in screen coordinates, for drag and drop
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_border_box(panel_pos, panel_size, UI(2), MENU_BORDER, 0.3, 0);
-	sui_fill(panel_pos, panel_size, MENU_BG_DARK, 0.75, 0);
+	shop_bag_box_pos = lpos;
+	shop_bag_box_size = psize;
+	sui_transform_box(shop_bag_box_pos, shop_bag_box_size);
+	shop_ware_box_pos = rpos;
+	shop_ware_box_size = psize;
+	sui_transform_box(shop_ware_box_pos, shop_ware_box_size);
 
-	vector linepos;
-	linepos = panel_pos;
-
-	vector buttonpos;
-	buttonpos = panel_pos;
-	buttonpos_x += panel_size_x - UI(35);
-
-	float i;
+	// =================
+	// YOUR BAGS (left)
+	// =================
+	n = 0;
 	for (i = 0; i < inv_count; i++)
 	{
 		if (inventory_count[i] > 0)
 		{
-			string item = inventory[i];
-			string item_disp = strcat("^5", item, " ^7[^2", ftos(inventory_count[i]), "^7]");
-			string btn_id = strcat("s_", item);
-			string desc = strcat("desc/", string_remove_spaces(item));
-
-			vector sell_size;
-			sell_size_x = UI(32);
-			sell_size_y = UI(10);
-
-			my_button(btn_id, buttonpos, sell_size, "Sell", "")
-				? sendevent("PlayerSellItem", "s", item) : 0;
-
-			float w = stringwidth(item, 1);
-
-			vector tip_size;
-			tip_size_x = UI(w + 2);
-			tip_size_y = UI(8);
-
-			sui_tooltip(desc, linepos, tip_size, item_disp);
+			order[n] = i;
+			n = n + 1;
 		}
-
-		linepos_y   += UI(10);
-		buttonpos_y += UI(10);
 	}
 
-	// -----------------
-	// NPC INVENTORY
-	// -----------------
-	vector npc_panel_pos;
-	npc_panel_pos = panel_pos;
-	npc_panel_pos_x += panel_size_x + UI(5);
+	Shop_Panel(lpos, psize, strcat("^2", LOGIN_NAME, "^7's bags"));
+	if (!n)
+		Social_Text(lpos + [UI(8), UI(24)], "^8Your bags are empty.");
 
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_border_box(npc_panel_pos, panel_size, UI(2), MENU_BORDER, 0.3, 0);
-	sui_fill(npc_panel_pos, panel_size, MENU_BG_DARK, 0.75, 0);
+	handle_w = row_size_x - UI(74); // the row left of the Sell / All buttons is the drag handle
 
-	linepos = npc_panel_pos;
-	buttonpos = npc_panel_pos;
-	buttonpos_x += panel_size_x - UI(25);
+	sui_list_view_begin("shop_bag_list", lpos + [UI(2), UI(18)], psize - [UI(4), UI(20)], row_size, n, shop_bag_scroll, [UI(4), UI(4)]);
+	while ((li = sui_list_item(row)) >= 0)
+	{
+		i = order[li];
+		item = inventory[i];
+		unit = Shop_SellValue(item);
+		rid = strcat("shop_bag_", item);
 
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_action_element(row, [handle_w, row_size_y], rid, sui_noop, TRUE); // mouse only: keyboard nav goes to the buttons
+		Shop_DragCheckRow(rid, SHOP_DRAG_SELL, item);
+
+		if (sui_is_hovered(rid))
+		{
+			if (!shop_drag_active)
+			{
+				sui_fill(row, row_size, MENU_HIGHLIGHT, 0.15, 0);
+
+				if (unit < 0)
+					extra = "\n^8The vendor's offer is on its way...\n";
+				else if (inventory_count[i] > 1)
+					extra = sprintf("\n^7Sells for ^3%s^7 each, ^3%s^7 for all %g\n", Shop_GoldText(unit), Shop_GoldText(unit * inventory_count[i]), inventory_count[i]);
+				else
+					extra = sprintf("\n^7Sells for ^3%s\n", Shop_GoldText(unit));
+				extra = strcat(extra, "^8Drag onto ", npc_name, " to sell the whole stack\n");
+				Shop_Tooltip(sprintf("shop/s/%s/%g/%g", item, unit, inventory_count[i]), item, extra);
+			}
+		}
+
+		List_DrawIcon(row, item, FALSE);
+
+		if (unit < 0)
+			ptext = "^8...";
+		else
+			ptext = strcat("^3", Shop_GoldText(unit));
+		Shop_PriceText(row, handle_w - UI(4), ptext);
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		line = sprintf("^5%s ^7[^2%g^7]", item, inventory_count[i]);
+		Social_Text(row + [UI(LIST_ICON_TEXT_X), UI(6)], Social_Fit(line, handle_w - UI(LIST_ICON_TEXT_X) - stringwidth(ptext, TRUE, Social_TextSize()) - UI(10)));
+
+		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
+		if (my_button(strcat("shop_s_", item), row + [-UI(4), UI(4)], btn_size, "Sell", ""))
+			sendevent("PlayerSellItem", "s", item);
+		if (inventory_count[i] > 1)
+		{
+			if (my_button(strcat("shop_sa_", item), row + [-UI(38), UI(4)], btn_size, "All", ""))
+				sendevent("PlayerSellItems", "sf", item, inventory_count[i]);
+		}
+	}
+	sui_list_view_end();
+
+	// =================
+	// THE VENDOR'S WARES (right)
+	// =================
+	n = 0;
 	for (i = 0; i < npc_inv_count; i++)
 	{
 		if (npc_inventory_gold[i] > 0)
 		{
-			string item = npc_inventory[i];
-			string item_disp = strcat("^5", item, " ^7- ^3", ftos(npc_inventory_gold[i]), "^7g");
-			string btn_id = strcat("b_", item);
-			string desc = strcat("desc/", string_remove_spaces(item));
-
-			vector buy_size;
-			buy_size_x = UI(25);
-			buy_size_y = UI(10);
-
-			my_button(btn_id, buttonpos, buy_size, "Buy", "")
-				? sendevent("PlayerBuyItem", "sf", item, npc_inventory_gold[i]) : 0;
-
-			float w = stringwidth(item, 1);
-
-			vector tip_size;
-			tip_size_x = UI(w + 2);
-			tip_size_y = UI(8);
-
-			sui_tooltip(desc, linepos, tip_size, item_disp);
+			order[n] = i;
+			n = n + 1;
 		}
-
-		linepos_y   += UI(10);
-		buttonpos_y += UI(10);
 	}
 
+	Shop_Panel(rpos, psize, strcat("^1", npc_name, "^7's wares"));
+	if (!n)
+		Social_Text(rpos + [UI(8), UI(24)], "^8Nothing for sale right now.");
+
+	handle_w = row_size_x - UI(40); // left of the Buy button
+
+	sui_list_view_begin("shop_ware_list", rpos + [UI(2), UI(18)], psize - [UI(4), UI(20)], row_size, n, shop_ware_scroll, [UI(4), UI(4)]);
+	while ((li = sui_list_item(row)) >= 0)
+	{
+		i = order[li];
+		item = npc_inventory[i];
+		stock = npc_inventory_gold[i];
+		cost = Shop_BuyCost(item, stock);
+		rid = strcat("shop_ware_", item);
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_action_element(row, [handle_w, row_size_y], rid, sui_noop, TRUE); // mouse only: keyboard nav goes to the buttons
+		Shop_DragCheckRow(rid, SHOP_DRAG_BUY, item);
+
+		if (sui_is_hovered(rid))
+		{
+			if (!shop_drag_active)
+			{
+				sui_fill(row, row_size, MENU_HIGHLIGHT, 0.15, 0);
+
+				if (Shop_Bundle(item) > 1)
+					extra = sprintf("\n^7Costs ^3%s^7 for a bundle of %g\n", Shop_GoldText(cost), Shop_Bundle(item));
+				else
+					extra = sprintf("\n^7Costs ^3%s\n", Shop_GoldText(cost));
+				if (cost > gold)
+					extra = strcat(extra, "^1You can't afford this\n");
+				else
+					extra = strcat(extra, "^8Drag into your bags to buy\n");
+				Shop_Tooltip(sprintf("shop/b/%s/%g/%g", item, cost, cost > gold), item, extra);
+			}
+		}
+
+		List_DrawIcon(row, item, FALSE);
+
+		if (cost > gold)
+			ptext = strcat("^1", Shop_GoldText(cost));
+		else
+			ptext = strcat("^3", Shop_GoldText(cost));
+		Shop_PriceText(row, handle_w - UI(4), ptext);
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		if (Shop_Bundle(item) > 1)
+			line = sprintf("^5%s ^7x%g", item, Shop_Bundle(item));
+		else
+			line = strcat("^5", item);
+		Social_Text(row + [UI(LIST_ICON_TEXT_X), UI(6)], Social_Fit(line, handle_w - UI(LIST_ICON_TEXT_X) - stringwidth(ptext, TRUE, Social_TextSize()) - UI(10)));
+
+		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
+		if (my_button(strcat("shop_b_", item), row + [-UI(4), UI(4)], btn_size, "Buy", ""))
+			sendevent("PlayerBuyItem", "sf", item, stock);
+	}
+	sui_list_view_end();
+
+	// ---- drag and drop: light up the panel it can go to, drop it on release
+	Shop_UpdateDrag();
+
+	// No row hovered this frame: let the tooltip go (nothing else on this screen clears it)
+	if (shop_hover_id == "")
+	{
+		if (tt_clear_finished < time)
+			tt_contents = "";
+	}
+
+	// =================
+	// FOOTER: gold, hint, buttons
+	// =================
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_END]);
+	line = strcat("^7Gold: ^3", ftos(gold));
+	sui_text([0, UI(-24)], MENU_TEXT_MEDIUM * UI_TextScale() * 0.75, line, MENU_TEXT_1, 1, 0);
+
+	age = time - shop_gold_flash;
+	if (age >= 0)
+	{
+		if (age < 1.5)
+		{
+			if (shop_gold_delta > 0)
+				ptext = strcat("^2+", ftos(shop_gold_delta));
+			else
+				ptext = strcat("^1", ftos(shop_gold_delta));
+			// right of the gold text, drifting up as it fades
+			sui_text([stringwidth(line, TRUE, MENU_TEXT_MEDIUM * UI_TextScale() * 0.75) * 0.5 + UI(6) + stringwidth(ptext, TRUE, Social_TextSize()) * 0.5, UI(-26) - age * UI(6)], Social_TextSize(), ptext, MENU_TEXT_1, 1 - age / 1.5, 0);
+		}
+	}
+
+	sui_text([0, UI(-9)], Social_TextSize(), "^8Drag items across to buy or sell", MENU_TEXT_1, 0.9, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
+	if (my_button("npc_leave", [UI(5), UI(-5)], [UI(50), UI(22.5)], "Leave", ""))
+		sendevent("ShutDownMenus", "");
+
+	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
+	if (my_button("npc_talk", [UI(-5), UI(-5)], [UI(85), UI(22.5)], "Dialogue", ""))
+		sendevent("PlayerShowDialogue", "");
+
 	sui_pop_frame();
+
+	Shop_DrawDrag(); // on top of everything
 };
 
 // Character banking screens

@@ -9,6 +9,7 @@ void() ClientConnect = {SpinDown_ClientJoined();}; // sv_spindown.qc
 void() CSEv_ShutDownMenus = {Client_PlaySound(self, "menu/menu_close.wav");self.menu = MENU_OFF;};
 void(entity targ, float type) CSEv_Player_SaveChar;
 void(entity player) SendPlayerInventory;
+void(entity player) Shop_SendPrices; // sv_inventory.qc
 void(entity player) SendMagicSpells;
 void(entity p) Player_FlushPendingSaves; // sv_saveload.qc
 void(entity p) Hotbar_Send; // sv_hotbar.qc
@@ -1207,6 +1208,8 @@ void() PlayerPreThink =
 	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK) && self.inv_dirty)
 	{
 		SendPlayerInventory(self); // send inventory to CSQC
+		if (self.menu == MENU_BUYSELL)
+			Shop_SendPrices(self); // buy / sell prices for the shop screen (sv_inventory.qc)
 		self.inv_dirty = FALSE;
 	}
 	if (self.menu == MENU_MAGIC && self.spells_dirty)

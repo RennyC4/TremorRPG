@@ -1046,6 +1046,9 @@ void() CSQC_Parse_Event =
 	// CSQC_SAY_ZONE, which the server no longer sends. CSQC_SAY above is still used for system lines.
 	if (event == CSQC_CHAT)
 		Chat_Receive();
+	// buy / sell prices for the shop screen (cl_npc.qc)
+	if (event == CSQC_SHOP_PRICES)
+		Shop_ParsePrices();
 	// Quest log header: clears the log. The quests follow one per CSQC_QUESTENTRY packet
 	// (reliable, in order), so the log can't outgrow the size of a single message.
 	if (event == CSQC_QUESTINFO)

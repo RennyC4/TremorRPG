@@ -219,8 +219,52 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 		self.pick_durability = 100;
 };
 
-// Selling an item to a vendor
-void(string itemname) CSEv_PlayerSellItem_s =
+// An item's base value: "price=" in its file (itm/<name>.txt), 0 if the file has no price line,
+// -1 if there is no file. Only call it with names the server trusts (the player's own inventory):
+// the name goes into a file path.
+float(string itemname) Shop_ItemFilePrice =
+{
+	string line;
+	float price = 0;
+	float v = fopen(strcat("itm/", string_tolower(string_remove_spaces(itemname)), ".txt"), FILE_READ);
+
+	if (v < 0)
+		return -1;
+
+	while ((line = fgets(v)))
+	{
+		if (Item_Key(line) == "price")
+		{
+			price = stof(Item_Value(line));
+			break; // We found it, no need to keep reading.
+		}
+	}
+	fclose(v);
+	return price;
+};
+
+// What a vendor pays this player for ONE item worth 'baseprice' (Shop_ItemFilePrice). 'unit_buy' is the
+// cheapest this player could buy one back for (Shop_LowestUnitBuyPrice, -1 = no vendor sells it).
+// Never pay more than that: without the cap, buying and selling straight back was profitable (Scrap Arrows
+// cost 10 gold for 10 but sold for 1 + haggle bonus EACH, and haggle lowers buy prices while raising sell
+// prices with no limit).
+float(entity player, float baseprice, float unit_buy) Shop_SellUnitPrice =
+{
+	float price = baseprice + ceil(player.skill_haggle * 0.5);
+
+	if (unit_buy >= 0)
+	{
+		if (price > floor(unit_buy))
+			price = floor(unit_buy);
+	}
+	if (price < 0)
+		price = 0;
+	return price;
+};
+
+// Sell 'count' of an item to the vendor (clamped to what the player carries). The price is worked out
+// once for the whole stack.
+void(string itemname, float count) Shop_SellItems =
 {
 	// Must be near an NPC and actually own the item (also keeps itemname out of the file path unless it's a real item)
 	if (self.classname != "player")
@@ -232,57 +276,40 @@ void(string itemname) CSEv_PlayerSellItem_s =
 	if (!HasItem(self, itemname))
 		return;
 
-	string line;
-	float price = 0;
+	// The count comes from the client: whole numbers from 1 up to what the player has
+	// (written so a NaN also ends up in range: comparisons with NaN are false)
+	float have = GetItemCount(self, itemname);
+	count = floor(count);
+	if (!(count >= 1))
+		count = 1;
+	if (!(count <= have))
+		count = have;
+	if (count < 1)
+		return;
 
-	string fix_itemname = string_tolower(string_remove_spaces(itemname));
-	string readfile = strcat("itm/", fix_itemname, ".txt");
-	float v = fopen(readfile, FILE_READ);
-	if (v >= 0)
+	float base = Shop_ItemFilePrice(itemname);
+	if (base < 0)
 	{
-		price = 0;
-
-		while ((line = fgets(v)))
-		{
-			string key;
-			string value;
-
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "price")
-			{
-				price = stof(value);
-				break; // We found it, no need to keep reading.
-			}
-		}
-		fclose(v);
-	}
-	else
-	{
-		print ("Error: item file: ", readfile, " not found\n");
+		print("Error: item file: itm/", string_tolower(string_remove_spaces(itemname)), ".txt not found\n");
 		return;
 	}
 
-	float count = 1;
-    float i;
+	float price = Shop_SellUnitPrice(self, base, Shop_LowestUnitBuyPrice(self, itemname));
+	float total = price * count;
 
-	price += ceil(self.skill_haggle * 0.5);
+	self.gold += total;
 
-	// Never pay more for one item than this player could buy one back for at any vendor. Without this,
-	// buying and selling straight back was profitable: Scrap Arrows cost 10 gold for 10 but sold for
-	// 1 + haggle bonus EACH, and haggle lowers buy prices while raising sell prices with no limit.
-	float unit_buy = Shop_LowestUnitBuyPrice(self, itemname);
-	if (unit_buy >= 0 && price > floor(unit_buy))
-		price = floor(unit_buy);
-	if (price < 0)
-		price = 0;
-
-	self.gold += price;
-
-	string printgold = ftos(price);
-	sprint (self, PRINT_HIGH, itemname, " sold!\n");
-	string eventlog_print = strcat(itemname, " sold! ^2+^3", printgold, "g");
+	string eventlog_print;
+	if (count == 1)
+	{
+		sprint(self, PRINT_HIGH, itemname, " sold!\n");
+		eventlog_print = strcat(itemname, " sold! ^2+^3", ftos(total), "g");
+	}
+	else
+	{
+		sprint(self, PRINT_HIGH, ftos(count), " ", itemname, " sold!\n");
+		eventlog_print = strcat(ftos(count), " ", itemname, " sold! ^2+^3", ftos(total), "g");
+	}
 	EventLog(self, eventlog_print);
 
 	Client_PlaySound(self, "menu/menu_buysell.wav"); // sound
@@ -294,26 +321,123 @@ void(string itemname) CSEv_PlayerSellItem_s =
 		self.lantern = FALSE;
 	}
 
-    for (i = 0; i < self.inv_count; i++)
-    {
-        if (self.inventory[i] == itemname)
-        {
-            self.inv_dirty = TRUE;
-            self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
-            self.inventory_count[i] -= count;
-            if (self.inventory_count[i] <= 0)
-            {
-                // Shift everything down
-                for (; i < self.inv_count - 1; i++)
-                {
-                    self.inventory[i] = self.inventory[i+1];
-                    self.inventory_count[i] = self.inventory_count[i+1];
-                }
-                self.inv_count--;
-            }
-            return;
-        }
-    }
+	float i;
+	for (i = 0; i < self.inv_count; i++)
+	{
+		if (self.inventory[i] == itemname)
+		{
+			self.inv_dirty = TRUE;
+			self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+			self.inventory_count[i] -= count;
+			if (self.inventory_count[i] <= 0)
+			{
+				// Shift everything down
+				for (; i < self.inv_count - 1; i++)
+				{
+					self.inventory[i] = self.inventory[i+1];
+					self.inventory_count[i] = self.inventory_count[i+1];
+				}
+				self.inv_count--;
+			}
+			return;
+		}
+	}
+};
+
+// Selling one item to a vendor (the shop screen's Sell button)
+void(string itemname) CSEv_PlayerSellItem_s =
+{
+	Shop_SellItems(itemname, 1);
+};
+
+// Selling several at once (the shop screen's All button, or dragging a stack onto the vendor)
+void(string itemname, float count) CSEv_PlayerSellItems_sf =
+{
+	Shop_SellItems(itemname, count);
+};
+
+// The shop screen's prices for this player (CSQC_SHOP_PRICES, enums.qc), sent with the inventory while
+// MENU_BUYSELL is open (PlayerPostThink, sv_player.qc):
+//   byte n, n x (string item, float price): what one purchase of each of the vendor's items costs (haggle included)
+//   byte n, n x (string item, float price): what the vendor pays for ONE of each carried item, -1 = can't tell
+// Same rules as CSEv_PlayerBuyItem_sf / Shop_SellItems, so the screen shows exactly what you'll get.
+void(entity player) Shop_SendPrices =
+{
+	entity vendor = player.npc_last_talk;
+	entity npc;
+	float best[MAX_INVENTORY]; // per inventory slot: cheapest unit buy price at any vendor, -1 = nobody sells it
+	float nbuy = 0;
+	float f, n, k, i, unit, base;
+	string name, line;
+
+	if (player.classname != "player")
+		return;
+
+	// Shop_LowestUnitBuyPrice for every carried item at once: each vendor's stock file is read only once
+	for (i = 0; i < MAX_INVENTORY; i++)
+		best[i] = -1;
+
+	for (npc = find(world, classname, "npc"); npc; npc = find(npc, classname, "npc"))
+	{
+		if (npc.type != 0) // only regular NPCs sell items
+			continue;
+
+		f = fopen(strcat("npc/", npc.netname, "_i.txt"), FILE_READ);
+		if (f < 0)
+			continue;
+
+		n = stof(fgets(f)); // item count, then name / price line pairs (same format NPC_Use reads)
+		for (k = 0; k < n; k++)
+		{
+			name = strtrim(fgets(f));
+			line = fgets(f);
+			for (i = 0; i < player.inv_count; i++)
+			{
+				if (player.inventory[i] != name)
+					continue;
+
+				unit = Shop_BuyPrice(player, stof(line)) / Shop_BundleCount(name);
+				if (best[i] < 0)
+					best[i] = unit;
+				else if (unit < best[i])
+					best[i] = unit;
+			}
+		}
+		fclose(f);
+	}
+
+	if (vendor)
+	{
+		if (vendor.classname == "npc")
+		{
+			if (vendor.type == 0)
+				nbuy = vendor.inv_count;
+		}
+	}
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SHOP_PRICES);
+
+	WriteByte(MSG_MULTICAST, nbuy);
+	for (k = 0; k < nbuy; k++)
+	{
+		WriteString(MSG_MULTICAST, vendor.inventory[k]);
+		WriteFloat(MSG_MULTICAST, Shop_BuyPrice(player, vendor.inventory_count[k])); // NPCs use item count as the price
+	}
+
+	WriteByte(MSG_MULTICAST, player.inv_count);
+	for (i = 0; i < player.inv_count; i++)
+	{
+		WriteString(MSG_MULTICAST, player.inventory[i]);
+		base = Shop_ItemFilePrice(player.inventory[i]);
+		if (base < 0)
+			WriteFloat(MSG_MULTICAST, -1);
+		else
+			WriteFloat(MSG_MULTICAST, Shop_SellUnitPrice(player, base, best[i]));
+	}
+
+	multicast(player.origin, MULTICAST_ONE_R);
 };
 
 // Add an item, mainly used for item pick ups / buying items and equipping NPCs for selling items

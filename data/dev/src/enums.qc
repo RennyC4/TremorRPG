@@ -387,7 +387,7 @@ string(string tname) GBank_CleanTabName =
 // last used channel (Say, Guild, Officer, Zone, or a whisper target); /s /y /g /o /1 /w /r /e switch.
 // The engine's say / say_team (messagemode, messagemode2) are retired: the server ignores them.
 //
-#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]. Next free CGAMEPACKET id: 41
+#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]. Next free CGAMEPACKET id: 42 (41 is CSQC_SHOP_PRICES)
 
 #define CHATTYPE_SAY 1 // players within CHAT_SAY_DIST
 #define CHATTYPE_YELL 2 // players within CHAT_YELL_DIST
@@ -445,3 +445,9 @@ float(string itemname) Item_EquipSlot =
 
 	return EQUIP_NONE;
 };
+
+//
+// Shop screen prices (2026-12-07): sent with the inventory while MENU_BUYSELL is open, see Shop_SendPrices (sv_inventory.qc).
+// byte n, n x (string item, float price to buy one), byte n, n x (string item, float sell price each, -1 = unknown)
+//
+#define CSQC_SHOP_PRICES 41
