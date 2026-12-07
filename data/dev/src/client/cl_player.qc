@@ -197,7 +197,10 @@ void() Skeleton_ObjectDraw =
 		Anim_Pose(self);
 	Skeleton_Animate();  // dodge rotation on top
 	if (self.classname == "player")
+	{
 		Anim_Lean(self); // bend the spine with the look pitch
+		Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
+	}
 
 	// draw lantern
 	if (self.effects & EF_BRIGHTLIGHT)

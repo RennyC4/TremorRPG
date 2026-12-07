@@ -26,6 +26,8 @@
 // - Spine lean: the spine bends forward when looking down and back when looking up (cl_animlean).
 // - Turning in place: standing still, the legs stay planted while the upper body turns with the aim,
 //   and shuffle around to catch up when the twist gets too big, Halo style (cl_animturn).
+// - Foot IK: on slopes and uneven ground each foot reaches its own ground and the hips go down to let
+//   the lower one reach (cl_footik).
 
 var float autocvar_cl_animblend = 1; // "var" so it stays a cvar, not a constant
 var float autocvar_cl_animsplit = 1; // players: actions on the upper body over the legs' movement, 0 = off
@@ -1305,15 +1307,16 @@ void(float s, float bone, vector x, vector y, vector z) Anim_SetBoneAbsAxes =
 	skel_set_bone(s, bone, org, nf * sf, ny * (sr * rsgn), nu * su);
 };
 
-// Lift a foot straight up by frac of the leg's length (two bone IK): the knee bends just enough, the
-// thigh aims the ankle at the spot above it, and the foot keeps the orientation it had. fwd is the way
-// the legs face (model space, flat), only used when the leg is perfectly straight.
-void(float s, float upleg, float leg, float foot, vector fwd, float frac) Anim_LiftLeg =
+// Two bone IK: put the ankle (foot bone) on tgt, a model space point. The knee bends in the plane it
+// already bends in, the thigh aims the ankle at the target, and the foot keeps the orientation it had.
+// A target out of reach gets as close as the leg allows. fwd is the way the legs face (model space,
+// flat), only used when the leg is perfectly straight, to bend the knee forward.
+void(float s, float upleg, float leg, float foot, vector fwd, vector tgt) Anim_LegIK =
 {
 	float a, b, cmin, cmax, c1, bend0, bend1, ang;
-	vector hip, knee, ank, tgt, u, v, n, x, y, fx, fy, fz;
+	vector hip, knee, ank, u, v, n, x, y, fx, fy, fz;
 
-	if (!upleg || !leg || !foot || frac <= 0)
+	if (!upleg || !leg || !foot)
 		return;
 
 	hip = skel_get_boneabs(s, upleg);
@@ -1330,8 +1333,6 @@ void(float s, float upleg, float leg, float foot, vector fwd, float frac) Anim_L
 	b = vlen(v);
 	if (a <= 0 || b <= 0)
 		return;
-
-	tgt = ank + '0 0 1' * (frac * (a + b));
 
 	// The knee bend (angle between thigh and shin, 0 = straight) that puts the ankle as far from the hip as the target
 	cmin = fabs(a - b) + 0.01 * (a + b);
@@ -1359,8 +1360,23 @@ void(float s, float upleg, float leg, float foot, vector fwd, float frac) Anim_L
 		Anim_TurnBone(s, upleg, normalize(n), ang * (180 / M_PI));
 	}
 
-	// The foot keeps its orientation (stays flat)
+	// The foot keeps its orientation
 	Anim_SetBoneAbsAxes(s, foot, fx, fy, fz);
+};
+
+// Lift a foot straight up by frac of the leg's length (Anim_LegIK): the knee bends just enough, the
+// thigh aims the ankle at the spot above it, and the foot stays flat. fwd: see Anim_LegIK.
+void(float s, float upleg, float leg, float foot, vector fwd, float frac) Anim_LiftLeg =
+{
+	vector hip, knee, ank;
+
+	if (!upleg || !leg || !foot || frac <= 0)
+		return;
+
+	hip = skel_get_boneabs(s, upleg);
+	knee = skel_get_boneabs(s, leg);
+	ank = skel_get_boneabs(s, foot);
+	Anim_LegIK(s, upleg, leg, foot, fwd, ank + '0 0 1' * (frac * (vlen(knee - hip) + vlen(ank - knee))));
 };
 
 // Call after Anim_PosePlayer, before Skeleton_Animate and Anim_Lean
@@ -1554,4 +1570,342 @@ void(entity e) Anim_TurnInPlace =
 		else
 			Anim_TurnBone(s, e.legturn_spine0, '0 0 1', d);
 	}
+};
+
+// -----------------------------------------------------------------------------
+// Players: foot IK (feet on slopes and uneven ground)
+// -----------------------------------------------------------------------------
+//
+// The clips are made for flat ground: both feet at the height of the entity's origin. On a slope the
+// player's box rests on its uphill edge, so the downhill foot used to float in the air (and the uphill
+// one could sink in). Now, standing or moving on the ground:
+//
+// - Under each ankle a line is traced down to find the real ground there.
+// - The hips go down by as much as the lower foot needs (cl_footik_maxdrop at most), so that leg can
+//   reach its ground.
+// - Each leg is bent with a two bone IK (Anim_LegIK) so its ankle sits as high above its own ground as
+//   the clip has it above flat ground. Steps in the run keep their lift, just over the real ground.
+//   Ground further down than the leg can reach: the leg reaches as far as it can.
+// - A foot with no ground under it in range (over a ledge, in a wall) carries on the other foot's
+//   ground: on a steep slope it keeps following the slope, at a ledge it stays level with the ledge.
+// - Feet on the ground turn to lie along the slope (up to cl_footik_tilt degrees). Feet up in a step
+//   don't, so the run looks the same.
+//
+// Fades in over 0.15 s on the ground over movement clips and upper body actions, and out in the air
+// and during whole-body clips (dodge, jump, climb, sit, death...). The hips' drop is smoothed so bumps
+// under a foot don't jerk the whole body.
+//
+// Runs last on the skeleton, after Anim_TurnInPlace (a shuffling foot steps over the real ground),
+// Skeleton_Animate and Anim_Lean. Attachments (weapons, armor, lantern) are placed after it.
+//
+// cl_footik: 1 = on, 0 = off (feet as the clip has them, as before)
+// cl_footik_maxdrop: most the hips go down, as a fraction of the leg's length
+// cl_footik_maxup: most a foot goes up above the origin, as a fraction of the leg's length
+// cl_footik_tilt: most a foot turns to lie along the ground, degrees (0 = feet stay level)
+// cl_footik_dist: other players further than this get no foot IK (0 = no limit)
+
+var float autocvar_cl_footik = 1;
+var float autocvar_cl_footik_maxdrop = 0.5;
+var float autocvar_cl_footik_maxup = 0.3;
+var float autocvar_cl_footik_tilt = 35;
+var float autocvar_cl_footik_dist = 1500;
+
+.float footik_model;  // modelindex the bones below were found for
+.float footik_hips;   // mixamorig:Hips
+.float footik_uplegl; // mixamorig:LeftUpLeg / LeftLeg / LeftFoot / LeftToeBase
+.float footik_legl;
+.float footik_footl;
+.float footik_toel;
+.float footik_uplegr; // mixamorig:RightUpLeg / RightLeg / RightFoot / RightToeBase
+.float footik_legr;
+.float footik_footr;
+.float footik_toer;
+.float footik_tagupl; // tag numbers (gettaginfo) of LeftUpLeg, LeftFoot and RightFoot
+.float footik_tagl;
+.float footik_tagr;
+.float footik_w;      // 0..1, fades the IK in and out
+.float footik_pelvis; // how far the hips are down, world units (<= 0), smoothed
+
+float anim_ik_ground;   // Anim_FootGround result: the ground's height above e.origin_z, world units
+vector anim_ik_normal;  // and its normal (world)
+
+// The height (above e.origin_z) at world point q of the ground plane through world point p, height g,
+// normal n (n_z at least 0.3, see Anim_FootGround)
+float(vector p, float g, vector n, vector q) Anim_PlaneHeight =
+{
+	return g - (n_x * (q_x - p_x) + n_y * (q_y - p_y)) / n_z;
+};
+
+// Move a bone (and everything below it) by d, a model space offset, without turning it
+void(float s, float bone, vector d) Anim_MoveBone =
+{
+	float parent, l;
+	vector org, f, r, u, px, py, pz, dl;
+
+	if (!bone)
+		return;
+
+	org = skel_get_bonerel(s, bone); // position and orientation relative to the parent
+	f = v_forward;
+	r = v_right;
+	u = v_up;
+
+	dl = d;
+	parent = skel_get_boneparent(s, bone);
+	if (parent)
+	{
+		// The parent's axes in model space, with its scale (the Armature bone scales the whole rig)
+		skel_get_boneabs(s, parent);
+		px = v_forward;
+		py = v_right;
+		pz = v_up;
+
+		// v_right is the parent's -Y axis (Quake convention); work out the sign instead of assuming it
+		if (dotproduct(py, crossproduct(pz, px)) < 0)
+			py = py * -1;
+
+		// d in the parent's axes (they're at right angles to each other)
+		dl = '0 0 0';
+		l = dotproduct(px, px);
+		if (l > 0)
+			dl_x = dotproduct(px, d) / l;
+		l = dotproduct(py, py);
+		if (l > 0)
+			dl_y = dotproduct(py, d) / l;
+		l = dotproduct(pz, pz);
+		if (l > 0)
+			dl_z = dotproduct(pz, d) / l;
+	}
+
+	skel_set_bone(s, bone, org + dl, f, r, u);
+};
+
+// The ground under a world point p, looking from up units above e's origin to down units below it.
+// TRUE and anim_ik_ground / anim_ik_normal set if there's ground to stand on in that range.
+float(entity e, vector p, float up, float down) Anim_FootGround =
+{
+	vector a, b;
+
+	a = p;
+	a_z = e.origin_z + up;
+	b = p;
+	b_z = e.origin_z - down;
+
+	traceline(a, b, MOVE_NORMAL, e);
+	if (trace_startsolid || trace_allsolid || trace_fraction >= 1)
+		return FALSE; // inside something (a wall at the foot), or nothing in range (a ledge)
+	if (trace_plane_normal_z < 0.3)
+		return FALSE; // a wall, not ground
+
+	anim_ik_ground = trace_endpos_z - e.origin_z;
+	anim_ik_normal = trace_plane_normal;
+	return TRUE;
+};
+
+// One leg: reach the ankle to its ground (anklem = where the clip has it, before the hips moved;
+// delta = its ground's height above the origin, model units) and lay the foot along the ground
+// (n = its normal in model space, tilt = how far to turn it, degrees, already limited)
+void(float s, float upleg, float leg, float foot, float toe, vector anklem, float delta, vector n, float tilt) Anim_FootPlace =
+{
+	vector fwd, k, x, y, z;
+	float c, sn;
+
+	if (!upleg || !leg || !foot)
+		return;
+
+	// The way the foot points (flat), for a perfectly straight leg's knee
+	fwd = '1 0 0';
+	if (toe)
+	{
+		fwd = skel_get_boneabs(s, toe) - anklem;
+		fwd_z = 0;
+		if (vlen(fwd) > 0)
+			fwd = normalize(fwd);
+		else
+			fwd = '1 0 0';
+	}
+
+	Anim_LegIK(s, upleg, leg, foot, fwd, anklem + '0 0 1' * delta);
+
+	// Lay the foot along the ground: turn it around up x n, which takes up onto n
+	if (tilt <= 0)
+		return;
+	k = crossproduct('0 0 1', n);
+	if (vlen(k) < 0.001)
+		return; // flat
+	k = normalize(k);
+
+	Anim_BoneAbsAxes(s, foot);
+	c = cos(tilt * (M_PI / 180));
+	sn = sin(tilt * (M_PI / 180));
+	x = Anim_Rotate(anim_ax0, k, c, sn);
+	y = Anim_Rotate(anim_ax1, k, c, sn);
+	z = Anim_Rotate(anim_ax2, k, c, sn);
+	Anim_SetBoneAbsAxes(s, foot, x, y, z);
+};
+
+// How far a foot turns to lie along ground with normal n (model space): its slope, limited, times w
+float(vector n, float w) Anim_FootTilt =
+{
+	float t;
+
+	if (autocvar_cl_footik_tilt <= 0 || w <= 0)
+		return 0;
+	n = normalize(n);
+	t = acos(bound(-1, n_z, 1)) * (180 / M_PI);
+	return min(t, autocvar_cl_footik_tilt) * w;
+};
+
+// How much a foot counts as on the ground (0..1) from its ankle's height above the model's ground (z = 0):
+// 1 up to 0.12 of the leg's length (standing, the clips have it at about 0.1), 0 from 0.27 up (in a step)
+float(float anklez, float legm) Anim_FootPlanted =
+{
+	return bound(0, 1 - (anklez / legm - 0.12) / 0.15, 1);
+};
+
+// Call last on a player's skeleton: after Anim_PosePlayer, Anim_TurnInPlace, Skeleton_Animate and
+// Anim_Lean, before the attachments are placed
+void(entity e) Anim_FootIK =
+{
+	float s = e.skeletonindex;
+	float want, ww, k, dm, legm, legw, up, down, reach, fl, fr, dl, dr, pelvis, tl, tr, pl, pr, h0, yaw, c, sn;
+	vector hipm, kneem, anklm, ankrm, hipw, anklw, ankrw, nl, nr, nml, nmr;
+
+	if (!s || !e.modelindex)
+		return;
+
+	// First time, or the model changed: find the bones
+	if (e.footik_model != e.modelindex)
+	{
+		e.footik_model = e.modelindex;
+		e.footik_hips = skel_find_bone(s, "mixamorig:Hips");
+		e.footik_uplegl = skel_find_bone(s, "mixamorig:LeftUpLeg");
+		e.footik_legl = skel_find_bone(s, "mixamorig:LeftLeg");
+		e.footik_footl = skel_find_bone(s, "mixamorig:LeftFoot");
+		e.footik_toel = skel_find_bone(s, "mixamorig:LeftToeBase");
+		e.footik_uplegr = skel_find_bone(s, "mixamorig:RightUpLeg");
+		e.footik_legr = skel_find_bone(s, "mixamorig:RightLeg");
+		e.footik_footr = skel_find_bone(s, "mixamorig:RightFoot");
+		e.footik_toer = skel_find_bone(s, "mixamorig:RightToeBase");
+		e.footik_tagupl = gettagindex(e, "mixamorig:LeftUpLeg");
+		e.footik_tagl = gettagindex(e, "mixamorig:LeftFoot");
+		e.footik_tagr = gettagindex(e, "mixamorig:RightFoot");
+		e.footik_w = 0;
+		e.footik_pelvis = 0;
+	}
+
+	if (!e.footik_hips || !e.footik_uplegl || !e.footik_legl || !e.footik_footl ||
+		!e.footik_uplegr || !e.footik_legr || !e.footik_footr ||
+		!e.footik_tagupl || !e.footik_tagl || !e.footik_tagr)
+		return; // not a Mixamo rig
+
+	// On the ground over a movement clip or an upper body action, near enough to see
+	want = FALSE;
+	if (autocvar_cl_footik > 0 && (e.flags & FL_ONGROUND) && (Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER)))
+		want = TRUE;
+	if (want && e.entnum != player_localentnum)
+	{
+		if (e.net_fade <= 0)
+			want = FALSE; // not drawn
+		else if (autocvar_cl_footik_dist > 0 && vlen(e.origin - vPlayerOrigin) > autocvar_cl_footik_dist)
+			want = FALSE;
+	}
+
+	if (want)
+		e.footik_w = min(1, e.footik_w + frametime / 0.15);
+	else
+		e.footik_w = max(0, e.footik_w - frametime / 0.15);
+
+	if (e.footik_w <= 0)
+	{
+		e.footik_pelvis = 0;
+		return;
+	}
+	ww = Anim_Ease(e.footik_w);
+
+	// The legs as the clip (and the shuffle) has them, model space
+	hipm = skel_get_boneabs(s, e.footik_uplegl);
+	kneem = skel_get_boneabs(s, e.footik_legl);
+	anklm = skel_get_boneabs(s, e.footik_footl);
+	ankrm = skel_get_boneabs(s, e.footik_footr);
+	legm = vlen(kneem - hipm) + vlen(anklm - kneem);
+	dm = vlen(anklm - hipm);
+	if (legm <= 0 || dm <= 0.05 * legm)
+		return;
+
+	// The same in the world, and world units per model unit
+	hipw = gettaginfo(e, e.footik_tagupl);
+	anklw = gettaginfo(e, e.footik_tagl);
+	ankrw = gettaginfo(e, e.footik_tagr);
+	k = vlen(anklw - hipw) / dm;
+	if (k <= 0)
+		return;
+	legw = legm * k;
+
+	up = max(0, autocvar_cl_footik_maxup) * legw;
+	down = max(0, autocvar_cl_footik_maxdrop) * legw;
+	reach = down + 0.5 * legw; // the hips' drop and then some: the leg straightens toward ground lower than that
+
+	// The ground under each ankle, relative to the origin (where the clips have the ground)
+	dl = 0;
+	nl = '0 0 1';
+	fl = Anim_FootGround(e, anklw, up, reach);
+	if (fl)
+	{
+		dl = anim_ik_ground;
+		nl = anim_ik_normal;
+	}
+	dr = 0;
+	nr = '0 0 1';
+	fr = Anim_FootGround(e, ankrw, up, reach);
+	if (fr)
+	{
+		dr = anim_ik_ground;
+		nr = anim_ik_normal;
+	}
+
+	// A foot with nothing in range (over a ledge, or in a wall) carries on the other foot's ground plane.
+	// Neither found anything: both stay as the clip has them.
+	if (fl && !fr)
+	{
+		dr = bound(-reach, Anim_PlaneHeight(anklw, dl, nl, ankrw), up);
+		nr = nl;
+	}
+	else if (fr && !fl)
+	{
+		dl = bound(-reach, Anim_PlaneHeight(ankrw, dr, nr, anklw), up);
+		nl = nr;
+	}
+
+	// Normals into model space: the model is drawn turned by its yaw only (Player_PreDraw clears the pitch)
+	yaw = e.angles_y * (M_PI / 180);
+	c = cos(yaw);
+	sn = sin(yaw);
+	nml = [nl_x * c + nl_y * sn, nl_y * c - nl_x * sn, nl_z];
+	nmr = [nr_x * c + nr_y * sn, nr_y * c - nr_x * sn, nr_z];
+
+	// Feet on the ground lie along it; feet up in a step stay as the clip has them
+	pl = Anim_FootPlanted(anklm_z, legm);
+	pr = Anim_FootPlanted(ankrm_z, legm);
+	tl = Anim_FootTilt(nml, pl * ww);
+	tr = Anim_FootTilt(nmr, pr * ww);
+
+	// A foot turned along a slope needs its ankle a little higher for its sole to sit on the ground
+	// (ankle h above the sole: h / cos(tilt) straight above the ground). h: about 0.11 of the leg's length.
+	h0 = 0.11 * legw;
+	dl += h0 * (1 / cos(tl * (M_PI / 180)) - 1);
+	dr += h0 * (1 / cos(tr * (M_PI / 180)) - 1);
+
+	dl = min(dl, up);
+	dr = min(dr, up);
+
+	// The hips go down as far as the lower foot needs (never up), smoothed
+	pelvis = bound(-down, min(0, min(dl, dr)), 0);
+	e.footik_pelvis += (pelvis - e.footik_pelvis) * min(1, frametime * 10);
+
+	Anim_MoveBone(s, e.footik_hips, '0 0 1' * (e.footik_pelvis * ww / k));
+
+	// Each ankle as far above its own ground as the clip has it above flat ground
+	Anim_FootPlace(s, e.footik_uplegl, e.footik_legl, e.footik_footl, e.footik_toel, anklm, dl * ww / k, nml, tl);
+	Anim_FootPlace(s, e.footik_uplegr, e.footik_legr, e.footik_footr, e.footik_toer, ankrm, dr * ww / k, nmr, tr);
 };
