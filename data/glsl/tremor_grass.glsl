@@ -27,6 +27,9 @@
 //    the ones it has grow (GRASS_LODGROW_XY / _Z) to fill in, so there's no seam where the two models meet
 //  - they're lit like the ground under them (G of the mask = the terrain's light, times e_lmscale) and tinted
 //    with the average colour of the grass texture under them (B of the mask picks grass or grass2)
+//  - wide patches of the field are a little drier (yellower) than others, and every tuft varies a bit
+//    (GRASS_DRYNESS, GRASS_DRY_TINT)
+//  - the blade texture is an atlas of 8 different clumps; the model picks one per tuft (grass_assets.py)
 // Each tuft makes the same decisions for all of its vertices (they're all based on the tuft's anchor),
 // and a hidden tuft is moved outside the view, so it costs no pixels.
 //
@@ -60,11 +63,15 @@
 #define GRASS_LOD1 1200.0		// and are done here; must stay below GRASS_NEARDIST
 #define GRASS_LODGROW_XY 1.6	// the kept tufts get this much wider
 #define GRASS_LODGROW_Z 1.25	// and this much taller
+// ---- colour variety ----
+#define GRASS_DRYNESS 0.5		// how far the driest grass goes towards GRASS_DRY_TINT (0 = off)
+#define GRASS_DRY_TINT vec3(1.16, 1.04, 0.66)	// colour multiplier of fully dry grass
 
 #include "sys/fog.h"
 
 varying vec2 tc;
 varying vec4 gdata;		// x = 0 at a blade's foot .. 1 at its tip, y = ground light, z = grass2 share, w = random
+varying float gdry;		// 0 = fresh .. 1 = dry (patches + per tuft)
 #ifdef RTLIGHT
 	varying vec3 lightvector;
 	#if defined(PCF) || defined(CUBE) || defined(SPOT)
@@ -226,6 +233,9 @@ void main ()
 
 	tc = v_texcoord;
 	gdata = vec4(tip, m.g, m.b, r2);
+	// drier patches a few hundred units across, and a little of it per tuft
+	gdry = clamp(smoothstep(0.35, 0.8, grass_noise(aw * (1.0 / 700.0) + vec2(19.0, 7.0))) * 0.75
+			+ grass_hash(aw + vec2(71.0, 3.0)) * 0.35, 0.0, 1.0);
 	if (cvar_tremor_grass_debug > 2.5)	// diagnostics: show the raw mask (3) or the cvar uniforms (4) as colours
 		gdata = (cvar_tremor_grass_debug < 3.5) ? vec4(m.rgb, 1.0) : vec4(cvar_tremor_grass_density, cvar_tremor_grass_distance / 1024.0, 0.0, 1.0);
 
@@ -304,6 +314,7 @@ void main ()
 	vec3 col = b.rgb * mix(cvar_tremor_grass_tint, cvar_tremor_grass_tint2, gdata.z);
 	col *= 2.0 * mix(0.85, 1.12, gdata.w);	// the texture is about half brightness; a little variety per tuft
 	col *= mix(0.55, 1.0, gdata.x);			// darker down in the grass
+	col *= mix(vec3(1.0), GRASS_DRY_TINT, gdry * GRASS_DRYNESS);	// drier patches
 
 	#ifdef RTLIGHT
 		// the same lighting the terrain gets from dynamic lights (terrain.glsl): distance falloff, an upward normal

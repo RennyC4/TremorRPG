@@ -33,16 +33,23 @@ grass_assets.py   (only to change the look of the tufts)
 ---------------
 Rebuilds models/tremor_grass.iqm (the field of tufts), models/tremor_grass_far.iqm (the far ring, every 4th tuft,
 drawn only when the grass distance is above 1280) and textures/tremor_grass_blades.png (the blade clumps).
-Settings at the top: tuft spacing, size, quads per tuft. If you change GRASS_TILE, TUFTS_PER_SIDE, GRASS_RADIUS,
+Settings at the top: tuft spacing, size, quads per tuft, and VARIANTS: the 8 clumps of the texture atlas
+(classic, sparse, tall, turf, broad leaves, seed heads, arching, dry), each with its share of the tufts and its
+tuft width / height. Each tile holds an exact share of every clump, and so do the tufts the far ring keeps.
+Tuft positions don't depend on the clumps (SEED vs VARIANT_SEED), so changing VARIANTS never moves the grass.
+If you change GRASS_TILE, TUFTS_PER_SIDE, GRASS_RADIUS,
 FAR_RADIUS or FAR_EVERY, change the matching values in cl_grass.qc (GRASS_TILE, GRASS_NEARDIST, GRASS_FARDIST),
 tremor_grass.glsl (GRASS_TILE, GRASS_CELL, GRASS_NEARDIST, GRASS_MAXDIST, grass_lodkeep) and the Grass Distance
 slider's maximum in menus/m_menu.qc too.
 
     python grass_assets.py
 
-You can also replace textures/tremor_grass_blades.png with your own art: two square clumps side by side
-(left half / right half), tips at the top, alpha = blade coverage (alpha tested at 50%), and the colour about
-half brightness and roughly grey - the shader tints it with tremor_grass_tint / tremor_grass_tint2.
+You can also replace textures/tremor_grass_blades.png with your own art: 2048 x 1024, a 4 x 2 grid of 512 x 512
+cells in VARIANTS order (left to right, top row first). Only the inner 488 x 488 of each cell is used (a 12 pixel
+empty border keeps mip levels from mixing clumps): feet on its bottom edge, tips at the top, alpha = blade
+coverage (alpha tested at 50%), and the colour about half brightness and roughly grey - the shader tints it with
+tremor_grass_tint / tremor_grass_tint2 and makes some patches a little drier (GRASS_DRYNESS in tremor_grass.glsl).
+Keep the size: the models' texture coordinates are made for this layout.
 
 
 In-game cvars (no restart needed)
