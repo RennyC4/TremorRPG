@@ -175,6 +175,20 @@ void(vector org) Lantern_Draw =
 // Player skeleton attach objects
 //
 
+// Gear lighting (2026-12-08): an attachment is lit exactly like the body that wears it. Day / night
+// (CSQC_DayNight_Update) only writes abslight when the light level moves by 3 or more, so a piece spawned
+// in the steady part of the day (or in a dungeon) kept plain engine lighting until the next change and
+// looked brighter or darker than the body. Copying the body's light mode bits (MLS_ABSLIGHT = 7) and
+// abslight every frame keeps them identical. Client side only: two float copies per piece, nothing networked.
+// Runs before Player_HoverApply, which raises the copied value for a hovered player (see Hover_ApplyTo).
+void(entity att, entity body) Attach_MatchLight =
+{
+	if (!att)
+		return;
+	att.drawflags = (att.drawflags & ~7) | (body.drawflags & 7);
+	att.abslight = body.abslight;
+};
+
 void() Skeleton_ObjectDraw =
 {
 	string gender = getstats(STAT_GENDER); // TODO? send .gender from SSQC, this is shared with monsters that use player bones
@@ -906,6 +920,19 @@ void() Skeleton_ObjectDraw =
 		self.shoulders_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.gloves_vfx)
 		self.gloves_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+
+	// same brightness as the body (Attach_MatchLight)
+	Attach_MatchLight(self.lantern_vfx, self);
+	Attach_MatchLight(self.weapon_vfx, self);
+	Attach_MatchLight(self.arrow_vfx, self);
+	Attach_MatchLight(self.offhand_vfx, self);
+	Attach_MatchLight(self.armor_vfx, self);
+	Attach_MatchLight(self.helmet_vfx, self);
+	Attach_MatchLight(self.greaves_vfx, self);
+	Attach_MatchLight(self.cape_vfx, self);
+	Attach_MatchLight(self.boots_vfx, self);
+	Attach_MatchLight(self.shoulders_vfx, self);
+	Attach_MatchLight(self.gloves_vfx, self);
 };
 
 //
