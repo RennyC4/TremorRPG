@@ -549,6 +549,10 @@ void() Draw_ToolTip =
 		tt_pos_x = _cursor_position_x - (g_width / 12) - tt_size[0];
 	}
 
+	// keep long tooltips (equip comparison, 2026-12-07) on screen: move up when it would run off the bottom
+	if (tt_pos_y + tt_size[1] > g_height)
+		tt_pos_y = max(0, g_height - tt_size[1]);
+
 	drawfill(tt_pos, [tt_size[0], tt_size[1]], MENU_BG_DARK, 0.9, 0);
 	drawtextfield(tt_pos+[2.5,2.5], [tt_size[0],tt_size[1]], 3, tt_contents);
 };
@@ -1653,6 +1657,356 @@ void(float slot) EqSlot_Unequip =
 	else if (slot == EQUIP_GLOVES) sendevent("User_UnequipGloves", "");
 	else if (slot == EQUIP_MAINHAND) sendevent("User_UnequipMainhand", "");
 	else sendevent("User_UnequipOffhand", "");
+};
+
+//
+// Equip comparison in item tooltips (2026-12-07)
+//
+// Hovering an equippable item (inventory rows, both shop lists) adds an "If equipped:" block under its
+// description: what it replaces and how your stats change, green = better, red = worse. Same numbers the
+// server uses: Player_EquipItem (sv_items.qc) for the item, the hit formulas (sv_combat.qc) through
+// Calc_DPS for DPS. The item file is read once per hovered item (EqCmp_Parse caches it); the text itself
+// is rebuilt every frame from the stats, so it follows what you're wearing while the tooltip is up.
+//
+string ecmp_key; // item key (name without spaces) of the file parsed below, "" = nothing parsed yet
+string ecmp_name;
+float ecmp_slot; // EQUIP_*, EQUIP_NONE = not equippable (or no item file)
+float ecmp_armor;
+float ecmp_block;
+float ecmp_atype;
+float ecmp_min;
+float ecmp_max;
+float ecmp_speed;
+float ecmp_stamina;
+float ecmp_projmin;
+float ecmp_projmax;
+float ecmp_reqlevel;
+
+// fgets keeps a Windows line ending's carriage return on some builds: drop it so "name=" matches Item_EquipSlot
+string(string s) EqCmp_TrimCR =
+{
+	float n = strlen(s);
+	while (n > 0)
+	{
+		float c = str2chr(s, n - 1);
+		if (c != 13)
+		{
+			if (c != 10)
+				break;
+		}
+		n = n - 1;
+	}
+	return substring(s, 0, n);
+};
+
+// Read itm/<key>.txt the way Player_EquipItem does (same keys, same defaults)
+void(string itemkey) EqCmp_Parse =
+{
+	string line;
+	string key;
+	string value;
+	float p;
+	float v;
+
+	if (itemkey == ecmp_key)
+		return;
+
+	ecmp_key = itemkey;
+	ecmp_name = "";
+	ecmp_slot = EQUIP_NONE;
+	ecmp_armor = 0;
+	ecmp_block = 0;
+	ecmp_atype = 0;
+	ecmp_min = 0;
+	ecmp_max = 0;
+	ecmp_speed = 1;
+	ecmp_stamina = 0;
+	ecmp_projmin = 0;
+	ecmp_projmax = 0;
+	ecmp_reqlevel = 1;
+
+	v = fopen(strcat("itm/", strtolower(itemkey), ".txt"), FILE_READ);
+	if (v < 0)
+		return;
+
+	while ((line = fgets(v)))
+	{
+		line = EqCmp_TrimCR(line);
+		p = strstrofs(line, "=", 0);
+		if (p < 0)
+			continue;
+
+		key = strtolower(substring(line, 0, p));
+		value = substring(line, p + 1, strlen(line));
+
+		if (key == "name")
+			ecmp_name = value;
+		else if (key == "armor")
+			ecmp_armor = stof(value);
+		else if (key == "block")
+			ecmp_block = stof(value);
+		else if (key == "attack_type")
+			ecmp_atype = stof(value);
+		else if (key == "attack_power_min")
+			ecmp_min = stof(value);
+		else if (key == "attack_power_max")
+			ecmp_max = stof(value);
+		else if (key == "attack_speed")
+			ecmp_speed = stof(value);
+		else if (key == "attack_stamina")
+			ecmp_stamina = stof(value);
+		else if (key == "projectile_power_min")
+			ecmp_projmin = stof(value);
+		else if (key == "projectile_power_max")
+			ecmp_projmax = stof(value);
+		else if (key == "required_level")
+			ecmp_reqlevel = stof(value);
+	}
+	fclose(v);
+
+	if (ecmp_name != "")
+		ecmp_slot = Item_EquipSlot(ecmp_name);
+};
+
+// Armor value of a slot, from the stats (not for the hands)
+float(float slot) EqCmp_SlotArmor =
+{
+	if (slot == EQUIP_ARMOR) return getstatf(STAT_ARMORVALUE);
+	if (slot == EQUIP_HELMET) return getstatf(STAT_HELMETVALUE);
+	if (slot == EQUIP_GREAVES) return getstatf(STAT_GREAVESVALUE);
+	if (slot == EQUIP_CAPE) return getstatf(STAT_CAPEVALUE);
+	if (slot == EQUIP_BOOTS) return getstatf(STAT_BOOTSVALUE);
+	if (slot == EQUIP_SHOULDERS) return getstatf(STAT_SHOULDERSVALUE);
+	if (slot == EQUIP_GLOVES) return getstatf(STAT_GLOVESVALUE);
+	return 0;
+};
+
+// Same sum as the "Total Armor" line of the summary
+float() EqCmp_TotalArmor =
+{
+	return getstatf(STAT_ARMORVALUE) + getstatf(STAT_HELMETVALUE) + getstatf(STAT_GREAVESVALUE) + getstatf(STAT_CAPEVALUE)
+		+ getstatf(STAT_BOOTSVALUE) + getstatf(STAT_SHOULDERSVALUE) + getstatf(STAT_GLOVESVALUE);
+};
+
+// Arrows only fly with a bow in the off hand: same name test as User_StartAttack (sv_player.qc)
+float(string offhand) EqCmp_IsBow =
+{
+	if (strstrofs(strtolower(offhand), "bow", 0) != -1)
+		return TRUE;
+	return FALSE;
+};
+
+// Seconds per attack as the server uses it: arrows 2 (Player_EquipItem), unarmed-type items (fists, fishing rod)
+// from the Unarmed skill on every swing (sv_combat.qc), anything else the item's attack_speed
+float(float atype, float spd) EqCmp_Speed =
+{
+	float s;
+
+	if (atype == 4)
+		return 2;
+	if (!atype)
+	{
+		s = 3 - (getstatf(STAT_SKILL_UNARMED) * 0.0145);
+		if (s < 0.1)
+			s = 0.1;
+		return s;
+	}
+	if (spd <= 0)
+		return 1;
+	return spd;
+};
+
+float(float atype, float amin, float amax, float spd, float pmin, float pmax, float hasbow) EqCmp_DPS =
+{
+	float dps;
+	string dtype;
+
+	if (atype == 4)
+	{
+		if (!hasbow)
+			return 0; // arrows without a bow don't shoot
+	}
+
+	Calc_DPS(amin, amax, EqCmp_Speed(atype, spd), atype, pmin, pmax,
+		getstatf(STAT_SKILL_UNARMED),
+		getstatf(STAT_SKILL_SLASH),
+		getstatf(STAT_SKILL_PIERCE),
+		getstatf(STAT_SKILL_BASH),
+		getstatf(STAT_SKILL_ARCHERY),
+		dps, dtype);
+	return dps;
+};
+
+string(float atype) EqCmp_TypeName =
+{
+	if (!atype) return "Unarmed";
+	if (atype == 1) return "Slash";
+	if (atype == 2) return "Pierce";
+	if (atype == 3) return "Bash";
+	if (atype == 4) return "Projectile";
+	return "Unknown";
+};
+
+string(float f, float decimals) EqCmp_Num =
+{
+	if (decimals)
+		return sprintf("%.2f", f);
+	return ftos(f);
+};
+
+// " (+2)" in green when better, " (-0.20s)" in red when worse, "" when it doesn't change
+string(float d, float decimals, float lower_is_better, string unit) EqCmp_Delta =
+{
+	float good;
+	string num;
+
+	if (fabs(d) < 0.005)
+		return "";
+
+	good = (d > 0);
+	if (lower_is_better)
+		good = !good;
+
+	num = EqCmp_Num(d, decimals);
+	if (d > 0)
+		num = strcat("+", num);
+
+	return strcat(" ", good ? "^2" : "^1", "(", num, unit, ")");
+};
+
+// "old -> new" (strcat takes at most 8 arguments: the lines below are built from these pieces)
+string(string oldtext, string newtext) EqCmp_Arrow =
+{
+	return strcat(oldtext, " -> ", newtext);
+};
+
+// "^5Label: ^7old -> new (+delta)" + newline
+string(string label, float oldv, float newv, float decimals, float lower_is_better, string unit) EqCmp_Line =
+{
+	string change = EqCmp_Arrow(strcat(EqCmp_Num(oldv, decimals), unit), strcat(EqCmp_Num(newv, decimals), unit));
+	return strcat("^5", label, ": ^7", change, EqCmp_Delta(newv - oldv, decimals, lower_is_better, unit), "\n");
+};
+
+// "^5Label: ^7a-b -> c-d (+avg delta)" + newline, for damage ranges
+string(string label, float omin, float omax, float nmin, float nmax) EqCmp_RangeLine =
+{
+	string change = EqCmp_Arrow(strcat(ftos(omin), "-", ftos(omax)), strcat(ftos(nmin), "-", ftos(nmax)));
+	return strcat("^5", label, ": ^7", change, EqCmp_Delta((nmin + nmax) * 0.5 - (omin + omax) * 0.5, FALSE, FALSE, " avg"), "\n");
+};
+
+// The tooltip block for an item key (the item name without spaces), "" if it isn't equippable
+string(string itemkey) EquipCompare_Text =
+{
+	string t;
+	string cur;
+	float slot;
+	float plevel;
+
+	if (itemkey == "")
+		return "";
+
+	EqCmp_Parse(itemkey);
+	if (ecmp_slot == EQUIP_NONE)
+		return "";
+
+	slot = ecmp_slot;
+	cur = EqSlot_Item(slot);
+	plevel = getstatf(STAT_LEVEL);
+
+	t = "\n^3If equipped:\n";
+
+	if (cur == ecmp_name)
+		return strcat(t, "^8You already have this equipped\n");
+
+	if (cur == "")
+		t = strcat(t, "^8Your ", EqSlot_Name(slot), " slot is empty\n");
+	else
+		t = strcat(t, "^8Replaces ^7", cur, "\n");
+
+	if (slot == EQUIP_MAINHAND)
+	{
+		float c_type = getstatf(STAT_ATTACKTYPE);
+		float c_min = getstatf(STAT_ATTACKMIN);
+		float c_max = getstatf(STAT_ATTACKMAX);
+		float c_spd = EqCmp_Speed(c_type, getstatf(STAT_ATTACKSPEED));
+		float n_spd = EqCmp_Speed(ecmp_atype, ecmp_speed);
+		float hasbow = EqCmp_IsBow(getstats(STAT_OFFHAND));
+		float pmin = 0;
+		float pmax = 0;
+		if (hasbow)
+		{
+			pmin = getstatf(STAT_PROJ_MIN);
+			pmax = getstatf(STAT_PROJ_MAX);
+		}
+
+		float c_dps = EqCmp_DPS(c_type, c_min, c_max, c_spd, pmin, pmax, hasbow);
+		float n_dps = EqCmp_DPS(ecmp_atype, ecmp_min, ecmp_max, ecmp_speed, pmin, pmax, hasbow);
+
+		t = strcat(t, EqCmp_Line("DPS", c_dps, n_dps, TRUE, FALSE, ""));
+		if (c_type != ecmp_atype)
+			t = strcat(t, "^5Type: ^7", EqCmp_Arrow(EqCmp_TypeName(c_type), EqCmp_TypeName(ecmp_atype)), "\n");
+		t = strcat(t, EqCmp_RangeLine("Damage", c_min, c_max, ecmp_min, ecmp_max));
+		t = strcat(t, EqCmp_Line("Speed", c_spd, n_spd, TRUE, TRUE, "s"));
+		t = strcat(t, EqCmp_Line("Stamina Use", getstatf(STAT_ATTACKSTAM), ecmp_stamina, FALSE, TRUE, ""));
+
+		if (ecmp_atype == 4)
+		{
+			if (!hasbow)
+				t = strcat(t, "^1Needs a bow in your off hand to shoot\n");
+		}
+	}
+	else if (slot == EQUIP_OFFHAND)
+	{
+		float c_bow = EqCmp_IsBow(getstats(STAT_OFFHAND));
+		float n_bow = EqCmp_IsBow(ecmp_name);
+		float c_pmin = 0;
+		float c_pmax = 0;
+		float n_pmin = 0;
+		float n_pmax = 0;
+		// only a bow's power counts (the server can leave an old bow's numbers behind after a shield goes on)
+		if (c_bow)
+		{
+			c_pmin = getstatf(STAT_PROJ_MIN);
+			c_pmax = getstatf(STAT_PROJ_MAX);
+		}
+		if (n_bow)
+		{
+			n_pmin = ecmp_projmin;
+			n_pmax = ecmp_projmax;
+		}
+
+		t = strcat(t, EqCmp_Line("Block", getstatf(STAT_BLOCKVALUE), ecmp_block, FALSE, FALSE, ""));
+
+		if (c_pmin + c_pmax + n_pmin + n_pmax > 0)
+			t = strcat(t, EqCmp_RangeLine("Bow Power", c_pmin, c_pmax, n_pmin, n_pmax));
+
+		// with arrows in the main hand the bow decides the DPS
+		float m_type = getstatf(STAT_ATTACKTYPE);
+		if (m_type == 4)
+		{
+			float m_min = getstatf(STAT_ATTACKMIN);
+			float m_max = getstatf(STAT_ATTACKMAX);
+			float m_spd = getstatf(STAT_ATTACKSPEED);
+			t = strcat(t, EqCmp_Line("DPS",
+				EqCmp_DPS(m_type, m_min, m_max, m_spd, c_pmin, c_pmax, c_bow),
+				EqCmp_DPS(m_type, m_min, m_max, m_spd, n_pmin, n_pmax, n_bow), TRUE, FALSE, ""));
+			if (!n_bow)
+				t = strcat(t, "^1Your arrows need a bow to shoot\n");
+		}
+	}
+	else
+	{
+		float c_arm = EqCmp_SlotArmor(slot);
+		float total = EqCmp_TotalArmor();
+
+		t = strcat(t, EqCmp_Line("Armor", c_arm, ecmp_armor, FALSE, FALSE, ""));
+		t = strcat(t, EqCmp_Line("Total Armor", total, total - c_arm + ecmp_armor, FALSE, FALSE, ""));
+	}
+
+	if (plevel < ecmp_reqlevel)
+		t = strcat(t, "^1Requires level ", ftos(ecmp_reqlevel), " (you are ", ftos(plevel), ")\n");
+
+	return t;
 };
 
 void() InvDrag_Reset =

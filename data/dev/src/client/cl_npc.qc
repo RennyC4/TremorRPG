@@ -633,9 +633,9 @@ void(string tid, string item, string extra) Shop_Tooltip =
 		tt_cache = Tooltip_ItemText(string_remove_spaces(item));
 		if (tt_cache == "")
 			tt_cache = strcat("^5", item, "\n");
-		tt_cache = strcat(tt_cache, extra);
 	}
-	tt_contents = tt_cache;
+	// description, then the equip comparison (EquipCompare_Text, cl_hud.qc; "" for things you can't equip), then the price
+	tt_contents = strcat(tt_cache, EquipCompare_Text(string_remove_spaces(item)), extra);
 	tt_clear_finished = time + 0.1;
 	shop_hover_id = tid;
 };

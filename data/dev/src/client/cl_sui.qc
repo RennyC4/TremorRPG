@@ -179,6 +179,7 @@ void(string id, vector pos, vector size, float maxlen, __inout string text, __in
 	sui_pop_frame();
 };
 
+string(string itemkey) EquipCompare_Text; // cl_hud.qc: "If equipped:" block for equippable items
 float tt_clear_finished;
 string tt_cache_id; // last tooltip file read
 string tt_cache;    // its contents
@@ -244,7 +245,13 @@ void(string id, vector pos, vector size, string text) sui_tooltip =
 			tt_cache_id = id; // FTE strings are garbage collected, no strzone needed
 			tt_cache = Tooltip_ItemText(itemkey);
 		}
-		tt_contents = tt_cache;
+
+		// Equippable items: how your stats would change (EquipCompare_Text, cl_hud.qc). Built every frame
+		// from the stats so it follows what you're wearing; the item file itself is read once per item.
+		string cmpkey = "";
+		if (substring(id, 0, 5) == "desc/")
+			cmpkey = substring(id, 5, strlen(id));
+		tt_contents = strcat(tt_cache, EquipCompare_Text(cmpkey));
 
 		tt_clear_finished = time + 0.1;
 	}
