@@ -427,15 +427,15 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "GLOVES", targ.glovesname);
 	SaveFloat(f, "GLOVES_VALUE", targ.glovesvalue);
 
-	// future-proof slots
-	// NOTE: I'll add this later
+	// Rings and necklace (2026-12-08)
+	SaveString(f, "RING1", targ.ring1name);
+	SaveFloat(f, "RING1_VALUE", targ.ring1value);
 
-	/*
-	SaveString(f, "RING1", targ.ring1);
-	SaveString(f, "RING2", targ.ring2);
+	SaveString(f, "RING2", targ.ring2name);
+	SaveFloat(f, "RING2_VALUE", targ.ring2value);
 
-	SaveString(f, "AMULET", targ.amulet);
-	*/
+	SaveString(f, "NECKLACE", targ.necklacename);
+	SaveFloat(f, "NECKLACE_VALUE", targ.necklacevalue);
 
 	// ========================================================
 	// TOOLS
@@ -838,17 +838,30 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.glovesvalue =
 		ReadSaveFloat("GLOVES_VALUE",0);
 
-	// Future slots
-	/*
-	self.ring1 =
+	// Rings and necklace (2026-12-08): older saves have no RING1 / RING2 / NECKLACE lines
+	self.ring1name =
 		ReadSaveString("RING1");
+	if (self.ring1name == "")
+		self.ring1name = "None";
 
-	self.ring2 =
+	self.ring1value =
+		ReadSaveFloat("RING1_VALUE",0);
+
+	self.ring2name =
 		ReadSaveString("RING2");
+	if (self.ring2name == "")
+		self.ring2name = "None";
 
-	self.amulet =
-		ReadSaveString("AMULET");
-	*/
+	self.ring2value =
+		ReadSaveFloat("RING2_VALUE",0);
+
+	self.necklacename =
+		ReadSaveString("NECKLACE");
+	if (self.necklacename == "")
+		self.necklacename = "None";
+
+	self.necklacevalue =
+		ReadSaveFloat("NECKLACE_VALUE",0);
 
 	// Tools
 	self.hatchet_durability =

@@ -102,8 +102,8 @@ exp "70"
 exp_min "38"
 gold "16"
 gold_min "9"
-attack_power_min "13"
-attack_power_max "18"
+attack_power_min "23" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -134,8 +134,8 @@ exp "70"
 exp_min "38"
 gold "16"
 gold_min "9"
-attack_power_min "13"
-attack_power_max "18"
+attack_power_min "23" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -165,8 +165,8 @@ exp "70"
 exp_min "38"
 gold "16"
 gold_min "9"
-attack_power_min "13"
-attack_power_max "18"
+attack_power_min "23" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -199,8 +199,8 @@ exp "88"
 exp_min "51"
 gold "24"
 gold_min "15"
-attack_power_min "18"
-attack_power_max "26"
+attack_power_min "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -231,8 +231,8 @@ exp "88"
 exp_min "51"
 gold "24"
 gold_min "15"
-attack_power_min "18"
-attack_power_max "26"
+attack_power_min "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -266,8 +266,8 @@ exp "88"
 exp_min "51"
 gold "24"
 gold_min "15"
-attack_power_min "18"
-attack_power_max "26"
+attack_power_min "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -298,8 +298,8 @@ exp "100"
 exp_min "72"
 gold "30"
 gold_min "22"
-attack_power_min "21"
-attack_power_max "33"
+attack_power_min "31" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "43" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -330,8 +330,8 @@ exp "100"
 exp_min "72"
 gold "30"
 gold_min "22"
-attack_power_min "21"
-attack_power_max "33"
+attack_power_min "31" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "43" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -364,8 +364,8 @@ exp "100"
 exp_min "72"
 gold "30"
 gold_min "22"
-attack_power_min "17"
-attack_power_max "26"
+attack_power_min "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -398,8 +398,8 @@ exp "110"
 exp_min "83"
 gold "45"
 gold_min "39"
-attack_power_min "24"
-attack_power_max "39"
+attack_power_min "34" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "49" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -429,8 +429,8 @@ exp "100"
 exp_min "72"
 gold "30"
 gold_min "22"
-attack_power_min "21"
-attack_power_max "33"
+attack_power_min "31" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "43" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -463,8 +463,8 @@ exp "100"
 exp_min "72"
 gold "30"
 gold_min "22"
-attack_power_min "21"
-attack_power_max "33"
+attack_power_min "31" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "43" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -498,8 +498,8 @@ exp "100"
 exp_min "72"
 gold "30"
 gold_min "22"
-attack_power_min "17"
-attack_power_max "26"
+attack_power_min "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -532,8 +532,8 @@ exp "70"
 exp_min "38"
 gold "16"
 gold_min "9"
-attack_power_min "13"
-attack_power_max "18"
+attack_power_min "23" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound

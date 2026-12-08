@@ -104,6 +104,12 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_SHOULDERSVALUE, EV_FLOAT, shouldersvalue);
 	clientstat(STAT_GLOVESNAME, EV_STRING, glovesname);
 	clientstat(STAT_GLOVESVALUE, EV_FLOAT, glovesvalue);
+	clientstat(STAT_RING1NAME, EV_STRING, ring1name); // rings and necklace (2026-12-08)
+	clientstat(STAT_RING1VALUE, EV_FLOAT, ring1value);
+	clientstat(STAT_RING2NAME, EV_STRING, ring2name);
+	clientstat(STAT_RING2VALUE, EV_FLOAT, ring2value);
+	clientstat(STAT_NECKLACENAME, EV_STRING, necklacename);
+	clientstat(STAT_NECKLACEVALUE, EV_FLOAT, necklacevalue);
 
 	clientstat(STAT_MUSIC, EV_FLOAT, music);
 

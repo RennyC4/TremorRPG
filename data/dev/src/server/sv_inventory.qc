@@ -638,6 +638,20 @@ void(string itemname) CSEv_DropItem_s =
 	self.itemdrop_finished = time + 1;
 };
 
+// Rings (2026-12-08): which ring slot a ring goes in. Item_EquipSlot lists every ring as EQUIP_RING1;
+// equip_ring_choice is set only while CSEv_User_EquipRing_sf runs (the ring was dropped on one slot).
+float equip_ring_choice; // 0 = pick: the first empty ring slot, Ring 1 when both are full
+float(entity p) Player_RingSlot =
+{
+	if (equip_ring_choice == EQUIP_RING1 || equip_ring_choice == EQUIP_RING2)
+		return equip_ring_choice;
+	if (p.ring1name == "" || p.ring1name == "None")
+		return EQUIP_RING1;
+	if (p.ring2name == "" || p.ring2name == "None")
+		return EQUIP_RING2;
+	return EQUIP_RING1;
+};
+
 void(string itemname) CSEv_UseItem_s =
 {
     if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
@@ -668,13 +682,30 @@ void(string itemname) CSEv_UseItem_s =
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate")
 		Player_UseItem(3, itemname);
 
-	// Equippables: main hand, armor, off hand, helmet, greaves, cape, boots, shoulders, gloves. The item -> slot list is shared with the
+	// Equippables: main hand, armor, off hand, helmet, greaves, cape, boots, shoulders, gloves, rings, necklace. The item -> slot list is shared with the
 	// client's drag and drop (Item_EquipSlot, enums.qc).
 	float equip_slot = Item_EquipSlot(itemname);
+	if (equip_slot == EQUIP_RING1)
+		equip_slot = Player_RingSlot(self); // Ring 1 or Ring 2 (2026-12-08)
 	if (equip_slot != EQUIP_NONE)
 		Player_EquipItem(itemname, equip_slot);
 	
 	Quest_Event(self, "use", strtolower(itemname), 1);
+};
+
+// A ring dropped on one of the two ring slots (cl_hud.qc, 2026-12-08): which = 1 or 2.
+// Otherwise the same as using it (all of CSEv_UseItem_s's checks).
+void(string itemname, float which) CSEv_User_EquipRing_sf =
+{
+	if (Item_EquipSlot(itemname) != EQUIP_RING1)
+		return; // not a ring
+
+	if (which == 2)
+		equip_ring_choice = EQUIP_RING2;
+	else
+		equip_ring_choice = EQUIP_RING1;
+	CSEv_UseItem_s(itemname);
+	equip_ring_choice = 0;
 };
 
 // called whenever we need to send player/client ONLY inventory data to CSQC

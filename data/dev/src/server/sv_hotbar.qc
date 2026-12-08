@@ -14,7 +14,8 @@ float(entity p, string itemname) Hotbar_IsEquipped =
 	if (itemname == "" || itemname == "None" || itemname == "Unarmed" || itemname == "Empty")
 		return FALSE;
 
-	return (p.main_hand == itemname || p.off_hand == itemname || p.armorname == itemname || p.helmetname == itemname || p.greavesname == itemname || p.capename == itemname || p.bootsname == itemname || p.shouldersname == itemname || p.glovesname == itemname);
+	return (p.main_hand == itemname || p.off_hand == itemname || p.armorname == itemname || p.helmetname == itemname || p.greavesname == itemname || p.capename == itemname || p.bootsname == itemname || p.shouldersname == itemname || p.glovesname == itemname
+		|| p.ring1name == itemname || p.ring2name == itemname || p.necklacename == itemname);
 };
 
 // The player has learned this spell (name without the "Spell - " prefix)

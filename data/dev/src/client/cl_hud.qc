@@ -1545,7 +1545,8 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 // Paper doll equipment slots + drag and drop (2026-12-07)
 //
 // A column of slots right of the 3D doll: Helmet, Shoulders, Armor, Cape, Gloves, Greaves, Boots, Main Hand, Off Hand, each showing the
-// equipped item's icon (cl_icons.qc). On the inventory screen:
+// equipped item's icon (cl_icons.qc), and a second, shorter column beside it: Necklace, Ring 1, Ring 2 (2026-12-08).
+// A ring can be dropped on either ring slot. On the inventory screen:
 //  - drag an inventory row onto its slot (or onto the doll) = equip it (same "UseItem" event as the Use button);
 //  - drag a slot onto the inventory list = unequip it (the User_Unequip* events);
 //  - a plain click on a slot also unequips it (the summary on the Skills / Magic screens too).
@@ -1554,6 +1555,7 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 //
 
 #define EQ_SLOT_SIZE 22 // UI units
+#define EQ_COL1_ROWS 9 // slots in the first column (rows 0-8 of EqSlot_AtRow); the rest go in the second (2026-12-08)
 
 #define INVDRAG_NONE 0
 #define INVDRAG_ITEM 1 // an inventory row: drop on its slot / the doll = equip
@@ -1587,7 +1589,11 @@ float(float i) EqSlot_AtRow =
 	if (i == 5) return EQUIP_GREAVES;
 	if (i == 6) return EQUIP_BOOTS;
 	if (i == 7) return EQUIP_MAINHAND;
-	return EQUIP_OFFHAND;
+	if (i == 8) return EQUIP_OFFHAND;
+	// second column (2026-12-08)
+	if (i == 9) return EQUIP_NECKLACE;
+	if (i == 10) return EQUIP_RING1;
+	return EQUIP_RING2;
 };
 
 string(float slot) EqSlot_Label =
@@ -1599,6 +1605,9 @@ string(float slot) EqSlot_Label =
 	if (slot == EQUIP_BOOTS) return "Feet";
 	if (slot == EQUIP_SHOULDERS) return "Shldr";
 	if (slot == EQUIP_GLOVES) return "Hands";
+	if (slot == EQUIP_NECKLACE) return "Neck";
+	if (slot == EQUIP_RING1) return "Ring";
+	if (slot == EQUIP_RING2) return "Ring";
 	if (slot == EQUIP_MAINHAND) return "Main";
 	return "Off";
 };
@@ -1612,6 +1621,9 @@ string(float slot) EqSlot_Name =
 	if (slot == EQUIP_BOOTS) return "Boots";
 	if (slot == EQUIP_SHOULDERS) return "Shoulders";
 	if (slot == EQUIP_GLOVES) return "Gloves";
+	if (slot == EQUIP_NECKLACE) return "Necklace";
+	if (slot == EQUIP_RING1) return "Ring 1";
+	if (slot == EQUIP_RING2) return "Ring 2";
 	if (slot == EQUIP_MAINHAND) return "Main Hand";
 	return "Off Hand";
 };
@@ -1627,6 +1639,9 @@ string(float slot) EqSlot_Item =
 	else if (slot == EQUIP_BOOTS) s = getstats(STAT_BOOTSNAME);
 	else if (slot == EQUIP_SHOULDERS) s = getstats(STAT_SHOULDERSNAME);
 	else if (slot == EQUIP_GLOVES) s = getstats(STAT_GLOVESNAME);
+	else if (slot == EQUIP_NECKLACE) s = getstats(STAT_NECKLACENAME);
+	else if (slot == EQUIP_RING1) s = getstats(STAT_RING1NAME);
+	else if (slot == EQUIP_RING2) s = getstats(STAT_RING2NAME);
 	else if (slot == EQUIP_MAINHAND) s = getstats(STAT_MAINHAND);
 	else s = getstats(STAT_OFFHAND);
 
@@ -1655,8 +1670,22 @@ void(float slot) EqSlot_Unequip =
 	else if (slot == EQUIP_BOOTS) sendevent("User_UnequipBoots", "");
 	else if (slot == EQUIP_SHOULDERS) sendevent("User_UnequipShoulders", "");
 	else if (slot == EQUIP_GLOVES) sendevent("User_UnequipGloves", "");
+	else if (slot == EQUIP_NECKLACE) sendevent("User_UnequipNecklace", "");
+	else if (slot == EQUIP_RING1) sendevent("User_UnequipRing1", "");
+	else if (slot == EQUIP_RING2) sendevent("User_UnequipRing2", "");
 	else if (slot == EQUIP_MAINHAND) sendevent("User_UnequipMainhand", "");
 	else sendevent("User_UnequipOffhand", "");
+};
+
+// The ring slot "Use" puts a ring in (2026-12-08): the first empty one, Ring 1 when both are full.
+// Same rule as Player_RingSlot (sv_inventory.qc).
+float() EqSlot_RingTarget =
+{
+	if (EqSlot_Item(EQUIP_RING1) == "")
+		return EQUIP_RING1;
+	if (EqSlot_Item(EQUIP_RING2) == "")
+		return EQUIP_RING2;
+	return EQUIP_RING1;
 };
 
 //
@@ -1778,6 +1807,9 @@ float(float slot) EqCmp_SlotArmor =
 	if (slot == EQUIP_BOOTS) return getstatf(STAT_BOOTSVALUE);
 	if (slot == EQUIP_SHOULDERS) return getstatf(STAT_SHOULDERSVALUE);
 	if (slot == EQUIP_GLOVES) return getstatf(STAT_GLOVESVALUE);
+	if (slot == EQUIP_NECKLACE) return getstatf(STAT_NECKLACEVALUE);
+	if (slot == EQUIP_RING1) return getstatf(STAT_RING1VALUE);
+	if (slot == EQUIP_RING2) return getstatf(STAT_RING2VALUE);
 	return 0;
 };
 
@@ -1785,7 +1817,8 @@ float(float slot) EqCmp_SlotArmor =
 float() EqCmp_TotalArmor =
 {
 	return getstatf(STAT_ARMORVALUE) + getstatf(STAT_HELMETVALUE) + getstatf(STAT_GREAVESVALUE) + getstatf(STAT_CAPEVALUE)
-		+ getstatf(STAT_BOOTSVALUE) + getstatf(STAT_SHOULDERSVALUE) + getstatf(STAT_GLOVESVALUE);
+		+ getstatf(STAT_BOOTSVALUE) + getstatf(STAT_SHOULDERSVALUE) + getstatf(STAT_GLOVESVALUE)
+		+ getstatf(STAT_RING1VALUE) + getstatf(STAT_RING2VALUE) + getstatf(STAT_NECKLACEVALUE);
 };
 
 // Arrows only fly with a bow in the off hand: same name test as User_StartAttack (sv_player.qc)
@@ -1910,6 +1943,8 @@ string(string itemkey) EquipCompare_Text =
 		return "";
 
 	slot = ecmp_slot;
+	if (slot == EQUIP_RING1)
+		slot = EqSlot_RingTarget(); // the ring slot "Use" would fill (2026-12-08)
 	cur = EqSlot_Item(slot);
 	plevel = getstatf(STAT_LEVEL);
 
@@ -2043,6 +2078,31 @@ float(vector pos, vector size) InvDrag_CursorIn =
 	return is_2dpoint_in_bbox(_cursor_position, pos, size);
 };
 
+// The ring slot under the cursor, EQUIP_NONE when it's over neither (2026-12-08)
+float() InvDrag_RingSlotUnder =
+{
+	if (InvDrag_CursorIn(eqslot_pos[EQUIP_RING1], eqslot_size[EQUIP_RING1]))
+		return EQUIP_RING1;
+	if (InvDrag_CursorIn(eqslot_pos[EQUIP_RING2], eqslot_size[EQUIP_RING2]))
+		return EQUIP_RING2;
+	return EQUIP_NONE;
+};
+
+// The slot a dragged inventory item would go in: its own slot; for a ring the ring slot under the cursor,
+// or (over the doll) the one "Use" would fill (2026-12-08). EQUIP_NONE = not equippable.
+float() InvDrag_ItemSlot =
+{
+	float slot = Item_EquipSlot(invdrag_item);
+	if (slot == EQUIP_RING1)
+	{
+		float under = InvDrag_RingSlotUnder();
+		if (under != EQUIP_NONE)
+			return under;
+		return EqSlot_RingTarget();
+	}
+	return slot;
+};
+
 // Is the dragged thing over somewhere it can be dropped?
 float() InvDrag_OverTarget =
 {
@@ -2050,7 +2110,7 @@ float() InvDrag_OverTarget =
 
 	if (invdrag_from == INVDRAG_ITEM)
 	{
-		slot = Item_EquipSlot(invdrag_item);
+		slot = InvDrag_ItemSlot();
 		if (slot == EQUIP_NONE)
 			return FALSE;
 		if (InvDrag_CursorIn(eqslot_pos[slot], eqslot_size[slot]))
@@ -2099,12 +2159,19 @@ void() InvDrag_Update =
 
 			if (invdrag_from == INVDRAG_ITEM)
 			{
-				slot = Item_EquipSlot(invdrag_item);
+				slot = InvDrag_ItemSlot();
 				if (slot != EQUIP_NONE)
 				{
 					if (InvDrag_OverTarget())
 						drawfill(eqslot_pos[slot], eqslot_size[slot], MENU_HIGHLIGHT, 0.35, 0);
-					InvDrag_Outline(eqslot_pos[slot] - '2 2 0', eqslot_size[slot] + '4 4 0', 2, pulse);
+					if (Item_EquipSlot(invdrag_item) == EQUIP_RING1)
+					{
+						// a ring fits either ring slot: outline both (2026-12-08)
+						InvDrag_Outline(eqslot_pos[EQUIP_RING1] - '2 2 0', eqslot_size[EQUIP_RING1] + '4 4 0', 2, pulse);
+						InvDrag_Outline(eqslot_pos[EQUIP_RING2] - '2 2 0', eqslot_size[EQUIP_RING2] + '4 4 0', 2, pulse);
+					}
+					else
+						InvDrag_Outline(eqslot_pos[slot] - '2 2 0', eqslot_size[slot] + '4 4 0', 2, pulse);
 					InvDrag_Outline(eqdoll_pos, eqdoll_size, 1, 0.35);
 				}
 			}
@@ -2135,7 +2202,16 @@ void() InvDrag_Update =
 			}
 			if (found)
 			{
-				sendevent("UseItem", "s", invdrag_item);
+				// a ring dropped on a ring slot goes in that one (2026-12-08); anything else is "Use"
+				slot = EQUIP_NONE;
+				if (Item_EquipSlot(invdrag_item) == EQUIP_RING1)
+					slot = InvDrag_RingSlotUnder();
+				if (slot == EQUIP_RING1)
+					sendevent("User_EquipRing", "sf", invdrag_item, 1);
+				else if (slot == EQUIP_RING2)
+					sendevent("User_EquipRing", "sf", invdrag_item, 2);
+				else
+					sendevent("UseItem", "s", invdrag_item);
 				localsound("menu/menu_next.wav");
 			}
 		}
@@ -2182,7 +2258,10 @@ void(vector boxpos, vector boxsz) UI_DrawEquipSlots =
 	vector ssize = [UI(EQ_SLOT_SIZE), UI(EQ_SLOT_SIZE)];
 	vector ipos;
 	vector isize;
-	float step = (boxsz_y - UI(2)) / EQUIP_SLOTS;
+	// rows of the first column; the second column (necklace, rings, 2026-12-08) uses the same rows from the top
+	float step = (boxsz_y - UI(2)) / EQ_COL1_ROWS;
+	float col;
+	float row;
 	// 7+ slots (boots, shoulders, gloves, 2026-12-07) no longer fit at full size: shrink them to the row height, 1 unit apart
 	if (ssize_y > step - UI(1))
 		ssize = [step - UI(1), step - UI(1)];
@@ -2203,7 +2282,14 @@ void(vector boxpos, vector boxsz) UI_DrawEquipSlots =
 		item = EqSlot_Item(slot);
 		id = strcat("eqslot_", ftos(slot));
 
-		spos = [boxpos_x + boxsz_x + UI(4), boxpos_y + UI(1) + i * step + (step - ssize_y) * 0.5];
+		col = 0;
+		row = i;
+		if (i >= EQ_COL1_ROWS)
+		{
+			col = 1;
+			row = i - EQ_COL1_ROWS;
+		}
+		spos = [boxpos_x + boxsz_x + UI(4) + col * (ssize_x + UI(2)), boxpos_y + UI(1) + row * step + (step - ssize_y) * 0.5];
 
 		sui_action_element(spos, ssize, id, sui_noop);
 		hovered = sui_is_hovered(id);
@@ -2331,6 +2417,18 @@ void() UI_DrawPlayerSummary =
 	if (gloves == "")
 		gloves = "None";
 
+	// rings and necklace (2026-12-08)
+	string necklace = getstats(STAT_NECKLACENAME);
+	string ring1 = getstats(STAT_RING1NAME);
+	string ring2 = getstats(STAT_RING2NAME);
+	if (necklace == "")
+		necklace = "None";
+	if (ring1 == "")
+		ring1 = "None";
+	if (ring2 == "")
+		ring2 = "None";
+	float jewelryval = getstatf(STAT_NECKLACEVALUE) + getstatf(STAT_RING1VALUE) + getstatf(STAT_RING2VALUE);
+
 	string spell_selected = getstats(STAT_SPELLEQUIPPED);
 	float spmin = getstatf(STAT_SPELLMIN);
 	float spmax = getstatf(STAT_SPELLMAX);
@@ -2442,14 +2540,23 @@ void() UI_DrawPlayerSummary =
 	LINE(strcat("^5Cape: ^7", cape, " (^2+", ftos(capeval), "^7)"))
 	LINE(strcat("^5Gloves: ^7", gloves, " (^2+", ftos(glovesval), "^7)"))
 	LINE(strcat("^5Boots: ^7", boots, " (^2+", ftos(bootsval), "^7)"))
-	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval + glovesval)))
+	// Necklace and rings (2026-12-08): one line, drawn smaller when long names would run into the panel on the right
+	string jewelry = strcat("^5Neck: ^7", necklace, "  ^5Rings: ^7", ring1, ", ", ring2);
+	vector jewelry_sz = MENU_TEXT_SMALL * UI_TextScale();
+	float jewelry_w = stringwidth(jewelry, TRUE, jewelry_sz);
+	if (jewelry_w > UI(168))
+		jewelry_sz = jewelry_sz * (UI(168) / jewelry_w);
+	sui_text(info, jewelry_sz, jewelry, MENU_TEXT_1, 1, 0);
+	info_y += UI_Scale()*line_h;
+	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval + glovesval + jewelryval)))
 	line_h = 10;
 
-	info_y += UI_Scale()*5;
+	// 1 unit gaps instead of 5 (2026-12-08): pays for the necklace / rings line, so Reaper Marks still fits the window
+	info_y += UI_Scale()*1;
 
 	LINE(strcat("^5Magic Spell: ^7", spell_selected, " (^8", ftos(spmin), "-", ftos(spmax), "^7)"))
 
-	info_y += UI_Scale()*5;
+	info_y += UI_Scale()*1;
 
 	LINE(strcat("^1Reaper Marks: ^7", ftos(reapermarks)))
 

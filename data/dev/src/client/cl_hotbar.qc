@@ -86,7 +86,8 @@ float(string itemname) Hotbar_IsEquipped =
 	return (getstats(STAT_MAINHAND) == itemname || getstats(STAT_OFFHAND) == itemname
 		|| getstats(STAT_ARMORNAME) == itemname || getstats(STAT_HELMETNAME) == itemname
 		|| getstats(STAT_GREAVESNAME) == itemname || getstats(STAT_CAPENAME) == itemname || getstats(STAT_BOOTSNAME) == itemname
-		|| getstats(STAT_SHOULDERSNAME) == itemname || getstats(STAT_GLOVESNAME) == itemname);
+		|| getstats(STAT_SHOULDERSNAME) == itemname || getstats(STAT_GLOVESNAME) == itemname
+		|| getstats(STAT_RING1NAME) == itemname || getstats(STAT_RING2NAME) == itemname || getstats(STAT_NECKLACENAME) == itemname);
 };
 
 // Count in the client's copy of the inventory (sent while the inventory screen is open)

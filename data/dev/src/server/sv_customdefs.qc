@@ -155,13 +155,16 @@ float() Net_CustomizeInRange =
 };
 
 // Distance culling for a regular (non-CSQC) entity such as a dropped item.
-// (The compiler flags customizeentityforclient as deprecated because CSQC entities should use SendEntity
-// instead, which the CSQC entities here do. For plain engine entities it is the right tool, so expect one
-// deprecation warning from this line.)
+// The compiler flags customizeentityforclient as deprecated (F326) because CSQC entities should use
+// SendEntity instead, which the CSQC entities here do. For plain engine entities (loot chests, ore,
+// lumber) it is still the right tool, so F326 is switched off for this one function only and switched
+// back on after it: any other use of a deprecated name still warns.
+#pragma warning disable F326
 void(entity e) Net_CullByDistance =
 {
 	e.customizeentityforclient = Net_CustomizeInRange;
 };
+#pragma warning enable F326
 
 // Is this entity a connected client we can send to?
 float(entity to) Net_IsClient =

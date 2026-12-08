@@ -2207,6 +2207,12 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		self.shouldersvalue = 0;
 		self.glovesname = "None";
 		self.glovesvalue = 0;
+		self.ring1name = "None";
+		self.ring1value = 0;
+		self.ring2name = "None";
+		self.ring2value = 0;
+		self.necklacename = "None";
+		self.necklacevalue = 0;
 		self.pvp = FALSE;
 
 		self.spell_equipped = "None";

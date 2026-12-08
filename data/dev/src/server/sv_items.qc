@@ -487,6 +487,120 @@ void(string itemname, float id) Player_EquipItem =
 		self.glovesvalue = glovesvalue_e;
 	}
 
+	// --- RING 1 EQUIP --- (2026-12-08)
+	else if (id == EQUIP_RING1)
+	{
+		string ring1name_e = "";
+		float ring1value_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				ring1name_e = value;
+			else if (key == "armor")
+				ring1value_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.ring1name, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.ring1name = ring1name_e;
+		self.ring1value = ring1value_e;
+	}
+
+	// --- RING 2 EQUIP --- (2026-12-08)
+	else if (id == EQUIP_RING2)
+	{
+		string ring2name_e = "";
+		float ring2value_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				ring2name_e = value;
+			else if (key == "armor")
+				ring2value_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.ring2name, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.ring2name = ring2name_e;
+		self.ring2value = ring2value_e;
+	}
+
+	// --- NECKLACE EQUIP --- (2026-12-08)
+	else if (id == EQUIP_NECKLACE)
+	{
+		string necklacename_e = "";
+		float necklacevalue_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				necklacename_e = value;
+			else if (key == "armor")
+				necklacevalue_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.necklacename, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.necklacename = necklacename_e;
+		self.necklacevalue = necklacevalue_e;
+	}
+
 	fclose(v);
 
 	// --- Equip sound and message ---
@@ -790,4 +904,62 @@ void() CSEv_User_UnequipGloves_ =
 
 	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, "Gloves unequipped\n");
+};
+
+// Rings and necklace (2026-12-08)
+void() CSEv_User_UnequipRing1_ =
+{
+	if (self.ring1name == "None" || self.ring1name == "")
+	{
+		sprint(self, PRINT_HIGH, "Ring 1 is unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.ring1name, 1))
+		return;
+
+	self.ring1name = "None";
+	self.ring1value = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Ring 1 unequipped\n");
+};
+
+void() CSEv_User_UnequipRing2_ =
+{
+	if (self.ring2name == "None" || self.ring2name == "")
+	{
+		sprint(self, PRINT_HIGH, "Ring 2 is unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.ring2name, 1))
+		return;
+
+	self.ring2name = "None";
+	self.ring2value = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Ring 2 unequipped\n");
+};
+
+void() CSEv_User_UnequipNecklace_ =
+{
+	if (self.necklacename == "None" || self.necklacename == "")
+	{
+		sprint(self, PRINT_HIGH, "Necklace is unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.necklacename, 1))
+		return;
+
+	self.necklacename = "None";
+	self.necklacevalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Necklace unequipped\n");
 };

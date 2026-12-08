@@ -420,7 +420,13 @@ string(string tname) GBank_CleanTabName =
 #define EQUIP_BOOTS 6 // feet (2026-12-07)
 #define EQUIP_SHOULDERS 7 // shoulder pads (2026-12-07)
 #define EQUIP_GLOVES 8 // hands (2026-12-07)
-#define EQUIP_SLOTS 9
+// Jewelry (2026-12-08). Rings are listed in Item_EquipSlot as EQUIP_RING1 only: using a ring puts it in the
+// first empty ring slot (Ring 1, then Ring 2; both full = replaces Ring 1, see CSEv_UseItem_s), dragging it onto
+// a ring slot puts it in that one (CSEv_User_EquipRing_sf, sv_inventory.qc).
+#define EQUIP_RING1 9
+#define EQUIP_RING2 10
+#define EQUIP_NECKLACE 11
+#define EQUIP_SLOTS 12
 
 #define STAT_GREAVESNAME 115 // "None" when empty
 // 90: a free slot among the working float clientstats (89 / 91). At 116 the value always arrived
@@ -440,6 +446,13 @@ string(string tname) GBank_CleanTabName =
 // Gloves (2026-12-07): the next free numbers after the shoulders, used by nothing else
 #define STAT_GLOVESVALUE 125
 #define STAT_GLOVESNAME 126 // "None" when empty
+// Rings and necklace (2026-12-08): the next free numbers after the gloves, used by nothing else
+#define STAT_RING1VALUE 127
+#define STAT_RING1NAME 128 // "None" when empty
+#define STAT_RING2VALUE 129
+#define STAT_RING2NAME 130 // "None" when empty
+#define STAT_NECKLACEVALUE 131
+#define STAT_NECKLACENAME 132 // "None" when empty
 
 float(string itemname) Item_EquipSlot =
 {
@@ -474,6 +487,12 @@ float(string itemname) Item_EquipSlot =
 
 	if (itemname == "Padded Gloves")
 		return EQUIP_GLOVES;
+
+	// Rings (2026-12-08): none yet. List them here with EQUIP_RING1 (never EQUIP_RING2), e.g.
+	// if (itemname == "Copper Ring") return EQUIP_RING1;
+
+	// Necklaces (2026-12-08): none yet. List them here with EQUIP_NECKLACE, e.g.
+	// if (itemname == "Bone Necklace") return EQUIP_NECKLACE;
 
 	return EQUIP_NONE;
 };

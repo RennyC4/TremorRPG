@@ -2401,6 +2401,12 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float shouldersvalue;
 .string glovesname; // hands, "None" when empty (2026-12-07)
 .float glovesvalue;
+.string ring1name; // rings and necklace, "None" when empty (2026-12-08)
+.float ring1value;
+.string ring2name;
+.float ring2value;
+.string necklacename;
+.float necklacevalue;
 .entity npc_last_talk;
 
 // Animation States

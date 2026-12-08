@@ -823,6 +823,9 @@ void() Guard_DoHit =
 	damage -= targ.bootsvalue;
 	damage -= targ.shouldersvalue;
 	damage -= targ.glovesvalue;
+	damage -= targ.ring1value; // rings and necklace (2026-12-08)
+	damage -= targ.ring2value;
+	damage -= targ.necklacevalue;
 	damage = ceil(damage);
 	if (damage < 1)
 		damage = 1;
