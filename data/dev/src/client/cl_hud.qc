@@ -2781,6 +2781,12 @@ void() User_MagicScreen =
 
 		List_DrawIcon(row, s, TRUE);
 
+		// The icon is a tooltip hover area too: sui_tooltip only registers the name text
+		// rect, so hovering the icon showed nothing. Same id as the name, so the same
+		// tooltip text (and its cache) is shared; the two rects don't overlap, so only
+		// one of them is ever the topmost hover.
+		sui_action_element(row + [UI(2), UI(1)], [UI(LIST_ICON_SIZE), UI(LIST_ICON_SIZE)], desc, sui_noop);
+
 		float w = stringwidth(s, 1);
 		sui_tooltip(desc, row + [UI(LIST_ICON_TEXT_X), UI(LIST_ICON_BTN_Y)], [w + 2, UI(10)], strcat("^5", s));
 
@@ -2939,6 +2945,13 @@ void() User_InventoryScreen =
 		InvDrag_Check(drag_id, INVDRAG_ITEM, item, EQUIP_NONE);
 
 		List_DrawIcon(row, item, FALSE);
+
+		// The icon is a tooltip hover area too: sui_tooltip only registers the name text
+		// rect, so hovering the icon showed nothing. Same id as the name, so the same
+		// tooltip text (and its cache) is shared; the two rects don't overlap, so only
+		// one of them is ever the topmost hover. The drag handle (registered above) still
+		// starts drags from the icon: InvDrag_Check uses sui_hold_index, not topmost.
+		sui_action_element(row + [UI(2), UI(1)], [UI(LIST_ICON_SIZE), UI(LIST_ICON_SIZE)], desc, sui_noop);
 
 		float w = stringwidth(item, 1);
 		sui_tooltip(desc, row + [UI(LIST_ICON_TEXT_X), UI(LIST_ICON_BTN_Y)], [w + 2, UI(10)], label);
