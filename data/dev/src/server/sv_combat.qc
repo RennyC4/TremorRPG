@@ -969,7 +969,8 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 			continue; // guards can't be hurt
 		if (targ == self)
 			continue;
-        if (vlen(targ.origin - org) > radius)
+        vector rdist = targ.origin - org;
+        if (rdist * rdist > radius * radius) // squared, no square root for the targets out of range
             continue;
         if (targ.godmode_finished > time)
             continue;
@@ -993,7 +994,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         float dmg = damage;
         if (diminish)
         {
-            float distance_length = vlen(targ.origin - org);
+            float distance_length = vlen(rdist);
             float distance_factor = 1 - pow(distance_length / radius, 1.5); // gentler falloff
             dmg = damage * distance_factor;
             if (dmg < damage * 0.3) // minimum 30% damage

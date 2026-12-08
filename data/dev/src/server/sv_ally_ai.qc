@@ -1000,14 +1000,18 @@ void() ally_ai_think =
 	}
 
 	// Nobody around: sleep. Check again in a second instead of every 0.1s (AI_PlayerNearby is in sv_enemy_ai.qc)
-	if (!self.enemy && !AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range)))
+	// Nested ifs: && doesn't short-circuit here, so a guard with an enemy used to scan the players anyway
+	if (!self.enemy)
 	{
-		self.ai_mode = AI_IDLE;
-		self.anistate = ANISTATE_NONE;
-		Ally_SendFlags(FALSE);
-		NPC_CommitState(self);
-		self.nextthink = time + 1 + random() * 0.5;
-		return;
+		if (!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range)))
+		{
+			self.ai_mode = AI_IDLE;
+			self.anistate = ANISTATE_NONE;
+			Ally_SendFlags(FALSE);
+			NPC_CommitState(self);
+			self.nextthink = time + 1 + random() * 0.5;
+			return;
+		}
 	}
 
 	// look for monsters

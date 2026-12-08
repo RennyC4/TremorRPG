@@ -33,7 +33,8 @@
 // NO DUPLICATES ON A CRASH
 //   Depositing takes from the player and saves the character before the bank is written; withdrawing
 //   writes the bank before the player gets anything and is saved. A crash between the two can lose a
-//   transaction, but can never create items or gold.
+//   transaction, but can never create items or gold. If the bank file can't be written (GBank_Save fails),
+//   a deposit gives the items / gold back and a withdrawal gives nothing, so nothing is lost either way.
 //
 // Items taken out of the guild bank don't count for "collect" quest objectives (otherwise depositing
 // and withdrawing over and over would complete them).
@@ -624,6 +625,33 @@ void(entity p) GBank_SavePlayer =
 	p.hotbar_dirty = TRUE; // bound item counts (sv_hotbar.qc)
 };
 
+// Put amount of itemname in the player's inventory. Not AddToInventory: that counts as collecting for quests
+// (see the top of this file). The caller checks there is room for a new stack.
+void(entity p, string itemname, float amount) GBank_GiveItem =
+{
+	float u;
+
+	if (!HasItem(p, itemname))
+	{
+		p.inventory[p.inv_count] = itemname;
+		p.inventory_count[p.inv_count] = amount;
+		p.inv_count = p.inv_count + 1;
+	}
+	else
+	{
+		for (u = 0; u < p.inv_count; u++)
+		{
+			if (p.inventory[u] == itemname)
+			{
+				p.inventory_count[u] = p.inventory_count[u] + amount;
+				break;
+			}
+		}
+	}
+	p.inv_dirty = TRUE;
+	p.hotbar_dirty = TRUE;
+};
+
 // =========================================================
 // OPEN / VIEW
 // =========================================================
@@ -693,6 +721,7 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
 	float slot = -1;
 	float empty = -1;
 	float have;
+	float lantern_was_lit;
 
 	if (!GBank_ActionOk(self))
 		return;
@@ -743,6 +772,7 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
 	}
 
 	// Player first, then the bank
+	lantern_was_lit = self.lantern;
 	if (itemname == "Lantern")
 	{
 		if (self.lantern)
@@ -760,7 +790,27 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
 	gb_item[slot] = itemname;
 	gb_count[slot] = gb_count[slot] + amount;
 	GBank_LogAdd(sprintf("%s deposited ^5%g %s ^7(%s)", self.loginname, amount, itemname, GBank_TabLabel(t)));
-	GBank_Save();
+	if (!GBank_Save())
+	{
+		// The bank file wasn't written: give the items back (the file still holds the old bank)
+		GBank_GiveItem(self, itemname, amount);
+		if (itemname == "Lantern")
+		{
+			if (lantern_was_lit)
+			{
+				if (!self.lantern)
+				{
+					self.effects |= EF_BRIGHTLIGHT;
+					self.lantern = TRUE;
+				}
+			}
+		}
+		GBank_SavePlayer(self);
+		Social_Notify(self, "^1The guild bank can't be written right now, nothing was stored.");
+		GBank_Load(gb_guild); // drop the change
+		GBank_SendView(self, gbank_rank);
+		return;
+	}
 
 	EventLog(self, sprintf("Stored %g %s in the guild bank", amount, itemname));
 	Client_PlaySound(self, "menu/menu_buysell.wav");
@@ -859,24 +909,7 @@ void(string itemname, float slot, float amount) CSEv_GBankWithdraw_sff =
 		return;
 	}
 
-	// Not AddToInventory: that counts as collecting for quests (see the top of this file)
-	if (!HasItem(self, itemname))
-	{
-		self.inventory[self.inv_count] = itemname;
-		self.inventory_count[self.inv_count] = amount;
-		self.inv_count = self.inv_count + 1;
-	}
-	else
-	{
-		for (u = 0; u < self.inv_count; u++)
-		{
-			if (self.inventory[u] == itemname)
-			{
-				self.inventory_count[u] = self.inventory_count[u] + amount;
-				break;
-			}
-		}
-	}
+	GBank_GiveItem(self, itemname, amount);
 	GBank_SavePlayer(self);
 
 	EventLog(self, sprintf("Took %g %s from the guild bank", amount, itemname));
@@ -918,7 +951,16 @@ void(string input) CSEv_GBankDepositGold_s =
 
 	gb_gold = gb_gold + amount;
 	GBank_LogAdd(sprintf("%s deposited ^3%g gold", self.loginname, amount));
-	GBank_Save();
+	if (!GBank_Save())
+	{
+		// The bank file wasn't written: give the gold back (the file still holds the old bank)
+		self.gold = self.gold + amount;
+		GBank_SavePlayer(self);
+		Social_Notify(self, "^1The guild bank can't be written right now, nothing was stored.");
+		GBank_Load(gb_guild); // drop the change
+		GBank_SendView(self, gbank_rank);
+		return;
+	}
 
 	EventLog(self, sprintf("Stored ^3%g^7 gold in the guild bank", amount));
 	Client_PlaySound(self, "menu/menu_buysell.wav");
@@ -1024,7 +1066,13 @@ void() CSEv_GBankBuyTab =
 	gb_gold = gb_gold - cost;
 	gb_tabs = gb_tabs + 1;
 	GBank_LogAdd(sprintf("%s bought %s for ^3%g gold", self.loginname, GBank_TabLabel(gb_tabs - 1), cost));
-	GBank_Save();
+	if (!GBank_Save())
+	{
+		Social_Notify(self, "^1The guild bank can't be written right now, nothing was changed.");
+		GBank_Load(gb_guild); // drop the change
+		GBank_SendView(self, gbank_rank);
+		return;
+	}
 
 	self.gbank_view = gb_tabs - 1;
 	Client_PlaySound(self, "menu/btn_login.wav");
@@ -1045,7 +1093,13 @@ void(float t, float rank) CSEv_GBankSetTabRank_ff =
 		return;
 
 	gb_tabrank[t] = rank;
-	GBank_Save();
+	if (!GBank_Save())
+	{
+		Social_Notify(self, "^1The guild bank can't be written right now, nothing was changed.");
+		GBank_Load(gb_guild); // drop the change
+		GBank_SendView(self, gbank_rank);
+		return;
+	}
 	GBank_Commit();
 };
 
@@ -1071,7 +1125,13 @@ void(float rank, float kind, float value) CSEv_GBankSetLimit_fff =
 	else
 		return;
 
-	GBank_Save();
+	if (!GBank_Save())
+	{
+		Social_Notify(self, "^1The guild bank can't be written right now, nothing was changed.");
+		GBank_Load(gb_guild); // drop the change
+		GBank_SendView(self, gbank_rank);
+		return;
+	}
 	GBank_Commit();
 };
 
@@ -1085,6 +1145,12 @@ void(float t, string tname) CSEv_GBankRenameTab_fs =
 		return;
 
 	gb_tabname[t] = GBank_CleanTabName(tname);
-	GBank_Save();
+	if (!GBank_Save())
+	{
+		Social_Notify(self, "^1The guild bank can't be written right now, nothing was changed.");
+		GBank_Load(gb_guild); // drop the change
+		GBank_SendView(self, gbank_rank);
+		return;
+	}
 	GBank_Commit();
 };

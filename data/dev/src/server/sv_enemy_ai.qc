@@ -887,16 +887,23 @@ void() monster_ai_think =
 {
 	// Sleep while idle and nobody is around: no patrol movement and no updates to send.
 	// Wakes up within ~1.5s of a player coming into range, which is far outside sight_range.
-	if (!self.enemy && (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL) &&
-		!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range + 500)))
+	// Nested ifs, not &&: && doesn't short-circuit here (fteqcc.ini "flag lo false"), so the player scan
+	// used to run every think for every monster, even ones already fighting.
+	if (!self.enemy)
 	{
-		self.health = self.max_health; // what idle regeneration would get to anyway
-		self.ai_mode = AI_IDLE;
-		self.anistate = ANISTATE_NONE;
-		Monster_SendFlags(FALSE);
-		NPC_CommitState(self);
-		self.nextthink = time + 1 + random() * 0.5;
-		return;
+		if (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL)
+		{
+			if (!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range + 500)))
+			{
+				self.health = self.max_health; // what idle regeneration would get to anyway
+				self.ai_mode = AI_IDLE;
+				self.anistate = ANISTATE_NONE;
+				Monster_SendFlags(FALSE);
+				NPC_CommitState(self);
+				self.nextthink = time + 1 + random() * 0.5;
+				return;
+			}
+		}
 	}
 
     // Default think rate. Set BEFORE the update so the state code can change it: it used to be set
