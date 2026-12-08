@@ -197,6 +197,22 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 	return "";
 };
 
+// Gloves (2026-12-07): hands and forearms, skinned to the body rig the same way (Armor_Pose).
+// The gloves model for these gloves on this body model, or "" if there's none to draw
+string(string glovesname, float bodymodel) Gloves_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (glovesname == "Padded Gloves")
+	{
+		if (body == "models/player_m.glb")
+			return "models/gloves0.glb";
+		if (body == "models/player_f.glb")
+			return "models/gloves0_f.glb";
+	}
+	return "";
+};
+
 // Capes (2026-12-07): one cloth model fits both body rigs (cl_cloth.qc maps it onto the wearer).
 // The model for this cape, or "" if there's none to draw
 string(string capename) Cape_Model =

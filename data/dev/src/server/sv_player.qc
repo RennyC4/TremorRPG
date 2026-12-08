@@ -1341,7 +1341,8 @@ void(float flIsNew) Player_SendFlags =
 			self.greavesname != self.last_greavesname ||
 			self.capename != self.last_capename ||
 			self.bootsname != self.last_bootsname ||
-			self.shouldersname != self.last_shouldersname)
+			self.shouldersname != self.last_shouldersname ||
+			self.glovesname != self.last_glovesname)
             flChanged |= ESF_EQUIPMENT;
 
         // ANIMATION
@@ -1407,6 +1408,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_capename = self.capename;
         self.last_bootsname = self.bootsname;
         self.last_shouldersname = self.shouldersname;
+        self.last_glovesname = self.glovesname;
     }
     if (flChanged & ESF_ANIMATION)
     {
@@ -1946,6 +1948,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 		WriteString(MSG_ENTITY, self.capename); // and the cape after the greaves (2026-12-07)
 		WriteString(MSG_ENTITY, self.bootsname); // and the boots after the cape (2026-12-07)
 		WriteString(MSG_ENTITY, self.shouldersname); // and the shoulders after the boots (2026-12-07)
+		WriteString(MSG_ENTITY, self.glovesname); // and the gloves after the shoulders (2026-12-07)
     }
 
     // --- ANIMATION & ACTION STATES ---
@@ -2198,6 +2201,8 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		self.bootsvalue = 0;
 		self.shouldersname = "None";
 		self.shouldersvalue = 0;
+		self.glovesname = "None";
+		self.glovesvalue = 0;
 		self.pvp = FALSE;
 
 		self.spell_equipped = "None";

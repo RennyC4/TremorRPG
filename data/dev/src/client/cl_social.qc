@@ -64,8 +64,8 @@ string si_name, si_guild, si_gender;
 float si_level, si_health, si_maxhealth, si_maxmana, si_armor, si_helmet;
 float si_atmin, si_atmax, si_atspeed, si_attype, si_projmin, si_projmax, si_block, si_spmin, si_spmax, si_pvp;
 string si_mainhand, si_offhand, si_armorname, si_helmetname, si_spell;
-string si_greavesname, si_capename, si_bootsname, si_shouldersname; // (2026-12-07)
-float si_greaves, si_cape, si_boots, si_shoulders;
+string si_greavesname, si_capename, si_bootsname, si_shouldersname, si_glovesname; // (2026-12-07)
+float si_greaves, si_cape, si_boots, si_shoulders, si_gloves;
 float si_skill[SOCIAL_SKILLS];
 
 // ---- Right-click player menu
@@ -500,6 +500,10 @@ void(float ev) Social_Parse =
 		si_shoulders = readfloat();
 		if (si_shouldersname == "")
 			si_shouldersname = "None";
+		si_glovesname = readstring(); // gloves after the shoulders (sv_social.qc, 2026-12-07)
+		si_gloves = readfloat();
+		if (si_glovesname == "")
+			si_glovesname = "None";
 
 		social_inspect_open = TRUE;
 		social_ctx_open = FALSE;
@@ -1344,7 +1348,7 @@ void() Social_DrawContextMenu =
 
 void() Social_DrawInspect =
 {
-	vector wsz = [UI(380), UI(314)]; // 44 taller for the greaves, cape, boots and shoulders lines (2026-12-07)
+	vector wsz = [UI(380), UI(325)]; // 55 taller for the greaves, cape, boots, shoulders and gloves lines (2026-12-07)
 	vector p;
 	float i;
 	float dps = 0;
@@ -1377,7 +1381,7 @@ void() Social_DrawInspect =
 
 	// ---- gear and stats (left)
 	p = [UI(10), UI(50)];
-	sui_fill(p - [UI(4), UI(4)], [UI(220), UI(234)], MENU_BG_DARK, 0.5, 0);
+	sui_fill(p - [UI(4), UI(4)], [UI(220), UI(245)], MENU_BG_DARK, 0.5, 0);
 	Social_Text(p, "^6Equipment"); p_y += UI(13);
 	Social_Text(p, Social_Fit(strcat("^5Main Hand: ^7", si_mainhand), UI(210))); p_y += UI(11);
 	Social_Text(p, Social_Fit(strcat("^5Off Hand: ^7", si_offhand), UI(210))); p_y += UI(11);
@@ -1386,6 +1390,7 @@ void() Social_DrawInspect =
 	Social_Text(p, Social_Fit(strcat("^5Shoulders: ^7", si_shouldersname), UI(210))); p_y += UI(11);
 	Social_Text(p, Social_Fit(strcat("^5Greaves: ^7", si_greavesname), UI(210))); p_y += UI(11);
 	Social_Text(p, Social_Fit(strcat("^5Cape: ^7", si_capename), UI(210))); p_y += UI(11);
+	Social_Text(p, Social_Fit(strcat("^5Gloves: ^7", si_glovesname), UI(210))); p_y += UI(11);
 	Social_Text(p, Social_Fit(strcat("^5Boots: ^7", si_bootsname), UI(210))); p_y += UI(11);
 	Social_Text(p, Social_Fit(strcat("^5Spell: ^7", si_spell), UI(210))); p_y += UI(17);
 
@@ -1395,12 +1400,12 @@ void() Social_DrawInspect =
 	Social_Text(p, sprintf("^5Attack: ^7%g-%g", si_atmin, si_atmax)); p_y += UI(11);
 	Social_Text(p, Social_Fit(sprintf("^1DPS: ^7%.2f ^8(%s)", dps, dps_type), UI(210))); p_y += UI(11);
 	Social_Text(p, sprintf("^5Spell Power: ^7%g-%g", si_spmin, si_spmax)); p_y += UI(11);
-	Social_Text(p, sprintf("^5Armor: ^7%g   ^5Block: ^7%g", si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders, si_block)); p_y += UI(11);
+	Social_Text(p, sprintf("^5Armor: ^7%g   ^5Block: ^7%g", si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves, si_block)); p_y += UI(11);
 	Social_Text(p, pvptext);
 
 	// ---- skills (right)
 	p = [UI(240), UI(50)];
-	sui_fill(p - [UI(4), UI(4)], [UI(134), UI(234)], MENU_BG_DARK, 0.5, 0);
+	sui_fill(p - [UI(4), UI(4)], [UI(134), UI(245)], MENU_BG_DARK, 0.5, 0);
 	Social_Text(p, "^6Skills"); p_y += UI(12);
 	for (i = 0; i < SOCIAL_SKILLS; i++)
 	{
@@ -1418,12 +1423,12 @@ void() Social_DrawInspect =
 	bx = UI(10);
 	if (isfriend)
 	{
-		if (my_button("soc_insp_friend", [bx, UI(288)], [UI(90), UI(18)], "Remove Friend", ""))
+		if (my_button("soc_insp_friend", [bx, UI(299)], [UI(90), UI(18)], "Remove Friend", ""))
 			sendevent("SocialRemoveFriend", "s", si_name);
 	}
 	else
 	{
-		if (my_button("soc_insp_friend", [bx, UI(288)], [UI(90), UI(18)], "Add Friend", ""))
+		if (my_button("soc_insp_friend", [bx, UI(299)], [UI(90), UI(18)], "Add Friend", ""))
 			sendevent("SocialAddFriend", "s", si_name);
 	}
 	bx += UI(95);
@@ -1432,12 +1437,12 @@ void() Social_DrawInspect =
 	{
 		if (si_guild == "")
 		{
-			if (my_button("soc_insp_invite", [bx, UI(288)], [UI(95), UI(18)], "Invite to Guild", ""))
+			if (my_button("soc_insp_invite", [bx, UI(299)], [UI(95), UI(18)], "Invite to Guild", ""))
 				sendevent("SocialGuildInvite", "s", si_name);
 		}
 	}
 
-	if (my_button("soc_insp_close", [wsz_x - UI(70), UI(288)], [UI(60), UI(18)], "Close", ""))
+	if (my_button("soc_insp_close", [wsz_x - UI(70), UI(299)], [UI(60), UI(18)], "Close", ""))
 		social_inspect_open = FALSE;
 
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);

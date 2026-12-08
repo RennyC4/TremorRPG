@@ -2399,6 +2399,8 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float bootsvalue;
 .string shouldersname; // shoulder pads, "None" when empty (2026-12-07)
 .float shouldersvalue;
+.string glovesname; // hands, "None" when empty (2026-12-07)
+.float glovesvalue;
 .entity npc_last_talk;
 
 // Animation States
@@ -2679,6 +2681,7 @@ const float TIME_NIGHT = 3;
 .string last_capename;
 .string last_bootsname;
 .string last_shouldersname;
+.string last_glovesname;
 
 //
 //

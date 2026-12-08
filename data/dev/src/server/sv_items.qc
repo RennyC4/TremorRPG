@@ -418,6 +418,44 @@ void(string itemname, float id) Player_EquipItem =
 		self.shouldersvalue = shouldersvalue_e;
 	}
 
+	// --- GLOVES EQUIP --- (2026-12-07)
+	else if (id == EQUIP_GLOVES)
+	{
+		string glovesname_e = "";
+		float glovesvalue_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				glovesname_e = value;
+			else if (key == "armor")
+				glovesvalue_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.glovesname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.glovesname = glovesname_e;
+		self.glovesvalue = glovesvalue_e;
+	}
+
 	fclose(v);
 
 	// --- Equip sound and message ---
@@ -696,4 +734,23 @@ void() CSEv_User_UnequipShoulders_ =
 
 	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, "Shoulders unequipped\n");
+};
+
+void() CSEv_User_UnequipGloves_ =
+{
+	if (self.glovesname == "None" || self.glovesname == "")
+	{
+		sprint(self, PRINT_HIGH, "Gloves are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.glovesname, 1))
+		return;
+
+	self.glovesname = "None";
+	self.glovesvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Gloves unequipped\n");
 };

@@ -492,6 +492,87 @@ def shoulders(path):
     finish(drop_shadow(img), path)
 
 
+def gloves(path):
+    """Padded Gloves: a pair of quilted gauntlets (fingers up), flared cuffs over the forearm, buckled wrist strap,
+    leather knuckle band and finger tips."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    pad = (150, 92, 56, 255)
+    leather = (112, 64, 34, 255)
+    strap = (70, 42, 24, 255)
+    metal = (205, 196, 172, 255)
+
+    def glove(ox, oy, flip, dark, ang):
+        """one glove, palm-down, fingers up; flip=1: thumb on the left (right hand seen from the back)"""
+        cx = 128 + ox
+        padc = shade(pad, dark)
+        leat = shade(leather, dark)
+
+        def P(pts):
+            return rot([(cx + x * flip, y + oy) for x, y in pts], cx, 150 + oy, ang)
+
+        # cuff (forearm): flares out towards the elbow (bottom)
+        cuff = P([(-30, 128), (30, 128), (40, 226), (-40, 226)])
+        m = Image.new("L", (S, S), 0)
+        ImageDraw.Draw(m).polygon(cuff, fill=255)
+        poly(d, cuff, padc, width=6)
+        q = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        qd = ImageDraw.Draw(q)
+        for k in (-20, -7, 7, 20):   # vertical quilt channels, fanning out with the flare
+            qd.line(P([(k, 128), (k * 1.33, 226)]), fill=shade(padc, 0.55), width=4)
+        for y in (160, 192):
+            qd.line(P([(-44, y), (44, y)]), fill=shade(padc, 0.55), width=4)
+        img.paste(q, (0, 0), Image.composite(q.split()[3], Image.new("L", (S, S), 0), m))
+        d2 = ImageDraw.Draw(img)
+        poly(d2, cuff, None, width=6)
+        # rolled leather hem round the cuff's open end
+        d2.line(P([(-41, 222), (41, 222)]), fill=OUTLINE, width=16)
+        d2.line(P([(-39, 222), (39, 222)]), fill=shade(strap, dark * 1.1), width=9)
+
+        # thumb (out to the side, angled up)
+        thumb = P([(-26, 112), (-40, 96), (-50, 76), (-46, 66), (-36, 68), (-26, 84), (-14, 96)])
+        poly(d2, thumb, padc, width=6)
+        # fingers: four rounded columns
+        fingers = ((-21, 44, 8), (-7, 32, 8), (7, 34, 8), (21, 48, 7))   # (centre x, top y, half width)
+        for fx, top, hw in fingers:
+            f = P([(fx - hw, 80), (fx - hw, top + hw), (fx - hw * 0.7, top + 2), (fx, top - 1),
+                   (fx + hw * 0.7, top + 2), (fx + hw, top + hw), (fx + hw, 80)])
+            poly(d2, f, padc, width=6)
+            # leather tip
+            tip = P([(fx - hw, top + 14), (fx - hw, top + hw), (fx - hw * 0.7, top + 2), (fx, top - 1),
+                     (fx + hw * 0.7, top + 2), (fx + hw, top + hw), (fx + hw, top + 14)])
+            poly(d2, tip, leat, width=5)
+        # back of the hand
+        back = P([(-30, 72), (30, 72), (30, 132), (-30, 132)])
+        poly(d2, back, padc, width=6)
+        # quilting on the back of the hand
+        q = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        qd = ImageDraw.Draw(q)
+        for k in range(-3, 4):
+            qd.line(P([(k * 16 - 30, 72), (k * 16 + 30, 132)]), fill=shade(padc, 0.6), width=4)
+            qd.line(P([(k * 16 + 30, 72), (k * 16 - 30, 132)]), fill=shade(padc, 0.6), width=4)
+        m = Image.new("L", (S, S), 0)
+        ImageDraw.Draw(m).polygon(back, fill=255)
+        img.paste(q, (0, 0), Image.composite(q.split()[3], Image.new("L", (S, S), 0), m))
+        d2 = ImageDraw.Draw(img)
+        poly(d2, back, None, width=6)
+        # leather knuckle band
+        poly(d2, P([(-31, 70), (31, 70), (31, 84), (-31, 84)]), leat, width=5)
+        # wrist strap with the buckle on the outside
+        poly(d2, P([(-33, 124), (33, 124), (34, 140), (-34, 140)]), shade(strap, dark), width=4)
+        bx, by = P([(20, 132)])[0]
+        d2.rectangle([bx - 8, by - 10, bx + 8, by + 10], outline=OUTLINE, width=6)
+        d2.rectangle([bx - 8, by - 10, bx + 8, by + 10], outline=shade(metal, dark), width=3)
+        d2.line([(bx, by - 10), (bx, by + 10)], fill=shade(metal, dark), width=3)
+        # highlights
+        d2.line(P([(24, 150), (31, 208)]), fill=shade(padc, 1.3), width=4)
+        d2.line(P([(24, 92), (24, 116)]), fill=shade(padc, 1.3), width=4)
+
+    glove(-50, -8, 1, 0.80, -10)   # left glove behind (a little darker), thumb out to the left
+    glove(46, 6, -1, 1.0, 10)      # right glove in front, thumb out to the right
+    finish(drop_shadow(img), path)
+
+
 def hood(path):
     img = new()
     d = ImageDraw.Draw(img)
@@ -756,6 +837,7 @@ def main():
     greaves(p("item_paddedgreaves"))
     boots(p("item_paddedboots"))
     shoulders(p("item_paddedshoulders"))
+    gloves(p("item_paddedgloves"))
     cape(p("item_tatteredcape"))
     blade_weapon(p("item_brokensword"), 190, 30, (150, 150, 158, 255), (110, 100, 80, 255), (80, 55, 40, 255), broken=True)
     blade_weapon(p("item_shortsword"), 180, 30, (200, 205, 215, 255), (190, 160, 80, 255), (90, 50, 35, 255))

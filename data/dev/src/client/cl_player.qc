@@ -683,6 +683,59 @@ void() Skeleton_ObjectDraw =
 		remove(self.shoulders_vfx);
 		self.shoulders_vfx = world;
 	}
+
+	//
+	// draw gloves (2026-12-07): skinned like the armor, greaves, boots and shoulders
+	//
+
+	if (self.glovesname != "" && self.glovesname != "None") // monsters don't send gloves, "" means none
+	{
+		if (!self.gloves_vfx)
+		{
+			self.gloves_vfx = spawn();
+			self.gloves_vfx.owner = self;
+			self.gloves_vfx.worldlight = TRUE;
+			self.gloves_vfx.drawmask = MASK_ENGINE;
+		}
+
+		if (!Armor_Pose(self.gloves_vfx, self, Gloves_SkinnedModel(self.glovesname, self.modelindex)))
+			self.gloves_vfx.drawmask = 0; // no gloves model for this body, or no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.gloves_vfx.drawmask = MASK_ENGINE;
+				self.gloves_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.gloves_vfx.drawmask = MASK_ENGINE;
+				self.gloves_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.gloves_vfx.drawmask = 0;
+				self.gloves_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.gloves_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.gloves_vfx.effects = self.effects;
+			self.gloves_vfx.alpha = self.alpha;
+		}
+		else
+			self.gloves_vfx.effects = 0;
+	}
+	else if (self.gloves_vfx)
+	{
+		self.gloves_vfx.skeletonindex = 0; // the wearer's skeleton object, not ours to delete
+
+		remove(self.gloves_vfx);
+		self.gloves_vfx = world;
+	}
 	
 	//
 	// Draw helmet
@@ -851,6 +904,8 @@ void() Skeleton_ObjectDraw =
 		self.boots_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.shoulders_vfx)
 		self.shoulders_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.gloves_vfx)
+		self.gloves_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 };
 
 //
@@ -1439,6 +1494,7 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.cape_vfx, lit);
 	Hover_ApplyTo(pl.boots_vfx, lit);
 	Hover_ApplyTo(pl.shoulders_vfx, lit);
+	Hover_ApplyTo(pl.gloves_vfx, lit);
 };
 
 float SERVER_FRAME_INTERVAL = 0.05;
@@ -1858,6 +1914,8 @@ void() Player_Think =
 		doll_boots = self.bootsname;
 	if (doll_shoulders != self.shouldersname)
 		doll_shoulders = self.shouldersname;
+	if (doll_gloves != self.glovesname)
+		doll_gloves = self.glovesname;
 	//
 	
 	if (self.flags & FL_ONGROUND)

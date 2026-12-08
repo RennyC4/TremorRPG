@@ -102,6 +102,8 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_BOOTSVALUE, EV_FLOAT, bootsvalue);
 	clientstat(STAT_SHOULDERSNAME, EV_STRING, shouldersname);
 	clientstat(STAT_SHOULDERSVALUE, EV_FLOAT, shouldersvalue);
+	clientstat(STAT_GLOVESNAME, EV_STRING, glovesname);
+	clientstat(STAT_GLOVESVALUE, EV_FLOAT, glovesvalue);
 
 	clientstat(STAT_MUSIC, EV_FLOAT, music);
 

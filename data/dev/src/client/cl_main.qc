@@ -165,6 +165,8 @@ void() CSQC_Precache =
 	precache_model("models/boots0_f.glb"); // and female rig
 	precache_model("models/shoulders0.glb"); // Padded Shoulders, male rig (Shoulders_SkinnedModel)
 	precache_model("models/shoulders0_f.glb"); // and female rig
+	precache_model("models/gloves0.glb"); // Padded Gloves, male rig (Gloves_SkinnedModel)
+	precache_model("models/gloves0_f.glb"); // and female rig
 	precache_model("models/arrow2.glb");
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
@@ -230,6 +232,11 @@ void() CSQC_Ent_Remove =
 	{
 		self.shoulders_vfx.skeletonindex = 0; // the wearer's skeleton, not the shoulders'
 		remove(self.shoulders_vfx);
+	}
+	if (self.gloves_vfx)
+	{
+		self.gloves_vfx.skeletonindex = 0; // the wearer's skeleton, not the gloves'
+		remove(self.gloves_vfx);
 	}
 	if (self.upper_ent) // players' upper body animation state (cl_anim.qc)
 		remove(self.upper_ent);
@@ -1424,7 +1431,7 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); }
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
-        if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); self.greavesname = readstring(); self.capename = readstring(); self.bootsname = readstring(); self.shouldersname = readstring(); }
+        if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); self.greavesname = readstring(); self.capename = readstring(); self.bootsname = readstring(); self.shouldersname = readstring(); self.glovesname = readstring(); }
         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
         if (deltaFlags & ESF_GUILD) self.guildname = readstring(); // drawn under the name tag (cl_social.qc)

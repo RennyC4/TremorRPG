@@ -419,7 +419,8 @@ string(string tname) GBank_CleanTabName =
 #define EQUIP_CAPE 5 // back (2026-12-07)
 #define EQUIP_BOOTS 6 // feet (2026-12-07)
 #define EQUIP_SHOULDERS 7 // shoulder pads (2026-12-07)
-#define EQUIP_SLOTS 8
+#define EQUIP_GLOVES 8 // hands (2026-12-07)
+#define EQUIP_SLOTS 9
 
 #define STAT_GREAVESNAME 115 // "None" when empty
 // 90: a free slot among the working float clientstats (89 / 91). At 116 the value always arrived
@@ -436,6 +437,9 @@ string(string tname) GBank_CleanTabName =
 // Shoulders (2026-12-07): the next free numbers after the boots, used by nothing else
 #define STAT_SHOULDERSVALUE 123
 #define STAT_SHOULDERSNAME 124 // "None" when empty
+// Gloves (2026-12-07): the next free numbers after the shoulders, used by nothing else
+#define STAT_GLOVESVALUE 125
+#define STAT_GLOVESNAME 126 // "None" when empty
 
 float(string itemname) Item_EquipSlot =
 {
@@ -467,6 +471,9 @@ float(string itemname) Item_EquipSlot =
 
 	if (itemname == "Padded Shoulders")
 		return EQUIP_SHOULDERS;
+
+	if (itemname == "Padded Gloves")
+		return EQUIP_GLOVES;
 
 	return EQUIP_NONE;
 };

@@ -29,6 +29,7 @@ string doll_greaves;
 string doll_cape;
 string doll_boots;
 string doll_shoulders;
+string doll_gloves;
 
 void() Doll_ObjectDraw =
 {
@@ -306,6 +307,26 @@ void() Doll_ObjectDraw =
 	}
 
 	//
+	// gloves (2026-12-07): skinned, posed in Draw_3DPDoll like the greaves
+	//
+
+	if (doll_gloves != "None" && doll_gloves != "")
+	{
+		if (!doll.gloves_vfx)
+		{
+			doll.gloves_vfx = spawn();
+			doll.gloves_vfx.owner = doll;
+			doll.gloves_vfx.drawflags = 7; // override engine lighting
+			doll.gloves_vfx.abslight = 500; // new lighting level
+		}
+	}
+	else
+	{
+		if (doll.gloves_vfx)
+			setmodel(doll.gloves_vfx, __NULL__);
+	}
+
+	//
 	// cape (2026-12-07): cloth simulated, posed in Draw_3DPDoll after the doll turns
 	//
 
@@ -420,6 +441,13 @@ void(vector pos) Draw_3DPDoll =
 	{
 		entdraw(doll.shoulders_vfx, pos, size, -245);
 		addentity(doll.shoulders_vfx);
+	}
+
+	if (doll.gloves_vfx)
+	if (Armor_Pose(doll.gloves_vfx, doll, Gloves_SkinnedModel(doll_gloves, doll.modelindex)))
+	{
+		entdraw(doll.gloves_vfx, pos, size, -245);
+		addentity(doll.gloves_vfx);
 	}
 
 	if (doll.cape_vfx)

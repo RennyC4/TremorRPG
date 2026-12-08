@@ -416,6 +416,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     damage -= targ.capevalue;
     damage -= targ.bootsvalue;
     damage -= targ.shouldersvalue;
+    damage -= targ.glovesvalue;
     damage += bs_damage;
     damage = ceil(damage);
     if (damage < 1)
@@ -637,6 +638,7 @@ void() arrow_touch =
 			damage -= ceil(other.capevalue);
 			damage -= ceil(other.bootsvalue);
 			damage -= ceil(other.shouldersvalue);
+			damage -= ceil(other.glovesvalue);
 
 			// If still blocking and block was not handled, apply minor block reduction
 			if (check_block(self.owner, other) && other.blocking)
@@ -1105,6 +1107,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         dmg -= targ.capevalue;
         dmg -= targ.bootsvalue;
         dmg -= targ.shouldersvalue;
+        dmg -= targ.glovesvalue;
 		dmg = (ceil(dmg)); // round
         if (dmg < 1)
             dmg = 1;

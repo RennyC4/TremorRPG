@@ -1,0 +1,10 @@
+price=25
+name=Padded Gloves
+armor=1
+required_level=1
+description=^2Padded Gloves^7
+description=
+description=^5Armor Power:^7 1
+description=
+description=^6Item Level:^7 1
+description=^6Required Level:^7 1

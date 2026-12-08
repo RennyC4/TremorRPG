@@ -822,6 +822,7 @@ void() Guard_DoHit =
 	damage -= targ.capevalue;
 	damage -= targ.bootsvalue;
 	damage -= targ.shouldersvalue;
+	damage -= targ.glovesvalue;
 	damage = ceil(damage);
 	if (damage < 1)
 		damage = 1;
