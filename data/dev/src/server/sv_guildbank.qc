@@ -28,7 +28,9 @@
 //
 //   Like chr/guilds.gld the file is the master copy shared by every map node: each action reloads it,
 //   changes it and writes it back in the same frame, then tells the other nodes ("tr_gbsync") so they
-//   resend the bank to their players who have it open.
+//   resend the bank to their players who have it open. Writes are atomic (temp file + rename,
+//   sv_saveload.qc) and carry a REV= line that GBank_Save checks just before the swap, so a lost
+//   race fails (and the player is refunded) instead of silently overwriting another node's change.
 //
 // NO DUPLICATES ON A CRASH
 //   Depositing takes from the player and saves the character before the bank is written; withdrawing
@@ -63,6 +65,7 @@ float gb_used_items[GBANK_USED_MAX];
 float gb_used_count;
 string gb_log[GBANK_LOG_MAX]; // newest first
 float gb_log_count;
+float gb_rev; // REV= of the bank file as last loaded (0 for a legacy file with no REV line)
 
 // =========================================================
 // HELPERS
@@ -137,6 +140,7 @@ void(string gname) GBank_Defaults =
 	for (i = 0; i < gb_log_count; i++)
 		gb_log[i] = "";
 	gb_log_count = 0;
+	gb_rev = 0;
 };
 
 // Read guild gname's bank into memory (an empty one if it has no file yet)
@@ -174,7 +178,9 @@ void(string gname) GBank_Load =
 		key = substring(line, 0, sep);
 		value = substring(line, sep + 1, strlen(line) - sep - 1);
 
-		if (key == "GOLD")
+		if (key == "REV")
+			gb_rev = stof(value);
+		else if (key == "GOLD")
 			gb_gold = bound(0, floor(stof(value)), GBANK_GOLD_MAX);
 		else if (key == "TABS")
 			gb_tabs = bound(1, floor(stof(value)), GBANK_TABS);
@@ -236,23 +242,63 @@ void(string gname) GBank_Load =
 	fclose(f);
 };
 
+// The REV= of guild gname's bank file on disk right now. -1 if there is no file yet,
+// 0 for a legacy file with no REV line.
+float(string gname) GBank_ReadRev =
+{
+	float f;
+	string line;
+	float sep;
+	string key;
+
+	f = fopen(GBank_FileName(gname), FILE_READ);
+	if (f < 0)
+		return -1;
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		sep = strstrofs(line, "=", 0);
+		if (sep < 0)
+			continue;
+		key = substring(line, 0, sep);
+		if (key == "REV")
+		{
+			fclose(f);
+			return stof(substring(line, sep + 1, strlen(line) - sep - 1));
+		}
+	}
+	fclose(f);
+	return 0;
+};
+
+// Write the bank file atomically (temp file + rename, see SaveFile_AtomicReplace in sv_saveload.qc),
+// with a revision check just before the swap: if another map node saved since we loaded, refuse
+// instead of silently overwriting their change. Every bank action already handles FALSE by
+// refunding the player and telling them to retry, so a contested action fails safe. Honest limit:
+// two nodes can still both pass the check in the same instant and the last rename wins, but the
+// window is microseconds instead of a whole action (which includes a character save).
 float() GBank_Save =
 {
 	float f;
 	float i;
 	float t;
 	float r;
+	float newrev = gb_rev + 1;
+	string tmp;
 
 	if (gb_guild == "")
 		return FALSE;
 
-	f = fopen(GBank_FileName(gb_guild), FILE_WRITE);
+	tmp = SaveFile_TempName(GBank_FileName(gb_guild));
+	f = fopen(tmp, FILE_WRITE);
 	if (f < 0)
 	{
 		print("^1Guild Bank: can't write ", GBank_FileName(gb_guild), "\n");
 		return FALSE;
 	}
 
+	fputs(f, sprintf("REV=%g\n", newrev));
 	fputs(f, "NAME=", gb_guild, "\n");
 	fputs(f, sprintf("GOLD=%g\n", gb_gold));
 	fputs(f, sprintf("TABS=%g\n", gb_tabs));
@@ -278,15 +324,44 @@ float() GBank_Save =
 		fputs(f, "LOG=", gb_log[i], "\n");
 
 	fclose(f);
+
+	// Another node saved since we loaded: don't overwrite their change
+	float rev = GBank_ReadRev(gb_guild);
+	if (rev >= 0)
+	{
+		if (rev != gb_rev)
+		{
+			fremove(tmp);
+			print("^1Guild Bank: bank file changed on another node, not overwriting\n");
+			return FALSE;
+		}
+	}
+
+	if (!SaveFile_AtomicReplace(GBank_FileName(gb_guild)))
+	{
+		fremove(tmp);
+		print("^1Guild Bank: can't write ", GBank_FileName(gb_guild), "\n");
+		return FALSE;
+	}
+
+	gb_rev = newrev;
 	return TRUE;
 };
 
 // An empty bank for gname: a new guild must not find a deleted guild's leftovers (prototype in sv_customdefs.qc)
+// A wipe intentionally overwrites: it reads the current revision first so the check in GBank_Save passes,
+// and an in-flight deposit on another node then fails its own check and refunds instead of resurrecting
+// items into the deleted guild's bank.
 void(string gname) GBank_Wipe =
 {
+	float cur;
+
 	if (gname == "")
 		return;
+	cur = GBank_ReadRev(gname);
 	GBank_Defaults(gname);
+	if (cur >= 0)
+		gb_rev = cur;
 	GBank_Save();
 };
 

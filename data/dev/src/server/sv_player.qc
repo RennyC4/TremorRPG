@@ -127,32 +127,72 @@ void() SetChangeParms =
 
 void() SetCheckParms =
 {
-	self.loggedin = parm1;
-	self.spawnloc = parm2;
-	self.health = parm3;
-	self.max_health = parm4;
-	self.mana = parm5;  
-	self.max_mana = parm6;
-	self.gold = parm7;
-	self.exp = parm8;
-	self.exp_next = parm9;
-	self.level = parm10;
-	self.skillpoints = parm11;
-	self.attack_power_min = parm12;
-	self.attack_power_max = parm13;
-	self.attack_speed = parm14;
-	self.attack_type = parm15;
-	self.attack_stamina = parm16;
-	self.attack_length = parm17;
-	self.armorvalue = parm18;
-	self.blockvalue = parm19;
-	self.spell_power_min = parm20;
-	self.spell_power_max = parm21;
-	self.skill_mining = parm22;
-	self.skill_fishing = parm23;
-	self.skill_woodcutting = parm24;
-	self.lantern = parm25;
-	self.camera_toggle = parm26;
+	// Parms are advisory, not authoritative: SetChangeParms saved the character right before
+	// setting them, so an out-of-range parm is stale or defaulted (WipeParms zeroes them on
+	// disconnect) and the value loaded from the save is the correct fallback. Each parm is only
+	// applied if it is in range; otherwise the loaded value stands. Maxima first, so health and
+	// mana are checked against the parm maxima, not the loaded ones.
+	if (parm1 == 1)
+		self.loggedin = 1;
+	if (parm2 >= 0)
+		self.spawnloc = parm2;
+	if (parm4 > 0)
+		self.max_health = parm4;
+	if (parm6 > 0)
+		self.max_mana = parm6;
+	if (parm3 >= 1)
+	{
+		if (parm3 <= self.max_health)
+			self.health = parm3;
+	}
+	if (parm5 >= 0)
+	{
+		if (parm5 <= self.max_mana)
+			self.mana = parm5;
+	}
+	if (parm7 >= 0)
+		self.gold = parm7;
+	if (parm8 >= 0)
+		self.exp = parm8;
+	if (parm9 > 0)
+		self.exp_next = parm9;
+	if (parm10 >= 1)
+		self.level = parm10;
+	if (parm11 >= 0)
+		self.skillpoints = parm11;
+	if (parm12 >= 0)
+		self.attack_power_min = parm12;
+	if (parm13 >= 0)
+		self.attack_power_max = parm13;
+	if (parm14 > 0)
+		self.attack_speed = parm14;
+	if (parm15 >= 0)
+	{
+		if (parm15 <= 4)
+			self.attack_type = parm15;
+	}
+	if (parm16 >= 0)
+		self.attack_stamina = parm16;
+	if (parm17 >= 0)
+		self.attack_length = parm17;
+	if (parm18 >= 0)
+		self.armorvalue = parm18;
+	if (parm19 >= 0)
+		self.blockvalue = parm19;
+	if (parm20 >= 0)
+		self.spell_power_min = parm20;
+	if (parm21 >= 0)
+		self.spell_power_max = parm21;
+	if (parm22 >= 0)
+		self.skill_mining = parm22;
+	if (parm23 >= 0)
+		self.skill_fishing = parm23;
+	if (parm24 >= 0)
+		self.skill_woodcutting = parm24;
+	if (parm25 == 0 || parm25 == 1)
+		self.lantern = parm25;
+	if (parm26 == 0 || parm26 == 1)
+		self.camera_toggle = parm26;
 };
 
 void() SetCheckStringParms = // read updated client string parms
@@ -1679,6 +1719,11 @@ void() PlayerDeath =
 	self.menu = MENU_OFF; // flip all menus off
 	self.incombat = FALSE;
 	self.deadflag = DEAD_DEAD;
+
+	// Dying cancels a charged spell, like jumping or dodging does: without this the cast would
+	// still fire (and charge mana) when its timer expired, from a corpse
+	self.cast_finished_spell = "";
+	self.cast_finished = 0;
 	self.radius_candamage = FALSE;
 	self.movetype = MOVETYPE_TOSS;
 	self.view_ofs = [0, 0, 4];
@@ -2122,6 +2167,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 	self.zonename = ""; // clear after load
 	PlayerSpawn(2);
 	SetCheckParms(); // grab and restore parms AFTER character is resumed
+	Save_ValidatePlayer(); // no parm may leave the player in a state the loader would have rejected
 
 	if (parm25)
 		self.effects |= EF_BRIGHTLIGHT;

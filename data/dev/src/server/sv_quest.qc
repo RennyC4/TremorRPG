@@ -4,6 +4,8 @@
 
 float(entity targ, string itemname, float count) AddToInventory;
 void(entity player, entity q) Quest_SendDescription;
+string(string filename) SaveFile_TempName; // sv_saveload.qc, compiled after this file
+float(string filename) SaveFile_AtomicReplace; // sv_saveload.qc, compiled after this file
 
 //
 // Quest status
@@ -1465,7 +1467,9 @@ void(entity player) Quest_SavePlayer =
 	player.quest_save_pending = FALSE; // see Save_MarkQuests / Player_FlushPendingSaves
 
 	filename = strcat("chr/", player.loginname, ".qst");
-	f = fopen(filename, FILE_WRITE);
+	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
+	// truncate the live quest file
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
 
 	if (f < 0)
 	{
@@ -1518,6 +1522,7 @@ void(entity player) Quest_SavePlayer =
 	}
 
 	fclose(f);
+	SaveFile_AtomicReplace(filename);
 };
 
 //

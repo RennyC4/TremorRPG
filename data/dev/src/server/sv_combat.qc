@@ -646,9 +646,14 @@ void() arrow_touch =
 			damage -= ceil(other.ring2value);
 			damage -= ceil(other.necklacevalue);
 
-			// If still blocking and block was not handled, apply minor block reduction
-			if (check_block(self.owner, other) && other.blocking)
-				damage -= ceil(other.blockvalue);
+			// If still blocking and block was not handled, apply minor block reduction.
+			// The successful-block branch above already subtracted the full blockvalue and
+			// set blocked, so this must not run again or block is applied twice.
+			if (!blocked)
+			{
+				if (check_block(self.owner, other) && other.blocking)
+					damage -= ceil(other.blockvalue);
+			}
 
 			damage = ceil(max(damage, 1)); // never deal 0 damage
 

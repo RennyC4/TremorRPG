@@ -7,22 +7,34 @@
 // =======================================
 void(entity targ) Player_CheckLevelUp =
 {
-    // Loop to handle multiple levels if enough XP is gained
+    // Loop to handle multiple levels if enough XP is gained, capped per call: a huge XP jump
+    // (an inflated save, a big multiplier) used to gain every level in one frame, playing the
+    // sound, event log, particles and NPC scans once per level. Leftover XP stays as overflow
+    // and levels on the next XP gain, so no XP is lost.
+    float levels = 0;
     while (targ.exp >= targ.exp_next)
     {
+        if (levels >= 5)
+            break;
+        levels += 1;
+
         targ.level += 1;
         targ.skillpoints += 15;
         targ.max_health += 12;
         targ.max_mana += 5;
 
-        sound(targ, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
-
-        string eventlog_print = strcat("^3Level ", ftos(targ.level), " reached! +15 SP\n");
-        EventLog(targ, eventlog_print);
-
         // Cap XP properly and calculate next level XP
 		targ.exp_oldnext = targ.exp_next; // keep any overflow exp, exp is a running total
         targ.exp_next = ceil(100 * (targ.level * targ.level * 1.15));
+    }
+
+    // All the feedback once, for the final level reached
+    if (levels > 0)
+    {
+        sound(targ, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
+
+        string eventlog_print = strcat("^3Level ", ftos(targ.level), " reached! +", ftos(levels * 15), " SP\n");
+        EventLog(targ, eventlog_print);
 
         pointparticles(PART_LEVELUP, targ.origin);
 

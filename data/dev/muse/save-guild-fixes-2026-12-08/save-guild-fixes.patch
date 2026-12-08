@@ -1,0 +1,1107 @@
+diff --git a/data/dev/src/server/sv_combat.qc b/data/dev/src/server/sv_combat.qc
+index d03b338..bcfe6ba 100644
+--- a/data/dev/src/server/sv_combat.qc
++++ b/data/dev/src/server/sv_combat.qc
+@@ -646,9 +646,14 @@ void() arrow_touch =
+ 			damage -= ceil(other.ring2value);
+ 			damage -= ceil(other.necklacevalue);
+ 
+-			// If still blocking and block was not handled, apply minor block reduction
+-			if (check_block(self.owner, other) && other.blocking)
+-				damage -= ceil(other.blockvalue);
++			// If still blocking and block was not handled, apply minor block reduction.
++			// The successful-block branch above already subtracted the full blockvalue and
++			// set blocked, so this must not run again or block is applied twice.
++			if (!blocked)
++			{
++				if (check_block(self.owner, other) && other.blocking)
++					damage -= ceil(other.blockvalue);
++			}
+ 
+ 			damage = ceil(max(damage, 1)); // never deal 0 damage
+ 
+diff --git a/data/dev/src/server/sv_expsys.qc b/data/dev/src/server/sv_expsys.qc
+index 126a9e4..8c2f639 100644
+--- a/data/dev/src/server/sv_expsys.qc
++++ b/data/dev/src/server/sv_expsys.qc
+@@ -7,22 +7,34 @@
+ // =======================================
+ void(entity targ) Player_CheckLevelUp =
+ {
+-    // Loop to handle multiple levels if enough XP is gained
++    // Loop to handle multiple levels if enough XP is gained, capped per call: a huge XP jump
++    // (an inflated save, a big multiplier) used to gain every level in one frame, playing the
++    // sound, event log, particles and NPC scans once per level. Leftover XP stays as overflow
++    // and levels on the next XP gain, so no XP is lost.
++    float levels = 0;
+     while (targ.exp >= targ.exp_next)
+     {
++        if (levels >= 5)
++            break;
++        levels += 1;
++
+         targ.level += 1;
+         targ.skillpoints += 15;
+         targ.max_health += 12;
+         targ.max_mana += 5;
+ 
+-        sound(targ, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
+-
+-        string eventlog_print = strcat("^3Level ", ftos(targ.level), " reached! +15 SP\n");
+-        EventLog(targ, eventlog_print);
+-
+         // Cap XP properly and calculate next level XP
+ 		targ.exp_oldnext = targ.exp_next; // keep any overflow exp, exp is a running total
+         targ.exp_next = ceil(100 * (targ.level * targ.level * 1.15));
++    }
++
++    // All the feedback once, for the final level reached
++    if (levels > 0)
++    {
++        sound(targ, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
++
++        string eventlog_print = strcat("^3Level ", ftos(targ.level), " reached! +", ftos(levels * 15), " SP\n");
++        EventLog(targ, eventlog_print);
+ 
+         pointparticles(PART_LEVELUP, targ.origin);
+ 
+diff --git a/data/dev/src/server/sv_guildbank.qc b/data/dev/src/server/sv_guildbank.qc
+index 3b7fcc3..3404f15 100644
+--- a/data/dev/src/server/sv_guildbank.qc
++++ b/data/dev/src/server/sv_guildbank.qc
+@@ -28,7 +28,9 @@
+ //
+ //   Like chr/guilds.gld the file is the master copy shared by every map node: each action reloads it,
+ //   changes it and writes it back in the same frame, then tells the other nodes ("tr_gbsync") so they
+-//   resend the bank to their players who have it open.
++//   resend the bank to their players who have it open. Writes are atomic (temp file + rename,
++//   sv_saveload.qc) and carry a REV= line that GBank_Save checks just before the swap, so a lost
++//   race fails (and the player is refunded) instead of silently overwriting another node's change.
+ //
+ // NO DUPLICATES ON A CRASH
+ //   Depositing takes from the player and saves the character before the bank is written; withdrawing
+@@ -63,6 +65,7 @@ float gb_used_items[GBANK_USED_MAX];
+ float gb_used_count;
+ string gb_log[GBANK_LOG_MAX]; // newest first
+ float gb_log_count;
++float gb_rev; // REV= of the bank file as last loaded (0 for a legacy file with no REV line)
+ 
+ // =========================================================
+ // HELPERS
+@@ -137,6 +140,7 @@ void(string gname) GBank_Defaults =
+ 	for (i = 0; i < gb_log_count; i++)
+ 		gb_log[i] = "";
+ 	gb_log_count = 0;
++	gb_rev = 0;
+ };
+ 
+ // Read guild gname's bank into memory (an empty one if it has no file yet)
+@@ -174,7 +178,9 @@ void(string gname) GBank_Load =
+ 		key = substring(line, 0, sep);
+ 		value = substring(line, sep + 1, strlen(line) - sep - 1);
+ 
+-		if (key == "GOLD")
++		if (key == "REV")
++			gb_rev = stof(value);
++		else if (key == "GOLD")
+ 			gb_gold = bound(0, floor(stof(value)), GBANK_GOLD_MAX);
+ 		else if (key == "TABS")
+ 			gb_tabs = bound(1, floor(stof(value)), GBANK_TABS);
+@@ -236,23 +242,63 @@ void(string gname) GBank_Load =
+ 	fclose(f);
+ };
+ 
++// The REV= of guild gname's bank file on disk right now. -1 if there is no file yet,
++// 0 for a legacy file with no REV line.
++float(string gname) GBank_ReadRev =
++{
++	float f;
++	string line;
++	float sep;
++	string key;
++
++	f = fopen(GBank_FileName(gname), FILE_READ);
++	if (f < 0)
++		return -1;
++
++	while ((line = fgets(f)))
++	{
++		line = Social_StripCR(line);
++		sep = strstrofs(line, "=", 0);
++		if (sep < 0)
++			continue;
++		key = substring(line, 0, sep);
++		if (key == "REV")
++		{
++			fclose(f);
++			return stof(substring(line, sep + 1, strlen(line) - sep - 1));
++		}
++	}
++	fclose(f);
++	return 0;
++};
++
++// Write the bank file atomically (temp file + rename, see SaveFile_AtomicReplace in sv_saveload.qc),
++// with a revision check just before the swap: if another map node saved since we loaded, refuse
++// instead of silently overwriting their change. Every bank action already handles FALSE by
++// refunding the player and telling them to retry, so a contested action fails safe. Honest limit:
++// two nodes can still both pass the check in the same instant and the last rename wins, but the
++// window is microseconds instead of a whole action (which includes a character save).
+ float() GBank_Save =
+ {
+ 	float f;
+ 	float i;
+ 	float t;
+ 	float r;
++	float newrev = gb_rev + 1;
++	string tmp;
+ 
+ 	if (gb_guild == "")
+ 		return FALSE;
+ 
+-	f = fopen(GBank_FileName(gb_guild), FILE_WRITE);
++	tmp = SaveFile_TempName(GBank_FileName(gb_guild));
++	f = fopen(tmp, FILE_WRITE);
+ 	if (f < 0)
+ 	{
+ 		print("^1Guild Bank: can't write ", GBank_FileName(gb_guild), "\n");
+ 		return FALSE;
+ 	}
+ 
++	fputs(f, sprintf("REV=%g\n", newrev));
+ 	fputs(f, "NAME=", gb_guild, "\n");
+ 	fputs(f, sprintf("GOLD=%g\n", gb_gold));
+ 	fputs(f, sprintf("TABS=%g\n", gb_tabs));
+@@ -278,15 +324,44 @@ float() GBank_Save =
+ 		fputs(f, "LOG=", gb_log[i], "\n");
+ 
+ 	fclose(f);
++
++	// Another node saved since we loaded: don't overwrite their change
++	float rev = GBank_ReadRev(gb_guild);
++	if (rev >= 0)
++	{
++		if (rev != gb_rev)
++		{
++			fremove(tmp);
++			print("^1Guild Bank: bank file changed on another node, not overwriting\n");
++			return FALSE;
++		}
++	}
++
++	if (!SaveFile_AtomicReplace(GBank_FileName(gb_guild)))
++	{
++		fremove(tmp);
++		print("^1Guild Bank: can't write ", GBank_FileName(gb_guild), "\n");
++		return FALSE;
++	}
++
++	gb_rev = newrev;
+ 	return TRUE;
+ };
+ 
+ // An empty bank for gname: a new guild must not find a deleted guild's leftovers (prototype in sv_customdefs.qc)
++// A wipe intentionally overwrites: it reads the current revision first so the check in GBank_Save passes,
++// and an in-flight deposit on another node then fails its own check and refunds instead of resurrecting
++// items into the deleted guild's bank.
+ void(string gname) GBank_Wipe =
+ {
++	float cur;
++
+ 	if (gname == "")
+ 		return;
++	cur = GBank_ReadRev(gname);
+ 	GBank_Defaults(gname);
++	if (cur >= 0)
++		gb_rev = cur;
+ 	GBank_Save();
+ };
+ 
+diff --git a/data/dev/src/server/sv_magic.qc b/data/dev/src/server/sv_magic.qc
+index c2fc44f..1a805e4 100644
+--- a/data/dev/src/server/sv_magic.qc
++++ b/data/dev/src/server/sv_magic.qc
+@@ -264,19 +264,49 @@ void() Player_CastMagic = // called from player postthink
+ 	// Charging is finished, unleash spell
+ 	if (self.cast_finished < time && self.cast_finished_spell != "")
+ 	{
++		// A cast that outlived its caster fizzles instead of firing from a corpse
++		// (PlayerDeath also clears the charge; this covers any path where it survived)
++		if (self.deadflag == DEAD_DEAD || self.health <= 0 || !self.loggedin)
++		{
++			self.cast_finished_spell = "";
++			return;
++		}
+ 		if (self.cast_finished_spell == "Light Heal")
+ 		{
+-			self.anistate = ANISTATE_CASTSELF;
+-			self.spellani_finished = time + 2; // Delay movement so animation can play
+-			Cast_LightHeal(spellpower);
+-			self.mana -= 20;
++			// The mana check at cast start was 3 seconds ago: re-check here, or mana can go
++			// negative. A fizzled cast costs nothing.
++			if (self.mana < 20)
++			{
++				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
++				self.cast_finished_spell = "";
++			}
++			else
++			{
++				self.anistate = ANISTATE_CASTSELF;
++				self.spellani_finished = time + 2; // Delay movement so animation can play
++				Cast_LightHeal(spellpower);
++				self.mana -= 20;
++				if (self.mana < 0)
++					self.mana = 0;
++			}
+ 		}
+ 		if (self.cast_finished_spell == "Levitate")
+ 		{
+-			self.anistate = ANISTATE_CASTSELF;
+-			self.spellani_finished = time + 2; // Delay movement so animation can play
+-			Cast_Levitate();
+-			self.mana -= 50;
++			// Same re-check: the cast start check was 6 seconds ago
++			if (self.mana < 50)
++			{
++				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
++				self.cast_finished_spell = "";
++			}
++			else
++			{
++				self.anistate = ANISTATE_CASTSELF;
++				self.spellani_finished = time + 2; // Delay movement so animation can play
++				Cast_Levitate();
++				self.mana -= 50;
++				if (self.mana < 0)
++					self.mana = 0;
++			}
+ 		}
+ 		Player_RemoveCrouch();
+ 		self.cast_finished_spell = ""; // important: always clear this after the spell is fired, or else it'll refire
+diff --git a/data/dev/src/server/sv_player.qc b/data/dev/src/server/sv_player.qc
+index 9a73777..d74a1da 100644
+--- a/data/dev/src/server/sv_player.qc
++++ b/data/dev/src/server/sv_player.qc
+@@ -127,32 +127,72 @@ void() SetChangeParms =
+ 
+ void() SetCheckParms =
+ {
+-	self.loggedin = parm1;
+-	self.spawnloc = parm2;
+-	self.health = parm3;
+-	self.max_health = parm4;
+-	self.mana = parm5;  
+-	self.max_mana = parm6;
+-	self.gold = parm7;
+-	self.exp = parm8;
+-	self.exp_next = parm9;
+-	self.level = parm10;
+-	self.skillpoints = parm11;
+-	self.attack_power_min = parm12;
+-	self.attack_power_max = parm13;
+-	self.attack_speed = parm14;
+-	self.attack_type = parm15;
+-	self.attack_stamina = parm16;
+-	self.attack_length = parm17;
+-	self.armorvalue = parm18;
+-	self.blockvalue = parm19;
+-	self.spell_power_min = parm20;
+-	self.spell_power_max = parm21;
+-	self.skill_mining = parm22;
+-	self.skill_fishing = parm23;
+-	self.skill_woodcutting = parm24;
+-	self.lantern = parm25;
+-	self.camera_toggle = parm26;
++	// Parms are advisory, not authoritative: SetChangeParms saved the character right before
++	// setting them, so an out-of-range parm is stale or defaulted (WipeParms zeroes them on
++	// disconnect) and the value loaded from the save is the correct fallback. Each parm is only
++	// applied if it is in range; otherwise the loaded value stands. Maxima first, so health and
++	// mana are checked against the parm maxima, not the loaded ones.
++	if (parm1 == 1)
++		self.loggedin = 1;
++	if (parm2 >= 0)
++		self.spawnloc = parm2;
++	if (parm4 > 0)
++		self.max_health = parm4;
++	if (parm6 > 0)
++		self.max_mana = parm6;
++	if (parm3 >= 1)
++	{
++		if (parm3 <= self.max_health)
++			self.health = parm3;
++	}
++	if (parm5 >= 0)
++	{
++		if (parm5 <= self.max_mana)
++			self.mana = parm5;
++	}
++	if (parm7 >= 0)
++		self.gold = parm7;
++	if (parm8 >= 0)
++		self.exp = parm8;
++	if (parm9 > 0)
++		self.exp_next = parm9;
++	if (parm10 >= 1)
++		self.level = parm10;
++	if (parm11 >= 0)
++		self.skillpoints = parm11;
++	if (parm12 >= 0)
++		self.attack_power_min = parm12;
++	if (parm13 >= 0)
++		self.attack_power_max = parm13;
++	if (parm14 > 0)
++		self.attack_speed = parm14;
++	if (parm15 >= 0)
++	{
++		if (parm15 <= 4)
++			self.attack_type = parm15;
++	}
++	if (parm16 >= 0)
++		self.attack_stamina = parm16;
++	if (parm17 >= 0)
++		self.attack_length = parm17;
++	if (parm18 >= 0)
++		self.armorvalue = parm18;
++	if (parm19 >= 0)
++		self.blockvalue = parm19;
++	if (parm20 >= 0)
++		self.spell_power_min = parm20;
++	if (parm21 >= 0)
++		self.spell_power_max = parm21;
++	if (parm22 >= 0)
++		self.skill_mining = parm22;
++	if (parm23 >= 0)
++		self.skill_fishing = parm23;
++	if (parm24 >= 0)
++		self.skill_woodcutting = parm24;
++	if (parm25 == 0 || parm25 == 1)
++		self.lantern = parm25;
++	if (parm26 == 0 || parm26 == 1)
++		self.camera_toggle = parm26;
+ };
+ 
+ void() SetCheckStringParms = // read updated client string parms
+@@ -1679,6 +1719,11 @@ void() PlayerDeath =
+ 	self.menu = MENU_OFF; // flip all menus off
+ 	self.incombat = FALSE;
+ 	self.deadflag = DEAD_DEAD;
++
++	// Dying cancels a charged spell, like jumping or dodging does: without this the cast would
++	// still fire (and charge mana) when its timer expired, from a corpse
++	self.cast_finished_spell = "";
++	self.cast_finished = 0;
+ 	self.radius_candamage = FALSE;
+ 	self.movetype = MOVETYPE_TOSS;
+ 	self.view_ofs = [0, 0, 4];
+@@ -2122,6 +2167,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
+ 	self.zonename = ""; // clear after load
+ 	PlayerSpawn(2);
+ 	SetCheckParms(); // grab and restore parms AFTER character is resumed
++	Save_ValidatePlayer(); // no parm may leave the player in a state the loader would have rejected
+ 
+ 	if (parm25)
+ 		self.effects |= EF_BRIGHTLIGHT;
+diff --git a/data/dev/src/server/sv_quest.qc b/data/dev/src/server/sv_quest.qc
+index 7a9462e..9edbd94 100644
+--- a/data/dev/src/server/sv_quest.qc
++++ b/data/dev/src/server/sv_quest.qc
+@@ -4,6 +4,8 @@
+ 
+ float(entity targ, string itemname, float count) AddToInventory;
+ void(entity player, entity q) Quest_SendDescription;
++string(string filename) SaveFile_TempName; // sv_saveload.qc, compiled after this file
++float(string filename) SaveFile_AtomicReplace; // sv_saveload.qc, compiled after this file
+ 
+ //
+ // Quest status
+@@ -1465,7 +1467,9 @@ void(entity player) Quest_SavePlayer =
+ 	player.quest_save_pending = FALSE; // see Save_MarkQuests / Player_FlushPendingSaves
+ 
+ 	filename = strcat("chr/", player.loginname, ".qst");
+-	f = fopen(filename, FILE_WRITE);
++	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
++	// truncate the live quest file
++	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+ 
+ 	if (f < 0)
+ 	{
+@@ -1518,6 +1522,7 @@ void(entity player) Quest_SavePlayer =
+ 	}
+ 
+ 	fclose(f);
++	SaveFile_AtomicReplace(filename);
+ };
+ 
+ //
+diff --git a/data/dev/src/server/sv_saveload.qc b/data/dev/src/server/sv_saveload.qc
+index 21bfeb3..2a8e9e3 100644
+--- a/data/dev/src/server/sv_saveload.qc
++++ b/data/dev/src/server/sv_saveload.qc
+@@ -25,6 +25,12 @@
+ float(entity targ, string itemname, float count) AddToInventory;
+ void(float type) PlayerSpawn;
+ 
++// Forward declarations: the atomic-write helpers below use the parser, defined further down this file
++float(string filename) LoadCharacterFile;
++float(string section) FindSection;
++string(string key) ReadSaveString;
++float(string itemname) ItemCache_Index; // sv_itemcache.qc, compiled after this file
++
+ // ============================================================
+ // PASSWORD
+ // ============================================================
+@@ -108,6 +114,114 @@ void(float f, string section) SaveSection =
+ 	fputs(f, strcat("\n[", section, "]"), "\n");
+ };
+ 
++// ============================================================
++// ATOMIC WRITES (2026-12-08)
++// ============================================================
++// Save files used to be rewritten in place: fopen(FILE_WRITE) truncates the live file, then ~200
++// fputs calls write it back. A crash anywhere in between left a truncated live file, and the loader
++// silently filled in defaults (or, worse, treated it as a new character and reset the password).
++// Callers now write to a temp file, then SaveFile_AtomicReplace swaps it in: a crash leaves the old
++// live file or the .bak, never a half-written live file. The temp name has a random per-run suffix
++// so two map nodes never share one. Also used by the guild / guild-bank saves (sv_social.qc,
++// sv_guildbank.qc), which are defined later in the build and call these by name.
++
++string savefile_tmp_suffix; // "" until the first save of this run
++
++string(string filename) SaveFile_TempName =
++{
++	if (savefile_tmp_suffix == "")
++		savefile_tmp_suffix = ftos(floor(random() * 100000000));
++	return strcat(filename, ".tmp", savefile_tmp_suffix);
++};
++
++// Swap a finished temp file in as the live file, keeping the previous good copy as <filename>.bak.
++// The live file is moved aside first: frename may refuse to overwrite, and this keeps a backup
++// either way. Returns FALSE if the swap failed (the live file is left as it was, or restored).
++float(string filename) SaveFile_AtomicReplace =
++{
++	string tmp = SaveFile_TempName(filename);
++	string bak = strcat(filename, ".bak");
++
++	fremove(bak);
++	frename(filename, bak);
++	if (frename(tmp, filename) != 0)
++	{
++		frename(bak, filename); // put the old file back
++		return FALSE;
++	}
++	return TRUE;
++};
++
++// Digest of the loaded save (save_lines[]), skipping CHECKSUM= lines so a fresh checksum can be
++// computed over content that already carries a stale one.
++string() SaveFile_ChecksumDigest =
++{
++	string data = "";
++	float i;
++
++	for (i = 0; i < save_line_count; i++)
++	{
++		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
++			continue;
++		data = strcat(data, save_lines[i], "\n");
++	}
++	return digest_hex("SHA2-256", data);
++};
++
++// TRUE if the loaded save (save_lines[]) is intact: no CHECKSUM line means a legacy save written
++// before checksums existed, which is accepted on its contents (SaveFile_IsComplete still applies).
++float() SaveFile_VerifyChecksum =
++{
++	string want = "";
++	float i;
++
++	for (i = 0; i < save_line_count; i++)
++	{
++		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
++			want = substring(save_lines[i], 9, 999);
++	}
++	if (want == "")
++		return TRUE;
++	return (want == SaveFile_ChecksumDigest());
++};
++
++// After a .chr temp file is written and closed: append its checksum, then swap it in atomically.
++// Callers must not need save_lines[] afterwards (LoadCharacterFile reuses it here).
++float(string filename) SaveFile_CommitChr =
++{
++	string tmp = SaveFile_TempName(filename);
++	float f;
++
++	if (!LoadCharacterFile(tmp))
++		return FALSE;
++
++	f = fopen(tmp, FILE_APPEND);
++	if (f < 0)
++		return FALSE;
++	fputs(f, strcat("CHECKSUM=", SaveFile_ChecksumDigest()), "\n");
++	fclose(f);
++
++	return SaveFile_AtomicReplace(filename);
++};
++
++// A save file is only usable if it has its sections and its login name. A truncated file fails
++// here instead of silently loading as a half-empty character (and, worse, letting the password
++// branch treat it as a new character and reset the password).
++float(string login_name) SaveFile_IsComplete =
++{
++	if (FindSection("CHARACTER") < 0)
++		return FALSE;
++	if (FindSection("STATS") < 0)
++		return FALSE;
++	if (FindSection("SECURITY") < 0)
++		return FALSE;
++	if (ReadSaveString("LOGINNAME") == "")
++		return FALSE;
++	if (strtolower(ReadSaveString("LOGINNAME")) != strtolower(login_name))
++		return FALSE;
++	return TRUE;
++};
++
+ // ============================================================
+ // FILE PARSER
+ // ============================================================
+@@ -309,7 +423,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
+ 			old_angle_z = ftos(targ.angles_z);
+ 	}
+ 
+-	f = fopen(filename, FILE_WRITE);
++	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
++	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+ 	if (f < 0)
+ 		return;
+ 
+@@ -527,6 +642,14 @@ void(entity targ, float type) CSEv_Player_SaveChar =
+ 
+ 	fclose(f);
+ 
++	// Checksum the temp file and swap it in atomically. On failure the live file is untouched:
++	// don't report a save, and don't clear the pending flags below.
++	if (!SaveFile_CommitChr(filename))
++	{
++		sprint(targ, PRINT_HIGH, "^1Failed to save character\n");
++		return;
++	}
++
+ 	sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
+ 	targ.inv_save_pending = FALSE; // the inventory was just written
+ 	targ.hotbar_save_pending = FALSE; // and the hotbar
+@@ -536,6 +659,159 @@ void(entity targ, float type) CSEv_Player_SaveChar =
+ 		targ.save_pending_time = 0;
+ };
+ 
++// ============================================================
++// LOADED-STAT VALIDATION (2026-12-08)
++// ============================================================
++// Loaded stats used to pass through almost unchecked: a tampered or damaged save could give
++// level -5, negative gold, exp_next 0 (a live grenade for the level-up loop), or attack_speed -3.
++// Clamp every loaded value to a sane range. Runs once after loading, and again after map-transfer
++// parms are applied (sv_player.qc), so no path can leave the player in a state the loader itself
++// would have rejected.
++
++float(float v, float lo, float hi) Save_Clamp =
++{
++	if (v < lo)
++		return lo;
++	if (v > hi)
++		return hi;
++	return v;
++};
++
++void() Save_ValidatePlayer =
++{
++	if (self.max_health <= 0)
++		self.max_health = 100;
++	self.health = Save_Clamp(self.health, 1, self.max_health);
++
++	if (self.max_mana <= 0)
++		self.max_mana = 50;
++	self.mana = Save_Clamp(self.mana, 0, self.max_mana);
++
++	if (self.level < 1)
++		self.level = 1;
++	if (self.skillpoints < 0)
++		self.skillpoints = 0;
++	if (self.exp < 0)
++		self.exp = 0;
++	if (self.exp_next <= 0)
++		self.exp_next = ceil(100 * (self.level * self.level * 1.15));
++	if (self.exp_oldnext < 0)
++		self.exp_oldnext = 0;
++	if (self.gold < 0)
++		self.gold = 0;
++	if (self.gold_bank < 0)
++		self.gold_bank = 0;
++
++	if (self.attack_power_min < 0)
++		self.attack_power_min = 0;
++	if (self.attack_power_max < 0)
++		self.attack_power_max = 0;
++	if (self.attack_power_min > self.attack_power_max)
++		self.attack_power_min = self.attack_power_max;
++	if (self.attack_speed <= 0)
++		self.attack_speed = 1;
++	self.attack_type = Save_Clamp(self.attack_type, 0, 4);
++	if (self.attack_stamina < 0)
++		self.attack_stamina = 0;
++	if (self.attack_length < 0)
++		self.attack_length = 0;
++	if (self.blockvalue < 0)
++		self.blockvalue = 0;
++
++	self.pvp = Save_Clamp(self.pvp, 0, 1);
++	if (self.pvpenable_count < 0)
++		self.pvpenable_count = 0;
++	self.pvp_autoflagged = Save_Clamp(self.pvp_autoflagged, 0, 1);
++
++	if (self.spell_power_min < 0)
++		self.spell_power_min = 0;
++	if (self.spell_power_max < 0)
++		self.spell_power_max = 0;
++	if (self.projectile_power_min < 0)
++		self.projectile_power_min = 0;
++	if (self.projectile_power_max < 0)
++		self.projectile_power_max = 0;
++
++	if (self.armorvalue < 0)
++		self.armorvalue = 0;
++	if (self.helmetvalue < 0)
++		self.helmetvalue = 0;
++	if (self.greavesvalue < 0)
++		self.greavesvalue = 0;
++	if (self.capevalue < 0)
++		self.capevalue = 0;
++	if (self.bootsvalue < 0)
++		self.bootsvalue = 0;
++	if (self.shouldersvalue < 0)
++		self.shouldersvalue = 0;
++	if (self.glovesvalue < 0)
++		self.glovesvalue = 0;
++	if (self.ring1value < 0)
++		self.ring1value = 0;
++	if (self.ring2value < 0)
++		self.ring2value = 0;
++	if (self.necklacevalue < 0)
++		self.necklacevalue = 0;
++
++	self.hatchet_durability = Save_Clamp(self.hatchet_durability, 0, 100);
++	self.pick_durability = Save_Clamp(self.pick_durability, 0, 100);
++
++	if (self.skill_unarmed < 0)
++		self.skill_unarmed = 0;
++	if (self.skill_slash < 0)
++		self.skill_slash = 0;
++	if (self.skill_pierce < 0)
++		self.skill_pierce = 0;
++	if (self.skill_bash < 0)
++		self.skill_bash = 0;
++	if (self.skill_stealth < 0)
++		self.skill_stealth = 0;
++	if (self.skill_backstab < 0)
++		self.skill_backstab = 0;
++	if (self.skill_offensivemagic < 0)
++		self.skill_offensivemagic = 0;
++	if (self.skill_defensivemagic < 0)
++		self.skill_defensivemagic = 0;
++	if (self.skill_neutralmagic < 0)
++		self.skill_neutralmagic = 0;
++	if (self.skill_endurance < 0)
++		self.skill_endurance = 0;
++	if (self.skill_spellresist < 0)
++		self.skill_spellresist = 0;
++	if (self.skill_archery < 0)
++		self.skill_archery = 0;
++	if (self.skill_healthregen < 0)
++		self.skill_healthregen = 0;
++	if (self.skill_manaregen < 0)
++		self.skill_manaregen = 0;
++	if (self.skill_haggle < 0)
++		self.skill_haggle = 0;
++	if (self.skill_climb < 0)
++		self.skill_climb = 0;
++	if (self.skill_swim < 0)
++		self.skill_swim = 0;
++	if (self.skill_acrobatic < 0)
++		self.skill_acrobatic = 0;
++	if (self.skill_mining < 0)
++		self.skill_mining = 0;
++	if (self.skill_fishing < 0)
++		self.skill_fishing = 0;
++	if (self.skill_woodcutting < 0)
++		self.skill_woodcutting = 0;
++};
++
++// Spells a character can legitimately have learned (stored with the "Spell - " prefix, see LearnSpell)
++float(string s) Save_IsKnownSpell =
++{
++	if (s == "Spell - Thorn")
++		return TRUE;
++	if (s == "Spell - Light Heal")
++		return TRUE;
++	if (s == "Spell - Levitate")
++		return TRUE;
++	return FALSE;
++};
++
+ // ============================================================
+ // LOAD CHARACTER
+ // ============================================================
+@@ -575,6 +851,39 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 		return;
+ 	}
+ 
++	// A truncated or tampered save must never load as a half-empty character. Try the backup
++	// (the previous good copy, kept by the atomic save); refuse the login if that fails too.
++	// This runs before the password check below, so a truncated file can never fall into the
++	// "new character" branch and let anyone set a new password for the character.
++	if (!SaveFile_IsComplete(LOGIN_NAME))
++	{
++		if (!LoadCharacterFile(strcat(filename, ".bak")))
++		{
++			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
++			return;
++		}
++		if (!SaveFile_IsComplete(LOGIN_NAME))
++		{
++			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
++			return;
++		}
++		print("Character save was damaged, restored from backup\n");
++	}
++	if (!SaveFile_VerifyChecksum())
++	{
++		if (!LoadCharacterFile(strcat(filename, ".bak")))
++		{
++			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
++			return;
++		}
++		if (!SaveFile_VerifyChecksum())
++		{
++			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
++			return;
++		}
++		print("Character save was damaged, restored from backup\n");
++	}
++
+ 	// ========================================================
+ 	// GUID CHECK
+ 	// ========================================================
+@@ -976,6 +1285,17 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 
+ 			qty = stof(substring(save_lines[i], split + 1, 999));
+ 
++			// A tampered save must not create negative stacks or items that don't exist.
++			// "Debug ..." items are exempt: the sv_cheats inventory test hands them out with no
++			// item file, so they are legitimate even though ItemCache_Index can't find them.
++			if (qty <= 0)
++				continue;
++			if (substring(item, 0, 6) != "Debug ")
++			{
++				if (ItemCache_Index(item) < 0)
++					continue;
++			}
++
+ 			AddToInventory(self, item, qty);
+ 		}
+ 	}
+@@ -1001,6 +1321,10 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 			if (self.spell_count >= MAX_SPELLS) // was >, which allowed one write past the end of the array
+ 				break;
+ 
++			// A tampered save must not teach spells that don't exist
++			if (!Save_IsKnownSpell(save_lines[i]))
++				continue;
++
+ 			self.spell[self.spell_count] =
+ 				save_lines[i];
+ 
+@@ -1023,6 +1347,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 	self.displayname = self.loginname;
+ 	self.stamina = 100;
+ 
++	// Clamp everything the save gave us before the player spawns with it
++	Save_ValidatePlayer();
++
+ 	PlayerSpawn(1);
+ 
+ 	sprint(self, PRINT_HIGH, strcat(self.loginname, " character resumed\n"));
+@@ -1086,7 +1413,8 @@ void(entity targ) SaveInventory =
+ 		}
+ 	}
+ 
+-	f = fopen(filename, FILE_WRITE);
++	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
++	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+ 	if (f < 0)
+ 		return;
+ 
+@@ -1096,6 +1424,9 @@ void(entity targ) SaveInventory =
+ 
+ 	for (i = 0; i < inventory_section; i++)
+ 	{
++		// The checksum is recomputed on commit: don't copy the stale one
++		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
++			continue;
+ 		fputs(f, save_lines[i], "\n");
+ 	}
+ 
+@@ -1119,10 +1450,16 @@ void(entity targ) SaveInventory =
+ 
+ 	for (i = next_section; i < save_line_count; i++)
+ 	{
++		// The checksum is recomputed on commit: don't copy the stale one
++		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
++			continue;
+ 		fputs(f, save_lines[i], "\n");
+ 	}
+ 
+ 	fclose(f);
++
++	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
++	SaveFile_CommitChr(filename);
+ };
+ 
+ // ============================================================
+@@ -1170,13 +1507,19 @@ void(entity targ) SaveHotbar =
+ 		next_section = hotbar_section; // insert, nothing to replace
+ 	}
+ 
+-	f = fopen(filename, FILE_WRITE);
++	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
++	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+ 	if (f < 0)
+ 		return;
+ 
+ 	// Everything before the hotbar
+ 	for (i = 0; i < hotbar_section; i++)
++	{
++		// The checksum is recomputed on commit: don't copy the stale one
++		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
++			continue;
+ 		fputs(f, save_lines[i], "\n");
++	}
+ 
+ 	// The hotbar
+ 	fputs(f, "[HOTBAR]\n");
+@@ -1186,9 +1529,17 @@ void(entity targ) SaveHotbar =
+ 
+ 	// Everything after the hotbar
+ 	for (i = next_section; i < save_line_count; i++)
++	{
++		// The checksum is recomputed on commit: don't copy the stale one
++		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
++			continue;
+ 		fputs(f, save_lines[i], "\n");
++	}
+ 
+ 	fclose(f);
++
++	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
++	SaveFile_CommitChr(filename);
+ };
+ 
+ // Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests / Save_MarkHotbar (sv_customdefs.qc).
+diff --git a/data/dev/src/server/sv_social.qc b/data/dev/src/server/sv_social.qc
+index f82591c..c1ebd39 100644
+--- a/data/dev/src/server/sv_social.qc
++++ b/data/dev/src/server/sv_social.qc
+@@ -18,8 +18,10 @@
+ //
+ //   The map nodes of the cluster are separate processes that all use this one file, so the file is the
+ //   master copy: every change reloads it, changes it and writes it back in the same frame, then tells the
+-//   other nodes to reload ("tr_gsync"). A character is in at most one guild. The guild name is sent with the
+-//   player entity (ESF_GUILD) and drawn under their name as <Guild Name>.
++//   other nodes to reload ("tr_gsync"). Writes are atomic (temp file + rename, sv_saveload.qc) and
++//   carry a REV= line that Guild_Save checks just before the swap, so a lost race fails instead of
++//   silently overwriting another node's change. A character is in at most one guild. The guild name
++//   is sent with the player entity (ESF_GUILD) and drawn under their name as <Guild Name>.
+ //
+ // ACROSS MAP NODES
+ //   clusterevent can only address a player by the name they connected with, not their character name, so
+@@ -41,6 +43,7 @@ string guild_name[GUILD_MAX];
+ string guild_motd[GUILD_MAX];
+ float guild_used[GUILD_MAX];
+ float guild_high; // guild indexes in use are below this
++float guild_rev; // REV= of the guild file as last loaded (0 for a legacy file with no REV line)
+ 
+ string gm_name[GUILD_SLOTS]; // "" = free slot
+ float gm_guild[GUILD_SLOTS]; // guild index
+@@ -290,7 +293,10 @@ void(entity p) Friends_Save =
+ 	if (!CharName_IsSafe(p.loginname))
+ 		return;
+ 
+-	f = fopen(strcat("chr/", p.loginname, ".fri"), FILE_WRITE);
++	string filename = strcat("chr/", p.loginname, ".fri");
++	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
++	// truncate the live friends file
++	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+ 	if (f < 0)
+ 	{
+ 		print("^1Social: can't write the friends list of ", p.loginname, "\n");
+@@ -300,6 +306,7 @@ void(entity p) Friends_Save =
+ 	for (i = 0; i < p.friend_count; i++)
+ 		fputs(f, p.friend_name[i], "\n");
+ 	fclose(f);
++	SaveFile_AtomicReplace(filename);
+ };
+ 
+ // The whole friends list to the client (CSQC_SOCIAL_FRIENDS + one CSQC_SOCIAL_FRIEND each), then ask the
+@@ -445,6 +452,7 @@ void() Guild_Clear =
+ 	}
+ 	guild_high = 0;
+ 	gm_high = 0;
++	guild_rev = 0;
+ };
+ 
+ // Index of the guild with this name (any case), -1 if there's none
+@@ -587,6 +595,13 @@ void() Guild_Load =
+ 		if (line == "")
+ 			continue;
+ 
++		// The revision line comes first, before any [GUILD] section
++		if (substring(line, 0, 4) == "REV=")
++		{
++			guild_rev = stof(substring(line, 4, 999));
++			continue;
++		}
++
+ 		if (line == "[GUILD]")
+ 		{
+ 			g = Guild_FreeIndex();
+@@ -638,19 +653,58 @@ void() Guild_Load =
+ 	}
+ };
+ 
++// The REV= of the guild file on disk right now. -1 if there is no file yet, 0 for a legacy
++// file with no REV line. REV is the first line Guild_Save writes, so the scan stops there.
++float() Guild_ReadRev =
++{
++	float f;
++	string line;
++
++	f = fopen(GUILD_FILE, FILE_READ);
++	if (f < 0)
++		return -1;
++
++	while ((line = fgets(f)))
++	{
++		line = Social_StripCR(line);
++		if (substring(line, 0, 4) == "REV=")
++		{
++			fclose(f);
++			return stof(substring(line, 4, 999));
++		}
++		if (line == "[GUILD]")
++		{
++			fclose(f);
++			return 0;
++		}
++	}
++	fclose(f);
++	return 0;
++};
++
++// Write the guild file atomically (temp file + rename, see SaveFile_AtomicReplace in sv_saveload.qc),
++// with a revision check just before the swap: if another map node saved since we loaded, refuse
++// instead of silently overwriting their change. The caller reloads and the player retries, which
++// re-reads the fresh state. Honest limit: two nodes can still both pass the check in the same
++// instant and the last rename wins, but the window is microseconds instead of a whole action.
++// Returns FALSE on a refused or failed write; Guild_Commit handles that.
+ float() Guild_Save =
+ {
+ 	float f;
+ 	float g;
+ 	float m;
++	float newrev = guild_rev + 1;
++	string tmp = SaveFile_TempName(GUILD_FILE);
+ 
+-	f = fopen(GUILD_FILE, FILE_WRITE);
++	f = fopen(tmp, FILE_WRITE);
+ 	if (f < 0)
+ 	{
+ 		print("^1Social: can't write ", GUILD_FILE, "\n");
+ 		return FALSE;
+ 	}
+ 
++	fputs(f, sprintf("REV=%g\n", newrev));
++
+ 	for (g = 0; g < guild_high; g++)
+ 	{
+ 		if (!guild_used[g])
+@@ -672,6 +726,27 @@ float() Guild_Save =
+ 	}
+ 
+ 	fclose(f);
++
++	// Another node saved since we loaded: don't overwrite their change
++	float rev = Guild_ReadRev();
++	if (rev >= 0)
++	{
++		if (rev != guild_rev)
++		{
++			fremove(tmp);
++			print("^1Social: guild file changed on another node, not overwriting\n");
++			return FALSE;
++		}
++	}
++
++	if (!SaveFile_AtomicReplace(GUILD_FILE))
++	{
++		fremove(tmp);
++		print("^1Social: can't write ", GUILD_FILE, "\n");
++		return FALSE;
++	}
++
++	guild_rev = newrev;
+ 	return TRUE;
+ };
+ 
+@@ -862,10 +937,17 @@ void(string gname) Guild_RefreshLocal =
+ 	}
+ };
+ 
+-// Write the guild data and let every node (this one included) catch up
++// Write the guild data and let every node (this one included) catch up. Only broadcast and
++// refresh on a successful save: if another node won the race, reload the true state instead
++// (the acting player's screen refreshes to it) and let them retry the action.
+ void(string gname) Guild_Commit =
+ {
+-	Guild_Save();
++	if (!Guild_Save())
++	{
++		Guild_Load();
++		Guild_RefreshLocal(gname);
++		return;
++	}
+ 	clusterevent("", Social_NodeToken(), "tr_gsync", gname);
+ 	Guild_RefreshLocal(gname);
+ };
+@@ -1730,7 +1812,10 @@ void(entity p, float fresh) Social_PlayerLoaded =
+ 		if (gm_level[m] != p.level)
+ 		{
+ 			gm_level[m] = p.level;
+-			Guild_Save();
++			// Like Guild_Commit, but this is bookkeeping on login, not a player action:
++			// tell the other nodes on success, stay silent on a lost race
++			if (Guild_Save())
++				clusterevent("", Social_NodeToken(), "tr_gsync", p.guildname);
+ 		}
+ 	}
+ 
+@@ -1801,7 +1886,10 @@ void(entity p) Social_PlayerLeft =
+ 				if (gm_level[m] != p.level)
+ 				{
+ 					gm_level[m] = p.level;
+-					Guild_Save();
++					// Bookkeeping on logout, not a player action: tell the other nodes on
++					// success, stay silent on a lost race
++					if (Guild_Save())
++						clusterevent("", Social_NodeToken(), "tr_gsync", gname);
+ 				}
+ 			}
+ 		}

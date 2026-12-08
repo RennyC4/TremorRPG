@@ -18,8 +18,10 @@
 //
 //   The map nodes of the cluster are separate processes that all use this one file, so the file is the
 //   master copy: every change reloads it, changes it and writes it back in the same frame, then tells the
-//   other nodes to reload ("tr_gsync"). A character is in at most one guild. The guild name is sent with the
-//   player entity (ESF_GUILD) and drawn under their name as <Guild Name>.
+//   other nodes to reload ("tr_gsync"). Writes are atomic (temp file + rename, sv_saveload.qc) and
+//   carry a REV= line that Guild_Save checks just before the swap, so a lost race fails instead of
+//   silently overwriting another node's change. A character is in at most one guild. The guild name
+//   is sent with the player entity (ESF_GUILD) and drawn under their name as <Guild Name>.
 //
 // ACROSS MAP NODES
 //   clusterevent can only address a player by the name they connected with, not their character name, so
@@ -41,6 +43,7 @@ string guild_name[GUILD_MAX];
 string guild_motd[GUILD_MAX];
 float guild_used[GUILD_MAX];
 float guild_high; // guild indexes in use are below this
+float guild_rev; // REV= of the guild file as last loaded (0 for a legacy file with no REV line)
 
 string gm_name[GUILD_SLOTS]; // "" = free slot
 float gm_guild[GUILD_SLOTS]; // guild index
@@ -290,7 +293,10 @@ void(entity p) Friends_Save =
 	if (!CharName_IsSafe(p.loginname))
 		return;
 
-	f = fopen(strcat("chr/", p.loginname, ".fri"), FILE_WRITE);
+	string filename = strcat("chr/", p.loginname, ".fri");
+	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
+	// truncate the live friends file
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
 	if (f < 0)
 	{
 		print("^1Social: can't write the friends list of ", p.loginname, "\n");
@@ -300,6 +306,7 @@ void(entity p) Friends_Save =
 	for (i = 0; i < p.friend_count; i++)
 		fputs(f, p.friend_name[i], "\n");
 	fclose(f);
+	SaveFile_AtomicReplace(filename);
 };
 
 // The whole friends list to the client (CSQC_SOCIAL_FRIENDS + one CSQC_SOCIAL_FRIEND each), then ask the
@@ -445,6 +452,7 @@ void() Guild_Clear =
 	}
 	guild_high = 0;
 	gm_high = 0;
+	guild_rev = 0;
 };
 
 // Index of the guild with this name (any case), -1 if there's none
@@ -587,6 +595,13 @@ void() Guild_Load =
 		if (line == "")
 			continue;
 
+		// The revision line comes first, before any [GUILD] section
+		if (substring(line, 0, 4) == "REV=")
+		{
+			guild_rev = stof(substring(line, 4, 999));
+			continue;
+		}
+
 		if (line == "[GUILD]")
 		{
 			g = Guild_FreeIndex();
@@ -638,18 +653,57 @@ void() Guild_Load =
 	}
 };
 
+// The REV= of the guild file on disk right now. -1 if there is no file yet, 0 for a legacy
+// file with no REV line. REV is the first line Guild_Save writes, so the scan stops there.
+float() Guild_ReadRev =
+{
+	float f;
+	string line;
+
+	f = fopen(GUILD_FILE, FILE_READ);
+	if (f < 0)
+		return -1;
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		if (substring(line, 0, 4) == "REV=")
+		{
+			fclose(f);
+			return stof(substring(line, 4, 999));
+		}
+		if (line == "[GUILD]")
+		{
+			fclose(f);
+			return 0;
+		}
+	}
+	fclose(f);
+	return 0;
+};
+
+// Write the guild file atomically (temp file + rename, see SaveFile_AtomicReplace in sv_saveload.qc),
+// with a revision check just before the swap: if another map node saved since we loaded, refuse
+// instead of silently overwriting their change. The caller reloads and the player retries, which
+// re-reads the fresh state. Honest limit: two nodes can still both pass the check in the same
+// instant and the last rename wins, but the window is microseconds instead of a whole action.
+// Returns FALSE on a refused or failed write; Guild_Commit handles that.
 float() Guild_Save =
 {
 	float f;
 	float g;
 	float m;
+	float newrev = guild_rev + 1;
+	string tmp = SaveFile_TempName(GUILD_FILE);
 
-	f = fopen(GUILD_FILE, FILE_WRITE);
+	f = fopen(tmp, FILE_WRITE);
 	if (f < 0)
 	{
 		print("^1Social: can't write ", GUILD_FILE, "\n");
 		return FALSE;
 	}
+
+	fputs(f, sprintf("REV=%g\n", newrev));
 
 	for (g = 0; g < guild_high; g++)
 	{
@@ -672,6 +726,27 @@ float() Guild_Save =
 	}
 
 	fclose(f);
+
+	// Another node saved since we loaded: don't overwrite their change
+	float rev = Guild_ReadRev();
+	if (rev >= 0)
+	{
+		if (rev != guild_rev)
+		{
+			fremove(tmp);
+			print("^1Social: guild file changed on another node, not overwriting\n");
+			return FALSE;
+		}
+	}
+
+	if (!SaveFile_AtomicReplace(GUILD_FILE))
+	{
+		fremove(tmp);
+		print("^1Social: can't write ", GUILD_FILE, "\n");
+		return FALSE;
+	}
+
+	guild_rev = newrev;
 	return TRUE;
 };
 
@@ -862,10 +937,17 @@ void(string gname) Guild_RefreshLocal =
 	}
 };
 
-// Write the guild data and let every node (this one included) catch up
+// Write the guild data and let every node (this one included) catch up. Only broadcast and
+// refresh on a successful save: if another node won the race, reload the true state instead
+// (the acting player's screen refreshes to it) and let them retry the action.
 void(string gname) Guild_Commit =
 {
-	Guild_Save();
+	if (!Guild_Save())
+	{
+		Guild_Load();
+		Guild_RefreshLocal(gname);
+		return;
+	}
 	clusterevent("", Social_NodeToken(), "tr_gsync", gname);
 	Guild_RefreshLocal(gname);
 };
@@ -1730,7 +1812,10 @@ void(entity p, float fresh) Social_PlayerLoaded =
 		if (gm_level[m] != p.level)
 		{
 			gm_level[m] = p.level;
-			Guild_Save();
+			// Like Guild_Commit, but this is bookkeeping on login, not a player action:
+			// tell the other nodes on success, stay silent on a lost race
+			if (Guild_Save())
+				clusterevent("", Social_NodeToken(), "tr_gsync", p.guildname);
 		}
 	}
 
@@ -1801,7 +1886,10 @@ void(entity p) Social_PlayerLeft =
 				if (gm_level[m] != p.level)
 				{
 					gm_level[m] = p.level;
-					Guild_Save();
+					// Bookkeeping on logout, not a player action: tell the other nodes on
+					// success, stay silent on a lost race
+					if (Guild_Save())
+						clusterevent("", Social_NodeToken(), "tr_gsync", gname);
 				}
 			}
 		}

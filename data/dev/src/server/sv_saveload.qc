@@ -25,6 +25,12 @@
 float(entity targ, string itemname, float count) AddToInventory;
 void(float type) PlayerSpawn;
 
+// Forward declarations: the atomic-write helpers below use the parser, defined further down this file
+float(string filename) LoadCharacterFile;
+float(string section) FindSection;
+string(string key) ReadSaveString;
+float(string itemname) ItemCache_Index; // sv_itemcache.qc, compiled after this file
+
 // ============================================================
 // PASSWORD
 // ============================================================
@@ -106,6 +112,114 @@ void(float f, string key, float value) SaveFloat =
 void(float f, string section) SaveSection =
 {
 	fputs(f, strcat("\n[", section, "]"), "\n");
+};
+
+// ============================================================
+// ATOMIC WRITES (2026-12-08)
+// ============================================================
+// Save files used to be rewritten in place: fopen(FILE_WRITE) truncates the live file, then ~200
+// fputs calls write it back. A crash anywhere in between left a truncated live file, and the loader
+// silently filled in defaults (or, worse, treated it as a new character and reset the password).
+// Callers now write to a temp file, then SaveFile_AtomicReplace swaps it in: a crash leaves the old
+// live file or the .bak, never a half-written live file. The temp name has a random per-run suffix
+// so two map nodes never share one. Also used by the guild / guild-bank saves (sv_social.qc,
+// sv_guildbank.qc), which are defined later in the build and call these by name.
+
+string savefile_tmp_suffix; // "" until the first save of this run
+
+string(string filename) SaveFile_TempName =
+{
+	if (savefile_tmp_suffix == "")
+		savefile_tmp_suffix = ftos(floor(random() * 100000000));
+	return strcat(filename, ".tmp", savefile_tmp_suffix);
+};
+
+// Swap a finished temp file in as the live file, keeping the previous good copy as <filename>.bak.
+// The live file is moved aside first: frename may refuse to overwrite, and this keeps a backup
+// either way. Returns FALSE if the swap failed (the live file is left as it was, or restored).
+float(string filename) SaveFile_AtomicReplace =
+{
+	string tmp = SaveFile_TempName(filename);
+	string bak = strcat(filename, ".bak");
+
+	fremove(bak);
+	frename(filename, bak);
+	if (frename(tmp, filename) != 0)
+	{
+		frename(bak, filename); // put the old file back
+		return FALSE;
+	}
+	return TRUE;
+};
+
+// Digest of the loaded save (save_lines[]), skipping CHECKSUM= lines so a fresh checksum can be
+// computed over content that already carries a stale one.
+string() SaveFile_ChecksumDigest =
+{
+	string data = "";
+	float i;
+
+	for (i = 0; i < save_line_count; i++)
+	{
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			continue;
+		data = strcat(data, save_lines[i], "\n");
+	}
+	return digest_hex("SHA2-256", data);
+};
+
+// TRUE if the loaded save (save_lines[]) is intact: no CHECKSUM line means a legacy save written
+// before checksums existed, which is accepted on its contents (SaveFile_IsComplete still applies).
+float() SaveFile_VerifyChecksum =
+{
+	string want = "";
+	float i;
+
+	for (i = 0; i < save_line_count; i++)
+	{
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			want = substring(save_lines[i], 9, 999);
+	}
+	if (want == "")
+		return TRUE;
+	return (want == SaveFile_ChecksumDigest());
+};
+
+// After a .chr temp file is written and closed: append its checksum, then swap it in atomically.
+// Callers must not need save_lines[] afterwards (LoadCharacterFile reuses it here).
+float(string filename) SaveFile_CommitChr =
+{
+	string tmp = SaveFile_TempName(filename);
+	float f;
+
+	if (!LoadCharacterFile(tmp))
+		return FALSE;
+
+	f = fopen(tmp, FILE_APPEND);
+	if (f < 0)
+		return FALSE;
+	fputs(f, strcat("CHECKSUM=", SaveFile_ChecksumDigest()), "\n");
+	fclose(f);
+
+	return SaveFile_AtomicReplace(filename);
+};
+
+// A save file is only usable if it has its sections and its login name. A truncated file fails
+// here instead of silently loading as a half-empty character (and, worse, letting the password
+// branch treat it as a new character and reset the password).
+float(string login_name) SaveFile_IsComplete =
+{
+	if (FindSection("CHARACTER") < 0)
+		return FALSE;
+	if (FindSection("STATS") < 0)
+		return FALSE;
+	if (FindSection("SECURITY") < 0)
+		return FALSE;
+	if (ReadSaveString("LOGINNAME") == "")
+		return FALSE;
+	if (strtolower(ReadSaveString("LOGINNAME")) != strtolower(login_name))
+		return FALSE;
+	return TRUE;
 };
 
 // ============================================================
@@ -309,7 +423,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			old_angle_z = ftos(targ.angles_z);
 	}
 
-	f = fopen(filename, FILE_WRITE);
+	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
 	if (f < 0)
 		return;
 
@@ -527,6 +642,14 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	fclose(f);
 
+	// Checksum the temp file and swap it in atomically. On failure the live file is untouched:
+	// don't report a save, and don't clear the pending flags below.
+	if (!SaveFile_CommitChr(filename))
+	{
+		sprint(targ, PRINT_HIGH, "^1Failed to save character\n");
+		return;
+	}
+
 	sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
 	targ.inv_save_pending = FALSE; // the inventory was just written
 	targ.hotbar_save_pending = FALSE; // and the hotbar
@@ -534,6 +657,159 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	if (!targ.inv_save_pending && !targ.quest_save_pending)
 		targ.save_pending_time = 0;
+};
+
+// ============================================================
+// LOADED-STAT VALIDATION (2026-12-08)
+// ============================================================
+// Loaded stats used to pass through almost unchecked: a tampered or damaged save could give
+// level -5, negative gold, exp_next 0 (a live grenade for the level-up loop), or attack_speed -3.
+// Clamp every loaded value to a sane range. Runs once after loading, and again after map-transfer
+// parms are applied (sv_player.qc), so no path can leave the player in a state the loader itself
+// would have rejected.
+
+float(float v, float lo, float hi) Save_Clamp =
+{
+	if (v < lo)
+		return lo;
+	if (v > hi)
+		return hi;
+	return v;
+};
+
+void() Save_ValidatePlayer =
+{
+	if (self.max_health <= 0)
+		self.max_health = 100;
+	self.health = Save_Clamp(self.health, 1, self.max_health);
+
+	if (self.max_mana <= 0)
+		self.max_mana = 50;
+	self.mana = Save_Clamp(self.mana, 0, self.max_mana);
+
+	if (self.level < 1)
+		self.level = 1;
+	if (self.skillpoints < 0)
+		self.skillpoints = 0;
+	if (self.exp < 0)
+		self.exp = 0;
+	if (self.exp_next <= 0)
+		self.exp_next = ceil(100 * (self.level * self.level * 1.15));
+	if (self.exp_oldnext < 0)
+		self.exp_oldnext = 0;
+	if (self.gold < 0)
+		self.gold = 0;
+	if (self.gold_bank < 0)
+		self.gold_bank = 0;
+
+	if (self.attack_power_min < 0)
+		self.attack_power_min = 0;
+	if (self.attack_power_max < 0)
+		self.attack_power_max = 0;
+	if (self.attack_power_min > self.attack_power_max)
+		self.attack_power_min = self.attack_power_max;
+	if (self.attack_speed <= 0)
+		self.attack_speed = 1;
+	self.attack_type = Save_Clamp(self.attack_type, 0, 4);
+	if (self.attack_stamina < 0)
+		self.attack_stamina = 0;
+	if (self.attack_length < 0)
+		self.attack_length = 0;
+	if (self.blockvalue < 0)
+		self.blockvalue = 0;
+
+	self.pvp = Save_Clamp(self.pvp, 0, 1);
+	if (self.pvpenable_count < 0)
+		self.pvpenable_count = 0;
+	self.pvp_autoflagged = Save_Clamp(self.pvp_autoflagged, 0, 1);
+
+	if (self.spell_power_min < 0)
+		self.spell_power_min = 0;
+	if (self.spell_power_max < 0)
+		self.spell_power_max = 0;
+	if (self.projectile_power_min < 0)
+		self.projectile_power_min = 0;
+	if (self.projectile_power_max < 0)
+		self.projectile_power_max = 0;
+
+	if (self.armorvalue < 0)
+		self.armorvalue = 0;
+	if (self.helmetvalue < 0)
+		self.helmetvalue = 0;
+	if (self.greavesvalue < 0)
+		self.greavesvalue = 0;
+	if (self.capevalue < 0)
+		self.capevalue = 0;
+	if (self.bootsvalue < 0)
+		self.bootsvalue = 0;
+	if (self.shouldersvalue < 0)
+		self.shouldersvalue = 0;
+	if (self.glovesvalue < 0)
+		self.glovesvalue = 0;
+	if (self.ring1value < 0)
+		self.ring1value = 0;
+	if (self.ring2value < 0)
+		self.ring2value = 0;
+	if (self.necklacevalue < 0)
+		self.necklacevalue = 0;
+
+	self.hatchet_durability = Save_Clamp(self.hatchet_durability, 0, 100);
+	self.pick_durability = Save_Clamp(self.pick_durability, 0, 100);
+
+	if (self.skill_unarmed < 0)
+		self.skill_unarmed = 0;
+	if (self.skill_slash < 0)
+		self.skill_slash = 0;
+	if (self.skill_pierce < 0)
+		self.skill_pierce = 0;
+	if (self.skill_bash < 0)
+		self.skill_bash = 0;
+	if (self.skill_stealth < 0)
+		self.skill_stealth = 0;
+	if (self.skill_backstab < 0)
+		self.skill_backstab = 0;
+	if (self.skill_offensivemagic < 0)
+		self.skill_offensivemagic = 0;
+	if (self.skill_defensivemagic < 0)
+		self.skill_defensivemagic = 0;
+	if (self.skill_neutralmagic < 0)
+		self.skill_neutralmagic = 0;
+	if (self.skill_endurance < 0)
+		self.skill_endurance = 0;
+	if (self.skill_spellresist < 0)
+		self.skill_spellresist = 0;
+	if (self.skill_archery < 0)
+		self.skill_archery = 0;
+	if (self.skill_healthregen < 0)
+		self.skill_healthregen = 0;
+	if (self.skill_manaregen < 0)
+		self.skill_manaregen = 0;
+	if (self.skill_haggle < 0)
+		self.skill_haggle = 0;
+	if (self.skill_climb < 0)
+		self.skill_climb = 0;
+	if (self.skill_swim < 0)
+		self.skill_swim = 0;
+	if (self.skill_acrobatic < 0)
+		self.skill_acrobatic = 0;
+	if (self.skill_mining < 0)
+		self.skill_mining = 0;
+	if (self.skill_fishing < 0)
+		self.skill_fishing = 0;
+	if (self.skill_woodcutting < 0)
+		self.skill_woodcutting = 0;
+};
+
+// Spells a character can legitimately have learned (stored with the "Spell - " prefix, see LearnSpell)
+float(string s) Save_IsKnownSpell =
+{
+	if (s == "Spell - Thorn")
+		return TRUE;
+	if (s == "Spell - Light Heal")
+		return TRUE;
+	if (s == "Spell - Levitate")
+		return TRUE;
+	return FALSE;
 };
 
 // ============================================================
@@ -573,6 +849,39 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	{
 		sprint(self, PRINT_HIGH, "Character doesn't exist\n");
 		return;
+	}
+
+	// A truncated or tampered save must never load as a half-empty character. Try the backup
+	// (the previous good copy, kept by the atomic save); refuse the login if that fails too.
+	// This runs before the password check below, so a truncated file can never fall into the
+	// "new character" branch and let anyone set a new password for the character.
+	if (!SaveFile_IsComplete(LOGIN_NAME))
+	{
+		if (!LoadCharacterFile(strcat(filename, ".bak")))
+		{
+			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
+			return;
+		}
+		if (!SaveFile_IsComplete(LOGIN_NAME))
+		{
+			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
+			return;
+		}
+		print("Character save was damaged, restored from backup\n");
+	}
+	if (!SaveFile_VerifyChecksum())
+	{
+		if (!LoadCharacterFile(strcat(filename, ".bak")))
+		{
+			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
+			return;
+		}
+		if (!SaveFile_VerifyChecksum())
+		{
+			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
+			return;
+		}
+		print("Character save was damaged, restored from backup\n");
 	}
 
 	// ========================================================
@@ -976,6 +1285,17 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 			qty = stof(substring(save_lines[i], split + 1, 999));
 
+			// A tampered save must not create negative stacks or items that don't exist.
+			// "Debug ..." items are exempt: the sv_cheats inventory test hands them out with no
+			// item file, so they are legitimate even though ItemCache_Index can't find them.
+			if (qty <= 0)
+				continue;
+			if (substring(item, 0, 6) != "Debug ")
+			{
+				if (ItemCache_Index(item) < 0)
+					continue;
+			}
+
 			AddToInventory(self, item, qty);
 		}
 	}
@@ -1001,6 +1321,10 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			if (self.spell_count >= MAX_SPELLS) // was >, which allowed one write past the end of the array
 				break;
 
+			// A tampered save must not teach spells that don't exist
+			if (!Save_IsKnownSpell(save_lines[i]))
+				continue;
+
 			self.spell[self.spell_count] =
 				save_lines[i];
 
@@ -1022,6 +1346,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.fixangle = TRUE;
 	self.displayname = self.loginname;
 	self.stamina = 100;
+
+	// Clamp everything the save gave us before the player spawns with it
+	Save_ValidatePlayer();
 
 	PlayerSpawn(1);
 
@@ -1086,7 +1413,8 @@ void(entity targ) SaveInventory =
 		}
 	}
 
-	f = fopen(filename, FILE_WRITE);
+	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
 	if (f < 0)
 		return;
 
@@ -1096,6 +1424,9 @@ void(entity targ) SaveInventory =
 
 	for (i = 0; i < inventory_section; i++)
 	{
+		// The checksum is recomputed on commit: don't copy the stale one
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			continue;
 		fputs(f, save_lines[i], "\n");
 	}
 
@@ -1119,10 +1450,16 @@ void(entity targ) SaveInventory =
 
 	for (i = next_section; i < save_line_count; i++)
 	{
+		// The checksum is recomputed on commit: don't copy the stale one
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			continue;
 		fputs(f, save_lines[i], "\n");
 	}
 
 	fclose(f);
+
+	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
+	SaveFile_CommitChr(filename);
 };
 
 // ============================================================
@@ -1170,13 +1507,19 @@ void(entity targ) SaveHotbar =
 		next_section = hotbar_section; // insert, nothing to replace
 	}
 
-	f = fopen(filename, FILE_WRITE);
+	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
 	if (f < 0)
 		return;
 
 	// Everything before the hotbar
 	for (i = 0; i < hotbar_section; i++)
+	{
+		// The checksum is recomputed on commit: don't copy the stale one
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			continue;
 		fputs(f, save_lines[i], "\n");
+	}
 
 	// The hotbar
 	fputs(f, "[HOTBAR]\n");
@@ -1186,9 +1529,17 @@ void(entity targ) SaveHotbar =
 
 	// Everything after the hotbar
 	for (i = next_section; i < save_line_count; i++)
+	{
+		// The checksum is recomputed on commit: don't copy the stale one
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			continue;
 		fputs(f, save_lines[i], "\n");
+	}
 
 	fclose(f);
+
+	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
+	SaveFile_CommitChr(filename);
 };
 
 // Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests / Save_MarkHotbar (sv_customdefs.qc).

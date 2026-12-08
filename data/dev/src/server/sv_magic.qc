@@ -264,19 +264,49 @@ void() Player_CastMagic = // called from player postthink
 	// Charging is finished, unleash spell
 	if (self.cast_finished < time && self.cast_finished_spell != "")
 	{
+		// A cast that outlived its caster fizzles instead of firing from a corpse
+		// (PlayerDeath also clears the charge; this covers any path where it survived)
+		if (self.deadflag == DEAD_DEAD || self.health <= 0 || !self.loggedin)
+		{
+			self.cast_finished_spell = "";
+			return;
+		}
 		if (self.cast_finished_spell == "Light Heal")
 		{
-			self.anistate = ANISTATE_CASTSELF;
-			self.spellani_finished = time + 2; // Delay movement so animation can play
-			Cast_LightHeal(spellpower);
-			self.mana -= 20;
+			// The mana check at cast start was 3 seconds ago: re-check here, or mana can go
+			// negative. A fizzled cast costs nothing.
+			if (self.mana < 20)
+			{
+				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
+				self.cast_finished_spell = "";
+			}
+			else
+			{
+				self.anistate = ANISTATE_CASTSELF;
+				self.spellani_finished = time + 2; // Delay movement so animation can play
+				Cast_LightHeal(spellpower);
+				self.mana -= 20;
+				if (self.mana < 0)
+					self.mana = 0;
+			}
 		}
 		if (self.cast_finished_spell == "Levitate")
 		{
-			self.anistate = ANISTATE_CASTSELF;
-			self.spellani_finished = time + 2; // Delay movement so animation can play
-			Cast_Levitate();
-			self.mana -= 50;
+			// Same re-check: the cast start check was 6 seconds ago
+			if (self.mana < 50)
+			{
+				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
+				self.cast_finished_spell = "";
+			}
+			else
+			{
+				self.anistate = ANISTATE_CASTSELF;
+				self.spellani_finished = time + 2; // Delay movement so animation can play
+				Cast_Levitate();
+				self.mana -= 50;
+				if (self.mana < 0)
+					self.mana = 0;
+			}
 		}
 		Player_RemoveCrouch();
 		self.cast_finished_spell = ""; // important: always clear this after the spell is fired, or else it'll refire
