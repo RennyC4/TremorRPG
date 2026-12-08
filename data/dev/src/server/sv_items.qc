@@ -529,7 +529,11 @@ void() CSEv_User_UnequipMainhand_ =
 
     // strstrofs() returns -1 if not found, so we check for != -1 directly
 	if (strstrofs(lname, "arrow", 0) == -1)
-		AddToInventory(self, self.main_hand, 1); // Only re-add to inventory if it's NOT an arrow-type item
+	{
+		// Inventory full: keep it equipped rather than lose it
+		if (!AddToInventory(self, self.main_hand, 1)) // Only re-add to inventory if it's NOT an arrow-type item
+			return;
+	}
 
     // Reset combat stats to unarmed
     self.attack_power_min = 1;
@@ -560,7 +564,9 @@ void() CSEv_User_UnequipOffhand_ =
 	if (Player_WeaponChangeBlocked()) // not while fishing
 		return;
 
-	AddToInventory(self, self.off_hand, 1); // add old item back to inventory
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.off_hand, 1)) // add old item back to inventory
+		return;
 
 	self.off_hand = "Empty";
 	self.blockvalue = 0;
@@ -580,7 +586,11 @@ void() CSEv_User_UnequipArmor_ =
 	}
 
 	if (self.armorname != "Plain Clothes") // do not add starter item
-		AddToInventory(self, self.armorname, 1); // add old item back to inventory
+	{
+		// Inventory full: keep it on rather than lose it
+		if (!AddToInventory(self, self.armorname, 1)) // add old item back to inventory
+			return;
+	}
 
 	self.armorname = "Plain Clothes";
 	self.armorvalue = 0;
@@ -598,7 +608,11 @@ void() CSEv_User_UnequipHelmet_ =
 	}
 
 	if (self.helmetname != "None") // do not put "none" in users inventory
-		AddToInventory(self, self.helmetname, 1); // add old item back to inventory
+	{
+		// Inventory full: keep it on rather than lose it
+		if (!AddToInventory(self, self.helmetname, 1)) // add old item back to inventory
+			return;
+	}
 
 	self.helmetname = "None";
 	self.helmetvalue = 0;

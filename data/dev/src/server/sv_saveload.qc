@@ -138,8 +138,17 @@ float(string filename) SaveFile_AtomicReplace =
 	string tmp = SaveFile_TempName(filename);
 	string bak = strcat(filename, ".bak");
 
-	fremove(bak);
-	frename(filename, bak);
+	// Only rotate the backup when a live file exists to rotate: if the live file is missing
+	// (only a .bak is left, e.g. a crash in this very swap), deleting the .bak first would
+	// destroy the only good copy if the tmp rename then fails. With no live file the old
+	// .bak is simply left in place; the next save rotates it normally.
+	float live = fopen(filename, FILE_READ);
+	if (live >= 0)
+	{
+		fclose(live);
+		fremove(bak);
+		frename(filename, bak);
+	}
 	if (frename(tmp, filename) != 0)
 	{
 		frename(bak, filename); // put the old file back
@@ -287,6 +296,76 @@ float(string filename) SaveFile_CommitChr =
 	if (f < 0)
 		return FALSE;
 	fputs(f, strcat("CHECKSUM=", SaveFile_ChecksumDigest()), "\n");
+	fclose(f);
+
+	return SaveFile_AtomicReplace(filename);
+};
+
+// ============================================================
+// GENERIC FILE CHECKSUM (2026-12-08)
+// ============================================================
+// The same protection for files whose loaders use their own fgets loops (chr/guilds.gld,
+// chr/gbank_*.gbk, chr/<name>.qst, chr/<name>.fri): the .chr helpers above read the parser
+// globals save_lines[] / save_line_count, which these files must not clobber (see E4), so
+// these two read the file directly instead. Same rules as SaveFile_VerifyChecksum /
+// SaveFile_CommitChr: lines are digested each followed by "\n", CHECKSUM= lines are skipped,
+// and a file with no CHECKSUM line is a legacy file accepted on its contents. A truncated
+// file fails here because its digest no longer matches: none of these formats has a natural
+// terminator line, so the checksum IS the completeness check.
+
+// TRUE if the file is intact: no CHECKSUM line means legacy, a present one must match the
+// digest of the rest of the file. FALSE if the file cannot be opened or the checksum mismatches.
+float(string filename) SaveFile_VerifyFileChecksum =
+{
+	float f;
+	string line;
+	string data = "";
+	string want = "";
+
+	f = fopen(filename, FILE_READ);
+	if (f < 0)
+		return FALSE;
+
+	while ((line = fgets(f)))
+	{
+		if (substring(line, 0, 9) == "CHECKSUM=")
+		{
+			want = substring(line, 9, 999);
+			continue;
+		}
+		data = strcat(data, line, "\n");
+	}
+	fclose(f);
+
+	if (want == "")
+		return TRUE;
+	return (want == digest_hex("SHA2-256", data));
+};
+
+// After a temp file is written and closed: append its checksum, then swap it in atomically.
+// The caller has already written the new content to SaveFile_TempName(filename).
+float(string filename) SaveFile_CommitFile =
+{
+	string tmp = SaveFile_TempName(filename);
+	string data = "";
+	string line;
+	float f;
+
+	f = fopen(tmp, FILE_READ);
+	if (f < 0)
+		return FALSE;
+	while ((line = fgets(f)))
+	{
+		if (substring(line, 0, 9) == "CHECKSUM=")
+			continue;
+		data = strcat(data, line, "\n");
+	}
+	fclose(f);
+
+	f = fopen(tmp, FILE_APPEND);
+	if (f < 0)
+		return FALSE;
+	fputs(f, strcat("CHECKSUM=", digest_hex("SHA2-256", data)), "\n");
 	fclose(f);
 
 	return SaveFile_AtomicReplace(filename);
@@ -672,6 +751,10 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 // Clamp every loaded value to a sane range. Runs once after loading, and again after map-transfer
 // parms are applied (sv_player.qc), so no path can leave the player in a state the loader itself
 // would have rejected.
+// Upper bounds added 2026-12-08 (audit L6): the checksum is plain unkeyed SHA-256, so a tampered
+// save can carry a valid checksum — the values themselves have to be bounded. Caps are derived
+// from the codebase (see the SAVE_MAX_* defines) and deliberately generous; equipment values are
+// checked against the equipped item's real file values instead of a flat cap.
 
 float(float v, float lo, float hi) Save_Clamp =
 {
@@ -682,30 +765,405 @@ float(float v, float lo, float hi) Save_Clamp =
 	return v;
 };
 
+// Upper bounds for loaded saves (2026-12-08, audit L6). Every cap is derived from the
+// codebase and deliberately generous: no legitimate player may ever hit one. The one hard
+// assumption is SAVE_MAX_LEVEL — no level cap exists in code, so 100 is chosen: reaching
+// it needs ~38M total XP (115 x sum of L^2, L=1..99) in a game with one zone, 7 quests
+// and one monster type, far beyond reachable play.
+// NOTE on keying: the checksum is plain digest_hex("SHA2-256", data) with no secret, and
+// no hardcoded secret could fix that — this code is open source and the server binary is
+// distributed, so any key in the repo is public. Real tamper-proofing would need a secret
+// kept off the repo / outside the distributed build; until then, these bounds are the
+// defense: a recomputed checksum still can't grant more than a legitimate endgame player.
+#define SAVE_MAX_LEVEL 100 // no cap in code; exp_next(100) = 1,150,000, total XP to 100 = 37,760,250
+#define SAVE_MAX_SKILLPOINTS 1525 // 25 starting (sv_player.qc) + 15 per level-up (sv_expsys.qc) x 100 levels
+#define SAVE_MAX_GOLD 10000000 // no player-gold cap in code; same as GBANK_GOLD_MAX (enums.qc), orders above legit earnings (quest rewards <= 250g)
+#define SAVE_MAX_EXP 50000000 // total XP to level 100 is 37,760,250; 50M leaves headroom
+#define SAVE_MAX_EXP_NEXT 1150000 // ceil(100 x 100^2 x 1.15), the level-100 threshold (sv_expsys.qc)
+#define SAVE_MAX_HEALTH 1300 // 100 base + 12 per level-up (sv_expsys.qc) x 100 levels (1288 at level 100)
+#define SAVE_MAX_MANA 525 // 25 base (sv_player.qc) + 5 per level-up (sv_expsys.qc) x 100 levels (520 at level 100)
+#define SAVE_MAX_POWER 100 // defense-in-depth backstop: highest real weapon power is 7, highest spell power 50 (Light Heal)
+#define SAVE_MAX_JOB_SKILL 1000 // mining/fishing/woodcutting grow +0.1 per action with no cap in code; 1000 = 10,000 actions
+
+// ============================================================
+// LOADED-ITEM LOOKUP (2026-12-08, audit L6)
+// ============================================================
+// Equipment validation needs an item file's real values, but this file is compiled before
+// sv_itemcache.qc, so the itemcache_* arrays are not visible here — and the one
+// forward-declared accessor, ItemCache_Index, would poison the shared 64-slot cache with
+// every bogus name (audit L10). These helpers read itm/<name>.txt directly, the same way
+// the cache does: the file key is the lowercased name with spaces removed, keys are
+// lowercased, and the defaults match the cache (speed 1, required level 1, everything
+// else 0 / ""). Only ever called for the 12 equipped slots, once per login (and once per
+// map transfer, when Save_ValidatePlayer runs again).
+
+// Last item file read by Save_LoadItemStats (below); "" / 0 when the file has no such key.
+string save_item_name;
+float save_item_attack_type;
+float save_item_attack_min;
+float save_item_attack_max;
+float save_item_attack_speed;
+float save_item_attack_stamina;
+float save_item_attack_length;
+float save_item_armor;
+float save_item_block;
+float save_item_proj_min;
+float save_item_proj_max;
+float save_item_required_level;
+
+// TRUE when itm/<itemname>.txt exists, with its stats in the save_item_* globals above.
+float(string itemname) Save_LoadItemStats =
+{
+	string key = string_tolower(string_remove_spaces(itemname));
+	float f;
+	string line;
+	float p;
+	string k;
+	string v;
+
+	// Item names never contain path characters; refuse anything that could escape itm/.
+	if (strstrofs(key, "/", 0) >= 0)
+		return FALSE;
+	if (strstrofs(key, "\\", 0) >= 0)
+		return FALSE;
+	if (strstrofs(key, "..", 0) >= 0)
+		return FALSE;
+
+	f = fopen(strcat("itm/", key, ".txt"), FILE_READ);
+	if (f < 0)
+		return FALSE;
+
+	save_item_name = "";
+	save_item_attack_type = 0;
+	save_item_attack_min = 0;
+	save_item_attack_max = 0;
+	save_item_attack_speed = 1;
+	save_item_attack_stamina = 0;
+	save_item_attack_length = 0;
+	save_item_armor = 0;
+	save_item_block = 0;
+	save_item_proj_min = 0;
+	save_item_proj_max = 0;
+	save_item_required_level = 1;
+
+	while ((line = fgets(f)))
+	{
+		p = strstrofs(line, "=", 0);
+		if (p < 0)
+			continue;
+		k = strtolower(substring(line, 0, p));
+		v = substring(line, p + 1, 999);
+		if (k == "name")
+			save_item_name = v;
+		else if (k == "attack_type")
+			save_item_attack_type = stof(v);
+		else if (k == "attack_power_min")
+			save_item_attack_min = stof(v);
+		else if (k == "attack_power_max")
+			save_item_attack_max = stof(v);
+		else if (k == "attack_speed")
+			save_item_attack_speed = stof(v);
+		else if (k == "attack_stamina")
+			save_item_attack_stamina = stof(v);
+		else if (k == "attack_length")
+			save_item_attack_length = stof(v);
+		else if (k == "armor")
+			save_item_armor = stof(v);
+		else if (k == "block")
+			save_item_block = stof(v);
+		else if (k == "projectile_power_min")
+			save_item_proj_min = stof(v);
+		else if (k == "projectile_power_max")
+			save_item_proj_max = stof(v);
+		else if (k == "required_level")
+			save_item_required_level = stof(v);
+	}
+
+	fclose(f);
+	return TRUE;
+};
+
+// Highest value a point-bought skill can legitimately hold: CSEv_User_AddSkillPoint_f
+// (sv_expsys.qc) only raises a skill while it is below level*10+10, and below the
+// per-skill hard cap where one exists. hardcap 0 = no hard cap.
+float(float hardcap) Save_SkillCap =
+{
+	float cap = (self.level * 10) + 10;
+	if (hardcap > 0)
+	{
+		if (hardcap < cap)
+			return hardcap;
+	}
+	return cap;
+};
+
+// TRUE when the loaded spell list contains the spell (stored with the "Spell - " prefix).
+float(string spellname) Save_HasLearnedSpell =
+{
+	float i;
+	for (i = 0; i < self.spell_count; i++)
+	{
+		if (self.spell[i] == spellname)
+			return TRUE;
+	}
+	return FALSE;
+};
+
+// Slot being validated by Save_ValidateArmorSlot (below): QuakeC has no pass-by-reference,
+// so the name/value travel in these globals.
+string save_slot_name;
+float save_slot_value;
+
+// Validate one armor/jewelry slot against the item it names. The name must be a real item
+// that belongs in this slot (Item_EquipSlot, enums.qc) or the slot's empty placeholder;
+// the value must be the item's real armor=, never more. Anything else is treated as empty:
+// unknown names, items in the wrong slot, and items the character is too low a level for
+// (level never drops, so a legitimately equipped item always meets its required_level).
+// A lower-than-real value is left alone: it only hurts the wearer.
+void(float want_slot, string empty_name) Save_ValidateArmorSlot =
+{
+	if (save_slot_name == "" || save_slot_name == empty_name)
+	{
+		save_slot_name = empty_name;
+		save_slot_value = 0;
+		return;
+	}
+	if (Item_EquipSlot(save_slot_name) != want_slot)
+	{
+		save_slot_name = empty_name;
+		save_slot_value = 0;
+		return;
+	}
+	if (!Save_LoadItemStats(save_slot_name))
+	{
+		save_slot_name = empty_name;
+		save_slot_value = 0;
+		return;
+	}
+	if (self.level < save_item_required_level)
+	{
+		save_slot_name = empty_name;
+		save_slot_value = 0;
+		return;
+	}
+	if (save_slot_value > save_item_armor)
+		save_slot_value = save_item_armor;
+	if (save_slot_value < 0)
+		save_slot_value = 0;
+	if (save_item_name != "")
+		save_slot_name = save_item_name;
+};
+
+// Reset the main hand to the unarmed state (CSEv_User_UnequipMainhand_, sv_items.qc).
+void() Save_UnequipMainHand =
+{
+	float unarmed_speed;
+
+	self.main_hand = "Unarmed";
+	self.attack_power_min = 1;
+	self.attack_power_max = 1;
+	self.attack_stamina = 5;
+	self.attack_type = 0;
+	self.attack_length = 32;
+	// Unarmed speed scales with skill: 3 - skill*0.0145, floor 0.1 (sv_items.qc,
+	// sv_combat.qc). The skill at unequip time is unknowable now, so only forbid being
+	// faster than the CURRENT skill allows: a stored speed below the formula is reset up
+	// to it, a slower (stale) one is left alone.
+	unarmed_speed = 3 - (self.skill_unarmed * 0.0145);
+	if (unarmed_speed < 0.1)
+		unarmed_speed = 0.1;
+	if (self.attack_speed < unarmed_speed)
+		self.attack_speed = unarmed_speed;
+	if (self.attack_speed > 3)
+		self.attack_speed = 3;
+};
+
+// Reset the off hand to the empty state (CSEv_User_UnequipOffhand_, sv_items.qc).
+void() Save_UnequipOffHand =
+{
+	self.off_hand = "Empty";
+	self.blockvalue = 0;
+	self.projectile_power_min = 0;
+	self.projectile_power_max = 0;
+};
+
+// The main hand drives every combat stat (sv_items.qc Player_EquipItem): power, speed,
+// stamina, type and length all come straight from the equipped weapon's file, so a
+// tampered save can only be brought back in line by comparing against that file.
+// Power and length are capped DOWN to the item's values, never raised: a fresh
+// character's Broken Sword legitimately stores attack_length 64 (sv_player.qc) while the
+// file says 75, and that stays as-is. Speed and stamina are the exception: they are a
+// cooldown and a cost, so a LOWER value is the exploit — those are forced UP to the
+// item's value. Type is forced to the item's exactly.
+void() Save_ValidateMainHand =
+{
+	if (self.main_hand == "" || self.main_hand == "Unarmed")
+	{
+		Save_UnequipMainHand();
+		return;
+	}
+	if (Item_EquipSlot(self.main_hand) != EQUIP_MAINHAND)
+	{
+		Save_UnequipMainHand();
+		return;
+	}
+	if (!Save_LoadItemStats(self.main_hand))
+	{
+		Save_UnequipMainHand();
+		return;
+	}
+	if (self.level < save_item_required_level)
+	{
+		Save_UnequipMainHand();
+		return;
+	}
+	if (self.attack_power_min > save_item_attack_min)
+		self.attack_power_min = save_item_attack_min;
+	if (self.attack_power_max > save_item_attack_max)
+		self.attack_power_max = save_item_attack_max;
+	if (self.attack_power_min > self.attack_power_max)
+		self.attack_power_min = self.attack_power_max;
+	// Bows/arrows (type 4) always attack at speed 2 (sv_items.qc); anything else uses
+	// the file's speed.
+	if (save_item_attack_type == 4)
+		self.attack_speed = 2;
+	else if (self.attack_speed < save_item_attack_speed)
+		self.attack_speed = save_item_attack_speed;
+	if (self.attack_stamina < save_item_attack_stamina)
+		self.attack_stamina = save_item_attack_stamina;
+	if (self.attack_type != save_item_attack_type)
+		self.attack_type = save_item_attack_type;
+	if (self.attack_length > save_item_attack_length)
+		self.attack_length = save_item_attack_length;
+	if (save_item_name != "")
+		self.main_hand = save_item_name;
+};
+
+// The off hand drives block and bow power (sv_items.qc Player_EquipItem): blockvalue and
+// projectile power come straight from the equipped shield/bow's file. Higher is the
+// exploit direction for both, so they are capped DOWN to the item's values, never raised.
+void() Save_ValidateOffHand =
+{
+	if (self.off_hand == "" || self.off_hand == "Empty")
+	{
+		Save_UnequipOffHand();
+		return;
+	}
+	if (Item_EquipSlot(self.off_hand) != EQUIP_OFFHAND)
+	{
+		Save_UnequipOffHand();
+		return;
+	}
+	if (!Save_LoadItemStats(self.off_hand))
+	{
+		Save_UnequipOffHand();
+		return;
+	}
+	if (self.level < save_item_required_level)
+	{
+		Save_UnequipOffHand();
+		return;
+	}
+	if (self.blockvalue > save_item_block)
+		self.blockvalue = save_item_block;
+	if (self.projectile_power_min > save_item_proj_min)
+		self.projectile_power_min = save_item_proj_min;
+	if (self.projectile_power_max > save_item_proj_max)
+		self.projectile_power_max = save_item_proj_max;
+	if (self.projectile_power_min > self.projectile_power_max)
+		self.projectile_power_min = self.projectile_power_max;
+	if (save_item_name != "")
+		self.off_hand = save_item_name;
+};
+
+// The memorized spell must be one of the 3 known spells (or "None") and the character
+// must have learned it; its power is fixed per spell (sv_magic.qc CSEv_EquipSpell_s).
+// The "Spell - " prefix is tolerated: the equip handler stores the bare name.
+void() Save_ValidateSpellEquipped =
+{
+	string eq = self.spell_equipped;
+	if (substring(eq, 0, 8) == "Spell - ")
+		eq = substring(eq, 8, 999);
+
+	if (eq == "Thorn")
+	{
+		if (!Save_HasLearnedSpell("Spell - Thorn"))
+			eq = "None";
+	}
+	else if (eq == "Light Heal")
+	{
+		if (!Save_HasLearnedSpell("Spell - Light Heal"))
+			eq = "None";
+	}
+	else if (eq == "Levitate")
+	{
+		if (!Save_HasLearnedSpell("Spell - Levitate"))
+			eq = "None";
+	}
+	else
+		eq = "None";
+
+	self.spell_equipped = eq;
+
+	if (eq == "Thorn")
+	{
+		self.spell_power_min = 7;
+		self.spell_power_max = 14;
+	}
+	else if (eq == "Light Heal")
+	{
+		self.spell_power_min = 25;
+		self.spell_power_max = 50;
+	}
+	else
+	{
+		self.spell_power_min = 0;
+		self.spell_power_max = 0;
+	}
+};
+
 void() Save_ValidatePlayer =
 {
 	if (self.max_health <= 0)
 		self.max_health = 100;
+	if (self.max_health > SAVE_MAX_HEALTH)
+		self.max_health = SAVE_MAX_HEALTH;
 	self.health = Save_Clamp(self.health, 1, self.max_health);
 
 	if (self.max_mana <= 0)
 		self.max_mana = 50;
+	if (self.max_mana > SAVE_MAX_MANA)
+		self.max_mana = SAVE_MAX_MANA;
 	self.mana = Save_Clamp(self.mana, 0, self.max_mana);
 
 	if (self.level < 1)
 		self.level = 1;
+	if (self.level > SAVE_MAX_LEVEL)
+		self.level = SAVE_MAX_LEVEL;
 	if (self.skillpoints < 0)
 		self.skillpoints = 0;
+	if (self.skillpoints > SAVE_MAX_SKILLPOINTS)
+		self.skillpoints = SAVE_MAX_SKILLPOINTS;
 	if (self.exp < 0)
 		self.exp = 0;
+	if (self.exp > SAVE_MAX_EXP)
+		self.exp = SAVE_MAX_EXP;
 	if (self.exp_next <= 0)
 		self.exp_next = ceil(100 * (self.level * self.level * 1.15));
+	if (self.exp_next > SAVE_MAX_EXP_NEXT)
+		self.exp_next = SAVE_MAX_EXP_NEXT;
 	if (self.exp_oldnext < 0)
 		self.exp_oldnext = 0;
+	if (self.exp_oldnext > SAVE_MAX_EXP_NEXT)
+		self.exp_oldnext = SAVE_MAX_EXP_NEXT;
 	if (self.gold < 0)
 		self.gold = 0;
+	if (self.gold > SAVE_MAX_GOLD)
+		self.gold = SAVE_MAX_GOLD;
 	if (self.gold_bank < 0)
 		self.gold_bank = 0;
+	if (self.gold_bank > SAVE_MAX_GOLD)
+		self.gold_bank = SAVE_MAX_GOLD;
 
 	if (self.attack_power_min < 0)
 		self.attack_power_min = 0;
@@ -761,48 +1219,128 @@ void() Save_ValidatePlayer =
 	self.hatchet_durability = Save_Clamp(self.hatchet_durability, 0, 100);
 	self.pick_durability = Save_Clamp(self.pick_durability, 0, 100);
 
-	if (self.skill_unarmed < 0)
-		self.skill_unarmed = 0;
-	if (self.skill_slash < 0)
-		self.skill_slash = 0;
-	if (self.skill_pierce < 0)
-		self.skill_pierce = 0;
-	if (self.skill_bash < 0)
-		self.skill_bash = 0;
-	if (self.skill_stealth < 0)
-		self.skill_stealth = 0;
-	if (self.skill_backstab < 0)
-		self.skill_backstab = 0;
-	if (self.skill_offensivemagic < 0)
-		self.skill_offensivemagic = 0;
-	if (self.skill_defensivemagic < 0)
-		self.skill_defensivemagic = 0;
-	if (self.skill_neutralmagic < 0)
-		self.skill_neutralmagic = 0;
-	if (self.skill_endurance < 0)
-		self.skill_endurance = 0;
-	if (self.skill_spellresist < 0)
-		self.skill_spellresist = 0;
-	if (self.skill_archery < 0)
-		self.skill_archery = 0;
-	if (self.skill_healthregen < 0)
-		self.skill_healthregen = 0;
-	if (self.skill_manaregen < 0)
-		self.skill_manaregen = 0;
-	if (self.skill_haggle < 0)
-		self.skill_haggle = 0;
-	if (self.skill_climb < 0)
-		self.skill_climb = 0;
-	if (self.skill_swim < 0)
-		self.skill_swim = 0;
-	if (self.skill_acrobatic < 0)
-		self.skill_acrobatic = 0;
-	if (self.skill_mining < 0)
-		self.skill_mining = 0;
-	if (self.skill_fishing < 0)
-		self.skill_fishing = 0;
-	if (self.skill_woodcutting < 0)
-		self.skill_woodcutting = 0;
+	// Point-bought skills: capped at the level-based cap (and the per-skill hard cap where
+	// one exists) from CSEv_User_AddSkillPoint_f (sv_expsys.qc). Job skills grow +0.1 per
+	// action with no cap in code, so they get a generous flat cap instead.
+	self.skill_unarmed = Save_Clamp(self.skill_unarmed, 0, Save_SkillCap(0));
+	self.skill_slash = Save_Clamp(self.skill_slash, 0, Save_SkillCap(0));
+	self.skill_pierce = Save_Clamp(self.skill_pierce, 0, Save_SkillCap(0));
+	self.skill_bash = Save_Clamp(self.skill_bash, 0, Save_SkillCap(0));
+	self.skill_stealth = Save_Clamp(self.skill_stealth, 0, Save_SkillCap(225));
+	self.skill_backstab = Save_Clamp(self.skill_backstab, 0, Save_SkillCap(0));
+	self.skill_offensivemagic = Save_Clamp(self.skill_offensivemagic, 0, Save_SkillCap(0));
+	self.skill_defensivemagic = Save_Clamp(self.skill_defensivemagic, 0, Save_SkillCap(0));
+	self.skill_neutralmagic = Save_Clamp(self.skill_neutralmagic, 0, Save_SkillCap(0));
+	self.skill_endurance = Save_Clamp(self.skill_endurance, 0, Save_SkillCap(400));
+	self.skill_spellresist = Save_Clamp(self.skill_spellresist, 0, Save_SkillCap(0));
+	self.skill_archery = Save_Clamp(self.skill_archery, 0, Save_SkillCap(0));
+	self.skill_healthregen = Save_Clamp(self.skill_healthregen, 0, Save_SkillCap(240));
+	self.skill_manaregen = Save_Clamp(self.skill_manaregen, 0, Save_SkillCap(240));
+	self.skill_haggle = Save_Clamp(self.skill_haggle, 0, Save_SkillCap(0));
+	self.skill_climb = Save_Clamp(self.skill_climb, 0, Save_SkillCap(300));
+	self.skill_swim = Save_Clamp(self.skill_swim, 0, Save_SkillCap(300));
+	self.skill_acrobatic = Save_Clamp(self.skill_acrobatic, 0, Save_SkillCap(300));
+	self.skill_mining = Save_Clamp(self.skill_mining, 0, SAVE_MAX_JOB_SKILL);
+	self.skill_fishing = Save_Clamp(self.skill_fishing, 0, SAVE_MAX_JOB_SKILL);
+	self.skill_woodcutting = Save_Clamp(self.skill_woodcutting, 0, SAVE_MAX_JOB_SKILL);
+
+	// Equipment: every combat/armor value must come from the equipped item's file
+	// (sv_items.qc Player_EquipItem). Unknown or wrong-slot items are unequipped.
+	Save_ValidateMainHand();
+	Save_ValidateOffHand();
+
+	save_slot_name = self.armorname;
+	save_slot_value = self.armorvalue;
+	Save_ValidateArmorSlot(EQUIP_ARMOR, "Plain Clothes");
+	self.armorname = save_slot_name;
+	self.armorvalue = save_slot_value;
+
+	save_slot_name = self.helmetname;
+	save_slot_value = self.helmetvalue;
+	Save_ValidateArmorSlot(EQUIP_HELMET, "None");
+	self.helmetname = save_slot_name;
+	self.helmetvalue = save_slot_value;
+
+	save_slot_name = self.greavesname;
+	save_slot_value = self.greavesvalue;
+	Save_ValidateArmorSlot(EQUIP_GREAVES, "None");
+	self.greavesname = save_slot_name;
+	self.greavesvalue = save_slot_value;
+
+	save_slot_name = self.capename;
+	save_slot_value = self.capevalue;
+	Save_ValidateArmorSlot(EQUIP_CAPE, "None");
+	self.capename = save_slot_name;
+	self.capevalue = save_slot_value;
+
+	save_slot_name = self.bootsname;
+	save_slot_value = self.bootsvalue;
+	Save_ValidateArmorSlot(EQUIP_BOOTS, "None");
+	self.bootsname = save_slot_name;
+	self.bootsvalue = save_slot_value;
+
+	save_slot_name = self.shouldersname;
+	save_slot_value = self.shouldersvalue;
+	Save_ValidateArmorSlot(EQUIP_SHOULDERS, "None");
+	self.shouldersname = save_slot_name;
+	self.shouldersvalue = save_slot_value;
+
+	save_slot_name = self.glovesname;
+	save_slot_value = self.glovesvalue;
+	Save_ValidateArmorSlot(EQUIP_GLOVES, "None");
+	self.glovesname = save_slot_name;
+	self.glovesvalue = save_slot_value;
+
+	save_slot_name = self.ring1name;
+	save_slot_value = self.ring1value;
+	Save_ValidateArmorSlot(EQUIP_RING1, "None");
+	self.ring1name = save_slot_name;
+	self.ring1value = save_slot_value;
+
+	// Rings list as EQUIP_RING1 but may legitimately sit in either ring slot (enums.qc).
+	save_slot_name = self.ring2name;
+	save_slot_value = self.ring2value;
+	Save_ValidateArmorSlot(EQUIP_RING1, "None");
+	self.ring2name = save_slot_name;
+	self.ring2value = save_slot_value;
+
+	save_slot_name = self.necklacename;
+	save_slot_value = self.necklacevalue;
+	Save_ValidateArmorSlot(EQUIP_NECKLACE, "None");
+	self.necklacename = save_slot_name;
+	self.necklacevalue = save_slot_value;
+
+	// Memorized spell: must be known, and its power is fixed per spell.
+	Save_ValidateSpellEquipped();
+
+	// Defense-in-depth backstops for the combat stats. The cross-checks above are the
+	// real caps — the highest real values are weapon power 7, spell power 50, projectile
+	// power 3, attack length 95, attack stamina 40, block 6 — but a value above these can
+	// only come from a tampered save, never from legitimate play today.
+	if (self.attack_power_min > SAVE_MAX_POWER)
+		self.attack_power_min = SAVE_MAX_POWER;
+	if (self.attack_power_max > SAVE_MAX_POWER)
+		self.attack_power_max = SAVE_MAX_POWER;
+	if (self.attack_power_min > self.attack_power_max)
+		self.attack_power_min = self.attack_power_max;
+	if (self.spell_power_min > SAVE_MAX_POWER)
+		self.spell_power_min = SAVE_MAX_POWER;
+	if (self.spell_power_max > SAVE_MAX_POWER)
+		self.spell_power_max = SAVE_MAX_POWER;
+	if (self.projectile_power_min > SAVE_MAX_POWER)
+		self.projectile_power_min = SAVE_MAX_POWER;
+	if (self.projectile_power_max > SAVE_MAX_POWER)
+		self.projectile_power_max = SAVE_MAX_POWER;
+	if (self.projectile_power_min > self.projectile_power_max)
+		self.projectile_power_min = self.projectile_power_max;
+	if (self.attack_length > 200)
+		self.attack_length = 200;
+	if (self.attack_stamina > 100)
+		self.attack_stamina = 100;
+	if (self.attack_speed < 0.1)
+		self.attack_speed = 0.1;
+	if (self.blockvalue > 100)
+		self.blockvalue = 100;
 };
 
 // Spells a character can legitimately have learned (stored with the "Spell - " prefix, see LearnSpell)
@@ -839,6 +1377,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	}
 
 	float i;
+	float restored_from_backup = FALSE; // TRUE once the .bak has been loaded instead of the live file
 
 	string filename;
 	string file_password;
@@ -850,10 +1389,20 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	// LOAD FILE
 	// ========================================================
 
+	// The live file can be missing even though the character exists: the atomic save
+	// moves it aside first (SaveFile_AtomicReplace), so a crash in the rename window —
+	// or an external delete — leaves only the .bak. Try the backup before giving up.
+	// The completeness / checksum checks below then run on the loaded backup lines,
+	// exactly as they do for a damaged live file.
 	if (!LoadCharacterFile(filename))
 	{
-		sprint(self, PRINT_HIGH, "Character doesn't exist\n");
-		return;
+		if (!LoadCharacterFile(strcat(filename, ".bak")))
+		{
+			sprint(self, PRINT_HIGH, "Character doesn't exist\n");
+			return;
+		}
+		restored_from_backup = TRUE;
+		print("Character save was missing, restored from backup\n");
 	}
 
 	// A truncated or tampered save must never load as a half-empty character. Try the backup
@@ -872,6 +1421,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
 			return;
 		}
+		restored_from_backup = TRUE;
 		print("Character save was damaged, restored from backup\n");
 	}
 	if (!SaveFile_VerifyChecksum())
@@ -886,7 +1436,20 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
 			return;
 		}
+		restored_from_backup = TRUE;
 		print("Character save was damaged, restored from backup\n");
+	}
+
+	// Put a restored backup back as the live file now, while its contents are validated
+	// and in memory: the end-of-login save below rewrites the live file anyway, but a
+	// login that then fails (wrong password, GUID lock) or a save that fails must never
+	// leave the character with no live file at all. When the live file exists but is
+	// corrupt the rename is refused (frename won't overwrite) and the login save below
+	// repairs it instead.
+	if (restored_from_backup)
+	{
+		if (frename(strcat(filename, ".bak"), filename) != 0)
+			print("Character save was restored from backup, but the live file could not be rewritten yet\n");
 	}
 
 	// ========================================================
@@ -1372,6 +1935,12 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		if (resume_by_token)
 			CSEv_Player_SaveChar(self, 1);
 	}
+	// A backup-restored character must be written back to the live file even when the login
+	// above didn't save (token login, same day): otherwise a live file the rename above
+	// couldn't repair stays missing/corrupt and every login needs the fallback. Password
+	// logins save below regardless.
+	else if (resume_by_token && restored_from_backup)
+		CSEv_Player_SaveChar(self, 1);
 
 	// A password login gets a new login token, which also invalidates any old one
 	if (!resume_by_token)

@@ -1,0 +1,775 @@
+//
+// Items and all their different uses
+//
+
+void(entity player, string itemname, float count) RemoveFromInventory;
+
+//
+// Helper(s)
+//
+
+string(string line) Item_Value =
+{
+    float p;
+
+    p = strstrofs(line, "=", 0);
+
+    if (p == -1)
+        return "";
+
+    return substring(line, p + 1, strlen(line));
+};
+
+string(string line) Item_Key =
+{
+    float p;
+
+    p = strstrofs(line, "=", 0);
+
+    if (p == -1)
+        return "";
+
+    return strtolower(substring(line, 0, p));
+};
+
+//
+//
+//
+
+// Put the item a slot held back in the inventory when something else is equipped over it.
+// TRUE when there's nothing to put back (an empty slot's placeholder name) or it fit, FALSE when the inventory is full.
+// This has to be its own check, not "self.helmetname != "None" && !AddToInventory(...)": && doesn't short-circuit
+// in this project (fteqcc.ini "flag lo false"), so AddToInventory ran even for an empty slot and put a "None"
+// (or "Plain Clothes", or an extra arrow) in the inventory.
+float(string olditem, string placeholder) Equip_ReturnOld =
+{
+	if (olditem == "" || olditem == placeholder)
+		return TRUE;
+	return AddToInventory(self, olditem, 1);
+};
+
+// TRUE while a fishing cast is in progress (line out, waiting for a bite). Same timers the movement / attack
+// locks use (sv_player.qc); Fishing_ForceOff (sv_job_fishing.qc) clears both when the cast ends or is cancelled.
+float(entity p) Player_IsFishing =
+{
+	return (p.fishcast_finished > time || p.fishing_finished > time);
+};
+
+// No main hand / off hand changes while fishing (2026-12-08): swapping the rod mid-cast left the cast running
+// with another weapon in hand. Prints the reason and returns TRUE when the change must be refused.
+float() Player_WeaponChangeBlocked =
+{
+	if (!Player_IsFishing(self))
+		return FALSE;
+	sprint(self, PRINT_HIGH, "You can't change weapons while fishing\n");
+	return TRUE;
+};
+
+void(string itemname, float id) Player_EquipItem =
+{
+	string fix_itemname = string_tolower(string_remove_spaces(itemname));
+	string readfile = strcat("itm/", fix_itemname, ".txt");
+
+	// main hand (0) and off hand (2) are locked while fishing. Nested ifs: && doesn't short-circuit here.
+	if (id == 0 || id == 2)
+	{
+		if (Player_WeaponChangeBlocked())
+			return;
+	}
+
+	// Stats come from the item cache (sv_itemcache.qc): the item file is parsed once
+	// per server run, instead of on every equip.
+	float cache = ItemCache_Index(itemname);
+	if (cache < 0)
+	{
+		print("Player_EquipItem: ", readfile, " not found\n");
+		return;
+	}
+
+	// --- MAIN HAND EQUIP ---
+	if (id == 0)
+	{
+		string main_hand_e = itemcache_name[cache];
+		float attack_type_e = itemcache_attack_type[cache];
+		float attack_power_min_e = itemcache_attack_min[cache];
+		float attack_power_max_e = itemcache_attack_max[cache];
+		float attack_speed_e = itemcache_attack_speed[cache];
+		float attack_stamina_e = itemcache_attack_stamina[cache];
+		float attack_length_e = itemcache_attack_length[cache];
+		float required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		string lname = string_tolower(itemname);
+		string lname2 = string_tolower(self.main_hand);
+
+		// Remove the incoming item first so its slot can hold the old weapon.
+		if (strstrofs(lname, "arrow", 0) == -1)
+		{
+			RemoveFromInventory(self, itemname, 1);
+			if (strstrofs(lname2, "arrow", 0) == -1) // equipped arrows aren't put back (nested: && doesn't short-circuit)
+			{
+				if (!Equip_ReturnOld(self.main_hand, "Unarmed"))
+				{
+					AddToInventory(self, itemname, 1);
+					return;
+				}
+			}
+		}
+		else if (strstrofs(lname2, "arrow", 0) == -1)
+		{
+			if (!Equip_ReturnOld(self.main_hand, "Unarmed"))
+			{
+				return;
+			}
+		}
+
+		// Equip new weapon
+		self.main_hand = main_hand_e;
+		self.attack_type = attack_type_e;
+		self.attack_power_min = attack_power_min_e;
+		self.attack_power_max = attack_power_max_e;
+		self.attack_speed = (attack_type_e == 4) ? 2 : attack_speed_e;
+		self.attack_stamina = attack_stamina_e;
+		self.attack_length = attack_length_e;
+
+	}
+
+	// --- ARMOR EQUIP ---
+	else if (id == 1)
+	{
+		string armorname_e = itemcache_name[cache];
+		float armorvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.armorname, "Plain Clothes"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.armorname = armorname_e;
+		self.armorvalue = armorvalue_e;
+	}
+
+	// --- OFF-HAND EQUIP ---
+	else if (id == 2)
+	{
+		string off_hand_e = itemcache_name[cache];
+		float blockvalue_e = itemcache_block[cache];
+		// bow power: read into locals and applied only once the equip succeeds (2026-12-08). It used to be written
+		// straight to the player while reading, so a refused bow (level too low, no room for the old item) still
+		// changed it. Items without these keys (bucklers) now set 0, the same as unequipping the off hand.
+		float proj_min_e = itemcache_proj_min[cache];
+		float proj_max_e = itemcache_proj_max[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.off_hand, "Empty"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.off_hand = off_hand_e;
+		self.blockvalue = blockvalue_e;
+		self.projectile_power_min = proj_min_e;
+		self.projectile_power_max = proj_max_e;
+	}
+
+	// --- HELMET EQUIP ---
+	else if (id == 3)
+	{
+		string helmetname_e = itemcache_name[cache];
+		float helmetvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.helmetname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.helmetname = helmetname_e;
+		self.helmetvalue = helmetvalue_e;
+	}
+
+	// --- GREAVES EQUIP --- (2026-12-07)
+	else if (id == EQUIP_GREAVES)
+	{
+		string greavesname_e = itemcache_name[cache];
+		float greavesvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.greavesname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.greavesname = greavesname_e;
+		self.greavesvalue = greavesvalue_e;
+	}
+
+	// --- CAPE EQUIP --- (2026-12-07)
+	else if (id == EQUIP_CAPE)
+	{
+		string capename_e = itemcache_name[cache];
+		float capevalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.capename, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.capename = capename_e;
+		self.capevalue = capevalue_e;
+	}
+
+	// --- BOOTS EQUIP --- (2026-12-07)
+	else if (id == EQUIP_BOOTS)
+	{
+		string bootsname_e = itemcache_name[cache];
+		float bootsvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.bootsname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.bootsname = bootsname_e;
+		self.bootsvalue = bootsvalue_e;
+	}
+
+	// --- SHOULDERS EQUIP --- (2026-12-07)
+	else if (id == EQUIP_SHOULDERS)
+	{
+		string shouldersname_e = itemcache_name[cache];
+		float shouldersvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.shouldersname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.shouldersname = shouldersname_e;
+		self.shouldersvalue = shouldersvalue_e;
+	}
+
+	// --- GLOVES EQUIP --- (2026-12-07)
+	else if (id == EQUIP_GLOVES)
+	{
+		string glovesname_e = itemcache_name[cache];
+		float glovesvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.glovesname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.glovesname = glovesname_e;
+		self.glovesvalue = glovesvalue_e;
+	}
+
+	// --- RING 1 EQUIP --- (2026-12-08)
+	else if (id == EQUIP_RING1)
+	{
+		string ring1name_e = itemcache_name[cache];
+		float ring1value_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.ring1name, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.ring1name = ring1name_e;
+		self.ring1value = ring1value_e;
+	}
+
+	// --- RING 2 EQUIP --- (2026-12-08)
+	else if (id == EQUIP_RING2)
+	{
+		string ring2name_e = itemcache_name[cache];
+		float ring2value_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.ring2name, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.ring2name = ring2name_e;
+		self.ring2value = ring2value_e;
+	}
+
+	// --- NECKLACE EQUIP --- (2026-12-08)
+	else if (id == EQUIP_NECKLACE)
+	{
+		string necklacename_e = itemcache_name[cache];
+		float necklacevalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.necklacename, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			return;
+		}
+		self.necklacename = necklacename_e;
+		self.necklacevalue = necklacevalue_e;
+	}
+
+	// --- Equip sound and message ---
+	Client_PlaySound(self, "item/equip.wav"); // play sound
+	sprint(self, PRINT_HIGH, strcat(itemname, " equipped\n"));
+};
+
+void(float id, string itemname) Player_UseItem =
+{
+	if (id == 0) // health potion
+	{
+		if (HasItem(self, "Health Potion"))
+		{
+			self.velocity_x = self.velocity_y = 0;
+			Player_RemoveCrouch(); // remove crouch
+			self.alpha = 1;
+
+			self.healthpot_heal_rate = self.max_health * 0.01; // heal 1% of max health
+			self.healthpot_heal_remaining += ceil(self.max_health * 0.25); // add heal 25% per health potion
+			self.potion_use_finished = time + 3; // slow player movement
+			if (self.healthpot_finished < time)
+				self.healthpot_finished = time + 3; // delay before first tick (drink time)
+
+			self.anistate = ANISTATE_DRINK;
+			pointparticles(PART_HEALTHPOTION, self.origin);
+
+			Client_PlaySound(self, "drink.wav"); // sound
+			sprint(self, PRINT_HIGH, strcat(itemname, " used\n"));
+
+			string eventlog_print = (strcat(itemname, " used\n"));
+			EventLog(self, eventlog_print);
+
+			RemoveFromInventory(self, itemname, 1);
+		}
+		else
+			sprint(self, PRINT_HIGH, "You do not posses ", strcat(itemname, " \n"));
+	}
+	else if (id == 1) // lantern
+	{
+		// Same threshold as the auto-extinguish in WaterUpdate (sv_player.qc): waist deep (waterlevel 2).
+		// Wading with only the feet wet (waterlevel 1) no longer blocks it.
+		if (self.waterlevel < 2)
+		{
+			if (!self.bonfire)
+			{
+				if (!self.lantern)
+				{
+					sound(self, CHAN_AUTO, "lantern.wav", 0.5, ATTN_NORM);
+					sprint(self, PRINT_HIGH, strcat(itemname, " is lit\n"));
+					self.effects |= EF_BRIGHTLIGHT;
+					self.lantern = TRUE;
+				}
+				else
+				{
+					sound(self, CHAN_AUTO, "lantern.wav", 0.25, ATTN_NORM);
+					sprint(self, PRINT_HIGH, strcat(itemname, " is unlit\n"));
+					self.effects &= ~EF_BRIGHTLIGHT;
+					self.lantern = FALSE;
+				}
+			}
+		}
+		else
+			sprint(self, PRINT_HIGH, strcat(itemname, " cannot be lit underwater\n"));
+	}
+	else if (id == 2) // mana potion
+	{
+		if (HasItem(self, "Mana Potion"))
+		{
+			self.velocity_x = self.velocity_y = 0;
+			Player_RemoveCrouch(); // remove crouch
+			self.alpha = 1;
+
+			self.manapot_heal_rate = self.max_mana * 0.01; // heal 1% of max mana
+			self.manapot_heal_remaining += ceil(self.max_mana * 0.5); // add 50% per mana potion
+			self.potion_use_finished = time + 3; // slow player movement
+			if (self.manapot_finished < time)
+				self.manapot_finished = time + 3; // delay before first tick (drink time)
+
+			self.anistate = ANISTATE_DRINK;
+			pointparticles(PART_MANAPOTION, self.origin);
+
+			Client_PlaySound(self, "drink.wav"); // sound
+			sprint(self, PRINT_HIGH, strcat(itemname, " used\n"));
+
+			eventlog_print = (strcat(itemname, " used\n"));
+			EventLog(self, eventlog_print);
+
+			RemoveFromInventory(self, itemname, 1);	
+		}
+		else
+			sprint(self, PRINT_HIGH, "You do not posses ", strcat(itemname, " \n"));
+	}
+	else if (id == 3) // Add magic spell to magic screen
+	{
+		LearnSpell(itemname);
+		RemoveFromInventory(self, itemname, 1);
+	}
+	else if (id == 4) // Small fish - consumable
+	{
+		self.health += 5;
+		self.stamina += 5;
+
+		if (self.health > self.max_health) // cap
+			self.health = self.max_health;
+		if (self.stamina >= 100) // cap
+			self.stamina = 100;
+
+		Client_PlaySound(self, "eat.wav"); // sound
+		eventlog_print = (strcat("^5", itemname, ":^2 +5 HP +5 Stam"));
+		EventLog(self, eventlog_print);
+
+		RemoveFromInventory(self, itemname, 1);
+	}
+	else
+		print("Player_UseItem: Item use ID not found\n");
+};
+
+void() CSEv_User_UnequipMainhand_ =
+{
+    if (self.main_hand == "Unarmed")
+    {
+        sprint(self, PRINT_HIGH, "Main hand is already unequipped\n");
+        return;
+    }
+
+    if (Player_WeaponChangeBlocked()) // not while fishing
+        return;
+
+    string lname = string_tolower(self.main_hand); // case-insensitive check
+
+    // strstrofs() returns -1 if not found, so we check for != -1 directly
+	if (strstrofs(lname, "arrow", 0) == -1)
+	{
+		// Inventory full: keep it equipped rather than lose it
+		if (!AddToInventory(self, self.main_hand, 1)) // Only re-add to inventory if it's NOT an arrow-type item
+			return;
+	}
+
+    // Reset combat stats to unarmed
+    self.attack_power_min = 1;
+    self.attack_power_max = 1;
+
+    // Unarmed speed scales with skill
+    self.attack_speed = 3 - (self.skill_unarmed * 0.0145);
+    if (self.attack_speed < 0.1)
+        self.attack_speed = 0.1; // lower bound
+
+    self.attack_stamina = 5;
+    self.attack_type = 0;   // unarmed
+    self.attack_length = 32;
+    self.main_hand = "Unarmed";
+
+    Client_PlaySound(self, "item/equip.wav"); // play sound
+    sprint(self, PRINT_HIGH, "Main hand unequipped\n");
+};
+
+void() CSEv_User_UnequipOffhand_ =
+{
+	if (self.off_hand == "Empty")
+	{
+		sprint(self, PRINT_HIGH, "Off hand is unequipped already\n");
+		return;
+	}
+
+	if (Player_WeaponChangeBlocked()) // not while fishing
+		return;
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.off_hand, 1)) // add old item back to inventory
+		return;
+
+	self.off_hand = "Empty";
+	self.blockvalue = 0;
+	self.projectile_power_min = 0;
+	self.projectile_power_max = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, strcat("Off hand unequipped\n"));
+};
+
+void() CSEv_User_UnequipArmor_ =
+{
+	if (self.armorname == "Plain Clothes")
+	{
+		sprint(self, PRINT_HIGH, "Armor is unequipped already\n");
+		return;
+	}
+
+	if (self.armorname != "Plain Clothes") // do not add starter item
+	{
+		// Inventory full: keep it on rather than lose it
+		if (!AddToInventory(self, self.armorname, 1)) // add old item back to inventory
+			return;
+	}
+
+	self.armorname = "Plain Clothes";
+	self.armorvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, strcat("Armor unequipped\n"));
+};
+
+void() CSEv_User_UnequipHelmet_ =
+{
+	if (self.helmetname == "None")
+	{
+		sprint(self, PRINT_HIGH, "Helmet is unequipped already\n");
+		return;
+	}
+
+	if (self.helmetname != "None") // do not put "none" in users inventory
+	{
+		// Inventory full: keep it on rather than lose it
+		if (!AddToInventory(self, self.helmetname, 1)) // add old item back to inventory
+			return;
+	}
+
+	self.helmetname = "None";
+	self.helmetvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, strcat("Helmet unequipped\n"));
+};
+
+void() CSEv_User_UnequipGreaves_ =
+{
+	if (self.greavesname == "None" || self.greavesname == "")
+	{
+		sprint(self, PRINT_HIGH, "Greaves are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.greavesname, 1))
+		return;
+
+	self.greavesname = "None";
+	self.greavesvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Greaves unequipped\n");
+};
+
+void() CSEv_User_UnequipCape_ =
+{
+	if (self.capename == "None" || self.capename == "")
+	{
+		sprint(self, PRINT_HIGH, "No cape to take off\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.capename, 1))
+		return;
+
+	self.capename = "None";
+	self.capevalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Cape unequipped\n");
+};
+
+void() CSEv_User_UnequipBoots_ =
+{
+	if (self.bootsname == "None" || self.bootsname == "")
+	{
+		sprint(self, PRINT_HIGH, "Boots are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.bootsname, 1))
+		return;
+
+	self.bootsname = "None";
+	self.bootsvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Boots unequipped\n");
+};
+
+void() CSEv_User_UnequipShoulders_ =
+{
+	if (self.shouldersname == "None" || self.shouldersname == "")
+	{
+		sprint(self, PRINT_HIGH, "Shoulders are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.shouldersname, 1))
+		return;
+
+	self.shouldersname = "None";
+	self.shouldersvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Shoulders unequipped\n");
+};
+
+void() CSEv_User_UnequipGloves_ =
+{
+	if (self.glovesname == "None" || self.glovesname == "")
+	{
+		sprint(self, PRINT_HIGH, "Gloves are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.glovesname, 1))
+		return;
+
+	self.glovesname = "None";
+	self.glovesvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Gloves unequipped\n");
+};
+
+// Rings and necklace (2026-12-08)
+void() CSEv_User_UnequipRing1_ =
+{
+	if (self.ring1name == "None" || self.ring1name == "")
+	{
+		sprint(self, PRINT_HIGH, "Ring 1 is unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.ring1name, 1))
+		return;
+
+	self.ring1name = "None";
+	self.ring1value = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Ring 1 unequipped\n");
+};
+
+void() CSEv_User_UnequipRing2_ =
+{
+	if (self.ring2name == "None" || self.ring2name == "")
+	{
+		sprint(self, PRINT_HIGH, "Ring 2 is unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.ring2name, 1))
+		return;
+
+	self.ring2name = "None";
+	self.ring2value = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Ring 2 unequipped\n");
+};
+
+void() CSEv_User_UnequipNecklace_ =
+{
+	if (self.necklacename == "None" || self.necklacename == "")
+	{
+		sprint(self, PRINT_HIGH, "Necklace is unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep it on rather than lose it
+	if (!AddToInventory(self, self.necklacename, 1))
+		return;
+
+	self.necklacename = "None";
+	self.necklacevalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Necklace unequipped\n");
+};

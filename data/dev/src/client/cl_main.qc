@@ -956,9 +956,19 @@ void() CSQC_Parse_Event =
             inv_count = readbyte();
             for (i = 0; i < inv_count; i++)
             {
-                inventory[i] = readstring();
-                inventory_count[i] = readfloat();
+                // Read every entry even when there is no room, so nothing is
+                // left unread in the message; only store the first
+                // MAX_INVENTORY, a count past the array would write out of bounds.
+                string inv_name = readstring();
+                float inv_amount = readfloat();
+                if (i < MAX_INVENTORY)
+                {
+                    inventory[i] = inv_name;
+                    inventory_count[i] = inv_amount;
+                }
             }
+            if (inv_count > MAX_INVENTORY)
+                inv_count = MAX_INVENTORY;
         }
         else
         {
@@ -967,9 +977,18 @@ void() CSQC_Parse_Event =
             for (i = 0; i < nchanged; i++)
             {
                 float idx = readbyte();
-                inventory[idx] = readstring();
-                inventory_count[idx] = readfloat();
+                // Read the entry even when the index is out of range, so the
+                // stream stays in sync; only store in-range slots.
+                string inv_name = readstring();
+                float inv_amount = readfloat();
+                if (idx < MAX_INVENTORY)
+                {
+                    inventory[idx] = inv_name;
+                    inventory_count[idx] = inv_amount;
+                }
             }
+            if (inv_count > MAX_INVENTORY)
+                inv_count = MAX_INVENTORY;
         }
 	}
 	//
@@ -1088,9 +1107,18 @@ void() CSQC_Parse_Event =
         npc_inv_count = readbyte();
         for (i = 0; i < npc_inv_count; i++)
         {
-            npc_inventory[i] = readstring();
-            npc_inventory_gold[i] = readfloat();
+            // Read every entry even when there is no room, so nothing is left
+            // unread in the message; only store the first MAX_INVENTORY.
+            string npc_inv_name = readstring();
+            float npc_inv_price = readfloat();
+            if (i < MAX_INVENTORY)
+            {
+                npc_inventory[i] = npc_inv_name;
+                npc_inventory_gold[i] = npc_inv_price;
+            }
         }
+        if (npc_inv_count > MAX_INVENTORY)
+            npc_inv_count = MAX_INVENTORY;
 	}
 	// time of day for day / night effects
 	if (event == CSQC_TIMEOFDAY)
@@ -1136,7 +1164,15 @@ void() CSQC_Parse_Event =
 	{
         spell_count = readbyte();
         for (i = 0; i < spell_count; i++)
-			spell[i] = readstring();
+        {
+            // Read every entry even when there is no room, so nothing is left
+            // unread in the message; only store the first MAX_SPELLS.
+            string spell_name = readstring();
+            if (i < MAX_SPELLS)
+                spell[i] = spell_name;
+        }
+        if (spell_count > MAX_SPELLS)
+            spell_count = MAX_SPELLS;
 	}
 	// last login update, for map transfers
 	if (event == CSQC_LASTLOGIN)

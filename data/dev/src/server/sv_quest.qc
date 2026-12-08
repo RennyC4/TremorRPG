@@ -6,6 +6,8 @@ float(entity targ, string itemname, float count) AddToInventory;
 void(entity player, entity q) Quest_SendDescription;
 string(string filename) SaveFile_TempName; // sv_saveload.qc, compiled after this file
 float(string filename) SaveFile_AtomicReplace; // sv_saveload.qc, compiled after this file
+float(string filename) SaveFile_VerifyFileChecksum; // sv_saveload.qc, compiled after this file
+float(string filename) SaveFile_CommitFile; // sv_saveload.qc, compiled after this file
 
 //
 // Quest status
@@ -1172,10 +1174,35 @@ void(entity player, string id) Quest_TurnIn =
 	}
 
 	//
+	// Give the item reward first: if the inventory is full the reward
+	// would be lost, so refuse the turn-in instead of consuming it.
+	// The quest stays COMPLETE, so the player can free up space and
+	// turn it in again.
+	//
+
+	string eventlog_print;
+
+	if (q.reward_item)
+	{
+		if (q.reward_item_count > 0)
+		{
+			if (!AddToInventory(player, q.reward_item, q.reward_item_count))
+			{
+				sprint(player, PRINT_HIGH, "Your inventory is full! Free up some space, then turn in the quest again.\n");
+				dprint(sprintf("^3Quest_TurnIn: %s inventory full, %s not turned in\n", player.netname, id));
+				return;
+			}
+			Client_PlaySound(player, "item/get.wav"); // sound
+			eventlog_print = strcat("Acquired ", ftos(q.reward_item_count), " ", q.reward_item, "\n");
+			EventLog(player, eventlog_print);
+		}
+	}
+
+	//
 	// Update event box before quest rewards are given
 	//
 
-	string eventlog_print = strcat("^3", q.quest_name, " completed\n");
+	eventlog_print = strcat("^3", q.quest_name, " completed\n");
 	EventLog(player, eventlog_print);
 
 	//
@@ -1191,21 +1218,6 @@ void(entity player, string id) Quest_TurnIn =
 
 	if (q.reward_gold > 0)
 		GiveGold(player, world, q.reward_gold, q.reward_gold);
-
-	//
-	// Give item reward
-	//
-
-	if (q.reward_item)
-	{
-		if (q.reward_item_count > 0)
-		{
-			Client_PlaySound(player, "item/get.wav"); // sound
-			AddToInventory(player, q.reward_item, q.reward_item_count);
-			eventlog_print = strcat("Acquired ", ftos(q.reward_item_count), " ", q.reward_item, "\n");
-			EventLog(player, eventlog_print);
-		}
-	}
 
 	//
 	// Mark complete
@@ -1448,6 +1460,15 @@ void(entity player, string type, string target, float amount) Quest_Event =
 // Save player quest progress
 //
 
+// Login name whose quest file failed verification on both copies (see Quest_LoadPlayer).
+// Quest_SavePlayer refuses while this is set, so a refused load can never be followed by a
+// save that overwrites the corrupt file with an empty quest list. Cleared by a later
+// successful load of the same name. Single slot: two players failing at once keeps only the
+// latest name (rare; both failures are logged). Note this also blocks a brand-new character
+// that reuses the name while both copies are still corrupt — the file is unrecoverable from
+// disk either way, so it stays blocked until an admin repairs it.
+string quest_load_failed_name;
+
 void(entity player) Quest_SavePlayer =
 {
 	float f;
@@ -1467,6 +1488,18 @@ void(entity player) Quest_SavePlayer =
 	player.quest_save_pending = FALSE; // see Save_MarkQuests / Player_FlushPendingSaves
 
 	filename = strcat("chr/", player.loginname, ".qst");
+
+	// A load that failed verification on both copies (see Quest_LoadPlayer) must not be
+	// followed by a save: the in-memory list is empty and writing it would destroy the
+	// corrupt file for good. CSEv_Player_SaveChar calls this on every login / logout /
+	// map transfer, so without this check a corrupt quest file would be wiped in the same
+	// login that refused to load it.
+	if (quest_load_failed_name != "" && quest_load_failed_name == player.loginname)
+	{
+		dprint(sprintf("^1Quest_SavePlayer: not saving %s, the quest file failed verification\n", filename));
+		return;
+	}
+
 	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
 	// truncate the live quest file
 	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
@@ -1522,7 +1555,9 @@ void(entity player) Quest_SavePlayer =
 	}
 
 	fclose(f);
-	SaveFile_AtomicReplace(filename);
+	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+	// keeping the previous good copy as <filename>.bak
+	SaveFile_CommitFile(filename);
 };
 
 //
@@ -1552,11 +1587,67 @@ void(entity player) Quest_LoadPlayer =
 
 	entity quest;
 
+	string loadfile;
+	float from_backup = FALSE;
+
 	filename = strcat("chr/", player.loginname, ".qst");
-	f = fopen(filename, FILE_READ);
+
+	// Which copy do we trust? The live file if it verifies (a missing CHECKSUM line means a
+	// legacy file, accepted on its contents); the backup if the live file is missing or fails
+	// verification and the backup verifies. If neither verifies, refuse: loading partial data
+	// would let the next save rewrite the file without it. A missing live file with no backup
+	// is normal (no quests yet), not an error.
+	float live = fopen(filename, FILE_READ);
+	if (live >= 0)
+	{
+		fclose(live);
+		if (!SaveFile_VerifyFileChecksum(filename))
+		{
+			if (SaveFile_VerifyFileChecksum(strcat(filename, ".bak")))
+			{
+				loadfile = strcat(filename, ".bak");
+				from_backup = TRUE;
+				dprint("^3Quest_LoadPlayer: quest file failed its checksum, loading the backup\n");
+			}
+			else
+			{
+				dprint("^1Quest_LoadPlayer: quest file and its backup failed their checksums, refusing to load\n");
+				quest_load_failed_name = player.loginname; // Quest_SavePlayer refuses while this is set
+				return;
+			}
+		}
+		else
+			loadfile = filename;
+	}
+	else
+	{
+		float bak = fopen(strcat(filename, ".bak"), FILE_READ);
+		if (bak < 0)
+			return; // No quest file yet
+		fclose(bak);
+		if (SaveFile_VerifyFileChecksum(strcat(filename, ".bak")))
+		{
+			loadfile = strcat(filename, ".bak");
+			from_backup = TRUE;
+			dprint("^3Quest_LoadPlayer: no live quest file, loading the backup\n");
+		}
+		else
+		{
+			dprint("^1Quest_LoadPlayer: no live quest file and its backup failed its checksum, refusing to load\n");
+			quest_load_failed_name = player.loginname; // Quest_SavePlayer refuses while this is set
+			return;
+		}
+	}
+
+	f = fopen(loadfile, FILE_READ);
 
 	if (f < 0)
 		return; // No quest file yet
+
+	// A good load clears a previous failure for this name (the file was repaired, or the
+	// backup below was just promoted back to the live file)
+	if (quest_load_failed_name == player.loginname)
+		quest_load_failed_name = "";
 
 	//
 	// Reset current quests
@@ -1699,6 +1790,12 @@ void(entity player) Quest_LoadPlayer =
 		player.player_quest_count++;
 	}
 	fclose(f);
+
+	// The live file was corrupt (or missing): write the good backup data back now, so the
+	// next load reads the live file and a crash before logout can't lose the repair. The
+	// quest file has no revision check, so the next normal save would do this anyway.
+	if (from_backup)
+		Quest_SavePlayer(player);
 
 	Quest_ScheduleMarkerRefresh(player);
 };

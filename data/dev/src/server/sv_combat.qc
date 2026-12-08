@@ -991,6 +991,25 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		if (targ.jumpattack_hit_finished > time)
 			continue;
 
+		// Line of sight: a cleave is a physical swing, it cannot reach
+		// through walls. Trace attacker -> target, ignoring other entities
+		// (MOVE_NOMONSTERS, same pattern as visible() in sv_enemy_ai.qc);
+		// anything solid in between blocks the hit.
+		traceline(attacker.origin, targ.origin, MOVE_NOMONSTERS, attacker);
+		if (trace_fraction < 1)
+			continue;
+
+		// Facing: the cleave sphere is centred ahead of the attacker but
+		// extends behind them, so without this anything directly behind
+		// the attacker gets hit. Generous front half-plane (yaw only, so
+		// height and look pitch don't matter) — side targets at the edge
+		// of the swing still get hit. Same yaw-only pattern as check_block.
+		makevectors([0, attacker.angles_y, 0]);
+		vector to_targ = targ.origin - attacker.origin;
+		to_targ_z = 0;
+		if (normalize(to_targ) * v_forward <= 0)
+			continue;
+
         // Prevent duplicate hits per swing
         if (targ.last_hit_attacker == attacker && targ.last_hit_attackid == attacker.attack_id)
             continue;

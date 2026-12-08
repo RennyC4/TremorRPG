@@ -2291,6 +2291,11 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 
 		self.spell_equipped = "None";
 
+		// A reused client slot can still carry the previous occupant's marriage: clear it (and
+		// the last-login day) before the creation save, so the fresh .chr has no SPOUSE.
+		self.spouse = "";
+		self.lastlogin_days = 0;
+
 		Hotbar_Clear(self); // a new character starts with an empty hotbar
 
 		forceinfokey(self, "name", LOGIN_NAME);

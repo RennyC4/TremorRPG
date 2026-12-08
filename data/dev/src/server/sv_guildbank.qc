@@ -143,6 +143,9 @@ void(string gname) GBank_Defaults =
 	gb_rev = 0;
 };
 
+float(string gname) GBank_ReadRev; // defined below; GBank_Load adopts the live REV when promoting a backup
+float() GBank_Save; // defined below; GBank_Load promotes a backup through it
+
 // Read guild gname's bank into memory (an empty one if it has no file yet)
 void(string gname) GBank_Load =
 {
@@ -161,7 +164,59 @@ void(string gname) GBank_Load =
 	if (gname == "")
 		return;
 
-	f = fopen(GBank_FileName(gname), FILE_READ);
+	string filename = GBank_FileName(gname);
+	string loadfile = filename;
+	float from_backup = FALSE;
+
+	// Which copy do we trust? The live file if it verifies (a missing CHECKSUM line means a
+	// legacy file, accepted on its contents); the backup if the live file is missing or fails
+	// verification and the backup verifies. If neither verifies, refuse: loading partial data
+	// would let the next save rewrite the file without it. A missing live file with no backup
+	// is normal (nothing stored yet), not an error.
+	float live = fopen(filename, FILE_READ);
+	if (live >= 0)
+	{
+		fclose(live);
+		if (!SaveFile_VerifyFileChecksum(filename))
+		{
+			if (SaveFile_VerifyFileChecksum(strcat(filename, ".bak")))
+			{
+				loadfile = strcat(filename, ".bak");
+				from_backup = TRUE;
+				print("^3Guild Bank: bank file failed its checksum, loading the backup\n");
+			}
+			else
+			{
+				print("^1Guild Bank: bank file and its backup failed their checksums, refusing to load\n");
+				// The REV check in GBank_Save refuses to overwrite any file whose REV differs
+				// from this, so a refused load can never be followed by a save that destroys
+				// the corrupt file (the action just fails and refunds instead)
+				gb_rev = -1;
+				return;
+			}
+		}
+	}
+	else
+	{
+		float bak = fopen(strcat(filename, ".bak"), FILE_READ);
+		if (bak < 0)
+			return; // nothing stored yet
+		fclose(bak);
+		if (SaveFile_VerifyFileChecksum(strcat(filename, ".bak")))
+		{
+			loadfile = strcat(filename, ".bak");
+			from_backup = TRUE;
+			print("^3Guild Bank: no live bank file, loading the backup\n");
+		}
+		else
+		{
+			print("^1Guild Bank: no live bank file and its backup failed its checksum, refusing to load\n");
+			gb_rev = -1;
+			return;
+		}
+	}
+
+	f = fopen(loadfile, FILE_READ);
 	if (f < 0)
 		return; // nothing stored yet
 
@@ -240,6 +295,21 @@ void(string gname) GBank_Load =
 		}
 	}
 	fclose(f);
+
+	// The live file was corrupt (or missing): write the good backup data back now, so the
+	// next load reads the live file and a crash before the next bank action can't lose the
+	// repair. This also adopts the live file's REV first: GBank_Save refuses to overwrite a
+	// file whose REV differs from the loaded one, and the backup's REV is older than the
+	// live file's, so without this the next save would be refused forever. GBank_Load runs
+	// before every bank action, but the promote only fires on the first load after the
+	// corruption — after that the live file is good again.
+	if (from_backup)
+	{
+		float live_rev = GBank_ReadRev(gname);
+		gb_rev = (live_rev < 0) ? 0 : live_rev;
+		if (!GBank_Save())
+			print("^1Guild Bank: couldn't write the bank file back from its backup\n");
+	}
 };
 
 // The REV= of guild gname's bank file on disk right now. -1 if there is no file yet,
@@ -272,7 +342,7 @@ float(string gname) GBank_ReadRev =
 	return 0;
 };
 
-// Write the bank file atomically (temp file + rename, see SaveFile_AtomicReplace in sv_saveload.qc),
+// Write the bank file atomically (temp file + rename, see SaveFile_CommitFile in sv_saveload.qc),
 // with a revision check just before the swap: if another map node saved since we loaded, refuse
 // instead of silently overwriting their change. Every bank action already handles FALSE by
 // refunding the player and telling them to retry, so a contested action fails safe. Honest limit:
@@ -337,7 +407,9 @@ float() GBank_Save =
 		}
 	}
 
-	if (!SaveFile_AtomicReplace(GBank_FileName(gb_guild)))
+	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+	// keeping the previous good copy as <filename>.bak
+	if (!SaveFile_CommitFile(GBank_FileName(gb_guild)))
 	{
 		fremove(tmp);
 		print("^1Guild Bank: can't write ", GBank_FileName(gb_guild), "\n");

@@ -255,17 +255,75 @@ void(entity p) Friends_Clear =
 	p.friend_count = 0;
 };
 
+// Login name whose friends file failed verification on both copies (see Friends_Load).
+// Friends_Save refuses while this is set, so a refused load can never be followed by a save
+// that overwrites the corrupt file with an empty friends list. Cleared by a later successful
+// load of the same name, or by Social_NewCharacter (a new character starts with no friends).
+// Single slot: two players failing at once keeps only the latest name (rare; both failures
+// are logged).
+string friends_load_failed_name;
+
+void(entity p) Friends_Save; // defined below; Friends_Load promotes a backup through it
+
 void(entity p) Friends_Load =
 {
 	float f;
 	string line;
-
-	Friends_Clear(p);
+	string filename = strcat("chr/", p.loginname, ".fri");
+	string loadfile = filename;
+	float from_backup = FALSE;
 
 	if (!CharName_IsSafe(p.loginname))
 		return;
 
-	f = fopen(strcat("chr/", p.loginname, ".fri"), FILE_READ);
+	// Which copy do we trust? The live file if it verifies (a missing CHECKSUM line means a
+	// legacy file, accepted on its contents); the backup if the live file is missing or fails
+	// verification and the backup verifies. If neither verifies, refuse without clearing the
+	// in-memory list: loading partial data would let the next save rewrite the file without
+	// it. A missing live file with no backup is normal (no friends yet), not an error.
+	float live = fopen(filename, FILE_READ);
+	if (live >= 0)
+	{
+		fclose(live);
+		if (!SaveFile_VerifyFileChecksum(filename))
+		{
+			if (SaveFile_VerifyFileChecksum(strcat(filename, ".bak")))
+			{
+				loadfile = strcat(filename, ".bak");
+				from_backup = TRUE;
+				print("^3Social: friends file failed its checksum, loading the backup\n");
+			}
+			else
+			{
+				print("^1Social: friends file and its backup failed their checksums, refusing to load\n");
+				friends_load_failed_name = p.loginname; // Friends_Save refuses while this is set
+				return;
+			}
+		}
+	}
+	else
+	{
+		float bak = fopen(strcat(filename, ".bak"), FILE_READ);
+		if (bak < 0)
+			return; // no friends yet
+		fclose(bak);
+		if (SaveFile_VerifyFileChecksum(strcat(filename, ".bak")))
+		{
+			loadfile = strcat(filename, ".bak");
+			from_backup = TRUE;
+			print("^3Social: no live friends file, loading the backup\n");
+		}
+		else
+		{
+			print("^1Social: no live friends file and its backup failed its checksum, refusing to load\n");
+			friends_load_failed_name = p.loginname; // Friends_Save refuses while this is set
+			return;
+		}
+	}
+
+	Friends_Clear(p);
+
+	f = fopen(loadfile, FILE_READ);
 	if (f < 0)
 		return; // no friends yet
 
@@ -273,6 +331,10 @@ void(entity p) Friends_Load =
 	{
 		line = Social_StripCR(line);
 		if (line == "")
+			continue;
+		// The checksum line is file metadata, not a friend (a friend named CHECKSUM=...
+		// can't be stored — same reserved prefix as the .chr checksum)
+		if (substring(line, 0, 9) == "CHECKSUM=")
 			continue;
 		if (p.friend_count >= SOCIAL_MAX_FRIENDS)
 			break;
@@ -283,6 +345,17 @@ void(entity p) Friends_Load =
 		p.friend_count = p.friend_count + 1;
 	}
 	fclose(f);
+
+	// A good load clears a previous failure for this name (the file was repaired, or the
+	// backup below was just promoted back to the live file)
+	if (friends_load_failed_name == p.loginname)
+		friends_load_failed_name = "";
+
+	// The live file was corrupt (or missing): write the good backup data back now, so the
+	// next load reads the live file and a crash before the next friends change can't lose
+	// the repair. Friends are otherwise only saved when the list changes.
+	if (from_backup)
+		Friends_Save(p);
 };
 
 void(entity p) Friends_Save =
@@ -294,6 +367,16 @@ void(entity p) Friends_Save =
 		return;
 
 	string filename = strcat("chr/", p.loginname, ".fri");
+
+	// A load that failed verification on both copies (see Friends_Load) must not be followed
+	// by a save: the in-memory list is empty and writing it would destroy the corrupt file
+	// for good.
+	if (friends_load_failed_name != "" && friends_load_failed_name == p.loginname)
+	{
+		print("^1Social: not saving the friends list of ", p.loginname, ", it failed verification\n");
+		return;
+	}
+
 	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
 	// truncate the live friends file
 	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
@@ -306,7 +389,9 @@ void(entity p) Friends_Save =
 	for (i = 0; i < p.friend_count; i++)
 		fputs(f, p.friend_name[i], "\n");
 	fclose(f);
-	SaveFile_AtomicReplace(filename);
+	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+	// keeping the previous good copy as <filename>.bak
+	SaveFile_CommitFile(filename);
 };
 
 // The whole friends list to the client (CSQC_SOCIAL_FRIENDS + one CSQC_SOCIAL_FRIEND each), then ask the
@@ -571,6 +656,9 @@ void(float g) Guild_Delete =
 	guild_motd[g] = "";
 };
 
+float() Guild_ReadRev; // defined below; Guild_Load adopts the live REV when promoting a backup
+float() Guild_Save; // defined below; Guild_Load promotes a backup through it
+
 // Read the file into memory (the file is the master copy, see the top of this file)
 void() Guild_Load =
 {
@@ -582,10 +670,60 @@ void() Guild_Load =
 	string key;
 	string value;
 	string mname;
+	string loadfile = GUILD_FILE;
+	float from_backup = FALSE;
 
 	Guild_Clear();
 
-	f = fopen(GUILD_FILE, FILE_READ);
+	// Which copy do we trust? The live file if it verifies (a missing CHECKSUM line means a
+	// legacy file, accepted on its contents); the backup if the live file is missing or fails
+	// verification and the backup verifies. If neither verifies, refuse: loading partial data
+	// would let the next save rewrite the file without it. A missing live file with no backup
+	// is normal (no guilds yet), not an error.
+	float live = fopen(GUILD_FILE, FILE_READ);
+	if (live >= 0)
+	{
+		fclose(live);
+		if (!SaveFile_VerifyFileChecksum(GUILD_FILE))
+		{
+			if (SaveFile_VerifyFileChecksum(strcat(GUILD_FILE, ".bak")))
+			{
+				loadfile = strcat(GUILD_FILE, ".bak");
+				from_backup = TRUE;
+				print("^3Social: guild file failed its checksum, loading the backup\n");
+			}
+			else
+			{
+				print("^1Social: guild file and its backup failed their checksums, refusing to load\n");
+				// The REV check in Guild_Save refuses to overwrite any file whose REV differs
+				// from this, so a refused load can never be followed by a save that destroys
+				// the corrupt file (a lost race just reloads and tries again)
+				guild_rev = -1;
+				return;
+			}
+		}
+	}
+	else
+	{
+		float bak = fopen(strcat(GUILD_FILE, ".bak"), FILE_READ);
+		if (bak < 0)
+			return; // no guilds yet
+		fclose(bak);
+		if (SaveFile_VerifyFileChecksum(strcat(GUILD_FILE, ".bak")))
+		{
+			loadfile = strcat(GUILD_FILE, ".bak");
+			from_backup = TRUE;
+			print("^3Social: no live guild file, loading the backup\n");
+		}
+		else
+		{
+			print("^1Social: no live guild file and its backup failed its checksum, refusing to load\n");
+			guild_rev = -1;
+			return;
+		}
+	}
+
+	f = fopen(loadfile, FILE_READ);
 	if (f < 0)
 		return; // no guilds yet
 
@@ -651,6 +789,19 @@ void() Guild_Load =
 		if (guild_name[g] == "")
 			Guild_Delete(g);
 	}
+
+	// The live file was corrupt (or missing): write the good backup data back now, so the
+	// next load reads the live file and a crash before the next guild action can't lose the
+	// repair. This also adopts the live file's REV first: Guild_Save refuses to overwrite a
+	// file whose REV differs from the loaded one, and the backup's REV is older than the
+	// live file's, so without this the next save would be refused forever.
+	if (from_backup)
+	{
+		float live_rev = Guild_ReadRev();
+		guild_rev = (live_rev < 0) ? 0 : live_rev;
+		if (!Guild_Save())
+			print("^1Social: couldn't write the guild file back from its backup\n");
+	}
 };
 
 // The REV= of the guild file on disk right now. -1 if there is no file yet, 0 for a legacy
@@ -682,7 +833,7 @@ float() Guild_ReadRev =
 	return 0;
 };
 
-// Write the guild file atomically (temp file + rename, see SaveFile_AtomicReplace in sv_saveload.qc),
+// Write the guild file atomically (temp file + rename, see SaveFile_CommitFile in sv_saveload.qc),
 // with a revision check just before the swap: if another map node saved since we loaded, refuse
 // instead of silently overwriting their change. The caller reloads and the player retries, which
 // re-reads the fresh state. Honest limit: two nodes can still both pass the check in the same
@@ -739,7 +890,9 @@ float() Guild_Save =
 		}
 	}
 
-	if (!SaveFile_AtomicReplace(GUILD_FILE))
+	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+	// keeping the previous good copy as guilds.gld.bak
+	if (!SaveFile_CommitFile(GUILD_FILE))
 	{
 		fremove(tmp);
 		print("^1Social: can't write ", GUILD_FILE, "\n");
@@ -1202,12 +1355,15 @@ void(entity p) Marriage_DivorceOffline =
 // Repair a one-sided marriage on login: if our spouse's file is gone, or it says they are married to
 // someone else (they divorced us while we were away), we are unmarried. This is what makes a
 // unilateral divorce work: the other side is fixed here, on their next login.
-void(entity p) Marriage_Repair =
+// Returns TRUE when it voided the marriage. It does NOT tell the client itself: the caller must
+// call Marriage_SendState (Social_Think does so only when TRUE; Social_PlayerLoaded sends state
+// unconditionally on login, so it must not double-send here).
+float(entity p) Marriage_Repair =
 {
 	string old;
 
 	if (p.spouse == "")
-		return;
+		return FALSE;
 
 	old = p.spouse;
 	if (!LoadCharacterFile(strcat("chr/", p.spouse, ".chr")))
@@ -1221,10 +1377,11 @@ void(entity p) Marriage_Repair =
 	}
 
 	if (p.spouse != "")
-		return;
+		return FALSE;
 
 	Social_Notify(p, sprintf("^3Your marriage to ^5%s ^7has ended.", old));
 	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
+	return TRUE;
 };
 
 // Pending proposal on a player of this node, and the dialog on their screen
@@ -2339,7 +2496,16 @@ void(entity p) Social_NewCharacter =
 	string gname = "";
 	float m;
 
+	// Nothing may carry over from a deleted character with the same name — including a marriage
+	// left on this reused client slot. Clear it (and the last-login day) before the creation save.
+	p.spouse = "";
+	p.lastlogin_days = 0;
+
 	Friends_Clear(p);
+	// A new character starts with no friends, so a failed load recorded for this name must
+	// not block the intentional overwrite below
+	if (friends_load_failed_name == p.loginname)
+		friends_load_failed_name = "";
 	Friends_Save(p); // overwrites a leftover friends file
 
 	Guild_Load();
@@ -2394,6 +2560,8 @@ void(entity p) Social_PlayerLeft =
 	Friends_Clear(p);
 	p.guildname = "";
 	p.guild_rank = GUILD_RANK_MEMBER;
+	p.spouse = ""; // must not carry over to whoever gets this client slot next
+	p.lastlogin_days = 0;
 	p.ginvite_guild = "";
 	p.ginvite_from = "";
 	p.ginvite_expire = 0;
@@ -2456,7 +2624,8 @@ void(entity p) Social_Think =
 		if (time > p.marriage_check_time)
 		{
 			p.marriage_check_time = time + 60;
-			Marriage_Repair(p);
+			if (Marriage_Repair(p))
+				Marriage_SendState(p); // the client must hear the marriage is over, not just the HUD
 		}
 	}
 
