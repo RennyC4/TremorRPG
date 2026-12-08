@@ -52,10 +52,26 @@ index 9ab9f4e..9a9b177 100644
  	// guild name ran into the Skills / Inventory panel.
  	string guildtext = "";
 diff --git a/data/dev/src/client/cl_main.qc b/data/dev/src/client/cl_main.qc
-index b08b88a..e0a5aed 100644
+index b08b88a..fca4dd2 100644
 --- a/data/dev/src/client/cl_main.qc
 +++ b/data/dev/src/client/cl_main.qc
-@@ -1519,7 +1519,11 @@ void(float flIsNew) CSQC_Ent_Update =
+@@ -1115,6 +1115,15 @@ void() CSQC_Parse_Event =
+ 			Social_Parse(event);
+ 	}
+ 
++	// marriage (cl_social.qc). Separate range: the marriage ids (42-44) sit above
++	// CSQC_SOCIAL_INSPECT (36), so the block above never routes them, and an unrouted event
++	// leaves its payload in the stream and desyncs the client (crash on login, 2026-12-08).
++	if (event >= CSQC_SOCIAL_MARRIAGE)
++	{
++		if (event <= CSQC_SOCIAL_DIVORCE)
++			Social_Parse(event);
++	}
++
+ 	// guild bank (cl_guildbank.qc)
+ 	if (event >= CSQC_GBANK_INFO)
+ 	{
+@@ -1519,7 +1528,11 @@ void(float flIsNew) CSQC_Ent_Update =
          }
          if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
          if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}

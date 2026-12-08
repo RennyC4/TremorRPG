@@ -47,6 +47,15 @@ Players can marry each other. One spouse only, male + female only.
 - New server<->client events use IDs 42/43/44 (CSQC_SOCIAL_MARRIAGE /
   CSQC_SOCIAL_PROPOSE / CSQC_SOCIAL_DIVORCE). IDs 37/38/39 were already taken
   by the guild bank events — do not reuse them.
+- The client dispatcher (cl_main.qc) routes events to Social_Parse by RANGE,
+  not by individual id. The social range ends at CSQC_SOCIAL_INSPECT (36),
+  so the marriage ids (42-44) need their own range block, added in cl_main.qc.
+  An event id that is merely unused is NOT enough: an unrouted event leaves
+  its payload in the stream and desyncs the client. This was the login crash
+  on 2026-12-08 — the server sent CSQC_SOCIAL_MARRIAGE during login, the
+  client had no route for it, and the unread string desynced everything
+  after it. Any future event id must be added to a dispatch range, not just
+  defined in enums.qc.
 - The guild send flag was renamed ESF_GUILD -> ESF_SOCIAL (same bit, 16384):
   it now carries the guild name AND the spouse name, in that order. The flag
   fires when either changes. All 16 bits of the flags short were already used,
@@ -97,6 +106,10 @@ Server AND client changed, and the protocol changed (new CSQC events and the
 ESF_SOCIAL payload now carries a second string), so rebuild **both**
 `qwprogs.dat` and `csprogs.dat` from the same commit. A mixed old/new
 client-server pair will misread the social-tags payload and the new events.
+
+The 2026-12-08 crash fix (dispatch range in cl_main.qc) is client-only:
+rebuilding `csprogs.dat` is the one that matters for it. Rebuilding both
+from the same commit is fine too.
 
 ## Known edge cases (not yet handled)
 
