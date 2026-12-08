@@ -9,7 +9,10 @@
 // Deposit
 void(string input) CSEv_User_BankDeposit_s =
 {
-	// Must be standing at a banker NPC
+	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
 		return;
 
@@ -47,7 +50,10 @@ void(string input) CSEv_User_BankDeposit_s =
 // Withdraw
 void(string input) CSEv_User_BankWithdraw_s =
 {
-	// Must be standing at a banker NPC
+	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
 		return;
 
@@ -85,7 +91,10 @@ void(string input) CSEv_User_BankWithdraw_s =
 // Deposit all carried gold
 void(string input) CSEv_User_BankDepositAll_s =
 {
-	// Must be standing at a banker NPC
+	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
 		return;
 
@@ -109,7 +118,10 @@ void(string input) CSEv_User_BankDepositAll_s =
 // Withdraw all bank gold
 void(string input) CSEv_User_BankWithdrawAll_s =
 {
-	// Must be standing at a banker NPC
+	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
 		return;
 

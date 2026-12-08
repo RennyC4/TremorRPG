@@ -316,7 +316,7 @@ void() Player_CastMagic = // called from player postthink
 
 void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 {
-	if (self.deadflag == DEAD_DEAD || self.health <= 0)
+	if (self.classname != "player" || !self.loggedin || self.deadflag == DEAD_DEAD || self.health <= 0)
 		return;
 	if (self.spell_equipped == "None")
 		return;

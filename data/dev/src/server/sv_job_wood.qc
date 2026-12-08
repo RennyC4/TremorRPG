@@ -10,7 +10,12 @@
 
 void() CSEv_PlayerSellLumber =
 {
-    if (self.classname != "player" || !self.loggedin || !NPC_PlayerNear(self))
+    if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || !NPC_PlayerNear(self))
+        return;
+
+    // Lumber is bought only by Halvar, the lumber NPC (type 2, data/dev/bsps/mill.map).
+    // Any other NPC must not pay out for it, even when standing next to them.
+    if (self.npc_last_talk.type != 2 || self.npc_last_talk.netname != "Halvar")
         return;
 
     float i;

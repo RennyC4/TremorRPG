@@ -1,0 +1,951 @@
+//
+// NPCs, most are defined in the maps themselves (hmp / bsp)
+//
+
+void(entity targ, entity client) SendNPCInventory;
+void(entity player) DeleteInventory;
+void() npc_ai_think;
+// Vendor stock cache (sv_itemcache.qc, compiled after this file).
+float(string npcname) VendorCache_Count;
+string(string npcname, float at) VendorCache_Item;
+float(string npcname, float at) VendorCache_ItemPrice;
+.string npc_dialog; // reference npc file scripts
+
+.string npc_quests;
+.string npc_turnins;
+
+#define NPC_USE_RANGE 160 // slightly more than USEDISTANCE to allow for hull size / small movements
+
+// Is the player still close to the NPC they last talked to?
+float(entity player) NPC_PlayerNear =
+{
+	entity npc;
+
+	npc = player.npc_last_talk;
+
+	if (!npc)
+		return FALSE;
+
+	if (npc.classname != "npc")
+		return FALSE;
+
+	if (vlen(player.origin - npc.origin) > NPC_USE_RANGE)
+		return FALSE;
+
+	return TRUE;
+};
+
+// Does a newline separated list (npc_quests / npc_turnins) contain this quest id?
+float(string list, string id) NPC_ListHas =
+{
+	string line;
+	string entry;
+	float pos;
+
+	line = list;
+
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+
+		if (pos >= 0)
+		{
+			entry = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			entry = line;
+			line = "";
+		}
+
+		if (strtolower(entry) == id)
+			return TRUE;
+	}
+
+	return FALSE;
+};
+
+// Is the player standing next to an NPC that offers this quest? Used by the
+// quest preview handler in sv_quest.qc, which is compiled before the npc_*
+// fields are declared here, so it can't read npc_quests itself.
+float(entity player, string id) NPC_OffersQuest =
+{
+	if (!NPC_PlayerNear(player))
+		return FALSE;
+	return NPC_ListHas(player.npc_last_talk.npc_quests, id);
+};
+
+//
+// Greeting / farewell voice lines, like WoW: a random line when the dialogue opens and when you leave.
+// Files: sound/npc/greet_m1..12, bye_m1..10, greet_f1..12, bye_f1..10 (.wav)
+// Played only to the player talking. Gender comes from the map key "gender" ("Male" / "Female"),
+// otherwise from the model name (models/wizard_f.glb = female, anything else = male).
+//
+#define NPC_VOICE_GREET_M 12
+#define NPC_VOICE_BYE_M 10
+#define NPC_VOICE_GREET_F 12
+#define NPC_VOICE_BYE_F 10
+#define NPC_VOICE_GREET_DELAY 1.5 // spam-clicking an NPC doesn't stack greetings
+
+.float npc_greet_last; // last line heard, never the same one twice in a row
+.float npc_bye_last;
+.float npc_greet_finished;
+
+float(entity npc) NPC_IsFemale =
+{
+	string g;
+
+	g = strtolower(npc.gender);
+	if (g == "female" || g == "f")
+		return TRUE;
+	if (g == "male" || g == "m")
+		return FALSE;
+
+	if (strstrofs(strtolower(npc.model), "_f.", 0) >= 0)
+		return TRUE;
+
+	return FALSE;
+};
+
+void(entity npc, entity player, float farewell) NPC_PlayVoice =
+{
+	string prefix;
+	float count, last, n;
+
+	if (!npc || npc.classname != "npc")
+		return;
+
+	if (farewell)
+	{
+		last = player.npc_bye_last;
+		if (NPC_IsFemale(npc))
+		{
+			prefix = "bye_f";
+			count = NPC_VOICE_BYE_F;
+		}
+		else
+		{
+			prefix = "bye_m";
+			count = NPC_VOICE_BYE_M;
+		}
+	}
+	else
+	{
+		if (time < player.npc_greet_finished)
+			return;
+
+		last = player.npc_greet_last;
+		if (NPC_IsFemale(npc))
+		{
+			prefix = "greet_f";
+			count = NPC_VOICE_GREET_F;
+		}
+		else
+		{
+			prefix = "greet_m";
+			count = NPC_VOICE_GREET_M;
+		}
+	}
+
+	n = floor(random() * count) + 1;
+	if (n > count)
+		n = count;
+	if (n == last && count > 1) // skip the line they just heard
+	{
+		n = n + 1;
+		if (n > count)
+			n = 1;
+	}
+
+	if (farewell)
+		player.npc_bye_last = n;
+	else
+	{
+		player.npc_greet_last = n;
+		player.npc_greet_finished = time + NPC_VOICE_GREET_DELAY;
+	}
+
+	Client_PlaySound(player, sprintf("npc/%s%g.wav", prefix, n));
+};
+
+float(entity npc, entity player) NPC_CountAvailableQuests;
+float(entity npc, entity player) NPC_CountTurnInQuests;
+
+//
+// Helper functions
+//
+
+void(entity npc) NPC_LoadDialogue =
+{
+	string contents = "";
+	string line = "";
+	string filename;
+	float f;
+
+	filename = strcat("npc/", npc.netname, "_d.txt");
+
+	f = fopen(filename, FILE_READ);
+
+	if (f < 0)
+	{
+		npc.npc_dialog = "";
+		return;
+	}
+
+	while ((line = fgets(f)))
+		contents = strcat(contents, line, "\n");
+
+	fclose(f);
+
+	npc.npc_dialog = contents;
+};
+
+#define NPC_MAX_LISTED_QUESTS 32 // must match the client's npc_available_id / npc_turnin_id arrays
+#define NPC_DIALOGUE_CHUNK 1000 // characters per packet, keeps every message well under the size limit
+
+string npc_send_id[NPC_MAX_LISTED_QUESTS];
+string npc_send_name[NPC_MAX_LISTED_QUESTS];
+float npc_send_left[NPC_MAX_LISTED_QUESTS]; // NPC_CollectCooldowns: seconds until the quest can be taken again
+
+// One pass over a newline separated quest list: keep the quests this player can be offered
+// (or turn in), up to NPC_MAX_LISTED_QUESTS. Results go in npc_send_id / npc_send_name.
+float(entity player, string list, float turnins) NPC_CollectQuests =
+{
+	float n = tokenizebyseparator(list, "\n");
+	float count = 0;
+	float i;
+	string id;
+	entity q;
+
+	for (i = 0; i < n && count < NPC_MAX_LISTED_QUESTS; i++)
+	{
+		id = strtolower(strtrim(argv(i)));
+		if (id == "")
+			continue;
+
+		if (turnins)
+		{
+			if (!Quest_CanTurnIn(player, id))
+				continue;
+		}
+		else if (!Quest_CanOffer(player, id))
+			continue;
+
+		q = Quest_Find(id);
+		if (!q)
+			continue;
+
+		npc_send_id[count] = q.quest_id;
+		npc_send_name[count] = q.quest_name;
+		count++;
+	}
+
+	return count;
+};
+
+// Repeatable quests this NPC offers that the player turned in and that are still on cooldown.
+// They are listed greyed out with a timer in the dialogue window. Results go in npc_send_id /
+// npc_send_name / npc_send_left.
+float(entity player, string list) NPC_CollectCooldowns =
+{
+	float n = tokenizebyseparator(list, "\n");
+	float count = 0;
+	float i;
+	float slot;
+	float left;
+	string id;
+	entity q;
+
+	for (i = 0; i < n && count < NPC_MAX_LISTED_QUESTS; i++)
+	{
+		id = strtolower(strtrim(argv(i)));
+		if (id == "")
+			continue;
+
+		q = Quest_Find(id);
+		if (!q || !q.quest_repeatable)
+			continue;
+
+		slot = Quest_PlayerHas(player, id);
+		left = Quest_CooldownLeft(player, slot); // 0 unless turned in and still cooling down (no tokenize inside)
+		if (left <= 0)
+			continue;
+
+		npc_send_id[count] = q.quest_id;
+		npc_send_name[count] = q.quest_name;
+		npc_send_left[count] = left;
+		count++;
+	}
+
+	return count;
+};
+
+void(entity npc, entity player) NPC_SendDialogue =
+{
+	float i;
+	float count;
+	float len;
+	string text;
+
+	text = npc.npc_dialog;
+	if (text == "")
+		text = "I have nothing to say.";
+
+	//
+	// Dialogue text in its own packets, split so any amount of text fits
+	//
+
+	len = strlen(text);
+	for (i = 0; i == 0 || i < len; i += NPC_DIALOGUE_CHUNK)
+	{
+		msg_entity = player;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_NPCDIALOGUE);
+		WriteByte(MSG_MULTICAST, (i == 0) ? 0 : 1); // 0 = new text, 1 = append
+		WriteString(MSG_MULTICAST, substring(text, i, NPC_DIALOGUE_CHUNK));
+		multicast([0,0,0], MULTICAST_ONE_R);
+	}
+
+	//
+	// NPC name and quest lists
+	//
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_NPCINFO);
+
+	WriteString(MSG_MULTICAST, npc.netname);
+
+	count = NPC_CollectQuests(player, npc.npc_quests, FALSE); // available
+	WriteByte(MSG_MULTICAST, count);
+	for (i = 0; i < count; i++)
+	{
+		WriteString(MSG_MULTICAST, npc_send_id[i]);
+		WriteString(MSG_MULTICAST, npc_send_name[i]);
+	}
+
+	count = NPC_CollectQuests(player, npc.npc_turnins, TRUE); // ready to turn in
+	WriteByte(MSG_MULTICAST, count);
+	for (i = 0; i < count; i++)
+	{
+		WriteString(MSG_MULTICAST, npc_send_id[i]);
+		WriteString(MSG_MULTICAST, npc_send_name[i]);
+	}
+
+	count = NPC_CollectCooldowns(player, npc.npc_quests); // repeatable, on cooldown (shown greyed out)
+	WriteByte(MSG_MULTICAST, count);
+	for (i = 0; i < count; i++)
+	{
+		WriteString(MSG_MULTICAST, npc_send_id[i]);
+		WriteString(MSG_MULTICAST, npc_send_name[i]);
+		WriteFloat(MSG_MULTICAST, npc_send_left[i]); // seconds left
+	}
+
+	multicast([0,0,0], MULTICAST_ONE_R);
+};
+
+float(entity npc, entity player) NPC_CountAvailableQuests =
+{
+	string line;
+	string id;
+	float count;
+	float pos;
+
+	count = 0;
+
+	line = npc.npc_quests;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(id);
+		if (Quest_CanOffer(player, id))
+			count++;
+	}
+
+	return count;
+};
+
+
+float(entity npc, entity player) NPC_CountTurnInQuests =
+{
+	string line;
+	string id;
+	float count;
+	float pos;
+
+	count = 0;
+
+	line = npc.npc_turnins;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(id);
+		if (Quest_CanTurnIn(player, id))
+			count++;
+	}
+
+	return count;
+};
+
+//
+// NPC_CommitState - Networking, mostly used for monsters / npcs
+//
+// Snapshot of the last sent values. Origin / velocity are NOT snapshotted here: they have dead zones
+// (Monster_SendFlags / Ally_SendFlags), so they are snapshotted there, only when actually sent —
+// snapshotting them here every think would move the baseline under unsent drift and the client
+// would never catch up.
+//
+void(entity e) NPC_CommitState =
+{
+    e.last_angles = e.angles;
+    e.last_angles_q = [Net_AngleQ(e.angles_x), Net_AngleQ(e.angles_y), Net_AngleQ(e.angles_z)]; // angles as sent
+    e.last_flags = e.flags;
+    e.last_effects = e.effects;
+    e.last_health = e.health;
+    e.last_max_health = e.max_health;
+    e.last_modelindex = e.modelindex;
+    e.last_main_hand = e.main_hand;
+    e.last_off_hand = e.off_hand;
+    e.last_anistate = e.anistate;
+    e.last_attack_speed = e.attack_speed;
+    e.last_attack_seq = e.attack_seq;
+	e.last_alpha = e.alpha;
+	e.last_displayname = e.displayname;
+	e.last_speed = e.speed;
+	e.last_level = e.level;
+	e.last_ai_mode = e.ai_mode;
+	e.last_movetype = e.movetype;
+};
+
+void(string id) CSEv_QuestAccept_s =
+{
+	entity q;
+
+	id = strtolower(id);
+
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
+	if (!Quest_FloodOk(self))
+		return;
+
+	// Must be near an NPC that actually offers this quest
+	if (!NPC_PlayerNear(self) || !NPC_ListHas(self.npc_last_talk.npc_quests, id))
+		return;
+
+	Quest_Accept(self, id);
+	q = Quest_Find(id);
+
+	// Quest_Accept can refuse (level too low, prerequisite, etc), don't show the accepted popup in that case
+	if (!Quest_IsActive(self, id))
+	{
+		if (self.npc_last_talk)
+			NPC_SendDialogue(self.npc_last_talk, self);
+
+		self.menu = MENU_DIALOGUE;
+		return;
+	}
+
+	msg_entity = self;
+
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_QUEST_NOTIFY); // the client uses progs/q_acpt.png itself (the path used to be sent every time)
+
+	if (q)
+		WriteString(MSG_MULTICAST, q.quest_name);
+	else
+		WriteString(MSG_MULTICAST, "");
+
+	multicast([0,0,0], MULTICAST_ONE_R);
+
+	if (self.npc_last_talk)
+		NPC_SendDialogue(self.npc_last_talk, self);
+
+	self.menu = MENU_DIALOGUE;
+};
+
+void(string id) CSEv_QuestTurnIn_s =
+{
+	id = strtolower(id);
+
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
+	if (!Quest_FloodOk(self))
+		return;
+
+	// Must be near an NPC that actually takes this quest. The dialogue is only
+	// re-sent when the turn-in actually proceeded: it used to be sent
+	// unconditionally, even when refused for distance or when npc_last_talk
+	// was world. (Quest_TurnIn itself is void, so "proceeded" here means the
+	// near-NPC + turn-in-list gate passed.)
+	if (NPC_PlayerNear(self) && NPC_ListHas(self.npc_last_talk.npc_turnins, id))
+	{
+		Quest_TurnIn(self, id);
+		if (self.npc_last_talk)
+			NPC_SendDialogue(self.npc_last_talk, self);
+	}
+};
+
+// Talking to an NPC whose repeatable quest is on cooldown: say when it's back
+void(entity npc, entity player) NPC_NotifyCooldowns =
+{
+	string line;
+	string id;
+	float pos;
+	float slot;
+	float left;
+	entity q;
+
+	line = npc.npc_quests;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(strtrim(id));
+		if (id == "")
+			continue;
+
+		slot = Quest_PlayerHas(player, id);
+		left = Quest_CooldownLeft(player, slot);
+		if (left <= 0)
+			continue;
+
+		q = Quest_Find(id);
+		if (!q)
+			continue;
+
+		EventLog(player, sprintf("^3%s^7 can be repeated in %g min\n", q.quest_name, ceil(left / 60)));
+	}
+};
+
+void() npc_use =
+{
+	if (!self.user)
+		return;
+	// A dead or not-yet-logged-in player can't talk to an NPC (same guard as
+	// CSEv_UseItem_s / CSEv_EquipSpell_s). self.user is the player pressing use.
+	if (self.user.classname != "player" || !self.user.loggedin || self.user.health <= 0 || self.user.deadflag == DEAD_DEAD)
+		return;
+	if (self.user.menu != MENU_OFF)
+		return;
+
+	self.user.npc_last_talk = self;
+	self.user.velocity = [0, 0];
+
+	DeleteInventory(self); // clear any inventory first, fixes gold doubling
+
+	if (!self.type) //type 0, regular NPC; may or may not buy/sell items
+	{
+		// Grab NPC inventory from the vendor cache (sv_itemcache.qc): each stock file is
+		// parsed once per server run, instead of on every talk. NPCs use item count as the
+		// buying price, so the stock price is added as the item's count, as before.
+		self.read_inv_count = VendorCache_Count(self.netname);
+		if (self.read_inv_count > 0)
+		{
+			float i;
+			for (i = 0; i < self.read_inv_count; i++)
+			{
+				AddToInventory(self, VendorCache_Item(self.netname, i), 0);
+				AddToInventory(self, VendorCache_Item(self.netname, i), VendorCache_ItemPrice(self.netname, i));
+			}
+			SendNPCInventory(self, self.user); // Send NPC inventory to CSQC
+			self.user.npc_vendor = 1; // Buy/Sell button
+		}
+		else // no item list found for npc
+		{
+			SendNPCInventory(self, self.user); // Clear NPC inventory when they have nothing either
+			self.user.npc_vendor = 0; // CSQC: don't draw buy button for player
+		}
+	}
+	else if (self.type == 1) // type 1, banking npc
+		self.user.npc_vendor = 2; // Banking button
+	else if (self.type == 2)
+		self.user.npc_vendor = 3; // Sell wood button
+
+	Quest_Event(self.user, "talk", strtolower(self.netname), 1); // quest update tracking
+	NPC_NotifyCooldowns(self, self.user);
+
+	// Open player NPC window
+	NPC_SendDialogue(self, self.user);
+
+	self.user.menu = MENU_DIALOGUE;
+	Client_PlaySound(self.user, "menu/menu_open.wav");
+	NPC_PlayVoice(self, self.user, FALSE); // greeting
+};
+
+float(entity ePVEnt, float flChanged) NPC_SendEntity =
+{
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
+	WriteByte(MSG_ENTITY, ENT_NPC);
+
+	WriteShort(MSG_ENTITY, self.modelindex);
+
+	WriteCoord(MSG_ENTITY, self.origin_x);
+	WriteCoord(MSG_ENTITY, self.origin_y);
+	WriteCoord(MSG_ENTITY, self.origin_z);
+
+	WriteCoord(MSG_ENTITY, self.angles_x);
+	WriteCoord(MSG_ENTITY, self.angles_y);
+	WriteCoord(MSG_ENTITY, self.angles_z);
+
+	WriteByte(MSG_ENTITY, self.part_vfx);
+
+	return TRUE;
+};
+
+void(entity npc) NPC_LoadQuests =
+{
+	float f;
+	string line;
+	string filename;
+
+	// Prevent duplicates if called again
+	npc.npc_quests = "";
+	npc.npc_turnins = "";
+
+	filename = strcat("npc/", npc.netname, "_q.txt");
+
+	f = fopen(filename, FILE_READ);
+
+	if (f < 0)
+		return;
+
+
+	while ((line = fgets(f)))
+	{
+		line = strtrim(line);
+
+		if (line == "")
+			continue;
+
+
+		if (substring(line, 0, 6) == "offer=")
+		{
+			npc.npc_quests =
+				strcat(npc.npc_quests,
+				substring(line, 6, strlen(line)),
+				"\n");
+		}
+
+		else if (substring(line, 0, 7) == "turnin=")
+		{
+			npc.npc_turnins =
+				strcat(npc.npc_turnins,
+				substring(line, 7, strlen(line)),
+				"\n");
+		}
+	}
+
+	fclose(f);
+};
+
+//
+// Check if NPC has an available quest
+//
+// Returns quest id or ""
+//
+
+// ============================================================
+// QUEST MARKERS ("!" / "?" over NPC heads, like World of Warcraft)
+// ============================================================
+
+#define NPC_MARKER_NONE 0
+#define NPC_MARKER_AVAILABLE 1 // gold "!" a quest can be accepted
+#define NPC_MARKER_TURNIN 2 // gold "?" a finished quest can be turned in
+#define NPC_MARKER_INPROGRESS 3 // grey "?" a quest for this NPC is still in progress
+#define NPC_MARKER_SOON 4 // grey "!" a quest unlocks within NPC_MARKER_SOON_LEVELS levels
+#define NPC_MARKER_SOON_LEVELS 3
+#define NPC_MAX_MARKERS 64 // must match the client's npc_marker arrays
+
+.float npc_marker_tmp;
+
+// Which marker this NPC shows for this player, most important first (like WoW):
+// gold "?" ready to turn in > gold "!" can accept > grey "?" in progress > grey "!" unlocks soon
+float(entity npc, entity player) NPC_MarkerFor =
+{
+	string line;
+	string id;
+	float pos;
+	entity q;
+	float in_progress = FALSE;
+	float soon = FALSE;
+
+	line = npc.npc_turnins;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(strtrim(id));
+		if (id == "")
+			continue;
+
+		if (Quest_CanTurnIn(player, id))
+			return NPC_MARKER_TURNIN;
+
+		if (Quest_IsActive(player, id))
+			in_progress = TRUE;
+	}
+
+	line = npc.npc_quests;
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(strtrim(id));
+		if (id == "" || !Quest_CanOffer(player, id))
+			continue;
+
+		q = Quest_Find(id);
+		if (!q)
+			continue;
+
+		if (q.quest_level <= player.level) // Quest_Accept refuses quests above your level
+			return NPC_MARKER_AVAILABLE;
+
+		if (q.quest_level <= player.level + NPC_MARKER_SOON_LEVELS)
+			soon = TRUE;
+	}
+
+	if (in_progress)
+		return NPC_MARKER_INPROGRESS;
+	if (soon)
+		return NPC_MARKER_SOON;
+
+	return NPC_MARKER_NONE;
+};
+
+// Send this player the markers for every NPC that has one. Called whenever their quests change
+// (Quest_SendLog), on level up and on character creation.
+void(entity player) NPC_SendMarkers =
+{
+	entity npc;
+	float count = 0;
+	float sent = 0;
+
+	if (player.classname != "player")
+		return;
+
+	for (npc = find(world, classname, "npc"); npc; npc = find(npc, classname, "npc"))
+	{
+		npc.npc_marker_tmp = NPC_MarkerFor(npc, player);
+		if (npc.npc_marker_tmp != NPC_MARKER_NONE)
+			count++;
+	}
+
+	if (count > NPC_MAX_MARKERS)
+		count = NPC_MAX_MARKERS;
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_NPCMARKERS);
+	WriteByte(MSG_MULTICAST, count);
+
+	for (npc = find(world, classname, "npc"); npc && sent < count; npc = find(npc, classname, "npc"))
+	{
+		if (npc.npc_marker_tmp == NPC_MARKER_NONE)
+			continue;
+
+		WriteEntity(MSG_MULTICAST, npc);
+		WriteByte(MSG_MULTICAST, npc.npc_marker_tmp);
+		sent++;
+	}
+
+	multicast([0,0,0], MULTICAST_ONE_R);
+};
+
+string(entity npc, entity player) NPC_HasAvailableQuest =
+{
+	string line;
+	float pos;
+	string id;
+
+	line = npc.npc_quests;
+
+	while (line != "")
+	{
+		pos = strstrofs(line, "\n", 0);
+
+		if (pos >= 0)
+		{
+			id = substring(line, 0, pos);
+			line = substring(line, pos + 1, strlen(line));
+		}
+		else
+		{
+			id = line;
+			line = "";
+		}
+
+		id = strtolower(id);
+
+		if (Quest_CanOffer(player, id))
+			return id;
+	}
+
+	return "";
+};
+
+
+//
+// npc entity
+//
+void() set_npc =
+{
+	precache_model(self.model);
+
+	self.solid = SOLID_SLIDEBOX;
+	self.movetype = MOVETYPE_STEP;
+
+	if (!self.max_health)
+		self.health = 1;
+	else
+		self.health = self.max_health;
+
+	self.takedamage = DAMAGE_NO;
+	self.classname = "npc";
+
+	// Load NPC data once
+	NPC_LoadDialogue(self);
+	NPC_LoadQuests(self);
+
+	self.th_use = npc_use;
+	self.view_ofs = '0 0 48';
+
+	setmodel(self, self.model);
+	setsize(self, [-16,-16,0], [16,16,56]);
+
+	droptofloor();
+
+	self.SendEntity = NPC_SendEntity;
+	self.SendFlags = 1;
+};
+
+//
+// Bonfire NPC
+//
+
+float(entity ePVEnt, float flChanged) Bonfire_SendEntity =
+{
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
+	WriteByte(MSG_ENTITY, ENT_BONFIRE);
+	WriteCoord(MSG_ENTITY, self.origin_x);
+	WriteCoord(MSG_ENTITY, self.origin_y);
+	WriteCoord(MSG_ENTITY, self.origin_z);
+	return TRUE;
+};
+
+void() bonfire_use =
+{
+	if (self.user && self.user.bonfire_finished < time)
+	{
+		if (self.user.bonfire == FALSE)
+		{
+			self.user.lantern = FALSE;
+			self.user.effects &= ~EF_BRIGHTLIGHT;
+
+			// Restore stats
+			self.user.health = self.user.max_health;
+			self.user.mana = self.user.max_mana;
+			self.user.stamina = 100;
+			// Remove pvp auto flag
+			self.user.pvp_autoflagged = FALSE;
+			self.user.pvpenable_count = 0;
+			// Remove combat
+			self.user.incombat_finished = time;
+			self.user.incombat = FALSE;
+
+			// Simulate sitting (we're enabling crouch, without alpha)
+			setsize(self.user, [-16, -16, 0], [16, 16, 28]);
+			self.user.view_ofs = [0, 0, 24];
+			self.user.crouch = TRUE;
+			self.user.movetype = MOVETYPE_NONE; // Stop user movement
+			self.user.velocity = '0 0 0';
+			self.user.anistate = ANISTATE_SIT;
+
+			CSEv_Player_SaveChar(self.user, 0); // full save
+
+			string eventlog_print = "^5You rest at the bonfire\n";
+			EventLog(self.user, eventlog_print);
+			stuffcmd (self.user, "wf\n");
+
+			self.user.bonfire = TRUE;
+			self.user.bonfire_finished = time + 3;
+			sound (self, CHAN_AUTO, "bonfire1.wav", 1, ATTN_NORM);
+		}
+		/*
+		else
+			// Moved to sv_player.qc for various reasons
+		*/
+	}
+};
+
+void() set_bonfire =
+{
+	self.SendEntity = Bonfire_SendEntity;
+	self.solid = SOLID_SLIDEBOX;
+	self.th_use = bonfire_use;
+	setsize(self, [-16, -16, 0], [16, 16, 80]);
+	droptofloor();
+
+	self.SendFlags = 1;
+};

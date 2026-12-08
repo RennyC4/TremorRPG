@@ -77,11 +77,12 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 {
 	// The price sent by the client can't be trusted. Must be near a vendor NPC,
 	// the item must be in its stock, and the price is taken from the NPC's list.
+	// A dead or not-yet-logged-in player can't buy (same guard as CSEv_UseItem_s).
 	entity vendor;
 	float stock_i;
 	float in_stock;
 
-	if (self.classname != "player")
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
 
 	if (!NPC_PlayerNear(self))
@@ -242,8 +243,9 @@ float(entity player, float baseprice, float unit_buy) Shop_SellUnitPrice =
 // once for the whole stack.
 void(string itemname, float count) Shop_SellItems =
 {
-	// Must be near an NPC and actually own the item (also keeps itemname out of the file path unless it's a real item)
-	if (self.classname != "player")
+	// Must be near an NPC and actually own the item (also keeps itemname out of the file path unless it's a real item).
+	// A dead or not-yet-logged-in player can't sell (same guard as CSEv_UseItem_s).
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
 
 	if (!NPC_PlayerNear(self))
@@ -314,6 +316,20 @@ void(string itemname, float count) Shop_SellItems =
 					self.inventory_count[i] = self.inventory_count[i+1];
 				}
 				self.inv_count--;
+			}
+
+			// Equipped arrows are never removed from the inventory when equipped
+			// (sv_items.qc), so selling the last of them would leave main_hand
+			// pointing at arrows the player no longer owns. Unequip instead, the
+			// same as firing the last arrow does (sv_combat.qc). Only when the
+			// stack is actually gone: a partial sale still leaves arrows to shoot.
+			if (strstrofs(string_tolower(itemname), "arrow", 0) != -1)
+			{
+				if (self.main_hand == itemname)
+				{
+					if (!HasItem(self, itemname))
+						CSEv_User_UnequipMainhand_();
+				}
 			}
 			return;
 		}
@@ -443,7 +459,7 @@ float(entity targ, string itemname, float count) AddToInventory =
         return FALSE;
     }
 
-	Quest_Event(targ, "collect", strtolower(itemname), 1);
+	Quest_Event(targ, "collect", strtolower(itemname), count); // a fresh stack credits the full count picked up, like the stacking path above
 
 	targ.inventory[targ.inv_count] = itemname;
 	targ.inventory_count[targ.inv_count] = count;
@@ -530,6 +546,10 @@ void() itemchest_think =
 .float itemdrop_finished;
 void(string itemname) CSEv_DropItem_s =
 {
+	// A dead or not-yet-logged-in player can't drop (same guard as CSEv_UseItem_s)
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
 	if (self.itemdrop_finished > time)
 	{
 		float remaining = self.itemdrop_finished - time;
@@ -782,6 +802,7 @@ void() Item_Touch =
 		entity e = find(world, classname, "chestloot");
 		entity e_next;
 		float all_collected = TRUE;
+		float inventory_full = FALSE;
 
 		while (e)
 		{
@@ -795,16 +816,39 @@ void() Item_Touch =
 				if (amount <= 0)
 					amount = 1;
 
-				if (AddToInventory(other, e.netname, amount))
+				// Same 2-potion cap as the ground-pickup path below: a chest
+				// must not stack Health/Mana Potions past 2. The refused
+				// potions stay in the chest (this loot entity is left in
+				// place), like a refused ground pickup stays on the ground.
+				// No live loot table contains potions today; this is latent.
+				float can_take = TRUE;
+				if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
 				{
-					string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
-					EventLog(other, eventlog_print);
-					sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
-					Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
-					remove(e);
+					if (GetItemCount(other, e.netname) + amount > 2)
+						can_take = FALSE;
+				}
+
+				if (can_take)
+				{
+					if (AddToInventory(other, e.netname, amount))
+					{
+						string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
+						EventLog(other, eventlog_print);
+						sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
+						Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
+						remove(e);
+					}
+					else
+					{
+						inventory_full = TRUE;
+						all_collected = FALSE;
+					}
 				}
 				else
+				{
+					sprint(other, PRINT_HIGH, "Can only hold 2 ", e.netname, "s\n");
 					all_collected = FALSE;
+				}
 			}
 
 			e = e_next;
@@ -814,7 +858,8 @@ void() Item_Touch =
 			remove(self);
 		else
 		{
-			sprint(other, PRINT_HIGH, "Your inventory is full.\n");
+			if (inventory_full)
+				sprint(other, PRINT_HIGH, "Your inventory is full.\n");
 			self.stagger_finished = time + 3;
 		}
 		return;

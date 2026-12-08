@@ -3,6 +3,7 @@
 //
 void(entity e) NPC_CommitState;
 void() itemchest_think;
+float(string itemname) ItemCache_Index; // sv_itemcache.qc, compiled after this file (E41)
 .float lootmode; // 0 = player item chest, 1 = monster loot chest
 .float loot_amount;
 
@@ -27,7 +28,11 @@ float(entity chest, string lootfile) Loot_FillChest =
     fh = fopen(strcat("ltb/", lootfile, ".ltb"), FILE_READ);
 
     if (fh < 0)
+    {
+        // E41: a missing loot table used to mean silently no chest
+        dprint(strcat("Loot_FillChest: missing loot table ltb/", lootfile, ".ltb\n"));
         return 0;
+    }
 
     while (1)
     {
@@ -47,7 +52,11 @@ float(entity chest, string lootfile) Loot_FillChest =
         sep = strstrofs(line, "%", 0);
 
         if (sep < 0)
+        {
+            // E41: a line without % used to be skipped silently
+            dprint(strcat("Loot_FillChest: line without % in ltb/", lootfile, ".ltb: \"", line, "\"\n"));
             continue;
+        }
 
         item = substring(line, 0, sep);
         chance_str = substring(line, sep + 1, strlen(line));
@@ -87,6 +96,25 @@ float(entity chest, string lootfile) Loot_FillChest =
 
         item = strtrim(item);
         chance = stof(strtrim(chance_str));
+
+        // E41: a non-numeric chance parses as 0 via stof and would never drop, and
+        // a 0 / negative chance is a dead line either way — log it, don't silently
+        // keep a line that can never fire.
+        if (chance <= 0)
+        {
+            dprint(strcat("Loot_FillChest: bad chance \"", chance_str, "\" for item \"", item, "\" in ltb/", lootfile, ".ltb, line skipped\n"));
+            continue;
+        }
+
+        // E41: validate the item against itm/ — a typo'd name used to spawn a
+        // phantom chest item that can't be equipped or sold. ItemCache_Index
+        // returns -1 when the file doesn't exist (missing names are cached, so
+        // a bad line doesn't re-open the file on every kill).
+        if (ItemCache_Index(item) < 0)
+        {
+            dprint(strcat("Loot_FillChest: unknown item \"", item, "\" in ltb/", lootfile, ".ltb, line skipped\n"));
+            continue;
+        }
 
         if (random() <= chance)
         {
@@ -295,6 +323,22 @@ void() monster_respawn =
 	self.anistate = ANISTATE_NONE; // was left on ANISTATE_DEATH, so it could get up still playing the death clip
 	self.blocking = FALSE;
 
+	// E28: reset combat/AI state too, so a fast respawn doesn't inherit a stale
+	// stagger, attack timer, dodge, or stuck baseline from its previous life
+	self.stagger_finished = 0;
+	self.melee_finished = 0;
+	self.godmode_finished = 0;
+	self.ai_doattack = 0;
+	self.ai_attacktriggered = FALSE;
+	self.ai_dodge = FALSE;
+	self.dodge_angle = 0;
+	self.dodge_cooldown = 0;
+	self.dodge_checked = FALSE;
+	self.dodge_finished = 0;
+	self.dodgedir = 0;
+	self.stuck_time = 0;
+	self.last_origin = '0 0 0';
+
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1;
 	
@@ -340,6 +384,9 @@ void() set_monster =
 		self.ai_move_dist = 2000;
 	if (!self.attack_length)
 		self.attack_length = 64;
+	if (!self.respawn_finished)
+		self.respawn_finished = 20; // E26: was unset, so a monster without the
+		// field respawned effectively instantly (monster_death: nextthink = time + 0)
 
 	makevectors(self.angles);
 	self.saveorigin = self.origin; // stash initial spawn spot

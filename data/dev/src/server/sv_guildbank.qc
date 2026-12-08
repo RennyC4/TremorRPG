@@ -366,12 +366,101 @@ float(string gname) GBank_ReadRev =
 	return 0;
 };
 
+// TRUE when the live bank file still holds what GBank_Save just wrote: the guild name, the
+// gold, and every filled slot with its count. Only used when GBank_Save committed a file that
+// did not exist at check time (E2). Amounts are compared against what sprintf("%g") actually
+// wrote, not the in-memory floats: %g prints six significant digits, so a large gold amount
+// or stack count round-trips through the file with less precision than memory holds.
+float() GBank_VerifySaved =
+{
+	float f;
+	string line;
+	float sep;
+	string key;
+	string value;
+	float i;
+	float t;
+	float s;
+	float v;
+	float found_slot[GBANK_ALL_SLOTS];
+	float name_ok = FALSE;
+	float gold_ok = FALSE;
+	float written_gold = stof(sprintf("%g", gb_gold));
+
+	for (i = 0; i < GBANK_ALL_SLOTS; i++)
+		found_slot[i] = FALSE;
+
+	f = fopen(GBank_FileName(gb_guild), FILE_READ);
+	if (f < 0)
+		return FALSE;
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		sep = strstrofs(line, "=", 0);
+		if (sep < 0)
+			continue;
+		key = substring(line, 0, sep);
+		value = substring(line, sep + 1, strlen(line) - sep - 1);
+
+		if (key == "NAME")
+		{
+			if (Social_SameName(value, gb_guild))
+				name_ok = TRUE;
+			continue;
+		}
+		if (key == "GOLD")
+		{
+			if (stof(value) == written_gold)
+				gold_ok = TRUE;
+			continue;
+		}
+		if (key == "SLOT")
+		{
+			t = floor(stof(Social_Part(value, 0)));
+			s = floor(stof(Social_Part(value, 1)));
+			v = floor(stof(Social_Part(value, 2)));
+			if (t < 0 || t >= GBANK_TABS)
+				continue;
+			if (s < 0 || s >= GBANK_SLOTS)
+				continue;
+			i = t * GBANK_SLOTS + s;
+			if (gb_item[i] == "")
+				continue;
+			if (!Social_SameName(Social_Rest(value, 3), gb_item[i]))
+				continue;
+			if (v != stof(sprintf("%g", gb_count[i])))
+				continue;
+			found_slot[i] = TRUE;
+			continue;
+		}
+	}
+	fclose(f);
+
+	if (!name_ok)
+		return FALSE;
+	if (!gold_ok)
+		return FALSE;
+	for (i = 0; i < GBANK_ALL_SLOTS; i++)
+	{
+		if (gb_item[i] == "")
+			continue;
+		if (gb_count[i] <= 0)
+			continue;
+		if (!found_slot[i])
+			return FALSE;
+	}
+	return TRUE;
+};
+
 // Write the bank file atomically (temp file + rename, see SaveFile_CommitFile in sv_saveload.qc),
 // with a revision check just before the swap: if another map node saved since we loaded, refuse
 // instead of silently overwriting their change. Every bank action already handles FALSE by
 // refunding the player and telling them to retry, so a contested action fails safe. Honest limit:
 // two nodes can still both pass the check in the same instant and the last rename wins, but the
-// window is microseconds instead of a whole action (which includes a character save).
+// window is microseconds instead of a whole action (which includes a character save). When no
+// file existed at check time there was nothing to compare a REV against, so after the swap
+// GBank_VerifySaved confirms the live file still holds what we wrote (E2).
 float() GBank_Save =
 {
 	float f;
@@ -421,6 +510,7 @@ float() GBank_Save =
 
 	// Another node saved since we loaded: don't overwrite their change
 	float rev = GBank_ReadRev(gb_guild);
+	float skipped = FALSE;
 	if (rev >= 0)
 	{
 		if (rev != gb_rev)
@@ -430,6 +520,8 @@ float() GBank_Save =
 			return FALSE;
 		}
 	}
+	else
+		skipped = TRUE; // no file yet: nothing to compare a REV against (E2)
 
 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
 	// keeping the previous good copy as <filename>.bak
@@ -438,6 +530,22 @@ float() GBank_Save =
 		fremove(tmp);
 		print("^1Guild Bank: can't write ", GBank_FileName(gb_guild), "\n");
 		return FALSE;
+	}
+
+	// The check above was skipped when no file existed yet (E2): confirm the file that is
+	// live now is the one we just wrote, instead of a simultaneous first deposit's. A file
+	// that does not hold our gold and slots means another node overwrote us after our check
+	// (or our swap did not stick): report failure so the caller refunds the player and they
+	// retry, instead of silently losing the deposit. Do not touch the live file here: it is
+	// the winner's valid file, not ours to remove. Same honest limit as Guild_Save: two
+	// nodes that both check before either commits still end with last-rename-wins.
+	if (skipped)
+	{
+		if (!GBank_VerifySaved())
+		{
+			print("^1Guild Bank: bank file changed on another node, not overwriting\n");
+			return FALSE;
+		}
 	}
 
 	gb_rev = newrev;

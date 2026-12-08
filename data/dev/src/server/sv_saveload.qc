@@ -25,6 +25,13 @@
 float(entity targ, string itemname, float count) AddToInventory;
 void(float type) PlayerSpawn;
 
+// Forward declarations for functions defined later in this file (same-file prototypes are
+// the codebase's usual pattern, e.g. sv_combat.qc): Hotbar_ReadEntries and
+// SaveFile_CommitChr need them before their definitions.
+float(string itemname) Save_LoadItemStats; // loaded-item lookup, defined below (E8)
+float(string s) Save_IsKnownSpell; // known-spell check, defined below (E8)
+float(string filename) SaveFile_CommitFile; // generic checksum+commit, defined below (E4)
+
 // ============================================================
 // PASSWORD
 // ============================================================
@@ -214,29 +221,59 @@ float(string filename) SaveFile_AtomicReplace =
 string save_lines[4096];
 float save_line_count;
 
+// E4 tripwire (not a full fix): save_lines[] / save_line_count are globals shared by every
+// loader, so a nested LoadCharacterFile while a save is being read would silently swap the
+// data under the caller. The call sites today are sequential, and the load -> read window
+// cannot be guarded from inside this function alone (callers in sv_social.qc /
+// sv_guildbank.qc would need bracketing), so this only catches a direct nested call and
+// logs it. The real clobber inside this file — SaveFile_CommitChr reloading the temp file
+// into save_lines[] — is removed by delegating to SaveFile_CommitFile below.
+float savefile_loading;
+
 // Load file into memory
 float(string filename) LoadCharacterFile =
 {
 	float f;
 	string line;
 
+	if (savefile_loading)
+	{
+		print("LoadCharacterFile called while a save is already being read, refusing\n");
+		return FALSE;
+	}
+	savefile_loading = TRUE;
+
 	save_line_count = 0;
 
 	f = fopen(filename, FILE_READ);
 
 	if (f < 0)
+	{
+		savefile_loading = FALSE;
 		return FALSE;
+	}
 
 	while ((line = fgets(f)))
 	{
+		// E5: do not truncate silently. A normal .chr is ~200 lines; anything past the
+		// 4096-line cap is unchecked by the checksum and would be dropped by section
+		// rewrites, so refuse the file instead of loading a truncated one. Returning
+		// FALSE engages the existing .bak fallback (login) or skips the save and keeps
+		// the pending flag (SaveInventory / SaveHotbar).
+		if (save_line_count >= 4096)
+		{
+			print(strcat("Character save ", filename, " has more than 4096 lines, refusing to load a truncated file\n"));
+			fclose(f);
+			save_line_count = 0;
+			savefile_loading = FALSE;
+			return FALSE;
+		}
 		save_lines[save_line_count] = line;
 		save_line_count++;
-
-		if (save_line_count >= 4096)
-			break;
 	}
 
 	fclose(f);
+	savefile_loading = FALSE;
 	return TRUE;
 };
 
@@ -333,22 +370,14 @@ float() SaveFile_VerifyChecksum =
 };
 
 // After a .chr temp file is written and closed: append its checksum, then swap it in atomically.
-// Callers must not need save_lines[] afterwards (LoadCharacterFile reuses it here).
+// E4: this used to reload the temp file into save_lines[] here (LoadCharacterFile), clobbering
+// whatever a caller had loaded — e.g. a spouse .chr being read while a save committed. It now
+// delegates to SaveFile_CommitFile, which digests the temp file directly: same checksum and
+// atomic swap, parser globals untouched. (It also checksums the whole temp file instead of
+// only its first 4096 lines.) Callers must not need save_lines[] afterwards.
 float(string filename) SaveFile_CommitChr =
 {
-	string tmp = SaveFile_TempName(filename);
-	float f;
-
-	if (!LoadCharacterFile(tmp))
-		return FALSE;
-
-	f = fopen(tmp, FILE_APPEND);
-	if (f < 0)
-		return FALSE;
-	fputs(f, strcat("CHECKSUM=", SaveFile_ChecksumDigest()), "\n");
-	fclose(f);
-
-	return SaveFile_AtomicReplace(filename);
+	return SaveFile_CommitFile(filename);
 };
 
 // ============================================================
@@ -481,9 +510,26 @@ void(entity targ) Hotbar_ReadEntries =
 			continue;
 
 		if (substring(value, 0, 2) == "I:")
+		{
+			// E8: drop a hotbar item whose item file no longer exists (deleted/renamed
+			// item), instead of keeping a dangling slot across logins. Same check as the
+			// inventory loader, including its "Debug ..." exemption, and the same
+			// cache-safe direct file read (never ItemCache_Index with an untrusted name).
+			if (substring(name, 0, 6) != "Debug ")
+			{
+				if (!Save_LoadItemStats(name))
+					continue;
+			}
 			targ.hotbar_type[i] = HOTBAR_ITEM;
+		}
 		else if (substring(value, 0, 2) == "S:")
+		{
+			// E8: drop a hotbar spell that doesn't exist. The hotbar stores the bare
+			// name ("Thorn"); the known-spell check wants the "Spell - " prefix.
+			if (!Save_IsKnownSpell(strcat("Spell - ", name)))
+				continue;
 			targ.hotbar_type[i] = HOTBAR_SPELL;
+		}
 		else
 			continue;
 
@@ -505,6 +551,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	string filename;
 	float f;
 	float i;
+	float have_old_origin; // E9: TRUE once a position was read from the live file
+	entity spawn_spot; // E9: default spawn point used when the live file has no position
 
 	string old_origin_x;
 	string old_origin_y;
@@ -531,28 +579,63 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			old_angle_x = ReadSaveString("ANGLE_X");
 			old_angle_y = ReadSaveString("ANGLE_Y");
 			old_angle_z = ReadSaveString("ANGLE_Z");
+
+			if (old_origin_x != "" && old_origin_y != "" && old_origin_z != "")
+				have_old_origin = TRUE;
 		}
 
-		// Safety fallback for missing old saves
+		if (have_old_origin)
+		{
+			// The live file had a position: fill any missing angle from the current
+			// one, as before (same map, still valid).
+			if (old_angle_x == "")
+				old_angle_x = ftos(targ.angles_x);
 
-		if (old_origin_x == "")
-			old_origin_x = ftos(targ.origin_x);
+			if (old_angle_y == "")
+				old_angle_y = ftos(targ.angles_y);
 
-		if (old_origin_y == "")
-			old_origin_y = ftos(targ.origin_y);
+			if (old_angle_z == "")
+				old_angle_z = ftos(targ.angles_z);
+		}
+		else
+		{
+			// E9: the live file is unreadable or has no position. Do NOT substitute the
+			// current (old-map) position: on a map transfer those coordinates belong to
+			// the old map and can be out of bounds in the new one, and a failed transfer
+			// followed by a fresh login would spawn the player there. Fall back to this
+			// map's default spawn point instead — the one get_spawn_point() would pick
+			// for this spawnloc, else the first info_player_start — always a valid
+			// location. If the map has no spawn point at all the keys stay empty, so the
+			// login path uses its (0,0,0) default rather than stale coordinates.
+			spawn_spot = world;
+			for (spawn_spot = world; (spawn_spot = find(spawn_spot, classname, "info_player_start")); )
+			{
+				if (spawn_spot.spawnloc == targ.spawnloc)
+					break;
+			}
+			if (!spawn_spot)
+				spawn_spot = find(world, classname, "info_player_start");
 
-		if (old_origin_z == "")
-			old_origin_z = ftos(targ.origin_z);
+			if (spawn_spot)
+			{
+				old_origin_x = ftos(spawn_spot.origin_x);
+				old_origin_y = ftos(spawn_spot.origin_y);
+				old_origin_z = ftos(spawn_spot.origin_z);
 
-
-		if (old_angle_x == "")
-			old_angle_x = ftos(targ.angles_x);
-
-		if (old_angle_y == "")
-			old_angle_y = ftos(targ.angles_y);
-
-		if (old_angle_z == "")
-			old_angle_z = ftos(targ.angles_z);
+				old_angle_x = ftos(spawn_spot.angles_x);
+				old_angle_y = ftos(spawn_spot.angles_y);
+				old_angle_z = ftos(spawn_spot.angles_z);
+			}
+			else
+			{
+				old_origin_x = "";
+				old_origin_y = "";
+				old_origin_z = "";
+				old_angle_x = "";
+				old_angle_y = "";
+				old_angle_z = "";
+			}
+		}
 	}
 
 	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
@@ -574,6 +657,13 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	SaveFloat(f, "MUSIC", targ.music);
 	SaveString(f, "ZONE", targ.zonename);
+
+	// Lantern / camera / spawn location (E7): these used to travel by map-transfer parms
+	// only, so a plain logout lost them. Saved here so a login restores them; the parms
+	// still carry the same values and overwrite these on a transfer resume.
+	SaveFloat(f, "LANTERN", targ.lantern);
+	SaveFloat(f, "CAMERA", targ.camera_toggle);
+	SaveFloat(f, "SPAWNLOC", targ.spawnloc);
 
 	// ========================================================
 	// POSITION
@@ -1508,7 +1598,18 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	if (restored_from_backup)
 	{
 		if (frename(strcat(filename, ".bak"), filename) != 0)
-			print("Character save was restored from backup, but the live file could not be rewritten yet\n");
+		{
+			// E6: the live file exists but is corrupt, so the rename was refused (frename
+			// won't overwrite). Remove the corrupt live file and retry: the backup in
+			// memory is already verified complete and checksum-valid, so this repairs the
+			// live file now instead of leaving it corrupt when the login below fails at
+			// the password or GUID-lock check (previously only a successful login's save
+			// repaired it). If the retry also fails the character still loads from the
+			// in-memory backup, and the end-of-login save rewrites the live file.
+			fremove(filename);
+			if (frename(strcat(filename, ".bak"), filename) != 0)
+				print("Character save was restored from backup, but the live file could not be rewritten yet\n");
+		}
 	}
 
 	// ========================================================
@@ -1602,6 +1703,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
 	self.music = ReadSaveFloat("MUSIC",0);
 	self.zonename = ReadSaveString("ZONE");
+	self.lantern = ReadSaveFloat("LANTERN", 0); // 0 on old saves: lantern off
+	self.camera_toggle = ReadSaveFloat("CAMERA", 0); // 0 on old saves: first person
+	self.spawnloc = ReadSaveFloat("SPAWNLOC", 0); // 0 on old saves: default spawn point
 
 	if (!self.loggedin)
 	{
@@ -1988,6 +2092,19 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	Save_ValidatePlayer();
 
 	PlayerSpawn(1);
+
+	// E7: apply the restored lantern / camera state on a plain login, like the transfer
+	// path does (PutClientInServer stuffcmds toggle_camera for parm26; the transfer resume
+	// sets EF_BRIGHTLIGHT for parm25). Skipped on a transfer: PutClientInServer already
+	// sent toggle_camera for parm26 before the resume, and sending it again here would
+	// toggle the camera straight back to first person.
+	if (!resume_is_transfer)
+	{
+		if (self.lantern)
+			self.effects |= EF_BRIGHTLIGHT;
+		if (self.camera_toggle)
+			stuffcmd(self, "toggle_camera\n");
+	}
 
 	sprint(self, PRINT_HIGH, strcat(self.loginname, " character resumed\n"));
 	Quest_LoadPlayer(self);

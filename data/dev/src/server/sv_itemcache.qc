@@ -168,6 +168,12 @@ float vendorcache_count;
 string vendorcache_loaded[VENDORCACHE_NPCS_MAX];
 float vendorcache_loaded_count;
 
+// One warning per vendor-load failure at most every VENDORCACHE_WARN_DELAY
+// seconds: a broken stock file is re-tried on every lookup until it parses,
+// so an unthrottled warning would flood the log.
+#define VENDORCACHE_WARN_DELAY 10
+float vendorcache_warn_finished;
+
 void(string npcname) VendorCache_Load =
 {
 	float i;
@@ -183,28 +189,81 @@ void(string npcname) VendorCache_Load =
 
 	float f = fopen(strcat("npc/", npcname, "_i.txt"), FILE_READ);
 
-	// Mark it loaded even when there is no file, so NPCs without a stock file
-	// don't re-open a missing file on every talk / sell / price refresh.
-	vendorcache_loaded[vendorcache_loaded_count] = npcname;
-	vendorcache_loaded_count++;
-
 	if (f < 0)
+	{
+		// Mark it loaded even when there is no file, so NPCs without a stock file
+		// don't re-open a missing file on every talk / sell / price refresh.
+		vendorcache_loaded[vendorcache_loaded_count] = npcname;
+		vendorcache_loaded_count++;
 		return;
+	}
 
-	float n = stof(fgets(f)); // item count, then name / price line pairs
+	// Parse first, mark loaded only once the whole file read cleanly. A
+	// truncated file used to create phantom "" stock lines priced 0 (fgets
+	// past EOF yields ""), and an over-full file silently lost its tail lines
+	// while still counting as loaded. On failure the lines read so far are
+	// rolled back and the vendor stays unloaded, so a fixed file is picked
+	// up by the next lookup instead of staying broken until restart.
+	float start = vendorcache_count;
+	float failed = FALSE;
+	string reason = "";
+
+	string first = fgets(f); // item count, then name / price line pairs
+	if (first == "")
+	{
+		failed = TRUE;
+		reason = "empty or truncated (no item count line)";
+	}
+
+	float n = 0;
+	if (!failed)
+	{
+		n = stof(first);
+		if (n < 0)
+		{
+			failed = TRUE;
+			reason = "negative item count";
+		}
+	}
+
 	for (i = 0; i < n; i++)
 	{
 		if (vendorcache_count >= VENDORCACHE_MAX)
+		{
+			failed = TRUE;
+			reason = "more stock lines than VENDORCACHE_MAX";
 			break;
+		}
 
 		string name = strtrim(fgets(f));
 		string line = fgets(f);
+		if (name == "" || line == "")
+		{
+			failed = TRUE;
+			reason = "truncated (fewer name/price lines than the item count)";
+			break;
+		}
 		vendorcache_npc[vendorcache_count] = npcname;
 		vendorcache_item[vendorcache_count] = name;
 		vendorcache_price[vendorcache_count] = stof(line);
 		vendorcache_count++;
 	}
 	fclose(f);
+
+	if (failed)
+	{
+		vendorcache_count = start; // roll back the partial lines
+		if (time >= vendorcache_warn_finished)
+		{
+			dprint(sprintf("^1VendorCache: not loading %s, stock file npc/%s_i.txt %s\n", npcname, npcname, reason));
+			vendorcache_warn_finished = time + VENDORCACHE_WARN_DELAY;
+		}
+		return; // not marked loaded: a fixed file is picked up on retry
+	}
+
+	// Mark it loaded only now that the file parsed cleanly.
+	vendorcache_loaded[vendorcache_loaded_count] = npcname;
+	vendorcache_loaded_count++;
 };
 
 // A vendor's stock price for one item, -1 if it doesn't sell it.

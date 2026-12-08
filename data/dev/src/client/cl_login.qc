@@ -2,6 +2,11 @@
 
 string Send_LastLogin;
 string Send_Token;
+// One text-input cursor per login field (E37): sharing the global `cursor`
+// between Name and Password carried the caret position across fields.
+// Same pattern as the Social screen (social_cur_friend, etc.).
+float login_cur_name;
+float login_cur_password;
 void() sParms_Write;
 void(string name, string token) WriteLastLogin;
 
@@ -11,6 +16,11 @@ void(string name, string token) WriteLastLogin;
 void() User_ResumeCharacter_MapTransfer =
 {
     string line;
+
+    // E36: clear first, so a missing or short sparms file can't resume with
+    // the previous session's name/token still sitting in these globals.
+    Send_LastLogin = "";
+    Send_Token = "";
 
     float v = fopen("sparms", FILE_READ);
     if (v >= 0) // fopen returns -1 on failure
@@ -22,8 +32,12 @@ void() User_ResumeCharacter_MapTransfer =
         fclose(v);
     }
 
-    if (Send_LastLogin)
-        sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Token);
+    // Only resume when BOTH a name and a token were actually read from the
+    // file; a one-line file must not resume. (Nested ifs: && does not
+    // short-circuit in QuakeC, and the codebase avoids it for guards.)
+    if (Send_LastLogin != "")
+        if (Send_Token != "")
+            sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Token);
 
     LOGIN_NAME = Send_LastLogin;
 	LOGIN_TOKEN = Send_Token;
@@ -246,7 +260,7 @@ void() User_LoginScreen =
 	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
 
 	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, cursor, FALSE);
+	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
 	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
 
 	y += UI(35);
@@ -255,7 +269,7 @@ void() User_LoginScreen =
 	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
 
 	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, cursor, TRUE);
+	text_input_control("password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
 	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
 
 	y += UI(40);

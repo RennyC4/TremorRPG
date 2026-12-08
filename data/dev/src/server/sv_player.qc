@@ -130,65 +130,163 @@ void() SetCheckParms =
 	// Parms are advisory, not authoritative: SetChangeParms saved the character right before
 	// setting them, so an out-of-range parm is stale or defaulted (WipeParms zeroes them on
 	// disconnect) and the value loaded from the save is the correct fallback. Each parm is only
-	// applied if it is in range; otherwise the loaded value stands. Maxima first, so health and
-	// mana are checked against the parm maxima, not the loaded ones.
+	// applied if it is in range; otherwise the loaded value stands.
+	// E3: maxima are now capped at the same SAVE_MAX_* bounds batch 1 uses in
+	// Save_ValidatePlayer (which runs after this and would clamp the same values — this is
+	// defense in depth, so a forged parm is never visible even between the two), and health
+	// and mana are checked against the maxima loaded from the save, not the parm-supplied
+	// ones: a forged parm4/parm6 can no longer raise the ceiling health/mana are checked
+	// against. The loaded maxima are snapshotted first, before any parm is applied.
+	float loaded_max_health = self.max_health;
+	float loaded_max_mana = self.max_mana;
+
 	if (parm1 == 1)
 		self.loggedin = 1;
 	if (parm2 >= 0)
 		self.spawnloc = parm2;
 	if (parm4 > 0)
-		self.max_health = parm4;
+	{
+		if (parm4 > SAVE_MAX_HEALTH)
+			self.max_health = SAVE_MAX_HEALTH;
+		else
+			self.max_health = parm4;
+	}
 	if (parm6 > 0)
-		self.max_mana = parm6;
+	{
+		if (parm6 > SAVE_MAX_MANA)
+			self.max_mana = SAVE_MAX_MANA;
+		else
+			self.max_mana = parm6;
+	}
 	if (parm3 >= 1)
 	{
-		if (parm3 <= self.max_health)
+		if (parm3 <= loaded_max_health)
 			self.health = parm3;
 	}
 	if (parm5 >= 0)
 	{
-		if (parm5 <= self.max_mana)
+		if (parm5 <= loaded_max_mana)
 			self.mana = parm5;
 	}
 	if (parm7 >= 0)
-		self.gold = parm7;
+	{
+		if (parm7 > SAVE_MAX_GOLD)
+			self.gold = SAVE_MAX_GOLD;
+		else
+			self.gold = parm7;
+	}
 	if (parm8 >= 0)
-		self.exp = parm8;
+	{
+		if (parm8 > SAVE_MAX_EXP)
+			self.exp = SAVE_MAX_EXP;
+		else
+			self.exp = parm8;
+	}
 	if (parm9 > 0)
-		self.exp_next = parm9;
+	{
+		if (parm9 > SAVE_MAX_EXP_NEXT)
+			self.exp_next = SAVE_MAX_EXP_NEXT;
+		else
+			self.exp_next = parm9;
+	}
 	if (parm10 >= 1)
-		self.level = parm10;
+	{
+		if (parm10 > SAVE_MAX_LEVEL)
+			self.level = SAVE_MAX_LEVEL;
+		else
+			self.level = parm10;
+	}
 	if (parm11 >= 0)
-		self.skillpoints = parm11;
+	{
+		if (parm11 > SAVE_MAX_SKILLPOINTS)
+			self.skillpoints = SAVE_MAX_SKILLPOINTS;
+		else
+			self.skillpoints = parm11;
+	}
 	if (parm12 >= 0)
-		self.attack_power_min = parm12;
+	{
+		if (parm12 > SAVE_MAX_POWER)
+			self.attack_power_min = SAVE_MAX_POWER;
+		else
+			self.attack_power_min = parm12;
+	}
 	if (parm13 >= 0)
-		self.attack_power_max = parm13;
+	{
+		if (parm13 > SAVE_MAX_POWER)
+			self.attack_power_max = SAVE_MAX_POWER;
+		else
+			self.attack_power_max = parm13;
+	}
 	if (parm14 > 0)
-		self.attack_speed = parm14;
+	{
+		if (parm14 < 0.1)
+			self.attack_speed = 0.1;
+		else
+			self.attack_speed = parm14;
+	}
 	if (parm15 >= 0)
 	{
 		if (parm15 <= 4)
 			self.attack_type = parm15;
 	}
 	if (parm16 >= 0)
-		self.attack_stamina = parm16;
+	{
+		if (parm16 > 100)
+			self.attack_stamina = 100;
+		else
+			self.attack_stamina = parm16;
+	}
 	if (parm17 >= 0)
-		self.attack_length = parm17;
+	{
+		if (parm17 > 200)
+			self.attack_length = 200;
+		else
+			self.attack_length = parm17;
+	}
 	if (parm18 >= 0)
 		self.armorvalue = parm18;
 	if (parm19 >= 0)
-		self.blockvalue = parm19;
+	{
+		if (parm19 > 100)
+			self.blockvalue = 100;
+		else
+			self.blockvalue = parm19;
+	}
 	if (parm20 >= 0)
-		self.spell_power_min = parm20;
+	{
+		if (parm20 > SAVE_MAX_POWER)
+			self.spell_power_min = SAVE_MAX_POWER;
+		else
+			self.spell_power_min = parm20;
+	}
 	if (parm21 >= 0)
-		self.spell_power_max = parm21;
+	{
+		if (parm21 > SAVE_MAX_POWER)
+			self.spell_power_max = SAVE_MAX_POWER;
+		else
+			self.spell_power_max = parm21;
+	}
 	if (parm22 >= 0)
-		self.skill_mining = parm22;
+	{
+		if (parm22 > SAVE_MAX_JOB_SKILL)
+			self.skill_mining = SAVE_MAX_JOB_SKILL;
+		else
+			self.skill_mining = parm22;
+	}
 	if (parm23 >= 0)
-		self.skill_fishing = parm23;
+	{
+		if (parm23 > SAVE_MAX_JOB_SKILL)
+			self.skill_fishing = SAVE_MAX_JOB_SKILL;
+		else
+			self.skill_fishing = parm23;
+	}
 	if (parm24 >= 0)
-		self.skill_woodcutting = parm24;
+	{
+		if (parm24 > SAVE_MAX_JOB_SKILL)
+			self.skill_woodcutting = SAVE_MAX_JOB_SKILL;
+		else
+			self.skill_woodcutting = parm24;
+	}
 	if (parm25 == 0 || parm25 == 1)
 		self.lantern = parm25;
 	if (parm26 == 0 || parm26 == 1)
@@ -736,6 +834,11 @@ entity() get_spawn_point =
 
 void() Player_Use =
 {
+	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
+	// CSEv_UseItem_s and CSEv_EquipSpell_s already refuse.
+	if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
 	if (self.bonfire && self.bonfire_finished < time)
 	{
 		Player_RemoveCrouch(); // remove crouch
@@ -979,28 +1082,39 @@ float() CanAttack =
 // Main SSQC attack function
 void() CSEv_User_StartAttack_ =
 {
-    if (self.dodge_finished > time || self.menu != MENU_OFF || self.bonfire)
-        return;
+	// E1: attacking needs a logged-in player (dead / menu / bonfire are checked below;
+	// a dead player is still logged in, so the respawn branch below still runs).
+	if (!self.loggedin)
+		return;
 
-    // Dead / respawn check
-    if (self.deadflag == DEAD_DEAD || self.health <= 0)
-    {
-        if (self.respawn_finished < time)
-        {
-            PlayerSpawn(3); // respawn
-            // Reset timers to avoid stuck states
-            self.melee_finished = time + 1;
-            self.cancast_finished = time;
-            self.cast_finished = time;
-            self.lockview_finished = time;
-            self.velocitypush_finished = time;
-            self.stepdodge_counter = time;
-            self.anistate = ANISTATE_NONE;
-            return;
-        }
-        else
-            return;
-    }
+	if (self.dodge_finished > time || self.menu != MENU_OFF || self.bonfire)
+		return;
+
+	// Dead / respawn check
+	if (self.deadflag == DEAD_DEAD || self.health <= 0)
+	{
+		if (self.respawn_finished < time)
+		{
+			PlayerSpawn(3); // respawn
+			// Reset timers to avoid stuck states
+			self.melee_finished = time + 1;
+			self.cancast_finished = time;
+			self.cast_finished = time;
+			self.lockview_finished = time;
+			self.velocitypush_finished = time;
+			self.stepdodge_counter = time;
+			self.anistate = ANISTATE_NONE;
+			// E17: also reset the fishing timers, or a player who died while fishing
+			// respawns still "fishing" (weapon changes / dodging / jumping blocked until
+			// the 9999 s cast timer lapses). Fishing_ForceOff is not used here: it would
+			// also reset melee_finished to time, undoing the anti-attack guard above.
+			self.fishcast_finished = time;
+			self.fishing_finished = time;
+			return;
+		}
+		else
+			return;
+	}
 
     // Blocking with shield
     if (self.blocking && self.blockvalue > 0)
@@ -1751,6 +1865,11 @@ void() PlayerDeath =
 	self.healthpot_finished = time;
 	self.lantern = FALSE;
 
+	// E17: dying also cancels fishing (DoDamage already does, but a death that doesn't go
+	// through DoDamage — fall / lava / drowning — would otherwise leave the player fishing
+	// on respawn). Same call ClientDisconnect makes for a reused client slot.
+	Fishing_ForceOff(self);
+
 	centerprint (self, "/P^1You're Dead!\n^7--------\n\nYou've lost ^3" , h, " ^7gold!" , "\n\n^b^5Press Attack to respawn\n");
 };
 
@@ -2126,11 +2245,32 @@ void() PutClientInServer =
 
 void() ClientDisconnect =
 {
+	entity m; // E30: monster being swept for this player's attacker entries
+	float ai; // E30: attacker slot index
+
 	CSEv_Player_SaveChar(self, 1); // save character on disconnect, do not update X/Y position
 
 	// A cast left running (fishcast_finished = time + 9999) would carry over to whoever gets this client slot
 	// next: frozen movement and, since 2026-12-08, locked weapons. Also makes the bobber remove itself.
 	Fishing_ForceOff(self);
+
+	// E30: the disconnecting player otherwise stays in monsters' attacker tracking
+	// (attackers[] / attacker_damage[]) until the monster dies and MonsterReward wipes it.
+	// A later player reusing this client slot could then inherit the credit, and a monster
+	// killed after the disconnect would reward a gone player. Clear this player's entries
+	// now; MonsterReward and DoDeath already skip empty slots, and RegisterAttacker treats
+	// an empty slot as free.
+	for (m = world; (m = find(m, classname, "monster")); )
+	{
+		for (ai = 0; ai < 8; ai++)
+		{
+			if (m.attackers[ai] == self)
+			{
+				m.attackers[ai] = world;
+				m.attacker_damage[ai] = 0;
+			}
+		}
+	}
 
 	// The full save above already wrote inventory and quests. Don't let deferred saves
 	// or stale menu state carry over to whoever gets this client slot next.

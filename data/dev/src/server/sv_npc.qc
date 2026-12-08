@@ -66,6 +66,16 @@ float(string list, string id) NPC_ListHas =
 	return FALSE;
 };
 
+// Is the player standing next to an NPC that offers this quest? Used by the
+// quest preview handler in sv_quest.qc, which is compiled before the npc_*
+// fields are declared here, so it can't read npc_quests itself.
+float(entity player, string id) NPC_OffersQuest =
+{
+	if (!NPC_PlayerNear(player))
+		return FALSE;
+	return NPC_ListHas(player.npc_last_talk.npc_quests, id);
+};
+
 //
 // Greeting / farewell voice lines, like WoW: a random line when the dialogue opens and when you leave.
 // Files: sound/npc/greet_m1..12, bye_m1..10, greet_f1..12, bye_f1..10 (.wav)
@@ -438,6 +448,12 @@ void(string id) CSEv_QuestAccept_s =
 
 	id = strtolower(id);
 
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
+	if (!Quest_FloodOk(self))
+		return;
+
 	// Must be near an NPC that actually offers this quest
 	if (!NPC_PlayerNear(self) || !NPC_ListHas(self.npc_last_talk.npc_quests, id))
 		return;
@@ -477,11 +493,23 @@ void(string id) CSEv_QuestTurnIn_s =
 {
 	id = strtolower(id);
 
-	// Must be near an NPC that actually takes this quest
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
+	if (!Quest_FloodOk(self))
+		return;
+
+	// Must be near an NPC that actually takes this quest. The dialogue is only
+	// re-sent when the turn-in actually proceeded: it used to be sent
+	// unconditionally, even when refused for distance or when npc_last_talk
+	// was world. (Quest_TurnIn itself is void, so "proceeded" here means the
+	// near-NPC + turn-in-list gate passed.)
 	if (NPC_PlayerNear(self) && NPC_ListHas(self.npc_last_talk.npc_turnins, id))
+	{
 		Quest_TurnIn(self, id);
-	if (self.npc_last_talk)
-		NPC_SendDialogue(self.npc_last_talk, self);
+		if (self.npc_last_talk)
+			NPC_SendDialogue(self.npc_last_talk, self);
+	}
 };
 
 // Talking to an NPC whose repeatable quest is on cooldown: say when it's back
@@ -529,6 +557,10 @@ void(entity npc, entity player) NPC_NotifyCooldowns =
 void() npc_use =
 {
 	if (!self.user)
+		return;
+	// A dead or not-yet-logged-in player can't talk to an NPC (same guard as
+	// CSEv_UseItem_s / CSEv_EquipSpell_s). self.user is the player pressing use.
+	if (self.user.classname != "player" || !self.user.loggedin || self.user.health <= 0 || self.user.deadflag == DEAD_DEAD)
 		return;
 	if (self.user.menu != MENU_OFF)
 		return;

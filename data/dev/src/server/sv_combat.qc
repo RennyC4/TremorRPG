@@ -20,6 +20,13 @@ void(entity e) Fishing_ForceOff;
 .float attack_event_fired;
 .float attack_event_next;
 
+// E29: attacker-tracking overflow. attackers[8] / attacker_damage[8] are fixed in
+// sv_defs.qc (read-only), so attackers 9-16 live here. Declared identically in
+// sv_expsys.qc (MonsterReward reads them); same duplicate-declaration pattern as
+// .vector last_origin (sv_enemy_ai.qc + sv_defs.qc).
+.entity overflow_attackers[8];
+.float overflow_damage[8];
+
 // A new swing: DoRadiusDamage only hits each target once per attack_id. Town guards call this (sv_ally_ai.qc),
 // players and monsters bump it in CSEv_DoAttack_Melee_v.
 void(entity e) Combat_NextAttackId =
@@ -393,8 +400,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         targ.jumpattack_hit_finished = time + 2;
     }
 
-	// Step-Dodge counter attack damage addition
-	if (self.anistate >= ANISTATE_STEPCOUNTER)
+	// Step-Dodge counter attack damage addition (E33: ==, not >= — IMPACT/JUMP/
+	// FISHCAST sit above ANISTATE_STEPCOUNTER and must not get the 1.5x)
+	if (self.anistate == ANISTATE_STEPCOUNTER)
 		damage *= 1.50;
 
 	// Hit player / monster executing a charging up spell
@@ -639,18 +647,20 @@ void() arrow_touch =
 		}
 
 		// --- Damage Application ---
+		// E34: subtract raw armor per slot and ceil once at the end, like
+		// melee/cleave — ceiling each piece separately over-counts the rounding.
 		if (!parry)
 		{
-			damage -= ceil(other.armorvalue);
-			damage -= ceil(other.helmetvalue);
-			damage -= ceil(other.greavesvalue);
-			damage -= ceil(other.capevalue);
-			damage -= ceil(other.bootsvalue);
-			damage -= ceil(other.shouldersvalue);
-			damage -= ceil(other.glovesvalue);
-			damage -= ceil(other.ring1value); // rings and necklace (2026-12-08)
-			damage -= ceil(other.ring2value);
-			damage -= ceil(other.necklacevalue);
+			damage -= other.armorvalue;
+			damage -= other.helmetvalue;
+			damage -= other.greavesvalue;
+			damage -= other.capevalue;
+			damage -= other.bootsvalue;
+			damage -= other.shouldersvalue;
+			damage -= other.glovesvalue;
+			damage -= other.ring1value; // rings and necklace (2026-12-08)
+			damage -= other.ring2value;
+			damage -= other.necklacevalue;
 
 			// If still blocking and block was not handled, apply minor block reduction.
 			// The successful-block branch above already subtracted the full blockvalue and
@@ -800,50 +810,135 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 };
 
 void(entity targ) Player_CheckLevelUp;
+
+// Total damage recorded against targ across both attacker arrays (E23/E29).
+float(entity targ) Combat_TotalDamage =
+{
+	float total = 0;
+	for (float i = 0; i < 16; i++)
+	{
+		entity a;
+		float d;
+		if (i < 8)
+		{
+			a = targ.attackers[i];
+			d = targ.attacker_damage[i];
+		}
+		else
+		{
+			a = targ.overflow_attackers[i - 8];
+			d = targ.overflow_damage[i - 8];
+		}
+		if (a)
+			total += d;
+	}
+	return total;
+};
+
+// Damage one attacker dealt to targ across both arrays, 0 if untracked (E23/E29).
+float(entity targ, entity attacker) Combat_AttackerDamage =
+{
+	for (float i = 0; i < 16; i++)
+	{
+		if (i < 8)
+		{
+			if (targ.attackers[i] == attacker)
+				return targ.attacker_damage[i];
+		}
+		else
+		{
+			if (targ.overflow_attackers[i - 8] == attacker)
+				return targ.overflow_damage[i - 8];
+		}
+	}
+	return 0;
+};
+
+// Top-damage living, logged-in player attacker on targ, or world if none meets the
+// >=10% damage rule (same gate MonsterReward uses). Used when the killing blow came
+// from a guard, the environment, or a killer who died the same tick (E23/E30).
+entity(entity targ, float total_dmg) Combat_TopLivingAttacker =
+{
+	entity best = world;
+	float best_dmg = 0;
+	for (float i = 0; i < 16; i++)
+	{
+		entity cp;
+		float dmg;
+		if (i < 8)
+		{
+			cp = targ.attackers[i];
+			dmg = targ.attacker_damage[i];
+		}
+		else
+		{
+			cp = targ.overflow_attackers[i - 8];
+			dmg = targ.overflow_damage[i - 8];
+		}
+		if (!cp)
+			continue;
+		if (cp.classname != "player")
+			continue;
+		if (!cp.loggedin)
+			continue;
+		if (cp.health <= 0)
+			continue;
+		if (cp.deadflag != DEAD_NO)
+			continue;
+		if (dmg > best_dmg)
+		{
+			best_dmg = dmg;
+			best = cp;
+		}
+	}
+	if (total_dmg > 0 && best_dmg >= total_dmg * 0.10)
+		return best;
+	return world;
+};
+
 void(entity targ, entity attacker) DoDeath =
 {
     // MONSTER DEATH (shared rewards)
     if (targ.flags & FL_MONSTER)
     {
-		if (attacker.classname == "player") // Only reward players
-		{
-			// Quest kill credit follows the same >=10% damage rule as MonsterReward
-			// (sv_expsys.qc): the killer's share must be computed BEFORE MonsterReward
-			// wipes the attacker tracking below.
-			float total_dmg = 0;
-			float killer_dmg = 0;
-			for (float qi = 0; qi < 8; qi++)
-			{
-				if (!targ.attackers[qi])
-					continue;
-				total_dmg += targ.attacker_damage[qi];
-				if (targ.attackers[qi] == attacker)
-					killer_dmg = targ.attacker_damage[qi];
-			}
+		// E23: kill credit is no longer killing-blow only. Whoever landed the last
+		// hit, the top-damage living player who meets the >=10% damage rule gets
+		// the reward and the quest kill — including when the killing blow came
+		// from a guard, an ally, or the environment.
+		float total_dmg = Combat_TotalDamage(targ);
+		entity credit;
 
-			MonsterReward(targ, attacker);
-			if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
-				Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
-		}
-		else if (attacker.flags & FL_ALLY)
+		if (attacker.classname == "player")
 		{
-			// A town guard finished it off: the players who fought it still get their rewards, and the one who
-			// did the most damage gets the quest kill
-			entity credit = world;
-			entity cp;
-			float best_dmg = 0;
-			for (float ci = 0; ci < 8; ci++)
+			if (attacker.health > 0 && attacker.deadflag == DEAD_NO)
 			{
-				cp = targ.attackers[ci];
-				if (!cp || cp.classname != "player" || !cp.loggedin)
-					continue;
-				if (targ.attacker_damage[ci] > best_dmg)
+				// Living killer: quest kill credit follows the same >=10% damage rule
+				// as MonsterReward (sv_expsys.qc): the killer's share must be computed
+				// BEFORE MonsterReward wipes the attacker tracking below.
+				float killer_dmg = Combat_AttackerDamage(targ, attacker);
+
+				MonsterReward(targ, attacker);
+				if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
+					Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
+			}
+			else
+			{
+				// E30: a dead killer gets no reward and no quest credit; both fall
+				// to the top-damage living attacker instead.
+				credit = Combat_TopLivingAttacker(targ, total_dmg);
+				if (credit)
 				{
-					best_dmg = targ.attacker_damage[ci];
-					credit = cp;
+					MonsterReward(targ, credit);
+					Quest_Event(credit, "kill", strtolower(targ.monster_id), 1); // quest system update
 				}
 			}
-
+		}
+		else
+		{
+			// A town guard finished it off, or it died to the environment / any
+			// other non-player cause: the players who fought it still get their
+			// rewards, and the one who did the most damage gets the quest kill.
+			credit = Combat_TopLivingAttacker(targ, total_dmg);
 			if (credit)
 			{
 				MonsterReward(targ, credit);
@@ -1073,8 +1168,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             targ.jumpattack_hit_finished = time + 2;
         }
 
-		// Step-Dodge counter attack damage addition
-		if (self.anistate >= ANISTATE_STEPCOUNTER)
+		// Step-Dodge counter attack damage addition (E33: the attacker's state, not
+		// self's, and ==, not >= — see the direct-melee path above)
+		if (attacker.anistate == ANISTATE_STEPCOUNTER)
 			dmg *= 1.50;
 
 		// -------------------------------
@@ -1120,7 +1216,8 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                     dmg -= targ.blockvalue;
                     targ.stamina -= stamcalc_block;
 
-					vector dir = normalize(targ.origin - self.origin);
+					// E33: knockback runs away from the attacker, not from self
+					vector dir = normalize(targ.origin - attacker.origin);
 					targ.velocity = '0 0 0';
 					targ.flags &= ~FL_ONGROUND;
 					targ.velocity = dir * 150;
@@ -1232,4 +1329,26 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
             return;
         }
     }
+
+    // E29: base array full — try the overflow array (attackers 9-16)
+    for (float i = 0; i < 8; i++)
+    {
+        // already recorded as attacker — add damage
+        if (targ.overflow_attackers[i] == attacker)
+        {
+            targ.overflow_damage[i] += damage;
+            return;
+        }
+
+        // free slot — record new attacker
+        if (!targ.overflow_attackers[i])
+        {
+            targ.overflow_attackers[i] = attacker;
+            targ.overflow_damage[i] = damage;
+            return;
+        }
+    }
+
+    // 17th+ attacker: no slot left, damage is dropped (same as the old 9th+
+    // behaviour — a 17-player pile on one monster is out of scope).
 };

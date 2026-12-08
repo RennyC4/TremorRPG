@@ -55,6 +55,7 @@ entity quest_list;
 //
 
 .float player_quest_count;
+.float quest_next_action; // flood limit for the quest events (accept / turn-in / preview / description / abandon)
 
 .string player_quest_id[64];
 .float player_quest_status[64];
@@ -111,9 +112,26 @@ void(entity player) Quest_ScheduleMarkerRefresh;
 void(entity player) Quest_SendLog; // CSQC
 void(entity player, string id) Quest_SendPreview;
 
+// NPC helper (sv_npc.qc, compiled after this file): TRUE when the player is
+// standing next to an NPC that offers this quest.
+float(entity player, string id) NPC_OffersQuest;
+
 //
 // Helpers
 //
+
+// Does this flood check pass? (one quest action per QUEST_ACTION_DELAY, same
+// pattern as Social_FloodOk in sv_social.qc). Quest accept / turn-in / abandon
+// each do a full Quest_SavePlayer file write plus a log + marker resend, so a
+// spamming client must not be able to force one per event.
+#define QUEST_ACTION_DELAY 0.25
+float(entity p) Quest_FloodOk =
+{
+	if (p.quest_next_action > time)
+		return FALSE;
+	p.quest_next_action = time + QUEST_ACTION_DELAY;
+	return TRUE;
+};
 
 // Convert quest/objective pair into a single array index
 float(float quest, float objective) Quest_ObjectiveIndex =
@@ -388,6 +406,21 @@ void(entity player, string id) Quest_SendPreview =
 void(string id) CSEv_QuestPreview_s =
 {
     entity q;
+
+    if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+        return;
+
+    if (!Quest_FloodOk(self))
+        return;
+
+    id = strtolower(id);
+
+    // Previews come from an NPC's dialogue window: only preview a quest that
+    // NPC actually offers, while standing next to it. Without this any quest
+    // id could be previewed from anywhere, and it forced MENU_QUESTPREVIEW
+    // on a not-logged-in entity.
+    if (!NPC_OffersQuest(self, id))
+        return;
 
     q = Quest_Find(id);
 
@@ -1887,8 +1920,14 @@ void(string id) CSEv_QuestDescription_s =
 {
 	entity q;
 
-	if (self.classname != "player")
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
+
+	if (!Quest_FloodOk(self))
+		return;
+
+	// No near-NPC check here: the quest log sends this too (cl_hud_quest.qc),
+	// for quests the player already has, away from any NPC.
 
 	q = Quest_Find(id);
 
@@ -1910,8 +1949,13 @@ void(string id) CSEv_User_AbandonQuest_s =
 	float i;
 	float objective;
 
-	if (self.classname != "player")
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
+
+	if (!Quest_FloodOk(self))
+		return;
+
+	// No near-NPC check here: abandoning comes from the quest log (cl_hud_quest.qc).
 
 	for (i = 0; i < self.player_quest_count; i++)
 	{

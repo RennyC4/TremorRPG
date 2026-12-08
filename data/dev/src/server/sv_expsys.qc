@@ -2,6 +2,12 @@
 // Experience / Leveling / Skill point systems
 //
 
+// E29: overflow attacker tracking, declared identically in sv_combat.qc
+// (RegisterAttacker writes it; see the note there). attackers 9-16 live here
+// because attackers[8] / attacker_damage[8] are fixed in sv_defs.qc.
+.entity overflow_attackers[8];
+.float overflow_damage[8];
+
 // =======================================
 // Player Level-Up System
 // =======================================
@@ -137,53 +143,109 @@ void(entity ent, entity killer) MonsterReward =
     float total_xp   = ceil(random_range(ent.exp_min, ent.exp));
     float total_gold = ceil(random_range(ent.gold_min, ent.gold));
 
-    // Calculate total damage dealt by all attackers
+    // Calculate total damage dealt by all attackers (base + overflow arrays, E29)
     float total_damage = 0;
-    for (float i = 0; i < 8; i++)
-        if (ent.attackers[i])
-            total_damage += ent.attacker_damage[i];
+    for (float i = 0; i < 16; i++)
+    {
+        entity a;
+        float d;
+        if (i < 8)
+        {
+            a = ent.attackers[i];
+            d = ent.attacker_damage[i];
+        }
+        else
+        {
+            a = ent.overflow_attackers[i - 8];
+            d = ent.overflow_damage[i - 8];
+        }
+        if (a)
+            total_damage += d;
+    }
 
-    if (total_damage <= 0)
-        return;
-
-    // Collect attackers who did at least 10% of total damage
-    entity sharelist[8];
+    // Collect attackers who did at least 10% of total damage, skipping anyone who
+    // is no longer a living, logged-in player (E30: a corpse gets no reward).
+    // Also remember the top-damage qualifier for the remainder split below.
+    entity sharelist[16];
     float count = 0;
+    entity top_ent = world;
+    float top_dmg = 0;
 
+    for (float i = 0; i < 16; i++)
+    {
+        entity a;
+        float d;
+        if (i < 8)
+        {
+            a = ent.attackers[i];
+            d = ent.attacker_damage[i];
+        }
+        else
+        {
+            a = ent.overflow_attackers[i - 8];
+            d = ent.overflow_damage[i - 8];
+        }
+        if (!a)
+            continue;
+        if (a.classname != "player")
+            continue;
+        if (!a.loggedin)
+            continue;
+        if (a.health <= 0)
+            continue;
+        if (a.deadflag != DEAD_NO)
+            continue;
+        if (total_damage <= 0)
+            continue;
+        if (d < total_damage * 0.10)
+            continue;
+        sharelist[count] = a;
+        count += 1;
+        if (d > top_dmg)
+        {
+            top_dmg = d;
+            top_ent = a;
+        }
+    }
+
+    // Wipe attacker tracking now, before any early return: the monster is dead and
+    // the tracking is spent, so a death with no qualifying attacker must not leave
+    // stale damage behind for the monster's next life. sharelist already holds the
+    // entities to pay, so wiping first is safe.
     for (float i = 0; i < 8; i++)
     {
-        if (!ent.attackers[i])
-            continue;
-
-        // Check damage contribution
-        if (ent.attacker_damage[i] >= total_damage * 0.10)
-        {
-            sharelist[count] = ent.attackers[i];
-            count += 1;
-        }
+        ent.attackers[i] = world;
+        ent.attacker_damage[i] = 0;
+        ent.overflow_attackers[i] = world;
+        ent.overflow_damage[i] = 0;
     }
 
     if (count <= 0)
         return;
 
-    // Split XP/Gold evenly among valid attackers
-    float xp_each   = total_xp / count;
-    float gold_each = total_gold / count;
+    // Split XP/Gold without minting (E31): floor the per-player share and give the
+    // remainder (at most count-1) to the top-damage attacker, so the total paid out
+    // never exceeds the total. Per-player bonuses inside GiveExperience/GiveGold
+    // (level modifier, spouse bonus) still apply on top of the share.
+    float xp_base = floor(total_xp / count);
+    float xp_rem = total_xp - xp_base * count;
+    float gold_base = floor(total_gold / count);
+    float gold_rem = total_gold - gold_base * count;
 
     for (float i = 0; i < count; i++)
     {
         entity p = sharelist[i];
+        float xp_share = xp_base;
+        float gold_share = gold_base;
+        if (p == top_ent)
+        {
+            xp_share += xp_rem;
+            gold_share += gold_rem;
+        }
 
         // Fixed min/max values with diminishing returns handled inside
-        GiveExperience(p, ent, xp_each, xp_each);
-        GiveGold(p, ent, gold_each, gold_each);
-    }
-
-    // IMPORTANT: wipe attacker tracking after rewards
-    for (float i = 0; i < 8; i++)
-    {
-        ent.attackers[i] = world;
-        ent.attacker_damage[i] = 0;
+        GiveExperience(p, ent, xp_share, xp_share);
+        GiveGold(p, ent, gold_share, gold_share);
     }
 };
 
@@ -192,6 +254,11 @@ void(entity ent, entity killer) MonsterReward =
 // ==================
 void(float which) CSEv_User_AddSkillPoint_f =
 {
+    // E1: only a logged-in, living player may spend skill points (same guard as
+    // CSEv_UseItem_s / CSEv_EquipSpell_s)
+    if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+        return;
+
     if (self.skillpoints <= 0)
         return;
 

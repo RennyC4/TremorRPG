@@ -44,6 +44,8 @@ string guild_motd[GUILD_MAX];
 float guild_used[GUILD_MAX];
 float guild_high; // guild indexes in use are below this
 float guild_rev; // REV= of the guild file as last loaded (0 for a legacy file with no REV line)
+float guild_verify_guild[GUILD_MAX]; // scratch for Guild_VerifySaved: the live file holds this guild
+float guild_verify_member[GUILD_SLOTS]; // scratch for Guild_VerifySaved: the live file holds this member
 
 string gm_name[GUILD_SLOTS]; // "" = free slot
 float gm_guild[GUILD_SLOTS]; // guild index
@@ -919,11 +921,108 @@ float() Guild_ReadRev =
 	return 0;
 };
 
+// TRUE when the live guild file still holds every guild and member Guild_Save just wrote.
+// Only used when Guild_Save committed a file that did not exist at check time (E2): with no
+// file to compare a REV against, this is the check that another node did not win the create
+// race after our check. Guild names and member names are compared, not just counts: two nodes
+// creating guilds with the same name at the same moment write the same REV, so only the
+// member list tells them apart.
+float() Guild_VerifySaved =
+{
+	float f;
+	string line;
+	float g;
+	float m;
+	float cur = -1;
+	float sep;
+	string key;
+	string value;
+	string mname;
+
+	for (g = 0; g < GUILD_MAX; g++)
+		guild_verify_guild[g] = FALSE;
+	for (m = 0; m < GUILD_SLOTS; m++)
+		guild_verify_member[m] = FALSE;
+
+	f = fopen(GUILD_FILE, FILE_READ);
+	if (f < 0)
+		return FALSE;
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		if (line == "[GUILD]")
+		{
+			cur = -1;
+			continue;
+		}
+
+		sep = strstrofs(line, "=", 0);
+		if (sep < 0)
+			continue;
+
+		key = substring(line, 0, sep);
+		value = substring(line, sep + 1, strlen(line) - sep - 1);
+
+		if (key == "NAME")
+		{
+			cur = -1;
+			for (g = 0; g < guild_high; g++)
+			{
+				if (!guild_used[g])
+					continue;
+				if (Social_SameName(guild_name[g], value))
+				{
+					guild_verify_guild[g] = TRUE;
+					cur = g;
+				}
+			}
+			continue;
+		}
+
+		if (key == "MEMBER")
+		{
+			if (cur < 0)
+				continue;
+			mname = Social_Rest(value, 2);
+			for (m = 0; m < gm_high; m++)
+			{
+				if (gm_name[m] == "")
+					continue;
+				if (gm_guild[m] != cur)
+					continue;
+				if (Social_SameName(gm_name[m], mname))
+					guild_verify_member[m] = TRUE;
+			}
+			continue;
+		}
+	}
+	fclose(f);
+
+	for (g = 0; g < guild_high; g++)
+	{
+		if (!guild_used[g])
+			continue;
+		if (!guild_verify_guild[g])
+			return FALSE;
+	}
+	for (m = 0; m < gm_high; m++)
+	{
+		if (gm_name[m] == "")
+			continue;
+		if (!guild_verify_member[m])
+			return FALSE;
+	}
+	return TRUE;
+};
+
 // Write the guild file atomically (temp file + rename, see SaveFile_CommitFile in sv_saveload.qc),
 // with a revision check just before the swap: if another map node saved since we loaded, refuse
 // instead of silently overwriting their change. The caller reloads and the player retries, which
 // re-reads the fresh state. Honest limit: two nodes can still both pass the check in the same
 // instant and the last rename wins, but the window is microseconds instead of a whole action.
+// When no file existed at check time there was nothing to compare a REV against, so after the
+// swap Guild_VerifySaved confirms the live file still holds what we wrote (E2).
 // Returns FALSE on a refused or failed write; Guild_Commit handles that.
 float() Guild_Save =
 {
@@ -966,6 +1065,7 @@ float() Guild_Save =
 
 	// Another node saved since we loaded: don't overwrite their change
 	float rev = Guild_ReadRev();
+	float skipped = FALSE;
 	if (rev >= 0)
 	{
 		if (rev != guild_rev)
@@ -975,6 +1075,8 @@ float() Guild_Save =
 			return FALSE;
 		}
 	}
+	else
+		skipped = TRUE; // no file yet: nothing to compare a REV against (E2)
 
 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
 	// keeping the previous good copy as guilds.gld.bak
@@ -983,6 +1085,24 @@ float() Guild_Save =
 		fremove(tmp);
 		print("^1Social: can't write ", GUILD_FILE, "\n");
 		return FALSE;
+	}
+
+	// The check above was skipped when no file existed yet (E2): confirm the file that is
+	// live now is the one we just wrote, instead of a simultaneous creator's. A file that
+	// does not hold our guilds means another node overwrote us after our check (or our swap
+	// did not stick): report failure so the caller reloads and the player retries. Do not
+	// touch the live file here: it is the winner's valid file, not ours to remove.
+	// Honest limit: this only catches an overwrite that landed before this re-read. Two
+	// nodes that both check before either commits still end with last-rename-wins; the
+	// loser's file is then the .bak (SaveFile_AtomicReplace rotates the live file there),
+	// not destroyed, but it is not merged back automatically.
+	if (skipped)
+	{
+		if (!Guild_VerifySaved())
+		{
+			print("^1Social: guild file changed on another node, not overwriting\n");
+			return FALSE;
+		}
 	}
 
 	guild_rev = newrev;
@@ -1415,6 +1535,39 @@ float() Marriage_TodayDays =
 // just before it — but anyone still away 7 days after the update can be divorced alone.
 #define MARRIAGE_TRACKING_START 20795
 
+// Load a spouse's .chr the way login does (sv_saveload.qc): the live file when it is complete
+// and checksum-valid, else the .bak when that verifies. A damaged file must not void a marriage
+// the backup could still prove (E14). Leaves save_lines[] holding the trusted copy for the
+// caller's ReadSave* calls. FALSE when neither copy is usable: the spouse really is gone, or
+// both copies are corrupt, in which case login would refuse them too and voiding matches the
+// login path. Like Social_CanonicalName, don't call while a save is being read.
+float(string sname) Marriage_LoadSpouseFile =
+{
+	string filename = strcat("chr/", sname, ".chr");
+
+	if (LoadCharacterFile(filename))
+	{
+		if (SaveFile_IsComplete(sname))
+		{
+			if (SaveFile_VerifyChecksum())
+				return TRUE;
+		}
+		// Live file loaded but damaged: fall through to the backup
+	}
+	if (LoadCharacterFile(strcat(filename, ".bak")))
+	{
+		if (SaveFile_IsComplete(sname))
+		{
+			if (SaveFile_VerifyChecksum())
+			{
+				print("^3Social: spouse file for ", sname, " failed verification, using the backup\n");
+				return TRUE;
+			}
+		}
+	}
+	return FALSE;
+};
+
 // TRUE when a spouse has not logged in for MARRIAGE_DIVORCE_DAYS or more, or their character is gone.
 // Reads their .chr file (same pattern as Social_CanonicalName): don't call while a save is being read.
 float(string sname) Marriage_SpouseOverdue =
@@ -1422,8 +1575,8 @@ float(string sname) Marriage_SpouseOverdue =
 	float last;
 	float today;
 
-	if (!LoadCharacterFile(strcat("chr/", sname, ".chr")))
-		return TRUE; // no character by that name: gone for good
+	if (!Marriage_LoadSpouseFile(sname))
+		return TRUE; // no character by that name, or neither copy usable: gone for good
 
 	last = ReadSaveFloat("LASTLOGIN_DAYS", 0);
 	if (last <= 0)
@@ -1462,7 +1615,7 @@ float(entity p) Marriage_Repair =
 		return FALSE;
 
 	old = p.spouse;
-	if (!LoadCharacterFile(strcat("chr/", p.spouse, ".chr")))
+	if (!Marriage_LoadSpouseFile(p.spouse))
 	{
 		p.spouse = "";
 	}
@@ -1550,23 +1703,115 @@ void(entity p) Marriage_ClearDivorce =
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 
-// Both players are now married: set both spouses, tell both clients, save both characters
+// TRUE when <p>'s live .chr exists, is their file, and its SPOUSE matches p.spouse in memory.
+// A missing/unreadable file is a mismatch, never a match: a divorce expects SPOUSE="" too,
+// so a failed load must not read as a successful divorce save. Don't call while a save is
+// being read (LoadCharacterFile shares save_lines[] with the save code).
+float(entity p) Marriage_FileMatches =
+{
+	if (!LoadCharacterFile(strcat("chr/", p.loginname, ".chr")))
+		return FALSE;
+	if (!Social_SameName(ReadSaveString("LOGINNAME"), p.loginname))
+		return FALSE;
+	if (!Social_SameName(ReadSaveString("SPOUSE"), p.spouse))
+		return FALSE;
+	return TRUE;
+};
+
+// Save both spouses' characters and verify the files agree with memory. CSEv_Player_SaveChar
+// returns void (sv_saveload.qc), so the only way to know a marry/divorce save stuck is to
+// read the files back: a failed save leaves the live file untouched, which the read-back
+// catches. A file that missed gets one retry; TRUE only when both files hold the in-memory
+// spouse values. On FALSE the caller must roll memory back and tell both players, not
+// announce a marriage/divorce that did not save (E15).
+float(entity a, entity b) Marriage_SavePair =
+{
+	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+	CSEv_Player_SaveChar(b, 1);
+
+	if (Marriage_FileMatches(a))
+	{
+		if (Marriage_FileMatches(b))
+			return TRUE;
+	}
+
+	// One (or both) did not stick: retry the one(s) that missed, once
+	if (!Marriage_FileMatches(a))
+		CSEv_Player_SaveChar(a, 1);
+	if (!Marriage_FileMatches(b))
+		CSEv_Player_SaveChar(b, 1);
+
+	if (Marriage_FileMatches(a))
+	{
+		if (Marriage_FileMatches(b))
+			return TRUE;
+	}
+	return FALSE;
+};
+
+// Drop a proposal <p> SENT to a third player: it sits in that player's mpropose_from, not in
+// <p>'s own state. <spouse> is excluded: <p> proposing to their new spouse is the proposal
+// being accepted, not a stale one (E10).
+void(entity p, entity spouse) Marriage_ClearOutgoing =
+{
+	entity e;
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.loggedin)
+			continue;
+		if (e == p)
+			continue;
+		if (e == spouse)
+			continue;
+		if (!Social_SameName(e.mpropose_from, p.loginname))
+			continue;
+		Social_Notify(e, sprintf("^3%s is now married to someone else.", p.loginname));
+		Marriage_ClearProposal(e);
+	}
+};
+
+// Both players are now married: set both spouses, tell both clients, save both characters.
+// The saves must both stick before anyone is told (E15): on failure the in-memory marriage
+// is rolled back and both players are told to try again, so Marriage_Repair can never
+// dissolve a marriage the game already announced.
 void(entity a, entity b) Marriage_Marry =
 {
-	string other;
+	string other_a;
+	string other_b;
 
-	// A proposal either of them received from a third player is now void
-	other = a.mpropose_from;
-	if (other != "")
+	// Proposals either of them received from a third player are void once married;
+	// read them now, tell the proposers only after the saves stick
+	other_a = a.mpropose_from;
+	other_b = b.mpropose_from;
+
+	a.spouse = b.loginname;
+	b.spouse = a.loginname;
+
+	if (!Marriage_SavePair(a, b))
 	{
-		if (!Social_SameName(other, b.loginname))
-			Social_NotifyName(other, sprintf("^3%s is now married to someone else.", a.loginname));
+		a.spouse = "";
+		b.spouse = "";
+		Marriage_SendState(a);
+		Marriage_SendState(b);
+		Social_Notify(a, "^1Your marriage could not be saved. Please try again.");
+		Social_Notify(b, "^1Your marriage could not be saved. Please try again.");
+		// Best effort: write the rolled-back state back, so the files agree with memory
+		// (a save that stuck for one spouse would otherwise leave their file married)
+		CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+		CSEv_Player_SaveChar(b, 1);
+		return;
 	}
-	other = b.mpropose_from;
-	if (other != "")
+
+	if (other_a != "")
 	{
-		if (!Social_SameName(other, a.loginname))
-			Social_NotifyName(other, sprintf("^3%s is now married to someone else.", b.loginname));
+		if (!Social_SameName(other_a, b.loginname))
+			Social_NotifyName(other_a, sprintf("^3%s is now married to someone else.", a.loginname));
+	}
+	if (other_b != "")
+	{
+		if (!Social_SameName(other_b, a.loginname))
+			Social_NotifyName(other_b, sprintf("^3%s is now married to someone else.", b.loginname));
 	}
 
 	Marriage_ClearProposal(a);
@@ -1574,14 +1819,12 @@ void(entity a, entity b) Marriage_Marry =
 	Marriage_ClearDivorce(a);
 	Marriage_ClearDivorce(b);
 
-	a.spouse = b.loginname;
-	b.spouse = a.loginname;
+	// E10: a proposal either of them SENT to a third player is void too
+	Marriage_ClearOutgoing(a, b);
+	Marriage_ClearOutgoing(b, a);
 
 	Marriage_SendState(a);
 	Marriage_SendState(b);
-
-	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
-	CSEv_Player_SaveChar(b, 1);
 
 	Social_Notify(a, sprintf("^2You are now married to ^5%s^7!", b.loginname));
 	Social_Notify(b, sprintf("^2You are now married to ^5%s^7!", a.loginname));
@@ -1591,19 +1834,37 @@ void(entity a, entity b) Marriage_Marry =
 
 // Both players are now divorced: clear both spouses, tell both clients, save both characters.
 // Pending proposals are left alone: both players are unmarried again, so those are still valid.
+// Like Marriage_Marry, the saves must both stick before anyone is told (E15).
 void(entity a, entity b) Marriage_Divorce =
 {
-	Marriage_ClearDivorce(a);
-	Marriage_ClearDivorce(b);
+	string old_a;
+	string old_b;
+
+	old_a = a.spouse;
+	old_b = b.spouse;
 
 	a.spouse = "";
 	b.spouse = "";
 
+	if (!Marriage_SavePair(a, b))
+	{
+		a.spouse = old_a;
+		b.spouse = old_b;
+		Marriage_SendState(a);
+		Marriage_SendState(b);
+		Social_Notify(a, "^1Your divorce could not be saved. Please try again.");
+		Social_Notify(b, "^1Your divorce could not be saved. Please try again.");
+		// Best effort: write the rolled-back state back, so the files agree with memory
+		CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+		CSEv_Player_SaveChar(b, 1);
+		return;
+	}
+
+	Marriage_ClearDivorce(a);
+	Marriage_ClearDivorce(b);
+
 	Marriage_SendState(a);
 	Marriage_SendState(b);
-
-	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
-	CSEv_Player_SaveChar(b, 1);
 
 	Social_Notify(a, sprintf("^7You are now divorced from ^5%s^7.", b.loginname));
 	Social_Notify(b, sprintf("^7You are now divorced from ^5%s^7.", a.loginname));
@@ -2468,6 +2729,32 @@ void(entity p) Social_SendAll =
 		}
 	}
 
+	// E11: same for a pending marriage proposal / divorce request, so the dialog
+	// comes back if the client missed the event that first showed it
+	if (p.mpropose_from != "")
+	{
+		if (p.mpropose_expire >= time)
+		{
+			msg_entity = p;
+			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+			WriteByte(MSG_MULTICAST, CSQC_SOCIAL_PROPOSE);
+			WriteString(MSG_MULTICAST, p.mpropose_from);
+			multicast('0 0 0', MULTICAST_ONE_R);
+		}
+	}
+
+	if (p.mdivorce_from != "")
+	{
+		if (p.mdivorce_expire >= time)
+		{
+			msg_entity = p;
+			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+			WriteByte(MSG_MULTICAST, CSQC_SOCIAL_DIVORCE);
+			WriteString(MSG_MULTICAST, p.mdivorce_from);
+			multicast('0 0 0', MULTICAST_ONE_R);
+		}
+	}
+
 	Marriage_SendState(p);
 };
 
@@ -2628,11 +2915,23 @@ void(entity p, float fresh) Social_PlayerLoaded =
 	p.ginvite_from = "";
 	p.ginvite_expire = 0;
 	p.ginvite_wait_name = "";
-	p.mpropose_from = "";
-	p.mpropose_expire = 0;
-	p.mdivorce_from = "";
-	p.mdivorce_expire = 0;
 	p.social_refresh_time = 0;
+
+	// E11: a proposal / divorce request pending on the old node dies here (proposals are
+	// same-node only, so it can never complete after a transfer or a fresh login). Drop
+	// it through the Clear functions so the dialog is hidden on this client, and tell
+	// the other party instead of leaving them waiting. Social_PlayerLeft already told
+	// them when this player left the old node, so this normally finds nothing to clear.
+	if (p.mpropose_from != "")
+	{
+		Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7was withdrawn.", p.loginname));
+		Marriage_ClearProposal(p);
+	}
+	if (p.mdivorce_from != "")
+	{
+		Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7was withdrawn.", p.loginname));
+		Marriage_ClearDivorce(p);
+	}
 
 	Guild_SendInfo(p, FALSE); // the client needs its own guild and rank (right-click menu)
 	Marriage_Repair(p); // a spouse who divorced us (or whose character is gone) while we were away
@@ -2745,6 +3044,24 @@ void(entity p) Social_PlayerLeft =
 	p.ginvite_expire = 0;
 	p.ginvite_wait_name = "";
 	p.ginvite_wait_time = 0;
+
+	// A proposal / divorce request pending on this player dies when they leave the node
+	// (proposals are same-node only, and the expiry below only runs for logged-in
+	// players): tell the other party now instead of leaving them waiting for an answer
+	// that can never come (E12). Clearing here also keeps a reused client slot from
+	// inheriting the dead request (E11).
+	if (pname != "")
+	{
+		if (p.mpropose_from != "")
+			Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7was withdrawn.", pname));
+		if (p.mdivorce_from != "")
+			Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7was withdrawn.", pname));
+	}
+	p.mpropose_from = "";
+	p.mpropose_expire = 0;
+	p.mdivorce_from = "";
+	p.mdivorce_expire = 0;
+
 	p.social_refresh_time = 0;
 	p.social_next_action = 0;
 	p.social_next_emote = 0;
@@ -2779,6 +3096,7 @@ void(entity p) Social_Think =
 		if (time > p.mpropose_expire)
 		{
 			Social_Notify(p, sprintf("^3The marriage proposal from ^5%s ^7has expired.", p.mpropose_from));
+			Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7has expired.", p.loginname));
 			Marriage_ClearProposal(p);
 		}
 	}
@@ -2788,6 +3106,7 @@ void(entity p) Social_Think =
 		if (time > p.mdivorce_expire)
 		{
 			Social_Notify(p, sprintf("^3The divorce request from ^5%s ^7has expired.", p.mdivorce_from));
+			Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7has expired.", p.loginname));
 			Marriage_ClearDivorce(p);
 		}
 	}
@@ -2802,6 +3121,18 @@ void(entity p) Social_Think =
 		if (time > p.marriage_check_time)
 		{
 			p.marriage_check_time = time + 60;
+
+			// E13: keep LASTLOGIN_DAYS fresh during long sessions, so a spouse in a 7+ day
+			// continuous session is not treated as absent by Marriage_SpouseOverdue (which
+			// reads the .chr file, and that field was only written at login / map transfer).
+			// At most one save a day per married player. A server clock jump forward still
+			// misfires this check: nothing in the code can tell a jump from a real absence.
+			if (p.lastlogin_days != Marriage_TodayDays())
+			{
+				p.lastlogin_days = Marriage_TodayDays();
+				CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
+			}
+
 			if (Marriage_Repair(p))
 				Marriage_SendState(p); // the client must hear the marriage is over, not just the HUD
 		}

@@ -1,0 +1,2374 @@
+diff --git a/data/dev/src/client/cl_login.qc b/data/dev/src/client/cl_login.qc
+index 4809099..4cf2497 100644
+--- a/data/dev/src/client/cl_login.qc
++++ b/data/dev/src/client/cl_login.qc
+@@ -2,6 +2,11 @@
+ 
+ string Send_LastLogin;
+ string Send_Token;
++// One text-input cursor per login field (E37): sharing the global `cursor`
++// between Name and Password carried the caret position across fields.
++// Same pattern as the Social screen (social_cur_friend, etc.).
++float login_cur_name;
++float login_cur_password;
+ void() sParms_Write;
+ void(string name, string token) WriteLastLogin;
+ 
+@@ -12,6 +17,11 @@ void() User_ResumeCharacter_MapTransfer =
+ {
+     string line;
+ 
++    // E36: clear first, so a missing or short sparms file can't resume with
++    // the previous session's name/token still sitting in these globals.
++    Send_LastLogin = "";
++    Send_Token = "";
++
+     float v = fopen("sparms", FILE_READ);
+     if (v >= 0) // fopen returns -1 on failure
+     {
+@@ -22,8 +32,12 @@ void() User_ResumeCharacter_MapTransfer =
+         fclose(v);
+     }
+ 
+-    if (Send_LastLogin)
+-        sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Token);
++    // Only resume when BOTH a name and a token were actually read from the
++    // file; a one-line file must not resume. (Nested ifs: && does not
++    // short-circuit in QuakeC, and the codebase avoids it for guards.)
++    if (Send_LastLogin != "")
++        if (Send_Token != "")
++            sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Token);
+ 
+     LOGIN_NAME = Send_LastLogin;
+ 	LOGIN_TOKEN = Send_Token;
+@@ -246,7 +260,7 @@ void() User_LoginScreen =
+ 	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
+ 
+ 	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
+-	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, cursor, FALSE);
++	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
+ 	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
+ 
+ 	y += UI(35);
+@@ -255,7 +269,7 @@ void() User_LoginScreen =
+ 	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
+ 
+ 	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
+-	text_input_control("password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, cursor, TRUE);
++	text_input_control("password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
+ 	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
+ 
+ 	y += UI(40);
+diff --git a/data/dev/src/server/sv_bank.qc b/data/dev/src/server/sv_bank.qc
+index 440cfb1..5ed37c9 100644
+--- a/data/dev/src/server/sv_bank.qc
++++ b/data/dev/src/server/sv_bank.qc
+@@ -9,7 +9,10 @@
+ // Deposit
+ void(string input) CSEv_User_BankDeposit_s =
+ {
+-	// Must be standing at a banker NPC
++	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
+ 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+ 		return;
+ 
+@@ -47,7 +50,10 @@ void(string input) CSEv_User_BankDeposit_s =
+ // Withdraw
+ void(string input) CSEv_User_BankWithdraw_s =
+ {
+-	// Must be standing at a banker NPC
++	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
+ 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+ 		return;
+ 
+@@ -85,7 +91,10 @@ void(string input) CSEv_User_BankWithdraw_s =
+ // Deposit all carried gold
+ void(string input) CSEv_User_BankDepositAll_s =
+ {
+-	// Must be standing at a banker NPC
++	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
+ 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+ 		return;
+ 
+@@ -109,7 +118,10 @@ void(string input) CSEv_User_BankDepositAll_s =
+ // Withdraw all bank gold
+ void(string input) CSEv_User_BankWithdrawAll_s =
+ {
+-	// Must be standing at a banker NPC
++	// Must be standing at a banker NPC, logged in and alive (same guard as CSEv_UseItem_s)
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
+ 	if (!NPC_PlayerNear(self) || self.npc_last_talk.type != 1)
+ 		return;
+ 
+diff --git a/data/dev/src/server/sv_combat.qc b/data/dev/src/server/sv_combat.qc
+index 619853e..d69d286 100644
+--- a/data/dev/src/server/sv_combat.qc
++++ b/data/dev/src/server/sv_combat.qc
+@@ -20,6 +20,13 @@ void(entity e) Fishing_ForceOff;
+ .float attack_event_fired;
+ .float attack_event_next;
+ 
++// E29: attacker-tracking overflow. attackers[8] / attacker_damage[8] are fixed in
++// sv_defs.qc (read-only), so attackers 9-16 live here. Declared identically in
++// sv_expsys.qc (MonsterReward reads them); same duplicate-declaration pattern as
++// .vector last_origin (sv_enemy_ai.qc + sv_defs.qc).
++.entity overflow_attackers[8];
++.float overflow_damage[8];
++
+ // A new swing: DoRadiusDamage only hits each target once per attack_id. Town guards call this (sv_ally_ai.qc),
+ // players and monsters bump it in CSEv_DoAttack_Melee_v.
+ void(entity e) Combat_NextAttackId =
+@@ -393,8 +400,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
+         targ.jumpattack_hit_finished = time + 2;
+     }
+ 
+-	// Step-Dodge counter attack damage addition
+-	if (self.anistate >= ANISTATE_STEPCOUNTER)
++	// Step-Dodge counter attack damage addition (E33: ==, not >= — IMPACT/JUMP/
++	// FISHCAST sit above ANISTATE_STEPCOUNTER and must not get the 1.5x)
++	if (self.anistate == ANISTATE_STEPCOUNTER)
+ 		damage *= 1.50;
+ 
+ 	// Hit player / monster executing a charging up spell
+@@ -639,18 +647,20 @@ void() arrow_touch =
+ 		}
+ 
+ 		// --- Damage Application ---
++		// E34: subtract raw armor per slot and ceil once at the end, like
++		// melee/cleave — ceiling each piece separately over-counts the rounding.
+ 		if (!parry)
+ 		{
+-			damage -= ceil(other.armorvalue);
+-			damage -= ceil(other.helmetvalue);
+-			damage -= ceil(other.greavesvalue);
+-			damage -= ceil(other.capevalue);
+-			damage -= ceil(other.bootsvalue);
+-			damage -= ceil(other.shouldersvalue);
+-			damage -= ceil(other.glovesvalue);
+-			damage -= ceil(other.ring1value); // rings and necklace (2026-12-08)
+-			damage -= ceil(other.ring2value);
+-			damage -= ceil(other.necklacevalue);
++			damage -= other.armorvalue;
++			damage -= other.helmetvalue;
++			damage -= other.greavesvalue;
++			damage -= other.capevalue;
++			damage -= other.bootsvalue;
++			damage -= other.shouldersvalue;
++			damage -= other.glovesvalue;
++			damage -= other.ring1value; // rings and necklace (2026-12-08)
++			damage -= other.ring2value;
++			damage -= other.necklacevalue;
+ 
+ 			// If still blocking and block was not handled, apply minor block reduction.
+ 			// The successful-block branch above already subtracted the full blockvalue and
+@@ -800,50 +810,135 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
+ };
+ 
+ void(entity targ) Player_CheckLevelUp;
++
++// Total damage recorded against targ across both attacker arrays (E23/E29).
++float(entity targ) Combat_TotalDamage =
++{
++	float total = 0;
++	for (float i = 0; i < 16; i++)
++	{
++		entity a;
++		float d;
++		if (i < 8)
++		{
++			a = targ.attackers[i];
++			d = targ.attacker_damage[i];
++		}
++		else
++		{
++			a = targ.overflow_attackers[i - 8];
++			d = targ.overflow_damage[i - 8];
++		}
++		if (a)
++			total += d;
++	}
++	return total;
++};
++
++// Damage one attacker dealt to targ across both arrays, 0 if untracked (E23/E29).
++float(entity targ, entity attacker) Combat_AttackerDamage =
++{
++	for (float i = 0; i < 16; i++)
++	{
++		if (i < 8)
++		{
++			if (targ.attackers[i] == attacker)
++				return targ.attacker_damage[i];
++		}
++		else
++		{
++			if (targ.overflow_attackers[i - 8] == attacker)
++				return targ.overflow_damage[i - 8];
++		}
++	}
++	return 0;
++};
++
++// Top-damage living, logged-in player attacker on targ, or world if none meets the
++// >=10% damage rule (same gate MonsterReward uses). Used when the killing blow came
++// from a guard, the environment, or a killer who died the same tick (E23/E30).
++entity(entity targ, float total_dmg) Combat_TopLivingAttacker =
++{
++	entity best = world;
++	float best_dmg = 0;
++	for (float i = 0; i < 16; i++)
++	{
++		entity cp;
++		float dmg;
++		if (i < 8)
++		{
++			cp = targ.attackers[i];
++			dmg = targ.attacker_damage[i];
++		}
++		else
++		{
++			cp = targ.overflow_attackers[i - 8];
++			dmg = targ.overflow_damage[i - 8];
++		}
++		if (!cp)
++			continue;
++		if (cp.classname != "player")
++			continue;
++		if (!cp.loggedin)
++			continue;
++		if (cp.health <= 0)
++			continue;
++		if (cp.deadflag != DEAD_NO)
++			continue;
++		if (dmg > best_dmg)
++		{
++			best_dmg = dmg;
++			best = cp;
++		}
++	}
++	if (total_dmg > 0 && best_dmg >= total_dmg * 0.10)
++		return best;
++	return world;
++};
++
+ void(entity targ, entity attacker) DoDeath =
+ {
+     // MONSTER DEATH (shared rewards)
+     if (targ.flags & FL_MONSTER)
+     {
+-		if (attacker.classname == "player") // Only reward players
++		// E23: kill credit is no longer killing-blow only. Whoever landed the last
++		// hit, the top-damage living player who meets the >=10% damage rule gets
++		// the reward and the quest kill — including when the killing blow came
++		// from a guard, an ally, or the environment.
++		float total_dmg = Combat_TotalDamage(targ);
++		entity credit;
++
++		if (attacker.classname == "player")
+ 		{
+-			// Quest kill credit follows the same >=10% damage rule as MonsterReward
+-			// (sv_expsys.qc): the killer's share must be computed BEFORE MonsterReward
+-			// wipes the attacker tracking below.
+-			float total_dmg = 0;
+-			float killer_dmg = 0;
+-			for (float qi = 0; qi < 8; qi++)
++			if (attacker.health > 0 && attacker.deadflag == DEAD_NO)
+ 			{
+-				if (!targ.attackers[qi])
+-					continue;
+-				total_dmg += targ.attacker_damage[qi];
+-				if (targ.attackers[qi] == attacker)
+-					killer_dmg = targ.attacker_damage[qi];
++				// Living killer: quest kill credit follows the same >=10% damage rule
++				// as MonsterReward (sv_expsys.qc): the killer's share must be computed
++				// BEFORE MonsterReward wipes the attacker tracking below.
++				float killer_dmg = Combat_AttackerDamage(targ, attacker);
++
++				MonsterReward(targ, attacker);
++				if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
++					Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
+ 			}
+-
+-			MonsterReward(targ, attacker);
+-			if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
+-				Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
+-		}
+-		else if (attacker.flags & FL_ALLY)
+-		{
+-			// A town guard finished it off: the players who fought it still get their rewards, and the one who
+-			// did the most damage gets the quest kill
+-			entity credit = world;
+-			entity cp;
+-			float best_dmg = 0;
+-			for (float ci = 0; ci < 8; ci++)
++			else
+ 			{
+-				cp = targ.attackers[ci];
+-				if (!cp || cp.classname != "player" || !cp.loggedin)
+-					continue;
+-				if (targ.attacker_damage[ci] > best_dmg)
++				// E30: a dead killer gets no reward and no quest credit; both fall
++				// to the top-damage living attacker instead.
++				credit = Combat_TopLivingAttacker(targ, total_dmg);
++				if (credit)
+ 				{
+-					best_dmg = targ.attacker_damage[ci];
+-					credit = cp;
++					MonsterReward(targ, credit);
++					Quest_Event(credit, "kill", strtolower(targ.monster_id), 1); // quest system update
+ 				}
+ 			}
+-
++		}
++		else
++		{
++			// A town guard finished it off, or it died to the environment / any
++			// other non-player cause: the players who fought it still get their
++			// rewards, and the one who did the most damage gets the quest kill.
++			credit = Combat_TopLivingAttacker(targ, total_dmg);
+ 			if (credit)
+ 			{
+ 				MonsterReward(targ, credit);
+@@ -1073,8 +1168,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
+             targ.jumpattack_hit_finished = time + 2;
+         }
+ 
+-		// Step-Dodge counter attack damage addition
+-		if (self.anistate >= ANISTATE_STEPCOUNTER)
++		// Step-Dodge counter attack damage addition (E33: the attacker's state, not
++		// self's, and ==, not >= — see the direct-melee path above)
++		if (attacker.anistate == ANISTATE_STEPCOUNTER)
+ 			dmg *= 1.50;
+ 
+ 		// -------------------------------
+@@ -1120,7 +1216,8 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
+                     dmg -= targ.blockvalue;
+                     targ.stamina -= stamcalc_block;
+ 
+-					vector dir = normalize(targ.origin - self.origin);
++					// E33: knockback runs away from the attacker, not from self
++					vector dir = normalize(targ.origin - attacker.origin);
+ 					targ.velocity = '0 0 0';
+ 					targ.flags &= ~FL_ONGROUND;
+ 					targ.velocity = dir * 150;
+@@ -1232,4 +1329,26 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
+             return;
+         }
+     }
++
++    // E29: base array full — try the overflow array (attackers 9-16)
++    for (float i = 0; i < 8; i++)
++    {
++        // already recorded as attacker — add damage
++        if (targ.overflow_attackers[i] == attacker)
++        {
++            targ.overflow_damage[i] += damage;
++            return;
++        }
++
++        // free slot — record new attacker
++        if (!targ.overflow_attackers[i])
++        {
++            targ.overflow_attackers[i] = attacker;
++            targ.overflow_damage[i] = damage;
++            return;
++        }
++    }
++
++    // 17th+ attacker: no slot left, damage is dropped (same as the old 9th+
++    // behaviour — a 17-player pile on one monster is out of scope).
+ };
+\ No newline at end of file
+diff --git a/data/dev/src/server/sv_enemy.qc b/data/dev/src/server/sv_enemy.qc
+index 008dac8..90c40d7 100644
+--- a/data/dev/src/server/sv_enemy.qc
++++ b/data/dev/src/server/sv_enemy.qc
+@@ -3,6 +3,7 @@
+ //
+ void(entity e) NPC_CommitState;
+ void() itemchest_think;
++float(string itemname) ItemCache_Index; // sv_itemcache.qc, compiled after this file (E41)
+ .float lootmode; // 0 = player item chest, 1 = monster loot chest
+ .float loot_amount;
+ 
+@@ -27,7 +28,11 @@ float(entity chest, string lootfile) Loot_FillChest =
+     fh = fopen(strcat("ltb/", lootfile, ".ltb"), FILE_READ);
+ 
+     if (fh < 0)
++    {
++        // E41: a missing loot table used to mean silently no chest
++        dprint(strcat("Loot_FillChest: missing loot table ltb/", lootfile, ".ltb\n"));
+         return 0;
++    }
+ 
+     while (1)
+     {
+@@ -47,7 +52,11 @@ float(entity chest, string lootfile) Loot_FillChest =
+         sep = strstrofs(line, "%", 0);
+ 
+         if (sep < 0)
++        {
++            // E41: a line without % used to be skipped silently
++            dprint(strcat("Loot_FillChest: line without % in ltb/", lootfile, ".ltb: \"", line, "\"\n"));
+             continue;
++        }
+ 
+         item = substring(line, 0, sep);
+         chance_str = substring(line, sep + 1, strlen(line));
+@@ -88,6 +97,25 @@ float(entity chest, string lootfile) Loot_FillChest =
+         item = strtrim(item);
+         chance = stof(strtrim(chance_str));
+ 
++        // E41: a non-numeric chance parses as 0 via stof and would never drop, and
++        // a 0 / negative chance is a dead line either way — log it, don't silently
++        // keep a line that can never fire.
++        if (chance <= 0)
++        {
++            dprint(strcat("Loot_FillChest: bad chance \"", chance_str, "\" for item \"", item, "\" in ltb/", lootfile, ".ltb, line skipped\n"));
++            continue;
++        }
++
++        // E41: validate the item against itm/ — a typo'd name used to spawn a
++        // phantom chest item that can't be equipped or sold. ItemCache_Index
++        // returns -1 when the file doesn't exist (missing names are cached, so
++        // a bad line doesn't re-open the file on every kill).
++        if (ItemCache_Index(item) < 0)
++        {
++            dprint(strcat("Loot_FillChest: unknown item \"", item, "\" in ltb/", lootfile, ".ltb, line skipped\n"));
++            continue;
++        }
++
+         if (random() <= chance)
+         {
+             entity it;
+@@ -295,6 +323,22 @@ void() monster_respawn =
+ 	self.anistate = ANISTATE_NONE; // was left on ANISTATE_DEATH, so it could get up still playing the death clip
+ 	self.blocking = FALSE;
+ 
++	// E28: reset combat/AI state too, so a fast respawn doesn't inherit a stale
++	// stagger, attack timer, dodge, or stuck baseline from its previous life
++	self.stagger_finished = 0;
++	self.melee_finished = 0;
++	self.godmode_finished = 0;
++	self.ai_doattack = 0;
++	self.ai_attacktriggered = FALSE;
++	self.ai_dodge = FALSE;
++	self.dodge_angle = 0;
++	self.dodge_cooldown = 0;
++	self.dodge_checked = FALSE;
++	self.dodge_finished = 0;
++	self.dodgedir = 0;
++	self.stuck_time = 0;
++	self.last_origin = '0 0 0';
++
+ 	self.think = monster_ai_think;
+ 	self.nextthink = time + 0.1;
+ 	
+@@ -340,6 +384,9 @@ void() set_monster =
+ 		self.ai_move_dist = 2000;
+ 	if (!self.attack_length)
+ 		self.attack_length = 64;
++	if (!self.respawn_finished)
++		self.respawn_finished = 20; // E26: was unset, so a monster without the
++		// field respawned effectively instantly (monster_death: nextthink = time + 0)
+ 
+ 	makevectors(self.angles);
+ 	self.saveorigin = self.origin; // stash initial spawn spot
+diff --git a/data/dev/src/server/sv_expsys.qc b/data/dev/src/server/sv_expsys.qc
+index d5dad7a..560983f 100644
+--- a/data/dev/src/server/sv_expsys.qc
++++ b/data/dev/src/server/sv_expsys.qc
+@@ -2,6 +2,12 @@
+ // Experience / Leveling / Skill point systems
+ //
+ 
++// E29: overflow attacker tracking, declared identically in sv_combat.qc
++// (RegisterAttacker writes it; see the note there). attackers 9-16 live here
++// because attackers[8] / attacker_damage[8] are fixed in sv_defs.qc.
++.entity overflow_attackers[8];
++.float overflow_damage[8];
++
+ // =======================================
+ // Player Level-Up System
+ // =======================================
+@@ -137,53 +143,109 @@ void(entity ent, entity killer) MonsterReward =
+     float total_xp   = ceil(random_range(ent.exp_min, ent.exp));
+     float total_gold = ceil(random_range(ent.gold_min, ent.gold));
+ 
+-    // Calculate total damage dealt by all attackers
++    // Calculate total damage dealt by all attackers (base + overflow arrays, E29)
+     float total_damage = 0;
+-    for (float i = 0; i < 8; i++)
+-        if (ent.attackers[i])
+-            total_damage += ent.attacker_damage[i];
+-
+-    if (total_damage <= 0)
+-        return;
++    for (float i = 0; i < 16; i++)
++    {
++        entity a;
++        float d;
++        if (i < 8)
++        {
++            a = ent.attackers[i];
++            d = ent.attacker_damage[i];
++        }
++        else
++        {
++            a = ent.overflow_attackers[i - 8];
++            d = ent.overflow_damage[i - 8];
++        }
++        if (a)
++            total_damage += d;
++    }
+ 
+-    // Collect attackers who did at least 10% of total damage
+-    entity sharelist[8];
++    // Collect attackers who did at least 10% of total damage, skipping anyone who
++    // is no longer a living, logged-in player (E30: a corpse gets no reward).
++    // Also remember the top-damage qualifier for the remainder split below.
++    entity sharelist[16];
+     float count = 0;
++    entity top_ent = world;
++    float top_dmg = 0;
+ 
+-    for (float i = 0; i < 8; i++)
++    for (float i = 0; i < 16; i++)
+     {
+-        if (!ent.attackers[i])
++        entity a;
++        float d;
++        if (i < 8)
++        {
++            a = ent.attackers[i];
++            d = ent.attacker_damage[i];
++        }
++        else
++        {
++            a = ent.overflow_attackers[i - 8];
++            d = ent.overflow_damage[i - 8];
++        }
++        if (!a)
+             continue;
+-
+-        // Check damage contribution
+-        if (ent.attacker_damage[i] >= total_damage * 0.10)
++        if (a.classname != "player")
++            continue;
++        if (!a.loggedin)
++            continue;
++        if (a.health <= 0)
++            continue;
++        if (a.deadflag != DEAD_NO)
++            continue;
++        if (total_damage <= 0)
++            continue;
++        if (d < total_damage * 0.10)
++            continue;
++        sharelist[count] = a;
++        count += 1;
++        if (d > top_dmg)
+         {
+-            sharelist[count] = ent.attackers[i];
+-            count += 1;
++            top_dmg = d;
++            top_ent = a;
+         }
+     }
+ 
++    // Wipe attacker tracking now, before any early return: the monster is dead and
++    // the tracking is spent, so a death with no qualifying attacker must not leave
++    // stale damage behind for the monster's next life. sharelist already holds the
++    // entities to pay, so wiping first is safe.
++    for (float i = 0; i < 8; i++)
++    {
++        ent.attackers[i] = world;
++        ent.attacker_damage[i] = 0;
++        ent.overflow_attackers[i] = world;
++        ent.overflow_damage[i] = 0;
++    }
++
+     if (count <= 0)
+         return;
+ 
+-    // Split XP/Gold evenly among valid attackers
+-    float xp_each   = total_xp / count;
+-    float gold_each = total_gold / count;
++    // Split XP/Gold without minting (E31): floor the per-player share and give the
++    // remainder (at most count-1) to the top-damage attacker, so the total paid out
++    // never exceeds the total. Per-player bonuses inside GiveExperience/GiveGold
++    // (level modifier, spouse bonus) still apply on top of the share.
++    float xp_base = floor(total_xp / count);
++    float xp_rem = total_xp - xp_base * count;
++    float gold_base = floor(total_gold / count);
++    float gold_rem = total_gold - gold_base * count;
+ 
+     for (float i = 0; i < count; i++)
+     {
+         entity p = sharelist[i];
++        float xp_share = xp_base;
++        float gold_share = gold_base;
++        if (p == top_ent)
++        {
++            xp_share += xp_rem;
++            gold_share += gold_rem;
++        }
+ 
+         // Fixed min/max values with diminishing returns handled inside
+-        GiveExperience(p, ent, xp_each, xp_each);
+-        GiveGold(p, ent, gold_each, gold_each);
+-    }
+-
+-    // IMPORTANT: wipe attacker tracking after rewards
+-    for (float i = 0; i < 8; i++)
+-    {
+-        ent.attackers[i] = world;
+-        ent.attacker_damage[i] = 0;
++        GiveExperience(p, ent, xp_share, xp_share);
++        GiveGold(p, ent, gold_share, gold_share);
+     }
+ };
+ 
+@@ -192,6 +254,11 @@ void(entity ent, entity killer) MonsterReward =
+ // ==================
+ void(float which) CSEv_User_AddSkillPoint_f =
+ {
++    // E1: only a logged-in, living player may spend skill points (same guard as
++    // CSEv_UseItem_s / CSEv_EquipSpell_s)
++    if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++        return;
++
+     if (self.skillpoints <= 0)
+         return;
+ 
+diff --git a/data/dev/src/server/sv_guildbank.qc b/data/dev/src/server/sv_guildbank.qc
+index 1d11a40..36d0ef5 100644
+--- a/data/dev/src/server/sv_guildbank.qc
++++ b/data/dev/src/server/sv_guildbank.qc
+@@ -366,12 +366,101 @@ float(string gname) GBank_ReadRev =
+ 	return 0;
+ };
+ 
++// TRUE when the live bank file still holds what GBank_Save just wrote: the guild name, the
++// gold, and every filled slot with its count. Only used when GBank_Save committed a file that
++// did not exist at check time (E2). Amounts are compared against what sprintf("%g") actually
++// wrote, not the in-memory floats: %g prints six significant digits, so a large gold amount
++// or stack count round-trips through the file with less precision than memory holds.
++float() GBank_VerifySaved =
++{
++	float f;
++	string line;
++	float sep;
++	string key;
++	string value;
++	float i;
++	float t;
++	float s;
++	float v;
++	float found_slot[GBANK_ALL_SLOTS];
++	float name_ok = FALSE;
++	float gold_ok = FALSE;
++	float written_gold = stof(sprintf("%g", gb_gold));
++
++	for (i = 0; i < GBANK_ALL_SLOTS; i++)
++		found_slot[i] = FALSE;
++
++	f = fopen(GBank_FileName(gb_guild), FILE_READ);
++	if (f < 0)
++		return FALSE;
++
++	while ((line = fgets(f)))
++	{
++		line = Social_StripCR(line);
++		sep = strstrofs(line, "=", 0);
++		if (sep < 0)
++			continue;
++		key = substring(line, 0, sep);
++		value = substring(line, sep + 1, strlen(line) - sep - 1);
++
++		if (key == "NAME")
++		{
++			if (Social_SameName(value, gb_guild))
++				name_ok = TRUE;
++			continue;
++		}
++		if (key == "GOLD")
++		{
++			if (stof(value) == written_gold)
++				gold_ok = TRUE;
++			continue;
++		}
++		if (key == "SLOT")
++		{
++			t = floor(stof(Social_Part(value, 0)));
++			s = floor(stof(Social_Part(value, 1)));
++			v = floor(stof(Social_Part(value, 2)));
++			if (t < 0 || t >= GBANK_TABS)
++				continue;
++			if (s < 0 || s >= GBANK_SLOTS)
++				continue;
++			i = t * GBANK_SLOTS + s;
++			if (gb_item[i] == "")
++				continue;
++			if (!Social_SameName(Social_Rest(value, 3), gb_item[i]))
++				continue;
++			if (v != stof(sprintf("%g", gb_count[i])))
++				continue;
++			found_slot[i] = TRUE;
++			continue;
++		}
++	}
++	fclose(f);
++
++	if (!name_ok)
++		return FALSE;
++	if (!gold_ok)
++		return FALSE;
++	for (i = 0; i < GBANK_ALL_SLOTS; i++)
++	{
++		if (gb_item[i] == "")
++			continue;
++		if (gb_count[i] <= 0)
++			continue;
++		if (!found_slot[i])
++			return FALSE;
++	}
++	return TRUE;
++};
++
+ // Write the bank file atomically (temp file + rename, see SaveFile_CommitFile in sv_saveload.qc),
+ // with a revision check just before the swap: if another map node saved since we loaded, refuse
+ // instead of silently overwriting their change. Every bank action already handles FALSE by
+ // refunding the player and telling them to retry, so a contested action fails safe. Honest limit:
+ // two nodes can still both pass the check in the same instant and the last rename wins, but the
+-// window is microseconds instead of a whole action (which includes a character save).
++// window is microseconds instead of a whole action (which includes a character save). When no
++// file existed at check time there was nothing to compare a REV against, so after the swap
++// GBank_VerifySaved confirms the live file still holds what we wrote (E2).
+ float() GBank_Save =
+ {
+ 	float f;
+@@ -421,6 +510,7 @@ float() GBank_Save =
+ 
+ 	// Another node saved since we loaded: don't overwrite their change
+ 	float rev = GBank_ReadRev(gb_guild);
++	float skipped = FALSE;
+ 	if (rev >= 0)
+ 	{
+ 		if (rev != gb_rev)
+@@ -430,6 +520,8 @@ float() GBank_Save =
+ 			return FALSE;
+ 		}
+ 	}
++	else
++		skipped = TRUE; // no file yet: nothing to compare a REV against (E2)
+ 
+ 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+ 	// keeping the previous good copy as <filename>.bak
+@@ -440,6 +532,22 @@ float() GBank_Save =
+ 		return FALSE;
+ 	}
+ 
++	// The check above was skipped when no file existed yet (E2): confirm the file that is
++	// live now is the one we just wrote, instead of a simultaneous first deposit's. A file
++	// that does not hold our gold and slots means another node overwrote us after our check
++	// (or our swap did not stick): report failure so the caller refunds the player and they
++	// retry, instead of silently losing the deposit. Do not touch the live file here: it is
++	// the winner's valid file, not ours to remove. Same honest limit as Guild_Save: two
++	// nodes that both check before either commits still end with last-rename-wins.
++	if (skipped)
++	{
++		if (!GBank_VerifySaved())
++		{
++			print("^1Guild Bank: bank file changed on another node, not overwriting\n");
++			return FALSE;
++		}
++	}
++
+ 	gb_rev = newrev;
+ 	return TRUE;
+ };
+diff --git a/data/dev/src/server/sv_inventory.qc b/data/dev/src/server/sv_inventory.qc
+index 4376cd9..a1396fe 100644
+--- a/data/dev/src/server/sv_inventory.qc
++++ b/data/dev/src/server/sv_inventory.qc
+@@ -77,11 +77,12 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
+ {
+ 	// The price sent by the client can't be trusted. Must be near a vendor NPC,
+ 	// the item must be in its stock, and the price is taken from the NPC's list.
++	// A dead or not-yet-logged-in player can't buy (same guard as CSEv_UseItem_s).
+ 	entity vendor;
+ 	float stock_i;
+ 	float in_stock;
+ 
+-	if (self.classname != "player")
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+ 		return;
+ 
+ 	if (!NPC_PlayerNear(self))
+@@ -242,8 +243,9 @@ float(entity player, float baseprice, float unit_buy) Shop_SellUnitPrice =
+ // once for the whole stack.
+ void(string itemname, float count) Shop_SellItems =
+ {
+-	// Must be near an NPC and actually own the item (also keeps itemname out of the file path unless it's a real item)
+-	if (self.classname != "player")
++	// Must be near an NPC and actually own the item (also keeps itemname out of the file path unless it's a real item).
++	// A dead or not-yet-logged-in player can't sell (same guard as CSEv_UseItem_s).
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+ 		return;
+ 
+ 	if (!NPC_PlayerNear(self))
+@@ -315,6 +317,20 @@ void(string itemname, float count) Shop_SellItems =
+ 				}
+ 				self.inv_count--;
+ 			}
++
++			// Equipped arrows are never removed from the inventory when equipped
++			// (sv_items.qc), so selling the last of them would leave main_hand
++			// pointing at arrows the player no longer owns. Unequip instead, the
++			// same as firing the last arrow does (sv_combat.qc). Only when the
++			// stack is actually gone: a partial sale still leaves arrows to shoot.
++			if (strstrofs(string_tolower(itemname), "arrow", 0) != -1)
++			{
++				if (self.main_hand == itemname)
++				{
++					if (!HasItem(self, itemname))
++						CSEv_User_UnequipMainhand_();
++				}
++			}
+ 			return;
+ 		}
+ 	}
+@@ -443,7 +459,7 @@ float(entity targ, string itemname, float count) AddToInventory =
+         return FALSE;
+     }
+ 
+-	Quest_Event(targ, "collect", strtolower(itemname), 1);
++	Quest_Event(targ, "collect", strtolower(itemname), count); // a fresh stack credits the full count picked up, like the stacking path above
+ 
+ 	targ.inventory[targ.inv_count] = itemname;
+ 	targ.inventory_count[targ.inv_count] = count;
+@@ -530,6 +546,10 @@ void() itemchest_think =
+ .float itemdrop_finished;
+ void(string itemname) CSEv_DropItem_s =
+ {
++	// A dead or not-yet-logged-in player can't drop (same guard as CSEv_UseItem_s)
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
+ 	if (self.itemdrop_finished > time)
+ 	{
+ 		float remaining = self.itemdrop_finished - time;
+@@ -782,6 +802,7 @@ void() Item_Touch =
+ 		entity e = find(world, classname, "chestloot");
+ 		entity e_next;
+ 		float all_collected = TRUE;
++		float inventory_full = FALSE;
+ 
+ 		while (e)
+ 		{
+@@ -795,16 +816,39 @@ void() Item_Touch =
+ 				if (amount <= 0)
+ 					amount = 1;
+ 
+-				if (AddToInventory(other, e.netname, amount))
++				// Same 2-potion cap as the ground-pickup path below: a chest
++				// must not stack Health/Mana Potions past 2. The refused
++				// potions stay in the chest (this loot entity is left in
++				// place), like a refused ground pickup stays on the ground.
++				// No live loot table contains potions today; this is latent.
++				float can_take = TRUE;
++				if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
++				{
++					if (GetItemCount(other, e.netname) + amount > 2)
++						can_take = FALSE;
++				}
++
++				if (can_take)
+ 				{
+-					string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
+-					EventLog(other, eventlog_print);
+-					sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
+-					Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
+-					remove(e);
++					if (AddToInventory(other, e.netname, amount))
++					{
++						string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
++						EventLog(other, eventlog_print);
++						sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
++						Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
++						remove(e);
++					}
++					else
++					{
++						inventory_full = TRUE;
++						all_collected = FALSE;
++					}
+ 				}
+ 				else
++				{
++					sprint(other, PRINT_HIGH, "Can only hold 2 ", e.netname, "s\n");
+ 					all_collected = FALSE;
++				}
+ 			}
+ 
+ 			e = e_next;
+@@ -814,7 +858,8 @@ void() Item_Touch =
+ 			remove(self);
+ 		else
+ 		{
+-			sprint(other, PRINT_HIGH, "Your inventory is full.\n");
++			if (inventory_full)
++				sprint(other, PRINT_HIGH, "Your inventory is full.\n");
+ 			self.stagger_finished = time + 3;
+ 		}
+ 		return;
+diff --git a/data/dev/src/server/sv_itemcache.qc b/data/dev/src/server/sv_itemcache.qc
+index 9d0abf2..b39fefc 100644
+--- a/data/dev/src/server/sv_itemcache.qc
++++ b/data/dev/src/server/sv_itemcache.qc
+@@ -168,6 +168,12 @@ float vendorcache_count;
+ string vendorcache_loaded[VENDORCACHE_NPCS_MAX];
+ float vendorcache_loaded_count;
+ 
++// One warning per vendor-load failure at most every VENDORCACHE_WARN_DELAY
++// seconds: a broken stock file is re-tried on every lookup until it parses,
++// so an unthrottled warning would flood the log.
++#define VENDORCACHE_WARN_DELAY 10
++float vendorcache_warn_finished;
++
+ void(string npcname) VendorCache_Load =
+ {
+ 	float i;
+@@ -183,28 +189,81 @@ void(string npcname) VendorCache_Load =
+ 
+ 	float f = fopen(strcat("npc/", npcname, "_i.txt"), FILE_READ);
+ 
+-	// Mark it loaded even when there is no file, so NPCs without a stock file
+-	// don't re-open a missing file on every talk / sell / price refresh.
+-	vendorcache_loaded[vendorcache_loaded_count] = npcname;
+-	vendorcache_loaded_count++;
+-
+ 	if (f < 0)
++	{
++		// Mark it loaded even when there is no file, so NPCs without a stock file
++		// don't re-open a missing file on every talk / sell / price refresh.
++		vendorcache_loaded[vendorcache_loaded_count] = npcname;
++		vendorcache_loaded_count++;
+ 		return;
++	}
++
++	// Parse first, mark loaded only once the whole file read cleanly. A
++	// truncated file used to create phantom "" stock lines priced 0 (fgets
++	// past EOF yields ""), and an over-full file silently lost its tail lines
++	// while still counting as loaded. On failure the lines read so far are
++	// rolled back and the vendor stays unloaded, so a fixed file is picked
++	// up by the next lookup instead of staying broken until restart.
++	float start = vendorcache_count;
++	float failed = FALSE;
++	string reason = "";
++
++	string first = fgets(f); // item count, then name / price line pairs
++	if (first == "")
++	{
++		failed = TRUE;
++		reason = "empty or truncated (no item count line)";
++	}
++
++	float n = 0;
++	if (!failed)
++	{
++		n = stof(first);
++		if (n < 0)
++		{
++			failed = TRUE;
++			reason = "negative item count";
++		}
++	}
+ 
+-	float n = stof(fgets(f)); // item count, then name / price line pairs
+ 	for (i = 0; i < n; i++)
+ 	{
+ 		if (vendorcache_count >= VENDORCACHE_MAX)
++		{
++			failed = TRUE;
++			reason = "more stock lines than VENDORCACHE_MAX";
+ 			break;
++		}
+ 
+ 		string name = strtrim(fgets(f));
+ 		string line = fgets(f);
++		if (name == "" || line == "")
++		{
++			failed = TRUE;
++			reason = "truncated (fewer name/price lines than the item count)";
++			break;
++		}
+ 		vendorcache_npc[vendorcache_count] = npcname;
+ 		vendorcache_item[vendorcache_count] = name;
+ 		vendorcache_price[vendorcache_count] = stof(line);
+ 		vendorcache_count++;
+ 	}
+ 	fclose(f);
++
++	if (failed)
++	{
++		vendorcache_count = start; // roll back the partial lines
++		if (time >= vendorcache_warn_finished)
++		{
++			dprint(sprintf("^1VendorCache: not loading %s, stock file npc/%s_i.txt %s\n", npcname, npcname, reason));
++			vendorcache_warn_finished = time + VENDORCACHE_WARN_DELAY;
++		}
++		return; // not marked loaded: a fixed file is picked up on retry
++	}
++
++	// Mark it loaded only now that the file parsed cleanly.
++	vendorcache_loaded[vendorcache_loaded_count] = npcname;
++	vendorcache_loaded_count++;
+ };
+ 
+ // A vendor's stock price for one item, -1 if it doesn't sell it.
+diff --git a/data/dev/src/server/sv_job_wood.qc b/data/dev/src/server/sv_job_wood.qc
+index a9fcb2f..33c09e0 100644
+--- a/data/dev/src/server/sv_job_wood.qc
++++ b/data/dev/src/server/sv_job_wood.qc
+@@ -10,7 +10,12 @@
+ 
+ void() CSEv_PlayerSellLumber =
+ {
+-    if (self.classname != "player" || !self.loggedin || !NPC_PlayerNear(self))
++    if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || !NPC_PlayerNear(self))
++        return;
++
++    // Lumber is bought only by Halvar, the lumber NPC (type 2, data/dev/bsps/mill.map).
++    // Any other NPC must not pay out for it, even when standing next to them.
++    if (self.npc_last_talk.type != 2 || self.npc_last_talk.netname != "Halvar")
+         return;
+ 
+     float i;
+diff --git a/data/dev/src/server/sv_magic.qc b/data/dev/src/server/sv_magic.qc
+index 1a805e4..a32fda9 100644
+--- a/data/dev/src/server/sv_magic.qc
++++ b/data/dev/src/server/sv_magic.qc
+@@ -316,7 +316,7 @@ void() Player_CastMagic = // called from player postthink
+ 
+ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
+ {
+-	if (self.deadflag == DEAD_DEAD || self.health <= 0)
++	if (self.classname != "player" || !self.loggedin || self.deadflag == DEAD_DEAD || self.health <= 0)
+ 		return;
+ 	if (self.spell_equipped == "None")
+ 		return;
+diff --git a/data/dev/src/server/sv_npc.qc b/data/dev/src/server/sv_npc.qc
+index 672d677..c82aacb 100644
+--- a/data/dev/src/server/sv_npc.qc
++++ b/data/dev/src/server/sv_npc.qc
+@@ -66,6 +66,16 @@ float(string list, string id) NPC_ListHas =
+ 	return FALSE;
+ };
+ 
++// Is the player standing next to an NPC that offers this quest? Used by the
++// quest preview handler in sv_quest.qc, which is compiled before the npc_*
++// fields are declared here, so it can't read npc_quests itself.
++float(entity player, string id) NPC_OffersQuest =
++{
++	if (!NPC_PlayerNear(player))
++		return FALSE;
++	return NPC_ListHas(player.npc_last_talk.npc_quests, id);
++};
++
+ //
+ // Greeting / farewell voice lines, like WoW: a random line when the dialogue opens and when you leave.
+ // Files: sound/npc/greet_m1..12, bye_m1..10, greet_f1..12, bye_f1..10 (.wav)
+@@ -438,6 +448,12 @@ void(string id) CSEv_QuestAccept_s =
+ 
+ 	id = strtolower(id);
+ 
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
++	if (!Quest_FloodOk(self))
++		return;
++
+ 	// Must be near an NPC that actually offers this quest
+ 	if (!NPC_PlayerNear(self) || !NPC_ListHas(self.npc_last_talk.npc_quests, id))
+ 		return;
+@@ -477,11 +493,23 @@ void(string id) CSEv_QuestTurnIn_s =
+ {
+ 	id = strtolower(id);
+ 
+-	// Must be near an NPC that actually takes this quest
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
++	if (!Quest_FloodOk(self))
++		return;
++
++	// Must be near an NPC that actually takes this quest. The dialogue is only
++	// re-sent when the turn-in actually proceeded: it used to be sent
++	// unconditionally, even when refused for distance or when npc_last_talk
++	// was world. (Quest_TurnIn itself is void, so "proceeded" here means the
++	// near-NPC + turn-in-list gate passed.)
+ 	if (NPC_PlayerNear(self) && NPC_ListHas(self.npc_last_talk.npc_turnins, id))
++	{
+ 		Quest_TurnIn(self, id);
+-	if (self.npc_last_talk)
+-		NPC_SendDialogue(self.npc_last_talk, self);
++		if (self.npc_last_talk)
++			NPC_SendDialogue(self.npc_last_talk, self);
++	}
+ };
+ 
+ // Talking to an NPC whose repeatable quest is on cooldown: say when it's back
+@@ -530,6 +558,10 @@ void() npc_use =
+ {
+ 	if (!self.user)
+ 		return;
++	// A dead or not-yet-logged-in player can't talk to an NPC (same guard as
++	// CSEv_UseItem_s / CSEv_EquipSpell_s). self.user is the player pressing use.
++	if (self.user.classname != "player" || !self.user.loggedin || self.user.health <= 0 || self.user.deadflag == DEAD_DEAD)
++		return;
+ 	if (self.user.menu != MENU_OFF)
+ 		return;
+ 
+diff --git a/data/dev/src/server/sv_player.qc b/data/dev/src/server/sv_player.qc
+index 973442b..ef3b4f1 100644
+--- a/data/dev/src/server/sv_player.qc
++++ b/data/dev/src/server/sv_player.qc
+@@ -130,65 +130,163 @@ void() SetCheckParms =
+ 	// Parms are advisory, not authoritative: SetChangeParms saved the character right before
+ 	// setting them, so an out-of-range parm is stale or defaulted (WipeParms zeroes them on
+ 	// disconnect) and the value loaded from the save is the correct fallback. Each parm is only
+-	// applied if it is in range; otherwise the loaded value stands. Maxima first, so health and
+-	// mana are checked against the parm maxima, not the loaded ones.
++	// applied if it is in range; otherwise the loaded value stands.
++	// E3: maxima are now capped at the same SAVE_MAX_* bounds batch 1 uses in
++	// Save_ValidatePlayer (which runs after this and would clamp the same values — this is
++	// defense in depth, so a forged parm is never visible even between the two), and health
++	// and mana are checked against the maxima loaded from the save, not the parm-supplied
++	// ones: a forged parm4/parm6 can no longer raise the ceiling health/mana are checked
++	// against. The loaded maxima are snapshotted first, before any parm is applied.
++	float loaded_max_health = self.max_health;
++	float loaded_max_mana = self.max_mana;
++
+ 	if (parm1 == 1)
+ 		self.loggedin = 1;
+ 	if (parm2 >= 0)
+ 		self.spawnloc = parm2;
+ 	if (parm4 > 0)
+-		self.max_health = parm4;
++	{
++		if (parm4 > SAVE_MAX_HEALTH)
++			self.max_health = SAVE_MAX_HEALTH;
++		else
++			self.max_health = parm4;
++	}
+ 	if (parm6 > 0)
+-		self.max_mana = parm6;
++	{
++		if (parm6 > SAVE_MAX_MANA)
++			self.max_mana = SAVE_MAX_MANA;
++		else
++			self.max_mana = parm6;
++	}
+ 	if (parm3 >= 1)
+ 	{
+-		if (parm3 <= self.max_health)
++		if (parm3 <= loaded_max_health)
+ 			self.health = parm3;
+ 	}
+ 	if (parm5 >= 0)
+ 	{
+-		if (parm5 <= self.max_mana)
++		if (parm5 <= loaded_max_mana)
+ 			self.mana = parm5;
+ 	}
+ 	if (parm7 >= 0)
+-		self.gold = parm7;
++	{
++		if (parm7 > SAVE_MAX_GOLD)
++			self.gold = SAVE_MAX_GOLD;
++		else
++			self.gold = parm7;
++	}
+ 	if (parm8 >= 0)
+-		self.exp = parm8;
++	{
++		if (parm8 > SAVE_MAX_EXP)
++			self.exp = SAVE_MAX_EXP;
++		else
++			self.exp = parm8;
++	}
+ 	if (parm9 > 0)
+-		self.exp_next = parm9;
++	{
++		if (parm9 > SAVE_MAX_EXP_NEXT)
++			self.exp_next = SAVE_MAX_EXP_NEXT;
++		else
++			self.exp_next = parm9;
++	}
+ 	if (parm10 >= 1)
+-		self.level = parm10;
++	{
++		if (parm10 > SAVE_MAX_LEVEL)
++			self.level = SAVE_MAX_LEVEL;
++		else
++			self.level = parm10;
++	}
+ 	if (parm11 >= 0)
+-		self.skillpoints = parm11;
++	{
++		if (parm11 > SAVE_MAX_SKILLPOINTS)
++			self.skillpoints = SAVE_MAX_SKILLPOINTS;
++		else
++			self.skillpoints = parm11;
++	}
+ 	if (parm12 >= 0)
+-		self.attack_power_min = parm12;
++	{
++		if (parm12 > SAVE_MAX_POWER)
++			self.attack_power_min = SAVE_MAX_POWER;
++		else
++			self.attack_power_min = parm12;
++	}
+ 	if (parm13 >= 0)
+-		self.attack_power_max = parm13;
++	{
++		if (parm13 > SAVE_MAX_POWER)
++			self.attack_power_max = SAVE_MAX_POWER;
++		else
++			self.attack_power_max = parm13;
++	}
+ 	if (parm14 > 0)
+-		self.attack_speed = parm14;
++	{
++		if (parm14 < 0.1)
++			self.attack_speed = 0.1;
++		else
++			self.attack_speed = parm14;
++	}
+ 	if (parm15 >= 0)
+ 	{
+ 		if (parm15 <= 4)
+ 			self.attack_type = parm15;
+ 	}
+ 	if (parm16 >= 0)
+-		self.attack_stamina = parm16;
++	{
++		if (parm16 > 100)
++			self.attack_stamina = 100;
++		else
++			self.attack_stamina = parm16;
++	}
+ 	if (parm17 >= 0)
+-		self.attack_length = parm17;
++	{
++		if (parm17 > 200)
++			self.attack_length = 200;
++		else
++			self.attack_length = parm17;
++	}
+ 	if (parm18 >= 0)
+ 		self.armorvalue = parm18;
+ 	if (parm19 >= 0)
+-		self.blockvalue = parm19;
++	{
++		if (parm19 > 100)
++			self.blockvalue = 100;
++		else
++			self.blockvalue = parm19;
++	}
+ 	if (parm20 >= 0)
+-		self.spell_power_min = parm20;
++	{
++		if (parm20 > SAVE_MAX_POWER)
++			self.spell_power_min = SAVE_MAX_POWER;
++		else
++			self.spell_power_min = parm20;
++	}
+ 	if (parm21 >= 0)
+-		self.spell_power_max = parm21;
++	{
++		if (parm21 > SAVE_MAX_POWER)
++			self.spell_power_max = SAVE_MAX_POWER;
++		else
++			self.spell_power_max = parm21;
++	}
+ 	if (parm22 >= 0)
+-		self.skill_mining = parm22;
++	{
++		if (parm22 > SAVE_MAX_JOB_SKILL)
++			self.skill_mining = SAVE_MAX_JOB_SKILL;
++		else
++			self.skill_mining = parm22;
++	}
+ 	if (parm23 >= 0)
+-		self.skill_fishing = parm23;
++	{
++		if (parm23 > SAVE_MAX_JOB_SKILL)
++			self.skill_fishing = SAVE_MAX_JOB_SKILL;
++		else
++			self.skill_fishing = parm23;
++	}
+ 	if (parm24 >= 0)
+-		self.skill_woodcutting = parm24;
++	{
++		if (parm24 > SAVE_MAX_JOB_SKILL)
++			self.skill_woodcutting = SAVE_MAX_JOB_SKILL;
++		else
++			self.skill_woodcutting = parm24;
++	}
+ 	if (parm25 == 0 || parm25 == 1)
+ 		self.lantern = parm25;
+ 	if (parm26 == 0 || parm26 == 1)
+@@ -736,6 +834,11 @@ entity() get_spawn_point =
+ 
+ void() Player_Use =
+ {
++	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
++	// CSEv_UseItem_s and CSEv_EquipSpell_s already refuse.
++	if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
+ 	if (self.bonfire && self.bonfire_finished < time)
+ 	{
+ 		Player_RemoveCrouch(); // remove crouch
+@@ -979,28 +1082,39 @@ float() CanAttack =
+ // Main SSQC attack function
+ void() CSEv_User_StartAttack_ =
+ {
+-    if (self.dodge_finished > time || self.menu != MENU_OFF || self.bonfire)
+-        return;
++	// E1: attacking needs a logged-in player (dead / menu / bonfire are checked below;
++	// a dead player is still logged in, so the respawn branch below still runs).
++	if (!self.loggedin)
++		return;
+ 
+-    // Dead / respawn check
+-    if (self.deadflag == DEAD_DEAD || self.health <= 0)
+-    {
+-        if (self.respawn_finished < time)
+-        {
+-            PlayerSpawn(3); // respawn
+-            // Reset timers to avoid stuck states
+-            self.melee_finished = time + 1;
+-            self.cancast_finished = time;
+-            self.cast_finished = time;
+-            self.lockview_finished = time;
+-            self.velocitypush_finished = time;
+-            self.stepdodge_counter = time;
+-            self.anistate = ANISTATE_NONE;
+-            return;
+-        }
+-        else
+-            return;
+-    }
++	if (self.dodge_finished > time || self.menu != MENU_OFF || self.bonfire)
++		return;
++
++	// Dead / respawn check
++	if (self.deadflag == DEAD_DEAD || self.health <= 0)
++	{
++		if (self.respawn_finished < time)
++		{
++			PlayerSpawn(3); // respawn
++			// Reset timers to avoid stuck states
++			self.melee_finished = time + 1;
++			self.cancast_finished = time;
++			self.cast_finished = time;
++			self.lockview_finished = time;
++			self.velocitypush_finished = time;
++			self.stepdodge_counter = time;
++			self.anistate = ANISTATE_NONE;
++			// E17: also reset the fishing timers, or a player who died while fishing
++			// respawns still "fishing" (weapon changes / dodging / jumping blocked until
++			// the 9999 s cast timer lapses). Fishing_ForceOff is not used here: it would
++			// also reset melee_finished to time, undoing the anti-attack guard above.
++			self.fishcast_finished = time;
++			self.fishing_finished = time;
++			return;
++		}
++		else
++			return;
++	}
+ 
+     // Blocking with shield
+     if (self.blocking && self.blockvalue > 0)
+@@ -1751,6 +1865,11 @@ void() PlayerDeath =
+ 	self.healthpot_finished = time;
+ 	self.lantern = FALSE;
+ 
++	// E17: dying also cancels fishing (DoDamage already does, but a death that doesn't go
++	// through DoDamage — fall / lava / drowning — would otherwise leave the player fishing
++	// on respawn). Same call ClientDisconnect makes for a reused client slot.
++	Fishing_ForceOff(self);
++
+ 	centerprint (self, "/P^1You're Dead!\n^7--------\n\nYou've lost ^3" , h, " ^7gold!" , "\n\n^b^5Press Attack to respawn\n");
+ };
+ 
+@@ -2126,12 +2245,33 @@ void() PutClientInServer =
+ 
+ void() ClientDisconnect =
+ {
++	entity m; // E30: monster being swept for this player's attacker entries
++	float ai; // E30: attacker slot index
++
+ 	CSEv_Player_SaveChar(self, 1); // save character on disconnect, do not update X/Y position
+ 
+ 	// A cast left running (fishcast_finished = time + 9999) would carry over to whoever gets this client slot
+ 	// next: frozen movement and, since 2026-12-08, locked weapons. Also makes the bobber remove itself.
+ 	Fishing_ForceOff(self);
+ 
++	// E30: the disconnecting player otherwise stays in monsters' attacker tracking
++	// (attackers[] / attacker_damage[]) until the monster dies and MonsterReward wipes it.
++	// A later player reusing this client slot could then inherit the credit, and a monster
++	// killed after the disconnect would reward a gone player. Clear this player's entries
++	// now; MonsterReward and DoDeath already skip empty slots, and RegisterAttacker treats
++	// an empty slot as free.
++	for (m = world; (m = find(m, classname, "monster")); )
++	{
++		for (ai = 0; ai < 8; ai++)
++		{
++			if (m.attackers[ai] == self)
++			{
++				m.attackers[ai] = world;
++				m.attacker_damage[ai] = 0;
++			}
++		}
++	}
++
+ 	// The full save above already wrote inventory and quests. Don't let deferred saves
+ 	// or stale menu state carry over to whoever gets this client slot next.
+ 	self.inv_save_pending = FALSE;
+diff --git a/data/dev/src/server/sv_quest.qc b/data/dev/src/server/sv_quest.qc
+index 648e792..4996dd0 100644
+--- a/data/dev/src/server/sv_quest.qc
++++ b/data/dev/src/server/sv_quest.qc
+@@ -55,6 +55,7 @@ entity quest_list;
+ //
+ 
+ .float player_quest_count;
++.float quest_next_action; // flood limit for the quest events (accept / turn-in / preview / description / abandon)
+ 
+ .string player_quest_id[64];
+ .float player_quest_status[64];
+@@ -111,10 +112,27 @@ void(entity player) Quest_ScheduleMarkerRefresh;
+ void(entity player) Quest_SendLog; // CSQC
+ void(entity player, string id) Quest_SendPreview;
+ 
++// NPC helper (sv_npc.qc, compiled after this file): TRUE when the player is
++// standing next to an NPC that offers this quest.
++float(entity player, string id) NPC_OffersQuest;
++
+ //
+ // Helpers
+ //
+ 
++// Does this flood check pass? (one quest action per QUEST_ACTION_DELAY, same
++// pattern as Social_FloodOk in sv_social.qc). Quest accept / turn-in / abandon
++// each do a full Quest_SavePlayer file write plus a log + marker resend, so a
++// spamming client must not be able to force one per event.
++#define QUEST_ACTION_DELAY 0.25
++float(entity p) Quest_FloodOk =
++{
++	if (p.quest_next_action > time)
++		return FALSE;
++	p.quest_next_action = time + QUEST_ACTION_DELAY;
++	return TRUE;
++};
++
+ // Convert quest/objective pair into a single array index
+ float(float quest, float objective) Quest_ObjectiveIndex =
+ {
+@@ -389,6 +407,21 @@ void(string id) CSEv_QuestPreview_s =
+ {
+     entity q;
+ 
++    if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++        return;
++
++    if (!Quest_FloodOk(self))
++        return;
++
++    id = strtolower(id);
++
++    // Previews come from an NPC's dialogue window: only preview a quest that
++    // NPC actually offers, while standing next to it. Without this any quest
++    // id could be previewed from anywhere, and it forced MENU_QUESTPREVIEW
++    // on a not-logged-in entity.
++    if (!NPC_OffersQuest(self, id))
++        return;
++
+     q = Quest_Find(id);
+ 
+     Quest_SendPreview(self, id);
+@@ -1887,9 +1920,15 @@ void(string id) CSEv_QuestDescription_s =
+ {
+ 	entity q;
+ 
+-	if (self.classname != "player")
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
++	if (!Quest_FloodOk(self))
+ 		return;
+ 
++	// No near-NPC check here: the quest log sends this too (cl_hud_quest.qc),
++	// for quests the player already has, away from any NPC.
++
+ 	q = Quest_Find(id);
+ 
+ 	if (!q)
+@@ -1910,9 +1949,14 @@ void(string id) CSEv_User_AbandonQuest_s =
+ 	float i;
+ 	float objective;
+ 
+-	if (self.classname != "player")
++	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
++		return;
++
++	if (!Quest_FloodOk(self))
+ 		return;
+ 
++	// No near-NPC check here: abandoning comes from the quest log (cl_hud_quest.qc).
++
+ 	for (i = 0; i < self.player_quest_count; i++)
+ 	{
+ 		if (self.player_quest_id[i] != id)
+diff --git a/data/dev/src/server/sv_saveload.qc b/data/dev/src/server/sv_saveload.qc
+index 740105f..d97df72 100644
+--- a/data/dev/src/server/sv_saveload.qc
++++ b/data/dev/src/server/sv_saveload.qc
+@@ -25,6 +25,13 @@
+ float(entity targ, string itemname, float count) AddToInventory;
+ void(float type) PlayerSpawn;
+ 
++// Forward declarations for functions defined later in this file (same-file prototypes are
++// the codebase's usual pattern, e.g. sv_combat.qc): Hotbar_ReadEntries and
++// SaveFile_CommitChr need them before their definitions.
++float(string itemname) Save_LoadItemStats; // loaded-item lookup, defined below (E8)
++float(string s) Save_IsKnownSpell; // known-spell check, defined below (E8)
++float(string filename) SaveFile_CommitFile; // generic checksum+commit, defined below (E4)
++
+ // ============================================================
+ // PASSWORD
+ // ============================================================
+@@ -214,29 +221,59 @@ float(string filename) SaveFile_AtomicReplace =
+ string save_lines[4096];
+ float save_line_count;
+ 
++// E4 tripwire (not a full fix): save_lines[] / save_line_count are globals shared by every
++// loader, so a nested LoadCharacterFile while a save is being read would silently swap the
++// data under the caller. The call sites today are sequential, and the load -> read window
++// cannot be guarded from inside this function alone (callers in sv_social.qc /
++// sv_guildbank.qc would need bracketing), so this only catches a direct nested call and
++// logs it. The real clobber inside this file — SaveFile_CommitChr reloading the temp file
++// into save_lines[] — is removed by delegating to SaveFile_CommitFile below.
++float savefile_loading;
++
+ // Load file into memory
+ float(string filename) LoadCharacterFile =
+ {
+ 	float f;
+ 	string line;
+ 
++	if (savefile_loading)
++	{
++		print("LoadCharacterFile called while a save is already being read, refusing\n");
++		return FALSE;
++	}
++	savefile_loading = TRUE;
++
+ 	save_line_count = 0;
+ 
+ 	f = fopen(filename, FILE_READ);
+ 
+ 	if (f < 0)
++	{
++		savefile_loading = FALSE;
+ 		return FALSE;
++	}
+ 
+ 	while ((line = fgets(f)))
+ 	{
++		// E5: do not truncate silently. A normal .chr is ~200 lines; anything past the
++		// 4096-line cap is unchecked by the checksum and would be dropped by section
++		// rewrites, so refuse the file instead of loading a truncated one. Returning
++		// FALSE engages the existing .bak fallback (login) or skips the save and keeps
++		// the pending flag (SaveInventory / SaveHotbar).
++		if (save_line_count >= 4096)
++		{
++			print(strcat("Character save ", filename, " has more than 4096 lines, refusing to load a truncated file\n"));
++			fclose(f);
++			save_line_count = 0;
++			savefile_loading = FALSE;
++			return FALSE;
++		}
+ 		save_lines[save_line_count] = line;
+ 		save_line_count++;
+-
+-		if (save_line_count >= 4096)
+-			break;
+ 	}
+ 
+ 	fclose(f);
++	savefile_loading = FALSE;
+ 	return TRUE;
+ };
+ 
+@@ -333,22 +370,14 @@ float() SaveFile_VerifyChecksum =
+ };
+ 
+ // After a .chr temp file is written and closed: append its checksum, then swap it in atomically.
+-// Callers must not need save_lines[] afterwards (LoadCharacterFile reuses it here).
++// E4: this used to reload the temp file into save_lines[] here (LoadCharacterFile), clobbering
++// whatever a caller had loaded — e.g. a spouse .chr being read while a save committed. It now
++// delegates to SaveFile_CommitFile, which digests the temp file directly: same checksum and
++// atomic swap, parser globals untouched. (It also checksums the whole temp file instead of
++// only its first 4096 lines.) Callers must not need save_lines[] afterwards.
+ float(string filename) SaveFile_CommitChr =
+ {
+-	string tmp = SaveFile_TempName(filename);
+-	float f;
+-
+-	if (!LoadCharacterFile(tmp))
+-		return FALSE;
+-
+-	f = fopen(tmp, FILE_APPEND);
+-	if (f < 0)
+-		return FALSE;
+-	fputs(f, strcat("CHECKSUM=", SaveFile_ChecksumDigest()), "\n");
+-	fclose(f);
+-
+-	return SaveFile_AtomicReplace(filename);
++	return SaveFile_CommitFile(filename);
+ };
+ 
+ // ============================================================
+@@ -481,9 +510,26 @@ void(entity targ) Hotbar_ReadEntries =
+ 			continue;
+ 
+ 		if (substring(value, 0, 2) == "I:")
++		{
++			// E8: drop a hotbar item whose item file no longer exists (deleted/renamed
++			// item), instead of keeping a dangling slot across logins. Same check as the
++			// inventory loader, including its "Debug ..." exemption, and the same
++			// cache-safe direct file read (never ItemCache_Index with an untrusted name).
++			if (substring(name, 0, 6) != "Debug ")
++			{
++				if (!Save_LoadItemStats(name))
++					continue;
++			}
+ 			targ.hotbar_type[i] = HOTBAR_ITEM;
++		}
+ 		else if (substring(value, 0, 2) == "S:")
++		{
++			// E8: drop a hotbar spell that doesn't exist. The hotbar stores the bare
++			// name ("Thorn"); the known-spell check wants the "Spell - " prefix.
++			if (!Save_IsKnownSpell(strcat("Spell - ", name)))
++				continue;
+ 			targ.hotbar_type[i] = HOTBAR_SPELL;
++		}
+ 		else
+ 			continue;
+ 
+@@ -505,6 +551,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
+ 	string filename;
+ 	float f;
+ 	float i;
++	float have_old_origin; // E9: TRUE once a position was read from the live file
++	entity spawn_spot; // E9: default spawn point used when the live file has no position
+ 
+ 	string old_origin_x;
+ 	string old_origin_y;
+@@ -531,28 +579,63 @@ void(entity targ, float type) CSEv_Player_SaveChar =
+ 			old_angle_x = ReadSaveString("ANGLE_X");
+ 			old_angle_y = ReadSaveString("ANGLE_Y");
+ 			old_angle_z = ReadSaveString("ANGLE_Z");
+-		}
+ 
+-		// Safety fallback for missing old saves
+-
+-		if (old_origin_x == "")
+-			old_origin_x = ftos(targ.origin_x);
+-
+-		if (old_origin_y == "")
+-			old_origin_y = ftos(targ.origin_y);
++			if (old_origin_x != "" && old_origin_y != "" && old_origin_z != "")
++				have_old_origin = TRUE;
++		}
+ 
+-		if (old_origin_z == "")
+-			old_origin_z = ftos(targ.origin_z);
++		if (have_old_origin)
++		{
++			// The live file had a position: fill any missing angle from the current
++			// one, as before (same map, still valid).
++			if (old_angle_x == "")
++				old_angle_x = ftos(targ.angles_x);
+ 
++			if (old_angle_y == "")
++				old_angle_y = ftos(targ.angles_y);
+ 
+-		if (old_angle_x == "")
+-			old_angle_x = ftos(targ.angles_x);
++			if (old_angle_z == "")
++				old_angle_z = ftos(targ.angles_z);
++		}
++		else
++		{
++			// E9: the live file is unreadable or has no position. Do NOT substitute the
++			// current (old-map) position: on a map transfer those coordinates belong to
++			// the old map and can be out of bounds in the new one, and a failed transfer
++			// followed by a fresh login would spawn the player there. Fall back to this
++			// map's default spawn point instead — the one get_spawn_point() would pick
++			// for this spawnloc, else the first info_player_start — always a valid
++			// location. If the map has no spawn point at all the keys stay empty, so the
++			// login path uses its (0,0,0) default rather than stale coordinates.
++			spawn_spot = world;
++			for (spawn_spot = world; (spawn_spot = find(spawn_spot, classname, "info_player_start")); )
++			{
++				if (spawn_spot.spawnloc == targ.spawnloc)
++					break;
++			}
++			if (!spawn_spot)
++				spawn_spot = find(world, classname, "info_player_start");
+ 
+-		if (old_angle_y == "")
+-			old_angle_y = ftos(targ.angles_y);
++			if (spawn_spot)
++			{
++				old_origin_x = ftos(spawn_spot.origin_x);
++				old_origin_y = ftos(spawn_spot.origin_y);
++				old_origin_z = ftos(spawn_spot.origin_z);
+ 
+-		if (old_angle_z == "")
+-			old_angle_z = ftos(targ.angles_z);
++				old_angle_x = ftos(spawn_spot.angles_x);
++				old_angle_y = ftos(spawn_spot.angles_y);
++				old_angle_z = ftos(spawn_spot.angles_z);
++			}
++			else
++			{
++				old_origin_x = "";
++				old_origin_y = "";
++				old_origin_z = "";
++				old_angle_x = "";
++				old_angle_y = "";
++				old_angle_z = "";
++			}
++		}
+ 	}
+ 
+ 	// Write to a temp file; SaveFile_CommitChr swaps it in atomically (see the helpers above)
+@@ -575,6 +658,13 @@ void(entity targ, float type) CSEv_Player_SaveChar =
+ 	SaveFloat(f, "MUSIC", targ.music);
+ 	SaveString(f, "ZONE", targ.zonename);
+ 
++	// Lantern / camera / spawn location (E7): these used to travel by map-transfer parms
++	// only, so a plain logout lost them. Saved here so a login restores them; the parms
++	// still carry the same values and overwrite these on a transfer resume.
++	SaveFloat(f, "LANTERN", targ.lantern);
++	SaveFloat(f, "CAMERA", targ.camera_toggle);
++	SaveFloat(f, "SPAWNLOC", targ.spawnloc);
++
+ 	// ========================================================
+ 	// POSITION
+ 	// ========================================================
+@@ -1508,7 +1598,18 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 	if (restored_from_backup)
+ 	{
+ 		if (frename(strcat(filename, ".bak"), filename) != 0)
+-			print("Character save was restored from backup, but the live file could not be rewritten yet\n");
++		{
++			// E6: the live file exists but is corrupt, so the rename was refused (frename
++			// won't overwrite). Remove the corrupt live file and retry: the backup in
++			// memory is already verified complete and checksum-valid, so this repairs the
++			// live file now instead of leaving it corrupt when the login below fails at
++			// the password or GUID-lock check (previously only a successful login's save
++			// repaired it). If the retry also fails the character still loads from the
++			// in-memory backup, and the end-of-login save rewrites the live file.
++			fremove(filename);
++			if (frename(strcat(filename, ".bak"), filename) != 0)
++				print("Character save was restored from backup, but the live file could not be rewritten yet\n");
++		}
+ 	}
+ 
+ 	// ========================================================
+@@ -1602,6 +1703,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
+ 	self.music = ReadSaveFloat("MUSIC",0);
+ 	self.zonename = ReadSaveString("ZONE");
++	self.lantern = ReadSaveFloat("LANTERN", 0); // 0 on old saves: lantern off
++	self.camera_toggle = ReadSaveFloat("CAMERA", 0); // 0 on old saves: first person
++	self.spawnloc = ReadSaveFloat("SPAWNLOC", 0); // 0 on old saves: default spawn point
+ 
+ 	if (!self.loggedin)
+ 	{
+@@ -1989,6 +2093,19 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 
+ 	PlayerSpawn(1);
+ 
++	// E7: apply the restored lantern / camera state on a plain login, like the transfer
++	// path does (PutClientInServer stuffcmds toggle_camera for parm26; the transfer resume
++	// sets EF_BRIGHTLIGHT for parm25). Skipped on a transfer: PutClientInServer already
++	// sent toggle_camera for parm26 before the resume, and sending it again here would
++	// toggle the camera straight back to first person.
++	if (!resume_is_transfer)
++	{
++		if (self.lantern)
++			self.effects |= EF_BRIGHTLIGHT;
++		if (self.camera_toggle)
++			stuffcmd(self, "toggle_camera\n");
++	}
++
+ 	sprint(self, PRINT_HIGH, strcat(self.loginname, " character resumed\n"));
+ 	Quest_LoadPlayer(self);
+ 	Quest_SendLog(self);
+diff --git a/data/dev/src/server/sv_social.qc b/data/dev/src/server/sv_social.qc
+index f902bf3..ab437cb 100644
+--- a/data/dev/src/server/sv_social.qc
++++ b/data/dev/src/server/sv_social.qc
+@@ -44,6 +44,8 @@ string guild_motd[GUILD_MAX];
+ float guild_used[GUILD_MAX];
+ float guild_high; // guild indexes in use are below this
+ float guild_rev; // REV= of the guild file as last loaded (0 for a legacy file with no REV line)
++float guild_verify_guild[GUILD_MAX]; // scratch for Guild_VerifySaved: the live file holds this guild
++float guild_verify_member[GUILD_SLOTS]; // scratch for Guild_VerifySaved: the live file holds this member
+ 
+ string gm_name[GUILD_SLOTS]; // "" = free slot
+ float gm_guild[GUILD_SLOTS]; // guild index
+@@ -919,11 +921,108 @@ float() Guild_ReadRev =
+ 	return 0;
+ };
+ 
++// TRUE when the live guild file still holds every guild and member Guild_Save just wrote.
++// Only used when Guild_Save committed a file that did not exist at check time (E2): with no
++// file to compare a REV against, this is the check that another node did not win the create
++// race after our check. Guild names and member names are compared, not just counts: two nodes
++// creating guilds with the same name at the same moment write the same REV, so only the
++// member list tells them apart.
++float() Guild_VerifySaved =
++{
++	float f;
++	string line;
++	float g;
++	float m;
++	float cur = -1;
++	float sep;
++	string key;
++	string value;
++	string mname;
++
++	for (g = 0; g < GUILD_MAX; g++)
++		guild_verify_guild[g] = FALSE;
++	for (m = 0; m < GUILD_SLOTS; m++)
++		guild_verify_member[m] = FALSE;
++
++	f = fopen(GUILD_FILE, FILE_READ);
++	if (f < 0)
++		return FALSE;
++
++	while ((line = fgets(f)))
++	{
++		line = Social_StripCR(line);
++		if (line == "[GUILD]")
++		{
++			cur = -1;
++			continue;
++		}
++
++		sep = strstrofs(line, "=", 0);
++		if (sep < 0)
++			continue;
++
++		key = substring(line, 0, sep);
++		value = substring(line, sep + 1, strlen(line) - sep - 1);
++
++		if (key == "NAME")
++		{
++			cur = -1;
++			for (g = 0; g < guild_high; g++)
++			{
++				if (!guild_used[g])
++					continue;
++				if (Social_SameName(guild_name[g], value))
++				{
++					guild_verify_guild[g] = TRUE;
++					cur = g;
++				}
++			}
++			continue;
++		}
++
++		if (key == "MEMBER")
++		{
++			if (cur < 0)
++				continue;
++			mname = Social_Rest(value, 2);
++			for (m = 0; m < gm_high; m++)
++			{
++				if (gm_name[m] == "")
++					continue;
++				if (gm_guild[m] != cur)
++					continue;
++				if (Social_SameName(gm_name[m], mname))
++					guild_verify_member[m] = TRUE;
++			}
++			continue;
++		}
++	}
++	fclose(f);
++
++	for (g = 0; g < guild_high; g++)
++	{
++		if (!guild_used[g])
++			continue;
++		if (!guild_verify_guild[g])
++			return FALSE;
++	}
++	for (m = 0; m < gm_high; m++)
++	{
++		if (gm_name[m] == "")
++			continue;
++		if (!guild_verify_member[m])
++			return FALSE;
++	}
++	return TRUE;
++};
++
+ // Write the guild file atomically (temp file + rename, see SaveFile_CommitFile in sv_saveload.qc),
+ // with a revision check just before the swap: if another map node saved since we loaded, refuse
+ // instead of silently overwriting their change. The caller reloads and the player retries, which
+ // re-reads the fresh state. Honest limit: two nodes can still both pass the check in the same
+ // instant and the last rename wins, but the window is microseconds instead of a whole action.
++// When no file existed at check time there was nothing to compare a REV against, so after the
++// swap Guild_VerifySaved confirms the live file still holds what we wrote (E2).
+ // Returns FALSE on a refused or failed write; Guild_Commit handles that.
+ float() Guild_Save =
+ {
+@@ -966,6 +1065,7 @@ float() Guild_Save =
+ 
+ 	// Another node saved since we loaded: don't overwrite their change
+ 	float rev = Guild_ReadRev();
++	float skipped = FALSE;
+ 	if (rev >= 0)
+ 	{
+ 		if (rev != guild_rev)
+@@ -975,6 +1075,8 @@ float() Guild_Save =
+ 			return FALSE;
+ 		}
+ 	}
++	else
++		skipped = TRUE; // no file yet: nothing to compare a REV against (E2)
+ 
+ 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+ 	// keeping the previous good copy as guilds.gld.bak
+@@ -985,6 +1087,24 @@ float() Guild_Save =
+ 		return FALSE;
+ 	}
+ 
++	// The check above was skipped when no file existed yet (E2): confirm the file that is
++	// live now is the one we just wrote, instead of a simultaneous creator's. A file that
++	// does not hold our guilds means another node overwrote us after our check (or our swap
++	// did not stick): report failure so the caller reloads and the player retries. Do not
++	// touch the live file here: it is the winner's valid file, not ours to remove.
++	// Honest limit: this only catches an overwrite that landed before this re-read. Two
++	// nodes that both check before either commits still end with last-rename-wins; the
++	// loser's file is then the .bak (SaveFile_AtomicReplace rotates the live file there),
++	// not destroyed, but it is not merged back automatically.
++	if (skipped)
++	{
++		if (!Guild_VerifySaved())
++		{
++			print("^1Social: guild file changed on another node, not overwriting\n");
++			return FALSE;
++		}
++	}
++
+ 	guild_rev = newrev;
+ 	return TRUE;
+ };
+@@ -1415,6 +1535,39 @@ float() Marriage_TodayDays =
+ // just before it — but anyone still away 7 days after the update can be divorced alone.
+ #define MARRIAGE_TRACKING_START 20795
+ 
++// Load a spouse's .chr the way login does (sv_saveload.qc): the live file when it is complete
++// and checksum-valid, else the .bak when that verifies. A damaged file must not void a marriage
++// the backup could still prove (E14). Leaves save_lines[] holding the trusted copy for the
++// caller's ReadSave* calls. FALSE when neither copy is usable: the spouse really is gone, or
++// both copies are corrupt, in which case login would refuse them too and voiding matches the
++// login path. Like Social_CanonicalName, don't call while a save is being read.
++float(string sname) Marriage_LoadSpouseFile =
++{
++	string filename = strcat("chr/", sname, ".chr");
++
++	if (LoadCharacterFile(filename))
++	{
++		if (SaveFile_IsComplete(sname))
++		{
++			if (SaveFile_VerifyChecksum())
++				return TRUE;
++		}
++		// Live file loaded but damaged: fall through to the backup
++	}
++	if (LoadCharacterFile(strcat(filename, ".bak")))
++	{
++		if (SaveFile_IsComplete(sname))
++		{
++			if (SaveFile_VerifyChecksum())
++			{
++				print("^3Social: spouse file for ", sname, " failed verification, using the backup\n");
++				return TRUE;
++			}
++		}
++	}
++	return FALSE;
++};
++
+ // TRUE when a spouse has not logged in for MARRIAGE_DIVORCE_DAYS or more, or their character is gone.
+ // Reads their .chr file (same pattern as Social_CanonicalName): don't call while a save is being read.
+ float(string sname) Marriage_SpouseOverdue =
+@@ -1422,8 +1575,8 @@ float(string sname) Marriage_SpouseOverdue =
+ 	float last;
+ 	float today;
+ 
+-	if (!LoadCharacterFile(strcat("chr/", sname, ".chr")))
+-		return TRUE; // no character by that name: gone for good
++	if (!Marriage_LoadSpouseFile(sname))
++		return TRUE; // no character by that name, or neither copy usable: gone for good
+ 
+ 	last = ReadSaveFloat("LASTLOGIN_DAYS", 0);
+ 	if (last <= 0)
+@@ -1462,7 +1615,7 @@ float(entity p) Marriage_Repair =
+ 		return FALSE;
+ 
+ 	old = p.spouse;
+-	if (!LoadCharacterFile(strcat("chr/", p.spouse, ".chr")))
++	if (!Marriage_LoadSpouseFile(p.spouse))
+ 	{
+ 		p.spouse = "";
+ 	}
+@@ -1550,23 +1703,115 @@ void(entity p) Marriage_ClearDivorce =
+ 	multicast('0 0 0', MULTICAST_ONE_R);
+ };
+ 
+-// Both players are now married: set both spouses, tell both clients, save both characters
++// TRUE when <p>'s live .chr exists, is their file, and its SPOUSE matches p.spouse in memory.
++// A missing/unreadable file is a mismatch, never a match: a divorce expects SPOUSE="" too,
++// so a failed load must not read as a successful divorce save. Don't call while a save is
++// being read (LoadCharacterFile shares save_lines[] with the save code).
++float(entity p) Marriage_FileMatches =
++{
++	if (!LoadCharacterFile(strcat("chr/", p.loginname, ".chr")))
++		return FALSE;
++	if (!Social_SameName(ReadSaveString("LOGINNAME"), p.loginname))
++		return FALSE;
++	if (!Social_SameName(ReadSaveString("SPOUSE"), p.spouse))
++		return FALSE;
++	return TRUE;
++};
++
++// Save both spouses' characters and verify the files agree with memory. CSEv_Player_SaveChar
++// returns void (sv_saveload.qc), so the only way to know a marry/divorce save stuck is to
++// read the files back: a failed save leaves the live file untouched, which the read-back
++// catches. A file that missed gets one retry; TRUE only when both files hold the in-memory
++// spouse values. On FALSE the caller must roll memory back and tell both players, not
++// announce a marriage/divorce that did not save (E15).
++float(entity a, entity b) Marriage_SavePair =
++{
++	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
++	CSEv_Player_SaveChar(b, 1);
++
++	if (Marriage_FileMatches(a))
++	{
++		if (Marriage_FileMatches(b))
++			return TRUE;
++	}
++
++	// One (or both) did not stick: retry the one(s) that missed, once
++	if (!Marriage_FileMatches(a))
++		CSEv_Player_SaveChar(a, 1);
++	if (!Marriage_FileMatches(b))
++		CSEv_Player_SaveChar(b, 1);
++
++	if (Marriage_FileMatches(a))
++	{
++		if (Marriage_FileMatches(b))
++			return TRUE;
++	}
++	return FALSE;
++};
++
++// Drop a proposal <p> SENT to a third player: it sits in that player's mpropose_from, not in
++// <p>'s own state. <spouse> is excluded: <p> proposing to their new spouse is the proposal
++// being accepted, not a stale one (E10).
++void(entity p, entity spouse) Marriage_ClearOutgoing =
++{
++	entity e;
++
++	for (e = world; (e = find(e, classname, "player")); )
++	{
++		if (!e.loggedin)
++			continue;
++		if (e == p)
++			continue;
++		if (e == spouse)
++			continue;
++		if (!Social_SameName(e.mpropose_from, p.loginname))
++			continue;
++		Social_Notify(e, sprintf("^3%s is now married to someone else.", p.loginname));
++		Marriage_ClearProposal(e);
++	}
++};
++
++// Both players are now married: set both spouses, tell both clients, save both characters.
++// The saves must both stick before anyone is told (E15): on failure the in-memory marriage
++// is rolled back and both players are told to try again, so Marriage_Repair can never
++// dissolve a marriage the game already announced.
+ void(entity a, entity b) Marriage_Marry =
+ {
+-	string other;
++	string other_a;
++	string other_b;
++
++	// Proposals either of them received from a third player are void once married;
++	// read them now, tell the proposers only after the saves stick
++	other_a = a.mpropose_from;
++	other_b = b.mpropose_from;
++
++	a.spouse = b.loginname;
++	b.spouse = a.loginname;
++
++	if (!Marriage_SavePair(a, b))
++	{
++		a.spouse = "";
++		b.spouse = "";
++		Marriage_SendState(a);
++		Marriage_SendState(b);
++		Social_Notify(a, "^1Your marriage could not be saved. Please try again.");
++		Social_Notify(b, "^1Your marriage could not be saved. Please try again.");
++		// Best effort: write the rolled-back state back, so the files agree with memory
++		// (a save that stuck for one spouse would otherwise leave their file married)
++		CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
++		CSEv_Player_SaveChar(b, 1);
++		return;
++	}
+ 
+-	// A proposal either of them received from a third player is now void
+-	other = a.mpropose_from;
+-	if (other != "")
++	if (other_a != "")
+ 	{
+-		if (!Social_SameName(other, b.loginname))
+-			Social_NotifyName(other, sprintf("^3%s is now married to someone else.", a.loginname));
++		if (!Social_SameName(other_a, b.loginname))
++			Social_NotifyName(other_a, sprintf("^3%s is now married to someone else.", a.loginname));
+ 	}
+-	other = b.mpropose_from;
+-	if (other != "")
++	if (other_b != "")
+ 	{
+-		if (!Social_SameName(other, a.loginname))
+-			Social_NotifyName(other, sprintf("^3%s is now married to someone else.", b.loginname));
++		if (!Social_SameName(other_b, a.loginname))
++			Social_NotifyName(other_b, sprintf("^3%s is now married to someone else.", b.loginname));
+ 	}
+ 
+ 	Marriage_ClearProposal(a);
+@@ -1574,15 +1819,13 @@ void(entity a, entity b) Marriage_Marry =
+ 	Marriage_ClearDivorce(a);
+ 	Marriage_ClearDivorce(b);
+ 
+-	a.spouse = b.loginname;
+-	b.spouse = a.loginname;
++	// E10: a proposal either of them SENT to a third player is void too
++	Marriage_ClearOutgoing(a, b);
++	Marriage_ClearOutgoing(b, a);
+ 
+ 	Marriage_SendState(a);
+ 	Marriage_SendState(b);
+ 
+-	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+-	CSEv_Player_SaveChar(b, 1);
+-
+ 	Social_Notify(a, sprintf("^2You are now married to ^5%s^7!", b.loginname));
+ 	Social_Notify(b, sprintf("^2You are now married to ^5%s^7!", a.loginname));
+ 	Client_PlaySound(a, "menu/btn_login.wav");
+@@ -1591,20 +1834,38 @@ void(entity a, entity b) Marriage_Marry =
+ 
+ // Both players are now divorced: clear both spouses, tell both clients, save both characters.
+ // Pending proposals are left alone: both players are unmarried again, so those are still valid.
++// Like Marriage_Marry, the saves must both stick before anyone is told (E15).
+ void(entity a, entity b) Marriage_Divorce =
+ {
+-	Marriage_ClearDivorce(a);
+-	Marriage_ClearDivorce(b);
++	string old_a;
++	string old_b;
++
++	old_a = a.spouse;
++	old_b = b.spouse;
+ 
+ 	a.spouse = "";
+ 	b.spouse = "";
+ 
++	if (!Marriage_SavePair(a, b))
++	{
++		a.spouse = old_a;
++		b.spouse = old_b;
++		Marriage_SendState(a);
++		Marriage_SendState(b);
++		Social_Notify(a, "^1Your divorce could not be saved. Please try again.");
++		Social_Notify(b, "^1Your divorce could not be saved. Please try again.");
++		// Best effort: write the rolled-back state back, so the files agree with memory
++		CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
++		CSEv_Player_SaveChar(b, 1);
++		return;
++	}
++
++	Marriage_ClearDivorce(a);
++	Marriage_ClearDivorce(b);
++
+ 	Marriage_SendState(a);
+ 	Marriage_SendState(b);
+ 
+-	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+-	CSEv_Player_SaveChar(b, 1);
+-
+ 	Social_Notify(a, sprintf("^7You are now divorced from ^5%s^7.", b.loginname));
+ 	Social_Notify(b, sprintf("^7You are now divorced from ^5%s^7.", a.loginname));
+ 	Client_PlaySound(a, "menu/menu_close.wav");
+@@ -2468,6 +2729,32 @@ void(entity p) Social_SendAll =
+ 		}
+ 	}
+ 
++	// E11: same for a pending marriage proposal / divorce request, so the dialog
++	// comes back if the client missed the event that first showed it
++	if (p.mpropose_from != "")
++	{
++		if (p.mpropose_expire >= time)
++		{
++			msg_entity = p;
++			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
++			WriteByte(MSG_MULTICAST, CSQC_SOCIAL_PROPOSE);
++			WriteString(MSG_MULTICAST, p.mpropose_from);
++			multicast('0 0 0', MULTICAST_ONE_R);
++		}
++	}
++
++	if (p.mdivorce_from != "")
++	{
++		if (p.mdivorce_expire >= time)
++		{
++			msg_entity = p;
++			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
++			WriteByte(MSG_MULTICAST, CSQC_SOCIAL_DIVORCE);
++			WriteString(MSG_MULTICAST, p.mdivorce_from);
++			multicast('0 0 0', MULTICAST_ONE_R);
++		}
++	}
++
+ 	Marriage_SendState(p);
+ };
+ 
+@@ -2628,12 +2915,24 @@ void(entity p, float fresh) Social_PlayerLoaded =
+ 	p.ginvite_from = "";
+ 	p.ginvite_expire = 0;
+ 	p.ginvite_wait_name = "";
+-	p.mpropose_from = "";
+-	p.mpropose_expire = 0;
+-	p.mdivorce_from = "";
+-	p.mdivorce_expire = 0;
+ 	p.social_refresh_time = 0;
+ 
++	// E11: a proposal / divorce request pending on the old node dies here (proposals are
++	// same-node only, so it can never complete after a transfer or a fresh login). Drop
++	// it through the Clear functions so the dialog is hidden on this client, and tell
++	// the other party instead of leaving them waiting. Social_PlayerLeft already told
++	// them when this player left the old node, so this normally finds nothing to clear.
++	if (p.mpropose_from != "")
++	{
++		Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7was withdrawn.", p.loginname));
++		Marriage_ClearProposal(p);
++	}
++	if (p.mdivorce_from != "")
++	{
++		Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7was withdrawn.", p.loginname));
++		Marriage_ClearDivorce(p);
++	}
++
+ 	Guild_SendInfo(p, FALSE); // the client needs its own guild and rank (right-click menu)
+ 	Marriage_Repair(p); // a spouse who divorced us (or whose character is gone) while we were away
+ 	Marriage_SendState(p); // the client needs its own spouse (right-click menu, Social screen)
+@@ -2745,6 +3044,24 @@ void(entity p) Social_PlayerLeft =
+ 	p.ginvite_expire = 0;
+ 	p.ginvite_wait_name = "";
+ 	p.ginvite_wait_time = 0;
++
++	// A proposal / divorce request pending on this player dies when they leave the node
++	// (proposals are same-node only, and the expiry below only runs for logged-in
++	// players): tell the other party now instead of leaving them waiting for an answer
++	// that can never come (E12). Clearing here also keeps a reused client slot from
++	// inheriting the dead request (E11).
++	if (pname != "")
++	{
++		if (p.mpropose_from != "")
++			Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7was withdrawn.", pname));
++		if (p.mdivorce_from != "")
++			Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7was withdrawn.", pname));
++	}
++	p.mpropose_from = "";
++	p.mpropose_expire = 0;
++	p.mdivorce_from = "";
++	p.mdivorce_expire = 0;
++
+ 	p.social_refresh_time = 0;
+ 	p.social_next_action = 0;
+ 	p.social_next_emote = 0;
+@@ -2779,6 +3096,7 @@ void(entity p) Social_Think =
+ 		if (time > p.mpropose_expire)
+ 		{
+ 			Social_Notify(p, sprintf("^3The marriage proposal from ^5%s ^7has expired.", p.mpropose_from));
++			Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7has expired.", p.loginname));
+ 			Marriage_ClearProposal(p);
+ 		}
+ 	}
+@@ -2788,6 +3106,7 @@ void(entity p) Social_Think =
+ 		if (time > p.mdivorce_expire)
+ 		{
+ 			Social_Notify(p, sprintf("^3The divorce request from ^5%s ^7has expired.", p.mdivorce_from));
++			Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7has expired.", p.loginname));
+ 			Marriage_ClearDivorce(p);
+ 		}
+ 	}
+@@ -2802,6 +3121,18 @@ void(entity p) Social_Think =
+ 		if (time > p.marriage_check_time)
+ 		{
+ 			p.marriage_check_time = time + 60;
++
++			// E13: keep LASTLOGIN_DAYS fresh during long sessions, so a spouse in a 7+ day
++			// continuous session is not treated as absent by Marriage_SpouseOverdue (which
++			// reads the .chr file, and that field was only written at login / map transfer).
++			// At most one save a day per married player. A server clock jump forward still
++			// misfires this check: nothing in the code can tell a jump from a real absence.
++			if (p.lastlogin_days != Marriage_TodayDays())
++			{
++				p.lastlogin_days = Marriage_TodayDays();
++				CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
++			}
++
+ 			if (Marriage_Repair(p))
+ 				Marriage_SendState(p); // the client must hear the marriage is over, not just the HUD
+ 		}
