@@ -14,11 +14,16 @@ float camorbit_movedist;  // degrees of mouse movement since it was pressed
 float camorbit_active;    // the orbit view is showing this frame
 float camorbit_yaw;       // camera offset from the view angles, degrees
 float camorbit_pitch;
+float camorbit_zoom;      // orbit zoom factor: 1 = normal distance/height, 0 = fully zoomed in (below)
+float camorbit_zoom_have; // camorbit_zoom initialised yet (a global with an initialiser is a
+                          // constant in fteqcc, so it starts at 1 via the flag below instead)
 const float CAMORBIT_HOLD_TIME = 0.25; // held at least this long = orbit, shorter = tap (toggle)
 const float CAMORBIT_MOVE_MIN = 2;     // degrees of mouse movement that turn a press into an orbit
 const float CAMORBIT_PITCH_MIN = -60;  // camera low, looking up (+x is down)
 const float CAMORBIT_PITCH_MAX = 80;   // camera high, looking down
 const float CAMORBIT_RETURN_HALFLIFE = 0.06; // seconds, easing back behind the player
+const float CAMORBIT_ZOOM_DIST = 0.75;   // camera distance while orbiting: 25% closer (100 -> 75)
+const float CAMORBIT_ZOOM_HEIGHT = 0.6;  // camera height while orbiting: 40% lower (20 -> 12)
 
 // switch between first and third person (the "toggle_camera" bind / command)
 void() Camera_ToggleMode =
@@ -215,7 +220,26 @@ void() Camera_Third =
 
 	makevectors(ang);
 
-    vector cam_pos = getproperty(VF_ORIGIN) - v_forward * thirdcam_dist + v_up * thirdcam_distz;
+	// Orbit zoom (2026-12-08): while the orbit view is showing, the camera glides 25%
+	// closer and 40% lower, and glides back when the hold ends. Same half-life easing
+	// as the orbit return, so it never snaps either way. Applied here only, to the
+	// values used for cam_pos: thirdcam_dist / thirdcam_distz and their animation in
+	// cl_main.qc are untouched. Driven off camorbit_active (the orbit view actually
+	// showing), not the key, so the zoom starts with the orbit, not the press.
+	if (!camorbit_zoom_have) // first frame: start unzoomed, so login / map transfer never starts zoomed
+	{
+		camorbit_zoom = 1;
+		camorbit_zoom_have = TRUE;
+	}
+	float zoom_target = camorbit_active ? 0 : 1;
+	float zoom_k = pow(0.5, frametime / CAMORBIT_RETURN_HALFLIFE);
+	camorbit_zoom = zoom_target + (camorbit_zoom - zoom_target) * zoom_k;
+	if (fabs(camorbit_zoom - zoom_target) < 0.01)
+		camorbit_zoom = zoom_target;
+	float dist_mult = CAMORBIT_ZOOM_DIST + (1 - CAMORBIT_ZOOM_DIST) * camorbit_zoom;
+	float height_mult = CAMORBIT_ZOOM_HEIGHT + (1 - CAMORBIT_ZOOM_HEIGHT) * camorbit_zoom;
+
+    vector cam_pos = getproperty(VF_ORIGIN) - v_forward * (thirdcam_dist * dist_mult) + v_up * (thirdcam_distz * height_mult);
     tracebox(plyr_pos, '-16 -16 -16', '16 16 16', cam_pos, MOVE_NOMONSTERS, self);
 
 	self.hitcontentsmaski = CONTENTBIT_BODY|CONTENTBIT_SOLID|CONTENTBIT_PLAYERCLIP|CONTENTBIT_SKY; // Do not go into clip brushes
