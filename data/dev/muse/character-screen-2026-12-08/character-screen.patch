@@ -1,0 +1,95 @@
+diff --git a/data/dev/src/client/cl_hud.qc b/data/dev/src/client/cl_hud.qc
+index 5eb5cad..9ab9f4e 100644
+--- a/data/dev/src/client/cl_hud.qc
++++ b/data/dev/src/client/cl_hud.qc
+@@ -2386,47 +2386,18 @@ void() UI_DrawPlayerSummary =
+ 
+ 	float blocking = getstatf(STAT_BLOCKVALUE);
+ 
+-	string armor = getstats(STAT_ARMORNAME);
++	// Armor / helmet names were shown on their own lines here until 2026-12-08; the values
++	// still feed Total Armor below, so only the names are gone
+ 	float armorval = getstatf(STAT_ARMORVALUE);
+-
+-	string helmet = getstats(STAT_HELMETNAME);
+ 	float helmetval = getstatf(STAT_HELMETVALUE);
+ 
+-	string greaves = getstats(STAT_GREAVESNAME);
++	// Only the values are read now: the equipment names have no line of their own on this
++	// screen since 2026-12-08, but the values still feed Total Armor below
+ 	float greavesval = getstatf(STAT_GREAVESVALUE);
+-	if (greaves == "")
+-		greaves = "None"; // stat not sent yet
+-
+-	string cape = getstats(STAT_CAPENAME);
+ 	float capeval = getstatf(STAT_CAPEVALUE);
+-	if (cape == "")
+-		cape = "None";
+-
+-	string boots = getstats(STAT_BOOTSNAME);
+ 	float bootsval = getstatf(STAT_BOOTSVALUE);
+-	if (boots == "")
+-		boots = "None";
+-
+-	string shoulders = getstats(STAT_SHOULDERSNAME);
+ 	float shouldersval = getstatf(STAT_SHOULDERSVALUE);
+-	if (shoulders == "")
+-		shoulders = "None";
+-
+-	string gloves = getstats(STAT_GLOVESNAME);
+ 	float glovesval = getstatf(STAT_GLOVESVALUE);
+-	if (gloves == "")
+-		gloves = "None";
+-
+-	// rings and necklace (2026-12-08)
+-	string necklace = getstats(STAT_NECKLACENAME);
+-	string ring1 = getstats(STAT_RING1NAME);
+-	string ring2 = getstats(STAT_RING2NAME);
+-	if (necklace == "")
+-		necklace = "None";
+-	if (ring1 == "")
+-		ring1 = "None";
+-	if (ring2 == "")
+-		ring2 = "None";
+ 	float jewelryval = getstatf(STAT_NECKLACEVALUE) + getstatf(STAT_RING1VALUE) + getstatf(STAT_RING2VALUE);
+ 
+ 	string spell_selected = getstats(STAT_SPELLEQUIPPED);
+@@ -2525,33 +2496,19 @@ void() UI_DrawPlayerSummary =
+ 	info_y += UI_Scale()*2;
+ 
+ 	//
+-	// Equipment (the slots next to the doll unequip; one line each here)
+-	// 8.2 units apart instead of 10 (2026-12-07): with the shoulders and gloves lines the 11 equipment lines take
+-	// the ~90 units the 9 lines did, so Magic Spell and Reaper Marks stay where they were inside the 325 window
++	// Equipment: only Main Hand / Off Hand get their own lines. The rest (armor, helmet, shoulders,
++	// greaves, cape, gloves, boots, necklace, rings) has no line here since 2026-12-08; their values
++	// still feed Total Armor below, and the equipment itself is still shown and unequipped in the
++	// paper doll slots next to the character.
+ 	//
+ 	line_h = 8.2;
+ 	LINE(strcat("^5Main Hand: ^7", mainhand, " (^8", ftos(atmin), "-", ftos(atmax), "^7)"))
+ 	LINE(strcat("    ^1DPS: ^7", dpss, " (^8", dps_type, "^7)"))
+ 	LINE(strcat("^5Off Hand: ^7", offhand, " (^2+", ftos(blocking), "^7)"))
+-	LINE(strcat("^5Armor: ^7", armor, " (^2+", ftos(armorval), "^7)"))
+-	LINE(strcat("^5Helmet: ^7", helmet, " (^2+", ftos(helmetval), "^7)"))
+-	LINE(strcat("^5Shoulders: ^7", shoulders, " (^2+", ftos(shouldersval), "^7)"))
+-	LINE(strcat("^5Greaves: ^7", greaves, " (^2+", ftos(greavesval), "^7)"))
+-	LINE(strcat("^5Cape: ^7", cape, " (^2+", ftos(capeval), "^7)"))
+-	LINE(strcat("^5Gloves: ^7", gloves, " (^2+", ftos(glovesval), "^7)"))
+-	LINE(strcat("^5Boots: ^7", boots, " (^2+", ftos(bootsval), "^7)"))
+-	// Necklace and rings (2026-12-08): one line, drawn smaller when long names would run into the panel on the right
+-	string jewelry = strcat("^5Neck: ^7", necklace, "  ^5Rings: ^7", ring1, ", ", ring2);
+-	vector jewelry_sz = MENU_TEXT_SMALL * UI_TextScale();
+-	float jewelry_w = stringwidth(jewelry, TRUE, jewelry_sz);
+-	if (jewelry_w > UI(168))
+-		jewelry_sz = jewelry_sz * (UI(168) / jewelry_w);
+-	sui_text(info, jewelry_sz, jewelry, MENU_TEXT_1, 1, 0);
+-	info_y += UI_Scale()*line_h;
+ 	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval + glovesval + jewelryval)))
+ 	line_h = 10;
+ 
+-	// 1 unit gaps instead of 5 (2026-12-08): pays for the necklace / rings line, so Reaper Marks still fits the window
++	// 1 unit gaps instead of 5: keeps Reaper Marks inside the window
+ 	info_y += UI_Scale()*1;
+ 
+ 	LINE(strcat("^5Magic Spell: ^7", spell_selected, " (^8", ftos(spmin), "-", ftos(spmax), "^7)"))
