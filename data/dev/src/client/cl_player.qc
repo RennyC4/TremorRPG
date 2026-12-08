@@ -1268,6 +1268,7 @@ void() Player_Screen =
 			User_SkillsScreen();
 			Draw_HUDIcons();
 			Hotbar_Draw(player_menu); // cl_hotbar.qc
+			InvDrag_Draw(); // the item being dragged follows the cursor, over the hotbar (cl_hud.qc)
 		}
 		if (player_menu == MENU_INVENTORY)
 		{
@@ -1283,6 +1284,7 @@ void() Player_Screen =
 			User_MagicScreen();
 			Draw_HUDIcons();
 			Hotbar_Draw(player_menu); // after the screen: drawn over its backdrop, slots clickable for binding
+			InvDrag_Draw(); // the item being dragged follows the cursor, over the hotbar (cl_hud.qc)
 		}
 		if (player_menu == MENU_DIALOGUE)
 		{

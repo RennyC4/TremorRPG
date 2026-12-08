@@ -134,14 +134,13 @@ void(float type, string name) Hotbar_TogglePick =
 	hotbar_pick_menu = getstatf(STAT_MENU);
 };
 
-// Bind the item / spell being picked to a slot
-void(float slot) Hotbar_Assign =
+// Bind an item / spell to a slot. Used by the pick flow (Hotbar_Assign, below) and by drag
+// and drop (InvDrag_Update, cl_hud.qc): the same event and optimistic local assign as the
+// click flow, so a refused bind reverts the same way when the server re-sends the real bar.
+// No dedupe: the server overwrites only the target slot, and the click flow also allows one
+// binding on two slots.
+void(float type, string name, float slot) Hotbar_Bind =
 {
-	float type = hotbar_pick_type;
-	string name = hotbar_pick_name;
-
-	Hotbar_CancelPick();
-
 	if (type == HOTBAR_SPELL)
 		name = Hotbar_SpellName(name);
 
@@ -152,6 +151,17 @@ void(float slot) Hotbar_Assign =
 	hotbar_name[slot] = name;
 	hotbar_count[slot] = (type == HOTBAR_ITEM) ? Hotbar_InventoryCount(name) : 0;
 	hotbar_flash[slot] = time;
+};
+
+// Bind the item / spell being picked to a slot
+void(float slot) Hotbar_Assign =
+{
+	float type = hotbar_pick_type;
+	string name = hotbar_pick_name;
+
+	Hotbar_CancelPick();
+
+	Hotbar_Bind(type, name, slot);
 };
 
 // Empty a slot (right-click on the inventory / magic screens)
@@ -328,6 +338,38 @@ void() Hotbar_Layout =
 	hotbar_slotsize = [slot_w, slot_h];
 	hotbar_origin = [left, bottom - slot_h];
 	hotbar_top = hotbar_origin_y - UI(3); // the panel behind the slots
+};
+
+// =========================================================
+// DRAG AND DROP (cl_hud.qc InvDrag_*)
+// =========================================================
+
+// The hotbar slot under the mouse cursor, or -1. Uses last frame's layout: Hotbar_Draw runs
+// after the screens, and the bar doesn't move between frames. (hotbar_shown can't guard this:
+// Hotbar_BeginFrame clears it before the screens draw, so it is FALSE when InvDrag_Update runs.)
+float() Hotbar_SlotUnderCursor =
+{
+	float i;
+	vector pos;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+		if (is_2dpoint_in_bbox(_cursor_position, pos, hotbar_slotsize))
+			return i;
+	}
+	return -1;
+};
+
+// Top-left of slot i, and the size of a slot (same layout as above, for the drag highlight)
+vector(float i) Hotbar_SlotPos =
+{
+	return hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+};
+
+vector() Hotbar_SlotSize =
+{
+	return hotbar_slotsize;
 };
 
 // =========================================================
