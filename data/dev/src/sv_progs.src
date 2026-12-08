@@ -24,6 +24,7 @@ server/sv_saveload.qc
 server/sv_player.qc
 server/sv_npc.qc
 server/sv_misc.qc
+server/sv_itemcache.qc
 server/sv_items.qc
 server/sv_inventory.qc
 server/sv_hotbar.qc

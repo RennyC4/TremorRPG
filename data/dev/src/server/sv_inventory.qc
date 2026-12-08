@@ -46,12 +46,13 @@ float(entity player, float stockprice) Shop_BuyPrice =
 };
 
 // The cheapest this player could buy ONE 'itemname' for at any vendor, -1 if no vendor sells it.
-// Reads the vendors' stock files (npc/<name>_i.txt), because an NPC only loads its stock while someone talks to it.
+// Vendor stock is cached (VendorCache_Price, sv_itemcache.qc): each stock file is parsed once
+// per server run, instead of on every sell. An NPC only loads its stock while someone talks to it,
+// so the cache is what lets a sell price look at every vendor.
 float(entity player, string itemname) Shop_LowestUnitBuyPrice =
 {
 	entity npc;
-	float f, n, i, unit;
-	string name, line;
+	float unit, stockprice;
 	float best = -1;
 
 	for (npc = find(world, classname, "npc"); npc; npc = find(npc, classname, "npc"))
@@ -59,23 +60,13 @@ float(entity player, string itemname) Shop_LowestUnitBuyPrice =
 		if (npc.type != 0) // only regular NPCs sell items
 			continue;
 
-		f = fopen(strcat("npc/", npc.netname, "_i.txt"), FILE_READ);
-		if (f < 0)
+		stockprice = VendorCache_Price(npc.netname, itemname);
+		if (stockprice < 0)
 			continue;
 
-		n = stof(fgets(f)); // item count, then name / price line pairs (same format NPC_Use reads)
-		for (i = 0; i < n; i++)
-		{
-			name = strtrim(fgets(f));
-			line = fgets(f);
-			if (name != itemname)
-				continue;
-
-			unit = Shop_BuyPrice(player, stof(line)) / Shop_BundleCount(itemname);
-			if (best < 0 || unit < best)
-				best = unit;
-		}
-		fclose(f);
+		unit = Shop_BuyPrice(player, stockprice) / Shop_BundleCount(itemname);
+		if (best < 0 || unit < best)
+			best = unit;
 	}
 
 	return best;
@@ -221,26 +212,11 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 
 // An item's base value: "price=" in its file (itm/<name>.txt), 0 if the file has no price line,
 // -1 if there is no file. Only call it with names the server trusts (the player's own inventory):
-// the name goes into a file path.
+// the name goes into a file path. Served from the item cache (sv_itemcache.qc): each item file
+// is parsed once per server run, instead of once per carried item on every shop refresh.
 float(string itemname) Shop_ItemFilePrice =
 {
-	string line;
-	float price = 0;
-	float v = fopen(strcat("itm/", string_tolower(string_remove_spaces(itemname)), ".txt"), FILE_READ);
-
-	if (v < 0)
-		return -1;
-
-	while ((line = fgets(v)))
-	{
-		if (Item_Key(line) == "price")
-		{
-			price = stof(Item_Value(line));
-			break; // We found it, no need to keep reading.
-		}
-	}
-	fclose(v);
-	return price;
+	return ItemCache_Price(itemname);
 };
 
 // What a vendor pays this player for ONE item worth 'baseprice' (Shop_ItemFilePrice). 'unit_buy' is the
@@ -367,13 +343,14 @@ void(entity player) Shop_SendPrices =
 	entity npc;
 	float best[MAX_INVENTORY]; // per inventory slot: cheapest unit buy price at any vendor, -1 = nobody sells it
 	float nbuy = 0;
-	float f, n, k, i, unit, base;
-	string name, line;
+	float n, k, i, unit, base;
+	string name;
 
 	if (player.classname != "player")
 		return;
 
 	// Shop_LowestUnitBuyPrice for every carried item at once: each vendor's stock file is read only once
+	// (VendorCache, sv_itemcache.qc), and after the first refresh not even that - the stock is cached.
 	for (i = 0; i < MAX_INVENTORY; i++)
 		best[i] = -1;
 
@@ -382,28 +359,22 @@ void(entity player) Shop_SendPrices =
 		if (npc.type != 0) // only regular NPCs sell items
 			continue;
 
-		f = fopen(strcat("npc/", npc.netname, "_i.txt"), FILE_READ);
-		if (f < 0)
-			continue;
-
-		n = stof(fgets(f)); // item count, then name / price line pairs (same format NPC_Use reads)
+		n = VendorCache_Count(npc.netname);
 		for (k = 0; k < n; k++)
 		{
-			name = strtrim(fgets(f));
-			line = fgets(f);
+			name = VendorCache_Item(npc.netname, k);
 			for (i = 0; i < player.inv_count; i++)
 			{
 				if (player.inventory[i] != name)
 					continue;
 
-				unit = Shop_BuyPrice(player, stof(line)) / Shop_BundleCount(name);
+				unit = Shop_BuyPrice(player, VendorCache_ItemPrice(npc.netname, k)) / Shop_BundleCount(name);
 				if (best[i] < 0)
 					best[i] = unit;
 				else if (unit < best[i])
 					best[i] = unit;
 			}
 		}
-		fclose(f);
 	}
 
 	if (vendor)

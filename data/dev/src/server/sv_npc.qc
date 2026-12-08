@@ -5,6 +5,10 @@
 void(entity targ, entity client) SendNPCInventory;
 void(entity player) DeleteInventory;
 void() npc_ai_think;
+// Vendor stock cache (sv_itemcache.qc, compiled after this file).
+float(string npcname) VendorCache_Count;
+string(string npcname, float at) VendorCache_Item;
+float(string npcname, float at) VendorCache_ItemPrice;
 .string npc_dialog; // reference npc file scripts
 
 .string npc_quests;
@@ -534,30 +538,20 @@ void() npc_use =
 
 	if (!self.type) //type 0, regular NPC; may or may not buy/sell items
 	{
-		// Grab NPC inventory from file
-		string what = "";
-		string line = "";
-		string readfile = strcat("npc/", self.netname, "_i.txt");
-		float b = fopen(readfile, FILE_READ);
-		if (b >= 0)
+		// Grab NPC inventory from the vendor cache (sv_itemcache.qc): each stock file is
+		// parsed once per server run, instead of on every talk. NPCs use item count as the
+		// buying price, so the stock price is added as the item's count, as before.
+		self.read_inv_count = VendorCache_Count(self.netname);
+		if (self.read_inv_count > 0)
 		{
-			if (line = fgets(b)) // Get item count from text file
-				self.read_inv_count = stof(line);
-
 			float i;
 			for (i = 0; i < self.read_inv_count; i++)
 			{
-				if (line = fgets(b)) // Add item
-				{
-					what = line;
-					AddToInventory(self, line, 0);
-				}
-				if (line = fgets(b)) // Add count to item, NPCs use item count as buying price
-					AddToInventory(self, what, stof(line));
+				AddToInventory(self, VendorCache_Item(self.netname, i), 0);
+				AddToInventory(self, VendorCache_Item(self.netname, i), VendorCache_ItemPrice(self.netname, i));
 			}
 			SendNPCInventory(self, self.user); // Send NPC inventory to CSQC
 			self.user.npc_vendor = 1; // Buy/Sell button
-			fclose(b);
 		}
 		else // no item list found for npc
 		{

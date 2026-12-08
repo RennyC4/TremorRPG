@@ -67,7 +67,6 @@ float() Player_WeaponChangeBlocked =
 
 void(string itemname, float id) Player_EquipItem =
 {
-	string line;
 	string fix_itemname = string_tolower(string_remove_spaces(itemname));
 	string readfile = strcat("itm/", fix_itemname, ".txt");
 
@@ -78,8 +77,10 @@ void(string itemname, float id) Player_EquipItem =
 			return;
 	}
 
-	float v = fopen(readfile, FILE_READ);
-	if (v < 0)
+	// Stats come from the item cache (sv_itemcache.qc): the item file is parsed once
+	// per server run, instead of on every equip.
+	float cache = ItemCache_Index(itemname);
+	if (cache < 0)
 	{
 		print("Player_EquipItem: ", readfile, " not found\n");
 		return;
@@ -88,50 +89,18 @@ void(string itemname, float id) Player_EquipItem =
 	// --- MAIN HAND EQUIP ---
 	if (id == 0)
 	{
-		string main_hand_e = "";
-		float attack_type_e = 0;
-		float attack_power_min_e = 0;
-		float attack_power_max_e = 0;
-		float attack_speed_e = 1;
-		float attack_stamina_e = 0;
-		float attack_length_e = 0;
-		float required_level = 1;
-
-		// read txt
-		while ((line = fgets(v)))
-		{
-			string key;
-			string value;
-
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "price")
-			{
-				// ignored when equipping
-			}
-			else if (key == "name")
-				main_hand_e = value;
-			else if (key == "attack_type")
-				attack_type_e = stof(value);
-			else if (key == "attack_power_min")
-				attack_power_min_e = stof(value);
-			else if (key == "attack_power_max")
-				attack_power_max_e = stof(value);
-			else if (key == "attack_speed")
-				attack_speed_e = stof(value);
-			else if (key == "attack_stamina")
-				attack_stamina_e = stof(value);
-			else if (key == "attack_length")
-				attack_length_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string main_hand_e = itemcache_name[cache];
+		float attack_type_e = itemcache_attack_type[cache];
+		float attack_power_min_e = itemcache_attack_min[cache];
+		float attack_power_max_e = itemcache_attack_max[cache];
+		float attack_speed_e = itemcache_attack_speed[cache];
+		float attack_stamina_e = itemcache_attack_stamina[cache];
+		float attack_length_e = itemcache_attack_length[cache];
+		float required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -147,7 +116,6 @@ void(string itemname, float id) Player_EquipItem =
 				if (!Equip_ReturnOld(self.main_hand, "Unarmed"))
 				{
 					AddToInventory(self, itemname, 1);
-					fclose(v);
 					return;
 				}
 			}
@@ -156,7 +124,6 @@ void(string itemname, float id) Player_EquipItem =
 		{
 			if (!Equip_ReturnOld(self.main_hand, "Unarmed"))
 			{
-				fclose(v);
 				return;
 			}
 		}
@@ -175,27 +142,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- ARMOR EQUIP ---
 	else if (id == 1)
 	{
-		string armorname_e = "";
-		float armorvalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				armorname_e = value;
-			else if (key == "armor")
-				armorvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string armorname_e = itemcache_name[cache];
+		float armorvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -203,7 +156,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.armorname, "Plain Clothes"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.armorname = armorname_e;
@@ -213,36 +165,18 @@ void(string itemname, float id) Player_EquipItem =
 	// --- OFF-HAND EQUIP ---
 	else if (id == 2)
 	{
-		string off_hand_e = "";
-		float blockvalue_e = 0;
+		string off_hand_e = itemcache_name[cache];
+		float blockvalue_e = itemcache_block[cache];
 		// bow power: read into locals and applied only once the equip succeeds (2026-12-08). It used to be written
 		// straight to the player while reading, so a refused bow (level too low, no room for the old item) still
 		// changed it. Items without these keys (bucklers) now set 0, the same as unequipping the off hand.
-		float proj_min_e = 0;
-		float proj_max_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				off_hand_e = value;
-			else if (key == "block")
-				blockvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-			else if (key == "projectile_power_min")
-				proj_min_e = stof(value);
-			else if (key == "projectile_power_max")
-				proj_max_e = stof(value);
-		}
+		float proj_min_e = itemcache_proj_min[cache];
+		float proj_max_e = itemcache_proj_max[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -250,7 +184,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.off_hand, "Empty"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.off_hand = off_hand_e;
@@ -262,27 +195,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- HELMET EQUIP ---
 	else if (id == 3)
 	{
-		string helmetname_e = "";
-		float helmetvalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				helmetname_e = value;
-			else if (key == "armor")
-				helmetvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string helmetname_e = itemcache_name[cache];
+		float helmetvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -290,7 +209,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.helmetname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.helmetname = helmetname_e;
@@ -300,27 +218,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- GREAVES EQUIP --- (2026-12-07)
 	else if (id == EQUIP_GREAVES)
 	{
-		string greavesname_e = "";
-		float greavesvalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				greavesname_e = value;
-			else if (key == "armor")
-				greavesvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string greavesname_e = itemcache_name[cache];
+		float greavesvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -328,7 +232,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.greavesname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.greavesname = greavesname_e;
@@ -338,27 +241,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- CAPE EQUIP --- (2026-12-07)
 	else if (id == EQUIP_CAPE)
 	{
-		string capename_e = "";
-		float capevalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				capename_e = value;
-			else if (key == "armor")
-				capevalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string capename_e = itemcache_name[cache];
+		float capevalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -366,7 +255,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.capename, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.capename = capename_e;
@@ -376,27 +264,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- BOOTS EQUIP --- (2026-12-07)
 	else if (id == EQUIP_BOOTS)
 	{
-		string bootsname_e = "";
-		float bootsvalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				bootsname_e = value;
-			else if (key == "armor")
-				bootsvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string bootsname_e = itemcache_name[cache];
+		float bootsvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -404,7 +278,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.bootsname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.bootsname = bootsname_e;
@@ -414,27 +287,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- SHOULDERS EQUIP --- (2026-12-07)
 	else if (id == EQUIP_SHOULDERS)
 	{
-		string shouldersname_e = "";
-		float shouldersvalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				shouldersname_e = value;
-			else if (key == "armor")
-				shouldersvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string shouldersname_e = itemcache_name[cache];
+		float shouldersvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -442,7 +301,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.shouldersname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.shouldersname = shouldersname_e;
@@ -452,27 +310,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- GLOVES EQUIP --- (2026-12-07)
 	else if (id == EQUIP_GLOVES)
 	{
-		string glovesname_e = "";
-		float glovesvalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				glovesname_e = value;
-			else if (key == "armor")
-				glovesvalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string glovesname_e = itemcache_name[cache];
+		float glovesvalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -480,7 +324,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.glovesname, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.glovesname = glovesname_e;
@@ -490,27 +333,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- RING 1 EQUIP --- (2026-12-08)
 	else if (id == EQUIP_RING1)
 	{
-		string ring1name_e = "";
-		float ring1value_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				ring1name_e = value;
-			else if (key == "armor")
-				ring1value_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string ring1name_e = itemcache_name[cache];
+		float ring1value_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -518,7 +347,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.ring1name, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.ring1name = ring1name_e;
@@ -528,27 +356,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- RING 2 EQUIP --- (2026-12-08)
 	else if (id == EQUIP_RING2)
 	{
-		string ring2name_e = "";
-		float ring2value_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				ring2name_e = value;
-			else if (key == "armor")
-				ring2value_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string ring2name_e = itemcache_name[cache];
+		float ring2value_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -556,7 +370,6 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.ring2name, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.ring2name = ring2name_e;
@@ -566,27 +379,13 @@ void(string itemname, float id) Player_EquipItem =
 	// --- NECKLACE EQUIP --- (2026-12-08)
 	else if (id == EQUIP_NECKLACE)
 	{
-		string necklacename_e = "";
-		float necklacevalue_e = 0;
-		required_level = 1;
-
-		while ((line = fgets(v)))
-		{
-			key = Item_Key(line);
-			value = Item_Value(line);
-
-			if (key == "name")
-				necklacename_e = value;
-			else if (key == "armor")
-				necklacevalue_e = stof(value);
-			else if (key == "required_level")
-				required_level = stof(value);
-		}
+		string necklacename_e = itemcache_name[cache];
+		float necklacevalue_e = itemcache_armor[cache];
+		required_level = itemcache_required_level[cache];
 
 		if (self.level < required_level)
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
-			fclose(v);
 			return;
 		}
 
@@ -594,14 +393,11 @@ void(string itemname, float id) Player_EquipItem =
 		if (!Equip_ReturnOld(self.necklacename, "None"))
 		{
 			AddToInventory(self, itemname, 1);
-			fclose(v);
 			return;
 		}
 		self.necklacename = necklacename_e;
 		self.necklacevalue = necklacevalue_e;
 	}
-
-	fclose(v);
 
 	// --- Equip sound and message ---
 	Client_PlaySound(self, "item/equip.wav"); // play sound
