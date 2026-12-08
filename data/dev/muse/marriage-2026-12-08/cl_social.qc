@@ -650,8 +650,11 @@ void() Social_DoConfirm =
 
 void(vector wsize) Social_DrawFriendsTab =
 {
-	vector list_pos = [UI(10), UI(86)];
-	vector list_size = [wsize_x - UI(20), UI(170)];
+	// A married player gets a second line (the spouse bonuses), so the list starts lower
+	// and ends in the same place
+	float married_off = (social_spouse != "") ? UI(14) : 0;
+	vector list_pos = [UI(10), UI(86) + married_off];
+	vector list_size = [wsize_x - UI(20), UI(170) - married_off];
 	vector row_size = [list_size_x - UI(10), UI(14)];
 	vector row;
 	float list_index;
@@ -670,10 +673,11 @@ void(vector wsize) Social_DrawFriendsTab =
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	Social_Text([UI(12), UI(54)], sprintf("^5Friends ^7(%g/%g)   ^2%g online", social_friend_count, SOCIAL_MAX_FRIENDS, online));
 
-	// ---- marriage status (the list below starts at UI(86) to leave room for this line)
+	// ---- marriage status (the list below starts at UI(86) to leave room for these lines)
 	if (social_spouse != "")
 	{
 		Social_Text([UI(12), UI(70)], sprintf("^5Married to ^3%s", social_spouse));
+		Social_Text([UI(12), UI(84)], Social_Fit("^8Spouse bonuses (within 2000u): ^7+5% EXP  +3% gold  -2% damage  +5% mana regen", wsize_x - UI(24)));
 		if (my_button("soc_divorce", [UI(280), UI(68)], [UI(110), UI(16)], "^1Request Divorce", ""))
 			sendevent("SocialDivorceRequest", "");
 	}
@@ -797,6 +801,52 @@ float() Social_DivorcePending =
 		return FALSE;
 	}
 	return TRUE;
+};
+
+// TRUE when your spouse is close enough for the marriage bonuses (server: Marriage_SpouseNear).
+// Uses the spouse's networked position and your own. If the spouse's entity is not networked to
+// us at all, they are out of range (or not on this map), so this is FALSE — the same answer.
+float() Social_SpouseNear =
+{
+	entity e;
+
+	if (social_spouse == "")
+		return FALSE;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.netname != social_spouse)
+			continue;
+		if (vlen(e.origin - vPlayerOrigin) <= MARRIAGE_BONUS_DIST)
+			return TRUE;
+		return FALSE; // found the spouse, but too far away
+	}
+	return FALSE;
+};
+
+// Spouse bonuses, top-centre, only while your spouse is close enough for them to apply.
+// The server is authoritative (Marriage_SpouseNear); this is just the indicator.
+void() Social_DrawSpouseBonuses =
+{
+	string line1 = "Spouse bonuses active";
+	string line2 = "+5% EXP   +3% gold   -2% damage   +5% mana regen";
+	vector pos;
+	float w;
+
+	if (!Social_SpouseNear())
+		return;
+
+	// Line 1, centred, pink like the "Married to <name>" lines. The shadow uses the plain
+	// string (a colour code in it would tint the shadow); the text uses the coded one.
+	w = stringwidth(line1, FALSE, MENU_TEXT_SMALL);
+	pos = [(g_width - w) * 0.5, UI(8)];
+	drawstring(pos + [UI(1), UI(1)], line1, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+	drawstring(pos, strcat("^xFAB", line1), MENU_TEXT_SMALL, '1 1 1', 1, 0);
+
+	// Line 2, centred, just below line 1
+	w = stringwidth(line2, FALSE, MENU_TEXT_SMALL);
+	pos = [(g_width - w) * 0.5, UI(8) + UI(12)];
+	drawstring(pos + [UI(1), UI(1)], line2, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+	drawstring(pos, line2, MENU_TEXT_SMALL, '1 1 1', 1, 0);
 };
 
 void(vector wsize) Social_DrawNoGuild =

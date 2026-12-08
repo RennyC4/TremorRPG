@@ -140,8 +140,28 @@ index b08b88a..fca4dd2 100644
  
          // Keep the prediction bounding box in sync with the server's crouch state,
          // otherwise client and server collide differently in tight spaces
+diff --git a/data/dev/src/client/cl_player.qc b/data/dev/src/client/cl_player.qc
+index b329d15..703fb55 100644
+--- a/data/dev/src/client/cl_player.qc
++++ b/data/dev/src/client/cl_player.qc
+@@ -1255,6 +1255,7 @@ void() Player_Screen =
+ 			Draw_Mana();
+ 			Draw_Stamina();
+ 			Draw_Exp();
++			Social_DrawSpouseBonuses(); // top-centre, only while your spouse is close enough (cl_social.qc)
+ 			Draw_InCombatorPVP();
+ 			Compass_Draw();
+ 			Coords_Draw();
+@@ -1362,6 +1363,7 @@ void() Player_Screen =
+ 			Draw_Mana();
+ 			Draw_Stamina();
+ 			Draw_Exp();
++			Social_DrawSpouseBonuses(); // top-centre, only while your spouse is close enough (cl_social.qc)
+ 			Draw_InCombatorPVP();
+ 			Draw_PlayerAlerts();
+ 			if (autocvar_minimap != "off" && autocvar_minimap != "")
 diff --git a/data/dev/src/client/cl_social.qc b/data/dev/src/client/cl_social.qc
-index bdfa397..d3c61c7 100644
+index bdfa397..3bb256c 100644
 --- a/data/dev/src/client/cl_social.qc
 +++ b/data/dev/src/client/cl_social.qc
 @@ -58,6 +58,13 @@ string social_invite_guild; // "" = none
@@ -204,25 +224,29 @@ index bdfa397..d3c61c7 100644
  void(float what, string pname) Social_AskConfirm =
  {
  	social_confirm = what;
-@@ -611,8 +650,8 @@ void() Social_DoConfirm =
+@@ -611,8 +650,11 @@ void() Social_DoConfirm =
  
  void(vector wsize) Social_DrawFriendsTab =
  {
 -	vector list_pos = [UI(10), UI(68)];
 -	vector list_size = [wsize_x - UI(20), UI(188)];
-+	vector list_pos = [UI(10), UI(86)];
-+	vector list_size = [wsize_x - UI(20), UI(170)];
++	// A married player gets a second line (the spouse bonuses), so the list starts lower
++	// and ends in the same place
++	float married_off = (social_spouse != "") ? UI(14) : 0;
++	vector list_pos = [UI(10), UI(86) + married_off];
++	vector list_size = [wsize_x - UI(20), UI(170) - married_off];
  	vector row_size = [list_size_x - UI(10), UI(14)];
  	vector row;
  	float list_index;
-@@ -631,6 +670,16 @@ void(vector wsize) Social_DrawFriendsTab =
+@@ -631,6 +673,17 @@ void(vector wsize) Social_DrawFriendsTab =
  	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
  	Social_Text([UI(12), UI(54)], sprintf("^5Friends ^7(%g/%g)   ^2%g online", social_friend_count, SOCIAL_MAX_FRIENDS, online));
  
-+	// ---- marriage status (the list below starts at UI(86) to leave room for this line)
++	// ---- marriage status (the list below starts at UI(86) to leave room for these lines)
 +	if (social_spouse != "")
 +	{
 +		Social_Text([UI(12), UI(70)], sprintf("^5Married to ^3%s", social_spouse));
++		Social_Text([UI(12), UI(84)], Social_Fit("^8Spouse bonuses (within 2000u): ^7+5% EXP  +3% gold  -2% damage  +5% mana regen", wsize_x - UI(24)));
 +		if (my_button("soc_divorce", [UI(280), UI(68)], [UI(110), UI(16)], "^1Request Divorce", ""))
 +			sendevent("SocialDivorceRequest", "");
 +	}
@@ -232,7 +256,7 @@ index bdfa397..d3c61c7 100644
  	// ---- list
  	sui_fill(list_pos, list_size, MENU_BG_DARK, 0.5, 0);
  	sui_border_box(list_pos, list_size, 1, MENU_BORDER, 0.3, 0);
-@@ -724,6 +773,32 @@ float() Social_InvitePending =
+@@ -724,6 +777,78 @@ float() Social_InvitePending =
  	return TRUE;
  };
  
@@ -262,10 +286,56 @@ index bdfa397..d3c61c7 100644
 +	return TRUE;
 +};
 +
++// TRUE when your spouse is close enough for the marriage bonuses (server: Marriage_SpouseNear).
++// Uses the spouse's networked position and your own. If the spouse's entity is not networked to
++// us at all, they are out of range (or not on this map), so this is FALSE — the same answer.
++float() Social_SpouseNear =
++{
++	entity e;
++
++	if (social_spouse == "")
++		return FALSE;
++	for (e = world; (e = find(e, classname, "player")); )
++	{
++		if (e.netname != social_spouse)
++			continue;
++		if (vlen(e.origin - vPlayerOrigin) <= MARRIAGE_BONUS_DIST)
++			return TRUE;
++		return FALSE; // found the spouse, but too far away
++	}
++	return FALSE;
++};
++
++// Spouse bonuses, top-centre, only while your spouse is close enough for them to apply.
++// The server is authoritative (Marriage_SpouseNear); this is just the indicator.
++void() Social_DrawSpouseBonuses =
++{
++	string line1 = "Spouse bonuses active";
++	string line2 = "+5% EXP   +3% gold   -2% damage   +5% mana regen";
++	vector pos;
++	float w;
++
++	if (!Social_SpouseNear())
++		return;
++
++	// Line 1, centred, pink like the "Married to <name>" lines. The shadow uses the plain
++	// string (a colour code in it would tint the shadow); the text uses the coded one.
++	w = stringwidth(line1, FALSE, MENU_TEXT_SMALL);
++	pos = [(g_width - w) * 0.5, UI(8)];
++	drawstring(pos + [UI(1), UI(1)], line1, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
++	drawstring(pos, strcat("^xFAB", line1), MENU_TEXT_SMALL, '1 1 1', 1, 0);
++
++	// Line 2, centred, just below line 1
++	w = stringwidth(line2, FALSE, MENU_TEXT_SMALL);
++	pos = [(g_width - w) * 0.5, UI(8) + UI(12)];
++	drawstring(pos + [UI(1), UI(1)], line2, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
++	drawstring(pos, line2, MENU_TEXT_SMALL, '1 1 1', 1, 0);
++};
++
  void(vector wsize) Social_DrawNoGuild =
  {
  	vector boxpos;
-@@ -1265,6 +1340,7 @@ void() Social_DrawContextMenu =
+@@ -1265,6 +1390,7 @@ void() Social_DrawContextMenu =
  {
  	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
  	float can_invite = FALSE;
@@ -273,7 +343,7 @@ index bdfa397..d3c61c7 100644
  	float row_h = UI(16);
  	float pad = UI(4);
  	float header_h = UI(26);
-@@ -1281,6 +1357,14 @@ void() Social_DrawContextMenu =
+@@ -1281,6 +1407,14 @@ void() Social_DrawContextMenu =
  		}
  	}
  
@@ -288,7 +358,7 @@ index bdfa397..d3c61c7 100644
  	social_ctx_size = [UI(130), header_h + rows * (row_h + UI(2)) + pad];
  	bsize = [social_ctx_size_x - pad * 2, row_h];
  
-@@ -1350,6 +1434,16 @@ void() Social_DrawContextMenu =
+@@ -1350,6 +1484,16 @@ void() Social_DrawContextMenu =
  		y += row_h + UI(2);
  	}
  
@@ -305,7 +375,7 @@ index bdfa397..d3c61c7 100644
  	if (my_button("soc_ctx_cancel", [pad, y], bsize, "Cancel", ""))
  		social_ctx_open = FALSE;
  
-@@ -1507,6 +1601,82 @@ void(float player_menu) Social_DrawInviteDialog =
+@@ -1507,6 +1651,82 @@ void(float player_menu) Social_DrawInviteDialog =
  	sui_pop_frame();
  };
  
@@ -388,7 +458,7 @@ index bdfa397..d3c61c7 100644
  // =========================================================
  // FRAME / INPUT HOOKS (cl_player.qc Player_Screen, cl_main.qc CSQC_InputEvent)
  // =========================================================
-@@ -1556,6 +1726,12 @@ void(float player_menu) Social_DrawOverlays =
+@@ -1556,6 +1776,12 @@ void(float player_menu) Social_DrawOverlays =
  		if (Social_InvitePending())
  			Social_DrawInviteDialog(player_menu);
  	}

@@ -1255,6 +1255,7 @@ void() Player_Screen =
 			Draw_Mana();
 			Draw_Stamina();
 			Draw_Exp();
+			Social_DrawSpouseBonuses(); // top-centre, only while your spouse is close enough (cl_social.qc)
 			Draw_InCombatorPVP();
 			Compass_Draw();
 			Coords_Draw();
@@ -1362,6 +1363,7 @@ void() Player_Screen =
 			Draw_Mana();
 			Draw_Stamina();
 			Draw_Exp();
+			Social_DrawSpouseBonuses(); // top-centre, only while your spouse is close enough (cl_social.qc)
 			Draw_InCombatorPVP();
 			Draw_PlayerAlerts();
 			if (autocvar_minimap != "off" && autocvar_minimap != "")

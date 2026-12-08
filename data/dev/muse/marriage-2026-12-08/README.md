@@ -16,6 +16,14 @@ Players can marry each other. One spouse only, male + female only.
   line (or under your name when not in a guild), in the same pink. The
   Experience line and the model box shift down to make room, so nothing
   below moves.
+- **Bonus display:** when your spouse is close enough for the bonuses to
+  apply, two lines appear top-centre on the HUD: `Spouse bonuses active`
+  (pink) and `+5% EXP  +3% gold  -2% damage  +5% mana regen`. The Social
+  screen (Friends tab) lists the same bonuses under `Married to <name>` so
+  you can read them any time. The HUD indicator is client-side (it finds
+  your spouse's networked position); the server is authoritative for the
+  bonuses themselves, so the indicator can lag if your spouse's entity is
+  not networked to you, but the bonuses still apply.
 - **Divorce:** the Social screen (Friends tab) shows "Married to <name>" and a
   "Request Divorce" button. The spouse gets a dialog with Accept / Decline.
   Both players must agree: declining keeps the marriage.
