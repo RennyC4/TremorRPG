@@ -861,11 +861,13 @@ void(vector pos, vector size, string pic, string id, string tip) Social_DrawBuff
 	sui_pop_frame();
 };
 
-// Buff icons, top-centre, like World of Warcraft: one small icon per active effect,
-// hover it with the mouse cursor for what it does. The row is centred on how many
-// buffs are active, so it stays tidy with one buff or several.
-// (Replaces the "Spouse bonuses active" text that was here until 2026-12-08.)
-// To add a buff: count it in n, then draw it with Social_DrawBuffIcon in the same order.
+// Buff icons, middle-left, like World of Warcraft: one small icon per active effect,
+// stacked down the very left edge and centred vertically, hover it with the mouse
+// cursor for what it does. The column is centred on how many buffs are active (and
+// whether any has a duration line), so it stays tidy with one buff or several.
+// (Top-centre row until 2026-12-08; moved to the left edge so it never covers the
+// middle of the screen.)
+// To add a buff: count it in n and total, then draw it with Social_DrawBuffIcon in the same order.
 void() Social_DrawBuffs =
 {
 	float spouse_near = Social_SpouseNear();
@@ -875,7 +877,7 @@ void() Social_DrawBuffs =
 	float gap;
 	float total;
 	vector pos;
-	float i;
+	float y;
 
 	if (spouse_near)
 		n = n + 1;
@@ -886,18 +888,22 @@ void() Social_DrawBuffs =
 
 	size = [UI(24), UI(24)];
 	gap = UI(4);
-	total = n * size_x + (n - 1) * gap;
-	pos = [(g_width - total) * 0.5, UI(8)];
+	// Column height: each icon is 24 tall; a timed buff also has its duration line below it.
+	// (Spouse Bond has no duration; Levitate does.)
+	total = n * size_y + (n - 1) * gap;
+	if (lev > 0)
+		total = total + UI(12); // duration line under the Levitate icon
+	pos = [UI(8), (g_height - total) * 0.5];
 
-	i = 0;
+	y = pos_y;
 	if (spouse_near)
 	{
-		Social_DrawBuffIcon(pos + [i * (size_x + gap), 0], size, "progs/social.png", "buff_spouse",
+		Social_DrawBuffIcon([pos_x, y], size, "progs/spouse.png", "buff_spouse",
 			strcat("^xFABSpouse Bond\n",
 				"^7Married to ", social_spouse, "\n",
 				"^7+5% EXP  +3% gold  -2% damage  +5% mana regen\n",
 				"^8Active while your spouse is within 2000 units"));
-		i = i + 1;
+		y = y + size_y + gap;
 	}
 	if (lev > 0)
 	{
@@ -906,7 +912,7 @@ void() Social_DrawBuffs =
 		float dw;
 		vector dpos;
 
-		ipos = pos + [i * (size_x + gap), 0];
+		ipos = [pos_x, y];
 		dur = ftos(ceil(lev));
 
 		Social_DrawBuffIcon(ipos, size, Icon_SpellPic("levitate"), "buff_levitate",
@@ -919,7 +925,7 @@ void() Social_DrawBuffs =
 		dpos = [ipos_x + (size_x - dw) * 0.5, ipos_y + size_y + UI(1)];
 		drawstring(dpos + [UI(1), UI(1)], dur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
 		drawstring(dpos, dur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
-		i = i + 1;
+		y = y + size_y + UI(12) + gap;
 	}
 };
 

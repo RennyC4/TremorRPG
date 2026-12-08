@@ -19,20 +19,20 @@ Players can marry each other. One spouse only, male + female only.
   (The spouse had its own line until 2026-12-08, which pushed the model
   box down twice and cramped the paper doll.)
 - **Bonus display (buff icons, WoW-style):** active effects show as small
-  icons in a centred row at the top of the HUD — the Spouse Bond icon
-  (the Social icon) while your spouse is close enough for the bonuses,
-  and the Levitate icon (the spell's picture) while levitating, with the
-  seconds remaining under it. Hover an icon with the mouse cursor
-  (toggle_cursor, or while a menu is open) for a tooltip: the Spouse Bond
-  tooltip lists the four bonuses. The Social screen (Friends tab) lists
-  the same bonuses under `Married to <name>` so you can read them any
-  time. The icons are client-side (the spouse icon finds your spouse's
-  networked position); the server is authoritative for the bonuses
-  themselves, so an icon can lag if your spouse's entity is not networked
-  to you, but the bonuses still apply. To add another buff, count it in
-  `Social_DrawBuffs` and draw it with `Social_DrawBuffIcon` (cl_social.qc).
-  No debuffs exist in the game yet; the row is built for buffs, and a
-  debuff would need its own row below when one is added.
+  icons stacked down the very left edge of the screen, centred vertically
+  — the Spouse Bond icon (`progs/spouse.png`) while your spouse is close
+  enough for the bonuses, and the Levitate icon (the spell's picture)
+  while levitating, with the seconds remaining under it. Hover an icon
+  with the mouse cursor (toggle_cursor, or while a menu is open) for a
+  tooltip: the Spouse Bond tooltip lists the four bonuses. The Social
+  screen (Friends tab) lists the same bonuses under `Married to <name>` so
+  you can read them any time. The icons are client-side (the spouse icon
+  finds your spouse's networked position); the server is authoritative for
+  the bonuses themselves, so an icon can lag if your spouse's entity is
+  not networked to you, but the bonuses still apply. To add another buff,
+  count it in `Social_DrawBuffs` and draw it with `Social_DrawBuffIcon`
+  (cl_social.qc). No debuffs exist in the game yet; the column is built
+  for buffs, and a debuff would need its own column when one is added.
 - **Divorce:** the Social screen (Friends tab) shows "Married to <name>" and a
   "Request Divorce" button. The spouse gets a dialog with Accept / Decline.
   Both players must agree: declining keeps the marriage.
