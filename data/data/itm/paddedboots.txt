@@ -1,0 +1,10 @@
+price=50
+name=Padded Boots
+armor=2
+required_level=2
+description=^2Padded Boots^7
+description=
+description=^5Armor Power:^7 2
+description=
+description=^6Item Level:^7 1
+description=^6Required Level:^7 2

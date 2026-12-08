@@ -1540,7 +1540,7 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 //
 // Paper doll equipment slots + drag and drop (2026-12-07)
 //
-// A column of slots right of the 3D doll: Helmet, Armor, Cape, Greaves, Main Hand, Off Hand, each showing the
+// A column of slots right of the 3D doll: Helmet, Shoulders, Armor, Cape, Greaves, Boots, Main Hand, Off Hand, each showing the
 // equipped item's icon (cl_icons.qc). On the inventory screen:
 //  - drag an inventory row onto its slot (or onto the doll) = equip it (same "UseItem" event as the Use button);
 //  - drag a slot onto the inventory list = unequip it (the User_Unequip* events);
@@ -1576,10 +1576,12 @@ vector invpanel_size;
 float(float i) EqSlot_AtRow =
 {
 	if (i == 0) return EQUIP_HELMET;
-	if (i == 1) return EQUIP_ARMOR;
-	if (i == 2) return EQUIP_CAPE;
-	if (i == 3) return EQUIP_GREAVES;
-	if (i == 4) return EQUIP_MAINHAND;
+	if (i == 1) return EQUIP_SHOULDERS;
+	if (i == 2) return EQUIP_ARMOR;
+	if (i == 3) return EQUIP_CAPE;
+	if (i == 4) return EQUIP_GREAVES;
+	if (i == 5) return EQUIP_BOOTS;
+	if (i == 6) return EQUIP_MAINHAND;
 	return EQUIP_OFFHAND;
 };
 
@@ -1589,6 +1591,8 @@ string(float slot) EqSlot_Label =
 	if (slot == EQUIP_ARMOR) return "Chest";
 	if (slot == EQUIP_GREAVES) return "Legs";
 	if (slot == EQUIP_CAPE) return "Back";
+	if (slot == EQUIP_BOOTS) return "Feet";
+	if (slot == EQUIP_SHOULDERS) return "Shldr";
 	if (slot == EQUIP_MAINHAND) return "Main";
 	return "Off";
 };
@@ -1599,6 +1603,8 @@ string(float slot) EqSlot_Name =
 	if (slot == EQUIP_ARMOR) return "Armor";
 	if (slot == EQUIP_GREAVES) return "Greaves";
 	if (slot == EQUIP_CAPE) return "Cape";
+	if (slot == EQUIP_BOOTS) return "Boots";
+	if (slot == EQUIP_SHOULDERS) return "Shoulders";
 	if (slot == EQUIP_MAINHAND) return "Main Hand";
 	return "Off Hand";
 };
@@ -1611,6 +1617,8 @@ string(float slot) EqSlot_Item =
 	else if (slot == EQUIP_ARMOR) s = getstats(STAT_ARMORNAME);
 	else if (slot == EQUIP_GREAVES) s = getstats(STAT_GREAVESNAME);
 	else if (slot == EQUIP_CAPE) s = getstats(STAT_CAPENAME);
+	else if (slot == EQUIP_BOOTS) s = getstats(STAT_BOOTSNAME);
+	else if (slot == EQUIP_SHOULDERS) s = getstats(STAT_SHOULDERSNAME);
 	else if (slot == EQUIP_MAINHAND) s = getstats(STAT_MAINHAND);
 	else s = getstats(STAT_OFFHAND);
 
@@ -1636,6 +1644,8 @@ void(float slot) EqSlot_Unequip =
 	else if (slot == EQUIP_ARMOR) sendevent("User_UnequipArmor", "");
 	else if (slot == EQUIP_GREAVES) sendevent("User_UnequipGreaves", "");
 	else if (slot == EQUIP_CAPE) sendevent("User_UnequipCape", "");
+	else if (slot == EQUIP_BOOTS) sendevent("User_UnequipBoots", "");
+	else if (slot == EQUIP_SHOULDERS) sendevent("User_UnequipShoulders", "");
 	else if (slot == EQUIP_MAINHAND) sendevent("User_UnequipMainhand", "");
 	else sendevent("User_UnequipOffhand", "");
 };
@@ -1814,6 +1824,9 @@ void(vector boxpos, vector boxsz) UI_DrawEquipSlots =
 	vector ipos;
 	vector isize;
 	float step = (boxsz_y - UI(2)) / EQUIP_SLOTS;
+	// 7+ slots (boots, shoulders, 2026-12-07) no longer fit at full size: shrink them to the row height, 1 unit apart
+	if (ssize_y > step - UI(1))
+		ssize = [step - UI(1), step - UI(1)];
 	float hovered;
 	vector tpos;
 	vector tsize;
@@ -1937,6 +1950,16 @@ void() UI_DrawPlayerSummary =
 	if (cape == "")
 		cape = "None";
 
+	string boots = getstats(STAT_BOOTSNAME);
+	float bootsval = getstatf(STAT_BOOTSVALUE);
+	if (boots == "")
+		boots = "None";
+
+	string shoulders = getstats(STAT_SHOULDERSNAME);
+	float shouldersval = getstatf(STAT_SHOULDERSVALUE);
+	if (shoulders == "")
+		shoulders = "None";
+
 	string spell_selected = getstats(STAT_SPELLEQUIPPED);
 	float spmin = getstatf(STAT_SPELLMIN);
 	float spmax = getstatf(STAT_SPELLMAX);
@@ -2021,9 +2044,11 @@ void() UI_DrawPlayerSummary =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_CENTER]);
 
+	float line_h = 10; // line spacing (UI units)
+
 	#define LINE(str) \
 		sui_text(info, MENU_TEXT_SMALL * UI_TextScale(), str, MENU_TEXT_1, 1, 0); \
-		info_y += UI_Scale()*10;
+		info_y += UI_Scale()*line_h;
 
 	LINE(strcat("^5Skill Points: ^7", ftos(skillpoints)))
 	LINE(strcat("^5Gold: ^7", ftos(gold), "^8 Bank: ", ftos(bank)))
@@ -2032,15 +2057,21 @@ void() UI_DrawPlayerSummary =
 
 	//
 	// Equipment (the slots next to the doll unequip; one line each here)
+	// 9 units apart instead of 10 (2026-12-07): with the shoulders line the 10 equipment lines take the same
+	// 90 units the 9 lines did, so Magic Spell and Reaper Marks stay where they were inside the 325 window
 	//
+	line_h = 9;
 	LINE(strcat("^5Main Hand: ^7", mainhand, " (^8", ftos(atmin), "-", ftos(atmax), "^7)"))
 	LINE(strcat("    ^1DPS: ^7", dpss, " (^8", dps_type, "^7)"))
 	LINE(strcat("^5Off Hand: ^7", offhand, " (^2+", ftos(blocking), "^7)"))
 	LINE(strcat("^5Armor: ^7", armor, " (^2+", ftos(armorval), "^7)"))
 	LINE(strcat("^5Helmet: ^7", helmet, " (^2+", ftos(helmetval), "^7)"))
+	LINE(strcat("^5Shoulders: ^7", shoulders, " (^2+", ftos(shouldersval), "^7)"))
 	LINE(strcat("^5Greaves: ^7", greaves, " (^2+", ftos(greavesval), "^7)"))
 	LINE(strcat("^5Cape: ^7", cape, " (^2+", ftos(capeval), "^7)"))
-	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval)))
+	LINE(strcat("^5Boots: ^7", boots, " (^2+", ftos(bootsval), "^7)"))
+	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval)))
+	line_h = 10;
 
 	info_y += UI_Scale()*5;
 

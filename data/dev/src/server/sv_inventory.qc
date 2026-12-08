@@ -668,7 +668,7 @@ void(string itemname) CSEv_UseItem_s =
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate")
 		Player_UseItem(3, itemname);
 
-	// Equippables: main hand, armor, off hand, helmet, greaves, cape. The item -> slot list is shared with the
+	// Equippables: main hand, armor, off hand, helmet, greaves, cape, boots, shoulders. The item -> slot list is shared with the
 	// client's drag and drop (Item_EquipSlot, enums.qc).
 	float equip_slot = Item_EquipSlot(itemname);
 	if (equip_slot != EQUIP_NONE)

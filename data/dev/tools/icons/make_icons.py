@@ -384,6 +384,114 @@ def greaves(path):
     finish(drop_shadow(img), path)
 
 
+def boots(path):
+    """Padded Boots: a pair of quilted boots seen from the side, buckled ankle strap, leather toe cap, dark sole."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    pad = (150, 92, 56, 255)
+    leather = (112, 64, 34, 255)
+    strap = (70, 42, 24, 255)
+    sole = (48, 32, 22, 255)
+    metal = (205, 196, 172, 255)
+    for ox, oy, dark in ((-30, -12, 0.78), (26, 10, 1.0)):   # back boot first, then the front one
+        def P(pts):
+            return [(x + ox, y + oy) for x, y in pts]
+        padc = shade(pad, dark)
+        # shaft + foot outline (toe to the right)
+        pts = P([(70, 34), (134, 34), (138, 128), (176, 150), (204, 166), (210, 192),
+                 (204, 204), (66, 204), (62, 150), (66, 96)])
+        m = Image.new("L", (S, S), 0)
+        ImageDraw.Draw(m).polygon(pts, fill=255)
+        poly(d, pts, padc)
+        # quilting on the shaft: vertical channels and rows
+        q = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        qd = ImageDraw.Draw(q)
+        for x in (86, 102, 118):
+            qd.line(P([(x, 40), (x, 140)]), fill=shade(padc, 0.55), width=4)
+        for y in (62, 90, 118):
+            qd.line(P([(64, y), (140, y)]), fill=shade(padc, 0.55), width=4)
+        img.paste(q, (0, 0), Image.composite(q.split()[3], Image.new("L", (S, S), 0), m))
+        d = ImageDraw.Draw(img)
+        # leather toe cap and heel counter
+        poly(d, P([(150, 140), (176, 150), (204, 166), (210, 192), (204, 198), (150, 198), (142, 170)]),
+             shade(leather, dark), width=5)
+        poly(d, P([(64, 150), (90, 156), (92, 198), (66, 198)]), shade(leather, dark), width=5)
+        # rolled top hem
+        d.rounded_rectangle(P([(64, 28), (140, 44)]), 6, fill=shade(strap, dark * 1.1), outline=OUTLINE, width=4)
+        # ankle strap with the buckle on the outside
+        d.polygon(P([(62, 140), (140, 128), (146, 146), (64, 158)]), fill=shade(strap, dark), outline=OUTLINE)
+        bx, by = 104 + ox, 144 + oy
+        d.rectangle([bx - 9, by - 11, bx + 9, by + 11], outline=OUTLINE, width=6)
+        d.rectangle([bx - 9, by - 11, bx + 9, by + 11], outline=shade(metal, dark), width=3)
+        d.line([(bx, by - 11), (bx, by + 11)], fill=shade(metal, dark), width=3)
+        # sole
+        poly(d, P([(60, 198), (212, 198), (214, 214), (58, 214)]), shade(sole, dark), width=5)
+        poly(d, pts, None)
+        # highlights
+        d.line(P([(76, 52), (76, 132)]), fill=shade(padc, 1.3), width=4)
+        d.arc(P([(150, 150), (206, 200)]), 250, 320, fill=shade(leather, dark * 1.5), width=4)
+    finish(drop_shadow(img), path)
+
+
+def shoulders(path):
+    """Padded Shoulders: a pair of domed, quilted pauldrons, three overlapping lames each with a rolled edge, rivets."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    pad = (150, 92, 56, 255)
+    leather = (112, 64, 34, 255)
+    metal = (205, 196, 172, 255)
+
+    def lame(cx, w, y0, y1, sag, tilt, dome=0):
+        """band from the curve y0 down to y1 (both sag in the middle, the outside end lower by tilt)"""
+        top, bot = [], []
+        for i in range(25):
+            u = -1 + 2 * i / 24
+            x = cx + w * u
+            t = tilt * u
+            if dome:
+                top.append((x, y0 + t - dome * math.sqrt(max(0.0, 1 - u * u))))
+            else:
+                top.append((x, y0 + t + sag * (1 - u * u)))
+            bot.append((x, y1 + t + sag * (1 - u * u) * 1.2))
+        return top, bot
+
+    for cx, flip, dark in ((68, 1, 0.82), (188, -1, 1.0)):   # left pauldron (a little darker), then the right
+        padc = shade(pad, dark)
+        tilt = -12 * flip   # outside end (away from the neck) hangs lower
+        # lames, lowest first so each one overlaps the one below
+        bands = ((56, 146, 176, 8, 0), (54, 122, 152, 8, 0), (52, 112, 130, 6, 42))
+        for k, (w, y0, y1, sag, dome) in enumerate(bands):
+            top, bot = lame(cx, w, y0, y1, sag, tilt, dome)
+            pts = top + bot[::-1]
+            m = Image.new("L", (S, S), 0)
+            ImageDraw.Draw(m).polygon(pts, fill=255)
+            col = shade(padc, 0.84 + 0.09 * k)
+            poly(d, pts, col, width=6)
+            # quilting channels (follow the dome) and a soft light along each band's top
+            q = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            qd = ImageDraw.Draw(q)
+            for j in range(-8, 9):   # diamond quilting, like the padded armor
+                x = cx + j * 22
+                qd.line([(x - 90, 20), (x + 90, 230)], fill=shade(col, 0.6), width=4)
+                qd.line([(x + 90, 20), (x - 90, 230)], fill=shade(col, 0.6), width=4)
+            img.paste(q, (0, 0), Image.composite(q.split()[3], Image.new("L", (S, S), 0), m))
+            d = ImageDraw.Draw(img)
+            poly(d, pts, None, width=6)
+            # rolled leather edge along each band's bottom
+            d.line(bot, fill=OUTLINE, width=12, joint="curve")
+            d.line(bot, fill=shade(leather, dark), width=7, joint="curve")
+            if dome:
+                hl = [(cx + w * u * 0.62, y0 + tilt * u * 0.62 - dome * 0.86 * math.sqrt(1 - (u * 0.62) ** 2)) for u in (-0.9, -0.6, -0.3, 0.0)]
+                d.line(hl, fill=shade(padc, 1.35), width=5, joint="curve")
+        # rivets on the top lame
+        for u in (-0.6, 0.6):
+            rx = cx + 52 * u
+            ry = 116 + tilt * u
+            d.ellipse([rx - 5, ry - 5, rx + 5, ry + 5], fill=OUTLINE)
+            d.ellipse([rx - 3, ry - 3, rx + 3, ry + 3], fill=shade(metal, dark))
+    finish(drop_shadow(img), path)
+
+
 def hood(path):
     img = new()
     d = ImageDraw.Draw(img)
@@ -646,6 +754,8 @@ def main():
     tunic((190, 170, 130, 255), p("item_plainclothes"))
     tunic((150, 110, 70, 255), p("item_paddedarmor"), padded=True)
     greaves(p("item_paddedgreaves"))
+    boots(p("item_paddedboots"))
+    shoulders(p("item_paddedshoulders"))
     cape(p("item_tatteredcape"))
     blade_weapon(p("item_brokensword"), 190, 30, (150, 150, 158, 255), (110, 100, 80, 255), (80, 55, 40, 255), broken=True)
     blade_weapon(p("item_shortsword"), 180, 30, (200, 205, 215, 255), (190, 160, 80, 255), (90, 50, 35, 255))

@@ -577,6 +577,112 @@ void() Skeleton_ObjectDraw =
 		remove(self.greaves_vfx);
 		self.greaves_vfx = world;
 	}
+
+	//
+	// draw boots (2026-12-07): skinned like the armor and greaves
+	//
+
+	if (self.bootsname != "" && self.bootsname != "None") // monsters don't send boots, "" means none
+	{
+		if (!self.boots_vfx)
+		{
+			self.boots_vfx = spawn();
+			self.boots_vfx.owner = self;
+			self.boots_vfx.worldlight = TRUE;
+			self.boots_vfx.drawmask = MASK_ENGINE;
+		}
+
+		if (!Armor_Pose(self.boots_vfx, self, Boots_SkinnedModel(self.bootsname, self.modelindex)))
+			self.boots_vfx.drawmask = 0; // no boots model for this body, or no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.boots_vfx.drawmask = MASK_ENGINE;
+				self.boots_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.boots_vfx.drawmask = MASK_ENGINE;
+				self.boots_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.boots_vfx.drawmask = 0;
+				self.boots_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.boots_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.boots_vfx.effects = self.effects;
+			self.boots_vfx.alpha = self.alpha;
+		}
+		else
+			self.boots_vfx.effects = 0;
+	}
+	else if (self.boots_vfx)
+	{
+		self.boots_vfx.skeletonindex = 0; // the wearer's skeleton object, not ours to delete
+
+		remove(self.boots_vfx);
+		self.boots_vfx = world;
+	}
+
+	//
+	// draw shoulders (2026-12-07): skinned like the armor, greaves and boots
+	//
+
+	if (self.shouldersname != "" && self.shouldersname != "None") // monsters don't send shoulders, "" means none
+	{
+		if (!self.shoulders_vfx)
+		{
+			self.shoulders_vfx = spawn();
+			self.shoulders_vfx.owner = self;
+			self.shoulders_vfx.worldlight = TRUE;
+			self.shoulders_vfx.drawmask = MASK_ENGINE;
+		}
+
+		if (!Armor_Pose(self.shoulders_vfx, self, Shoulders_SkinnedModel(self.shouldersname, self.modelindex)))
+			self.shoulders_vfx.drawmask = 0; // no shoulders model for this body, or no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.shoulders_vfx.drawmask = MASK_ENGINE;
+				self.shoulders_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.shoulders_vfx.drawmask = MASK_ENGINE;
+				self.shoulders_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.shoulders_vfx.drawmask = 0;
+				self.shoulders_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.shoulders_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.shoulders_vfx.effects = self.effects;
+			self.shoulders_vfx.alpha = self.alpha;
+		}
+		else
+			self.shoulders_vfx.effects = 0;
+	}
+	else if (self.shoulders_vfx)
+	{
+		self.shoulders_vfx.skeletonindex = 0; // the wearer's skeleton object, not ours to delete
+
+		remove(self.shoulders_vfx);
+		self.shoulders_vfx = world;
+	}
 	
 	//
 	// Draw helmet
@@ -741,6 +847,10 @@ void() Skeleton_ObjectDraw =
 		self.greaves_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.cape_vfx)
 		self.cape_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.boots_vfx)
+		self.boots_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.shoulders_vfx)
+		self.shoulders_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 };
 
 //
@@ -1327,6 +1437,8 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.helmet_vfx, lit);
 	Hover_ApplyTo(pl.greaves_vfx, lit);
 	Hover_ApplyTo(pl.cape_vfx, lit);
+	Hover_ApplyTo(pl.boots_vfx, lit);
+	Hover_ApplyTo(pl.shoulders_vfx, lit);
 };
 
 float SERVER_FRAME_INTERVAL = 0.05;
@@ -1742,6 +1854,10 @@ void() Player_Think =
 		doll_greaves = self.greavesname;
 	if (doll_cape != self.capename)
 		doll_cape = self.capename;
+	if (doll_boots != self.bootsname)
+		doll_boots = self.bootsname;
+	if (doll_shoulders != self.shouldersname)
+		doll_shoulders = self.shouldersname;
 	//
 	
 	if (self.flags & FL_ONGROUND)

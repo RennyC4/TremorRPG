@@ -342,6 +342,82 @@ void(string itemname, float id) Player_EquipItem =
 		self.capevalue = capevalue_e;
 	}
 
+	// --- BOOTS EQUIP --- (2026-12-07)
+	else if (id == EQUIP_BOOTS)
+	{
+		string bootsname_e = "";
+		float bootsvalue_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				bootsname_e = value;
+			else if (key == "armor")
+				bootsvalue_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.bootsname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.bootsname = bootsname_e;
+		self.bootsvalue = bootsvalue_e;
+	}
+
+	// --- SHOULDERS EQUIP --- (2026-12-07)
+	else if (id == EQUIP_SHOULDERS)
+	{
+		string shouldersname_e = "";
+		float shouldersvalue_e = 0;
+		required_level = 1;
+
+		while ((line = fgets(v)))
+		{
+			key = Item_Key(line);
+			value = Item_Value(line);
+
+			if (key == "name")
+				shouldersname_e = value;
+			else if (key == "armor")
+				shouldersvalue_e = stof(value);
+			else if (key == "required_level")
+				required_level = stof(value);
+		}
+
+		if (self.level < required_level)
+		{
+			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
+			fclose(v);
+			return;
+		}
+
+		RemoveFromInventory(self, itemname, 1);
+		if (!Equip_ReturnOld(self.shouldersname, "None"))
+		{
+			AddToInventory(self, itemname, 1);
+			fclose(v);
+			return;
+		}
+		self.shouldersname = shouldersname_e;
+		self.shouldersvalue = shouldersvalue_e;
+	}
+
 	fclose(v);
 
 	// --- Equip sound and message ---
@@ -582,4 +658,42 @@ void() CSEv_User_UnequipCape_ =
 
 	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, "Cape unequipped\n");
+};
+
+void() CSEv_User_UnequipBoots_ =
+{
+	if (self.bootsname == "None" || self.bootsname == "")
+	{
+		sprint(self, PRINT_HIGH, "Boots are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.bootsname, 1))
+		return;
+
+	self.bootsname = "None";
+	self.bootsvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Boots unequipped\n");
+};
+
+void() CSEv_User_UnequipShoulders_ =
+{
+	if (self.shouldersname == "None" || self.shouldersname == "")
+	{
+		sprint(self, PRINT_HIGH, "Shoulders are unequipped already\n");
+		return;
+	}
+
+	// Inventory full: keep them on rather than lose them
+	if (!AddToInventory(self, self.shouldersname, 1))
+		return;
+
+	self.shouldersname = "None";
+	self.shouldersvalue = 0;
+
+	Client_PlaySound(self, "item/equip.wav"); // sound
+	sprint(self, PRINT_HIGH, "Shoulders unequipped\n");
 };

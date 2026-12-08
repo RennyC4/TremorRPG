@@ -1,4 +1,4 @@
-14
+16
 Short Sword
 200
 Health Potion
@@ -6,6 +6,10 @@ Health Potion
 Padded Armor
 300
 Padded Greaves
+225
+Padded Boots
+150
+Padded Shoulders
 225
 Tattered Cape
 60

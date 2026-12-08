@@ -27,6 +27,8 @@ string doll_armor;
 string doll_helmet;
 string doll_greaves;
 string doll_cape;
+string doll_boots;
+string doll_shoulders;
 
 void() Doll_ObjectDraw =
 {
@@ -264,6 +266,46 @@ void() Doll_ObjectDraw =
 	}
 
 	//
+	// boots (2026-12-07): skinned, posed in Draw_3DPDoll like the greaves
+	//
+
+	if (doll_boots != "None" && doll_boots != "")
+	{
+		if (!doll.boots_vfx)
+		{
+			doll.boots_vfx = spawn();
+			doll.boots_vfx.owner = doll;
+			doll.boots_vfx.drawflags = 7; // override engine lighting
+			doll.boots_vfx.abslight = 500; // new lighting level
+		}
+	}
+	else
+	{
+		if (doll.boots_vfx)
+			setmodel(doll.boots_vfx, __NULL__);
+	}
+
+	//
+	// shoulders (2026-12-07): skinned, posed in Draw_3DPDoll like the greaves
+	//
+
+	if (doll_shoulders != "None" && doll_shoulders != "")
+	{
+		if (!doll.shoulders_vfx)
+		{
+			doll.shoulders_vfx = spawn();
+			doll.shoulders_vfx.owner = doll;
+			doll.shoulders_vfx.drawflags = 7; // override engine lighting
+			doll.shoulders_vfx.abslight = 500; // new lighting level
+		}
+	}
+	else
+	{
+		if (doll.shoulders_vfx)
+			setmodel(doll.shoulders_vfx, __NULL__);
+	}
+
+	//
 	// cape (2026-12-07): cloth simulated, posed in Draw_3DPDoll after the doll turns
 	//
 
@@ -364,6 +406,20 @@ void(vector pos) Draw_3DPDoll =
 	{
 		entdraw(doll.greaves_vfx, pos, size, -245);
 		addentity(doll.greaves_vfx);
+	}
+
+	if (doll.boots_vfx)
+	if (Armor_Pose(doll.boots_vfx, doll, Boots_SkinnedModel(doll_boots, doll.modelindex)))
+	{
+		entdraw(doll.boots_vfx, pos, size, -245);
+		addentity(doll.boots_vfx);
+	}
+
+	if (doll.shoulders_vfx)
+	if (Armor_Pose(doll.shoulders_vfx, doll, Shoulders_SkinnedModel(doll_shoulders, doll.modelindex)))
+	{
+		entdraw(doll.shoulders_vfx, pos, size, -245);
+		addentity(doll.shoulders_vfx);
 	}
 
 	if (doll.cape_vfx)

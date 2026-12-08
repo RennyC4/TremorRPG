@@ -165,6 +165,38 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 	return "";
 };
 
+// Boots (2026-12-07): skinned to the body rig the same way as the greaves (Armor_Pose).
+// The boots model for these boots on this body model, or "" if there's none to draw
+string(string bootsname, float bodymodel) Boots_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (bootsname == "Padded Boots")
+	{
+		if (body == "models/player_m.glb")
+			return "models/boots0.glb";
+		if (body == "models/player_f.glb")
+			return "models/boots0_f.glb";
+	}
+	return "";
+};
+
+// Shoulders (2026-12-07): shoulder pads, skinned to the body rig the same way (Armor_Pose).
+// The shoulders model for these shoulders on this body model, or "" if there's none to draw
+string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (shouldersname == "Padded Shoulders")
+	{
+		if (body == "models/player_m.glb")
+			return "models/shoulders0.glb";
+		if (body == "models/player_f.glb")
+			return "models/shoulders0_f.glb";
+	}
+	return "";
+};
+
 // Capes (2026-12-07): one cloth model fits both body rigs (cl_cloth.qc maps it onto the wearer).
 // The model for this cape, or "" if there's none to draw
 string(string capename) Cape_Model =

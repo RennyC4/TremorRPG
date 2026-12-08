@@ -1477,6 +1477,12 @@ void(entity to, entity e) Social_SendInspect =
 	WriteString(MSG_MULTICAST, e.capename);
 	WriteFloat(MSG_MULTICAST, e.greavesvalue);
 	WriteFloat(MSG_MULTICAST, e.capevalue);
+	// Boots (2026-12-07), after those: cl_social.qc reads them last
+	WriteString(MSG_MULTICAST, e.bootsname);
+	WriteFloat(MSG_MULTICAST, e.bootsvalue);
+	// Shoulders (2026-12-07), after the boots: cl_social.qc reads them last
+	WriteString(MSG_MULTICAST, e.shouldersname);
+	WriteFloat(MSG_MULTICAST, e.shouldersvalue);
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 

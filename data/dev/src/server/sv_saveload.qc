@@ -418,11 +418,16 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "CAPE", targ.capename);
 	SaveFloat(f, "CAPE_VALUE", targ.capevalue);
 
+	SaveString(f, "BOOTS", targ.bootsname);
+	SaveFloat(f, "BOOTS_VALUE", targ.bootsvalue);
+
+	SaveString(f, "SHOULDERS", targ.shouldersname);
+	SaveFloat(f, "SHOULDERS_VALUE", targ.shouldersvalue);
+
 	// future-proof slots
 	// NOTE: I'll add this later
 
 	/*
-	SaveString(f, "BOOTS", targ.boots);
 	SaveString(f, "GLOVES", targ.gloves);
 
 	SaveString(f, "RING1", targ.ring1);
@@ -805,11 +810,26 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.capevalue =
 		ReadSaveFloat("CAPE_VALUE",0);
 
+	// Boots (2026-12-07): older saves have no BOOTS line
+	self.bootsname =
+		ReadSaveString("BOOTS");
+	if (self.bootsname == "")
+		self.bootsname = "None";
+
+	self.bootsvalue =
+		ReadSaveFloat("BOOTS_VALUE",0);
+
+	// Shoulders (2026-12-07): older saves have no SHOULDERS line
+	self.shouldersname =
+		ReadSaveString("SHOULDERS");
+	if (self.shouldersname == "")
+		self.shouldersname = "None";
+
+	self.shouldersvalue =
+		ReadSaveFloat("SHOULDERS_VALUE",0);
+
 	// Future slots
 	/*
-	self.boots =
-		ReadSaveString("BOOTS");
-
 	self.gloves =
 		ReadSaveString("GLOVES");
 
