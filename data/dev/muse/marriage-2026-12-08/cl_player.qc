@@ -1255,7 +1255,7 @@ void() Player_Screen =
 			Draw_Mana();
 			Draw_Stamina();
 			Draw_Exp();
-			Social_DrawSpouseBonuses(); // top-centre, only while your spouse is close enough (cl_social.qc)
+			Social_DrawBuffs(); // buff icons, top-centre (cl_social.qc)
 			Draw_InCombatorPVP();
 			Compass_Draw();
 			Coords_Draw();
@@ -1341,6 +1341,11 @@ void() Player_Screen =
 	{
 		Player_DayNightHandler();
 
+		// A hovered buff icon sets tt_contents (cl_social.qc); drop it once its 0.1s hold
+		// has passed, as the menu branches do, so it never sticks after the mouse moves away.
+		if (tt_clear_finished < time)
+			tt_contents = "";
+
 		float zonedisplay_finished = getstatf(STAT_ZONENAME_TIME);
 		float health = getstatf(STAT_HEALTH);
 		float casting = getstatf(STAT_CASTING);
@@ -1363,7 +1368,7 @@ void() Player_Screen =
 			Draw_Mana();
 			Draw_Stamina();
 			Draw_Exp();
-			Social_DrawSpouseBonuses(); // top-centre, only while your spouse is close enough (cl_social.qc)
+			Social_DrawBuffs(); // buff icons, top-centre (cl_social.qc)
 			Draw_InCombatorPVP();
 			Draw_PlayerAlerts();
 			if (autocvar_minimap != "off" && autocvar_minimap != "")
@@ -1384,6 +1389,7 @@ void() Player_Screen =
 			Hotbar_Draw(player_menu); // cl_hotbar.qc, before the casting text which sits above it
 			if (casting > time)
 				Draw_CastingStat();
+			Draw_ToolTip(); // buff icon tooltips (and any other tt_contents) draw over everything else
 		}
 
 		ChatInput_Draw(); // the chat input box while typing, over the bottom of the chat box (cl_chat.qc)

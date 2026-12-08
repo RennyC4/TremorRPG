@@ -823,30 +823,104 @@ float() Social_SpouseNear =
 	return FALSE;
 };
 
-// Spouse bonuses, top-centre, only while your spouse is close enough for them to apply.
-// The server is authoritative (Marriage_SpouseNear); this is just the indicator.
-void() Social_DrawSpouseBonuses =
+// Remaining Levitate time in seconds, 0 when not levitating. The server networks
+// levitate_finished with the player entity (sv_player.qc), and the client animates
+// from it too (cl_anim.qc).
+float() Social_LevitateRemaining =
 {
-	string line1 = "Spouse bonuses active";
-	string line2 = "+5% EXP   +3% gold   -2% damage   +5% mana regen";
-	vector pos;
-	float w;
+	entity e;
 
-	if (!Social_SpouseNear())
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.entnum != player_localentnum)
+			continue;
+		if (e.levitate_finished > time)
+			return e.levitate_finished - time;
+		return 0;
+	}
+	return 0;
+};
+
+// One buff icon: the picture, plus a hover tooltip while the mouse cursor is on
+// (toggle_cursor, or a menu). Clicking does nothing — these are not cancellable.
+void(vector pos, vector size, string pic, string id, string tip) Social_DrawBuffIcon =
+{
+	sui_push_frame(pos, size);
+	sui_pic([0, 0], size, pic, '1 1 1', 1, 0);
+
+	if (cursor_mode)
+	{
+		sui_action_element([0, 0], size, id, sui_noop);
+		if (sui_is_hovered(id))
+		{
+			tt_contents = tip;
+			tt_clear_finished = time + 0.1;
+		}
+	}
+
+	sui_pop_frame();
+};
+
+// Buff icons, top-centre, like World of Warcraft: one small icon per active effect,
+// hover it with the mouse cursor for what it does. The row is centred on how many
+// buffs are active, so it stays tidy with one buff or several.
+// (Replaces the "Spouse bonuses active" text that was here until 2026-12-08.)
+// To add a buff: count it in n, then draw it with Social_DrawBuffIcon in the same order.
+void() Social_DrawBuffs =
+{
+	float spouse_near = Social_SpouseNear();
+	float lev = Social_LevitateRemaining();
+	float n = 0;
+	vector size;
+	float gap;
+	float total;
+	vector pos;
+	float i;
+
+	if (spouse_near)
+		n = n + 1;
+	if (lev > 0)
+		n = n + 1;
+	if (n == 0)
 		return;
 
-	// Line 1, centred, pink like the "Married to <name>" lines. The shadow uses the plain
-	// string (a colour code in it would tint the shadow); the text uses the coded one.
-	w = stringwidth(line1, FALSE, MENU_TEXT_SMALL);
-	pos = [(g_width - w) * 0.5, UI(8)];
-	drawstring(pos + [UI(1), UI(1)], line1, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
-	drawstring(pos, strcat("^xFAB", line1), MENU_TEXT_SMALL, '1 1 1', 1, 0);
+	size = [UI(24), UI(24)];
+	gap = UI(4);
+	total = n * size_x + (n - 1) * gap;
+	pos = [(g_width - total) * 0.5, UI(8)];
 
-	// Line 2, centred, just below line 1
-	w = stringwidth(line2, FALSE, MENU_TEXT_SMALL);
-	pos = [(g_width - w) * 0.5, UI(8) + UI(12)];
-	drawstring(pos + [UI(1), UI(1)], line2, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
-	drawstring(pos, line2, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+	i = 0;
+	if (spouse_near)
+	{
+		Social_DrawBuffIcon(pos + [i * (size_x + gap), 0], size, "progs/social.png", "buff_spouse",
+			strcat("^xFABSpouse Bond\n",
+				"^7Married to ", social_spouse, "\n",
+				"^7+5% EXP  +3% gold  -2% damage  +5% mana regen\n",
+				"^8Active while your spouse is within 2000 units"));
+		i = i + 1;
+	}
+	if (lev > 0)
+	{
+		vector ipos;
+		string dur;
+		float dw;
+		vector dpos;
+
+		ipos = pos + [i * (size_x + gap), 0];
+		dur = ftos(ceil(lev));
+
+		Social_DrawBuffIcon(ipos, size, Icon_SpellPic("levitate"), "buff_levitate",
+			strcat("^6Levitate\n",
+				"^7You are floating above the ground.\n",
+				"^7", dur, " seconds remaining"));
+
+		// Remaining time under the icon, like the duration on a WoW buff
+		dw = stringwidth(dur, FALSE, MENU_TEXT_SMALL);
+		dpos = [ipos_x + (size_x - dw) * 0.5, ipos_y + size_y + UI(1)];
+		drawstring(dpos + [UI(1), UI(1)], dur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+		drawstring(dpos, dur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		i = i + 1;
+	}
 };
 
 void(vector wsize) Social_DrawNoGuild =
