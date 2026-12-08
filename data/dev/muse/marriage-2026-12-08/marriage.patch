@@ -567,7 +567,7 @@ index 66f498b..4fa6bc2 100644
  
  	// Friends list and guild; friends / guild members are told "has come online" on a login (sv_social.qc)
 diff --git a/data/dev/src/server/sv_social.qc b/data/dev/src/server/sv_social.qc
-index c1ebd39..68d60f4 100644
+index c1ebd39..b2f1894 100644
 --- a/data/dev/src/server/sv_social.qc
 +++ b/data/dev/src/server/sv_social.qc
 @@ -21,7 +21,7 @@
@@ -579,7 +579,7 @@ index c1ebd39..68d60f4 100644
  //
  // ACROSS MAP NODES
  //   clusterevent can only address a player by the name they connected with, not their character name, so
-@@ -1089,6 +1089,274 @@ void(entity p) Guild_ClearInvite =
+@@ -1089,6 +1089,275 @@ void(entity p) Guild_ClearInvite =
  	multicast('0 0 0', MULTICAST_ONE_R);
  };
  
@@ -604,6 +604,20 @@ index c1ebd39..68d60f4 100644
 +	if (vlen(s.origin - p.origin) > MARRIAGE_BONUS_DIST)
 +		return FALSE;
 +	return TRUE;
++};
++
++// Tell a player their own marriage state (spouse name, "" = unmarried). Defined first because
++// Marriage_DivorceOffline and Marriage_Repair below both call it (QuakeC needs it defined first).
++void(entity p) Marriage_SendState =
++{
++	if (!Net_IsClient(p))
++		return;
++
++	msg_entity = p;
++	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
++	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_MARRIAGE);
++	WriteString(MSG_MULTICAST, p.spouse);
++	multicast('0 0 0', MULTICAST_ONE_R);
 +};
 +
 +// Days since 1970-01-01 for a civil date (Howard Hinnant's days_from_civil).
@@ -705,19 +719,6 @@ index c1ebd39..68d60f4 100644
 +
 +	Social_Notify(p, sprintf("^3Your marriage to ^5%s ^7has ended.", old));
 +	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
-+};
-+
-+// Tell a player their own marriage state (spouse name, "" = unmarried)
-+void(entity p) Marriage_SendState =
-+{
-+	if (!Net_IsClient(p))
-+		return;
-+
-+	msg_entity = p;
-+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_MARRIAGE);
-+	WriteString(MSG_MULTICAST, p.spouse);
-+	multicast('0 0 0', MULTICAST_ONE_R);
 +};
 +
 +// Pending proposal on a player of this node, and the dialog on their screen
@@ -854,7 +855,7 @@ index c1ebd39..68d60f4 100644
  void(string who) CSEv_SocialGuildInvite_s =
  {
  	float m;
-@@ -1226,6 +1494,215 @@ void(float accept) CSEv_SocialGuildAnswer_f =
+@@ -1226,6 +1495,215 @@ void(float accept) CSEv_SocialGuildAnswer_f =
  		Social_Notify(self, strcat("^2Guild Message of the Day: ^7", guild_motd[g]));
  };
  
@@ -1070,7 +1071,7 @@ index c1ebd39..68d60f4 100644
  void() CSEv_SocialGuildLeave =
  {
  	float m;
-@@ -1664,6 +2141,8 @@ void(entity p) Social_SendAll =
+@@ -1664,6 +2142,8 @@ void(entity p) Social_SendAll =
  			multicast('0 0 0', MULTICAST_ONE_R);
  		}
  	}
@@ -1079,7 +1080,7 @@ index c1ebd39..68d60f4 100644
  };
  
  // called from CSQC ("show_social" console command + button)
-@@ -1823,9 +2302,15 @@ void(entity p, float fresh) Social_PlayerLoaded =
+@@ -1823,9 +2303,15 @@ void(entity p, float fresh) Social_PlayerLoaded =
  	p.ginvite_from = "";
  	p.ginvite_expire = 0;
  	p.ginvite_wait_name = "";
@@ -1095,7 +1096,7 @@ index c1ebd39..68d60f4 100644
  
  	for (e = world; (e = find(e, classname, "player")); )
  	{
-@@ -1942,6 +2427,38 @@ void(entity p) Social_Think =
+@@ -1942,6 +2428,38 @@ void(entity p) Social_Think =
  		}
  	}
  

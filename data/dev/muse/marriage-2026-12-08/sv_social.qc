@@ -1112,6 +1112,20 @@ float(entity p) Marriage_SpouseNear =
 	return TRUE;
 };
 
+// Tell a player their own marriage state (spouse name, "" = unmarried). Defined first because
+// Marriage_DivorceOffline and Marriage_Repair below both call it (QuakeC needs it defined first).
+void(entity p) Marriage_SendState =
+{
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_MARRIAGE);
+	WriteString(MSG_MULTICAST, p.spouse);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
 // Days since 1970-01-01 for a civil date (Howard Hinnant's days_from_civil).
 // Exact for the Gregorian calendar, including leap years and century rules.
 float(float y, float m, float d) Marriage_DaysSinceEpoch =
@@ -1211,19 +1225,6 @@ void(entity p) Marriage_Repair =
 
 	Social_Notify(p, sprintf("^3Your marriage to ^5%s ^7has ended.", old));
 	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
-};
-
-// Tell a player their own marriage state (spouse name, "" = unmarried)
-void(entity p) Marriage_SendState =
-{
-	if (!Net_IsClient(p))
-		return;
-
-	msg_entity = p;
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_MARRIAGE);
-	WriteString(MSG_MULTICAST, p.spouse);
-	multicast('0 0 0', MULTICAST_ONE_R);
 };
 
 // Pending proposal on a player of this node, and the dialog on their screen
