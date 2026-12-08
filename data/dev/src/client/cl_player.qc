@@ -1267,6 +1267,13 @@ void() Player_Screen =
 			User_SkillsScreen();
 			Draw_HUDIcons();
 			Hotbar_Draw(player_menu); // cl_hotbar.qc
+			// The equip slots set tt_contents when hovered (UI_DrawEquipSlots, cl_hud.qc), but
+			// this branch never drew it, so their tooltips never showed. Unlike the inventory /
+			// magic screens, nothing here clears a stale tooltip when the mouse leaves a slot,
+			// so drop it once its 0.1s hold has passed, as the buy/sell screen does.
+			if (tt_clear_finished < time)
+				tt_contents = "";
+			Draw_ToolTip(); // tool tips draw over everything else
 		}
 		if (player_menu == MENU_INVENTORY)
 		{
