@@ -1,0 +1,16 @@
+price=30
+name=Short Bow
+block=0
+required_level=1
+projectile_power_min=1
+projectile_power_max=3
+description=^2Short Bow^7
+description=
+description=^5Type:^7 Projectile
+description=^5Power:^7 1 - 3
+description=^5Speed:^7 1/sec
+description=^5Stamina Use:^7 15
+description=^5Range:^7 Short
+description=
+description=^6Item Level:^7 1
+description=^6Required Level:^7 1

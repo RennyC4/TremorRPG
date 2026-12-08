@@ -1133,10 +1133,6 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         targ.last_hit_attacker = attacker;
         targ.last_hit_attackid = attacker.attack_id;
 
-        // Jump attack per-target timer
-        if (jumpattack && targ.jumpattack_hit_finished > time)
-            continue;
-
         // Damage calculation
         float dmg = damage;
         if (diminish)

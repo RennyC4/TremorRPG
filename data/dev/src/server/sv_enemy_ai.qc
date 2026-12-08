@@ -197,7 +197,8 @@ void() monster_ai_attack =
 .float avoid_dir;
 .float avoid_time;
 .vector last_origin;
-.float stuck_time;
+.float stuck_time; // time the monster first stopped moving (0 = moving); time-based, see monster_ai_move
+.vector stuck_origin; // stuck-detection baseline (NOT last_origin: that is the network dead-zone baseline)
 float() monster_ai_move =
 {
 	if (self.blocking)
@@ -275,13 +276,22 @@ float() monster_ai_move =
         self.origin = start + (end - start) * trace_fraction;
 
     // --- Stuck detection ---
+    // Own baseline (stuck_origin), NOT last_origin: that field is the network
+    // dead-zone baseline and only updates when Monster_SendFlags actually sends
+    // a position, so it is not a per-think baseline. The clock is time-based
+    // (stuck_time = when the monster first stopped moving) instead of adding
+    // 0.05 per call: the think runs every 0.1 s, so the old 0.5 s threshold
+    // really meant ~1.0 s of being stuck.
     if (!self.last_origin)
         self.last_origin = self.origin;
+    if (!self.stuck_origin)
+        self.stuck_origin = self.origin;
 
-    if (vlen(self.origin - self.last_origin) < 1) // very small movement
+    if (vlen(self.origin - self.stuck_origin) < 1) // very small movement
     {
-        self.stuck_time += 0.05;
-        if (self.stuck_time > 0.5) // stuck for >0.5s
+        if (!self.stuck_time)
+            self.stuck_time = time; // first stuck think: start the clock
+        else if (time - self.stuck_time > 0.5) // stuck for >0.5s
         {
             // Force a random turn to get unstuck
             self.angles_y += random_range(-180, 180); // random() takes no range, random(-180, 180) only turned 0..1 degrees
@@ -289,7 +299,9 @@ float() monster_ai_move =
         }
     }
     else
-        self.stuck_time = 0; // reset counter if moving
+        self.stuck_time = 0; // reset clock if moving
+
+    self.stuck_origin = self.origin; // baseline for next think
 
     setorigin(self, self.origin);
 	touchtriggers(self, self.origin);

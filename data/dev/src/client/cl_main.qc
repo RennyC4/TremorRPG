@@ -2016,46 +2016,6 @@ void(float flIsNew) CSQC_Ent_Update =
 	}
 
 	//
-	// Animated misc_model: must match Decor_SendEntity (sv_misc.qc)
-	//
-	if (flEntType == ENT_DECOR)
-	{
-		if (flIsNew)
-		{
-			self.classname = "decor";
-			self.solid = SOLID_NOT;
-			self.movetype = MOVETYPE_NONE;
-			self.predraw = Decor_PreDraw;
-			self.drawmask = MASK_ENGINE;
-			self.worldlight = TRUE; // day / night lighting, like the server applied before
-		}
-
-		self.origin_x = readcoord();
-		self.origin_y = readcoord();
-		self.origin_z = readcoord();
-		self.angles_x = readshort() / 100;
-		self.angles_y = readshort() / 100;
-		self.angles_z = readshort() / 100;
-		self.modelindex = readshort();
-		self.scale = readfloat();
-		self.skin = readbyte();
-		self.alpha = readfloat();
-		self.effects = readfloat();
-		self.colormod_x = readfloat();
-		self.colormod_y = readfloat();
-		self.colormod_z = readfloat();
-		self.decor_first = readshort();
-		self.decor_last = readshort();
-		self.decor_frame0 = readshort();
-		self.decor_speed = readfloat();
-		self.decor_time0 = time;
-		setorigin(self, self.origin);
-
-		if (flIsNew && timeofday_received)
-			DayNight_ApplyLight(self);
-	}
-
-	//
 	// Fishing bobber: must match Bobber_SendEntity (sv_job_fishing.qc)
 	//
 	if (flEntType == ENT_BOBBER)

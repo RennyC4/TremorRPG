@@ -86,6 +86,15 @@ void(string itemname, float id) Player_EquipItem =
 		return;
 	}
 
+	// Defense in depth: Player_EquipItem trusts its caller (CSEv_UseItem_s gates
+	// on HasItem), but RemoveFromInventory silently no-ops when the item is absent,
+	// so a future caller could equip from thin air. Refuse here if not owned.
+	if (!HasItem(self, itemname))
+	{
+		sprint(self, PRINT_HIGH, "You don't have that item\n");
+		return;
+	}
+
 	// --- MAIN HAND EQUIP ---
 	if (id == 0)
 	{

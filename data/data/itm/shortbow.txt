@@ -13,4 +13,4 @@ description=^5Stamina Use:^7 15
 description=^5Range:^7 Short
 description=
 description=^6Item Level:^7 1
-description=^6Required Level:^7 0
+description=^6Required Level:^7 1

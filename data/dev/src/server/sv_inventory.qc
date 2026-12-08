@@ -227,6 +227,11 @@ float(string itemname) Shop_ItemFilePrice =
 // prices with no limit).
 float(entity player, float baseprice, float unit_buy) Shop_SellUnitPrice =
 {
+	// A zero-price item (file with no price= line) sells for 0: haggle must not
+	// create gold from a worthless item. Priced items are unchanged.
+	if (baseprice <= 0)
+		return 0;
+
 	float price = baseprice + ceil(player.skill_haggle * 0.5);
 
 	if (unit_buy >= 0)

@@ -1,0 +1,10 @@
+price=10
+name=Broken Buckler
+block=4
+required_level=1
+description=^2Broken Buckler^7
+description=
+description=^5Blocking Power:^7 4
+description=
+description=^6Item Level:^7 0
+description=^6Required Level:^7 1
