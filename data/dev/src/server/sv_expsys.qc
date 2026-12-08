@@ -118,8 +118,10 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
     if (gold_multiplier > 0)
         amount *= gold_multiplier;
 
-    // Shared Fortune: +3% monster gold when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
-    if (Marriage_SpouseNear(targ))
+    // Shared Fortune: +3% monster gold when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc).
+    // Monster gold only: non-monster gold (quest rewards, etc.) passes world as the monster,
+    // so it never gets the bonus.
+    if (monster != world && Marriage_SpouseNear(targ))
         amount *= 1.03;
 
     amount = ceil(amount);

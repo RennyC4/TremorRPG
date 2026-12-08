@@ -1485,7 +1485,10 @@ void(entity player) Quest_SavePlayer =
 	if (player.classname != "player")
 		return;
 
-	player.quest_save_pending = FALSE; // see Save_MarkQuests / Player_FlushPendingSaves
+	// NOTE: quest_save_pending is cleared only after a successful write at the end of
+	// this function (same pattern as CSEv_Player_SaveChar, sv_saveload.qc). Every
+	// return below leaves it set, so a failed save stays pending and is retried
+	// instead of silently lost.
 
 	filename = strcat("chr/", player.loginname, ".qst");
 
@@ -1516,9 +1519,6 @@ void(entity player) Quest_SavePlayer =
 	{
 		quest = Quest_PlayerDefinition(player, i);
 
-		if (!quest)
-			continue;
-
 		//
 		// Build objective progress string
 		//
@@ -1526,14 +1526,33 @@ void(entity player) Quest_SavePlayer =
 		progress = "";
 		objective = 0;
 
-		for (obj = quest.quest_objectives; obj; obj = obj.objective_next)
+		if (quest)
 		{
-			if (progress != "")
-				progress = strcat(progress, ",");
+			for (obj = quest.quest_objectives; obj; obj = obj.objective_next)
+			{
+				if (progress != "")
+					progress = strcat(progress, ",");
 
-			progress = strcat(progress, ftos(player.player_quest_objective_progress[(i * MAX_QUEST_OBJECTIVES) + objective]));
+				progress = strcat(progress, ftos(player.player_quest_objective_progress[(i * MAX_QUEST_OBJECTIVES) + objective]));
 
-			objective++;
+				objective++;
+			}
+		}
+		else
+		{
+			// No definition (removed/renamed quest): write back every stored progress
+			// value so the player's progress survives in the file and resumes if the
+			// definition comes back. Dropping the slot here used to destroy that
+			// progress on the next save.
+			dprint(sprintf("^3Quest_SavePlayer: keeping progress for removed quest %s\n", player.player_quest_id[i]));
+
+			for (objective = 0; objective < MAX_QUEST_OBJECTIVES; objective++)
+			{
+				if (progress != "")
+					progress = strcat(progress, ",");
+
+				progress = strcat(progress, ftos(player.player_quest_objective_progress[(i * MAX_QUEST_OBJECTIVES) + objective]));
+			}
 		}
 
 		//
@@ -1556,8 +1575,19 @@ void(entity player) Quest_SavePlayer =
 
 	fclose(f);
 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
-	// keeping the previous good copy as <filename>.bak
-	SaveFile_CommitFile(filename);
+	// keeping the previous good copy as <filename>.bak. Only clear the pending flag on a
+	// successful write: on failure the save stays pending so Player_FlushPendingSaves /
+	// the next full character save retries it instead of silently losing the change.
+	if (!SaveFile_CommitFile(filename))
+	{
+		dprint(sprintf("^1Quest_SavePlayer: failed to save %s, keeping save pending\n", filename));
+		// Record the unsaved change (a direct call may not have come through
+		// Save_MarkQuests), so the next flush / full save retries it.
+		player.quest_save_pending = TRUE;
+		return;
+	}
+
+	player.quest_save_pending = FALSE;
 };
 
 //
@@ -1572,6 +1602,7 @@ void(entity player) Quest_LoadPlayer =
 	float start;
 	float end;
 	float slot;
+	float i;
 
 	string filename;
 	string line;
@@ -1586,6 +1617,9 @@ void(entity player) Quest_LoadPlayer =
 	float comma;
 
 	entity quest;
+	entity obj;
+	float obj_total;
+	float obj_count[8]; // target count of each objective, for clamping loaded progress
 
 	string loadfile;
 	float from_backup = FALSE;
@@ -1654,6 +1688,12 @@ void(entity player) Quest_LoadPlayer =
 	//
 
 	player.player_quest_count = 0;
+
+	// Zero all stored objective progress first: only the values present in the file
+	// are overwritten below, so without this a save listing fewer values than a
+	// previous session's quest at the same slot would leave stale progress behind.
+	for (i = 0; i < 512; i++)
+		player.player_quest_objective_progress[i] = 0;
 
 	while ((line = fgets(f)))
 	{
@@ -1726,16 +1766,18 @@ void(entity player) Quest_LoadPlayer =
 		}
 
 		//
-		// Validate quest exists
+		// Validate quest exists. A quest whose definition was removed or renamed is
+		// NOT dropped: it stays in the player's list with its saved progress, and
+		// Quest_SavePlayer writes it back, so the progress survives until the
+		// definition comes back. Gameplay code already skips slots with no
+		// definition (Quest_SendLog, Quest_Event, Quest_TurnIn), so an orphaned
+		// quest is inert while its definition is gone.
 		//
 
 		quest = Quest_Find(id);
 
 		if (!quest)
-		{
-			dprint(sprintf("^3Unknown quest in save:^7 %s\n", id));
-			continue;
-		}
+			dprint(sprintf("^3Unknown quest in save, keeping its progress:^7 %s\n", id));
 
 		//
 		// Quest limit
@@ -1748,20 +1790,61 @@ void(entity player) Quest_LoadPlayer =
 		}
 
 		//
+		// Duplicate id: the same quest must not occupy two of the 64 slots
+		//
+
+		if (Quest_PlayerHas(player, id) >= 0)
+		{
+			dprint(sprintf("^3Quest_LoadPlayer: duplicate quest in save, skipping:^7 %s\n", id));
+			continue;
+		}
+
+		//
 		// Add quest
 		//
 
 		slot = player.player_quest_count;
 
+		// Clamp everything the file can forge. Status is 0-4 (QUEST_LOCKED..QUEST_TURNEDIN);
+		// anything else leaves a quest that can never be offered, turned in or abandoned.
+		// Completions and the turn-in stamp are bounded too: a future turn-in date would
+		// make Quest_CooldownLeft treat the cooldown as already over (its elapsed < 0
+		// branch), so the stamp is pulled back to now. done_day 0 keeps its existing
+		// meaning of "never stamped (older save)".
+		Quest_UpdateNow();
+
 		player.player_quest_id[slot] = id;
-		player.player_quest_status[slot] = stof(status);
-		player.player_quest_completions[slot] = completions;
-		player.player_quest_done_day[slot] = done_day;
-		player.player_quest_done_sec[slot] = done_sec;
+		player.player_quest_status[slot] = bound(0, stof(status), QUEST_TURNEDIN);
+		player.player_quest_completions[slot] = bound(0, completions, 1000000);
+		player.player_quest_done_day[slot] = bound(0, done_day, quest_now_day);
+		player.player_quest_done_sec[slot] = bound(0, done_sec, 86399);
+		if (player.player_quest_done_day[slot] == quest_now_day && player.player_quest_done_sec[slot] > quest_now_sec)
+			player.player_quest_done_sec[slot] = quest_now_sec;
 
 		//
-		// Load objective progress
+		// Load objective progress, clamped to each objective's target count.
+		// Values past the quest's own objective count are ignored, and slots the
+		// file doesn't list stay at the zero set above. A quest with no definition
+		// has no known objectives: keep all 8 stored values (bounded only by a
+		// sane cap) so they round-trip through the save.
 		//
+
+		obj_total = 0;
+		if (quest)
+		{
+			for (obj = quest.quest_objectives; obj; obj = obj.objective_next)
+			{
+				if (obj_total >= MAX_QUEST_OBJECTIVES)
+					break;
+				obj_count[obj_total] = obj.objective_count;
+				obj_total++;
+			}
+		}
+		else
+		{
+			for (obj_total = 0; obj_total < MAX_QUEST_OBJECTIVES; obj_total++)
+				obj_count[obj_total] = 1000000;
+		}
 
 		objective = 0;
 		start = 0;
@@ -1775,8 +1858,8 @@ void(entity player) Quest_LoadPlayer =
 			else
 				value = substring(progress, start, comma);
 
-			if (value != "")
-				player.player_quest_objective_progress[Quest_ObjectiveIndex(slot, objective)] = stof(value);
+			if (value != "" && objective < obj_total)
+				player.player_quest_objective_progress[Quest_ObjectiveIndex(slot, objective)] = bound(0, stof(value), obj_count[objective]);
 
 			objective++;
 

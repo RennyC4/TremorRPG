@@ -25,8 +25,6 @@
 float(entity targ, string itemname, float count) AddToInventory;
 void(float type) PlayerSpawn;
 
-float(string itemname) ItemCache_Index; // sv_itemcache.qc, compiled after this file
-
 // ============================================================
 // PASSWORD
 // ============================================================
@@ -52,6 +50,17 @@ float resume_by_token; // TRUE while CSEv_ResumeCharacter_ss checks a login toke
 float resume_is_transfer; // TRUE while CSEv_ResumeCharacter_ss runs for a map transfer, not a login
 float resume_ok; // set by CSEv_ResumeCharacter_ss when the character was loaded
 
+// Login throttle (audit L27): per-client failed-attempt state. These fields live here,
+// not sv_customdefs.qc, because this fix owns only sv_saveload.qc / sv_player.qc;
+// sv_saveload.qc is compiled before sv_player.qc, so character creation sees them too.
+.float login_attempts; // consecutive failed password/token logins on this client slot
+.float login_last_attempt; // time of the last failed login (quiet-period reset)
+.float login_locked_until; // time until which logins are refused, 0 = not locked
+
+#define LOGIN_MAX_ATTEMPTS 5 // failed logins before a short lockout
+#define LOGIN_LOCKOUT_TIME 60 // seconds a locked-out client must wait
+#define LOGIN_ATTEMPT_WINDOW 300 // seconds of quiet before the failure counter resets
+
 // QC has no secure random source, so several random() calls are mixed with time and the client guid
 string(entity p) NewLoginToken =
 {
@@ -72,6 +81,47 @@ void(entity p) IssueLoginToken =
 	WriteString(MSG_MULTICAST, p.loginname);
 	WriteString(MSG_MULTICAST, token);
 	multicast(p.origin, MULTICAST_ONE_R);
+};
+
+// ============================================================
+// LOGIN THROTTLE (audit L27)
+// ============================================================
+// Each password guess costs 1001x SHA-256 (EncodePassword), so unlimited guessing is a
+// CPU-DoS as well as a guessing attack. Count consecutive failures per client, in the
+// shape of Social_FloodOk (sv_social.qc: a per-entity timestamp checked against time):
+// after LOGIN_MAX_ATTEMPTS the client is refused for LOGIN_LOCKOUT_TIME, before any file
+// load or password hash runs. A quiet LOGIN_ATTEMPT_WINDOW resets the counter, so a typo
+// now and a typo tomorrow are not two strikes, and a successful login clears it. Normal
+// logins — including token logins and map transfers, which succeed first time — never
+// notice it. The counter lives on the client entity, so reconnecting resets it: each
+// reconnect still only buys LOGIN_MAX_ATTEMPTS guesses, and a reconnect is far slower
+// than firing login events.
+float(entity p) Login_ThrottleOk =
+{
+	if (p.login_locked_until > time)
+		return FALSE;
+	return TRUE;
+};
+
+void(entity p) Login_FailedAttempt =
+{
+	// A long quiet period resets the counter: only failures close together count.
+	if (time - p.login_last_attempt > LOGIN_ATTEMPT_WINDOW)
+		p.login_attempts = 0;
+	p.login_last_attempt = time;
+	p.login_attempts++;
+	if (p.login_attempts >= LOGIN_MAX_ATTEMPTS)
+	{
+		p.login_locked_until = time + LOGIN_LOCKOUT_TIME;
+		p.login_attempts = 0;
+	}
+};
+
+void(entity p) Login_ClearAttempts =
+{
+	p.login_attempts = 0;
+	p.login_last_attempt = 0;
+	p.login_locked_until = 0;
 };
 
 // ============================================================
@@ -789,13 +839,15 @@ float(float v, float lo, float hi) Save_Clamp =
 // LOADED-ITEM LOOKUP (2026-12-08, audit L6)
 // ============================================================
 // Equipment validation needs an item file's real values, but this file is compiled before
-// sv_itemcache.qc, so the itemcache_* arrays are not visible here — and the one
-// forward-declared accessor, ItemCache_Index, would poison the shared 64-slot cache with
-// every bogus name (audit L10). These helpers read itm/<name>.txt directly, the same way
-// the cache does: the file key is the lowercased name with spaces removed, keys are
-// lowercased, and the defaults match the cache (speed 1, required level 1, everything
-// else 0 / ""). Only ever called for the 12 equipped slots, once per login (and once per
-// map transfer, when Save_ValidatePlayer runs again).
+// sv_itemcache.qc, so the itemcache_* arrays are not visible here — and ItemCache_Index
+// would poison the shared 64-slot cache with every bogus name (audit L10): it stores the
+// key before fopen and keeps the slot on a miss. These helpers read itm/<name>.txt
+// directly, the same way the cache does, so neither the equipment check nor the inventory
+// loader below ever touches the cache with an untrusted name. The file key is the
+// lowercased name with spaces removed, keys are lowercased, and the defaults match the
+// cache (speed 1, required level 1, everything else 0 / ""). Called for the 12 equipped
+// slots and for each inventory line, once per login (and once per map transfer, when
+// Save_ValidatePlayer runs again).
 
 // Last item file read by Save_LoadItemStats (below); "" / 0 when the file has no such key.
 string save_item_name;
@@ -1376,6 +1428,13 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		return;
 	}
 
+	// Login throttle (audit L27): refuse before any file load or password hash runs.
+	if (!Login_ThrottleOk(self))
+	{
+		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
+		return;
+	}
+
 	float i;
 	float restored_from_backup = FALSE; // TRUE once the .bak has been loaded instead of the live file
 
@@ -1490,6 +1549,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			digest_hex("SHA2-256", LOGIN_PASSWORD) != file_token)
 		{
 			sprint(self, PRINT_HIGH, "^1Saved login is no longer valid, please enter your password\n");
+			Login_FailedAttempt(self);
 			return;
 		}
 	}
@@ -1500,6 +1560,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		if (encoded_password != file_password)
 		{
 			sprint(self, PRINT_HIGH, "^1Incorrect password\n");
+			Login_FailedAttempt(self);
 			return;
 		}
 	}
@@ -1512,6 +1573,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		}
 		file_password = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD);
 	}
+
+	// The password (or token) was right: a typo streak ends here.
+	Login_ClearAttempts(self);
 
 	// ========================================================
 	// GUID LOCK
@@ -1857,12 +1921,15 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 			// A tampered save must not create negative stacks or items that don't exist.
 			// "Debug ..." items are exempt: the sv_cheats inventory test hands them out with no
-			// item file, so they are legitimate even though ItemCache_Index can't find them.
+			// item file, so they are legitimate even though they have no file to check.
 			if (qty <= 0)
 				continue;
 			if (substring(item, 0, 6) != "Debug ")
 			{
-				if (ItemCache_Index(item) < 0)
+				// Save_LoadItemStats reads itm/<name>.txt directly instead of
+				// ItemCache_Index: a bogus name must not occupy one of the shared
+				// cache's 64 slots (audit L10). Same file/key rules as the cache.
+				if (!Save_LoadItemStats(item))
 					continue;
 			}
 
@@ -1975,7 +2042,9 @@ void(entity targ) SaveInventory =
 	float inventory_section;
 	float next_section;
 
-	targ.inv_save_pending = FALSE; // see Save_MarkInventory / Player_FlushPendingSaves
+	// The pending flag is cleared only after the write succeeds (see the commit below):
+	// clearing it here would lose the change forever if any step below fails, with no
+	// retry (audit L23). While it stays set, Player_FlushPendingSaves retries the save.
 
 	filename = strcat("chr/", targ.loginname, ".chr");
 
@@ -2044,8 +2113,15 @@ void(entity targ) SaveInventory =
 
 	fclose(f);
 
-	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
-	SaveFile_CommitChr(filename);
+	// Checksum the temp file and swap it in atomically. On failure the live file is untouched:
+	// keep the pending flag set so Player_FlushPendingSaves retries the save, like
+	// CSEv_Player_SaveChar returns before clearing flags when the commit fails.
+	if (!SaveFile_CommitChr(filename))
+	{
+		sprint(targ, PRINT_HIGH, "^1Failed to save inventory\n");
+		return;
+	}
+	targ.inv_save_pending = FALSE; // the inventory was just written
 };
 
 // ============================================================
@@ -2062,7 +2138,9 @@ void(entity targ) SaveHotbar =
 	float hotbar_section;
 	float next_section;
 
-	targ.hotbar_save_pending = FALSE; // see Save_MarkHotbar / Player_FlushPendingSaves
+	// The pending flag is cleared only after the write succeeds (see the commit below):
+	// clearing it here would lose the change forever if any step below fails, with no
+	// retry (audit L23). While it stays set, Player_FlushPendingSaves retries the save.
 
 	filename = strcat("chr/", targ.loginname, ".chr");
 
@@ -2124,8 +2202,15 @@ void(entity targ) SaveHotbar =
 
 	fclose(f);
 
-	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
-	SaveFile_CommitChr(filename);
+	// Checksum the temp file and swap it in atomically. On failure the live file is untouched:
+	// keep the pending flag set so Player_FlushPendingSaves retries the save, like
+	// CSEv_Player_SaveChar returns before clearing flags when the commit fails.
+	if (!SaveFile_CommitChr(filename))
+	{
+		sprint(targ, PRINT_HIGH, "^1Failed to save hotbar\n");
+		return;
+	}
+	targ.hotbar_save_pending = FALSE; // the hotbar was just written
 };
 
 // Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests / Save_MarkHotbar (sv_customdefs.qc).
@@ -2138,5 +2223,11 @@ void(entity p) Player_FlushPendingSaves =
 		SaveHotbar(p);
 	if (p.quest_save_pending)
 		Quest_SavePlayer(p);
-	p.save_pending_time = 0;
+	// A save that failed keeps its pending flag set: retry it instead of dropping the
+	// change (audit L23). Only clear the timer when nothing is left, like
+	// CSEv_Player_SaveChar does.
+	if (p.inv_save_pending || p.hotbar_save_pending || p.quest_save_pending)
+		p.save_pending_time = time + SAVE_DEFER_TIME;
+	else
+		p.save_pending_time = 0;
 };

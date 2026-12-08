@@ -491,8 +491,14 @@ void(float id, string itemname) Player_UseItem =
 	}
 	else if (id == 3) // Add magic spell to magic screen
 	{
+		// LearnSpell returns void, so detect a successful learn from the
+		// spell count: it only increases when a new spell is actually
+		// learned. A duplicate ("is already known!") or a full spell list
+		// leaves it unchanged, and the scroll must not be consumed then.
+		float spells_before = self.spell_count;
 		LearnSpell(itemname);
-		RemoveFromInventory(self, itemname, 1);
+		if (self.spell_count > spells_before)
+			RemoveFromInventory(self, itemname, 1);
 	}
 	else if (id == 4) // Small fish - consumable
 	{

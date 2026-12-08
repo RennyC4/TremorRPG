@@ -1,0 +1,1258 @@
+diff --git a/data/data/itm/brokensword.txt b/data/data/itm/brokensword.txt
+index 6e17fd2..644432b 100644
+--- a/data/data/itm/brokensword.txt
++++ b/data/data/itm/brokensword.txt
+@@ -5,7 +5,7 @@ attack_power_min=2
+ attack_power_max=6
+ attack_speed=1.2
+ attack_stamina=25
+-attack_length=75
++attack_length=64
+ required_level=1
+ description=^2Broken Sword^7
+ description=
+diff --git a/data/data/itm/woodclub.txt b/data/data/itm/woodclub.txt
+index e0d9d46..a5680a7 100644
+--- a/data/data/itm/woodclub.txt
++++ b/data/data/itm/woodclub.txt
+@@ -13,7 +13,7 @@ description=^5Type:^7 Bashing
+ description=^5Power:^7 4 - 7
+ description=^5Speed:^7 1.5/sec
+ description=^5Stamina Use:^7 40
+-description=^5Length:^7 75
++description=^5Length:^7 95
+ description=
+ description=^6Item Level:^7 1
+ description=^6Required Level:^7 0
+diff --git a/data/dev/src/client/cl_player.qc b/data/dev/src/client/cl_player.qc
+index 0cfd9a0..1b48756 100644
+--- a/data/dev/src/client/cl_player.qc
++++ b/data/dev/src/client/cl_player.qc
+@@ -1268,13 +1268,6 @@ void() Player_Screen =
+ 			User_SkillsScreen();
+ 			Draw_HUDIcons();
+ 			Hotbar_Draw(player_menu); // cl_hotbar.qc
+-			// The equip slots set tt_contents when hovered (UI_DrawEquipSlots, cl_hud.qc), but
+-			// this branch never drew it, so their tooltips never showed. Unlike the inventory /
+-			// magic screens, nothing here clears a stale tooltip when the mouse leaves a slot,
+-			// so drop it once its 0.1s hold has passed, as the buy/sell screen does.
+-			if (tt_clear_finished < time)
+-				tt_contents = "";
+-			Draw_ToolTip(); // tool tips draw over everything else
+ 		}
+ 		if (player_menu == MENU_INVENTORY)
+ 		{
+@@ -1283,7 +1276,6 @@ void() Player_Screen =
+ 			Draw_HUDIcons();
+ 			Hotbar_Draw(player_menu); // after the screen: drawn over its backdrop, slots clickable for binding
+ 			InvDrag_Draw(); // the item being dragged follows the cursor, over the hotbar (cl_hud.qc)
+-			Draw_ToolTip(); // tool tips draw over everything else
+ 		}
+ 		if (player_menu == MENU_MAGIC)
+ 		{
+@@ -1291,7 +1283,6 @@ void() Player_Screen =
+ 			User_MagicScreen();
+ 			Draw_HUDIcons();
+ 			Hotbar_Draw(player_menu); // after the screen: drawn over its backdrop, slots clickable for binding
+-			Draw_ToolTip(); // tool tips draw over everything else
+ 		}
+ 		if (player_menu == MENU_DIALOGUE)
+ 		{
+@@ -1302,7 +1293,6 @@ void() Player_Screen =
+ 		if (player_menu == MENU_BUYSELL)
+ 		{
+ 			User_NPCBuySell();
+-			Draw_ToolTip();
+ 		}
+ 		if (player_menu == MENU_BANKING)
+ 		{
+@@ -1336,6 +1326,16 @@ void() Player_Screen =
+ 			Hotbar_Draw(player_menu); // cl_hotbar.qc
+ 		}
+ 
++		// Tooltips draw over everything else, once per frame for every menu: the buff
++		// icons (Social_DrawBuffs, above) and the equip/item slots set tt_contents
++		// when hovered (cl_social.qc, cl_hud.qc, cl_npc.qc), and a stale one is
++		// dropped once its 0.1s hold has passed. Previously only CHARACTER /
++		// INVENTORY / MAGIC / BUYSELL drew it, so buff tooltips never appeared on
++		// DIALOGUE / BANKING / QUESTLOG / QUESTPREVIEW / GUILDBANK / SOCIAL.
++		if (tt_clear_finished < time)
++			tt_contents = "";
++		Draw_ToolTip();
++
+ 	}
+ 	else // Regular gameplay
+ 	{
+diff --git a/data/dev/src/server/sv_combat.qc b/data/dev/src/server/sv_combat.qc
+index 62869b7..619853e 100644
+--- a/data/dev/src/server/sv_combat.qc
++++ b/data/dev/src/server/sv_combat.qc
+@@ -338,7 +338,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
+     float parry = FALSE;
+     if (check_block(self, targ) && targ.blocking && !backstab)
+     {
+-        float stamcalc_block = 20 - (self.skill_endurance * 0.015);
++        float stamcalc_block = 20 - (targ.skill_endurance * 0.015);
+ 
+         if (targ.parry_finished < time)
+         {
+@@ -546,7 +546,10 @@ void() arrow_touch =
+ 	if (other != self.owner && other.takedamage && other.health > 0 && other.deadflag == DEAD_NO && other.godmode_finished < time)
+ 	{
+         if ((self.owner.flags & FL_MONSTER) && (other.flags & FL_MONSTER))
++        {
++            remove(self);
+             return; // monsters cannot hit each other
++        }
+ 
+ 		// Guards' arrows only hurt monsters
+ 		if ((self.owner.flags & FL_ALLY) && !(other.flags & FL_MONSTER))
+@@ -563,7 +566,10 @@ void() arrow_touch =
+ 		if (self.owner.classname == "player" && other.classname == "player")
+ 		{
+ 			if (self.owner.pvp != 1 || other.pvp != 1)
++			{
++				remove(self);
+ 				return;
++			}
+ 
+ 			self.owner.incombat = other.incombat = TRUE;
+ 			self.owner.incombat_finished = other.incombat_finished = time + 30;
+@@ -801,8 +807,23 @@ void(entity targ, entity attacker) DoDeath =
+     {
+ 		if (attacker.classname == "player") // Only reward players
+ 		{
++			// Quest kill credit follows the same >=10% damage rule as MonsterReward
++			// (sv_expsys.qc): the killer's share must be computed BEFORE MonsterReward
++			// wipes the attacker tracking below.
++			float total_dmg = 0;
++			float killer_dmg = 0;
++			for (float qi = 0; qi < 8; qi++)
++			{
++				if (!targ.attackers[qi])
++					continue;
++				total_dmg += targ.attacker_damage[qi];
++				if (targ.attackers[qi] == attacker)
++					killer_dmg = targ.attacker_damage[qi];
++			}
++
+ 			MonsterReward(targ, attacker);
+-			Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
++			if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
++				Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
+ 		}
+ 		else if (attacker.flags & FL_ALLY)
+ 		{
+@@ -1081,8 +1102,6 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
+ 				EventLogId(targ, EVLOG_STAGGERED, 0);
+ 				targ.lockview_finished = targ.stagger_finished = time + 3;
+ 			}
+-
+-			dmg += bs_damage;
+ 		}
+ 
+         // -------------------------------
+@@ -1092,7 +1111,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
+ 
+         if (check_block(attacker, targ) && targ.blocking)
+         {
+-            float stamcalc_block = 20 - (attacker.skill_endurance * 0.015);
++            float stamcalc_block = 20 - (targ.skill_endurance * 0.015);
+ 
+             if (targ.parry_finished < time)
+             {
+@@ -1149,6 +1168,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
+         dmg -= targ.ring1value; // rings and necklace (2026-12-08)
+         dmg -= targ.ring2value;
+         dmg -= targ.necklacevalue;
++        dmg += bs_damage; // backstab is bonus damage, added after armor (same as direct melee)
+ 		dmg = (ceil(dmg)); // round
+         if (dmg < 1)
+             dmg = 1;
+diff --git a/data/dev/src/server/sv_expsys.qc b/data/dev/src/server/sv_expsys.qc
+index e5ade2a..d5dad7a 100644
+--- a/data/dev/src/server/sv_expsys.qc
++++ b/data/dev/src/server/sv_expsys.qc
+@@ -118,8 +118,10 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
+     if (gold_multiplier > 0)
+         amount *= gold_multiplier;
+ 
+-    // Shared Fortune: +3% monster gold when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+-    if (Marriage_SpouseNear(targ))
++    // Shared Fortune: +3% monster gold when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc).
++    // Monster gold only: non-monster gold (quest rewards, etc.) passes world as the monster,
++    // so it never gets the bonus.
++    if (monster != world && Marriage_SpouseNear(targ))
+         amount *= 1.03;
+ 
+     amount = ceil(amount);
+diff --git a/data/dev/src/server/sv_guildbank.qc b/data/dev/src/server/sv_guildbank.qc
+index 3813e01..1d11a40 100644
+--- a/data/dev/src/server/sv_guildbank.qc
++++ b/data/dev/src/server/sv_guildbank.qc
+@@ -154,6 +154,7 @@ void(string gname) GBank_Load =
+ 	float sep;
+ 	string key;
+ 	string value;
++	string itemname;
+ 	float t;
+ 	float s;
+ 	float r;
+@@ -272,7 +273,27 @@ void(string gname) GBank_Load =
+ 				continue;
+ 			if (v <= 0)
+ 				continue;
+-			gb_item[t * GBANK_SLOTS + s] = Social_Rest(value, 3);
++			// No per-slot stack cap exists in the code (enums.qc: stacks have no limit,
++			// like the inventory), so reuse the largest sane value the bank already
++			// uses: GBANK_GOLD_MAX (the GOLD bound and the SetLimit cap).
++			if (v > GBANK_GOLD_MAX)
++				v = GBANK_GOLD_MAX;
++			itemname = Social_Rest(value, 3);
++			if (itemname == "")
++				continue;
++			if (gb_item[t * GBANK_SLOTS + s] != "")
++				continue; // duplicate SLOT line for this tab/slot: the first one wins
++			// A phantom item must not persist in the bank: it could never have been
++			// deposited (deposits come from the player's inventory), and withdrawing
++			// it would create items from nothing. "Debug ..." items have no item
++			// file (sv_player.qc dev items, same exemption as sv_saveload.qc), so
++			// they are exempt from the check.
++			if (substring(itemname, 0, 6) != "Debug ")
++			{
++				if (ItemCache_Index(itemname) < 0)
++					continue;
++			}
++			gb_item[t * GBANK_SLOTS + s] = itemname;
+ 			gb_count[t * GBANK_SLOTS + s] = v;
+ 		}
+ 		else if (key == "USED")
+@@ -281,8 +302,11 @@ void(string gname) GBank_Load =
+ 				continue; // an earlier day: the limits start over
+ 			if (gb_used_count >= GBANK_USED_MAX)
+ 				continue;
+-			gb_used_gold[gb_used_count] = stof(Social_Part(value, 1));
+-			gb_used_items[gb_used_count] = stof(Social_Part(value, 2));
++			// A negative used amount would *increase* what the player may still
++			// take today (GBank_GoldLeft / GBank_ItemsLeft subtract it), so clamp
++			// at zero; the upper bound is the largest daily limit the bank can hold.
++			gb_used_gold[gb_used_count] = bound(0, stof(Social_Part(value, 1)), GBANK_GOLD_MAX);
++			gb_used_items[gb_used_count] = bound(0, stof(Social_Part(value, 2)), GBANK_GOLD_MAX);
+ 			gb_used_name[gb_used_count] = Social_Rest(value, 3);
+ 			gb_used_count = gb_used_count + 1;
+ 		}
+diff --git a/data/dev/src/server/sv_items.qc b/data/dev/src/server/sv_items.qc
+index 50d4e68..0672cde 100644
+--- a/data/dev/src/server/sv_items.qc
++++ b/data/dev/src/server/sv_items.qc
+@@ -491,8 +491,14 @@ void(float id, string itemname) Player_UseItem =
+ 	}
+ 	else if (id == 3) // Add magic spell to magic screen
+ 	{
++		// LearnSpell returns void, so detect a successful learn from the
++		// spell count: it only increases when a new spell is actually
++		// learned. A duplicate ("is already known!") or a full spell list
++		// leaves it unchanged, and the scroll must not be consumed then.
++		float spells_before = self.spell_count;
+ 		LearnSpell(itemname);
+-		RemoveFromInventory(self, itemname, 1);
++		if (self.spell_count > spells_before)
++			RemoveFromInventory(self, itemname, 1);
+ 	}
+ 	else if (id == 4) // Small fish - consumable
+ 	{
+diff --git a/data/dev/src/server/sv_player.qc b/data/dev/src/server/sv_player.qc
+index d9894c0..973442b 100644
+--- a/data/dev/src/server/sv_player.qc
++++ b/data/dev/src/server/sv_player.qc
+@@ -2226,6 +2226,14 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
+ 	if (self.classname == "player") // already in the world
+ 		return;
+ 
++	// Login throttle (audit L27, sv_saveload.qc): creating a character also costs 1001x
++	// SHA-256, so refuse before the hash runs when this client already failed too often.
++	if (!Login_ThrottleOk(self))
++	{
++		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
++		return;
++	}
++
+ 	self.loginname = LOGIN_NAME; // Grab login name from CSQC
+ 	self.gender = LOGIN_GENDER; // Grab gender from CSQC
+ 	self.password_hash = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD); // only the hash is kept
+@@ -2236,6 +2244,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
+ 	{
+ 		fclose(v);
+ 		sprint (self, PRINT_HIGH, "That characters name is already taken\n");
++		Login_FailedAttempt(self); // a wasted 1001-hash creation attempt counts against the throttle
+ 		return;
+ 	}
+ 	else
+@@ -2305,6 +2314,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
+ 		NPC_SendMarkers(self); // "!" over the starting quest givers
+ 		IssueLoginToken(self); // so "Use Last Login" works without storing the password
+ 		CSEv_Player_SaveChar(self, 0); // full save on creation
++		Login_ClearAttempts(self); // a successful creation ends any typo streak
+ 	}
+ };
+ 
+diff --git a/data/dev/src/server/sv_quest.qc b/data/dev/src/server/sv_quest.qc
+index 12b6ce1..648e792 100644
+--- a/data/dev/src/server/sv_quest.qc
++++ b/data/dev/src/server/sv_quest.qc
+@@ -1485,7 +1485,10 @@ void(entity player) Quest_SavePlayer =
+ 	if (player.classname != "player")
+ 		return;
+ 
+-	player.quest_save_pending = FALSE; // see Save_MarkQuests / Player_FlushPendingSaves
++	// NOTE: quest_save_pending is cleared only after a successful write at the end of
++	// this function (same pattern as CSEv_Player_SaveChar, sv_saveload.qc). Every
++	// return below leaves it set, so a failed save stays pending and is retried
++	// instead of silently lost.
+ 
+ 	filename = strcat("chr/", player.loginname, ".qst");
+ 
+@@ -1516,9 +1519,6 @@ void(entity player) Quest_SavePlayer =
+ 	{
+ 		quest = Quest_PlayerDefinition(player, i);
+ 
+-		if (!quest)
+-			continue;
+-
+ 		//
+ 		// Build objective progress string
+ 		//
+@@ -1526,14 +1526,33 @@ void(entity player) Quest_SavePlayer =
+ 		progress = "";
+ 		objective = 0;
+ 
+-		for (obj = quest.quest_objectives; obj; obj = obj.objective_next)
++		if (quest)
+ 		{
+-			if (progress != "")
+-				progress = strcat(progress, ",");
++			for (obj = quest.quest_objectives; obj; obj = obj.objective_next)
++			{
++				if (progress != "")
++					progress = strcat(progress, ",");
+ 
+-			progress = strcat(progress, ftos(player.player_quest_objective_progress[(i * MAX_QUEST_OBJECTIVES) + objective]));
++				progress = strcat(progress, ftos(player.player_quest_objective_progress[(i * MAX_QUEST_OBJECTIVES) + objective]));
+ 
+-			objective++;
++				objective++;
++			}
++		}
++		else
++		{
++			// No definition (removed/renamed quest): write back every stored progress
++			// value so the player's progress survives in the file and resumes if the
++			// definition comes back. Dropping the slot here used to destroy that
++			// progress on the next save.
++			dprint(sprintf("^3Quest_SavePlayer: keeping progress for removed quest %s\n", player.player_quest_id[i]));
++
++			for (objective = 0; objective < MAX_QUEST_OBJECTIVES; objective++)
++			{
++				if (progress != "")
++					progress = strcat(progress, ",");
++
++				progress = strcat(progress, ftos(player.player_quest_objective_progress[(i * MAX_QUEST_OBJECTIVES) + objective]));
++			}
+ 		}
+ 
+ 		//
+@@ -1556,8 +1575,19 @@ void(entity player) Quest_SavePlayer =
+ 
+ 	fclose(f);
+ 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+-	// keeping the previous good copy as <filename>.bak
+-	SaveFile_CommitFile(filename);
++	// keeping the previous good copy as <filename>.bak. Only clear the pending flag on a
++	// successful write: on failure the save stays pending so Player_FlushPendingSaves /
++	// the next full character save retries it instead of silently losing the change.
++	if (!SaveFile_CommitFile(filename))
++	{
++		dprint(sprintf("^1Quest_SavePlayer: failed to save %s, keeping save pending\n", filename));
++		// Record the unsaved change (a direct call may not have come through
++		// Save_MarkQuests), so the next flush / full save retries it.
++		player.quest_save_pending = TRUE;
++		return;
++	}
++
++	player.quest_save_pending = FALSE;
+ };
+ 
+ //
+@@ -1572,6 +1602,7 @@ void(entity player) Quest_LoadPlayer =
+ 	float start;
+ 	float end;
+ 	float slot;
++	float i;
+ 
+ 	string filename;
+ 	string line;
+@@ -1586,6 +1617,9 @@ void(entity player) Quest_LoadPlayer =
+ 	float comma;
+ 
+ 	entity quest;
++	entity obj;
++	float obj_total;
++	float obj_count[8]; // target count of each objective, for clamping loaded progress
+ 
+ 	string loadfile;
+ 	float from_backup = FALSE;
+@@ -1655,6 +1689,12 @@ void(entity player) Quest_LoadPlayer =
+ 
+ 	player.player_quest_count = 0;
+ 
++	// Zero all stored objective progress first: only the values present in the file
++	// are overwritten below, so without this a save listing fewer values than a
++	// previous session's quest at the same slot would leave stale progress behind.
++	for (i = 0; i < 512; i++)
++		player.player_quest_objective_progress[i] = 0;
++
+ 	while ((line = fgets(f)))
+ 	{
+ 		line = strtrim(line);
+@@ -1726,16 +1766,18 @@ void(entity player) Quest_LoadPlayer =
+ 		}
+ 
+ 		//
+-		// Validate quest exists
++		// Validate quest exists. A quest whose definition was removed or renamed is
++		// NOT dropped: it stays in the player's list with its saved progress, and
++		// Quest_SavePlayer writes it back, so the progress survives until the
++		// definition comes back. Gameplay code already skips slots with no
++		// definition (Quest_SendLog, Quest_Event, Quest_TurnIn), so an orphaned
++		// quest is inert while its definition is gone.
+ 		//
+ 
+ 		quest = Quest_Find(id);
+ 
+ 		if (!quest)
+-		{
+-			dprint(sprintf("^3Unknown quest in save:^7 %s\n", id));
+-			continue;
+-		}
++			dprint(sprintf("^3Unknown quest in save, keeping its progress:^7 %s\n", id));
+ 
+ 		//
+ 		// Quest limit
+@@ -1747,22 +1789,63 @@ void(entity player) Quest_LoadPlayer =
+ 			break;
+ 		}
+ 
++		//
++		// Duplicate id: the same quest must not occupy two of the 64 slots
++		//
++
++		if (Quest_PlayerHas(player, id) >= 0)
++		{
++			dprint(sprintf("^3Quest_LoadPlayer: duplicate quest in save, skipping:^7 %s\n", id));
++			continue;
++		}
++
+ 		//
+ 		// Add quest
+ 		//
+ 
+ 		slot = player.player_quest_count;
+ 
++		// Clamp everything the file can forge. Status is 0-4 (QUEST_LOCKED..QUEST_TURNEDIN);
++		// anything else leaves a quest that can never be offered, turned in or abandoned.
++		// Completions and the turn-in stamp are bounded too: a future turn-in date would
++		// make Quest_CooldownLeft treat the cooldown as already over (its elapsed < 0
++		// branch), so the stamp is pulled back to now. done_day 0 keeps its existing
++		// meaning of "never stamped (older save)".
++		Quest_UpdateNow();
++
+ 		player.player_quest_id[slot] = id;
+-		player.player_quest_status[slot] = stof(status);
+-		player.player_quest_completions[slot] = completions;
+-		player.player_quest_done_day[slot] = done_day;
+-		player.player_quest_done_sec[slot] = done_sec;
++		player.player_quest_status[slot] = bound(0, stof(status), QUEST_TURNEDIN);
++		player.player_quest_completions[slot] = bound(0, completions, 1000000);
++		player.player_quest_done_day[slot] = bound(0, done_day, quest_now_day);
++		player.player_quest_done_sec[slot] = bound(0, done_sec, 86399);
++		if (player.player_quest_done_day[slot] == quest_now_day && player.player_quest_done_sec[slot] > quest_now_sec)
++			player.player_quest_done_sec[slot] = quest_now_sec;
+ 
+ 		//
+-		// Load objective progress
++		// Load objective progress, clamped to each objective's target count.
++		// Values past the quest's own objective count are ignored, and slots the
++		// file doesn't list stay at the zero set above. A quest with no definition
++		// has no known objectives: keep all 8 stored values (bounded only by a
++		// sane cap) so they round-trip through the save.
+ 		//
+ 
++		obj_total = 0;
++		if (quest)
++		{
++			for (obj = quest.quest_objectives; obj; obj = obj.objective_next)
++			{
++				if (obj_total >= MAX_QUEST_OBJECTIVES)
++					break;
++				obj_count[obj_total] = obj.objective_count;
++				obj_total++;
++			}
++		}
++		else
++		{
++			for (obj_total = 0; obj_total < MAX_QUEST_OBJECTIVES; obj_total++)
++				obj_count[obj_total] = 1000000;
++		}
++
+ 		objective = 0;
+ 		start = 0;
+ 
+@@ -1775,8 +1858,8 @@ void(entity player) Quest_LoadPlayer =
+ 			else
+ 				value = substring(progress, start, comma);
+ 
+-			if (value != "")
+-				player.player_quest_objective_progress[Quest_ObjectiveIndex(slot, objective)] = stof(value);
++			if (value != "" && objective < obj_total)
++				player.player_quest_objective_progress[Quest_ObjectiveIndex(slot, objective)] = bound(0, stof(value), obj_count[objective]);
+ 
+ 			objective++;
+ 
+diff --git a/data/dev/src/server/sv_saveload.qc b/data/dev/src/server/sv_saveload.qc
+index b9a85fd..740105f 100644
+--- a/data/dev/src/server/sv_saveload.qc
++++ b/data/dev/src/server/sv_saveload.qc
+@@ -25,8 +25,6 @@
+ float(entity targ, string itemname, float count) AddToInventory;
+ void(float type) PlayerSpawn;
+ 
+-float(string itemname) ItemCache_Index; // sv_itemcache.qc, compiled after this file
+-
+ // ============================================================
+ // PASSWORD
+ // ============================================================
+@@ -52,6 +50,17 @@ float resume_by_token; // TRUE while CSEv_ResumeCharacter_ss checks a login toke
+ float resume_is_transfer; // TRUE while CSEv_ResumeCharacter_ss runs for a map transfer, not a login
+ float resume_ok; // set by CSEv_ResumeCharacter_ss when the character was loaded
+ 
++// Login throttle (audit L27): per-client failed-attempt state. These fields live here,
++// not sv_customdefs.qc, because this fix owns only sv_saveload.qc / sv_player.qc;
++// sv_saveload.qc is compiled before sv_player.qc, so character creation sees them too.
++.float login_attempts; // consecutive failed password/token logins on this client slot
++.float login_last_attempt; // time of the last failed login (quiet-period reset)
++.float login_locked_until; // time until which logins are refused, 0 = not locked
++
++#define LOGIN_MAX_ATTEMPTS 5 // failed logins before a short lockout
++#define LOGIN_LOCKOUT_TIME 60 // seconds a locked-out client must wait
++#define LOGIN_ATTEMPT_WINDOW 300 // seconds of quiet before the failure counter resets
++
+ // QC has no secure random source, so several random() calls are mixed with time and the client guid
+ string(entity p) NewLoginToken =
+ {
+@@ -74,6 +83,47 @@ void(entity p) IssueLoginToken =
+ 	multicast(p.origin, MULTICAST_ONE_R);
+ };
+ 
++// ============================================================
++// LOGIN THROTTLE (audit L27)
++// ============================================================
++// Each password guess costs 1001x SHA-256 (EncodePassword), so unlimited guessing is a
++// CPU-DoS as well as a guessing attack. Count consecutive failures per client, in the
++// shape of Social_FloodOk (sv_social.qc: a per-entity timestamp checked against time):
++// after LOGIN_MAX_ATTEMPTS the client is refused for LOGIN_LOCKOUT_TIME, before any file
++// load or password hash runs. A quiet LOGIN_ATTEMPT_WINDOW resets the counter, so a typo
++// now and a typo tomorrow are not two strikes, and a successful login clears it. Normal
++// logins — including token logins and map transfers, which succeed first time — never
++// notice it. The counter lives on the client entity, so reconnecting resets it: each
++// reconnect still only buys LOGIN_MAX_ATTEMPTS guesses, and a reconnect is far slower
++// than firing login events.
++float(entity p) Login_ThrottleOk =
++{
++	if (p.login_locked_until > time)
++		return FALSE;
++	return TRUE;
++};
++
++void(entity p) Login_FailedAttempt =
++{
++	// A long quiet period resets the counter: only failures close together count.
++	if (time - p.login_last_attempt > LOGIN_ATTEMPT_WINDOW)
++		p.login_attempts = 0;
++	p.login_last_attempt = time;
++	p.login_attempts++;
++	if (p.login_attempts >= LOGIN_MAX_ATTEMPTS)
++	{
++		p.login_locked_until = time + LOGIN_LOCKOUT_TIME;
++		p.login_attempts = 0;
++	}
++};
++
++void(entity p) Login_ClearAttempts =
++{
++	p.login_attempts = 0;
++	p.login_last_attempt = 0;
++	p.login_locked_until = 0;
++};
++
+ // ============================================================
+ // FILE WRITE HELPERS
+ // ============================================================
+@@ -789,13 +839,15 @@ float(float v, float lo, float hi) Save_Clamp =
+ // LOADED-ITEM LOOKUP (2026-12-08, audit L6)
+ // ============================================================
+ // Equipment validation needs an item file's real values, but this file is compiled before
+-// sv_itemcache.qc, so the itemcache_* arrays are not visible here — and the one
+-// forward-declared accessor, ItemCache_Index, would poison the shared 64-slot cache with
+-// every bogus name (audit L10). These helpers read itm/<name>.txt directly, the same way
+-// the cache does: the file key is the lowercased name with spaces removed, keys are
+-// lowercased, and the defaults match the cache (speed 1, required level 1, everything
+-// else 0 / ""). Only ever called for the 12 equipped slots, once per login (and once per
+-// map transfer, when Save_ValidatePlayer runs again).
++// sv_itemcache.qc, so the itemcache_* arrays are not visible here — and ItemCache_Index
++// would poison the shared 64-slot cache with every bogus name (audit L10): it stores the
++// key before fopen and keeps the slot on a miss. These helpers read itm/<name>.txt
++// directly, the same way the cache does, so neither the equipment check nor the inventory
++// loader below ever touches the cache with an untrusted name. The file key is the
++// lowercased name with spaces removed, keys are lowercased, and the defaults match the
++// cache (speed 1, required level 1, everything else 0 / ""). Called for the 12 equipped
++// slots and for each inventory line, once per login (and once per map transfer, when
++// Save_ValidatePlayer runs again).
+ 
+ // Last item file read by Save_LoadItemStats (below); "" / 0 when the file has no such key.
+ string save_item_name;
+@@ -1376,6 +1428,13 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 		return;
+ 	}
+ 
++	// Login throttle (audit L27): refuse before any file load or password hash runs.
++	if (!Login_ThrottleOk(self))
++	{
++		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
++		return;
++	}
++
+ 	float i;
+ 	float restored_from_backup = FALSE; // TRUE once the .bak has been loaded instead of the live file
+ 
+@@ -1490,6 +1549,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 			digest_hex("SHA2-256", LOGIN_PASSWORD) != file_token)
+ 		{
+ 			sprint(self, PRINT_HIGH, "^1Saved login is no longer valid, please enter your password\n");
++			Login_FailedAttempt(self);
+ 			return;
+ 		}
+ 	}
+@@ -1500,6 +1560,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 		if (encoded_password != file_password)
+ 		{
+ 			sprint(self, PRINT_HIGH, "^1Incorrect password\n");
++			Login_FailedAttempt(self);
+ 			return;
+ 		}
+ 	}
+@@ -1513,6 +1574,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 		file_password = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD);
+ 	}
+ 
++	// The password (or token) was right: a typo streak ends here.
++	Login_ClearAttempts(self);
++
+ 	// ========================================================
+ 	// GUID LOCK
+ 	// ========================================================
+@@ -1857,12 +1921,15 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 
+ 			// A tampered save must not create negative stacks or items that don't exist.
+ 			// "Debug ..." items are exempt: the sv_cheats inventory test hands them out with no
+-			// item file, so they are legitimate even though ItemCache_Index can't find them.
++			// item file, so they are legitimate even though they have no file to check.
+ 			if (qty <= 0)
+ 				continue;
+ 			if (substring(item, 0, 6) != "Debug ")
+ 			{
+-				if (ItemCache_Index(item) < 0)
++				// Save_LoadItemStats reads itm/<name>.txt directly instead of
++				// ItemCache_Index: a bogus name must not occupy one of the shared
++				// cache's 64 slots (audit L10). Same file/key rules as the cache.
++				if (!Save_LoadItemStats(item))
+ 					continue;
+ 			}
+ 
+@@ -1975,7 +2042,9 @@ void(entity targ) SaveInventory =
+ 	float inventory_section;
+ 	float next_section;
+ 
+-	targ.inv_save_pending = FALSE; // see Save_MarkInventory / Player_FlushPendingSaves
++	// The pending flag is cleared only after the write succeeds (see the commit below):
++	// clearing it here would lose the change forever if any step below fails, with no
++	// retry (audit L23). While it stays set, Player_FlushPendingSaves retries the save.
+ 
+ 	filename = strcat("chr/", targ.loginname, ".chr");
+ 
+@@ -2044,8 +2113,15 @@ void(entity targ) SaveInventory =
+ 
+ 	fclose(f);
+ 
+-	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
+-	SaveFile_CommitChr(filename);
++	// Checksum the temp file and swap it in atomically. On failure the live file is untouched:
++	// keep the pending flag set so Player_FlushPendingSaves retries the save, like
++	// CSEv_Player_SaveChar returns before clearing flags when the commit fails.
++	if (!SaveFile_CommitChr(filename))
++	{
++		sprint(targ, PRINT_HIGH, "^1Failed to save inventory\n");
++		return;
++	}
++	targ.inv_save_pending = FALSE; // the inventory was just written
+ };
+ 
+ // ============================================================
+@@ -2062,7 +2138,9 @@ void(entity targ) SaveHotbar =
+ 	float hotbar_section;
+ 	float next_section;
+ 
+-	targ.hotbar_save_pending = FALSE; // see Save_MarkHotbar / Player_FlushPendingSaves
++	// The pending flag is cleared only after the write succeeds (see the commit below):
++	// clearing it here would lose the change forever if any step below fails, with no
++	// retry (audit L23). While it stays set, Player_FlushPendingSaves retries the save.
+ 
+ 	filename = strcat("chr/", targ.loginname, ".chr");
+ 
+@@ -2124,8 +2202,15 @@ void(entity targ) SaveHotbar =
+ 
+ 	fclose(f);
+ 
+-	// Checksum the temp file and swap it in atomically. On failure the live file is untouched.
+-	SaveFile_CommitChr(filename);
++	// Checksum the temp file and swap it in atomically. On failure the live file is untouched:
++	// keep the pending flag set so Player_FlushPendingSaves retries the save, like
++	// CSEv_Player_SaveChar returns before clearing flags when the commit fails.
++	if (!SaveFile_CommitChr(filename))
++	{
++		sprint(targ, PRINT_HIGH, "^1Failed to save hotbar\n");
++		return;
++	}
++	targ.hotbar_save_pending = FALSE; // the hotbar was just written
+ };
+ 
+ // Write the saves that were deferred by Save_MarkInventory / Save_MarkQuests / Save_MarkHotbar (sv_customdefs.qc).
+@@ -2138,5 +2223,11 @@ void(entity p) Player_FlushPendingSaves =
+ 		SaveHotbar(p);
+ 	if (p.quest_save_pending)
+ 		Quest_SavePlayer(p);
+-	p.save_pending_time = 0;
++	// A save that failed keeps its pending flag set: retry it instead of dropping the
++	// change (audit L23). Only clear the timer when nothing is left, like
++	// CSEv_Player_SaveChar does.
++	if (p.inv_save_pending || p.hotbar_save_pending || p.quest_save_pending)
++		p.save_pending_time = time + SAVE_DEFER_TIME;
++	else
++		p.save_pending_time = 0;
+ };
+\ No newline at end of file
+diff --git a/data/dev/src/server/sv_social.qc b/data/dev/src/server/sv_social.qc
+index f11510e..f902bf3 100644
+--- a/data/dev/src/server/sv_social.qc
++++ b/data/dev/src/server/sv_social.qc
+@@ -263,7 +263,7 @@ void(entity p) Friends_Clear =
+ // are logged).
+ string friends_load_failed_name;
+ 
+-void(entity p) Friends_Save; // defined below; Friends_Load promotes a backup through it
++float(entity p) Friends_Save; // defined below; Friends_Load promotes a backup through it
+ 
+ void(entity p) Friends_Load =
+ {
+@@ -355,16 +355,23 @@ void(entity p) Friends_Load =
+ 	// next load reads the live file and a crash before the next friends change can't lose
+ 	// the repair. Friends are otherwise only saved when the list changes.
+ 	if (from_backup)
+-		Friends_Save(p);
++	{
++		if (!Friends_Save(p))
++			print("^1Social: couldn't write the friends list back from its backup\n");
++	}
+ };
+ 
+-void(entity p) Friends_Save =
++// Returns FALSE when the friends list could not be saved: the callers tell the player
++// instead of announcing success. The in-memory list is kept on failure: the next friends
++// save rewrites the whole list from memory, so a transient failure is retried then
++// (there is no deferred-save pending flag for friends — saves are synchronous).
++float(entity p) Friends_Save =
+ {
+ 	float f;
+ 	float i;
+ 
+ 	if (!CharName_IsSafe(p.loginname))
+-		return;
++		return FALSE;
+ 
+ 	string filename = strcat("chr/", p.loginname, ".fri");
+ 
+@@ -374,7 +381,7 @@ void(entity p) Friends_Save =
+ 	if (friends_load_failed_name != "" && friends_load_failed_name == p.loginname)
+ 	{
+ 		print("^1Social: not saving the friends list of ", p.loginname, ", it failed verification\n");
+-		return;
++		return FALSE;
+ 	}
+ 
+ 	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
+@@ -383,7 +390,7 @@ void(entity p) Friends_Save =
+ 	if (f < 0)
+ 	{
+ 		print("^1Social: can't write the friends list of ", p.loginname, "\n");
+-		return;
++		return FALSE;
+ 	}
+ 
+ 	for (i = 0; i < p.friend_count; i++)
+@@ -391,7 +398,13 @@ void(entity p) Friends_Save =
+ 	fclose(f);
+ 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
+ 	// keeping the previous good copy as <filename>.bak
+-	SaveFile_CommitFile(filename);
++	if (!SaveFile_CommitFile(filename))
++	{
++		print("^1Social: can't save the friends list of ", p.loginname, "\n");
++		Social_Notify(p, "^1Couldn't save your friends list. The change may be lost if you log out.");
++		return FALSE;
++	}
++	return TRUE;
+ };
+ 
+ // The whole friends list to the client (CSQC_SOCIAL_FRIENDS + one CSQC_SOCIAL_FRIEND each), then ask the
+@@ -480,10 +493,13 @@ void(string fname) CSEv_SocialAddFriend_s =
+ 
+ 	self.friend_name[self.friend_count] = cname;
+ 	self.friend_count = self.friend_count + 1;
+-	Friends_Save(self);
+-
+-	Social_Notify(self, sprintf("^5%s ^7added to your friends list.", cname));
+-	Client_PlaySound(self, "menu/menu_next.wav");
++	// The entry stays in memory even if the save failed (Friends_Save told the player):
++	// the next friends save rewrites the whole list from memory, so it is retried then
++	if (Friends_Save(self))
++	{
++		Social_Notify(self, sprintf("^5%s ^7added to your friends list.", cname));
++		Client_PlaySound(self, "menu/menu_next.wav");
++	}
+ 	Friends_Send(self);
+ };
+ 
+@@ -507,10 +523,13 @@ void(string fname) CSEv_SocialRemoveFriend_s =
+ 		self.friend_name[i] = self.friend_name[i + 1];
+ 	self.friend_count = self.friend_count - 1;
+ 	self.friend_name[self.friend_count] = "";
+-	Friends_Save(self);
+-
+-	Social_Notify(self, sprintf("^5%s ^7removed from your friends list.", removed));
+-	Client_PlaySound(self, "menu/menu_close.wav");
++	// The removal stays in memory even if the save failed (Friends_Save told the player):
++	// the next friends save rewrites the whole list from memory, so it is retried then
++	if (Friends_Save(self))
++	{
++		Social_Notify(self, sprintf("^5%s ^7removed from your friends list.", removed));
++		Client_PlaySound(self, "menu/menu_close.wav");
++	}
+ 	Friends_Send(self);
+ };
+ 
+@@ -637,8 +656,10 @@ void(float m) Guild_FreeMemberSlot =
+ 	gm_level[m] = 0;
+ };
+ 
+-// Remove a guild and all of its members
+-void(float g) Guild_Delete =
++// Remove a guild and all of its members, but leave its bank file alone. The bank is wiped
++// only after the guild file saved (see the leave/disband paths): Guild_Delete wipes it at
++// once, so a save that then lost the race would leave a live guild with an empty bank.
++void(float g) Guild_DeleteKeepBank =
+ {
+ 	float m;
+ 
+@@ -649,13 +670,21 @@ void(float g) Guild_Delete =
+ 		if (gm_guild[m] == g)
+ 			Guild_FreeMemberSlot(m);
+ 	}
+-	if (guild_name[g] != "")
+-		GBank_Wipe(guild_name[g]); // its guild bank goes with it (sv_guildbank.qc)
+ 	guild_used[g] = FALSE;
+ 	guild_name[g] = "";
+ 	guild_motd[g] = "";
+ };
+ 
++// Remove a guild and all of its members
++void(float g) Guild_Delete =
++{
++	string gname = guild_name[g];
++
++	Guild_DeleteKeepBank(g);
++	if (gname != "")
++		GBank_Wipe(gname); // its guild bank goes with it (sv_guildbank.qc)
++};
++
+ float() Guild_ReadRev; // defined below; Guild_Load adopts the live REV when promoting a backup
+ float() Guild_Save; // defined below; Guild_Load promotes a backup through it
+ 
+@@ -666,12 +695,20 @@ void() Guild_Load =
+ 	string line;
+ 	float g = -1;
+ 	float m;
++	float dup;
+ 	float sep;
+ 	string key;
+ 	string value;
+ 	string mname;
+ 	string loadfile = GUILD_FILE;
+ 	float from_backup = FALSE;
++	// Data dropped while parsing, reported once below: a load must never silently lose
++	// guilds or members (the next save would rewrite the file without them)
++	float dropped_guilds = 0;
++	float dropped_members = 0;
++	float dropped_dup_members = 0;
++	float dropped_dup_guilds = 0;
++	float dropped_nameless = 0;
+ 
+ 	Guild_Clear();
+ 
+@@ -745,6 +782,8 @@ void() Guild_Load =
+ 			g = Guild_FreeIndex();
+ 			if (g >= 0)
+ 				guild_used[g] = TRUE;
++			else
++				dropped_guilds = dropped_guilds + 1; // past GUILD_MAX: this guild is lost
+ 			continue;
+ 		}
+ 		if (g < 0)
+@@ -758,7 +797,23 @@ void() Guild_Load =
+ 		value = substring(line, sep + 1, strlen(line) - sep - 1);
+ 
+ 		if (key == "NAME")
+-			guild_name[g] = value;
++		{
++			// A second guild with this name is a duplicate: Guild_Find only ever returns
++			// the first, so the second's members would be unreachable yet still counted
++			// nowhere useful. Keep the first, drop this section (dup == g is just one
++			// section with two NAME= lines, which keeps its name).
++			dup = Guild_Find(value);
++			if (value != "" && dup >= 0 && dup != g)
++			{
++				dropped_dup_guilds = dropped_dup_guilds + 1;
++				guild_used[g] = FALSE;
++				guild_name[g] = "";
++				guild_motd[g] = "";
++				g = -1;
++			}
++			else
++				guild_name[g] = value;
++		}
+ 		else if (key == "MOTD")
+ 			guild_motd[g] = value;
+ 		else if (key == "MEMBER")
+@@ -767,9 +822,20 @@ void() Guild_Load =
+ 			if (mname == "")
+ 				continue;
+ 
++			// The same player twice (in this guild or another) would be double-counted
++			// by Guild_MemberCount and shown twice in the roster: keep the first entry
++			if (Guild_MemberSlot(mname) >= 0)
++			{
++				dropped_dup_members = dropped_dup_members + 1;
++				continue;
++			}
++
+ 			// Appended in file order: every slot is free after Guild_Clear, so no search for a free one
+ 			if (gm_high >= GUILD_SLOTS)
++			{
++				dropped_members = dropped_members + 1;
+ 				continue;
++			}
+ 			m = gm_high;
+ 			gm_high = gm_high + 1;
+ 
+@@ -781,15 +847,35 @@ void() Guild_Load =
+ 	}
+ 	fclose(f);
+ 
+-	// A guild without a name can't be shown or found: drop it
++	// A guild without a name can't be shown or found: drop it. This is a read path, so it
++	// must never wipe a bank: the bank file is keyed by guild name, and a damaged NAME=
++	// line must not destroy anything on disk. (Today Guild_Delete's wipe couldn't fire
++	// here anyway — it is guarded on a non-empty name, and GBank_Wipe("") returns at
++	// once — but the cleanup must not depend on that.) Free the members and clear the
++	// slot directly instead of calling Guild_Delete.
+ 	for (g = 0; g < guild_high; g++)
+ 	{
+ 		if (!guild_used[g])
+ 			continue;
+ 		if (guild_name[g] == "")
+-			Guild_Delete(g);
++		{
++			dropped_nameless = dropped_nameless + 1;
++			for (m = 0; m < gm_high; m++)
++			{
++				if (gm_name[m] == "")
++					continue;
++				if (gm_guild[m] == g)
++					Guild_FreeMemberSlot(m);
++			}
++			guild_used[g] = FALSE;
++			guild_name[g] = "";
++			guild_motd[g] = "";
++		}
+ 	}
+ 
++	if (dropped_guilds > 0 || dropped_members > 0 || dropped_dup_members > 0 || dropped_dup_guilds > 0 || dropped_nameless > 0)
++		print("^1Social: guild file lost data on load: ", sprintf("%g guild(s) over the %g-guild cap, %g member(s) over the %g-member cap, %g duplicate member(s), %g duplicate guild(s), %g nameless guild(s)\n", dropped_guilds, GUILD_MAX, dropped_members, GUILD_SLOTS, dropped_dup_members, dropped_dup_guilds, dropped_nameless));
++
+ 	// The live file was corrupt (or missing): write the good backup data back now, so the
+ 	// next load reads the live file and a crash before the next guild action can't lose the
+ 	// repair. This also adopts the live file's REV first: Guild_Save refuses to overwrite a
+@@ -920,7 +1006,9 @@ float(string pname) Guild_PurgeName =
+ 
+ 	if (!Guild_MemberCount(g))
+ 	{
+-		Guild_Delete(g);
++		// The bank is wiped by the caller only after the save stuck (Social_NewCharacter):
++		// wiping here would empty the bank of a guild the save then failed to delete
++		Guild_DeleteKeepBank(g);
+ 		return TRUE;
+ 	}
+ 
+@@ -1093,16 +1181,18 @@ void(string gname) Guild_RefreshLocal =
+ // Write the guild data and let every node (this one included) catch up. Only broadcast and
+ // refresh on a successful save: if another node won the race, reload the true state instead
+ // (the acting player's screen refreshes to it) and let them retry the action.
+-void(string gname) Guild_Commit =
++// Returns FALSE when the save failed: the caller must not announce success.
++float(string gname) Guild_Commit =
+ {
+ 	if (!Guild_Save())
+ 	{
+ 		Guild_Load();
+ 		Guild_RefreshLocal(gname);
+-		return;
++		return FALSE;
+ 	}
+ 	clusterevent("", Social_NodeToken(), "tr_gsync", gname);
+ 	Guild_RefreshLocal(gname);
++	return TRUE;
+ };
+ 
+ // A line for every online member of guild gname, on every node
+@@ -1190,14 +1280,20 @@ void(string gname) CSEv_SocialGuildCreate_s =
+ 	guild_used[g] = TRUE;
+ 	guild_name[g] = gname;
+ 	guild_motd[g] = "";
+-	GBank_Wipe(gname); // no leftovers from an older guild of the same name (sv_guildbank.qc)
+ 
+ 	gm_name[m] = self.loginname;
+ 	gm_guild[m] = g;
+ 	gm_rank[m] = GUILD_RANK_LEADER;
+ 	gm_level[m] = self.level;
+ 
+-	Guild_Commit(gname);
++	// No leftovers from an older guild of the same name (sv_guildbank.qc) — wiped only
++	// once the guild itself saved, so a failed create doesn't destroy the old bank
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. Please try again.");
++		return;
++	}
++	GBank_Wipe(gname);
+ 
+ 	Social_Notify(self, sprintf("^2You founded the guild <%s>! ^7Invite players from the Social screen or by right-clicking them.", gname));
+ 	Client_PlaySound(self, "menu/btn_login.wav");
+@@ -1644,7 +1740,11 @@ void(float accept) CSEv_SocialGuildAnswer_f =
+ 	gm_rank[m] = GUILD_RANK_MEMBER;
+ 	gm_level[m] = self.level;
+ 
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. You did not join — please try again.");
++		return;
++	}
+ 
+ 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has joined the guild.", self.loginname));
+ 	Client_PlaySound(self, "menu/btn_login.wav");
+@@ -1812,6 +1912,16 @@ void() CSEv_SocialDivorceRequest =
+ 		return;
+ 	}
+ 
++	// A request from you is already waiting (and still live): re-sending would reset its
++	// 60 s expiry and spam the dialog and sound, so the request never expires. Mirrors the
++	// proposal handler, which blocks on e.mpropose_from != "". An expired request is dead
++	// (the answer handler and Social_Think both clear it), so it may be sent again.
++	if (Social_SameName(e.mdivorce_from, self.loginname) && e.mdivorce_expire >= time)
++	{
++		Social_Notify(self, sprintf("^3%s already has your divorce request waiting.", e.loginname));
++		return;
++	}
++
+ 	Marriage_ReceiveDivorce(e, self.loginname);
+ 	Social_Notify(self, sprintf("^7Divorce request sent to ^5%s^7.", e.loginname));
+ };
+@@ -1886,8 +1996,24 @@ void() CSEv_SocialGuildLeave =
+ 			Social_Notify(self, "^1Empty the guild bank first: as its last member, leaving disbands the guild.");
+ 			return;
+ 		}
+-		Guild_Delete(g);
+-		Guild_Commit(gname);
++		// The bank is wiped only after the guild file saved (see Guild_DeleteKeepBank):
++		// a save that loses the race must leave a live guild with its bank intact
++		Guild_DeleteKeepBank(g);
++		if (!Guild_Commit(gname))
++		{
++			Social_Notify(self, "^1Couldn't save the guild. You are still in it — please try again.");
++			return;
++		}
++		// Re-check right before the wipe: another node may have deposited since the first
++		// check. The guild is already disbanded; only the wipe is aborted, so the deposit
++		// survives in the orphaned bank file instead of being destroyed.
++		if (GBank_HasContents(gname))
++		{
++			Social_Notify(self, sprintf("^7You left <%s>. As its last member, the guild has been disbanded, but the bank was refilled while you were leaving, so it was left alone.", gname));
++			Client_PlaySound(self, "menu/menu_close.wav");
++			return;
++		}
++		GBank_Wipe(gname);
+ 		Social_Notify(self, sprintf("^7You left <%s>. As its last member, the guild has been disbanded.", gname));
+ 		Client_PlaySound(self, "menu/menu_close.wav");
+ 		return;
+@@ -1900,7 +2026,11 @@ void() CSEv_SocialGuildLeave =
+ 	}
+ 
+ 	Guild_FreeMemberSlot(m);
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. You are still in it — please try again.");
++		return;
++	}
+ 
+ 	Social_Notify(self, sprintf("^7You left <%s>.", gname));
+ 	Client_PlaySound(self, "menu/menu_close.wav");
+@@ -1940,8 +2070,26 @@ void() CSEv_SocialGuildDisband =
+ 	// Tell the members while they're still in it (the message goes to the members of gname)
+ 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has disbanded the guild.", self.loginname));
+ 
+-	Guild_Delete(g);
+-	Guild_Commit(gname);
++	// The bank is wiped only after the guild file saved (see Guild_DeleteKeepBank):
++	// a save that loses the race must leave a live guild with its bank intact
++	Guild_DeleteKeepBank(g);
++	if (!Guild_Commit(gname))
++	{
++		// The reload put everyone back in the guild: correct the announcement above
++		Guild_Message(gname, "^1The disband could not be saved — the guild still exists. Please try again.");
++		Social_Notify(self, "^1Couldn't save the guild. The disband did not happen — please try again.");
++		return;
++	}
++	// Re-check right before the wipe: another node may have deposited since the first
++	// check. The guild is already disbanded; only the wipe is aborted, so the deposit
++	// survives in the orphaned bank file instead of being destroyed.
++	if (GBank_HasContents(gname))
++	{
++		Social_Notify(self, "^1The guild bank was refilled while disbanding, so it was left alone. The guild is disbanded.");
++		Client_PlaySound(self, "menu/menu_close.wav");
++		return;
++	}
++	GBank_Wipe(gname);
+ 	Client_PlaySound(self, "menu/menu_close.wav");
+ };
+ 
+@@ -2013,7 +2161,11 @@ void(string who) CSEv_SocialGuildKick_s =
+ 	tname = gm_name[t];
+ 
+ 	Guild_FreeMemberSlot(t);
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. The kick did not happen — please try again.");
++		return;
++	}
+ 
+ 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7was removed from the guild by ^5%s^7.", tname, self.loginname));
+ 	Social_NotifyName(tname, sprintf("^1You have been removed from <%s>.", gname));
+@@ -2041,7 +2193,11 @@ void(string who) CSEv_SocialGuildPromote_s =
+ 
+ 	gname = guild_name[gm_guild[t]];
+ 	gm_rank[t] = GUILD_RANK_OFFICER;
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. The promotion did not happen — please try again.");
++		return;
++	}
+ 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has been promoted to Officer.", gm_name[t]));
+ };
+ 
+@@ -2067,7 +2223,11 @@ void(string who) CSEv_SocialGuildDemote_s =
+ 
+ 	gname = guild_name[gm_guild[t]];
+ 	gm_rank[t] = GUILD_RANK_MEMBER;
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. The demotion did not happen — please try again.");
++		return;
++	}
+ 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7is now a Member.", gm_name[t]));
+ };
+ 
+@@ -2091,7 +2251,11 @@ void(string who) CSEv_SocialGuildSetLeader_s =
+ 	gname = guild_name[gm_guild[t]];
+ 	gm_rank[t] = GUILD_RANK_LEADER;
+ 	gm_rank[m] = GUILD_RANK_OFFICER;
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. The handover did not happen — please try again.");
++		return;
++	}
+ 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7is the new Guild Master.", gm_name[t]));
+ };
+ 
+@@ -2119,7 +2283,11 @@ void(string newmotd) CSEv_SocialGuildMotd_s =
+ 	g = gm_guild[m];
+ 	gname = guild_name[g];
+ 	guild_motd[g] = Guild_CleanMotd(newmotd);
+-	Guild_Commit(gname);
++	if (!Guild_Commit(gname))
++	{
++		Social_Notify(self, "^1Couldn't save the guild. The message of the day was not changed — please try again.");
++		return;
++	}
+ 
+ 	if (guild_motd[g] == "")
+ 		Guild_Message(gname, "^2[Guild] ^7The message of the day was cleared.");
+@@ -2506,14 +2674,24 @@ void(entity p) Social_NewCharacter =
+ 	// not block the intentional overwrite below
+ 	if (friends_load_failed_name == p.loginname)
+ 		friends_load_failed_name = "";
+-	Friends_Save(p); // overwrites a leftover friends file
++	if (!Friends_Save(p)) // overwrites a leftover friends file
++		print("^1Social: couldn't overwrite the friends file of ", p.loginname, "\n");
+ 
+ 	Guild_Load();
+ 	m = Guild_MemberSlot(p.loginname);
+ 	if (m >= 0)
+ 		gname = guild_name[gm_guild[m]];
+ 	if (Guild_PurgeName(p.loginname))
+-		Guild_Commit(gname);
++	{
++		if (Guild_Commit(gname))
++		{
++			// The purge emptied the guild: its bank goes with it, now that the save stuck
++			if (gname != "" && Guild_Find(gname) < 0)
++				GBank_Wipe(gname);
++		}
++		else
++			print("^1Social: couldn't save the guild file after purging ", p.loginname, "\n");
++	}
+ 
+ 	Social_PlayerLoaded(p, TRUE);
+ };

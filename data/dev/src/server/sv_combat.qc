@@ -338,7 +338,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     float parry = FALSE;
     if (check_block(self, targ) && targ.blocking && !backstab)
     {
-        float stamcalc_block = 20 - (self.skill_endurance * 0.015);
+        float stamcalc_block = 20 - (targ.skill_endurance * 0.015);
 
         if (targ.parry_finished < time)
         {
@@ -546,7 +546,10 @@ void() arrow_touch =
 	if (other != self.owner && other.takedamage && other.health > 0 && other.deadflag == DEAD_NO && other.godmode_finished < time)
 	{
         if ((self.owner.flags & FL_MONSTER) && (other.flags & FL_MONSTER))
+        {
+            remove(self);
             return; // monsters cannot hit each other
+        }
 
 		// Guards' arrows only hurt monsters
 		if ((self.owner.flags & FL_ALLY) && !(other.flags & FL_MONSTER))
@@ -563,7 +566,10 @@ void() arrow_touch =
 		if (self.owner.classname == "player" && other.classname == "player")
 		{
 			if (self.owner.pvp != 1 || other.pvp != 1)
+			{
+				remove(self);
 				return;
+			}
 
 			self.owner.incombat = other.incombat = TRUE;
 			self.owner.incombat_finished = other.incombat_finished = time + 30;
@@ -801,8 +807,23 @@ void(entity targ, entity attacker) DoDeath =
     {
 		if (attacker.classname == "player") // Only reward players
 		{
+			// Quest kill credit follows the same >=10% damage rule as MonsterReward
+			// (sv_expsys.qc): the killer's share must be computed BEFORE MonsterReward
+			// wipes the attacker tracking below.
+			float total_dmg = 0;
+			float killer_dmg = 0;
+			for (float qi = 0; qi < 8; qi++)
+			{
+				if (!targ.attackers[qi])
+					continue;
+				total_dmg += targ.attacker_damage[qi];
+				if (targ.attackers[qi] == attacker)
+					killer_dmg = targ.attacker_damage[qi];
+			}
+
 			MonsterReward(targ, attacker);
-			Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
+			if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
+				Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
 		}
 		else if (attacker.flags & FL_ALLY)
 		{
@@ -1081,8 +1102,6 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 				EventLogId(targ, EVLOG_STAGGERED, 0);
 				targ.lockview_finished = targ.stagger_finished = time + 3;
 			}
-
-			dmg += bs_damage;
 		}
 
         // -------------------------------
@@ -1092,7 +1111,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
         if (check_block(attacker, targ) && targ.blocking)
         {
-            float stamcalc_block = 20 - (attacker.skill_endurance * 0.015);
+            float stamcalc_block = 20 - (targ.skill_endurance * 0.015);
 
             if (targ.parry_finished < time)
             {
@@ -1149,6 +1168,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         dmg -= targ.ring1value; // rings and necklace (2026-12-08)
         dmg -= targ.ring2value;
         dmg -= targ.necklacevalue;
+        dmg += bs_damage; // backstab is bonus damage, added after armor (same as direct melee)
 		dmg = (ceil(dmg)); // round
         if (dmg < 1)
             dmg = 1;

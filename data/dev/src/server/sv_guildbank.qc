@@ -154,6 +154,7 @@ void(string gname) GBank_Load =
 	float sep;
 	string key;
 	string value;
+	string itemname;
 	float t;
 	float s;
 	float r;
@@ -272,7 +273,27 @@ void(string gname) GBank_Load =
 				continue;
 			if (v <= 0)
 				continue;
-			gb_item[t * GBANK_SLOTS + s] = Social_Rest(value, 3);
+			// No per-slot stack cap exists in the code (enums.qc: stacks have no limit,
+			// like the inventory), so reuse the largest sane value the bank already
+			// uses: GBANK_GOLD_MAX (the GOLD bound and the SetLimit cap).
+			if (v > GBANK_GOLD_MAX)
+				v = GBANK_GOLD_MAX;
+			itemname = Social_Rest(value, 3);
+			if (itemname == "")
+				continue;
+			if (gb_item[t * GBANK_SLOTS + s] != "")
+				continue; // duplicate SLOT line for this tab/slot: the first one wins
+			// A phantom item must not persist in the bank: it could never have been
+			// deposited (deposits come from the player's inventory), and withdrawing
+			// it would create items from nothing. "Debug ..." items have no item
+			// file (sv_player.qc dev items, same exemption as sv_saveload.qc), so
+			// they are exempt from the check.
+			if (substring(itemname, 0, 6) != "Debug ")
+			{
+				if (ItemCache_Index(itemname) < 0)
+					continue;
+			}
+			gb_item[t * GBANK_SLOTS + s] = itemname;
 			gb_count[t * GBANK_SLOTS + s] = v;
 		}
 		else if (key == "USED")
@@ -281,8 +302,11 @@ void(string gname) GBank_Load =
 				continue; // an earlier day: the limits start over
 			if (gb_used_count >= GBANK_USED_MAX)
 				continue;
-			gb_used_gold[gb_used_count] = stof(Social_Part(value, 1));
-			gb_used_items[gb_used_count] = stof(Social_Part(value, 2));
+			// A negative used amount would *increase* what the player may still
+			// take today (GBank_GoldLeft / GBank_ItemsLeft subtract it), so clamp
+			// at zero; the upper bound is the largest daily limit the bank can hold.
+			gb_used_gold[gb_used_count] = bound(0, stof(Social_Part(value, 1)), GBANK_GOLD_MAX);
+			gb_used_items[gb_used_count] = bound(0, stof(Social_Part(value, 2)), GBANK_GOLD_MAX);
 			gb_used_name[gb_used_count] = Social_Rest(value, 3);
 			gb_used_count = gb_used_count + 1;
 		}

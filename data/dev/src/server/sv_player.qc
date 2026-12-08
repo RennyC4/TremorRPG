@@ -2226,6 +2226,14 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 	if (self.classname == "player") // already in the world
 		return;
 
+	// Login throttle (audit L27, sv_saveload.qc): creating a character also costs 1001x
+	// SHA-256, so refuse before the hash runs when this client already failed too often.
+	if (!Login_ThrottleOk(self))
+	{
+		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
+		return;
+	}
+
 	self.loginname = LOGIN_NAME; // Grab login name from CSQC
 	self.gender = LOGIN_GENDER; // Grab gender from CSQC
 	self.password_hash = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD); // only the hash is kept
@@ -2236,6 +2244,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 	{
 		fclose(v);
 		sprint (self, PRINT_HIGH, "That characters name is already taken\n");
+		Login_FailedAttempt(self); // a wasted 1001-hash creation attempt counts against the throttle
 		return;
 	}
 	else
@@ -2305,6 +2314,7 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 		NPC_SendMarkers(self); // "!" over the starting quest givers
 		IssueLoginToken(self); // so "Use Last Login" works without storing the password
 		CSEv_Player_SaveChar(self, 0); // full save on creation
+		Login_ClearAttempts(self); // a successful creation ends any typo streak
 	}
 };
 

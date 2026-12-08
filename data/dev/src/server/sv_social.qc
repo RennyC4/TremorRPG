@@ -263,7 +263,7 @@ void(entity p) Friends_Clear =
 // are logged).
 string friends_load_failed_name;
 
-void(entity p) Friends_Save; // defined below; Friends_Load promotes a backup through it
+float(entity p) Friends_Save; // defined below; Friends_Load promotes a backup through it
 
 void(entity p) Friends_Load =
 {
@@ -355,16 +355,23 @@ void(entity p) Friends_Load =
 	// next load reads the live file and a crash before the next friends change can't lose
 	// the repair. Friends are otherwise only saved when the list changes.
 	if (from_backup)
-		Friends_Save(p);
+	{
+		if (!Friends_Save(p))
+			print("^1Social: couldn't write the friends list back from its backup\n");
+	}
 };
 
-void(entity p) Friends_Save =
+// Returns FALSE when the friends list could not be saved: the callers tell the player
+// instead of announcing success. The in-memory list is kept on failure: the next friends
+// save rewrites the whole list from memory, so a transient failure is retried then
+// (there is no deferred-save pending flag for friends — saves are synchronous).
+float(entity p) Friends_Save =
 {
 	float f;
 	float i;
 
 	if (!CharName_IsSafe(p.loginname))
-		return;
+		return FALSE;
 
 	string filename = strcat("chr/", p.loginname, ".fri");
 
@@ -374,7 +381,7 @@ void(entity p) Friends_Save =
 	if (friends_load_failed_name != "" && friends_load_failed_name == p.loginname)
 	{
 		print("^1Social: not saving the friends list of ", p.loginname, ", it failed verification\n");
-		return;
+		return FALSE;
 	}
 
 	// Write to a temp file and swap it in atomically (sv_saveload.qc): a crash must not
@@ -383,7 +390,7 @@ void(entity p) Friends_Save =
 	if (f < 0)
 	{
 		print("^1Social: can't write the friends list of ", p.loginname, "\n");
-		return;
+		return FALSE;
 	}
 
 	for (i = 0; i < p.friend_count; i++)
@@ -391,7 +398,13 @@ void(entity p) Friends_Save =
 	fclose(f);
 	// Checksum the temp file and swap it in atomically (SaveFile_CommitFile, sv_saveload.qc),
 	// keeping the previous good copy as <filename>.bak
-	SaveFile_CommitFile(filename);
+	if (!SaveFile_CommitFile(filename))
+	{
+		print("^1Social: can't save the friends list of ", p.loginname, "\n");
+		Social_Notify(p, "^1Couldn't save your friends list. The change may be lost if you log out.");
+		return FALSE;
+	}
+	return TRUE;
 };
 
 // The whole friends list to the client (CSQC_SOCIAL_FRIENDS + one CSQC_SOCIAL_FRIEND each), then ask the
@@ -480,10 +493,13 @@ void(string fname) CSEv_SocialAddFriend_s =
 
 	self.friend_name[self.friend_count] = cname;
 	self.friend_count = self.friend_count + 1;
-	Friends_Save(self);
-
-	Social_Notify(self, sprintf("^5%s ^7added to your friends list.", cname));
-	Client_PlaySound(self, "menu/menu_next.wav");
+	// The entry stays in memory even if the save failed (Friends_Save told the player):
+	// the next friends save rewrites the whole list from memory, so it is retried then
+	if (Friends_Save(self))
+	{
+		Social_Notify(self, sprintf("^5%s ^7added to your friends list.", cname));
+		Client_PlaySound(self, "menu/menu_next.wav");
+	}
 	Friends_Send(self);
 };
 
@@ -507,10 +523,13 @@ void(string fname) CSEv_SocialRemoveFriend_s =
 		self.friend_name[i] = self.friend_name[i + 1];
 	self.friend_count = self.friend_count - 1;
 	self.friend_name[self.friend_count] = "";
-	Friends_Save(self);
-
-	Social_Notify(self, sprintf("^5%s ^7removed from your friends list.", removed));
-	Client_PlaySound(self, "menu/menu_close.wav");
+	// The removal stays in memory even if the save failed (Friends_Save told the player):
+	// the next friends save rewrites the whole list from memory, so it is retried then
+	if (Friends_Save(self))
+	{
+		Social_Notify(self, sprintf("^5%s ^7removed from your friends list.", removed));
+		Client_PlaySound(self, "menu/menu_close.wav");
+	}
 	Friends_Send(self);
 };
 
@@ -637,8 +656,10 @@ void(float m) Guild_FreeMemberSlot =
 	gm_level[m] = 0;
 };
 
-// Remove a guild and all of its members
-void(float g) Guild_Delete =
+// Remove a guild and all of its members, but leave its bank file alone. The bank is wiped
+// only after the guild file saved (see the leave/disband paths): Guild_Delete wipes it at
+// once, so a save that then lost the race would leave a live guild with an empty bank.
+void(float g) Guild_DeleteKeepBank =
 {
 	float m;
 
@@ -649,11 +670,19 @@ void(float g) Guild_Delete =
 		if (gm_guild[m] == g)
 			Guild_FreeMemberSlot(m);
 	}
-	if (guild_name[g] != "")
-		GBank_Wipe(guild_name[g]); // its guild bank goes with it (sv_guildbank.qc)
 	guild_used[g] = FALSE;
 	guild_name[g] = "";
 	guild_motd[g] = "";
+};
+
+// Remove a guild and all of its members
+void(float g) Guild_Delete =
+{
+	string gname = guild_name[g];
+
+	Guild_DeleteKeepBank(g);
+	if (gname != "")
+		GBank_Wipe(gname); // its guild bank goes with it (sv_guildbank.qc)
 };
 
 float() Guild_ReadRev; // defined below; Guild_Load adopts the live REV when promoting a backup
@@ -666,12 +695,20 @@ void() Guild_Load =
 	string line;
 	float g = -1;
 	float m;
+	float dup;
 	float sep;
 	string key;
 	string value;
 	string mname;
 	string loadfile = GUILD_FILE;
 	float from_backup = FALSE;
+	// Data dropped while parsing, reported once below: a load must never silently lose
+	// guilds or members (the next save would rewrite the file without them)
+	float dropped_guilds = 0;
+	float dropped_members = 0;
+	float dropped_dup_members = 0;
+	float dropped_dup_guilds = 0;
+	float dropped_nameless = 0;
 
 	Guild_Clear();
 
@@ -745,6 +782,8 @@ void() Guild_Load =
 			g = Guild_FreeIndex();
 			if (g >= 0)
 				guild_used[g] = TRUE;
+			else
+				dropped_guilds = dropped_guilds + 1; // past GUILD_MAX: this guild is lost
 			continue;
 		}
 		if (g < 0)
@@ -758,7 +797,23 @@ void() Guild_Load =
 		value = substring(line, sep + 1, strlen(line) - sep - 1);
 
 		if (key == "NAME")
-			guild_name[g] = value;
+		{
+			// A second guild with this name is a duplicate: Guild_Find only ever returns
+			// the first, so the second's members would be unreachable yet still counted
+			// nowhere useful. Keep the first, drop this section (dup == g is just one
+			// section with two NAME= lines, which keeps its name).
+			dup = Guild_Find(value);
+			if (value != "" && dup >= 0 && dup != g)
+			{
+				dropped_dup_guilds = dropped_dup_guilds + 1;
+				guild_used[g] = FALSE;
+				guild_name[g] = "";
+				guild_motd[g] = "";
+				g = -1;
+			}
+			else
+				guild_name[g] = value;
+		}
 		else if (key == "MOTD")
 			guild_motd[g] = value;
 		else if (key == "MEMBER")
@@ -767,9 +822,20 @@ void() Guild_Load =
 			if (mname == "")
 				continue;
 
+			// The same player twice (in this guild or another) would be double-counted
+			// by Guild_MemberCount and shown twice in the roster: keep the first entry
+			if (Guild_MemberSlot(mname) >= 0)
+			{
+				dropped_dup_members = dropped_dup_members + 1;
+				continue;
+			}
+
 			// Appended in file order: every slot is free after Guild_Clear, so no search for a free one
 			if (gm_high >= GUILD_SLOTS)
+			{
+				dropped_members = dropped_members + 1;
 				continue;
+			}
 			m = gm_high;
 			gm_high = gm_high + 1;
 
@@ -781,14 +847,34 @@ void() Guild_Load =
 	}
 	fclose(f);
 
-	// A guild without a name can't be shown or found: drop it
+	// A guild without a name can't be shown or found: drop it. This is a read path, so it
+	// must never wipe a bank: the bank file is keyed by guild name, and a damaged NAME=
+	// line must not destroy anything on disk. (Today Guild_Delete's wipe couldn't fire
+	// here anyway — it is guarded on a non-empty name, and GBank_Wipe("") returns at
+	// once — but the cleanup must not depend on that.) Free the members and clear the
+	// slot directly instead of calling Guild_Delete.
 	for (g = 0; g < guild_high; g++)
 	{
 		if (!guild_used[g])
 			continue;
 		if (guild_name[g] == "")
-			Guild_Delete(g);
+		{
+			dropped_nameless = dropped_nameless + 1;
+			for (m = 0; m < gm_high; m++)
+			{
+				if (gm_name[m] == "")
+					continue;
+				if (gm_guild[m] == g)
+					Guild_FreeMemberSlot(m);
+			}
+			guild_used[g] = FALSE;
+			guild_name[g] = "";
+			guild_motd[g] = "";
+		}
 	}
+
+	if (dropped_guilds > 0 || dropped_members > 0 || dropped_dup_members > 0 || dropped_dup_guilds > 0 || dropped_nameless > 0)
+		print("^1Social: guild file lost data on load: ", sprintf("%g guild(s) over the %g-guild cap, %g member(s) over the %g-member cap, %g duplicate member(s), %g duplicate guild(s), %g nameless guild(s)\n", dropped_guilds, GUILD_MAX, dropped_members, GUILD_SLOTS, dropped_dup_members, dropped_dup_guilds, dropped_nameless));
 
 	// The live file was corrupt (or missing): write the good backup data back now, so the
 	// next load reads the live file and a crash before the next guild action can't lose the
@@ -920,7 +1006,9 @@ float(string pname) Guild_PurgeName =
 
 	if (!Guild_MemberCount(g))
 	{
-		Guild_Delete(g);
+		// The bank is wiped by the caller only after the save stuck (Social_NewCharacter):
+		// wiping here would empty the bank of a guild the save then failed to delete
+		Guild_DeleteKeepBank(g);
 		return TRUE;
 	}
 
@@ -1093,16 +1181,18 @@ void(string gname) Guild_RefreshLocal =
 // Write the guild data and let every node (this one included) catch up. Only broadcast and
 // refresh on a successful save: if another node won the race, reload the true state instead
 // (the acting player's screen refreshes to it) and let them retry the action.
-void(string gname) Guild_Commit =
+// Returns FALSE when the save failed: the caller must not announce success.
+float(string gname) Guild_Commit =
 {
 	if (!Guild_Save())
 	{
 		Guild_Load();
 		Guild_RefreshLocal(gname);
-		return;
+		return FALSE;
 	}
 	clusterevent("", Social_NodeToken(), "tr_gsync", gname);
 	Guild_RefreshLocal(gname);
+	return TRUE;
 };
 
 // A line for every online member of guild gname, on every node
@@ -1190,14 +1280,20 @@ void(string gname) CSEv_SocialGuildCreate_s =
 	guild_used[g] = TRUE;
 	guild_name[g] = gname;
 	guild_motd[g] = "";
-	GBank_Wipe(gname); // no leftovers from an older guild of the same name (sv_guildbank.qc)
 
 	gm_name[m] = self.loginname;
 	gm_guild[m] = g;
 	gm_rank[m] = GUILD_RANK_LEADER;
 	gm_level[m] = self.level;
 
-	Guild_Commit(gname);
+	// No leftovers from an older guild of the same name (sv_guildbank.qc) — wiped only
+	// once the guild itself saved, so a failed create doesn't destroy the old bank
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. Please try again.");
+		return;
+	}
+	GBank_Wipe(gname);
 
 	Social_Notify(self, sprintf("^2You founded the guild <%s>! ^7Invite players from the Social screen or by right-clicking them.", gname));
 	Client_PlaySound(self, "menu/btn_login.wav");
@@ -1644,7 +1740,11 @@ void(float accept) CSEv_SocialGuildAnswer_f =
 	gm_rank[m] = GUILD_RANK_MEMBER;
 	gm_level[m] = self.level;
 
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. You did not join — please try again.");
+		return;
+	}
 
 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has joined the guild.", self.loginname));
 	Client_PlaySound(self, "menu/btn_login.wav");
@@ -1812,6 +1912,16 @@ void() CSEv_SocialDivorceRequest =
 		return;
 	}
 
+	// A request from you is already waiting (and still live): re-sending would reset its
+	// 60 s expiry and spam the dialog and sound, so the request never expires. Mirrors the
+	// proposal handler, which blocks on e.mpropose_from != "". An expired request is dead
+	// (the answer handler and Social_Think both clear it), so it may be sent again.
+	if (Social_SameName(e.mdivorce_from, self.loginname) && e.mdivorce_expire >= time)
+	{
+		Social_Notify(self, sprintf("^3%s already has your divorce request waiting.", e.loginname));
+		return;
+	}
+
 	Marriage_ReceiveDivorce(e, self.loginname);
 	Social_Notify(self, sprintf("^7Divorce request sent to ^5%s^7.", e.loginname));
 };
@@ -1886,8 +1996,24 @@ void() CSEv_SocialGuildLeave =
 			Social_Notify(self, "^1Empty the guild bank first: as its last member, leaving disbands the guild.");
 			return;
 		}
-		Guild_Delete(g);
-		Guild_Commit(gname);
+		// The bank is wiped only after the guild file saved (see Guild_DeleteKeepBank):
+		// a save that loses the race must leave a live guild with its bank intact
+		Guild_DeleteKeepBank(g);
+		if (!Guild_Commit(gname))
+		{
+			Social_Notify(self, "^1Couldn't save the guild. You are still in it — please try again.");
+			return;
+		}
+		// Re-check right before the wipe: another node may have deposited since the first
+		// check. The guild is already disbanded; only the wipe is aborted, so the deposit
+		// survives in the orphaned bank file instead of being destroyed.
+		if (GBank_HasContents(gname))
+		{
+			Social_Notify(self, sprintf("^7You left <%s>. As its last member, the guild has been disbanded, but the bank was refilled while you were leaving, so it was left alone.", gname));
+			Client_PlaySound(self, "menu/menu_close.wav");
+			return;
+		}
+		GBank_Wipe(gname);
 		Social_Notify(self, sprintf("^7You left <%s>. As its last member, the guild has been disbanded.", gname));
 		Client_PlaySound(self, "menu/menu_close.wav");
 		return;
@@ -1900,7 +2026,11 @@ void() CSEv_SocialGuildLeave =
 	}
 
 	Guild_FreeMemberSlot(m);
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. You are still in it — please try again.");
+		return;
+	}
 
 	Social_Notify(self, sprintf("^7You left <%s>.", gname));
 	Client_PlaySound(self, "menu/menu_close.wav");
@@ -1940,8 +2070,26 @@ void() CSEv_SocialGuildDisband =
 	// Tell the members while they're still in it (the message goes to the members of gname)
 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has disbanded the guild.", self.loginname));
 
-	Guild_Delete(g);
-	Guild_Commit(gname);
+	// The bank is wiped only after the guild file saved (see Guild_DeleteKeepBank):
+	// a save that loses the race must leave a live guild with its bank intact
+	Guild_DeleteKeepBank(g);
+	if (!Guild_Commit(gname))
+	{
+		// The reload put everyone back in the guild: correct the announcement above
+		Guild_Message(gname, "^1The disband could not be saved — the guild still exists. Please try again.");
+		Social_Notify(self, "^1Couldn't save the guild. The disband did not happen — please try again.");
+		return;
+	}
+	// Re-check right before the wipe: another node may have deposited since the first
+	// check. The guild is already disbanded; only the wipe is aborted, so the deposit
+	// survives in the orphaned bank file instead of being destroyed.
+	if (GBank_HasContents(gname))
+	{
+		Social_Notify(self, "^1The guild bank was refilled while disbanding, so it was left alone. The guild is disbanded.");
+		Client_PlaySound(self, "menu/menu_close.wav");
+		return;
+	}
+	GBank_Wipe(gname);
 	Client_PlaySound(self, "menu/menu_close.wav");
 };
 
@@ -2013,7 +2161,11 @@ void(string who) CSEv_SocialGuildKick_s =
 	tname = gm_name[t];
 
 	Guild_FreeMemberSlot(t);
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. The kick did not happen — please try again.");
+		return;
+	}
 
 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7was removed from the guild by ^5%s^7.", tname, self.loginname));
 	Social_NotifyName(tname, sprintf("^1You have been removed from <%s>.", gname));
@@ -2041,7 +2193,11 @@ void(string who) CSEv_SocialGuildPromote_s =
 
 	gname = guild_name[gm_guild[t]];
 	gm_rank[t] = GUILD_RANK_OFFICER;
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. The promotion did not happen — please try again.");
+		return;
+	}
 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7has been promoted to Officer.", gm_name[t]));
 };
 
@@ -2067,7 +2223,11 @@ void(string who) CSEv_SocialGuildDemote_s =
 
 	gname = guild_name[gm_guild[t]];
 	gm_rank[t] = GUILD_RANK_MEMBER;
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. The demotion did not happen — please try again.");
+		return;
+	}
 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7is now a Member.", gm_name[t]));
 };
 
@@ -2091,7 +2251,11 @@ void(string who) CSEv_SocialGuildSetLeader_s =
 	gname = guild_name[gm_guild[t]];
 	gm_rank[t] = GUILD_RANK_LEADER;
 	gm_rank[m] = GUILD_RANK_OFFICER;
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. The handover did not happen — please try again.");
+		return;
+	}
 	Guild_Message(gname, sprintf("^2[Guild] ^5%s ^7is the new Guild Master.", gm_name[t]));
 };
 
@@ -2119,7 +2283,11 @@ void(string newmotd) CSEv_SocialGuildMotd_s =
 	g = gm_guild[m];
 	gname = guild_name[g];
 	guild_motd[g] = Guild_CleanMotd(newmotd);
-	Guild_Commit(gname);
+	if (!Guild_Commit(gname))
+	{
+		Social_Notify(self, "^1Couldn't save the guild. The message of the day was not changed — please try again.");
+		return;
+	}
 
 	if (guild_motd[g] == "")
 		Guild_Message(gname, "^2[Guild] ^7The message of the day was cleared.");
@@ -2506,14 +2674,24 @@ void(entity p) Social_NewCharacter =
 	// not block the intentional overwrite below
 	if (friends_load_failed_name == p.loginname)
 		friends_load_failed_name = "";
-	Friends_Save(p); // overwrites a leftover friends file
+	if (!Friends_Save(p)) // overwrites a leftover friends file
+		print("^1Social: couldn't overwrite the friends file of ", p.loginname, "\n");
 
 	Guild_Load();
 	m = Guild_MemberSlot(p.loginname);
 	if (m >= 0)
 		gname = guild_name[gm_guild[m]];
 	if (Guild_PurgeName(p.loginname))
-		Guild_Commit(gname);
+	{
+		if (Guild_Commit(gname))
+		{
+			// The purge emptied the guild: its bank goes with it, now that the save stuck
+			if (gname != "" && Guild_Find(gname) < 0)
+				GBank_Wipe(gname);
+		}
+		else
+			print("^1Social: couldn't save the guild file after purging ", p.loginname, "\n");
+	}
 
 	Social_PlayerLoaded(p, TRUE);
 };
