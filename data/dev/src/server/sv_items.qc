@@ -48,11 +48,35 @@ float(string olditem, string placeholder) Equip_ReturnOld =
 	return AddToInventory(self, olditem, 1);
 };
 
+// TRUE while a fishing cast is in progress (line out, waiting for a bite). Same timers the movement / attack
+// locks use (sv_player.qc); Fishing_ForceOff (sv_job_fishing.qc) clears both when the cast ends or is cancelled.
+float(entity p) Player_IsFishing =
+{
+	return (p.fishcast_finished > time || p.fishing_finished > time);
+};
+
+// No main hand / off hand changes while fishing (2026-12-08): swapping the rod mid-cast left the cast running
+// with another weapon in hand. Prints the reason and returns TRUE when the change must be refused.
+float() Player_WeaponChangeBlocked =
+{
+	if (!Player_IsFishing(self))
+		return FALSE;
+	sprint(self, PRINT_HIGH, "You can't change weapons while fishing\n");
+	return TRUE;
+};
+
 void(string itemname, float id) Player_EquipItem =
 {
 	string line;
 	string fix_itemname = string_tolower(string_remove_spaces(itemname));
 	string readfile = strcat("itm/", fix_itemname, ".txt");
+
+	// main hand (0) and off hand (2) are locked while fishing. Nested ifs: && doesn't short-circuit here.
+	if (id == 0 || id == 2)
+	{
+		if (Player_WeaponChangeBlocked())
+			return;
+	}
 
 	float v = fopen(readfile, FILE_READ);
 	if (v < 0)
@@ -191,6 +215,11 @@ void(string itemname, float id) Player_EquipItem =
 	{
 		string off_hand_e = "";
 		float blockvalue_e = 0;
+		// bow power: read into locals and applied only once the equip succeeds (2026-12-08). It used to be written
+		// straight to the player while reading, so a refused bow (level too low, no room for the old item) still
+		// changed it. Items without these keys (bucklers) now set 0, the same as unequipping the off hand.
+		float proj_min_e = 0;
+		float proj_max_e = 0;
 		required_level = 1;
 
 		while ((line = fgets(v)))
@@ -205,9 +234,9 @@ void(string itemname, float id) Player_EquipItem =
 			else if (key == "required_level")
 				required_level = stof(value);
 			else if (key == "projectile_power_min")
-				self.projectile_power_min = stof(value);
+				proj_min_e = stof(value);
 			else if (key == "projectile_power_max")
-				self.projectile_power_max = stof(value);
+				proj_max_e = stof(value);
 		}
 
 		if (self.level < required_level)
@@ -226,6 +255,8 @@ void(string itemname, float id) Player_EquipItem =
 		}
 		self.off_hand = off_hand_e;
 		self.blockvalue = blockvalue_e;
+		self.projectile_power_min = proj_min_e;
+		self.projectile_power_max = proj_max_e;
 	}
 
 	// --- HELMET EQUIP ---
@@ -581,6 +612,9 @@ void() CSEv_User_UnequipMainhand_ =
         return;
     }
 
+    if (Player_WeaponChangeBlocked()) // not while fishing
+        return;
+
     string lname = string_tolower(self.main_hand); // case-insensitive check
 
     // strstrofs() returns -1 if not found, so we check for != -1 directly
@@ -612,6 +646,9 @@ void() CSEv_User_UnequipOffhand_ =
 		sprint(self, PRINT_HIGH, "Off hand is unequipped already\n");
 		return;
 	}
+
+	if (Player_WeaponChangeBlocked()) // not while fishing
+		return;
 
 	AddToInventory(self, self.off_hand, 1); // add old item back to inventory
 

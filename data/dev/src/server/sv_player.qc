@@ -2055,6 +2055,10 @@ void() ClientDisconnect =
 {
 	CSEv_Player_SaveChar(self, 1); // save character on disconnect, do not update X/Y position
 
+	// A cast left running (fishcast_finished = time + 9999) would carry over to whoever gets this client slot
+	// next: frozen movement and, since 2026-12-08, locked weapons. Also makes the bobber remove itself.
+	Fishing_ForceOff(self);
+
 	// The full save above already wrote inventory and quests. Don't let deferred saves
 	// or stale menu state carry over to whoever gets this client slot next.
 	self.inv_save_pending = FALSE;
