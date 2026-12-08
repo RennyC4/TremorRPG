@@ -238,5 +238,94 @@ float(entity armor, entity wearer, string mdl) Armor_Pose =
 	return TRUE;
 };
 
+//
+// Blinking (2026-12-08)
+//
+// The player models' eyes are painted on the texture: there are no eyelid bones or shape keys. A blink
+// draws an eyelid patch over each eye for a moment, half closed then closed then half closed again.
+// The patches (models/eyelids1_*.glb half closed, eyelids2_*.glb closed) are skinned to a copy of the
+// body rig like the armor, so they are drawn with the wearer's own skeleton (Armor_Pose) and follow the
+// head in every clip. They sit 1.2 mm off the face and are only drawn during the blink.
+//
+// cl_blink: 1 = on, 0 = off. cl_blink_dist: other players further than this don't blink (0 = no limit).
+var float autocvar_cl_blink = 1;
+var float autocvar_cl_blink_dist = 1500;
+
+.entity eyelid_vfx; // the eyelid patch, drawn only during a blink
+.float blink_next;  // time the next blink starts
+.float blink_start; // time the current blink started, 0 = none
+
+const float BLINK_CLOSING = 0.04; // seconds half closed on the way down
+const float BLINK_CLOSED = 0.06;  // seconds closed
+const float BLINK_OPENING = 0.07; // seconds half closed on the way up
+
+// The eyelid model for this body model and blink stage (1 = half closed, 2 = closed), "" if it has none
+string(float bodymodel, float stage) Eyelids_Model =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (body == "models/player_m.glb")
+	{
+		if (stage >= 2)
+			return "models/eyelids2_m.glb";
+		return "models/eyelids1_m.glb";
+	}
+	if (body == "models/player_f.glb")
+	{
+		if (stage >= 2)
+			return "models/eyelids2_f.glb";
+		return "models/eyelids1_f.glb";
+	}
+	return ""; // other models: no eyelids
+};
+
+// This character's blink stage now: 0 = eyes open, 1 = half closed, 2 = closed.
+// A blink every 2 to 6.5 seconds at random, now and then a double blink.
+float(entity e) Blink_Stage =
+{
+	float t;
+	float blen = BLINK_CLOSING + BLINK_CLOSED + BLINK_OPENING;
+
+	if (autocvar_cl_blink <= 0)
+		return 0;
+
+	// First time, or the clock went back (new map): the first blink comes a little later, at random
+	if (!e.blink_next || e.blink_next > time + 10 || e.blink_start > time)
+	{
+		e.blink_start = 0;
+		e.blink_next = time + 0.5 + random() * 4;
+	}
+
+	if (time >= e.blink_next)
+	{
+		e.blink_start = e.blink_next;
+		if (random() < 0.15)
+			e.blink_next = e.blink_start + 0.3 + random() * 0.15; // double blink
+		else
+			e.blink_next = e.blink_start + 2 + random() * 4.5;
+
+		// Not looked at for a while (or a long frame): don't play a blink that is already over
+		if (time - e.blink_start >= blen)
+		{
+			e.blink_start = 0;
+			if (e.blink_next <= time)
+				e.blink_next = time + 0.5 + random() * 4;
+		}
+	}
+
+	if (!e.blink_start)
+		return 0;
+	t = time - e.blink_start;
+	if (t < 0)
+		return 0;
+	if (t < BLINK_CLOSING)
+		return 1;
+	if (t < BLINK_CLOSING + BLINK_CLOSED)
+		return 2;
+	if (t < blen)
+		return 1;
+	return 0;
+};
+
 // Guild name of a player entity (ESF_GUILD), drawn under the name tag as <Guild Name>, "" = none (cl_social.qc)
 .string guildname;

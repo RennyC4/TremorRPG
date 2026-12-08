@@ -752,6 +752,64 @@ void() Skeleton_ObjectDraw =
 	}
 	
 	//
+	// Blink (2026-12-08): an eyelid patch over the painted eyes for a moment (Blink_Stage, cl_customdefs.qc),
+	// skinned to our skeleton like the armor. The entity is kept between blinks, hidden.
+	//
+
+	float blink = 0;
+	string eyelids = "";
+	if (frametoname(self.modelindex, self.frame) != "Death") // the dead don't blink
+	if (self.entnum == player_localentnum || self.net_fade > 0) // others: only while drawn
+	if (self.entnum == player_localentnum || autocvar_cl_blink_dist <= 0 || vlen(self.origin - vPlayerOrigin) <= autocvar_cl_blink_dist)
+		blink = Blink_Stage(self);
+	if (blink)
+		eyelids = Eyelids_Model(self.modelindex, blink); // "" for models without eyelids (monsters...)
+
+	if (eyelids != "")
+	{
+		if (!self.eyelid_vfx)
+		{
+			self.eyelid_vfx = spawn();
+			self.eyelid_vfx.owner = self;
+			self.eyelid_vfx.worldlight = TRUE;
+			self.eyelid_vfx.drawmask = MASK_ENGINE;
+		}
+
+		if (!Armor_Pose(self.eyelid_vfx, self, eyelids))
+			self.eyelid_vfx.drawmask = 0; // no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.eyelid_vfx.drawmask = MASK_ENGINE;
+				self.eyelid_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.eyelid_vfx.drawmask = MASK_ENGINE;
+				self.eyelid_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.eyelid_vfx.drawmask = 0;
+				self.eyelid_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.eyelid_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.eyelid_vfx.effects = self.effects;
+			self.eyelid_vfx.alpha = self.alpha;
+		}
+		else
+			self.eyelid_vfx.effects = 0;
+	}
+	else if (self.eyelid_vfx)
+		self.eyelid_vfx.drawmask = 0; // eyes open
+
+	//
 	// Draw helmet
 	//
 
@@ -920,6 +978,8 @@ void() Skeleton_ObjectDraw =
 		self.shoulders_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.gloves_vfx)
 		self.gloves_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+	if (self.eyelid_vfx)
+		self.eyelid_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 
 	// same brightness as the body (Attach_MatchLight)
 	Attach_MatchLight(self.lantern_vfx, self);
@@ -933,6 +993,7 @@ void() Skeleton_ObjectDraw =
 	Attach_MatchLight(self.boots_vfx, self);
 	Attach_MatchLight(self.shoulders_vfx, self);
 	Attach_MatchLight(self.gloves_vfx, self);
+	Attach_MatchLight(self.eyelid_vfx, self);
 };
 
 //
@@ -1522,6 +1583,7 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.boots_vfx, lit);
 	Hover_ApplyTo(pl.shoulders_vfx, lit);
 	Hover_ApplyTo(pl.gloves_vfx, lit);
+	Hover_ApplyTo(pl.eyelid_vfx, lit);
 };
 
 float SERVER_FRAME_INTERVAL = 0.05;

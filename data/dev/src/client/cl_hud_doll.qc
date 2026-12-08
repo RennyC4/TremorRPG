@@ -450,6 +450,24 @@ void(vector pos) Draw_3DPDoll =
 		addentity(doll.gloves_vfx);
 	}
 
+	// blink (2026-12-08): eyelid patch, skinned like the armor (Blink_Stage, cl_customdefs.qc)
+	float dblink = Blink_Stage(doll);
+	if (dblink)
+	{
+		if (!doll.eyelid_vfx)
+		{
+			doll.eyelid_vfx = spawn();
+			doll.eyelid_vfx.owner = doll;
+			doll.eyelid_vfx.drawflags = 7; // override engine lighting
+			doll.eyelid_vfx.abslight = 500; // new lighting level
+		}
+		if (Armor_Pose(doll.eyelid_vfx, doll, Eyelids_Model(doll.modelindex, dblink)))
+		{
+			entdraw(doll.eyelid_vfx, pos, size, -245);
+			addentity(doll.eyelid_vfx);
+		}
+	}
+
 	if (doll.cape_vfx)
 	if (doll.cape_vfx.model != "")
 	{

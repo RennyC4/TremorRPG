@@ -167,6 +167,10 @@ void() CSQC_Precache =
 	precache_model("models/shoulders0_f.glb"); // and female rig
 	precache_model("models/gloves0.glb"); // Padded Gloves, male rig (Gloves_SkinnedModel)
 	precache_model("models/gloves0_f.glb"); // and female rig
+	precache_model("models/eyelids1_m.glb"); // blink, half closed, male rig (Eyelids_Model)
+	precache_model("models/eyelids2_m.glb"); // blink, closed, male rig
+	precache_model("models/eyelids1_f.glb"); // and the female rig's
+	precache_model("models/eyelids2_f.glb");
 	precache_model("models/arrow2.glb");
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
@@ -237,6 +241,11 @@ void() CSQC_Ent_Remove =
 	{
 		self.gloves_vfx.skeletonindex = 0; // the wearer's skeleton, not the gloves'
 		remove(self.gloves_vfx);
+	}
+	if (self.eyelid_vfx)
+	{
+		self.eyelid_vfx.skeletonindex = 0; // the wearer's skeleton, not the eyelids'
+		remove(self.eyelid_vfx);
 	}
 	if (self.upper_ent) // players' upper body animation state (cl_anim.qc)
 		remove(self.upper_ent);
