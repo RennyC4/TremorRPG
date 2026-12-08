@@ -1,0 +1,13 @@
+diff --git a/data/dev/src/server/sv_combat.qc b/data/dev/src/server/sv_combat.qc
+index 927abaa..d03b338 100644
+--- a/data/dev/src/server/sv_combat.qc
++++ b/data/dev/src/server/sv_combat.qc
+@@ -1035,7 +1035,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
+ 		{
+ 			bs_damage = (attacker.skill_backstab * howmuch);
+ 			if (attacker.attack_type == 2)
+-				bs_damage += ceil(attacker.skill_pierce * (dmg / 1.5));
++				bs_damage += ceil(attacker.skill_pierce * (howmuch / 1.5));
+ 			if (bs_damage < 1)
+ 				bs_damage = 1;
+ 			backstab = TRUE;
