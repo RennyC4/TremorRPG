@@ -683,18 +683,65 @@ void(string itemname, float which) CSEv_User_EquipRing_sf =
 void(entity player) SendPlayerInventory =
 {
     float i;
+    float nchanged = 0;
+
+    // How many slots differ from what the client was last sent. A changed count means the list
+    // shifted (an item was added / removed), so the delta would be most of the list: send it whole.
+    if (!player.inv_full_resend)
+    {
+        if (player.inv_count != player.last_inv_count)
+            nchanged = 999;
+        else
+        {
+            for (i = 0; i < player.inv_count; i++)
+            {
+                if (player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
+                    nchanged++;
+            }
+        }
+    }
 
 	msg_entity = player;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_INVENTORY);
-	WriteByte(MSG_MULTICAST, player.inv_count);
 
-    for (i = 0; i < player.inv_count; i++)
-    {
-        WriteString(MSG_MULTICAST, player.inventory[i]);
-        WriteFloat(MSG_MULTICAST, player.inventory_count[i]);
-    }
+	// Full list: first send after a menu opens, or so many slots changed that a delta would be
+	// bigger than the list itself. Otherwise only the changed slots go out (mode 1).
+	if (player.inv_full_resend || nchanged > 12)
+	{
+		WriteByte(MSG_MULTICAST, 0); // full list
+		WriteByte(MSG_MULTICAST, player.inv_count);
+		for (i = 0; i < player.inv_count; i++)
+		{
+			WriteString(MSG_MULTICAST, player.inventory[i]);
+			WriteFloat(MSG_MULTICAST, player.inventory_count[i]);
+		}
+	}
+	else
+	{
+		WriteByte(MSG_MULTICAST, 1); // delta: only the changed slots
+		WriteByte(MSG_MULTICAST, player.inv_count);
+		WriteByte(MSG_MULTICAST, nchanged);
+		for (i = 0; i < player.inv_count; i++)
+		{
+			if (player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
+			{
+				WriteByte(MSG_MULTICAST, i);
+				WriteString(MSG_MULTICAST, player.inventory[i]);
+				WriteFloat(MSG_MULTICAST, player.inventory_count[i]);
+			}
+		}
+	}
 	multicast(self.origin, MULTICAST_ONE_R);
+
+	// Remember what the client has now, so the next send is a delta against it
+	for (i = 0; i < player.inv_count; i++)
+	{
+		player.last_inventory[i] = player.inventory[i];
+		player.last_inventory_count[i] = player.inventory_count[i];
+	}
+	player.last_inv_count = player.inv_count;
+	player.inv_full_resend = FALSE;
 };
 
 // called whenever we need to send inventory data to CSQC from an NPC ONLY

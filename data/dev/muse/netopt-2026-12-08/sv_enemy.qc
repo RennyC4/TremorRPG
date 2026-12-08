@@ -1,0 +1,359 @@
+//
+// Monsters: Most are defined in the maps themselves (hmp / bsp)
+//
+void(entity e) NPC_CommitState;
+void() itemchest_think;
+.float lootmode; // 0 = player item chest, 1 = monster loot chest
+.float loot_amount;
+
+float(entity chest, string lootfile) Loot_FillChest =
+{
+    string line;
+    string item;
+    string chance_str;
+    string amount_str;
+
+    float fh;
+    float sep;
+    float sep2;
+    float chance;
+    float amount_min;
+    float amount_max;
+    float amount;
+    float dropped;
+
+    dropped = 0;
+
+    fh = fopen(strcat("ltb/", lootfile, ".ltb"), FILE_READ);
+
+    if (fh < 0)
+        return 0;
+
+    while (1)
+    {
+        line = fgets(fh);
+
+        if (!line)
+            break;
+
+        line = strtrim(line);
+
+        if (line == "")
+            continue;
+
+        //
+        // Split item and chance
+        //
+        sep = strstrofs(line, "%", 0);
+
+        if (sep < 0)
+            continue;
+
+        item = substring(line, 0, sep);
+        chance_str = substring(line, sep + 1, strlen(line));
+
+        //
+        // Default amount
+        //
+        amount_min = 1;
+        amount_max = 1;
+
+        //
+        // Optional amount range
+        // Example: Scrap Arrow %0.6 %1-6
+        //
+        sep2 = strstrofs(chance_str, "%", 0);
+
+        if (sep2 >= 0)
+        {
+            amount_str = substring(chance_str, sep2 + 1, strlen(chance_str));
+            chance_str = substring(chance_str, 0, sep2);
+
+            amount_str = strtrim(amount_str);
+
+            sep2 = strstrofs(amount_str, "-", 0);
+
+            if (sep2 >= 0)
+            {
+                amount_min = stof(substring(amount_str, 0, sep2));
+                amount_max = stof(substring(amount_str, sep2 + 1, strlen(amount_str)));
+            }
+            else
+            {
+                amount_min = stof(amount_str);
+                amount_max = amount_min;
+            }
+        }
+
+        item = strtrim(item);
+        chance = stof(strtrim(chance_str));
+
+        if (random() <= chance)
+        {
+            entity it;
+            amount = floor(random_range(amount_min, amount_max + 1));
+
+            it = spawn();
+            it.classname = "chestloot";
+            it.netname = item;
+            it.loot_amount = amount;
+            it.owner = chest;
+
+            dropped = 1;
+        }
+    }
+
+    fclose(fh);
+
+    return dropped;
+};
+
+void(string lootfile, vector pos) Spawn_LootChest =
+{
+    entity chest;
+    float hasloot;
+
+    // TEMP: build chest first (but don’t commit visually yet)
+    chest = spawn();
+    chest.owner = world;
+
+    chest.movetype = MOVETYPE_TOSS;
+    chest.solid = SOLID_TRIGGER;
+    chest.classname = "item";
+
+    setmodel(chest, "models/chest.glb");
+    setsize(chest, '-16 -16 -0', '16 16 16');
+    setorigin(chest, pos);
+
+    chest.velocity_z = 270;
+	chest.scale = 0.75;
+
+    chest.lootmode = 1;
+    chest.netname = lootfile;
+
+    hasloot = Loot_FillChest(chest, lootfile);
+
+    // IMPORTANT FIX
+    if (!hasloot)
+    {
+        remove(chest);
+        return;
+    }
+	sound(self, CHAN_AUTO, "item/drop.wav", 1, ATTN_NORM);
+
+    chest.think = itemchest_think;
+    chest.nextthink = time + 1;
+    Net_CullByDistance(chest); // not sent to clients further than sv_netcull_dist
+};
+
+// Which parts of the monster changed since the last NPC_CommitState (called right after this)
+// Must match the ENT_MONSTER reader in cl_main.qc CSQC_Ent_Update.
+void(float flIsNew) Monster_SendFlags =
+{
+    float flChanged = 0;
+    // velocity in whole units, as players do (see below)
+    vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
+
+    if (flIsNew)
+    {
+        flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
+                    ESF_HEALTH | ESF_MODEL | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_STATE;
+    }
+    else
+    {
+        // ORIGIN: same 1/8-unit dead zone as players (Player_SendFlags): monster origin steps are
+        // fractional too (terrain hugging, sv_enemy_ai.qc), and every sub-epsilon step used to resend
+        // the origin to every client in range. The exact origin still goes with a velocity / flags
+        // change, so a stop or landing is never seen at a stale position.
+        vector org_d = self.origin - self.last_origin;
+        if (org_d * org_d > PLAYER_ORG_SEND_EPSILON_SQ)
+            flChanged |= ESF_ORIGIN;
+        else if (org_d != '0 0 0' && (vel_q != self.last_velocity || self.flags != self.last_flags))
+            flChanged |= ESF_ORIGIN;
+        // only yaw and roll are sent (pitch from PitchToTarget is server-side only), compared as sent
+        if (Net_AngleQ(self.angles_y) != self.last_angles_q_y || Net_AngleQ(self.angles_z) != self.last_angles_q_z) flChanged |= ESF_ANGLES;
+        // VELOCITY: compared in whole units — knockback decay changes it by fractions every physics
+        // tick, and every one of those used to resend the velocity block.
+        if (vel_q != self.last_velocity) flChanged |= ESF_VELOCITY;
+        if (self.flags != self.last_flags) flChanged |= ESF_FLAGS;
+        if (self.effects != self.last_effects) flChanged |= ESF_EFFECTS;
+        if (self.health != self.last_health || self.max_health != self.last_max_health) flChanged |= ESF_HEALTH;
+        if (self.modelindex != self.last_modelindex) flChanged |= ESF_MODEL;
+        if (self.main_hand != self.last_main_hand || self.off_hand != self.last_off_hand) flChanged |= ESF_EQUIPMENT;
+        if (self.anistate != self.last_anistate || self.attack_speed != self.last_attack_speed || self.attack_seq != self.last_attack_seq) flChanged |= ESF_ANIMATION;
+		// name / speed / level almost never change, ai_mode changes all through combat: kept apart so the name isn't resent
+		if (self.displayname != self.last_displayname || self.speed != self.last_speed || self.level != self.last_level) flChanged |= ESF_MISC;
+		if (self.alpha != self.last_alpha || self.ai_mode != self.last_ai_mode || self.movetype != self.last_movetype) flChanged |= ESF_STATE;
+    }
+
+    // Remember the sent origin / velocity, but only for the parts actually sent: they are the dead-zone
+    // baselines, so a sub-epsilon move must NOT update them (the next think measures from the last sent
+    // position, and the accumulated drift still goes out). The rest is snapshotted in NPC_CommitState,
+    // called right after this. last_origin is also the AI stuck-detection baseline (sv_enemy_ai.qc);
+    // it still updates every think while the monster moves, and freezes while it is stuck, as before.
+    if (flChanged & ESF_ORIGIN) self.last_origin = self.origin;
+    if (flChanged & ESF_VELOCITY) self.last_velocity = vel_q;
+
+    self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
+};
+
+float(entity ePVEnt, float flChanged) Monster_SendEntity =
+{
+	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
+    WriteByte(MSG_ENTITY, ENT_MONSTER);
+	WriteShort(MSG_ENTITY, flChanged);
+
+    if (flChanged & ESF_ORIGIN)
+    {
+        WriteCoord(MSG_ENTITY, self.origin_x);
+        WriteCoord(MSG_ENTITY, self.origin_y);
+        WriteCoord(MSG_ENTITY, self.origin_z);
+    }
+
+    if (flChanged & ESF_ANGLES)
+    {
+        // hundredths of a degree, -180..180
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+    }
+
+    if (flChanged & ESF_VELOCITY)
+    {
+        WriteCoord(MSG_ENTITY, self.velocity_x);
+        WriteCoord(MSG_ENTITY, self.velocity_y);
+        WriteCoord(MSG_ENTITY, self.velocity_z);
+    }
+
+    if (flChanged & ESF_FLAGS)
+        WriteFloat(MSG_ENTITY, self.flags);
+
+    if (flChanged & ESF_EFFECTS)
+        WriteFloat(MSG_ENTITY, self.effects);
+
+    if (flChanged & ESF_MODEL)
+        WriteShort(MSG_ENTITY, self.modelindex);
+
+    if (flChanged & ESF_HEALTH)
+    {
+        WriteShort(MSG_ENTITY, self.health);
+        WriteShort(MSG_ENTITY, self.max_health);
+    }
+
+    if (flChanged & ESF_MISC)
+    {
+		WriteString(MSG_ENTITY, self.displayname);
+		WriteByte(MSG_ENTITY, self.speed);
+		WriteByte(MSG_ENTITY, self.level);
+    }
+
+    if (flChanged & ESF_STATE)
+    {
+		WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // was WriteByte(alpha), which turned 0.25 into 0
+		WriteByte(MSG_ENTITY, self.ai_mode);
+		WriteByte(MSG_ENTITY, self.movetype);
+    }
+
+    if (flChanged & ESF_EQUIPMENT)
+    {
+        WriteString(MSG_ENTITY, self.main_hand);
+        WriteString(MSG_ENTITY, self.off_hand);
+    }
+
+    if (flChanged & ESF_ANIMATION)
+    {
+        WriteByte(MSG_ENTITY, self.anistate);
+        WriteByte(MSG_ENTITY, self.attack_speed * 10); // tenths, so fractional speeds survive the byte
+		WriteByte(MSG_ENTITY, self.attack_seq); // changes on every attack so the client restarts the clip
+    }
+
+    return TRUE;
+};
+
+void() monster_respawn =
+{
+	tracebox(self.saveorigin, self.mins, self.maxs, self.saveorigin, MOVE_NORMAL, self);
+
+	// Blocked, wait a second
+	if (trace_startsolid || trace_fraction < 1)
+	{
+		self.nextthink = time + 1;
+		self.think = monster_respawn;
+		return;
+	}
+
+	// Safe to respawn now
+	setorigin(self, self.saveorigin);
+
+	self.solid = SOLID_SLIDEBOX;
+	self.deadflag = DEAD_NO;
+	self.takedamage = DAMAGE_AIM;
+	self.health = self.max_health;
+	self.radius_candamage = TRUE;
+	self.ai_mode = AI_IDLE;
+	self.anistate = ANISTATE_NONE; // was left on ANISTATE_DEATH, so it could get up still playing the death clip
+	self.blocking = FALSE;
+
+	self.think = monster_ai_think;
+	self.nextthink = time + 0.1;
+	
+	Monster_SendFlags(FALSE); // Send full delta snapshot
+	NPC_CommitState(self);
+};
+
+void() set_monster =
+{
+	if (self.model)
+		precache_model(self.model); // model
+	if (self.noise)
+		precache_sound(self.noise); // sight sound
+	if (self.noise1)
+		precache_sound(self.noise1); // attack sound
+	if (self.noise2)
+		precache_sound(self.noise2); // pain sound
+	if (self.noise3)
+		precache_sound(self.noise3); // death sound
+
+	self.solid = SOLID_SLIDEBOX;
+	self.movetype = MOVETYPE_STEP;
+	if (!self.max_health)
+		self.health = 1;
+	else
+		self.health = self.max_health;
+	self.takedamage = DAMAGE_AIM;
+	self.classname = "monster";
+	self.radius_candamage = TRUE; // can be affected by radius damage
+	self.flags |= FL_MONSTER;
+	self.view_ofs = '0 0 48';
+	self.th_die = monster_death;
+	
+	self.idealangles_y = random()*360;
+
+	if (!self.sight_range)
+		self.sight_range = 500;
+	if (!self.exp)
+		self.exp = 1;
+	if (!self.noise)
+		self.noise = "monsters/sight1.wav";
+	if (!self.ai_move_dist)
+		self.ai_move_dist = 2000;
+	if (!self.attack_length)
+		self.attack_length = 64;
+
+	makevectors(self.angles);
+	self.saveorigin = self.origin; // stash initial spawn spot
+
+	setmodel(self, self.model);
+	setsize(self, [-16, -16, 0], [16, 16, 56]);
+
+	self.flags |= FL_FINDABLE_NONSOLID;
+	
+	movetofloor(self); 
+	
+	self.think = monster_ai_think;
+	self.nextthink = time + 0.1 + random()*1; // stagger start think
+	
+	self.SendEntity = Monster_SendEntity;
+	NPC_CommitState(self);
+};

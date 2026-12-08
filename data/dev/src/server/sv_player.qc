@@ -1259,6 +1259,7 @@ void() PlayerPreThink =
 		self.menu_last_seen = self.menu;
 		self.inv_dirty = TRUE;
 		self.spells_dirty = TRUE;
+		self.inv_full_resend = TRUE; // next inventory send is the full list (SendPlayerInventory)
 	}
 	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK) && self.inv_dirty)
 	{
@@ -1317,7 +1318,7 @@ float(entity p) Player_PitchQ =
 // (and again after packet loss), so it must only write data.
 // Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
 // seen on the other end (pitch changes under 2 degrees, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
-#define PLAYER_ORG_SEND_EPSILON_SQ 0.015625 // (1/8 unit)^2, see ORIGIN below
+// PLAYER_ORG_SEND_EPSILON_SQ lives in sv_defs.qc now (shared with monsters / allies).
 
 void(float flIsNew) Player_SendFlags =
 {
@@ -1334,6 +1335,7 @@ void(float flIsNew) Player_SendFlags =
         flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
                     ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION |
                     ESF_MISC | ESF_MODEL | ESF_NAME | ESF_GUILD;
+        self.equip_send_mask = EQUIP_SEND_ALL;
     }
     else
     {
@@ -1373,17 +1375,20 @@ void(float flIsNew) Player_SendFlags =
         if (self.pvp != self.last_pvp)
             flChanged |= ESF_PVP;
 
-        // EQUIPMENT
-        if (self.main_hand != self.last_main_hand ||
-            self.off_hand != self.last_off_hand ||
-            self.armorname != self.last_armorname ||
-			self.helmetname != self.last_helmetname ||
-			self.greavesname != self.last_greavesname ||
-			self.capename != self.last_capename ||
-			self.bootsname != self.last_bootsname ||
-			self.shouldersname != self.last_shouldersname ||
-			self.glovesname != self.last_glovesname)
-            flChanged |= ESF_EQUIPMENT;
+        // EQUIPMENT: only the changed slots are written (mask, see Player_SendEntity). The mask is
+        // rebuilt from scratch on every SendFlags call (once a frame, PlayerPostThink), so a slot that
+        // changed last frame is already in last_* and won't be sent twice.
+        self.equip_send_mask = 0;
+        if (self.main_hand != self.last_main_hand) self.equip_send_mask |= EQUIP_SEND_MAINHAND;
+        if (self.off_hand != self.last_off_hand) self.equip_send_mask |= EQUIP_SEND_OFFHAND;
+        if (self.armorname != self.last_armorname) self.equip_send_mask |= EQUIP_SEND_ARMOR;
+        if (self.helmetname != self.last_helmetname) self.equip_send_mask |= EQUIP_SEND_HELMET;
+        if (self.greavesname != self.last_greavesname) self.equip_send_mask |= EQUIP_SEND_GREAVES;
+        if (self.capename != self.last_capename) self.equip_send_mask |= EQUIP_SEND_CAPE;
+        if (self.bootsname != self.last_bootsname) self.equip_send_mask |= EQUIP_SEND_BOOTS;
+        if (self.shouldersname != self.last_shouldersname) self.equip_send_mask |= EQUIP_SEND_SHOULDERS;
+        if (self.glovesname != self.last_glovesname) self.equip_send_mask |= EQUIP_SEND_GLOVES;
+        if (self.equip_send_mask) flChanged |= ESF_EQUIPMENT;
 
         // ANIMATION
         if (self.anistate != self.last_anistate ||
@@ -1537,24 +1542,29 @@ void() PlayerPostThink_Game =
 		Player_VelocityPush(150); // step dodge speed
 	//
 	
+	// Health potion: ticks every 0.25 s instead of 0.1 s, healing 2.5x per tick — same total healing
+	// over the same time, but the health stat (sent on change) goes out 4x a second instead of 10x.
 	if (self.healthpot_heal_remaining > 0 && time > self.healthpot_finished) // health potion - apply ongoing healing
 	{
 		if (self.health >= self.max_health)
 			self.healthpot_heal_remaining = 0;
 
-		self.health = min(self.max_health, self.health + self.healthpot_heal_rate);
-		self.healthpot_heal_remaining -= self.healthpot_heal_rate;
-		self.healthpot_finished = time + 0.1; // how fast to tick
+		float tick_heal = self.healthpot_heal_rate * 2.5;
+		self.health = min(self.max_health, self.health + tick_heal);
+		self.healthpot_heal_remaining -= tick_heal;
+		self.healthpot_finished = time + 0.25; // how fast to tick
 	}
 
+	// Mana potion: same 0.25 s tick as the health potion above.
 	if (self.manapot_heal_remaining > 0 && time > self.manapot_finished) // mana potion - apply ongoing increase
 	{
 		if (self.mana >= self.max_mana)
 			self.manapot_heal_remaining = 0;
 
-		self.mana = min(self.max_mana, self.mana + self.manapot_heal_rate);
-		self.manapot_heal_remaining -= self.manapot_heal_rate;
-		self.manapot_finished = time + 0.1; // how fast to tick`
+		float tick_heal = self.manapot_heal_rate * 2.5;
+		self.mana = min(self.max_mana, self.mana + tick_heal);
+		self.manapot_heal_remaining -= tick_heal;
+		self.manapot_finished = time + 0.25; // how fast to tick
 	}
 
 	// not in combat
@@ -1982,18 +1992,23 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     if (flChanged & ESF_LEVEL) WriteByte(MSG_ENTITY, self.level);
     if (flChanged & ESF_PVP)   WriteByte(MSG_ENTITY, self.pvp);
 
-    // --- EQUIPMENT ---
+    // --- EQUIPMENT --- only the slots in the mask (Player_SendFlags). Mask 0 means a full send:
+    // a client seeing the entity for the first time, a reconnect, or a re-send after packet loss.
     if (flChanged & ESF_EQUIPMENT)
     {
-        WriteString(MSG_ENTITY, self.main_hand);
-        WriteString(MSG_ENTITY, self.off_hand);
-        WriteString(MSG_ENTITY, self.armorname);
-		WriteString(MSG_ENTITY, self.helmetname);
-		WriteString(MSG_ENTITY, self.greavesname); // cl_main.qc reads it after the helmet
-		WriteString(MSG_ENTITY, self.capename); // and the cape after the greaves (2026-12-07)
-		WriteString(MSG_ENTITY, self.bootsname); // and the boots after the cape (2026-12-07)
-		WriteString(MSG_ENTITY, self.shouldersname); // and the shoulders after the boots (2026-12-07)
-		WriteString(MSG_ENTITY, self.glovesname); // and the gloves after the shoulders (2026-12-07)
+        float eqmask = self.equip_send_mask;
+        if (eqmask == 0)
+            eqmask = EQUIP_SEND_ALL;
+        WriteShort(MSG_ENTITY, eqmask);
+        if (eqmask & EQUIP_SEND_MAINHAND) WriteString(MSG_ENTITY, self.main_hand);
+        if (eqmask & EQUIP_SEND_OFFHAND) WriteString(MSG_ENTITY, self.off_hand);
+        if (eqmask & EQUIP_SEND_ARMOR) WriteString(MSG_ENTITY, self.armorname);
+        if (eqmask & EQUIP_SEND_HELMET) WriteString(MSG_ENTITY, self.helmetname);
+        if (eqmask & EQUIP_SEND_GREAVES) WriteString(MSG_ENTITY, self.greavesname);
+        if (eqmask & EQUIP_SEND_CAPE) WriteString(MSG_ENTITY, self.capename);
+        if (eqmask & EQUIP_SEND_BOOTS) WriteString(MSG_ENTITY, self.bootsname);
+        if (eqmask & EQUIP_SEND_SHOULDERS) WriteString(MSG_ENTITY, self.shouldersname);
+        if (eqmask & EQUIP_SEND_GLOVES) WriteString(MSG_ENTITY, self.glovesname);
     }
 
     // --- ANIMATION & ACTION STATES ---

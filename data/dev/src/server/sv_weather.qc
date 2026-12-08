@@ -58,6 +58,8 @@ float weather_storm_level;   // eased like the clients do it, sets how often lig
 #define STORM_FADE_TIME 20         // same as RAIN_FADE_TIME in cl_weather.qc
 #define LIGHTNING_START_LEVEL 0.2  // no strikes until the storm has built up this far
 #define LIGHTNING_SHARE_DIST 2500  // a strike also counts for players this close to it
+#define LIGHTNING_SEND_DIST 14000 // only players this close get the strike: the client ignores strikes
+                                  // further away (BOLT_MAX_DIST, cl_storm.qc), so this changes nothing visible
 #define LIGHTNING_SHEET_CHANCE 0.3 // share of strikes that only light up the clouds
 
 // Random number in [lo, hi]. Swaps the bounds if a cvar was set the wrong way round.
@@ -181,22 +183,34 @@ void(entity pl) Lightning_Strike =
 		d = 2500 + 5000 * random();
 	org = pl.origin + [cos(a) * d, sin(a) * d, 0];
 
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_LIGHTNING);
-	WriteCoord(MSG_MULTICAST, org_x);
-	WriteCoord(MSG_MULTICAST, org_y);
-	WriteByte(MSG_MULTICAST, floor(random() * 256)); // bolt shape, the same on every client
-	WriteByte(MSG_MULTICAST, kind);
-	multicast(org, MULTICAST_ALL); // unreliable: a lost flash doesn't matter
-
-	// players near it saw it too, they don't need their own straight away
+	// One seed for every client: players standing together see the same bolt (cl_storm.qc)
+	float seed = floor(random() * 256);
 	interval = cvar("sv_lightning_min");
+
+	// Only players close enough to see the strike get it. A broadcast used to send every strike
+	// to every player on the server, however far away, and a strike per player per few seconds
+	// during a storm scales with the square of the player count.
 	for (p = world; (p = find(p, classname, "player")); )
 	{
-		if (p == pl)
+		if (!p.loggedin)
 			continue;
-		if (vlen([p.origin_x - org_x, p.origin_y - org_y, 0]) < LIGHTNING_SHARE_DIST)
-			p.storm_next_strike = max(p.storm_next_strike, time + interval * 0.5);
+		float dist = vlen([p.origin_x - org_x, p.origin_y - org_y, 0]);
+		if (p != pl)
+		{
+			// players near it saw it too, they don't need their own straight away
+			if (dist < LIGHTNING_SHARE_DIST)
+				p.storm_next_strike = max(p.storm_next_strike, time + interval * 0.5);
+		}
+		if (dist > LIGHTNING_SEND_DIST)
+			continue;
+		msg_entity = p;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_LIGHTNING);
+		WriteCoord(MSG_MULTICAST, org_x);
+		WriteCoord(MSG_MULTICAST, org_y);
+		WriteByte(MSG_MULTICAST, seed); // bolt shape, the same on every client
+		WriteByte(MSG_MULTICAST, kind);
+		multicast(org, MULTICAST_ONE); // unreliable: a lost flash doesn't matter
 	}
 };
 

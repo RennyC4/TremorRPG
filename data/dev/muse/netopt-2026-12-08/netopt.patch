@@ -1,0 +1,498 @@
+diff --git a/data/dev/src/client/cl_main.qc b/data/dev/src/client/cl_main.qc
+index 29ab8c9..a7e6882 100644
+--- a/data/dev/src/client/cl_main.qc
++++ b/data/dev/src/client/cl_main.qc
+@@ -142,6 +142,18 @@ void() CSQC_DrawMonsterPlaques;
+ #define ESF_ANIMATION     2048    // 0b0000100000000000
+ #define ESF_MISC          4096    // 0b0001000000000000
+ 
++// Equipment slot bits for the ESF_EQUIPMENT mask (sv_player.qc, 2026-12-08): must match sv_defs.qc
++#define EQUIP_SEND_MAINHAND   1
++#define EQUIP_SEND_OFFHAND    2
++#define EQUIP_SEND_ARMOR      4
++#define EQUIP_SEND_HELMET     8
++#define EQUIP_SEND_GREAVES    16
++#define EQUIP_SEND_CAPE       32
++#define EQUIP_SEND_BOOTS      64
++#define EQUIP_SEND_SHOULDERS  128
++#define EQUIP_SEND_GLOVES     256
++#define EQUIP_SEND_ALL        511
++
+ void() Hud_UpdateScores;
+ void(vector virtmin, vector virtsize) Hud_Scoreboard;
+ static void(float seat, vector mn, vector sz) renderscene_helper;
+@@ -900,14 +912,30 @@ void() CSQC_Parse_Event =
+ 	int i;
+ 	float event = readbyte();
+ 
+-	// inventory update
++	// inventory update: full list (mode 0) or only the changed slots (mode 1, sv_inventory.qc).
++	// The delta arrives on the reliable channel, in order, so the local list stays in sync.
+ 	if (event == CSQC_INVENTORY)
+ 	{
+-        inv_count = readbyte();
+-        for (i = 0; i < inv_count; i++)
++        float inv_mode = readbyte();
++        if (inv_mode == 0)
+         {
+-            inventory[i] = readstring();
+-            inventory_count[i] = readfloat();
++            inv_count = readbyte();
++            for (i = 0; i < inv_count; i++)
++            {
++                inventory[i] = readstring();
++                inventory_count[i] = readfloat();
++            }
++        }
++        else
++        {
++            inv_count = readbyte();
++            float nchanged = readbyte();
++            for (i = 0; i < nchanged; i++)
++            {
++                float idx = readbyte();
++                inventory[idx] = readstring();
++                inventory_count[idx] = readfloat();
++            }
+         }
+ 	}
+ 	//
+@@ -1440,7 +1468,21 @@ void(float flIsNew) CSQC_Ent_Update =
+         if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); }
+         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
+         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
+-        if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); self.greavesname = readstring(); self.capename = readstring(); self.bootsname = readstring(); self.shouldersname = readstring(); self.glovesname = readstring(); }
++        // EQUIPMENT: a mask first, then only the changed slots (sv_player.qc, 2026-12-08).
++        // Slots not in the mask keep the value from the last update.
++        if (deltaFlags & ESF_EQUIPMENT)
++        {
++            float eqmask = readshort();
++            if (eqmask & EQUIP_SEND_MAINHAND) self.main_hand = readstring();
++            if (eqmask & EQUIP_SEND_OFFHAND) self.off_hand = readstring();
++            if (eqmask & EQUIP_SEND_ARMOR) self.armorname = readstring();
++            if (eqmask & EQUIP_SEND_HELMET) self.helmetname = readstring();
++            if (eqmask & EQUIP_SEND_GREAVES) self.greavesname = readstring();
++            if (eqmask & EQUIP_SEND_CAPE) self.capename = readstring();
++            if (eqmask & EQUIP_SEND_BOOTS) self.bootsname = readstring();
++            if (eqmask & EQUIP_SEND_SHOULDERS) self.shouldersname = readstring();
++            if (eqmask & EQUIP_SEND_GLOVES) self.glovesname = readstring();
++        }
+         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
+         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
+         if (deltaFlags & ESF_GUILD) self.guildname = readstring(); // drawn under the name tag (cl_social.qc)
+diff --git a/data/dev/src/server/sv_ally.qc b/data/dev/src/server/sv_ally.qc
+index 8cee083..a9b0ddb 100644
+--- a/data/dev/src/server/sv_ally.qc
++++ b/data/dev/src/server/sv_ally.qc
+@@ -20,13 +20,21 @@ void(float flIsNew) Ally_SendFlags =
+ 		flChanged = ALLY_SEND_ALL;
+ 	else
+ 	{
+-		if (self.origin_x != self.last_origin_x || self.origin_y != self.last_origin_y) flChanged |= ALLY_SEND_XY;
+-		if (self.origin_z != self.last_origin_z) flChanged |= ALLY_SEND_Z;
++		// ORIGIN: 1/8-unit dead zone, as players have (Player_SendFlags / Monster_SendFlags).
++		// Guards patrol by origin stepping with fractional terrain adjustments, so exact compares
++		// resent the position on drift nobody can see. XY and Z stay separate (Ally_SendEntity).
++		vector org_d = self.origin - self.last_origin;
++		if (org_d_x * org_d_x + org_d_y * org_d_y > PLAYER_ORG_SEND_EPSILON_SQ) flChanged |= ALLY_SEND_XY;
++		if (fabs(org_d_z) > 0.125) flChanged |= ALLY_SEND_Z;
+ 		if (Net_AngleQ(self.angles_y) != self.last_angles_q_y) flChanged |= ALLY_SEND_YAW; // compared as sent
+ 		if (Ally_NetAnim(self.anistate, self.ai_mode) != Ally_NetAnim(self.last_anistate, self.last_ai_mode)) flChanged |= ALLY_SEND_ANIM;
+ 		if (self.modelindex != self.last_modelindex || self.attack_speed != self.last_attack_speed) flChanged |= ALLY_SEND_INIT;
+ 	}
+ 
++	// Dead-zone baselines: only the parts actually sent update last_origin (see Monster_SendFlags).
++	if (flChanged & ALLY_SEND_XY) { self.last_origin_x = self.origin_x; self.last_origin_y = self.origin_y; }
++	if (flChanged & ALLY_SEND_Z) self.last_origin_z = self.origin_z;
++
+ 	self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
+ };
+ 
+diff --git a/data/dev/src/server/sv_defs.qc b/data/dev/src/server/sv_defs.qc
+index aaa759e..55d011a 100644
+--- a/data/dev/src/server/sv_defs.qc
++++ b/data/dev/src/server/sv_defs.qc
+@@ -2599,6 +2599,10 @@ var float PART_ARROW_HITWALL;
+ .float inv_count;
+ .string inventory[MAX_INVENTORY];
+ .float inventory_count[MAX_INVENTORY]; // stack counts
++.string last_inventory[MAX_INVENTORY]; // last sent to CSQC (SendPlayerInventory, delta sends)
++.float last_inventory_count[MAX_INVENTORY];
++.float last_inv_count;
++.float inv_full_resend; // next inventory send is the full list (menu just opened)
+ .float read_inv_count; // used for reading how many items the player has on resuming character
+ .float npc_vendor; // for csqc button drawing
+ 
+@@ -2646,6 +2650,23 @@ const float TIME_NIGHT = 3;
+ #define ESF_ANIMATION     2048    // 0b0000100000000000
+ #define ESF_MISC          4096    // 0b0001000000000000
+ 
++// Equipment slot bits for equip_send_mask (Player_SendFlags / Player_SendEntity, 2026-12-08):
++// only the changed slots are written, instead of all 9 names on any change.
++#define EQUIP_SEND_MAINHAND   1
++#define EQUIP_SEND_OFFHAND    2
++#define EQUIP_SEND_ARMOR      4
++#define EQUIP_SEND_HELMET     8
++#define EQUIP_SEND_GREAVES    16
++#define EQUIP_SEND_CAPE       32
++#define EQUIP_SEND_BOOTS      64
++#define EQUIP_SEND_SHOULDERS  128
++#define EQUIP_SEND_GLOVES     256
++#define EQUIP_SEND_ALL        511
++
++// (1/8 unit)^2: origin moves smaller than this aren't sent on their own (Player_SendFlags).
++// Shared with monsters / allies (sv_enemy.qc, sv_ally.qc) so the same dead zone applies.
++#define PLAYER_ORG_SEND_EPSILON_SQ 0.015625
++
+ //
+ // Last sent values for network delta
+ //
+@@ -2688,6 +2709,7 @@ const float TIME_NIGHT = 3;
+ .string last_bootsname;
+ .string last_shouldersname;
+ .string last_glovesname;
++.float equip_send_mask; // equipment slots changed this frame, EQUIP_SEND_* (Player_SendFlags)
+ 
+ //
+ //
+diff --git a/data/dev/src/server/sv_enemy.qc b/data/dev/src/server/sv_enemy.qc
+index 9e382b6..008dac8 100644
+--- a/data/dev/src/server/sv_enemy.qc
++++ b/data/dev/src/server/sv_enemy.qc
+@@ -151,6 +151,8 @@ void(string lootfile, vector pos) Spawn_LootChest =
+ void(float flIsNew) Monster_SendFlags =
+ {
+     float flChanged = 0;
++    // velocity in whole units, as players do (see below)
++    vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
+ 
+     if (flIsNew)
+     {
+@@ -159,10 +161,20 @@ void(float flIsNew) Monster_SendFlags =
+     }
+     else
+     {
+-        if (self.origin != self.last_origin) flChanged |= ESF_ORIGIN;
++        // ORIGIN: same 1/8-unit dead zone as players (Player_SendFlags): monster origin steps are
++        // fractional too (terrain hugging, sv_enemy_ai.qc), and every sub-epsilon step used to resend
++        // the origin to every client in range. The exact origin still goes with a velocity / flags
++        // change, so a stop or landing is never seen at a stale position.
++        vector org_d = self.origin - self.last_origin;
++        if (org_d * org_d > PLAYER_ORG_SEND_EPSILON_SQ)
++            flChanged |= ESF_ORIGIN;
++        else if (org_d != '0 0 0' && (vel_q != self.last_velocity || self.flags != self.last_flags))
++            flChanged |= ESF_ORIGIN;
+         // only yaw and roll are sent (pitch from PitchToTarget is server-side only), compared as sent
+         if (Net_AngleQ(self.angles_y) != self.last_angles_q_y || Net_AngleQ(self.angles_z) != self.last_angles_q_z) flChanged |= ESF_ANGLES;
+-        if (self.velocity != self.last_velocity) flChanged |= ESF_VELOCITY;
++        // VELOCITY: compared in whole units — knockback decay changes it by fractions every physics
++        // tick, and every one of those used to resend the velocity block.
++        if (vel_q != self.last_velocity) flChanged |= ESF_VELOCITY;
+         if (self.flags != self.last_flags) flChanged |= ESF_FLAGS;
+         if (self.effects != self.last_effects) flChanged |= ESF_EFFECTS;
+         if (self.health != self.last_health || self.max_health != self.last_max_health) flChanged |= ESF_HEALTH;
+@@ -174,6 +186,14 @@ void(float flIsNew) Monster_SendFlags =
+ 		if (self.alpha != self.last_alpha || self.ai_mode != self.last_ai_mode || self.movetype != self.last_movetype) flChanged |= ESF_STATE;
+     }
+ 
++    // Remember the sent origin / velocity, but only for the parts actually sent: they are the dead-zone
++    // baselines, so a sub-epsilon move must NOT update them (the next think measures from the last sent
++    // position, and the accumulated drift still goes out). The rest is snapshotted in NPC_CommitState,
++    // called right after this. last_origin is also the AI stuck-detection baseline (sv_enemy_ai.qc);
++    // it still updates every think while the monster moves, and freezes while it is stuck, as before.
++    if (flChanged & ESF_ORIGIN) self.last_origin = self.origin;
++    if (flChanged & ESF_VELOCITY) self.last_velocity = vel_q;
++
+     self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
+ };
+ 
+diff --git a/data/dev/src/server/sv_inventory.qc b/data/dev/src/server/sv_inventory.qc
+index 9dec818..4376cd9 100644
+--- a/data/dev/src/server/sv_inventory.qc
++++ b/data/dev/src/server/sv_inventory.qc
+@@ -683,18 +683,65 @@ void(string itemname, float which) CSEv_User_EquipRing_sf =
+ void(entity player) SendPlayerInventory =
+ {
+     float i;
++    float nchanged = 0;
++
++    // How many slots differ from what the client was last sent. A changed count means the list
++    // shifted (an item was added / removed), so the delta would be most of the list: send it whole.
++    if (!player.inv_full_resend)
++    {
++        if (player.inv_count != player.last_inv_count)
++            nchanged = 999;
++        else
++        {
++            for (i = 0; i < player.inv_count; i++)
++            {
++                if (player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
++                    nchanged++;
++            }
++        }
++    }
+ 
+ 	msg_entity = player;
+ 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+ 	WriteByte(MSG_MULTICAST, CSQC_INVENTORY);
+-	WriteByte(MSG_MULTICAST, player.inv_count);
+ 
+-    for (i = 0; i < player.inv_count; i++)
+-    {
+-        WriteString(MSG_MULTICAST, player.inventory[i]);
+-        WriteFloat(MSG_MULTICAST, player.inventory_count[i]);
+-    }
++	// Full list: first send after a menu opens, or so many slots changed that a delta would be
++	// bigger than the list itself. Otherwise only the changed slots go out (mode 1).
++	if (player.inv_full_resend || nchanged > 12)
++	{
++		WriteByte(MSG_MULTICAST, 0); // full list
++		WriteByte(MSG_MULTICAST, player.inv_count);
++		for (i = 0; i < player.inv_count; i++)
++		{
++			WriteString(MSG_MULTICAST, player.inventory[i]);
++			WriteFloat(MSG_MULTICAST, player.inventory_count[i]);
++		}
++	}
++	else
++	{
++		WriteByte(MSG_MULTICAST, 1); // delta: only the changed slots
++		WriteByte(MSG_MULTICAST, player.inv_count);
++		WriteByte(MSG_MULTICAST, nchanged);
++		for (i = 0; i < player.inv_count; i++)
++		{
++			if (player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
++			{
++				WriteByte(MSG_MULTICAST, i);
++				WriteString(MSG_MULTICAST, player.inventory[i]);
++				WriteFloat(MSG_MULTICAST, player.inventory_count[i]);
++			}
++		}
++	}
+ 	multicast(self.origin, MULTICAST_ONE_R);
++
++	// Remember what the client has now, so the next send is a delta against it
++	for (i = 0; i < player.inv_count; i++)
++	{
++		player.last_inventory[i] = player.inventory[i];
++		player.last_inventory_count[i] = player.inventory_count[i];
++	}
++	player.last_inv_count = player.inv_count;
++	player.inv_full_resend = FALSE;
+ };
+ 
+ // called whenever we need to send inventory data to CSQC from an NPC ONLY
+diff --git a/data/dev/src/server/sv_npc.qc b/data/dev/src/server/sv_npc.qc
+index e5aa826..672d677 100644
+--- a/data/dev/src/server/sv_npc.qc
++++ b/data/dev/src/server/sv_npc.qc
+@@ -405,13 +405,15 @@ float(entity npc, entity player) NPC_CountTurnInQuests =
+ //
+ // NPC_CommitState - Networking, mostly used for monsters / npcs
+ //
+-
++// Snapshot of the last sent values. Origin / velocity are NOT snapshotted here: they have dead zones
++// (Monster_SendFlags / Ally_SendFlags), so they are snapshotted there, only when actually sent —
++// snapshotting them here every think would move the baseline under unsent drift and the client
++// would never catch up.
++//
+ void(entity e) NPC_CommitState =
+ {
+-    e.last_origin = e.origin;
+     e.last_angles = e.angles;
+     e.last_angles_q = [Net_AngleQ(e.angles_x), Net_AngleQ(e.angles_y), Net_AngleQ(e.angles_z)]; // angles as sent
+-    e.last_velocity = e.velocity;
+     e.last_flags = e.flags;
+     e.last_effects = e.effects;
+     e.last_health = e.health;
+diff --git a/data/dev/src/server/sv_player.qc b/data/dev/src/server/sv_player.qc
+index d74a1da..f781524 100644
+--- a/data/dev/src/server/sv_player.qc
++++ b/data/dev/src/server/sv_player.qc
+@@ -1259,6 +1259,7 @@ void() PlayerPreThink =
+ 		self.menu_last_seen = self.menu;
+ 		self.inv_dirty = TRUE;
+ 		self.spells_dirty = TRUE;
++		self.inv_full_resend = TRUE; // next inventory send is the full list (SendPlayerInventory)
+ 	}
+ 	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK) && self.inv_dirty)
+ 	{
+@@ -1317,7 +1318,7 @@ float(entity p) Player_PitchQ =
+ // (and again after packet loss), so it must only write data.
+ // Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
+ // seen on the other end (pitch changes under 2 degrees, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
+-#define PLAYER_ORG_SEND_EPSILON_SQ 0.015625 // (1/8 unit)^2, see ORIGIN below
++// PLAYER_ORG_SEND_EPSILON_SQ lives in sv_defs.qc now (shared with monsters / allies).
+ 
+ void(float flIsNew) Player_SendFlags =
+ {
+@@ -1334,6 +1335,7 @@ void(float flIsNew) Player_SendFlags =
+         flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
+                     ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION |
+                     ESF_MISC | ESF_MODEL | ESF_NAME | ESF_GUILD;
++        self.equip_send_mask = EQUIP_SEND_ALL;
+     }
+     else
+     {
+@@ -1373,17 +1375,20 @@ void(float flIsNew) Player_SendFlags =
+         if (self.pvp != self.last_pvp)
+             flChanged |= ESF_PVP;
+ 
+-        // EQUIPMENT
+-        if (self.main_hand != self.last_main_hand ||
+-            self.off_hand != self.last_off_hand ||
+-            self.armorname != self.last_armorname ||
+-			self.helmetname != self.last_helmetname ||
+-			self.greavesname != self.last_greavesname ||
+-			self.capename != self.last_capename ||
+-			self.bootsname != self.last_bootsname ||
+-			self.shouldersname != self.last_shouldersname ||
+-			self.glovesname != self.last_glovesname)
+-            flChanged |= ESF_EQUIPMENT;
++        // EQUIPMENT: only the changed slots are written (mask, see Player_SendEntity). The mask is
++        // rebuilt from scratch on every SendFlags call (once a frame, PlayerPostThink), so a slot that
++        // changed last frame is already in last_* and won't be sent twice.
++        self.equip_send_mask = 0;
++        if (self.main_hand != self.last_main_hand) self.equip_send_mask |= EQUIP_SEND_MAINHAND;
++        if (self.off_hand != self.last_off_hand) self.equip_send_mask |= EQUIP_SEND_OFFHAND;
++        if (self.armorname != self.last_armorname) self.equip_send_mask |= EQUIP_SEND_ARMOR;
++        if (self.helmetname != self.last_helmetname) self.equip_send_mask |= EQUIP_SEND_HELMET;
++        if (self.greavesname != self.last_greavesname) self.equip_send_mask |= EQUIP_SEND_GREAVES;
++        if (self.capename != self.last_capename) self.equip_send_mask |= EQUIP_SEND_CAPE;
++        if (self.bootsname != self.last_bootsname) self.equip_send_mask |= EQUIP_SEND_BOOTS;
++        if (self.shouldersname != self.last_shouldersname) self.equip_send_mask |= EQUIP_SEND_SHOULDERS;
++        if (self.glovesname != self.last_glovesname) self.equip_send_mask |= EQUIP_SEND_GLOVES;
++        if (self.equip_send_mask) flChanged |= ESF_EQUIPMENT;
+ 
+         // ANIMATION
+         if (self.anistate != self.last_anistate ||
+@@ -1537,24 +1542,29 @@ void() PlayerPostThink_Game =
+ 		Player_VelocityPush(150); // step dodge speed
+ 	//
+ 	
++	// Health potion: ticks every 0.25 s instead of 0.1 s, healing 2.5x per tick — same total healing
++	// over the same time, but the health stat (sent on change) goes out 4x a second instead of 10x.
+ 	if (self.healthpot_heal_remaining > 0 && time > self.healthpot_finished) // health potion - apply ongoing healing
+ 	{
+ 		if (self.health >= self.max_health)
+ 			self.healthpot_heal_remaining = 0;
+ 
+-		self.health = min(self.max_health, self.health + self.healthpot_heal_rate);
+-		self.healthpot_heal_remaining -= self.healthpot_heal_rate;
+-		self.healthpot_finished = time + 0.1; // how fast to tick
++		float tick_heal = self.healthpot_heal_rate * 2.5;
++		self.health = min(self.max_health, self.health + tick_heal);
++		self.healthpot_heal_remaining -= tick_heal;
++		self.healthpot_finished = time + 0.25; // how fast to tick
+ 	}
+ 
++	// Mana potion: same 0.25 s tick as the health potion above.
+ 	if (self.manapot_heal_remaining > 0 && time > self.manapot_finished) // mana potion - apply ongoing increase
+ 	{
+ 		if (self.mana >= self.max_mana)
+ 			self.manapot_heal_remaining = 0;
+ 
+-		self.mana = min(self.max_mana, self.mana + self.manapot_heal_rate);
+-		self.manapot_heal_remaining -= self.manapot_heal_rate;
+-		self.manapot_finished = time + 0.1; // how fast to tick`
++		float tick_heal = self.manapot_heal_rate * 2.5;
++		self.mana = min(self.max_mana, self.mana + tick_heal);
++		self.manapot_heal_remaining -= tick_heal;
++		self.manapot_finished = time + 0.25; // how fast to tick
+ 	}
+ 
+ 	// not in combat
+@@ -1982,18 +1992,23 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
+     if (flChanged & ESF_LEVEL) WriteByte(MSG_ENTITY, self.level);
+     if (flChanged & ESF_PVP)   WriteByte(MSG_ENTITY, self.pvp);
+ 
+-    // --- EQUIPMENT ---
++    // --- EQUIPMENT --- only the slots in the mask (Player_SendFlags). Mask 0 means a full send:
++    // a client seeing the entity for the first time, a reconnect, or a re-send after packet loss.
+     if (flChanged & ESF_EQUIPMENT)
+     {
+-        WriteString(MSG_ENTITY, self.main_hand);
+-        WriteString(MSG_ENTITY, self.off_hand);
+-        WriteString(MSG_ENTITY, self.armorname);
+-		WriteString(MSG_ENTITY, self.helmetname);
+-		WriteString(MSG_ENTITY, self.greavesname); // cl_main.qc reads it after the helmet
+-		WriteString(MSG_ENTITY, self.capename); // and the cape after the greaves (2026-12-07)
+-		WriteString(MSG_ENTITY, self.bootsname); // and the boots after the cape (2026-12-07)
+-		WriteString(MSG_ENTITY, self.shouldersname); // and the shoulders after the boots (2026-12-07)
+-		WriteString(MSG_ENTITY, self.glovesname); // and the gloves after the shoulders (2026-12-07)
++        float eqmask = self.equip_send_mask;
++        if (eqmask == 0)
++            eqmask = EQUIP_SEND_ALL;
++        WriteShort(MSG_ENTITY, eqmask);
++        if (eqmask & EQUIP_SEND_MAINHAND) WriteString(MSG_ENTITY, self.main_hand);
++        if (eqmask & EQUIP_SEND_OFFHAND) WriteString(MSG_ENTITY, self.off_hand);
++        if (eqmask & EQUIP_SEND_ARMOR) WriteString(MSG_ENTITY, self.armorname);
++        if (eqmask & EQUIP_SEND_HELMET) WriteString(MSG_ENTITY, self.helmetname);
++        if (eqmask & EQUIP_SEND_GREAVES) WriteString(MSG_ENTITY, self.greavesname);
++        if (eqmask & EQUIP_SEND_CAPE) WriteString(MSG_ENTITY, self.capename);
++        if (eqmask & EQUIP_SEND_BOOTS) WriteString(MSG_ENTITY, self.bootsname);
++        if (eqmask & EQUIP_SEND_SHOULDERS) WriteString(MSG_ENTITY, self.shouldersname);
++        if (eqmask & EQUIP_SEND_GLOVES) WriteString(MSG_ENTITY, self.glovesname);
+     }
+ 
+     // --- ANIMATION & ACTION STATES ---
+diff --git a/data/dev/src/server/sv_weather.qc b/data/dev/src/server/sv_weather.qc
+index adda2a1..7a73bb3 100644
+--- a/data/dev/src/server/sv_weather.qc
++++ b/data/dev/src/server/sv_weather.qc
+@@ -58,6 +58,8 @@ float weather_storm_level;   // eased like the clients do it, sets how often lig
+ #define STORM_FADE_TIME 20         // same as RAIN_FADE_TIME in cl_weather.qc
+ #define LIGHTNING_START_LEVEL 0.2  // no strikes until the storm has built up this far
+ #define LIGHTNING_SHARE_DIST 2500  // a strike also counts for players this close to it
++#define LIGHTNING_SEND_DIST 14000 // only players this close get the strike: the client ignores strikes
++                                  // further away (BOLT_MAX_DIST, cl_storm.qc), so this changes nothing visible
+ #define LIGHTNING_SHEET_CHANCE 0.3 // share of strikes that only light up the clouds
+ 
+ // Random number in [lo, hi]. Swaps the bounds if a cvar was set the wrong way round.
+@@ -181,22 +183,34 @@ void(entity pl) Lightning_Strike =
+ 		d = 2500 + 5000 * random();
+ 	org = pl.origin + [cos(a) * d, sin(a) * d, 0];
+ 
+-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+-	WriteByte(MSG_MULTICAST, CSQC_LIGHTNING);
+-	WriteCoord(MSG_MULTICAST, org_x);
+-	WriteCoord(MSG_MULTICAST, org_y);
+-	WriteByte(MSG_MULTICAST, floor(random() * 256)); // bolt shape, the same on every client
+-	WriteByte(MSG_MULTICAST, kind);
+-	multicast(org, MULTICAST_ALL); // unreliable: a lost flash doesn't matter
+-
+-	// players near it saw it too, they don't need their own straight away
++	// One seed for every client: players standing together see the same bolt (cl_storm.qc)
++	float seed = floor(random() * 256);
+ 	interval = cvar("sv_lightning_min");
++
++	// Only players close enough to see the strike get it. A broadcast used to send every strike
++	// to every player on the server, however far away, and a strike per player per few seconds
++	// during a storm scales with the square of the player count.
+ 	for (p = world; (p = find(p, classname, "player")); )
+ 	{
+-		if (p == pl)
++		if (!p.loggedin)
++			continue;
++		float dist = vlen([p.origin_x - org_x, p.origin_y - org_y, 0]);
++		if (p != pl)
++		{
++			// players near it saw it too, they don't need their own straight away
++			if (dist < LIGHTNING_SHARE_DIST)
++				p.storm_next_strike = max(p.storm_next_strike, time + interval * 0.5);
++		}
++		if (dist > LIGHTNING_SEND_DIST)
+ 			continue;
+-		if (vlen([p.origin_x - org_x, p.origin_y - org_y, 0]) < LIGHTNING_SHARE_DIST)
+-			p.storm_next_strike = max(p.storm_next_strike, time + interval * 0.5);
++		msg_entity = p;
++		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
++		WriteByte(MSG_MULTICAST, CSQC_LIGHTNING);
++		WriteCoord(MSG_MULTICAST, org_x);
++		WriteCoord(MSG_MULTICAST, org_y);
++		WriteByte(MSG_MULTICAST, seed); // bolt shape, the same on every client
++		WriteByte(MSG_MULTICAST, kind);
++		multicast(org, MULTICAST_ONE); // unreliable: a lost flash doesn't matter
+ 	}
+ };
+ 

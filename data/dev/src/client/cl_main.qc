@@ -142,6 +142,18 @@ void() CSQC_DrawMonsterPlaques;
 #define ESF_ANIMATION     2048    // 0b0000100000000000
 #define ESF_MISC          4096    // 0b0001000000000000
 
+// Equipment slot bits for the ESF_EQUIPMENT mask (sv_player.qc, 2026-12-08): must match sv_defs.qc
+#define EQUIP_SEND_MAINHAND   1
+#define EQUIP_SEND_OFFHAND    2
+#define EQUIP_SEND_ARMOR      4
+#define EQUIP_SEND_HELMET     8
+#define EQUIP_SEND_GREAVES    16
+#define EQUIP_SEND_CAPE       32
+#define EQUIP_SEND_BOOTS      64
+#define EQUIP_SEND_SHOULDERS  128
+#define EQUIP_SEND_GLOVES     256
+#define EQUIP_SEND_ALL        511
+
 void() Hud_UpdateScores;
 void(vector virtmin, vector virtsize) Hud_Scoreboard;
 static void(float seat, vector mn, vector sz) renderscene_helper;
@@ -900,14 +912,30 @@ void() CSQC_Parse_Event =
 	int i;
 	float event = readbyte();
 
-	// inventory update
+	// inventory update: full list (mode 0) or only the changed slots (mode 1, sv_inventory.qc).
+	// The delta arrives on the reliable channel, in order, so the local list stays in sync.
 	if (event == CSQC_INVENTORY)
 	{
-        inv_count = readbyte();
-        for (i = 0; i < inv_count; i++)
+        float inv_mode = readbyte();
+        if (inv_mode == 0)
         {
-            inventory[i] = readstring();
-            inventory_count[i] = readfloat();
+            inv_count = readbyte();
+            for (i = 0; i < inv_count; i++)
+            {
+                inventory[i] = readstring();
+                inventory_count[i] = readfloat();
+            }
+        }
+        else
+        {
+            inv_count = readbyte();
+            float nchanged = readbyte();
+            for (i = 0; i < nchanged; i++)
+            {
+                float idx = readbyte();
+                inventory[idx] = readstring();
+                inventory_count[idx] = readfloat();
+            }
         }
 	}
 	//
@@ -1440,7 +1468,21 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); }
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
-        if (deltaFlags & ESF_EQUIPMENT) { self.main_hand = readstring(); self.off_hand = readstring(); self.armorname = readstring(); self.helmetname = readstring(); self.greavesname = readstring(); self.capename = readstring(); self.bootsname = readstring(); self.shouldersname = readstring(); self.glovesname = readstring(); }
+        // EQUIPMENT: a mask first, then only the changed slots (sv_player.qc, 2026-12-08).
+        // Slots not in the mask keep the value from the last update.
+        if (deltaFlags & ESF_EQUIPMENT)
+        {
+            float eqmask = readshort();
+            if (eqmask & EQUIP_SEND_MAINHAND) self.main_hand = readstring();
+            if (eqmask & EQUIP_SEND_OFFHAND) self.off_hand = readstring();
+            if (eqmask & EQUIP_SEND_ARMOR) self.armorname = readstring();
+            if (eqmask & EQUIP_SEND_HELMET) self.helmetname = readstring();
+            if (eqmask & EQUIP_SEND_GREAVES) self.greavesname = readstring();
+            if (eqmask & EQUIP_SEND_CAPE) self.capename = readstring();
+            if (eqmask & EQUIP_SEND_BOOTS) self.bootsname = readstring();
+            if (eqmask & EQUIP_SEND_SHOULDERS) self.shouldersname = readstring();
+            if (eqmask & EQUIP_SEND_GLOVES) self.glovesname = readstring();
+        }
         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
         if (deltaFlags & ESF_GUILD) self.guildname = readstring(); // drawn under the name tag (cl_social.qc)

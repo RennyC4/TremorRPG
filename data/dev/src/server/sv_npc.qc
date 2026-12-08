@@ -405,13 +405,15 @@ float(entity npc, entity player) NPC_CountTurnInQuests =
 //
 // NPC_CommitState - Networking, mostly used for monsters / npcs
 //
-
+// Snapshot of the last sent values. Origin / velocity are NOT snapshotted here: they have dead zones
+// (Monster_SendFlags / Ally_SendFlags), so they are snapshotted there, only when actually sent —
+// snapshotting them here every think would move the baseline under unsent drift and the client
+// would never catch up.
+//
 void(entity e) NPC_CommitState =
 {
-    e.last_origin = e.origin;
     e.last_angles = e.angles;
     e.last_angles_q = [Net_AngleQ(e.angles_x), Net_AngleQ(e.angles_y), Net_AngleQ(e.angles_z)]; // angles as sent
-    e.last_velocity = e.velocity;
     e.last_flags = e.flags;
     e.last_effects = e.effects;
     e.last_health = e.health;

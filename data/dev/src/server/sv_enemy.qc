@@ -151,6 +151,8 @@ void(string lootfile, vector pos) Spawn_LootChest =
 void(float flIsNew) Monster_SendFlags =
 {
     float flChanged = 0;
+    // velocity in whole units, as players do (see below)
+    vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
 
     if (flIsNew)
     {
@@ -159,10 +161,20 @@ void(float flIsNew) Monster_SendFlags =
     }
     else
     {
-        if (self.origin != self.last_origin) flChanged |= ESF_ORIGIN;
+        // ORIGIN: same 1/8-unit dead zone as players (Player_SendFlags): monster origin steps are
+        // fractional too (terrain hugging, sv_enemy_ai.qc), and every sub-epsilon step used to resend
+        // the origin to every client in range. The exact origin still goes with a velocity / flags
+        // change, so a stop or landing is never seen at a stale position.
+        vector org_d = self.origin - self.last_origin;
+        if (org_d * org_d > PLAYER_ORG_SEND_EPSILON_SQ)
+            flChanged |= ESF_ORIGIN;
+        else if (org_d != '0 0 0' && (vel_q != self.last_velocity || self.flags != self.last_flags))
+            flChanged |= ESF_ORIGIN;
         // only yaw and roll are sent (pitch from PitchToTarget is server-side only), compared as sent
         if (Net_AngleQ(self.angles_y) != self.last_angles_q_y || Net_AngleQ(self.angles_z) != self.last_angles_q_z) flChanged |= ESF_ANGLES;
-        if (self.velocity != self.last_velocity) flChanged |= ESF_VELOCITY;
+        // VELOCITY: compared in whole units — knockback decay changes it by fractions every physics
+        // tick, and every one of those used to resend the velocity block.
+        if (vel_q != self.last_velocity) flChanged |= ESF_VELOCITY;
         if (self.flags != self.last_flags) flChanged |= ESF_FLAGS;
         if (self.effects != self.last_effects) flChanged |= ESF_EFFECTS;
         if (self.health != self.last_health || self.max_health != self.last_max_health) flChanged |= ESF_HEALTH;
@@ -173,6 +185,14 @@ void(float flIsNew) Monster_SendFlags =
 		if (self.displayname != self.last_displayname || self.speed != self.last_speed || self.level != self.last_level) flChanged |= ESF_MISC;
 		if (self.alpha != self.last_alpha || self.ai_mode != self.last_ai_mode || self.movetype != self.last_movetype) flChanged |= ESF_STATE;
     }
+
+    // Remember the sent origin / velocity, but only for the parts actually sent: they are the dead-zone
+    // baselines, so a sub-epsilon move must NOT update them (the next think measures from the last sent
+    // position, and the accumulated drift still goes out). The rest is snapshotted in NPC_CommitState,
+    // called right after this. last_origin is also the AI stuck-detection baseline (sv_enemy_ai.qc);
+    // it still updates every think while the monster moves, and freezes while it is stuck, as before.
+    if (flChanged & ESF_ORIGIN) self.last_origin = self.origin;
+    if (flChanged & ESF_VELOCITY) self.last_velocity = vel_q;
 
     self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
 };

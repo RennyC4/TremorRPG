@@ -2599,6 +2599,10 @@ var float PART_ARROW_HITWALL;
 .float inv_count;
 .string inventory[MAX_INVENTORY];
 .float inventory_count[MAX_INVENTORY]; // stack counts
+.string last_inventory[MAX_INVENTORY]; // last sent to CSQC (SendPlayerInventory, delta sends)
+.float last_inventory_count[MAX_INVENTORY];
+.float last_inv_count;
+.float inv_full_resend; // next inventory send is the full list (menu just opened)
 .float read_inv_count; // used for reading how many items the player has on resuming character
 .float npc_vendor; // for csqc button drawing
 
@@ -2646,6 +2650,23 @@ const float TIME_NIGHT = 3;
 #define ESF_ANIMATION     2048    // 0b0000100000000000
 #define ESF_MISC          4096    // 0b0001000000000000
 
+// Equipment slot bits for equip_send_mask (Player_SendFlags / Player_SendEntity, 2026-12-08):
+// only the changed slots are written, instead of all 9 names on any change.
+#define EQUIP_SEND_MAINHAND   1
+#define EQUIP_SEND_OFFHAND    2
+#define EQUIP_SEND_ARMOR      4
+#define EQUIP_SEND_HELMET     8
+#define EQUIP_SEND_GREAVES    16
+#define EQUIP_SEND_CAPE       32
+#define EQUIP_SEND_BOOTS      64
+#define EQUIP_SEND_SHOULDERS  128
+#define EQUIP_SEND_GLOVES     256
+#define EQUIP_SEND_ALL        511
+
+// (1/8 unit)^2: origin moves smaller than this aren't sent on their own (Player_SendFlags).
+// Shared with monsters / allies (sv_enemy.qc, sv_ally.qc) so the same dead zone applies.
+#define PLAYER_ORG_SEND_EPSILON_SQ 0.015625
+
 //
 // Last sent values for network delta
 //
@@ -2688,6 +2709,7 @@ const float TIME_NIGHT = 3;
 .string last_bootsname;
 .string last_shouldersname;
 .string last_glovesname;
+.float equip_send_mask; // equipment slots changed this frame, EQUIP_SEND_* (Player_SendFlags)
 
 //
 //

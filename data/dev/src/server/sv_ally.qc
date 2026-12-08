@@ -20,12 +20,20 @@ void(float flIsNew) Ally_SendFlags =
 		flChanged = ALLY_SEND_ALL;
 	else
 	{
-		if (self.origin_x != self.last_origin_x || self.origin_y != self.last_origin_y) flChanged |= ALLY_SEND_XY;
-		if (self.origin_z != self.last_origin_z) flChanged |= ALLY_SEND_Z;
+		// ORIGIN: 1/8-unit dead zone, as players have (Player_SendFlags / Monster_SendFlags).
+		// Guards patrol by origin stepping with fractional terrain adjustments, so exact compares
+		// resent the position on drift nobody can see. XY and Z stay separate (Ally_SendEntity).
+		vector org_d = self.origin - self.last_origin;
+		if (org_d_x * org_d_x + org_d_y * org_d_y > PLAYER_ORG_SEND_EPSILON_SQ) flChanged |= ALLY_SEND_XY;
+		if (fabs(org_d_z) > 0.125) flChanged |= ALLY_SEND_Z;
 		if (Net_AngleQ(self.angles_y) != self.last_angles_q_y) flChanged |= ALLY_SEND_YAW; // compared as sent
 		if (Ally_NetAnim(self.anistate, self.ai_mode) != Ally_NetAnim(self.last_anistate, self.last_ai_mode)) flChanged |= ALLY_SEND_ANIM;
 		if (self.modelindex != self.last_modelindex || self.attack_speed != self.last_attack_speed) flChanged |= ALLY_SEND_INIT;
 	}
+
+	// Dead-zone baselines: only the parts actually sent update last_origin (see Monster_SendFlags).
+	if (flChanged & ALLY_SEND_XY) { self.last_origin_x = self.origin_x; self.last_origin_y = self.origin_y; }
+	if (flChanged & ALLY_SEND_Z) self.last_origin_z = self.origin_z;
 
 	self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
 };
