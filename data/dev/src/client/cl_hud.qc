@@ -2437,46 +2437,44 @@ void() UI_DrawPlayerSummary =
 
 	string headertext = strcat("^5Level ", ftos(level), " ^7", gender, " ^1", name);
 
-	// Guild tag on its own line under the name, same green as the <Guild> line under name tags (cl_social.qc).
+	// Guild tag and spouse on ONE line under the name: "<Guild> Married to <name>", green then pink
+	// (same colours as the name-tag lines, cl_social.qc). The spouse had its own line until
+	// 2026-12-08, which pushed the model box down twice and cramped the paper doll.
 	// Read from our own player entity (ESF_SOCIAL is networked to everyone, including the owner).
 	// Its own line because the left column is only as wide as the model box; on the header line a long
 	// guild name ran into the Skills / Inventory panel.
-	string guildtext = "";
-	// Spouse on its own line under the guild line (or under the name when not in a guild),
-	// same pink as the "Married to <name>" line under name tags (cl_social.qc).
-	string spousetext = "";
+	string subtext = "";
 	entity me;
 	for (me = world; (me = find(me, classname, "player")); )
 	{
 		if (me.entnum != player_localentnum)
 			continue;
 		if (me.guildname != "")
-			guildtext = strcat("^x8e8<", me.guildname, ">");
+			subtext = strcat("^x8e8<", me.guildname, ">");
 		if (me.spouse != "")
-			spousetext = strcat("^xFABMarried to ", me.spouse);
+		{
+			if (subtext != "")
+				subtext = strcat(subtext, " ");
+			subtext = strcat(subtext, "^xFABMarried to ", me.spouse);
+		}
 		break;
 	}
-	float guild_off = (guildtext != "") ? UI(10) : 0; // pushes Experience and the model box down
-	float spouse_off = (spousetext != "") ? UI(10) : 0; // same, for the spouse line
+	float sub_off = (subtext != "") ? UI(10) : 0; // pushes Experience and the model box down
 	string exptext = strcat("^5Experience: ^7", ftos(exp), " / ", ftos(expneed));
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
 	// Shadow
 	sui_text(header + [0,1], (MENU_TEXT_MEDIUM - [4, 4]) * UI_TextScale(), headertext, MENU_TEXT_SHADOW, 1, 0);
-	sui_text(header + [0, UI_Scale()*14 + guild_off + spouse_off + 1], MENU_TEXT_SMALL * UI_TextScale() * 0.85, exptext, MENU_TEXT_SHADOW, 1, 0);
-	if (guildtext != "")
-		sui_text(header + [0, UI_Scale()*13 + 1], MENU_TEXT_SMALL * UI_TextScale() * 0.9, guildtext, MENU_TEXT_SHADOW, 1, 0);
-	if (spousetext != "")
-		sui_text(header + [0, UI_Scale()*13 + guild_off + 1], MENU_TEXT_SMALL * UI_TextScale() * 0.9, spousetext, MENU_TEXT_SHADOW, 1, 0);
+	sui_text(header + [0, UI_Scale()*14 + sub_off + 1], MENU_TEXT_SMALL * UI_TextScale() * 0.85, exptext, MENU_TEXT_SHADOW, 1, 0);
+	if (subtext != "")
+		sui_text(header + [0, UI_Scale()*13 + 1], MENU_TEXT_SMALL * UI_TextScale() * 0.9, subtext, MENU_TEXT_SHADOW, 1, 0);
 
 	// Text
 	sui_text(header, (MENU_TEXT_MEDIUM - [4, 4]) * UI_TextScale(), headertext, MENU_TEXT_1, 1, 0);
-	sui_text(header + [0, UI_Scale()*14 + guild_off + spouse_off], MENU_TEXT_SMALL * UI_TextScale() * 0.85, exptext, MENU_TEXT_2, 1, 0);
-	if (guildtext != "")
-		sui_text(header + [0, UI_Scale()*13], MENU_TEXT_SMALL * UI_TextScale() * 0.9, guildtext, MENU_TEXT_1, 1, 0);
-	if (spousetext != "")
-		sui_text(header + [0, UI_Scale()*13 + guild_off], MENU_TEXT_SMALL * UI_TextScale() * 0.9, spousetext, MENU_TEXT_1, 1, 0);
+	sui_text(header + [0, UI_Scale()*14 + sub_off], MENU_TEXT_SMALL * UI_TextScale() * 0.85, exptext, MENU_TEXT_2, 1, 0);
+	if (subtext != "")
+		sui_text(header + [0, UI_Scale()*13], MENU_TEXT_SMALL * UI_TextScale() * 0.9, subtext, MENU_TEXT_1, 1, 0);
 
 	// =================
 	// MODEL
@@ -2485,11 +2483,11 @@ void() UI_DrawPlayerSummary =
 	vector modelpos = [UI(2.5), UI(25)];
 	vector modelsz = [UI(125), UI(150)];
 
-	// In a guild (or married) the box starts lower (room for the guild / spouse lines) but ends in
+	// With a guild tag and/or spouse the box starts lower (room for that one line) but ends in
 	// the same place, so the equipment list below doesn't move. The doll stays where it was;
 	// there's headroom above it.
-	vector boxpos = modelpos + [0, guild_off + spouse_off];
-	vector boxsz = modelsz - [0, guild_off + spouse_off];
+	vector boxpos = modelpos + [0, sub_off];
+	vector boxsz = modelsz - [0, sub_off];
 
 	sui_border_box(boxpos, boxsz, 2, MENU_BORDER, 0.3, 0);
 	sui_fill(boxpos, boxsz, MENU_BG_DARK, 0.75, 0);

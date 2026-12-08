@@ -12,10 +12,12 @@ Players can marry each other. One spouse only, male + female only.
   their name (below the `<Guild>` line when they are in a guild), in pink.
   The spouse name is networked with the player entity (ESF_SOCIAL).
 - **Character screens:** your own Character, Magic and Inventory screens
-  show `Married to <name>` in the header, on its own line under the guild
-  line (or under your name when not in a guild), in the same pink. The
-  Experience line and the model box shift down to make room, so nothing
-  below moves.
+  show `Married to <name>` in the header, on the same line as the guild
+  tag — `<Guild> Married to <name>`, green then pink — or on its own line
+  under your name when not in a guild. The Experience line and the model
+  box shift down by that one line to make room, so nothing below moves.
+  (The spouse had its own line until 2026-12-08, which pushed the model
+  box down twice and cramped the paper doll.)
 - **Bonus display:** when your spouse is close enough for the bonuses to
   apply, two lines appear top-centre on the HUD: `Spouse bonuses active`
   (pink) and `+5% EXP  +3% gold  -2% damage  +5% mana regen`. The Social
