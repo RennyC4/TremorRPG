@@ -6,7 +6,22 @@ float(entity ePVEnt, float flChanged) Player_SendEntity;
 .float sparm_read_pending;
 
 void() ClientConnect = {SpinDown_ClientJoined();}; // sv_spindown.qc
-void() CSEv_ShutDownMenus = {Client_PlaySound(self, "menu/menu_close.wav");self.menu = MENU_OFF;};
+float(entity player) NPC_PlayerNear;
+void(entity npc, entity player, float farewell) NPC_PlayVoice;
+
+void() CSEv_ShutDownMenus =
+{
+	Client_PlaySound(self, "menu/menu_close.wav");
+
+	// Leaving an NPC window: the NPC says goodbye (sv_npc.qc)
+	if (self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_QUESTPREVIEW || self.menu == MENU_GUILDBANK)
+	{
+		if (NPC_PlayerNear(self))
+			NPC_PlayVoice(self.npc_last_talk, self, TRUE);
+	}
+
+	self.menu = MENU_OFF;
+};
 void(entity targ, float type) CSEv_Player_SaveChar;
 void(entity player) SendPlayerInventory;
 void(entity player) Shop_SendPrices; // sv_inventory.qc

@@ -62,6 +62,99 @@ float(string list, string id) NPC_ListHas =
 	return FALSE;
 };
 
+//
+// Greeting / farewell voice lines, like WoW: a random line when the dialogue opens and when you leave.
+// Files: sound/npc/greet_m1..12, bye_m1..10, greet_f1..12, bye_f1..10 (.wav)
+// Played only to the player talking. Gender comes from the map key "gender" ("Male" / "Female"),
+// otherwise from the model name (models/wizard_f.glb = female, anything else = male).
+//
+#define NPC_VOICE_GREET_M 12
+#define NPC_VOICE_BYE_M 10
+#define NPC_VOICE_GREET_F 12
+#define NPC_VOICE_BYE_F 10
+#define NPC_VOICE_GREET_DELAY 1.5 // spam-clicking an NPC doesn't stack greetings
+
+.float npc_greet_last; // last line heard, never the same one twice in a row
+.float npc_bye_last;
+.float npc_greet_finished;
+
+float(entity npc) NPC_IsFemale =
+{
+	string g;
+
+	g = strtolower(npc.gender);
+	if (g == "female" || g == "f")
+		return TRUE;
+	if (g == "male" || g == "m")
+		return FALSE;
+
+	if (strstrofs(strtolower(npc.model), "_f.", 0) >= 0)
+		return TRUE;
+
+	return FALSE;
+};
+
+void(entity npc, entity player, float farewell) NPC_PlayVoice =
+{
+	string prefix;
+	float count, last, n;
+
+	if (!npc || npc.classname != "npc")
+		return;
+
+	if (farewell)
+	{
+		last = player.npc_bye_last;
+		if (NPC_IsFemale(npc))
+		{
+			prefix = "bye_f";
+			count = NPC_VOICE_BYE_F;
+		}
+		else
+		{
+			prefix = "bye_m";
+			count = NPC_VOICE_BYE_M;
+		}
+	}
+	else
+	{
+		if (time < player.npc_greet_finished)
+			return;
+
+		last = player.npc_greet_last;
+		if (NPC_IsFemale(npc))
+		{
+			prefix = "greet_f";
+			count = NPC_VOICE_GREET_F;
+		}
+		else
+		{
+			prefix = "greet_m";
+			count = NPC_VOICE_GREET_M;
+		}
+	}
+
+	n = floor(random() * count) + 1;
+	if (n > count)
+		n = count;
+	if (n == last && count > 1) // skip the line they just heard
+	{
+		n = n + 1;
+		if (n > count)
+			n = 1;
+	}
+
+	if (farewell)
+		player.npc_bye_last = n;
+	else
+	{
+		player.npc_greet_last = n;
+		player.npc_greet_finished = time + NPC_VOICE_GREET_DELAY;
+	}
+
+	Client_PlaySound(player, sprintf("npc/%s%g.wav", prefix, n));
+};
+
 float(entity npc, entity player) NPC_CountAvailableQuests;
 float(entity npc, entity player) NPC_CountTurnInQuests;
 
@@ -485,6 +578,7 @@ void() npc_use =
 
 	self.user.menu = MENU_DIALOGUE;
 	Client_PlaySound(self.user, "menu/menu_open.wav");
+	NPC_PlayVoice(self, self.user, FALSE); // greeting
 };
 
 float(entity ePVEnt, float flChanged) NPC_SendEntity =

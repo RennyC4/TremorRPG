@@ -29,9 +29,17 @@
 // Cost: at most BIRD_MAX birds, 7 polygons each up close and 3 further away; birds smaller than about half a
 // pixel aren't drawn. A few traces a second per flock for the ground. Nothing at all at night or in dungeons.
 //
+// Sounds (2026-12-07): every flock calls now and then, rarely (Bird_CallGap; most flocks pass silently): small birds chirp and twitter (alarm
+// calls while flushed), crows caw, geese honk, hawks scream. A flushed flock also bursts up with a flutter of
+// wings. The samples (sound/birds/*.wav) were synthesized, there were no bird recordings in the project.
+// Each flock has its own sound entity that follows the bird that called, so the call moves with it. The
+// distance falloff is done here per kind (BIRD_SND_ATTN is tiny: the engine only pans), so geese high up
+// are heard from far off while small birds only close by. Quieter in rain.
+//
 // Client cvars:
 //   tremor_birds           1 = birds (default), 0 = none
 //   tremor_birds_density   how many flocks, 0 .. 2 (default 1)
+//   tremor_birds_volume    bird sound volume multiplier, 0 .. 1 (default 1, 0 = silent birds)
 //   tremor_birds_debug     1 = ignore time of day and weather, spawn flocks closer (in view too), flush
 //                          birds every few seconds while walking, and print a status line every 3 s
 //
@@ -42,7 +50,25 @@
 
 var float autocvar_tremor_birds = 1;
 var float autocvar_tremor_birds_density = 1;
+var float autocvar_tremor_birds_volume = 1;
 var float autocvar_tremor_birds_debug = 0;
+
+#define BIRD_SND_ATTN 0.05          // tiny: the falloff is done by hand (Bird_Voice), the engine only pans
+#define BIRD_SND_CHIRP1 "birds/chirp1.wav"
+#define BIRD_SND_CHIRP2 "birds/chirp2.wav"
+#define BIRD_SND_CHIRP3 "birds/chirp3.wav"
+#define BIRD_SND_CHIRP4 "birds/chirp4.wav"
+#define BIRD_SND_ALARM "birds/alarm.wav"
+#define BIRD_SND_CROW1 "birds/crow1.wav"
+#define BIRD_SND_CROW2 "birds/crow2.wav"
+#define BIRD_SND_CROW3 "birds/crow3.wav"
+#define BIRD_SND_GEESE1 "birds/geese1.wav"
+#define BIRD_SND_GEESE2 "birds/geese2.wav"
+#define BIRD_SND_GEESE3 "birds/geese3.wav"
+#define BIRD_SND_HAWK1 "birds/hawk1.wav"
+#define BIRD_SND_HAWK2 "birds/hawk2.wav"
+#define BIRD_SND_FLUSH1 "birds/flush1.wav"
+#define BIRD_SND_FLUSH2 "birds/flush2.wav"
 
 #define BIRD_SHADER "tremor_bird"   // scripts/tremor_birds.shader
 #define BIRD_FLOCKS 8               // flocks at once (one is always kept free for flushed birds)
@@ -101,6 +127,10 @@ float bfl_wob[BIRD_FLOCKS];         // how much each bird wanders about its plac
 float bfl_radius[BIRD_FLOCKS];
 float bfl_ang[BIRD_FLOCKS];
 float bfl_turn[BIRD_FLOCKS];        // 1 = circling anticlockwise (seen from above), -1 = clockwise
+float bfl_next_call[BIRD_FLOCKS];   // cltime of the flock's next call
+float bfl_voice[BIRD_FLOCKS];       // the flock's pitch, percent
+float bfl_snd_bird[BIRD_FLOCKS];    // bird its sound entity follows, -1 = none
+entity bfl_snd[BIRD_FLOCKS];        // sound entity of the flock
 
 // Birds
 float bbird_used[BIRD_MAX];
@@ -233,6 +263,7 @@ void(float f) Bird_FreeFlock =
 {
 	float i;
 	bfl_used[f] = FALSE;
+	bfl_snd_bird[f] = -1;
 	for (i = 0; i < BIRD_MAX; i++)
 	{
 		if (bbird_used[i])
@@ -245,10 +276,39 @@ void(float f) Bird_FreeFlock =
 void() Birds_Init =
 {
 	float k;
+	entity e;
 
 	Grass_Cvar("tremor_birds", "1");
 	Grass_Cvar("tremor_birds_density", "1");
+	Grass_Cvar("tremor_birds_volume", "1");
 	Grass_Cvar("tremor_birds_debug", "0");
+
+	precache_sound(BIRD_SND_CHIRP1);
+	precache_sound(BIRD_SND_CHIRP2);
+	precache_sound(BIRD_SND_CHIRP3);
+	precache_sound(BIRD_SND_CHIRP4);
+	precache_sound(BIRD_SND_ALARM);
+	precache_sound(BIRD_SND_CROW1);
+	precache_sound(BIRD_SND_CROW2);
+	precache_sound(BIRD_SND_CROW3);
+	precache_sound(BIRD_SND_GEESE1);
+	precache_sound(BIRD_SND_GEESE2);
+	precache_sound(BIRD_SND_GEESE3);
+	precache_sound(BIRD_SND_HAWK1);
+	precache_sound(BIRD_SND_HAWK2);
+	precache_sound(BIRD_SND_FLUSH1);
+	precache_sound(BIRD_SND_FLUSH2);
+
+	for (k = 0; k < BIRD_FLOCKS; k++)
+	{
+		if (!bfl_snd[k])
+			bfl_snd[k] = spawn();
+		else if (wasfreed(bfl_snd[k]))
+			bfl_snd[k] = spawn();
+		e = bfl_snd[k];
+		e.classname = "bird_sound";
+		bfl_snd_bird[k] = -1;
+	}
 
 	Birds_Clear();
 	for (k = 0; k < BIRD_OBST; k++)
@@ -566,6 +626,12 @@ void(float f, float t, float st) Bird_SetupFlock =
 	bfl_seed[f] = random() * 100;
 	bfl_life[f] = 0;
 	bfl_next_floor[f] = cltime + random() * BIRD_FLOOR_INTERVAL;
+	bfl_next_call[f] = -1; // Bird_Voice picks the first call at a random point of a whole gap
+	bfl_snd_bird[f] = -1;
+	if (t == BKIND_SMALL)
+		bfl_voice[f] = 92 + random() * 16;
+	else
+		bfl_voice[f] = 95 + random() * 10;
 
 	if (t == BKIND_CROW)
 	{
@@ -1137,12 +1203,179 @@ float(float hawks, float rain) Bird_PickType =
 };
 
 //
+// Sounds
+//
+
+// A random bird of flock f (one already placed), -1 = none
+float(float f) Bird_PickMember =
+{
+	float i, n, k;
+	n = 0;
+	for (i = 0; i < BIRD_MAX; i++)
+	{
+		if (bbird_used[i])
+		if (bbird_flock[i] == f)
+		if (!bbird_new[i])
+			n++;
+	}
+	if (n < 1)
+		return -1;
+	k = floor(random() * n);
+	if (k >= n)
+		k = n - 1;
+	for (i = 0; i < BIRD_MAX; i++)
+	{
+		if (bbird_used[i])
+		if (bbird_flock[i] == f)
+		if (!bbird_new[i])
+		{
+			if (k <= 0)
+				return i;
+			k--;
+		}
+	}
+	return -1;
+};
+
+// Volume at distance d: full up to 'near', falling smoothly to nothing at 'far'
+float(float d, float near, float far) Bird_Falloff =
+{
+	float k = 1 - (d - near) / (far - near);
+	k = bound(0, k, 1);
+	return k * k;
+};
+
+// Plays a sample on flock f's sound entity at p, following bird i (-1 = stays at p)
+void(float f, string smp, float vol, vector p, float i, float pitch) Bird_Play =
+{
+	entity e = bfl_snd[f];
+	if (!e)
+		return;
+	if (vol < 0.01)
+		return;
+	e.origin = p;
+	bfl_snd_bird[f] = i;
+	sound(e, 0, smp, min(vol, 1), BIRD_SND_ATTN, pitch, 0, 0); // channel 0: calls don't cut each other off
+};
+
+// Seconds until a flock of kind t calls again
+float(float t) Bird_CallGap =
+{
+	if (t == BKIND_CROW)
+		return 40 + random() * 50;
+	if (t == BKIND_GOOSE)
+		return 35 + random() * 45;
+	if (t == BKIND_HAWK)
+		return 45 + random() * 55;
+	return 10 + random() * 15;
+};
+
+// Flock f calls, when it's time (every frame from Birds_Draw)
+void(float f, float rain) Bird_Voice =
+{
+	float t = bfl_type[f];
+	float i, d, vol, r, pitch;
+	string smp;
+	vector p;
+
+	if (bfl_next_call[f] < 0)
+	{	// new flock: most pass by without a sound
+		bfl_next_call[f] = cltime + random() * Bird_CallGap(t);
+		return;
+	}
+	if (cltime < bfl_next_call[f])
+		return;
+	bfl_next_call[f] = cltime + Bird_CallGap(t);
+
+	i = Bird_PickMember(f);
+	if (i < 0)
+		return;
+	p = bbird_pos[i];
+	d = vlen(p - bird_cam);
+	r = random();
+
+	if (t == BKIND_CROW)
+	{
+		vol = 0.75 * Bird_Falloff(d, 450, 2700);
+		smp = BIRD_SND_CROW1;
+		if (r > 0.8)
+			smp = BIRD_SND_CROW3;
+		else if (r > 0.45)
+			smp = BIRD_SND_CROW2;
+	}
+	else if (t == BKIND_GOOSE)
+	{
+		vol = 0.8 * Bird_Falloff(d, 900, 3900);
+		smp = BIRD_SND_GEESE1;
+		if (r > 0.66)
+			smp = BIRD_SND_GEESE3;
+		else if (r > 0.33)
+			smp = BIRD_SND_GEESE2;
+	}
+	else if (t == BKIND_HAWK)
+	{
+		vol = 0.65 * Bird_Falloff(d, 700, 3200);
+		smp = BIRD_SND_HAWK1;
+		if (r > 0.7)
+			smp = BIRD_SND_HAWK2;
+	}
+	else if (bfl_state[f] == BSTATE_FLUSH)
+	{
+		vol = 0.5 * Bird_Falloff(d, 300, 1500);
+		smp = BIRD_SND_ALARM;
+	}
+	else
+	{
+		vol = 0.55 * Bird_Falloff(d, 300, 1700);
+		smp = BIRD_SND_CHIRP1;
+		if (r > 0.75)
+			smp = BIRD_SND_CHIRP4;
+		else if (r > 0.5)
+			smp = BIRD_SND_CHIRP3;
+		else if (r > 0.25)
+			smp = BIRD_SND_CHIRP2;
+	}
+
+	vol = vol * (1 - 0.5 * rain) * bound(0, autocvar_tremor_birds_volume, 1);
+	pitch = bfl_voice[f] * (0.97 + 0.06 * random());
+	Bird_Play(f, smp, vol, p, i, pitch);
+};
+
+// A flushed flock bursting up out of the ground at its spot
+void(float f) Bird_FlushSound =
+{
+	vector p = bfl_pos[f];
+	float vol, i, k;
+	string smp;
+
+	vol = 0.85 * Bird_Falloff(vlen(p - bird_cam), 300, 1100) * bound(0, autocvar_tremor_birds_volume, 1);
+	smp = BIRD_SND_FLUSH1;
+	if (random() < 0.5)
+		smp = BIRD_SND_FLUSH2;
+
+	// follow the first of its birds (none is placed yet, so the sound starts at the spot)
+	k = -1;
+	for (i = 0; i < BIRD_MAX; i++)
+	{
+		if (bbird_used[i])
+		if (bbird_flock[i] == f)
+		{
+			k = i;
+			break;
+		}
+	}
+	Bird_Play(f, smp, vol, p, k, 100);
+	bfl_next_call[f] = cltime + 0.35 + random() * 0.3; // then one alarm call
+};
+
+//
 // Every frame from CSQC_UpdateView, with the final camera position, before renderscene()
 //
 void(vector cam) Birds_Draw =
 {
 	float dt, f, i, act, rain, storm, wx, want, active, hawks, fovy, vh, t, debug, mspeed;
 	vector ang, vs, mv;
+	entity snde;
 
 	if (autocvar_tremor_birds <= 0 || substring(world.model, -3, 3) != "hmp")
 	{
@@ -1204,6 +1437,7 @@ void(vector cam) Birds_Draw =
 		active++;
 		if (bfl_type[f] == BKIND_HAWK)
 			hawks++;
+		Bird_Voice(f, rain);
 	}
 
 	// new flocks (once the buildings are known, so none start inside one)
@@ -1260,6 +1494,7 @@ void(vector cam) Birds_Draw =
 			if (Bird_FreeBirds() >= 4)
 			if (Bird_SpawnFlush(f, vPlayerOrigin, normalize(mv)))
 			{
+				Bird_FlushSound(f);
 				if (debug)
 					bird_flush_next = cltime + 6;
 				else
@@ -1279,6 +1514,13 @@ void(vector cam) Birds_Draw =
 			continue;
 		}
 		Bird_UpdateBird(i, dt);
+		f = bbird_flock[i];
+		if (bfl_snd_bird[f] == i)
+		{
+			snde = bfl_snd[f];
+			if (snde)
+				snde.origin = bbird_pos[i]; // the call follows the bird that made it
+		}
 		Bird_Draw(i);
 	}
 
