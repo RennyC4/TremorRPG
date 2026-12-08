@@ -358,6 +358,7 @@ void() ChatInput_Help =
 	Chat_System("/s say, /y yell, /e emote, /1 zone (everyone on this map)");
 	Chat_System("/g guild, /o officer");
 	Chat_System("/w <name> <message> whisper, /r <message> reply");
+	Chat_System("/played total and session play time");
 	Chat_System(strcat("Emotes: ", emotes));
 };
 
@@ -514,6 +515,16 @@ void() ChatInput_Submit =
 	if (lcmd == "/help" || lcmd == "/?" || lcmd == "/chathelp")
 	{
 		ChatInput_Help();
+		ChatInput_Close();
+		return;
+	}
+
+	// /played: ask the server for the play-time report. Sent as a plain say line —
+	// the server intercepts it before any channel dispatch — and never through
+	// ChatInput_SendTo, so it doesn't change the sticky channel. Arguments ignored.
+	if (lcmd == "/played")
+	{
+		sendevent("Chat", "fs", CHATTYPE_SAY, "/played");
 		ChatInput_Close();
 		return;
 	}

@@ -279,6 +279,8 @@ void(entity p) Save_MarkHotbar =
 // Marriage (2026-12-08): one spouse, opposite genders only. See sv_social.qc and enums.qc
 .string spouse; // married to this character (loginname), "" = unmarried; saved in chr/<name>.chr, networked with ESF_SOCIAL
 .float lastlogin_days; // day number (days since 1970-01-01) this character last logged in, 0 = never recorded; saved in chr/<name>.chr
+.float playtime_total; // total seconds played, stored; saved in chr/<name>.chr as PLAYTIME
+.float playtime_session_start; // server time the current session started counting, 0 = not counting
 .string mpropose_from; // pending marriage proposal from this character, "" = none
 .float mpropose_expire;
 .string mdivorce_from; // pending divorce request from this character, "" = none
@@ -291,6 +293,7 @@ void(entity p) Save_MarkHotbar =
 void(entity p, float fresh) Social_PlayerLoaded; // sv_social.qc: character loaded (fresh = login, FALSE = map change)
 void(entity p) Social_NewCharacter; // sv_social.qc: brand new character
 void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
+void(entity to, string text) Social_Notify; // sv_social.qc: a line in one player's chat box
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
 float(entity p) Marriage_SpouseNear; // sv_social.qc: TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
 float() Marriage_TodayDays; // sv_social.qc: today's day number (days since 1970-01-01), from the server's local date

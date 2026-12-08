@@ -139,6 +139,19 @@ void(float ctype, string text) CSEv_Chat_fs =
 	if (text == "")
 		return;
 
+	// /played: play-time report, not chat — answer privately and return before any
+	// channel dispatch, so it works from any channel (and while dead: Social_CanAct
+	// above only requires logged in). Case-insensitive, trailing arguments ignored;
+	// "/playedfoo" and plain "played" do not match. Flood-protected, but not muted:
+	// the mute penalty is for talking, and this is not talking.
+	if (strtolower(text) == "/played" || substring(strtolower(text), 0, 8) == "/played ")
+	{
+		if (CheckChatFlood(self))
+			return;
+		Played_Report(self);
+		return;
+	}
+
 	if (ctype != CHATTYPE_SAY && ctype != CHATTYPE_YELL && ctype != CHATTYPE_EMOTE
 		&& ctype != CHATTYPE_GUILD && ctype != CHATTYPE_OFFICER && ctype != CHATTYPE_ZONE)
 		return;

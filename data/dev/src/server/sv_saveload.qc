@@ -541,6 +541,98 @@ void(entity targ) Hotbar_ReadEntries =
 };
 
 // ============================================================
+// PLAY TIME (/played, 2026-12-08)
+// ============================================================
+// The server is authoritative: the client never computes or stores play time.
+// playtime_total holds the stored seconds; playtime_session_start is the server
+// time the current session started counting (0 = not counting). No periodic
+// save and no periodic network update: the only traffic is the existing Chat
+// event up and the existing private-notify packet down, both on demand.
+//
+// Fold the running session into the stored total and restart the session
+// clock at now, so a save never double-counts and the session keeps accumulating
+// from the save point. Called at the top of every full save (CSEv_Player_SaveChar
+// below), which covers logout, map transfer, respawn, creation, marriage and
+// login-token saves. Entity fields only — the type-1 save reads the old position
+// from the live file through the parser globals, never from entity fields.
+void(entity targ) Played_Fold =
+{
+	float elapsed;
+
+	if (targ.playtime_session_start <= 0)
+		return;
+	elapsed = time - targ.playtime_session_start;
+	if (elapsed < 0)
+		elapsed = 0;
+	targ.playtime_total = targ.playtime_total + elapsed;
+	targ.playtime_session_start = time;
+};
+
+// Human-readable duration, never raw seconds: "2 days, 3 hours, 14 minutes",
+// "1 hour", "3 minutes", "less than a minute" under 60 seconds. Days only when
+// >= 1 day; zero-valued parts are skipped.
+string(float secs) Played_FormatDuration =
+{
+	float d;
+	float h;
+	float m;
+	string out;
+
+	if (secs < 60)
+		return "less than a minute";
+
+	d = floor(secs / 86400);
+	secs = secs - d * 86400;
+	h = floor(secs / 3600);
+	secs = secs - h * 3600;
+	m = floor(secs / 60);
+
+	out = "";
+	if (d > 0)
+	{
+		out = strcat(out, ftos(d), " day");
+		if (d != 1)
+			out = strcat(out, "s");
+	}
+	if (h > 0)
+	{
+		if (out != "")
+			out = strcat(out, ", ");
+		out = strcat(out, ftos(h), " hour");
+		if (h != 1)
+			out = strcat(out, "s");
+	}
+	if (m > 0)
+	{
+		if (out != "")
+			out = strcat(out, ", ");
+		out = strcat(out, ftos(m), " minute");
+		if (m != 1)
+			out = strcat(out, "s");
+	}
+	return out;
+};
+
+// Answer /played privately: total (stored + running session) and this session.
+void(entity p) Played_Report =
+{
+	float total;
+	float session;
+
+	session = 0;
+	if (p.playtime_session_start > 0)
+	{
+		session = time - p.playtime_session_start;
+		if (session < 0)
+			session = 0;
+	}
+	total = p.playtime_total + session;
+
+	Social_Notify(p, strcat("^3Total time played: ^7", Played_FormatDuration(total)));
+	Social_Notify(p, strcat("^3This session: ^7", Played_FormatDuration(session)));
+};
+
+// ============================================================
 // SAVE CHARACTER
 // ============================================================
 void(entity targ, float type) CSEv_Player_SaveChar =
@@ -548,6 +640,9 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	if (!targ.loggedin)
 		return;
 
+	// /played: fold the running session into the stored total first, so every
+	// full save persists a current total and the session restarts from here.
+	Played_Fold(targ);
 	string filename;
 	float f;
 	float i;
@@ -654,6 +749,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "GENDER", targ.gender);
 	SaveString(f, "SPOUSE", targ.spouse);
 	SaveFloat(f, "LASTLOGIN_DAYS", targ.lastlogin_days);
+	SaveFloat(f, "PLAYTIME", targ.playtime_total); // /played: total seconds played (folded above)
 
 	SaveFloat(f, "MUSIC", targ.music);
 	SaveString(f, "ZONE", targ.zonename);
@@ -924,6 +1020,7 @@ float(float v, float lo, float hi) Save_Clamp =
 #define SAVE_MAX_MANA 525 // 25 base (sv_player.qc) + 5 per level-up (sv_expsys.qc) x 100 levels (520 at level 100)
 #define SAVE_MAX_POWER 100 // defense-in-depth backstop: highest real weapon power is 7, highest spell power 50 (Light Heal)
 #define SAVE_MAX_JOB_SKILL 1000 // mining/fishing/woodcutting grow +0.1 per action with no cap in code; 1000 = 10,000 actions
+#define SAVE_MAX_PLAYTIME 315360000 // 10 years in seconds: no legitimate player reaches it; a tampered PLAYTIME above this is clamped, never trusted
 
 // ============================================================
 // LOADED-ITEM LOOKUP (2026-12-08, audit L6)
@@ -1306,6 +1403,12 @@ void() Save_ValidatePlayer =
 		self.gold_bank = 0;
 	if (self.gold_bank > SAVE_MAX_GOLD)
 		self.gold_bank = SAVE_MAX_GOLD;
+
+	// /played: a tampered PLAYTIME must not break the login or the report
+	if (self.playtime_total < 0)
+		self.playtime_total = 0;
+	if (self.playtime_total > SAVE_MAX_PLAYTIME)
+		self.playtime_total = SAVE_MAX_PLAYTIME;
 
 	if (self.attack_power_min < 0)
 		self.attack_power_min = 0;
@@ -1701,6 +1804,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.gender = ReadSaveString("GENDER");
 	self.spouse = ReadSaveString("SPOUSE"); // "" on old saves: unmarried
 	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
+	self.playtime_total = ReadSaveFloat("PLAYTIME", 0); // /played: 0 on old saves: no time recorded yet
 	self.music = ReadSaveFloat("MUSIC",0);
 	self.zonename = ReadSaveString("ZONE");
 	self.lantern = ReadSaveFloat("LANTERN", 0); // 0 on old saves: lantern off
