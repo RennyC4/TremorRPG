@@ -17,6 +17,7 @@ void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
 #define SOCIAL_TAB_FRIENDS 0
 #define SOCIAL_TAB_GUILD 1
 #define SOCIAL_TAB_EMOTES 2
+#define SOCIAL_TAB_MARRIAGE 3
 
 #define SOCIAL_CONFIRM_LEAVE 1
 #define SOCIAL_CONFIRM_DISBAND 2
@@ -60,6 +61,12 @@ float social_invite_time;
 
 // ---- Marriage (CSQC_SOCIAL_MARRIAGE / CSQC_SOCIAL_PROPOSE / CSQC_SOCIAL_DIVORCE)
 string social_spouse; // your own spouse, "" = unmarried
+float social_marriage_days; // days married (0 if unmarried)
+float social_marriage_tp; // seconds until teleport is available again (0 = ready, 0 if unmarried)
+float social_marriage_tp_received; // client time the last marriage state arrived (for the cooldown countdown)
+float social_spouse_online; // 1 = spouse online on this node, 0 = not
+string social_spouse_zone; // spouse's zone name ("" if offline or none)
+float social_spouse_dist; // units between the two players, whole units (-1 if offline)
 string marriage_propose_from; // "" = no proposal pending
 float marriage_propose_time;
 string marriage_divorce_from; // "" = no divorce request pending
@@ -466,7 +473,22 @@ void(float ev) Social_Parse =
 
 	if (ev == CSQC_SOCIAL_MARRIAGE)
 	{
+		// Payload order (sv_social.qc Marriage_SendState): spouse, days, tp cooldown,
+		// spouse online, spouse zone, spouse distance. Read all six, in this order.
 		social_spouse = readstring();
+		social_marriage_days = readfloat();
+		social_marriage_tp = readfloat();
+		social_marriage_tp_received = time;
+		social_spouse_online = readfloat();
+		social_spouse_zone = readstring();
+		social_spouse_dist = readfloat();
+		// Marriage ended while the Marriage tab was open: fall back to Friends so the
+		// player is never left staring at a married tab while unmarried
+		if (social_spouse == "")
+		{
+			if (social_tab == SOCIAL_TAB_MARRIAGE)
+				social_tab = SOCIAL_TAB_FRIENDS;
+		}
 		return;
 	}
 
@@ -650,11 +672,8 @@ void() Social_DoConfirm =
 
 void(vector wsize) Social_DrawFriendsTab =
 {
-	// A married player gets a second line (the spouse bonuses), so the list starts lower
-	// and ends in the same place
-	float married_off = (social_spouse != "") ? UI(14) : 0;
-	vector list_pos = [UI(10), UI(86) + married_off];
-	vector list_size = [wsize_x - UI(20), UI(170) - married_off];
+	vector list_pos = [UI(10), UI(86)];
+	vector list_size = [wsize_x - UI(20), UI(170)];
 	vector row_size = [list_size_x - UI(10), UI(14)];
 	vector row;
 	float list_index;
@@ -672,17 +691,6 @@ void(vector wsize) Social_DrawFriendsTab =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	Social_Text([UI(12), UI(54)], sprintf("^5Friends ^7(%g/%g)   ^2%g online", social_friend_count, SOCIAL_MAX_FRIENDS, online));
-
-	// ---- marriage status (the list below starts at UI(86) to leave room for these lines)
-	if (social_spouse != "")
-	{
-		Social_Text([UI(12), UI(70)], sprintf("^5Married to ^3%s", social_spouse));
-		Social_Text([UI(12), UI(84)], Social_Fit("^8Spouse bonuses (within 2000u): ^7+5% EXP  +3% gold  -2% damage  +5% mana regen", wsize_x - UI(24)));
-		if (my_button("soc_divorce", [UI(280), UI(68)], [UI(110), UI(16)], "^1Request Divorce", ""))
-			sendevent("SocialDivorceRequest", "");
-	}
-	else
-		Social_Text([UI(12), UI(70)], "^8Not married");
 
 	// ---- list
 	sui_fill(list_pos, list_size, MENU_BG_DARK, 0.5, 0);
@@ -1190,6 +1198,128 @@ void(vector wsize) Social_DrawEmotesTab =
 };
 
 // =========================================================
+// SOCIAL SCREEN: MARRIAGE TAB
+// =========================================================
+
+// Marriage level is display only: min(100, days married). It changes no bonus.
+void(vector wsize) Social_DrawMarriageTab =
+{
+	float lvl = min(100, social_marriage_days);
+	float near = Social_SpouseNear();
+	float tp_left = max(0, social_marriage_tp - (time - social_marriage_tp_received));
+	float tp_mins = ceil(tp_left / 60);
+	float in_overworld = (substring(world.model, -3, 3) == "hmp");
+	float y = UI(52);
+	string state = "";
+	string reason = "";
+
+	// Never draw married content while unmarried (the state event normally falls back
+	// to Friends first; this is the guard if the tab is somehow open without a spouse)
+	if (social_spouse == "")
+	{
+		social_tab = SOCIAL_TAB_FRIENDS;
+		return;
+	}
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	// ---- header
+	Social_Text([UI(12), y], Social_Fit(sprintf("^5Married to ^3%s", social_spouse), wsize_x - UI(24)));
+	y += UI(16);
+
+	// ---- days + level, with a thin days/100 progress bar under it
+	Social_Text([UI(12), y], sprintf("^7Days married: ^3%g   ^7Marriage Level ^3%g ^7/ 100", social_marriage_days, lvl));
+	y += UI(14);
+	sui_fill([UI(12), y], [UI(200), UI(8)], MENU_BG_DARK, 0.75, 0);
+	if (lvl > 0)
+		sui_fill([UI(12), y], [UI(200) * lvl / 100, UI(8)], MENU_HIGHLIGHT, 0.8, 0);
+	sui_border_box([UI(12), y], [UI(200), UI(8)], 1, MENU_BORDER, 0.3, 0);
+	y += UI(20);
+
+	// ---- perks: each marked by whether it is active right now (spouse within 2000 units)
+	Social_Text([UI(12), y], "^5Spouse perks");
+	y += UI(14);
+	if (near)
+		state = "^2Active";
+	else
+		state = "^8Out of range";
+	Social_Text([UI(12), y], strcat("^7+5% EXP   ", state));
+	y += UI(11);
+	Social_Text([UI(12), y], strcat("^7+3% monster gold   ", state));
+	y += UI(11);
+	Social_Text([UI(12), y], strcat("^7-2% damage   ", state));
+	y += UI(11);
+	Social_Text([UI(12), y], strcat("^7+5% mana regen   ", state));
+	y += UI(11);
+	Social_Text([UI(12), y], "^8Perks apply while your spouse is within 2000 units.");
+	y += UI(18);
+
+	// ---- spouse location
+	Social_Text([UI(12), y], "^5Spouse location");
+	y += UI(14);
+	if (social_spouse_online)
+	{
+		Social_Text([UI(12), y], "^2Spouse is online");
+		y += UI(11);
+		if (social_spouse_zone != "")
+		{
+			Social_Text([UI(12), y], Social_Fit(strcat("^7In ", social_spouse_zone), wsize_x - UI(24)));
+			y += UI(11);
+		}
+		if (social_spouse_dist >= 0)
+		{
+			Social_Text([UI(12), y], sprintf("^7%g units away", social_spouse_dist));
+			y += UI(11);
+		}
+	}
+	else
+		Social_Text([UI(12), y], "^8Spouse is offline");
+	y += UI(18);
+
+	// ---- teleport to spouse: enabled only when the spouse is online, the cooldown
+	// is ready and we are in the overworld. PvP is enforced server-side (the client
+	// cannot reliably know a far-away spouse's PvP state).
+	if (!social_spouse_online)
+		reason = "Spouse is offline";
+	else if (tp_left > 0)
+	{
+		if (tp_mins <= 1)
+			reason = "Teleport ready in 1 minute";
+		else
+			reason = sprintf("Teleport ready in %g minutes", tp_mins);
+	}
+	else if (!in_overworld)
+		reason = "Only works in the overworld";
+
+	if (reason == "")
+	{
+		if (my_button("soc_marry_tp", [UI(12), y], [UI(140), UI(18)], "Teleport to Spouse", ""))
+			sendevent("SocialMarriageTeleport", "");
+	}
+	else
+	{
+		// Greyed button: same shape as a real one, muted colours, no click registered
+		sui_push_frame([UI(12), y], [UI(140), UI(18)]);
+		sui_fill([0, 0], [UI(140), UI(18)], MENU_BUTTON, 0.4, 0);
+		sui_border_box([0, 0], [UI(140), UI(18)], 1, MENU_BUTTON_BORDER, 0.25, 0);
+		sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+		sui_text([0, 0], MENU_TEXT_SMALL, "Teleport to Spouse", MENU_TEXT_2, 1, 0);
+		sui_pop_frame();
+	}
+	y += UI(22);
+	if (reason != "")
+	{
+		Social_Text([UI(12), y], strcat("^8", reason));
+		y += UI(11);
+	}
+	Social_Text([UI(12), y], "^8Requires PvP off on both ends.");
+
+	// ---- divorce, at the bottom (moved here unchanged from the Friends tab)
+	if (my_button("soc_divorce", [UI(12), UI(286)], [UI(110), UI(16)], "^1Request Divorce", ""))
+		sendevent("SocialDivorceRequest", "");
+};
+
+// =========================================================
 // SOCIAL SCREEN
 // =========================================================
 
@@ -1252,21 +1382,31 @@ void() User_SocialScreen =
 
 	// ---- tabs
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	for (t = 0; t < 3; t++)
+	for (t = 0; t < 4; t++)
 	{
 		if (t == SOCIAL_TAB_FRIENDS)
 			tabname = "Friends";
 		else if (t == SOCIAL_TAB_GUILD)
 			tabname = "Guild";
-		else
+		else if (t == SOCIAL_TAB_EMOTES)
 			tabname = "Emotes";
+		else
+			tabname = "Marriage";
 
 		if (social_tab == t)
 		{
 			sui_fill([UI(10) + t * UI(85), UI(28)], [UI(80), UI(16)], MENU_HIGHLIGHT, 0.35, 0);
 			sui_fill([UI(10) + t * UI(85), UI(44)], [UI(80), UI(2)], MENU_HIGHLIGHT, 1, 0);
 		}
-		if (my_button(strcat("soc_tab_", ftos(t)), [UI(10) + t * UI(85), UI(28)], [UI(80), UI(16)], tabname, ""))
+		// The Marriage tab is greyed out while unmarried: plain muted label in the same
+		// place and size as the other tabs, no button, so it can't be switched to
+		if (t == SOCIAL_TAB_MARRIAGE && social_spouse == "")
+		{
+			sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+			sui_text([UI(10) + t * UI(85) + UI(40), UI(28) + UI(8)], MENU_TEXT_SMALL, "Marriage", MENU_TEXT_2, 1, 0);
+			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		}
+		else if (my_button(strcat("soc_tab_", ftos(t)), [UI(10) + t * UI(85), UI(28)], [UI(80), UI(16)], tabname, ""))
 		{
 			if (social_tab != t)
 			{
@@ -1293,6 +1433,8 @@ void() User_SocialScreen =
 		else
 			Social_DrawGuild(wsz);
 	}
+	else if (social_tab == SOCIAL_TAB_MARRIAGE)
+		Social_DrawMarriageTab(wsz);
 	else
 		Social_DrawEmotesTab(wsz);
 

@@ -1481,17 +1481,53 @@ float(entity p) Marriage_SpouseNear =
 	return TRUE;
 };
 
-// Tell a player their own marriage state (spouse name, "" = unmarried). Defined first because
-// Marriage_DivorceOffline and Marriage_Repair below both call it (QuakeC needs it defined first).
+// Tell a player their own marriage state. Payload order (cl_social.qc reads all six,
+// in this order): spouse name ("" = unmarried), days married, teleport cooldown
+// remaining in seconds, spouse online (1/0), spouse zone name, spouse distance in
+// whole units (-1 when offline). Defined first because Marriage_DivorceOffline and
+// Marriage_Repair below both call it (QuakeC needs it defined first); the days /
+// cooldown helpers are forward-declared in sv_customdefs.qc.
+// Sent on login, when the Social screen opens/refreshes, and on every marriage change,
+// so the tab's location and cooldown are always fresh without periodic traffic.
 void(entity p) Marriage_SendState =
 {
+	entity s;
+	float days;
+	float tp;
+	float online;
+	string zone;
+	float dist;
+
 	if (!Net_IsClient(p))
 		return;
+
+	days = 0;
+	tp = 0;
+	online = FALSE;
+	zone = "";
+	dist = -1;
+	if (p.spouse != "")
+	{
+		days = Marriage_DaysMarried(p);
+		tp = Marriage_TeleportCooldownLeft(p);
+		s = Social_FindPlayer(p.spouse);
+		if (s)
+		{
+			online = TRUE;
+			zone = s.zonename;
+			dist = floor(vlen(s.origin - p.origin));
+		}
+	}
 
 	msg_entity = p;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_MARRIAGE);
 	WriteString(MSG_MULTICAST, p.spouse);
+	WriteFloat(MSG_MULTICAST, days);
+	WriteFloat(MSG_MULTICAST, tp);
+	WriteFloat(MSG_MULTICAST, online);
+	WriteString(MSG_MULTICAST, zone);
+	WriteFloat(MSG_MULTICAST, dist);
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 
@@ -1534,6 +1570,60 @@ float() Marriage_TodayDays =
 // counts from here, so nobody is divorced on the first day after the update for a login that happened
 // just before it — but anyone still away 7 days after the update can be divorced alone.
 #define MARRIAGE_TRACKING_START 20795
+
+// Spouse teleport (marriage tab): once an hour, overworld only, PvP off on both ends.
+#define MARRIAGE_TELEPORT_COOLDOWN 3600
+
+// Days this player has been married. A marriage recorded before MARRY_DAY existed
+// (no key in the .chr) counts from when the marriage system began: no marriage can
+// predate it, and every marriage recorded so far began on that day.
+float(entity p) Marriage_DaysMarried =
+{
+	float day;
+
+	if (p.spouse == "")
+		return 0;
+	day = p.marry_day;
+	if (day <= 0)
+		day = MARRIAGE_TRACKING_START;
+	day = Marriage_TodayDays() - day;
+	if (day < 0)
+		day = 0;
+	return day;
+};
+
+// Seconds until this player can teleport to their spouse again, 0 = ready now.
+// Uses the quest wall clock (UTC, no DST jumps): the stamp is the UTC day + seconds
+// of the last teleport, stored in the .chr so a relog or restart cannot refund it.
+// Same elapsed math and clock-jump guard as Quest_CooldownLeft (sv_quest.qc).
+float(entity p) Marriage_TeleportCooldownLeft =
+{
+	float elapsed;
+
+	if (!p.marry_tp_day)
+		return 0; // never teleported
+	Quest_UpdateNow();
+	elapsed = (quest_now_day - p.marry_tp_day) * 86400 + (quest_now_sec - p.marry_tp_sec);
+	// Clock moved backwards (server clock changed): don't lock the teleport for that long
+	if (elapsed < 0)
+		return 0;
+	if (elapsed >= MARRIAGE_TELEPORT_COOLDOWN)
+		return 0;
+	return MARRIAGE_TELEPORT_COOLDOWN - elapsed;
+};
+
+// TRUE when the current map is the overworld (terrain, .hmp). Both spouses are on this
+// node by the same-node design, so one check covers both ends. Same test as the zone
+// triggers (sv_triggers.qc) and the client teleport button (cl_social.qc).
+float() Marriage_IsOverworld =
+{
+	string mdl;
+	float len;
+
+	mdl = world.model;
+	len = strlen(mdl);
+	return (len >= 3 && substring(mdl, len - 3, 3) == "hmp");
+};
 
 // Load a spouse's .chr the way login does (sv_saveload.qc): the live file when it is complete
 // and checksum-valid, else the .bak when that verifies. A damaged file must not void a marriage
@@ -1596,6 +1686,7 @@ void(entity p) Marriage_DivorceOffline =
 
 	old = p.spouse;
 	p.spouse = "";
+	p.marry_day = 0; // the marriage is over; the teleport stamp is kept (the cooldown is per player, not per marriage)
 	Marriage_SendState(p);
 	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
 	Social_Notify(p, sprintf("^7You are now divorced from ^5%s^7. They had not logged in for over %g days.", old, MARRIAGE_DIVORCE_DAYS));
@@ -1628,6 +1719,7 @@ float(entity p) Marriage_Repair =
 	if (p.spouse != "")
 		return FALSE;
 
+	p.marry_day = 0; // the marriage is over; the teleport stamp is kept (the cooldown is per player, not per marriage)
 	Social_Notify(p, sprintf("^3Your marriage to ^5%s ^7has ended.", old));
 	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
 	return TRUE;
@@ -1779,19 +1871,27 @@ void(entity a, entity b) Marriage_Marry =
 {
 	string other_a;
 	string other_b;
+	float old_day_a;
+	float old_day_b;
 
 	// Proposals either of them received from a third player are void once married;
 	// read them now, tell the proposers only after the saves stick
 	other_a = a.mpropose_from;
 	other_b = b.mpropose_from;
 
+	old_day_a = a.marry_day;
+	old_day_b = b.marry_day;
 	a.spouse = b.loginname;
 	b.spouse = a.loginname;
+	a.marry_day = Marriage_TodayDays();
+	b.marry_day = Marriage_TodayDays();
 
 	if (!Marriage_SavePair(a, b))
 	{
 		a.spouse = "";
 		b.spouse = "";
+		a.marry_day = old_day_a;
+		b.marry_day = old_day_b;
 		Marriage_SendState(a);
 		Marriage_SendState(b);
 		Social_Notify(a, "^1Your marriage could not be saved. Please try again.");
@@ -1839,17 +1939,25 @@ void(entity a, entity b) Marriage_Divorce =
 {
 	string old_a;
 	string old_b;
+	float old_day_a;
+	float old_day_b;
 
 	old_a = a.spouse;
 	old_b = b.spouse;
+	old_day_a = a.marry_day;
+	old_day_b = b.marry_day;
 
 	a.spouse = "";
 	b.spouse = "";
+	a.marry_day = 0;
+	b.marry_day = 0;
 
 	if (!Marriage_SavePair(a, b))
 	{
 		a.spouse = old_a;
 		b.spouse = old_b;
+		a.marry_day = old_day_a;
+		b.marry_day = old_day_b;
 		Marriage_SendState(a);
 		Marriage_SendState(b);
 		Social_Notify(a, "^1Your divorce could not be saved. Please try again.");
@@ -2133,6 +2241,90 @@ void(float accept) CSEv_SocialMarriageAnswer_f =
 	}
 
 	Marriage_Marry(e, self);
+};
+
+// Teleport to your spouse (Marriage tab button). Once an hour, overworld only, PvP off
+// on both ends. The client button is only a request: every condition is re-checked here,
+// and the cooldown stamp is written to the .chr immediately, so a crash or relog cannot
+// refund it. No spouse consent: the tab is a perk of the marriage itself.
+void() CSEv_SocialMarriageTeleport =
+{
+	entity s;
+	vector dir;
+	vector dest;
+	float left;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+	if (self.health <= 0 || self.deadflag != DEAD_NO)
+	{
+		Social_Notify(self, "^1You must be alive to teleport to your spouse.");
+		return;
+	}
+	if (self.spouse == "")
+	{
+		Social_Notify(self, "^1You are not married.");
+		return;
+	}
+	s = Social_FindPlayer(self.spouse);
+	if (!s)
+	{
+		Social_Notify(self, sprintf("^1%s is not on this map.", self.spouse));
+		return;
+	}
+	if (!Marriage_IsOverworld())
+	{
+		Social_Notify(self, "^1You can only teleport to your spouse in the overworld.");
+		return;
+	}
+	if (self.pvp == 1)
+	{
+		Social_Notify(self, "^1Turn PvP off to teleport to your spouse.");
+		return;
+	}
+	if (s.pvp == 1)
+	{
+		Social_Notify(self, sprintf("^1%s has PvP on. Both of you must have PvP off to teleport.", s.loginname));
+		return;
+	}
+	left = Marriage_TeleportCooldownLeft(self);
+	if (left > 0)
+	{
+		Social_Notify(self, sprintf("^1You can teleport to your spouse again in %s.", Played_FormatDuration(left)));
+		return;
+	}
+
+	// Land beside the spouse, on their side towards us, so we never stack on top of them
+	dir = self.origin - s.origin;
+	dir_z = 0;
+	if (vlen(dir) < 1)
+		dir = '1 0 0';
+	else
+		dir = normalize(dir);
+	dest = s.origin + dir * 64;
+	// Don't land inside a wall: trace there with our own hull, the same pattern the
+	// camera uses. The trace runs 24 units above the feet so the hull starts clear of
+	// flat ground; on a block, stop at the wall.
+	tracebox(s.origin + '0 0 24', self.mins, self.maxs, dest + '0 0 24', MOVE_NOMONSTERS, s);
+	if (trace_fraction < 1)
+		dest = trace_endpos - '0 0 24';
+	setorigin(self, dest);
+	self.velocity = '0 0 0';
+
+	// Stamp the teleport (UTC wall clock) and save immediately: the cooldown must
+	// survive a crash or relog, and the save also keeps the new position
+	Quest_UpdateNow();
+	self.marry_tp_day = quest_now_day;
+	self.marry_tp_sec = quest_now_sec;
+	CSEv_Player_SaveChar(self, 1); // full save, keeps the saved position like a map transfer save
+	Marriage_SendState(self);
+
+	Social_Notify(self, sprintf("^2You teleported to ^5%s^7.", s.loginname));
+	Social_Notify(s, sprintf("^3%s teleported to you.", self.loginname));
+	Client_PlaySound(self, "menu/btn_login.wav");
+	Client_PlaySound(s, "menu/btn_login.wav");
 };
 
 // Ask your spouse for a divorce (Social screen). They must agree; both must be on this map.
@@ -2972,6 +3164,9 @@ void(entity p) Social_NewCharacter =
 	// Nothing may carry over from a deleted character with the same name — including a marriage
 	// left on this reused client slot. Clear it (and the last-login day) before the creation save.
 	p.spouse = "";
+	p.marry_day = 0;
+	p.marry_tp_day = 0;
+	p.marry_tp_sec = 0;
 	p.lastlogin_days = 0;
 	p.playtime_total = 0; // /played: a fresh character starts at zero, never on a deleted one's time
 	p.playtime_session_start = 0; // Social_PlayerLoaded below restarts the clock
@@ -3046,6 +3241,9 @@ void(entity p) Social_PlayerLeft =
 	p.guildname = "";
 	p.guild_rank = GUILD_RANK_MEMBER;
 	p.spouse = ""; // must not carry over to whoever gets this client slot next
+	p.marry_day = 0;
+	p.marry_tp_day = 0;
+	p.marry_tp_sec = 0;
 	p.lastlogin_days = 0;
 	p.ginvite_guild = "";
 	p.ginvite_from = "";

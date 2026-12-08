@@ -750,6 +750,9 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "SPOUSE", targ.spouse);
 	SaveFloat(f, "LASTLOGIN_DAYS", targ.lastlogin_days);
 	SaveFloat(f, "PLAYTIME", targ.playtime_total); // /played: total seconds played (folded above)
+	SaveFloat(f, "MARRY_DAY", targ.marry_day); // marriage tab: day number this character married, 0 = never recorded
+	SaveFloat(f, "MARRY_TP_DAY", targ.marry_tp_day); // marriage tab: UTC day of the last teleport to the spouse, 0 = never
+	SaveFloat(f, "MARRY_TP_SEC", targ.marry_tp_sec); // marriage tab: seconds since midnight UTC of the last teleport to the spouse
 
 	SaveFloat(f, "MUSIC", targ.music);
 	SaveString(f, "ZONE", targ.zonename);
@@ -1410,6 +1413,18 @@ void() Save_ValidatePlayer =
 	if (self.playtime_total > SAVE_MAX_PLAYTIME)
 		self.playtime_total = SAVE_MAX_PLAYTIME;
 
+	// Marriage tab: a tampered MARRY_DAY / teleport stamp must not break the login or the report
+	if (self.marry_day < 0)
+		self.marry_day = 0;
+	if (self.marry_day > Marriage_TodayDays())
+		self.marry_day = Marriage_TodayDays();
+	if (self.marry_tp_day < 0)
+		self.marry_tp_day = 0;
+	if (self.marry_tp_sec < 0)
+		self.marry_tp_sec = 0;
+	if (self.marry_tp_sec > 86399)
+		self.marry_tp_sec = 86399;
+
 	if (self.attack_power_min < 0)
 		self.attack_power_min = 0;
 	if (self.attack_power_max < 0)
@@ -1805,6 +1820,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.spouse = ReadSaveString("SPOUSE"); // "" on old saves: unmarried
 	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
 	self.playtime_total = ReadSaveFloat("PLAYTIME", 0); // /played: 0 on old saves: no time recorded yet
+	self.marry_day = ReadSaveFloat("MARRY_DAY", 0); // 0 on old saves: never recorded (Marriage_DaysMarried falls back to the tracking start)
+	self.marry_tp_day = ReadSaveFloat("MARRY_TP_DAY", 0); // 0 on old saves: never teleported
+	self.marry_tp_sec = ReadSaveFloat("MARRY_TP_SEC", 0);
 	self.music = ReadSaveFloat("MUSIC",0);
 	self.zonename = ReadSaveString("ZONE");
 	self.lantern = ReadSaveFloat("LANTERN", 0); // 0 on old saves: lantern off
