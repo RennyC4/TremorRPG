@@ -327,5 +327,7 @@ float(entity e) Blink_Stage =
 	return 0;
 };
 
-// Guild name of a player entity (ESF_GUILD), drawn under the name tag as <Guild Name>, "" = none (cl_social.qc)
+// Guild name of a player entity (ESF_SOCIAL), drawn under the name tag as <Guild Name>, "" = none (cl_social.qc)
 .string guildname;
+// Spouse name of a player entity (ESF_SOCIAL), drawn under the name tag as "Married to <name>", "" = unmarried (cl_social.qc)
+.string spouse;

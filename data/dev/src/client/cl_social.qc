@@ -58,6 +58,13 @@ string social_invite_guild; // "" = none
 string social_invite_from;
 float social_invite_time;
 
+// ---- Marriage (CSQC_SOCIAL_MARRIAGE / CSQC_SOCIAL_PROPOSE / CSQC_SOCIAL_DIVORCE)
+string social_spouse; // your own spouse, "" = unmarried
+string marriage_propose_from; // "" = no proposal pending
+float marriage_propose_time;
+string marriage_divorce_from; // "" = no divorce request pending
+float marriage_divorce_time;
+
 // ---- Inspect window (CSQC_SOCIAL_INSPECT)
 float social_inspect_open;
 string si_name, si_guild, si_gender;
@@ -457,6 +464,26 @@ void(float ev) Social_Parse =
 		return;
 	}
 
+	if (ev == CSQC_SOCIAL_MARRIAGE)
+	{
+		social_spouse = readstring();
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_PROPOSE)
+	{
+		marriage_propose_from = readstring();
+		marriage_propose_time = time;
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_DIVORCE)
+	{
+		marriage_divorce_from = readstring();
+		marriage_divorce_time = time;
+		return;
+	}
+
 	if (ev == CSQC_SOCIAL_INSPECT)
 	{
 		si_name = readstring();
@@ -578,6 +605,18 @@ void(float accept) Social_AnswerInvite =
 	social_invite_from = "";
 };
 
+void(float accept) Social_AnswerMarriage =
+{
+	sendevent("SocialMarriageAnswer", "f", accept);
+	marriage_propose_from = "";
+};
+
+void(float accept) Social_AnswerDivorce =
+{
+	sendevent("SocialDivorceAnswer", "f", accept);
+	marriage_divorce_from = "";
+};
+
 void(float what, string pname) Social_AskConfirm =
 {
 	social_confirm = what;
@@ -611,8 +650,8 @@ void() Social_DoConfirm =
 
 void(vector wsize) Social_DrawFriendsTab =
 {
-	vector list_pos = [UI(10), UI(68)];
-	vector list_size = [wsize_x - UI(20), UI(188)];
+	vector list_pos = [UI(10), UI(86)];
+	vector list_size = [wsize_x - UI(20), UI(170)];
 	vector row_size = [list_size_x - UI(10), UI(14)];
 	vector row;
 	float list_index;
@@ -630,6 +669,16 @@ void(vector wsize) Social_DrawFriendsTab =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	Social_Text([UI(12), UI(54)], sprintf("^5Friends ^7(%g/%g)   ^2%g online", social_friend_count, SOCIAL_MAX_FRIENDS, online));
+
+	// ---- marriage status (the list below starts at UI(86) to leave room for this line)
+	if (social_spouse != "")
+	{
+		Social_Text([UI(12), UI(70)], sprintf("^5Married to ^3%s", social_spouse));
+		if (my_button("soc_divorce", [UI(280), UI(68)], [UI(110), UI(16)], "^1Request Divorce", ""))
+			sendevent("SocialDivorceRequest", "");
+	}
+	else
+		Social_Text([UI(12), UI(70)], "^8Not married");
 
 	// ---- list
 	sui_fill(list_pos, list_size, MENU_BG_DARK, 0.5, 0);
@@ -719,6 +768,32 @@ float() Social_InvitePending =
 	{
 		social_invite_guild = "";
 		social_invite_from = "";
+		return FALSE;
+	}
+	return TRUE;
+};
+
+// Pending marriage proposal box (also drawn as a dialog outside the Social screen, Social_DrawMarriageDialog)
+float() Social_MarriagePending =
+{
+	if (marriage_propose_from == "")
+		return FALSE;
+	if (time > marriage_propose_time + MARRIAGE_PROPOSE_TIME)
+	{
+		marriage_propose_from = "";
+		return FALSE;
+	}
+	return TRUE;
+};
+
+// Pending divorce request box (also drawn as a dialog outside the Social screen, Social_DrawDivorceDialog)
+float() Social_DivorcePending =
+{
+	if (marriage_divorce_from == "")
+		return FALSE;
+	if (time > marriage_divorce_time + MARRIAGE_DIVORCE_TIME)
+	{
+		marriage_divorce_from = "";
 		return FALSE;
 	}
 	return TRUE;
@@ -1265,6 +1340,7 @@ void() Social_DrawContextMenu =
 {
 	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
 	float can_invite = FALSE;
+	float can_propose = FALSE;
 	float row_h = UI(16);
 	float pad = UI(4);
 	float header_h = UI(26);
@@ -1279,6 +1355,14 @@ void() Social_DrawContextMenu =
 			can_invite = TRUE;
 			rows = rows + 1;
 		}
+	}
+
+	// Proposing is offered whenever you are unmarried; the server checks the target (already
+	// married, same gender, not on this map) and tells you why a proposal can't go through
+	if (social_spouse == "")
+	{
+		can_propose = TRUE;
+		rows = rows + 1;
 	}
 
 	social_ctx_size = [UI(130), header_h + rows * (row_h + UI(2)) + pad];
@@ -1345,6 +1429,16 @@ void() Social_DrawContextMenu =
 		if (my_button("soc_ctx_invite", [pad, y], bsize, "Invite to Guild", ""))
 		{
 			sendevent("SocialGuildInvite", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+
+	if (can_propose)
+	{
+		if (my_button("soc_ctx_marry", [pad, y], bsize, "Propose Marriage", ""))
+		{
+			sendevent("SocialMarriagePropose", "s", social_ctx_name);
 			social_ctx_open = FALSE;
 		}
 		y += row_h + UI(2);
@@ -1507,6 +1601,82 @@ void(float player_menu) Social_DrawInviteDialog =
 	sui_pop_frame();
 };
 
+// Marriage proposal dialog: same shape as the guild invite dialog, stacked below it when both are pending
+void(float player_menu) Social_DrawMarriageDialog =
+{
+	vector wsz = [UI(280), UI(62)];
+	vector pos;
+	string key;
+
+	pos = [(g_width - wsz_x) * 0.5, UI(70)];
+	if (Social_InvitePending())
+		pos_y = UI(140);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG_DARK, 0.9, 0);
+	sui_border_box([0, 0], wsz, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(8), UI(7)], Social_Fit(sprintf("^5%s ^7asks you to marry them.", marriage_propose_from), wsz_x - UI(16)));
+
+	if (!cursor_mode)
+	{
+		key = Social_CursorKeyName();
+		if (key == "")
+			Social_Text([UI(8), UI(22)], "^8Turn on the mouse cursor to answer.");
+		else
+			Social_Text([UI(8), UI(22)], sprintf("^8Press %s for the mouse cursor to answer.", key));
+	}
+
+	if (my_button("soc_mrg_accept", [UI(8), UI(38)], [UI(80), UI(16)], "^2Accept", ""))
+		Social_AnswerMarriage(TRUE);
+	if (my_button("soc_mrg_decline", [UI(95), UI(38)], [UI(80), UI(16)], "^1Decline", ""))
+		Social_AnswerMarriage(FALSE);
+
+	sui_pop_frame();
+};
+
+// Divorce request dialog: stacked below the guild invite and marriage proposal dialogs when pending
+void(float player_menu) Social_DrawDivorceDialog =
+{
+	vector wsz = [UI(280), UI(62)];
+	vector pos;
+	string key;
+
+	pos = [(g_width - wsz_x) * 0.5, UI(70)];
+	if (Social_InvitePending())
+		pos_y = UI(140);
+	if (Social_MarriagePending())
+		pos_y = pos_y + UI(70);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG_DARK, 0.9, 0);
+	sui_border_box([0, 0], wsz, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(8), UI(7)], Social_Fit(sprintf("^5%s ^7asks you for a divorce.", marriage_divorce_from), wsz_x - UI(16)));
+
+	if (!cursor_mode)
+	{
+		key = Social_CursorKeyName();
+		if (key == "")
+			Social_Text([UI(8), UI(22)], "^8Turn on the mouse cursor to answer.");
+		else
+			Social_Text([UI(8), UI(22)], sprintf("^8Press %s for the mouse cursor to answer.", key));
+	}
+
+	if (my_button("soc_div_accept", [UI(8), UI(38)], [UI(80), UI(16)], "^2Accept", ""))
+		Social_AnswerDivorce(TRUE);
+	if (my_button("soc_div_decline", [UI(95), UI(38)], [UI(80), UI(16)], "^1Decline", ""))
+		Social_AnswerDivorce(FALSE);
+
+	sui_pop_frame();
+};
+
 // =========================================================
 // FRAME / INPUT HOOKS (cl_player.qc Player_Screen, cl_main.qc CSQC_InputEvent)
 // =========================================================
@@ -1556,6 +1726,12 @@ void(float player_menu) Social_DrawOverlays =
 		if (Social_InvitePending())
 			Social_DrawInviteDialog(player_menu);
 	}
+
+	// Marriage dialogs float over every screen (there is no in-tab copy of them, unlike the guild invite)
+	if (Social_MarriagePending())
+		Social_DrawMarriageDialog(player_menu);
+	if (Social_DivorcePending())
+		Social_DrawDivorceDialog(player_menu);
 };
 
 // Enter in a Social screen text field submits it. Called before the UI sees the key: the UI would take

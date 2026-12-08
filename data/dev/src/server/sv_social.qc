@@ -21,7 +21,7 @@
 //   other nodes to reload ("tr_gsync"). Writes are atomic (temp file + rename, sv_saveload.qc) and
 //   carry a REV= line that Guild_Save checks just before the swap, so a lost race fails instead of
 //   silently overwriting another node's change. A character is in at most one guild. The guild name
-//   is sent with the player entity (ESF_GUILD) and drawn under their name as <Guild Name>.
+//   is sent with the player entity (ESF_SOCIAL) and drawn under their name as <Guild Name>.
 //
 // ACROSS MAP NODES
 //   clusterevent can only address a player by the name they connected with, not their character name, so
@@ -1089,6 +1089,274 @@ void(entity p) Guild_ClearInvite =
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 
+// =========================================================
+// MARRIAGE (2026-12-08): one spouse, opposite genders only.
+// Proposals and divorces are same-node only (you right-click
+// the player to propose, and must be on the same map to
+// finalize a divorce), so the state can never disagree
+// between two nodes: each spouse's .chr holds their spouse.
+// =========================================================
+
+// TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
+float(entity p) Marriage_SpouseNear =
+{
+	entity s;
+
+	if (p.spouse == "")
+		return FALSE;
+	s = Social_FindPlayer(p.spouse);
+	if (!s)
+		return FALSE;
+	if (vlen(s.origin - p.origin) > MARRIAGE_BONUS_DIST)
+		return FALSE;
+	return TRUE;
+};
+
+// Days since 1970-01-01 for a civil date (Howard Hinnant's days_from_civil).
+// Exact for the Gregorian calendar, including leap years and century rules.
+float(float y, float m, float d) Marriage_DaysSinceEpoch =
+{
+	float era;
+	float yoe;
+	float mp;
+	float doy;
+	float doe;
+
+	if (m <= 2)
+		y = y - 1;
+	era = floor(y / 400);
+	yoe = y - era * 400;
+	mp = m - 3;
+	if (mp < 0)
+		mp = mp + 12;
+	doy = floor((153 * mp + 2) / 5) + d - 1;
+	doe = yoe * 365 + floor(yoe / 4) - floor(yoe / 100) + doy;
+	return era * 146097 + doe - 719468;
+};
+
+// Today's day number, from the server's local date (strftime, like GBank_Today in sv_guildbank.qc)
+float() Marriage_TodayDays =
+{
+	float y;
+	float m;
+	float d;
+
+	y = stof(strftime(TRUE, "%Y"));
+	m = stof(strftime(TRUE, "%m"));
+	d = stof(strftime(TRUE, "%d"));
+	return Marriage_DaysSinceEpoch(y, m, d);
+};
+
+// The day last-login tracking began (2026-12-08). A character whose last login was never recorded
+// counts from here, so nobody is divorced on the first day after the update for a login that happened
+// just before it — but anyone still away 7 days after the update can be divorced alone.
+#define MARRIAGE_TRACKING_START 20795
+
+// TRUE when a spouse has not logged in for MARRIAGE_DIVORCE_DAYS or more, or their character is gone.
+// Reads their .chr file (same pattern as Social_CanonicalName): don't call while a save is being read.
+float(string sname) Marriage_SpouseOverdue =
+{
+	float last;
+	float today;
+
+	if (!LoadCharacterFile(strcat("chr/", sname, ".chr")))
+		return TRUE; // no character by that name: gone for good
+
+	last = ReadSaveFloat("LASTLOGIN_DAYS", 0);
+	if (last <= 0)
+		last = MARRIAGE_TRACKING_START;
+	today = Marriage_TodayDays();
+	if (today - last >= MARRIAGE_DIVORCE_DAYS)
+		return TRUE;
+	return FALSE;
+};
+
+// Divorce from a spouse who is offline and overdue (Marriage_SpouseOverdue): clear only our side now.
+// Their side is repaired when they next log in (Marriage_Repair), so a deleted or long-gone spouse
+// can never leave the other player stuck married.
+void(entity p) Marriage_DivorceOffline =
+{
+	string old;
+
+	old = p.spouse;
+	p.spouse = "";
+	Marriage_SendState(p);
+	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
+	Social_Notify(p, sprintf("^7You are now divorced from ^5%s^7. They had not logged in for over %g days.", old, MARRIAGE_DIVORCE_DAYS));
+};
+
+// Repair a one-sided marriage on login: if our spouse's file is gone, or it says they are married to
+// someone else (they divorced us while we were away), we are unmarried. This is what makes a
+// unilateral divorce work: the other side is fixed here, on their next login.
+void(entity p) Marriage_Repair =
+{
+	string old;
+
+	if (p.spouse == "")
+		return;
+
+	old = p.spouse;
+	if (!LoadCharacterFile(strcat("chr/", p.spouse, ".chr")))
+	{
+		p.spouse = "";
+	}
+	else
+	{
+		if (!Social_SameName(ReadSaveString("SPOUSE"), p.loginname))
+			p.spouse = "";
+	}
+
+	if (p.spouse != "")
+		return;
+
+	Social_Notify(p, sprintf("^3Your marriage to ^5%s ^7has ended.", old));
+	CSEv_Player_SaveChar(p, 1); // full save, keeps the saved position like a map transfer save
+};
+
+// Tell a player their own marriage state (spouse name, "" = unmarried)
+void(entity p) Marriage_SendState =
+{
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_MARRIAGE);
+	WriteString(MSG_MULTICAST, p.spouse);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Pending proposal on a player of this node, and the dialog on their screen
+void(entity target, string proposer) Marriage_ReceiveProposal =
+{
+	target.mpropose_from = proposer;
+	target.mpropose_expire = time + MARRIAGE_PROPOSE_TIME;
+
+	if (Net_IsClient(target))
+	{
+		msg_entity = target;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_SOCIAL_PROPOSE);
+		WriteString(MSG_MULTICAST, proposer);
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
+
+	Social_Notify(target, sprintf("^5%s ^7asks you to marry them.", proposer));
+	Client_PlaySound(target, "menu/menu_open.wav");
+};
+
+// Drop the pending proposal and its dialog
+void(entity p) Marriage_ClearProposal =
+{
+	p.mpropose_from = "";
+	p.mpropose_expire = 0;
+
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_PROPOSE);
+	WriteString(MSG_MULTICAST, "");
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Pending divorce request on a player of this node, and the dialog on their screen
+void(entity target, string requester) Marriage_ReceiveDivorce =
+{
+	target.mdivorce_from = requester;
+	target.mdivorce_expire = time + MARRIAGE_DIVORCE_TIME;
+
+	if (Net_IsClient(target))
+	{
+		msg_entity = target;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_SOCIAL_DIVORCE);
+		WriteString(MSG_MULTICAST, requester);
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
+
+	Social_Notify(target, sprintf("^5%s ^7asks you for a divorce.", requester));
+	Client_PlaySound(target, "menu/menu_open.wav");
+};
+
+// Drop the pending divorce request and its dialog
+void(entity p) Marriage_ClearDivorce =
+{
+	p.mdivorce_from = "";
+	p.mdivorce_expire = 0;
+
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_DIVORCE);
+	WriteString(MSG_MULTICAST, "");
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Both players are now married: set both spouses, tell both clients, save both characters
+void(entity a, entity b) Marriage_Marry =
+{
+	string other;
+
+	// A proposal either of them received from a third player is now void
+	other = a.mpropose_from;
+	if (other != "")
+	{
+		if (!Social_SameName(other, b.loginname))
+			Social_NotifyName(other, sprintf("^3%s is now married to someone else.", a.loginname));
+	}
+	other = b.mpropose_from;
+	if (other != "")
+	{
+		if (!Social_SameName(other, a.loginname))
+			Social_NotifyName(other, sprintf("^3%s is now married to someone else.", b.loginname));
+	}
+
+	Marriage_ClearProposal(a);
+	Marriage_ClearProposal(b);
+	Marriage_ClearDivorce(a);
+	Marriage_ClearDivorce(b);
+
+	a.spouse = b.loginname;
+	b.spouse = a.loginname;
+
+	Marriage_SendState(a);
+	Marriage_SendState(b);
+
+	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+	CSEv_Player_SaveChar(b, 1);
+
+	Social_Notify(a, sprintf("^2You are now married to ^5%s^7!", b.loginname));
+	Social_Notify(b, sprintf("^2You are now married to ^5%s^7!", a.loginname));
+	Client_PlaySound(a, "menu/btn_login.wav");
+	Client_PlaySound(b, "menu/btn_login.wav");
+};
+
+// Both players are now divorced: clear both spouses, tell both clients, save both characters.
+// Pending proposals are left alone: both players are unmarried again, so those are still valid.
+void(entity a, entity b) Marriage_Divorce =
+{
+	Marriage_ClearDivorce(a);
+	Marriage_ClearDivorce(b);
+
+	a.spouse = "";
+	b.spouse = "";
+
+	Marriage_SendState(a);
+	Marriage_SendState(b);
+
+	CSEv_Player_SaveChar(a, 1); // full save, keeps the saved position like a map transfer save
+	CSEv_Player_SaveChar(b, 1);
+
+	Social_Notify(a, sprintf("^7You are now divorced from ^5%s^7.", b.loginname));
+	Social_Notify(b, sprintf("^7You are now divorced from ^5%s^7.", a.loginname));
+	Client_PlaySound(a, "menu/menu_close.wav");
+	Client_PlaySound(b, "menu/menu_close.wav");
+};
+
 void(string who) CSEv_SocialGuildInvite_s =
 {
 	float m;
@@ -1224,6 +1492,215 @@ void(float accept) CSEv_SocialGuildAnswer_f =
 	Client_PlaySound(self, "menu/btn_login.wav");
 	if (guild_motd[g] != "")
 		Social_Notify(self, strcat("^2Guild Message of the Day: ^7", guild_motd[g]));
+};
+
+// Propose marriage to a player (right-click them in cursor mode). Same-node only.
+void(string who) CSEv_SocialMarriagePropose_s =
+{
+	string cname;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	who = strtrim(who);
+	if (who == "")
+		return;
+	if (Social_SameName(who, self.loginname))
+	{
+		Social_Notify(self, "^1You can't marry yourself.");
+		return;
+	}
+	if (self.spouse != "")
+	{
+		Social_Notify(self, sprintf("^1You are already married to ^5%s^7.", self.spouse));
+		return;
+	}
+
+	cname = Social_CanonicalName(who);
+	if (cname == "")
+	{
+		Social_Notify(self, sprintf("^1There's no character named %s.", who));
+		return;
+	}
+
+	// Proposals are same-node only: you right-click the player to propose
+	e = Social_FindPlayer(cname);
+	if (!e)
+	{
+		Social_Notify(self, sprintf("^3%s is not on this map right now.", cname));
+		return;
+	}
+	if (e.spouse != "")
+	{
+		Social_Notify(self, sprintf("^3%s is already married.", cname));
+		return;
+	}
+	if (self.gender == "" || e.gender == "")
+	{
+		Social_Notify(self, "^1Marriage needs both players to have a gender set.");
+		return;
+	}
+	if (Social_SameName(self.gender, e.gender))
+	{
+		Social_Notify(self, "^1Marriage is only between a man and a woman.");
+		return;
+	}
+	if (e.mpropose_from != "")
+	{
+		Social_Notify(self, sprintf("^3%s already has a proposal waiting.", cname));
+		return;
+	}
+
+	Marriage_ReceiveProposal(e, self.loginname);
+	Social_Notify(self, sprintf("^7Marriage proposal sent to ^5%s^7.", e.loginname));
+};
+
+// Answer a marriage proposal: TRUE = accept, FALSE = decline
+void(float accept) CSEv_SocialMarriageAnswer_f =
+{
+	string proposer;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	proposer = self.mpropose_from;
+
+	if (proposer == "" || self.mpropose_expire < time)
+	{
+		Marriage_ClearProposal(self);
+		Social_Notify(self, "^3You have no marriage proposal.");
+		return;
+	}
+	Marriage_ClearProposal(self);
+
+	if (!accept)
+	{
+		Social_Notify(self, sprintf("^7You declined ^5%s^7's marriage proposal.", proposer));
+		Social_NotifyName(proposer, sprintf("^5%s ^7declines your marriage proposal.", self.loginname));
+		return;
+	}
+
+	if (self.spouse != "")
+	{
+		Social_Notify(self, "^1You are already married.");
+		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
+		return;
+	}
+
+	e = Social_FindPlayer(proposer);
+	if (!e)
+	{
+		Social_Notify(self, sprintf("^3%s is not on this map anymore.", proposer));
+		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
+		return;
+	}
+	if (e.spouse != "")
+	{
+		Social_Notify(self, sprintf("^3%s is already married.", proposer));
+		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
+		return;
+	}
+	if (self.gender == "" || e.gender == "" || Social_SameName(self.gender, e.gender))
+	{
+		Social_Notify(self, "^1Marriage is only between a man and a woman.");
+		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
+		return;
+	}
+
+	Marriage_Marry(e, self);
+};
+
+// Ask your spouse for a divorce (Social screen). They must agree; both must be on this map.
+void() CSEv_SocialDivorceRequest =
+{
+	string sname;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	if (self.spouse == "")
+	{
+		Social_Notify(self, "^1You are not married.");
+		return;
+	}
+	if (self.mdivorce_from != "")
+	{
+		// Your spouse asked first: answer their request instead of sending a second one
+		Social_Notify(self, sprintf("^3%s has already asked you for a divorce. Answer their request.", self.mdivorce_from));
+		return;
+	}
+
+	sname = self.spouse;
+
+	e = Social_FindPlayer(sname);
+	if (!e)
+	{
+		// Unilateral divorce: the spouse has not logged in for MARRIAGE_DIVORCE_DAYS or more
+		if (Marriage_SpouseOverdue(sname))
+		{
+			Marriage_DivorceOffline(self);
+			return;
+		}
+		Social_Notify(self, sprintf("^3%s is not on this map right now. You must be together to divorce.", sname));
+		return;
+	}
+
+	Marriage_ReceiveDivorce(e, self.loginname);
+	Social_Notify(self, sprintf("^7Divorce request sent to ^5%s^7.", e.loginname));
+};
+
+// Answer a divorce request: TRUE = agree to the divorce, FALSE = stay married
+void(float accept) CSEv_SocialDivorceAnswer_f =
+{
+	string requester;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	requester = self.mdivorce_from;
+
+	if (requester == "" || self.mdivorce_expire < time)
+	{
+		Marriage_ClearDivorce(self);
+		Social_Notify(self, "^3You have no divorce request.");
+		return;
+	}
+	Marriage_ClearDivorce(self);
+
+	if (!accept)
+	{
+		Social_Notify(self, sprintf("^7You declined ^5%s^7's request for a divorce.", requester));
+		Social_NotifyName(requester, sprintf("^5%s ^7does not want a divorce.", self.loginname));
+		return;
+	}
+
+	if (!Social_SameName(self.spouse, requester))
+	{
+		Social_Notify(self, "^1You are no longer married to that player.");
+		Social_NotifyName(requester, sprintf("^3%s could not accept your request for a divorce.", self.loginname));
+		return;
+	}
+
+	e = Social_FindPlayer(requester);
+	if (!e)
+	{
+		Social_Notify(self, sprintf("^3%s is not on this map anymore. You must be together to finalize a divorce.", requester));
+		return;
+	}
+
+	Marriage_Divorce(e, self);
 };
 
 void() CSEv_SocialGuildLeave =
@@ -1664,6 +2141,8 @@ void(entity p) Social_SendAll =
 			multicast('0 0 0', MULTICAST_ONE_R);
 		}
 	}
+
+	Marriage_SendState(p);
 };
 
 // called from CSQC ("show_social" console command + button)
@@ -1823,9 +2302,15 @@ void(entity p, float fresh) Social_PlayerLoaded =
 	p.ginvite_from = "";
 	p.ginvite_expire = 0;
 	p.ginvite_wait_name = "";
+	p.mpropose_from = "";
+	p.mpropose_expire = 0;
+	p.mdivorce_from = "";
+	p.mdivorce_expire = 0;
 	p.social_refresh_time = 0;
 
 	Guild_SendInfo(p, FALSE); // the client needs its own guild and rank (right-click menu)
+	Marriage_Repair(p); // a spouse who divorced us (or whose character is gone) while we were away
+	Marriage_SendState(p); // the client needs its own spouse (right-click menu, Social screen)
 
 	for (e = world; (e = find(e, classname, "player")); )
 	{
@@ -1939,6 +2424,38 @@ void(entity p) Social_Think =
 		{
 			Social_Notify(p, sprintf("^3The invitation to <%s> has expired.", p.ginvite_guild));
 			Guild_ClearInvite(p);
+		}
+	}
+
+	if (p.mpropose_from != "")
+	{
+		if (time > p.mpropose_expire)
+		{
+			Social_Notify(p, sprintf("^3The marriage proposal from ^5%s ^7has expired.", p.mpropose_from));
+			Marriage_ClearProposal(p);
+		}
+	}
+
+	if (p.mdivorce_from != "")
+	{
+		if (time > p.mdivorce_expire)
+		{
+			Social_Notify(p, sprintf("^3The divorce request from ^5%s ^7has expired.", p.mdivorce_from));
+			Marriage_ClearDivorce(p);
+		}
+	}
+
+	// Marriage (2026-12-08): re-check the marriage is still mutual, so a spouse whose character
+	// was deleted is auto-voided even mid-session, not just on the next login. At most once a
+	// minute per player; Marriage_Repair is a no-op while the spouse's file still says they are
+	// married to us. (No race with Marriage_Marry / Marriage_Divorce: both .chr saves are
+	// synchronous in the same frame, so a think can never run between them.)
+	if (p.spouse != "")
+	{
+		if (time > p.marriage_check_time)
+		{
+			p.marriage_check_time = time + 60;
+			Marriage_Repair(p);
 		}
 	}
 

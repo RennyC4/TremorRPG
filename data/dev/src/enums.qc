@@ -150,7 +150,7 @@ string(string s) Hotbar_SpellName =
 // Friends are one-way like WoW (no request to accept) and saved in chr/<name>.fri, one name per line.
 // Guilds are kept in one file for the whole server, chr/guilds.gld, shared by every map node of the cluster.
 //
-#define ESF_GUILD 16384 // player entity send flag: guild name, drawn under the player's name as <Guild Name>
+#define ESF_SOCIAL 16384 // player entity send flag: guild + spouse names, drawn under the player's name (was ESF_GUILD before marriage, 2026-12-08)
 
 // CGAMEPACKET events (29 is CSQC_HOTBAR)
 #define CSQC_SOCIAL_FRIENDS 30 // byte count: clears the friends list, that many CSQC_SOCIAL_FRIEND packets follow
@@ -160,6 +160,9 @@ string(string s) Hotbar_SpellName =
 #define CSQC_SOCIAL_PRESENCE 34 // string name, byte online, short level, string zone: updates a friend / guild member
 #define CSQC_SOCIAL_INVITE 35 // string guild ("" = none pending), string inviter
 #define CSQC_SOCIAL_INSPECT 36 // another player's stats and gear, see Social_SendInspect (sv_social.qc)
+#define CSQC_SOCIAL_MARRIAGE 42 // string spouse ("" = unmarried): your own marriage state
+#define CSQC_SOCIAL_PROPOSE 43 // string proposer ("" = none pending): a marriage proposal is waiting
+#define CSQC_SOCIAL_DIVORCE 44 // string requester ("" = none pending): a divorce request is waiting
 
 #define SOCIAL_MAX_FRIENDS 50
 #define GUILD_MAX_MEMBERS 100
@@ -167,6 +170,11 @@ string(string s) Hotbar_SpellName =
 #define GUILD_NAME_MAX 24
 #define GUILD_MOTD_MAX 100
 #define GUILD_INVITE_TIME 60 // seconds a guild invitation stays open
+
+#define MARRIAGE_PROPOSE_TIME 60 // seconds a marriage proposal stays open
+#define MARRIAGE_DIVORCE_TIME 60 // seconds a divorce request stays open
+#define MARRIAGE_BONUS_DIST 2000 // units: the spouse bonuses only apply this close to your spouse
+#define MARRIAGE_DIVORCE_DAYS 7 // days since a spouse last logged in before you may divorce them alone
 
 #define GUILD_RANK_MEMBER 0
 #define GUILD_RANK_OFFICER 1 // can invite, kick members and set the message of the day

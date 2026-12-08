@@ -440,6 +440,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "GUID", targ.guid);
 	SaveString(f, "LOGINNAME", targ.loginname);
 	SaveString(f, "GENDER", targ.gender);
+	SaveString(f, "SPOUSE", targ.spouse);
+	SaveFloat(f, "LASTLOGIN_DAYS", targ.lastlogin_days);
 
 	SaveFloat(f, "MUSIC", targ.music);
 	SaveString(f, "ZONE", targ.zonename);
@@ -969,6 +971,8 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.netname = self.loginname = ReadSaveString("LOGINNAME");
 	self.gender = ReadSaveString("GENDER");
+	self.spouse = ReadSaveString("SPOUSE"); // "" on old saves: unmarried
+	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
 	self.music = ReadSaveFloat("MUSIC",0);
 	self.zonename = ReadSaveString("ZONE");
 
@@ -1359,11 +1363,21 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	Quest_LoadPlayer(self);
 	Quest_SendLog(self);
 
+	// Marriage (2026-12-08): remember today's login, so a spouse can divorce unilaterally after
+	// MARRIAGE_DIVORCE_DAYS away. Password logins save right below (token); token logins save here.
+	float today = Marriage_TodayDays();
+	if (self.lastlogin_days != today)
+	{
+		self.lastlogin_days = today;
+		if (resume_by_token)
+			CSEv_Player_SaveChar(self, 1);
+	}
+
 	// A password login gets a new login token, which also invalidates any old one
 	if (!resume_by_token)
 	{
 		IssueLoginToken(self);
-		CSEv_Player_SaveChar(self, 1); // store the new token hash right away
+		CSEv_Player_SaveChar(self, 1); // store the new token hash right away (and the login day)
 	}
 
 	// Friends list and guild; friends / guild members are told "has come online" on a login (sv_social.qc)

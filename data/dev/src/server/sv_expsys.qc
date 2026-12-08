@@ -89,6 +89,10 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
     if (exp_multiplier > 0)
         amount *= exp_multiplier;
 
+    // Shared Experience: +5% EXP when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+    if (Marriage_SpouseNear(targ))
+        amount *= 1.05;
+
     // Final rounding
     amount = ceil(amount);
 
@@ -113,6 +117,10 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
     gold_multiplier = cvar("sv_goldmultiplier");
     if (gold_multiplier > 0)
         amount *= gold_multiplier;
+
+    // Shared Fortune: +3% monster gold when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+    if (Marriage_SpouseNear(targ))
+        amount *= 1.03;
 
     amount = ceil(amount);
     targ.gold += amount;

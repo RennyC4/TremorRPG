@@ -266,14 +266,24 @@ void(entity p) Save_MarkHotbar =
 //
 .string friend_name[SOCIAL_MAX_FRIENDS]; // friends list (chr/<name>.fri)
 .float friend_count;
-.string guildname; // networked with ESF_GUILD and drawn under the player's name, "" = not in a guild
+.string guildname; // networked with ESF_SOCIAL and drawn under the player's name, "" = not in a guild
 .string last_guildname; // last sent (Player_SendFlags)
+.string last_spouse; // last sent (Player_SendFlags)
 .float guild_rank; // GUILD_RANK_*
 .string ginvite_guild; // pending guild invitation, "" = none
 .string ginvite_from;
 .float ginvite_expire;
 .string ginvite_wait_name; // invited someone on another map node: says "not online" if no node answers
 .float ginvite_wait_time;
+
+// Marriage (2026-12-08): one spouse, opposite genders only. See sv_social.qc and enums.qc
+.string spouse; // married to this character (loginname), "" = unmarried; saved in chr/<name>.chr, networked with ESF_SOCIAL
+.float lastlogin_days; // day number (days since 1970-01-01) this character last logged in, 0 = never recorded; saved in chr/<name>.chr
+.string mpropose_from; // pending marriage proposal from this character, "" = none
+.float mpropose_expire;
+.string mdivorce_from; // pending divorce request from this character, "" = none
+.float mdivorce_expire;
+.float marriage_check_time; // next time to re-check the marriage is still mutual (Social_Think)
 .float social_next_action; // flood limit for the Social events
 .float social_next_emote;
 .float social_refresh_time; // next online state refresh while the Social screen is open
@@ -282,6 +292,8 @@ void(entity p, float fresh) Social_PlayerLoaded; // sv_social.qc: character load
 void(entity p) Social_NewCharacter; // sv_social.qc: brand new character
 void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
+float(entity p) Marriage_SpouseNear; // sv_social.qc: TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
+float() Marriage_TodayDays; // sv_social.qc: today's day number (days since 1970-01-01), from the server's local date
 
 //
 // Chat (2026-12-07): see sv_chat.qc and enums.qc

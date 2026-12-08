@@ -495,6 +495,7 @@ void() Draw_NameTag_ChatBubble =
 				drawstring(pos,b.netname,scale,'1 .25 .25',1,0);
 
 			// Guild name under the name, like WoW (cl_social.qc)
+			float tag_y = -11; // next tag line below the name, in pixels
 			if (b.guildname != "")
 			{
 				string gtag = strcat("<", b.guildname, ">");
@@ -503,6 +504,18 @@ void() Draw_NameTag_ChatBubble =
 
 				drawstring(gpos + [1,1,0], gtag, gscale, '0 0 0', 1, 0); // shadow
 				drawstring(gpos, gtag, gscale, '.55 .9 .55', 1, 0);
+				tag_y = -22;
+			}
+
+			// Spouse name under the guild tag (or under the name when not in a guild)
+			if (b.spouse != "")
+			{
+				string mtag = strcat("Married to ", b.spouse);
+				vector mscale = [9,9];
+				vector mpos = project(top) - [stringwidth(mtag, FALSE, mscale) * 0.5, tag_y, 0];
+
+				drawstring(mpos + [1,1,0], mtag, mscale, '0 0 0', 1, 0); // shadow
+				drawstring(mpos, mtag, mscale, '.95 .65 .75', 1, 0);
 			}
 		}
 
@@ -2425,7 +2438,7 @@ void() UI_DrawPlayerSummary =
 	string headertext = strcat("^5Level ", ftos(level), " ^7", gender, " ^1", name);
 
 	// Guild tag on its own line under the name, same green as the <Guild> line under name tags (cl_social.qc).
-	// Read from our own player entity (ESF_GUILD is networked to everyone, including the owner).
+	// Read from our own player entity (ESF_SOCIAL is networked to everyone, including the owner).
 	// Its own line because the left column is only as wide as the model box; on the header line a long
 	// guild name ran into the Skills / Inventory panel.
 	string guildtext = "";

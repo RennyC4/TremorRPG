@@ -1334,7 +1334,7 @@ void(float flIsNew) Player_SendFlags =
     {
         flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
                     ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION |
-                    ESF_MISC | ESF_MODEL | ESF_NAME | ESF_GUILD;
+                    ESF_MISC | ESF_MODEL | ESF_NAME | ESF_SOCIAL;
         self.equip_send_mask = EQUIP_SEND_ALL;
     }
     else
@@ -1414,9 +1414,11 @@ void(float flIsNew) Player_SendFlags =
         if (self.netname != self.last_netname)
             flChanged |= ESF_NAME;
 
-        // GUILD (sv_social.qc), drawn under the name
+        // SOCIAL tags (sv_social.qc): guild and spouse names, drawn under the name
         if (self.guildname != self.last_guildname)
-            flChanged |= ESF_GUILD;
+            flChanged |= ESF_SOCIAL;
+        if (self.spouse != self.last_spouse)
+            flChanged |= ESF_SOCIAL;
     }
 
     // --- Remember what is being sent ---
@@ -1435,7 +1437,11 @@ void(float flIsNew) Player_SendFlags =
     }
     if (flChanged & ESF_MODEL)        self.last_modelindex = self.modelindex;
     if (flChanged & ESF_NAME)         self.last_netname = self.netname;
-    if (flChanged & ESF_GUILD)        self.last_guildname = self.guildname;
+    if (flChanged & ESF_SOCIAL)
+    {
+        self.last_guildname = self.guildname;
+        self.last_spouse = self.spouse;
+    }
     if (flChanged & ESF_HEALTH)
     {
         self.last_health = self.health;
@@ -1596,6 +1602,9 @@ void() PlayerPostThink_Game =
 	if (self.manaregen_finished < time)
 	{
 		calc = 60 - (self.skill_manaregen * 0.25);
+		// Companion's Blessing: +5% mana regeneration when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+		if (Marriage_SpouseNear(self))
+			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration
 		if (self.mana < self.max_mana)
 			self.mana += 1;
 		else
@@ -1917,7 +1926,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 	// origin / velocity: they read 6 bytes too many, so angles, velocity, flags, effects and the modelindex
 	// were garbage (broken skeleton) and the name lost its first 6 letters ("RenegadeC" -> "deC").
 	flChanged &= ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS | ESF_MODEL | ESF_NAME |
-		ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_GUILD;
+		ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_SOCIAL;
 
     // Unique identifier for player entity
     WriteByte(MSG_ENTITY, ENT_PLAYER);
@@ -2033,8 +2042,12 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteFloat(MSG_ENTITY, self.melee_finished);
     }
 
-    // --- GUILD --- (sv_social.qc) "" = not in a guild
-    if (flChanged & ESF_GUILD) WriteString(MSG_ENTITY, self.guildname);
+    // --- SOCIAL tags --- (sv_social.qc) guild and spouse names, "" = none
+    if (flChanged & ESF_SOCIAL)
+    {
+        WriteString(MSG_ENTITY, self.guildname);
+        WriteString(MSG_ENTITY, self.spouse);
+    }
 
     return TRUE;
 };

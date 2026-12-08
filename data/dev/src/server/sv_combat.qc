@@ -883,6 +883,13 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	if (damage <= 0)
 		damage = 1;
 
+	// Combat Bond: 2% less damage taken when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+	if (targ.classname == "player")
+	{
+		if (Marriage_SpouseNear(targ))
+			damage *= 0.98;
+	}
+
 	// apply actual damage
 	if (!(targ.flags & FL_GODMODE))
 	{
