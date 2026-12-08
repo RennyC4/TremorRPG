@@ -11,6 +11,11 @@ Players can marry each other. One spouse only, male + female only.
 - **Name tag:** a married player's name tag shows `Married to <name>` under
   their name (below the `<Guild>` line when they are in a guild), in pink.
   The spouse name is networked with the player entity (ESF_SOCIAL).
+- **Character screens:** your own Character, Magic and Inventory screens
+  show `Married to <name>` in the header, on its own line under the guild
+  line (or under your name when not in a guild), in the same pink. The
+  Experience line and the model box shift down to make room, so nothing
+  below moves.
 - **Divorce:** the Social screen (Friends tab) shows "Married to <name>" and a
   "Request Divorce" button. The spouse gets a dialog with Accept / Decline.
   Both players must agree: declining keeps the marriage.
