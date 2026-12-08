@@ -59,3 +59,10 @@ with fteqcc to regenerate `data/qwprogs.dat`, then test before trusting it on th
   XP gain. Normal play (one level at a time) is unchanged.
 - Block against arrows now subtracts `blockvalue` once instead of twice; melee and cleave paths
   were already correct and are untouched.
+
+## Compile fix — 2026-12-08
+
+The first push did not compile: `SaveFile_ChecksumDigest` / `SaveFile_VerifyChecksum`
+used `save_lines[]` / `save_line_count` before they were defined (QuakeC needs globals
+defined before use). The four checksum/integrity functions were moved to after the
+`FILE PARSER` section in `sv_saveload.qc`; nothing else changed. Recompile after pulling.
