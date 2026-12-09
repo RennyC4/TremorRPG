@@ -1037,11 +1037,11 @@ void() sui_debug_draw_action_elements;
 // Call after your menu code per frame in your draw/updateview.
 void() sui_end =
 {
-	// Binding capture is modal, so keep it above the window frames.
-	sui_draw_bind_overlay();
-
 	// Draw all queued window frames after every menu has drawn its contents.
 	_sui_draw_frame_overlays();
+
+	// Binding capture is modal, so keep it above the window frames.
+	sui_draw_bind_overlay();
 
 	// sui_debug_draw_action_elements();
 
