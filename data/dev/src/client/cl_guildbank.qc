@@ -744,7 +744,6 @@ void() User_GuildBankScreen =
 	sui_push_frame([0, 0], wsz);
 
 	sui_fill([0, 0], wsz, MENU_BG, 0.75, 0);
-	sui_frame_9slice([0, 0], wsz, UI(36));
 
 	// ---- title
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
@@ -867,6 +866,7 @@ void() User_GuildBankScreen =
 	if (my_button("gb_close", [0, 0], [UI(15), UI(15)], "X", ""))
 		sendevent("ShutDownMenus", "");
 
+	sui_frame_9slice([0, 0], wsz, UI(36));
 	sui_pop_frame();
 
 	// A drag only lives in a tab view (GBank_UpdateDrag runs there)
