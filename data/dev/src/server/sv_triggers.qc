@@ -68,10 +68,12 @@ void() trigger_zone_touch =
 			other.pvpenable_count = 0;
 			other.pvpenable_finished = time;
 		}
-		else
-		{
+		else if (other.pvp != 1) // entering a PvP-capable zone: apply the zone default (2, disabled).
+			// Never downgrade an already-flagged player (manual or auto) back to 2:
+			// a zone touch re-fires while inside the zone, and it used to reset an
+			// auto-flagged player to pvp 2, leaving them stuck - the toggle refuses
+			// auto-flagged players and the auto-flag can't re-fire once flagged.
 			other.pvp = self.pvp;
-		}
 	}
 
 	// =========================================================

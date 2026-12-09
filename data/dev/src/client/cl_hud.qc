@@ -178,9 +178,10 @@ void() CSQC_DrawNPCMarkers =
 
 		s = bound(14, 32 * (300 / max(dist, 1)), 32) * UI_Scale(); // bigger up close
 		sz = [s, s];
-		// 1 gold "!", 2 gold "?", 3 grey "?" (in progress), 4 grey "!" (unlocks soon)
-		mark = (m == 2 || m == 3) ? "?" : "!";
-		vector colour = (m >= 3) ? '0.6 0.6 0.6' : '1 0.82 0.1';
+		// 1 gold "!", 2 gold "?", 3 grey "?" (in progress), 4 grey "!" (unlocks soon),
+		// 5 light blue "!" (repeatable only), 6 light blue "?" (repeatable only)
+		mark = (m == 2 || m == 3 || m == 6) ? "?" : "!";
+		vector colour = (m == 5 || m == 6) ? '0.45 0.75 1' : ((m >= 3) ? '0.6 0.6 0.6' : '1 0.82 0.1');
 
 		scr_x -= stringwidth(mark, FALSE, sz) * 0.5;
 		scr_y -= s;

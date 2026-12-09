@@ -1741,13 +1741,14 @@ void() PlayerPostThink_Game =
 	{
 		if (self.pvpenable_count >= 900) // 15 minutes
 		{
-			if (self.pvp_autoflagged == FALSE)
-			{
-				self.pvp = 1;
-				self.pvp_autoflagged = TRUE;
-				string eventlog_print = "^1You've been auto flagged for PVP!\n";
-				EventLog(self, eventlog_print);
-			}
+			// No autoflagged guard here on purpose: a player stuck at pvp 2 with
+			// autoflagged already set (e.g. a zone touch reset them after flagging)
+			// re-flags here instead of staying stuck forever. Fires once per stuck
+			// episode - once pvp is 1 this block no longer runs.
+			self.pvp = 1;
+			self.pvp_autoflagged = TRUE;
+			string eventlog_print = "^1You've been auto flagged for PVP!\n";
+			EventLog(self, eventlog_print);
 		}
 		else // count
 		{

@@ -692,13 +692,17 @@ void(entity npc) NPC_LoadQuests =
 #define NPC_MARKER_TURNIN 2 // gold "?" a finished quest can be turned in
 #define NPC_MARKER_INPROGRESS 3 // grey "?" a quest for this NPC is still in progress
 #define NPC_MARKER_SOON 4 // grey "!" a quest unlocks within NPC_MARKER_SOON_LEVELS levels
+#define NPC_MARKER_AVAILABLE_REPEATABLE 5 // light blue "!" only repeatable quests can be accepted
+#define NPC_MARKER_TURNIN_REPEATABLE 6 // light blue "?" only repeatable quests can be turned in
 #define NPC_MARKER_SOON_LEVELS 3
 #define NPC_MAX_MARKERS 64 // must match the client's npc_marker arrays
 
 .float npc_marker_tmp;
 
 // Which marker this NPC shows for this player, most important first (like WoW):
-// gold "?" ready to turn in > gold "!" can accept > grey "?" in progress > grey "!" unlocks soon
+// gold "?" ready to turn in > gold "!" can accept > grey "?" in progress > grey "!" unlocks soon.
+// Repeatable-only markers are light blue, and only show when NO non-repeatable
+// quest can be turned in or accepted: any non-repeatable quest wins over them.
 float(entity npc, entity player) NPC_MarkerFor =
 {
 	string line;
@@ -707,6 +711,8 @@ float(entity npc, entity player) NPC_MarkerFor =
 	entity q;
 	float in_progress = FALSE;
 	float soon = FALSE;
+	float repeatable_turnin = FALSE;
+	float repeatable_available = FALSE;
 
 	line = npc.npc_turnins;
 	while (line != "")
@@ -728,7 +734,17 @@ float(entity npc, entity player) NPC_MarkerFor =
 			continue;
 
 		if (Quest_CanTurnIn(player, id))
-			return NPC_MARKER_TURNIN;
+		{
+			q = Quest_Find(id);
+			if (q)
+			{
+				if (!q.quest_repeatable)
+					return NPC_MARKER_TURNIN;
+				repeatable_turnin = TRUE;
+			}
+			else
+				return NPC_MARKER_TURNIN;
+		}
 
 		if (Quest_IsActive(player, id))
 			in_progress = TRUE;
@@ -758,11 +774,20 @@ float(entity npc, entity player) NPC_MarkerFor =
 			continue;
 
 		if (q.quest_level <= player.level) // Quest_Accept refuses quests above your level
-			return NPC_MARKER_AVAILABLE;
+		{
+			if (!q.quest_repeatable)
+				return NPC_MARKER_AVAILABLE;
+			repeatable_available = TRUE;
+		}
 
 		if (q.quest_level <= player.level + NPC_MARKER_SOON_LEVELS)
 			soon = TRUE;
 	}
+
+	if (repeatable_turnin)
+		return NPC_MARKER_TURNIN_REPEATABLE;
+	if (repeatable_available)
+		return NPC_MARKER_AVAILABLE_REPEATABLE;
 
 	if (in_progress)
 		return NPC_MARKER_INPROGRESS;
