@@ -17,6 +17,7 @@ float camorbit_pitch;
 float camorbit_zoom;      // orbit zoom factor: 1 = normal distance/height, 0 = fully zoomed in (below)
 float camorbit_zoom_have; // camorbit_zoom initialised yet (a global with an initialiser is a
                           // constant in fteqcc, so it starts at 1 via the flag below instead)
+float camorbit_was_login; // TRUE while the login screen was up last frame (reset the camera on login, below)
 const float CAMORBIT_HOLD_TIME = 0.25; // held at least this long = orbit, shorter = tap (toggle)
 const float CAMORBIT_MOVE_MIN = 2;     // degrees of mouse movement that turn a press into an orbit
 const float CAMORBIT_PITCH_MIN = -60;  // camera low, looking up (+x is down)
@@ -28,6 +29,15 @@ const float CAMORBIT_ZOOM_HEIGHT = 0.36; // camera height while orbiting: 64% lo
 // switch between first and third person (the "toggle_camera" bind / command)
 void() Camera_ToggleMode =
 {
+	// Blocked on the login screen and while logged out. The camera key is "r",
+	// and the login name RenegadeC starts with it, so a login-screen toggle would
+	// leave the player in third person when they spawn. STAT_LOGGEDIN is a second,
+	// independent signal from STAT_MENU, so a stale menu stat can't let a toggle
+	// through. (The server also refuses the toggle unless the menu is off:
+	// CSEv_CameraToggle_f, sv_player.qc.)
+	if (!getstatf(STAT_LOGGEDIN))
+		return;
+
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
@@ -96,6 +106,25 @@ float(float dx, float dy) CameraOrbit_MouseDelta =
 // every frame, before the cameras
 void(float health, float atbonfire, float player_menu) CameraOrbit_Update =
 {
+	// Leaving the login screen: reset to first person. camera_mode is a client
+	// global that is never reset, so a player who logged out in third person came
+	// back in third person — while the server starts a fresh character in first
+	// person (camera_toggle is FALSE on a new entity, sv_player.qc), so the two
+	// disagreed. Resetting here matches the server and stops the "I start in
+	// third person" surprise. The event keeps the server in sync (it accepts it
+	// now that the menu is off).
+	if (player_menu == MENU_LOGIN)
+		camorbit_was_login = TRUE;
+	else if (camorbit_was_login)
+	{
+		camorbit_was_login = FALSE;
+		if (camera_mode)
+		{
+			camera_mode = FALSE;
+			sendevent("CameraToggle", "f", 0);
+		}
+	}
+
 	// cancel (without toggling) if anything takes over the camera or the keyboard
 	if (camorbit_key)
 	{
