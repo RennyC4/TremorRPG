@@ -85,7 +85,7 @@ void() DoAttack_ShieldBash =
 
 	makevectors (self.angles);
 	vector source = self.origin + '0 0 16';
-	traceline (source, source + v_forward * 48, MOVE_TRIGGERS, self);
+	traceline (source, source + v_forward * 64, MOVE_TRIGGERS, self);
 
 	if (trace_ent.takedamage && trace_ent.health > 0 && trace_ent.deadflag == DEAD_NO && trace_ent.godmode_finished < time)
 	{
@@ -102,25 +102,65 @@ void() DoAttack_ShieldBash =
 		}
 		if (trace_ent.parry_finished < time)
 		{
-			// Pushing
-			vector dir = trace_ent.origin - self.origin;
-			dir = normalize(dir);
-			trace_ent.velocity = '0 0 0';
-			trace_ent.flags &= ~FL_ONGROUND;
-			trace_ent.velocity_z += 125;
-			trace_ent.velocity = trace_ent.velocity + dir * 200;
-			//
-			if (trace_ent.stagger_finished < time)
+			// Bash damage (2026-12-08): shield block value + Unarmed skill.
+			// DoDamage handles the guards (allies, godmode), XP/gold credit,
+			// aggro and death. It does not subtract armor, so a bash hits
+			// armored targets for full damage — the bash is a concussive
+			// hit, and it is meant to be useful against a blocking target.
+			float bashdmg = self.blockvalue + self.skill_unarmed * 0.1;
+			DoDamage(trace_ent, self, bashdmg, FALSE);
+
+			// Only push, stagger or break the guard of a target that
+			// survived the bash.
+			if (trace_ent.health > 0 && trace_ent.deadflag == DEAD_NO)
 			{
-				trace_ent.anistate = ANISTATE_IMPACT;
-				trace_ent.stagger_finished = time + 2;
-				trace_ent.lockview_finished = time + 2;
+				// Pushing
+				vector dir = trace_ent.origin - self.origin;
+				dir = normalize(dir);
+				trace_ent.velocity = '0 0 0';
+				trace_ent.flags &= ~FL_ONGROUND;
+				trace_ent.velocity_z += 125;
+				trace_ent.velocity = trace_ent.velocity + dir * 200;
+				//
+				if (trace_ent.stagger_finished < time)
+				{
+					trace_ent.anistate = ANISTATE_IMPACT;
+					trace_ent.stagger_finished = time + 2;
+					trace_ent.lockview_finished = time + 2;
+				}
+				// Knock target out of casting
+				trace_ent.cast_finished_spell = "";
+				trace_ent.cast_finished = time;
+				//
+				// Guard break / stamina drain (2026-12-08): if the target
+				// is blocking and facing us, a bash breaks a monster's
+				// guard outright and drains a player's stamina by half
+				// their bar. Monsters reset stamina to 100 every think,
+				// so the stamina = 0 below is symbolic — the real effect
+				// on a monster is blocking = FALSE + the 3.5s stagger.
+				// (Jeremy explicitly allowed breaking a monster's guard
+				// here, the one exception to monsters never being
+				// stamina-staggered.)
+				if (check_block(self, trace_ent) && trace_ent.blocking)
+				{
+					if (trace_ent.flags & FL_MONSTER)
+					{
+						trace_ent.stamina = 0;
+						trace_ent.blocking = FALSE;
+						trace_ent.lockview_finished = trace_ent.stagger_finished = time + 3.5;
+						EventLog(self, "^2Guard broken!");
+					}
+					else if (trace_ent.classname == "player")
+					{
+						trace_ent.stamina -= 50;
+						if (trace_ent.stamina < 0)
+							trace_ent.stamina = 0;
+						EventLog(self, "^2Guard weakened!");
+						EventLog(trace_ent, "^1Your stamina is drained!");
+					}
+				}
+				sound (trace_ent, CHAN_BODY, "shield2.wav", 1, ATTN_NORM);
 			}
-			// Knock target out of casting
-			trace_ent.cast_finished_spell = "";
-			trace_ent.cast_finished = time;
-			//
-			sound (trace_ent, CHAN_BODY, "shield2.wav", 1, ATTN_NORM);
 		}
 		else // parry
 		{
