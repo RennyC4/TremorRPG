@@ -13,7 +13,7 @@ objective=fish,small fish,2,Catch 2 small fish
 repeatable=0
 level=1
 
-reward_exp=150
+reward_exp=100
 reward_gold=75
 reward_item=
 reward_item_count=0

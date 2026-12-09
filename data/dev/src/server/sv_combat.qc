@@ -64,9 +64,33 @@ float(entity attacker, entity defender) check_backstab =
 	return FALSE;
 };
 
+// Stagger immunity (GB-1, 2026-12-08): a target that was just staggered
+// cannot be re-staggered until 0.5s after the stagger ends, so a fast
+// weapon or shield bash cannot keep it locked forever. Call this instead
+// of setting stagger_finished directly. Returns TRUE if the stagger was
+// applied, FALSE if the target was immune — damage and other effects
+// still apply, only the stagger is skipped. Sites that also lock the
+// view should set lockview_finished only when this returns TRUE.
+float(entity targ, float duration) Combat_TryStagger =
+{
+	if (time < targ.stagger_immune_finished)
+		return FALSE;
+	targ.stagger_finished = time + duration;
+	targ.stagger_immune_finished = targ.stagger_finished + 0.5;
+	return TRUE;
+};
+
+// Shield bash cooldown (M-4, 2026-12-08): a bash can only be used once
+// every 2 seconds, so it cannot be chained every 1s to perma-drain a
+// blocking player. Separate from melee_finished (the 1s self-lock), so
+// the attacker can still swing a weapon between bashes.
+.float bash_finished;
+
 void() DoAttack_ShieldBash =
 {
 	if (self.melee_finished > time)
+		return;
+	if (self.bash_finished > time)
 		return;
 	if (self.cast_finished > time)
 		return;
@@ -104,10 +128,15 @@ void() DoAttack_ShieldBash =
 		{
 			// Bash damage (2026-12-08): shield block value + Unarmed skill.
 			// DoDamage handles the guards (allies, godmode), XP/gold credit,
-			// aggro and death. It does not subtract armor, so a bash hits
-			// armored targets for full damage — the bash is a concussive
-			// hit, and it is meant to be useful against a blocking target.
+			// aggro and death.
+			// M-4 (2026-12-08): the bash now respects half the target's
+			// total armor (all slots), or it is the only melee tool that
+			// works against a geared opponent. Floored at 1.
 			float bashdmg = self.blockvalue + self.skill_unarmed * 0.1;
+			float basharmor = trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue;
+			bashdmg -= basharmor / 2;
+			if (bashdmg < 1)
+				bashdmg = 1;
 			DoDamage(trace_ent, self, bashdmg, FALSE);
 
 			// Only push, stagger or break the guard of a target that
@@ -122,10 +151,9 @@ void() DoAttack_ShieldBash =
 				trace_ent.velocity_z += 125;
 				trace_ent.velocity = trace_ent.velocity + dir * 200;
 				//
-				if (trace_ent.stagger_finished < time)
+				if (Combat_TryStagger(trace_ent, 3))
 				{
 					trace_ent.anistate = ANISTATE_IMPACT;
-					trace_ent.stagger_finished = time + 3;
 					trace_ent.lockview_finished = time + 3;
 				}
 				// Knock target out of casting
@@ -147,12 +175,15 @@ void() DoAttack_ShieldBash =
 					{
 						trace_ent.stamina = 0;
 						trace_ent.blocking = FALSE;
-						trace_ent.lockview_finished = trace_ent.stagger_finished = time + 4.5;
+						if (Combat_TryStagger(trace_ent, 4.5))
+							trace_ent.lockview_finished = time + 4.5;
 						EventLog(self, "^2Guard broken!");
 					}
 					else if (trace_ent.classname == "player")
 					{
-						trace_ent.stamina -= 50;
+						// M-4 (2026-12-08): PvP stamina drain reduced
+						// 50 -> 30, so two bashes no longer drain a full bar.
+						trace_ent.stamina -= 30;
 						if (trace_ent.stamina < 0)
 							trace_ent.stamina = 0;
 						EventLog(self, "^2Guard weakened!");
@@ -178,6 +209,7 @@ void() DoAttack_ShieldBash =
 		}
 	}
 	sound (self, CHAN_WEAPON, "shield3.wav", 1, ATTN_NORM);
+	self.bash_finished = time + 2;
 	self.melee_finished = time + 1;
 	self.lockview_finished = time + 1;
 };
@@ -372,10 +404,18 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         if (self.classname == "player")
             EventLogId(self, EVLOG_BACKSTAB, bs_damage);
 
-        if (targ.classname == "player" && targ.stagger_finished < time)
+        if (targ.classname == "player")
         {
-            EventLogId(targ, EVLOG_STAGGERED, 0);
-            targ.lockview_finished = targ.stagger_finished = time + 3.5;
+            if (Combat_TryStagger(targ, 3.5))
+            {
+                EventLogId(targ, EVLOG_STAGGERED, 0);
+                targ.lockview_finished = time + 3.5;
+                // M-14 (2026-12-08): a backstab-staggered victim cannot
+                // be re-staggered for 2s after the stagger ends, so a
+                // backstab cannot chain into a stunlock. The dodge-out
+                // counterplay is unchanged.
+                targ.stagger_immune_finished = targ.stagger_finished + 2.0;
+            }
         }
     }
 
@@ -386,6 +426,12 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     if (check_block(self, targ) && targ.blocking && !backstab)
     {
         float stamcalc_block = 20 - (targ.skill_endurance * 0.015);
+
+        // M-13 (2026-12-08): in PvP, blocking costs double stamina, so
+        // turtling is not nearly unbreakable by normal attacks. PvE
+        // blocks are unchanged.
+        if (self.classname == "player" && targ.classname == "player")
+            stamcalc_block *= 2;
 
         if (targ.parry_finished < time)
         {
@@ -406,11 +452,17 @@ void(vector ang) CSEv_DoAttack_Melee_v =
             }
             else if (targ.stagger_finished < time)
             {
-                EventLogId(targ, EVLOG_STAGGERED, 0);
                 damage -= ceil(targ.blockvalue / 2);
                 targ.stamina = 0;
                 targ.blocking = FALSE;
-                targ.lockview_finished = targ.stagger_finished = time + 3.5;
+                if (Combat_TryStagger(targ, 3.5))
+                {
+                    EventLogId(targ, EVLOG_STAGGERED, 0);
+                    targ.lockview_finished = time + 3.5;
+                    // M-14 (2026-12-08): backstab stagger, 2s immunity
+                    // after it ends (see the direct backstab above).
+                    targ.stagger_immune_finished = targ.stagger_finished + 2.0;
+                }
             }
         }
         else // parry
@@ -449,13 +501,25 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	float max_cast = 5.0; // maximum time the cast can be extended
 	if (targ.cast_finished > time)
 	{
-		float remaining = targ.cast_finished - time;
-		float add = 0.8 / (1 + remaining * 0.5); // diminishing return factor
-		targ.cast_finished += add;
+		// M-5 (2026-12-08): in PvP, a hit on a player casting Light
+		// Heal interrupts the cast instead of extending it, or the
+		// healer can out-heal armored melee forever. PvE hits keep
+		// the existing extend behaviour.
+		if (self.classname == "player" && targ.classname == "player" && targ.cast_finished_spell == "Light Heal")
+		{
+			targ.cast_finished_spell = "";
+			targ.cast_finished = time;
+		}
+		else
+		{
+			float remaining = targ.cast_finished - time;
+			float add = 0.8 / (1 + remaining * 0.5); // diminishing return factor
+			targ.cast_finished += add;
 
-		// enforce maximum
-		if ((targ.cast_finished - time) > max_cast)
-			targ.cast_finished = time + max_cast;
+			// enforce maximum
+			if ((targ.cast_finished - time) > max_cast)
+				targ.cast_finished = time + max_cast;
+		}
 	}
 
     damage -= targ.armorvalue;
@@ -477,7 +541,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	if (!blocked)
 	{
 		if (self.attack_type != 2) // Daggers do not stagger
-			targ.stagger_finished = time + 0.8;
+			Combat_TryStagger(targ, 0.8);
 
 		if (targ.melee_finished > time)
 			targ.melee_finished = time;
@@ -509,8 +573,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         targ.velocity = dir * 200;
         targ.velocity_z += 125;
 
-        if (targ.stagger_finished < time)
-            targ.lockview_finished = targ.stagger_finished = time + 2;
+        if (Combat_TryStagger(targ, 2))
+            targ.lockview_finished = time + 2;
 
         targ.cast_finished_spell = "";
         targ.cast_finished = time;
@@ -633,6 +697,10 @@ void() arrow_touch =
 		{
 			float stamcalc_block = 20 - (other.skill_endurance * 0.015);
 
+			// M-13 (2026-12-08): in PvP, blocking costs double stamina.
+			if (self.owner.classname == "player" && other.classname == "player")
+				stamcalc_block *= 2;
+
 			makevectors(other.angles);
 			// --- Regular Block ---
 			if (other.parry_finished < time)
@@ -666,8 +734,8 @@ void() arrow_touch =
 						damage -= ceil(other.blockvalue / 2); // partial block
 						other.stamina = 0;
 						other.blocking = FALSE;
-						other.lockview_finished = time + 3;
-						other.stagger_finished = time + 3;
+						if (Combat_TryStagger(other, 3))
+							other.lockview_finished = time + 3;
 					}
 				}
 			}
@@ -722,7 +790,7 @@ void() arrow_touch =
 			// Apply damage
 			if (!blocked)
 			{
-				other.stagger_finished = time + 0.8; // impact frame on target only
+				Combat_TryStagger(other, 0.8); // impact frame on target only
 				if (other.melee_finished > time)
 					other.melee_finished = time;
 			}
@@ -1229,10 +1297,16 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 			if (attacker.classname == "player")
 				EventLogId(attacker, EVLOG_BACKSTAB, bs_damage);
 
-			if (targ.classname == "player" && targ.stagger_finished < time)
+			if (targ.classname == "player")
 			{
-				EventLogId(targ, EVLOG_STAGGERED, 0);
-				targ.lockview_finished = targ.stagger_finished = time + 3;
+				if (Combat_TryStagger(targ, 3))
+				{
+					EventLogId(targ, EVLOG_STAGGERED, 0);
+					targ.lockview_finished = time + 3;
+					// M-14 (2026-12-08): backstab stagger, 2s immunity
+					// after it ends.
+					targ.stagger_immune_finished = targ.stagger_finished + 2.0;
+				}
 			}
 		}
 
@@ -1244,6 +1318,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         if (check_block(attacker, targ) && targ.blocking)
         {
             float stamcalc_block = 20 - (targ.skill_endurance * 0.015);
+
+            // M-13 (2026-12-08): in PvP, blocking costs double stamina.
+            if (attacker.classname == "player" && targ.classname == "player")
+                stamcalc_block *= 2;
 
             if (targ.parry_finished < time)
             {
@@ -1264,11 +1342,17 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 }
                 else if (targ.stagger_finished < time)
                 {
-                    EventLogId(targ, EVLOG_STAGGERED, 0);
                     dmg -= ceil(targ.blockvalue / 2);
                     targ.stamina = 0;
                     targ.blocking = FALSE;
-                    targ.lockview_finished = targ.stagger_finished = time + 3;
+                    if (Combat_TryStagger(targ, 3))
+                    {
+                        EventLogId(targ, EVLOG_STAGGERED, 0);
+                        targ.lockview_finished = time + 3;
+                        // M-14 (2026-12-08): backstab stagger, 2s immunity
+                        // after it ends.
+                        targ.stagger_immune_finished = targ.stagger_finished + 2.0;
+                    }
                 }
             }
             else // parry
@@ -1310,7 +1394,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		if (!blocked)
 		{
 			if (attacker.attack_type != 2) // Daggers do not stagger (although daggers don't do cleave either)
-				targ.stagger_finished = time + 0.8;
+				Combat_TryStagger(targ, 0.8);
 
 			if (targ.melee_finished > time)
 				targ.melee_finished = time;

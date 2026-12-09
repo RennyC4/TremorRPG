@@ -271,8 +271,9 @@ void(float which) CSEv_User_AddSkillPoint_f =
         "Climb", "Swim", "Acrobatics"
     };
 
-    // Base cap per level
-    float cap = (self.level * 10) + 10;
+    // Base cap per level, raised by Renown (M-10, 2026-12-08): +50 per Renown,
+    // so a Renowned player can push skills higher, not just wider.
+    float cap = (self.level * 10) + 10 + 50 * self.renown;
 
     // Maximum hard caps for certain skills (0 = no extra cap)
     float skill_hardcap[18] =

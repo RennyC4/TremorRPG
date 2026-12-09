@@ -17,8 +17,8 @@ level=1
 
 requires=bandit_hunt
 
-# 15% of Bandit Problem (250 exp), rounded up
-reward_exp=38
-reward_gold=0
+# Repeatable reward (raised 2026-12-08): 100 exp + 25 gold so repeating it beats idle grinding
+reward_exp=100
+reward_gold=25
 reward_item=
 reward_item_count=0

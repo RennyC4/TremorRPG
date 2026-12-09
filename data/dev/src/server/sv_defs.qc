@@ -2364,6 +2364,7 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float blocking; // Player can block with shield
 .float blockvalue; // damage reduction when blocking
 .float stagger_finished; // stagger
+.float stagger_immune_finished; // stagger immunity (GB-1, 2026-12-08): a target just staggered cannot be re-staggered until 0.5s after the stagger ends
 .string armorname;
 .float reaper_marks; // for PVP kills
 .float parry_finished;

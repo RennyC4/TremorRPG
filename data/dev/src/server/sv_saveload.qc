@@ -1127,11 +1127,11 @@ float(string itemname) Save_LoadItemStats =
 };
 
 // Highest value a point-bought skill can legitimately hold: CSEv_User_AddSkillPoint_f
-// (sv_expsys.qc) only raises a skill while it is below level*10+10, and below the
-// per-skill hard cap where one exists. hardcap 0 = no hard cap.
+// (sv_expsys.qc) only raises a skill while it is below level*10+10+50*renown, and
+// below the per-skill hard cap where one exists. hardcap 0 = no hard cap.
 float(float hardcap) Save_SkillCap =
 {
-	float cap = (self.level * 10) + 10;
+	float cap = (self.level * 10) + 10 + 50 * self.renown;
 	if (hardcap > 0)
 	{
 		if (hardcap < cap)
@@ -1360,8 +1360,8 @@ void() Save_ValidateSpellEquipped =
 
 	if (eq == "Thorn")
 	{
-		self.spell_power_min = 7;
-		self.spell_power_max = 14;
+		self.spell_power_min = 5;
+		self.spell_power_max = 10;
 	}
 	else if (eq == "Light Heal")
 	{
@@ -1370,8 +1370,8 @@ void() Save_ValidateSpellEquipped =
 	}
 	else if (eq == "Fireball")
 	{
-		self.spell_power_min = 14;
-		self.spell_power_max = 28;
+		self.spell_power_min = 11;
+		self.spell_power_max = 22;
 	}
 	else
 	{

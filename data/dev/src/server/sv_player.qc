@@ -1666,7 +1666,7 @@ void() PlayerPostThink_Game =
 		// health regeneration
 		if (self.healthregen_finished < time)
 		{
-			calc = 60 - (self.skill_healthregen * 0.25);
+			calc = max(60 - (self.skill_healthregen * 0.25), 1.0); // never zero or negative (Health Regen hard cap 240 would make it 0)
 			if (self.health < self.max_health)
 				self.health += 1;
 			else
@@ -1692,6 +1692,7 @@ void() PlayerPostThink_Game =
 		// Companion's Blessing: +5% mana regeneration when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
 		if (Marriage_SpouseNear(self))
 			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration
+		calc = max(calc, 1.0); // never zero or negative (Mana Regen hard cap 240 would make it 0)
 		if (self.mana < self.max_mana)
 			self.mana += 1;
 		else
@@ -1710,6 +1711,7 @@ void() PlayerPostThink_Game =
 			calc = 0.2 - (self.skill_endurance * 0.0005);
 		else
 			calc = 0.4 - (self.skill_endurance * 0.0005);
+		calc = max(calc, 0.05); // never zero or negative (Endurance hard cap 400 would make it 0)
 
 		if (self.climbing || self.waterlevel > 1)
 			calc = -1;

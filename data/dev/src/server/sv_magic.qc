@@ -95,14 +95,14 @@ void(string spellname) CSEv_EquipSpell_s =
 
 	if (requested == "Thorn")
 	{
-		self.spell_power_min = 7;
-		self.spell_power_max = 14;
+		self.spell_power_min = 5;
+		self.spell_power_max = 10;
 	}
 	else if (requested == "Fireball")
 	{
-		// Double Thorn's damage on contact (Thorn is 7-14)
-		self.spell_power_min = 14;
-		self.spell_power_max = 28;
+		// Fireball contact damage is 11-22 (2.2x Thorn's 5-10)
+		self.spell_power_min = 11;
+		self.spell_power_max = 22;
 	}
 	else if (requested == "Light Heal")
 	{
@@ -124,7 +124,7 @@ void(string spellname) CSEv_EquipSpell_s =
 //
 
 // Fireball tuning (2026-12-08): a 3s-cast offensive spell that launches a slightly-homing
-// projectile. On contact it explodes (radius check) for double Thorn's damage and lights
+// projectile. On contact it explodes (radius check) for 2.2x Thorn's damage and lights
 // everyone in the blast on fire (3 damage per second for 5 seconds).
 #define FIREBALL_MANA 30          // mana per cast
 #define FIREBALL_CAST_TIME 3      // casting time in seconds
@@ -135,10 +135,12 @@ void(string spellname) CSEv_EquipSpell_s =
 #define FIREBALL_DOT_DURATION 5   // "On Fire" duration in seconds
 #define FIREBALL_DOT_TICK 1       // seconds between "On Fire" ticks
 #define FIREBALL_HOMING_RANGE 500 // homing only looks this far ahead of the fireball
+#define FIREBALL_COOLDOWN 2       // seconds after firing before Fireball can be cast again (M-6, 2026-12-08)
 
 // Fireball projectile fields (classname "fireball")
 .float fireball_damage; // base damage (rolled power + Offensive Magic bonus, set at cast)
 .float fireball_born;   // time the projectile was spawned (lifetime check)
+.float fireball_cooldown_finished; // per-player Fireball cooldown (M-6): no re-cast until this time
 
 void(float damage, vector ang) Cast_Thorn =
 {
@@ -238,6 +240,10 @@ void(float damage, vector ang) Cast_Thorn =
 
 void(float amount) Cast_LightHeal =
 {
+	// M-8 (2026-12-08): heal a random 15-20% of max HP, not a flat 25-50, so
+	// the spell stays relevant as HP pools grow. Defensive Magic still adds
+	// +0.1 per point on top, so the skill still matters.
+	amount = self.max_health * (0.15 + random() * 0.05);
 	amount = amount + (self.skill_defensivemagic * 0.1);
 	amount = ceil(amount);
 	self.health += amount;
@@ -355,11 +361,16 @@ void(entity fb) Fireball_Explode =
 	sound(fb, CHAN_WEAPON, "magic/fireball_explode.wav", 1, ATTN_NORM);
 
 	// Radius check: everyone in the blast takes the fireball's damage and catches fire.
-	// No line-of-sight check: the blast fills the radius (it reaches around corners
-	// within 150 units). The direct hit is at distance 0, so it is always in the blast.
+	// Line of sight: the blast cannot reach through walls (M-5, 2026-12-08). Same
+	// trace as the melee cleave (sv_combat.qc): blast center -> target, ignoring
+	// entities (MOVE_NOMONSTERS); anything solid in between blocks the hit.
+	// The direct hit is at distance 0, so it is always in the blast.
 	for (entity targ = findradius(blast_org, FIREBALL_RADIUS); targ; targ = targ.chain)
 	{
 		if (!Fireball_ValidTarget(targ, caster))
+			continue;
+		traceline(blast_org, targ.origin, MOVE_NOMONSTERS, fb);
+		if (trace_fraction < 1)
 			continue;
 		Fireball_DamageTarget(targ, caster, damage);
 		Fireball_Ignite(targ, caster);
@@ -557,6 +568,9 @@ void() Player_CastMagic = // called from player postthink
 				self.anistate = ANISTATE_CASTTARGET;
 				self.spellani_finished = time + 0.5; // Delay movement so animation can play
 				Cast_Fireball(spellpower);
+				// M-6 (2026-12-08): 2s cooldown after firing, so Fireball cannot be
+				// chain-cast every 3s. Enforced at cast start in CSEv_DoAttack_Magic_v.
+				self.fireball_cooldown_finished = time + FIREBALL_COOLDOWN;
 				self.mana -= FIREBALL_MANA;
 				if (self.mana < 0)
 					self.mana = 0;
@@ -601,13 +615,13 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 
 	if (self.spell_equipped == "Thorn")
 	{
-		if (self.mana >= 8)
+		if (self.mana >= 12)
 		{
 			self.spellani_finished = time + 0.5; // Delay movement so animation can play
 			self.anistate = ANISTATE_CASTTARGET;
 			Cast_Thorn(spellpower, ang);
 			self.cancast_finished = time + 0.5;
-			self.mana -= 8;
+			self.mana -= 12;
 		}
 		else
 			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
@@ -634,7 +648,9 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 	}
 	else if (self.spell_equipped == "Fireball")
 	{
-		if (self.mana >= FIREBALL_MANA)
+		if (self.fireball_cooldown_finished > time)
+			sprint(self, PRINT_HIGH, "^1Fireball is recharging!\n");
+		else if (self.mana >= FIREBALL_MANA)
 		{
 			self.cast_finished_spell = self.spell_equipped; // this is cleared once the spell is done casting
 			self.cast_finished = time + FIREBALL_CAST_TIME; // casting time

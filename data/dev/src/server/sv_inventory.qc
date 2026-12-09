@@ -36,10 +36,15 @@ float(string itemname) Shop_BundleCount =
 	return 1;
 };
 
-// What one purchase costs this player at a vendor whose stock price is 'stockprice' (haggle discount, min 1 gold)
+// What one purchase costs this player at a vendor whose stock price is 'stockprice'.
+// Haggle discount is capped: the price never drops below 70% of stock (M-3, 2026-12-08),
+// so a high Haggle skill cannot reduce cheap items to 1 gold. The 1-gold floor is a safety net.
 float(entity player, float stockprice) Shop_BuyPrice =
 {
 	float price = stockprice - ceil(player.skill_haggle * 0.5);
+	float floorprice = ceil(stockprice * 0.7);
+	if (price < floorprice)
+		price = floorprice;
 	if (price < 1)
 		price = 1;
 	return price;
@@ -233,6 +238,13 @@ float(entity player, float baseprice, float unit_buy) Shop_SellUnitPrice =
 		return 0;
 
 	float price = baseprice + ceil(player.skill_haggle * 0.5);
+
+	// Haggle bonus is capped at +50% of the item's file price (M-3, 2026-12-08):
+	// without the cap, a high Haggle skill made cheap loot sell for many times
+	// its value (a 5g Bandit Hood sold for 60g).
+	float sellcap = baseprice + floor(baseprice * 0.5);
+	if (price > sellcap)
+		price = sellcap;
 
 	if (unit_buy >= 0)
 	{
