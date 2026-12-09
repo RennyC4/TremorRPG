@@ -1324,7 +1324,7 @@ void() Save_ValidateOffHand =
 		self.off_hand = save_item_name;
 };
 
-// The memorized spell must be one of the 3 known spells (or "None") and the character
+// The memorized spell must be one of the 4 known spells (or "None") and the character
 // must have learned it; its power is fixed per spell (sv_magic.qc CSEv_EquipSpell_s).
 // The "Spell - " prefix is tolerated: the equip handler stores the bare name.
 void() Save_ValidateSpellEquipped =
@@ -1348,6 +1348,11 @@ void() Save_ValidateSpellEquipped =
 		if (!Save_HasLearnedSpell("Spell - Levitate"))
 			eq = "None";
 	}
+	else if (eq == "Fireball")
+	{
+		if (!Save_HasLearnedSpell("Spell - Fireball"))
+			eq = "None";
+	}
 	else
 		eq = "None";
 
@@ -1362,6 +1367,11 @@ void() Save_ValidateSpellEquipped =
 	{
 		self.spell_power_min = 25;
 		self.spell_power_max = 50;
+	}
+	else if (eq == "Fireball")
+	{
+		self.spell_power_min = 14;
+		self.spell_power_max = 28;
 	}
 	else
 	{
@@ -1621,6 +1631,8 @@ float(string s) Save_IsKnownSpell =
 	if (s == "Spell - Light Heal")
 		return TRUE;
 	if (s == "Spell - Levitate")
+		return TRUE;
+	if (s == "Spell - Fireball")
 		return TRUE;
 	return FALSE;
 };
