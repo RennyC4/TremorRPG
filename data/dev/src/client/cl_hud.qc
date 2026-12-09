@@ -692,12 +692,15 @@ void() Draw_CastingStat =
 	vector color_shadow = [0, 0, 0];
 
 	// dark box behind the text so the light-purple cast name stays legible
-	// over bright terrain; the wobble/pulse only move the text ~0.5px, well
-	// inside the padding
+	// over bright terrain. drawfill (not sui_fill): the text is drawn with
+	// drawstring in absolute screen coordinates, and the box must use the
+	// same coordinates — sui_fill runs through the SUI frame transform, so
+	// the box could land offset from the text. The wobble/pulse only move
+	// the text ~0.5px, well inside the padding.
 	float box_pad_x = 6;
 	float box_pad_y = 3;
-	sui_fill([text_pos_x - box_pad_x, text_pos_y - box_pad_y],
-		[str_width + box_pad_x * 2, 12 + box_pad_y * 2], '0 0 0', 0.5, 0);
+	drawfill([text_pos_x - box_pad_x, text_pos_y - box_pad_y],
+		[str_width + box_pad_x * 2, 12 + box_pad_y * 2], '0 0 0', 0.65, 0);
 
 	drawstring(text_pos + [1, 1 + wobble], cast_string, '12 12'+pulse, color_shadow, 1, 1); // shadow
 	drawstring(text_pos + [0, wobble], cast_string, '12 12'+pulse, color_main, 1, 1);
