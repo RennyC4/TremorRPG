@@ -2675,7 +2675,6 @@ void() User_SkillsScreen =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_frame_9slice([0, 0], size, UI(36));
 
 	UI_DrawPlayerSummary();
 
@@ -2838,6 +2837,7 @@ void() User_SkillsScreen =
 			renown_confirm = FALSE;
 	}
 
+	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 
 	invdrag_enabled = FALSE; // drags only live while one of the three screens is drawing
@@ -2902,7 +2902,6 @@ void() User_MagicScreen =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_frame_9slice([0, 0], size, UI(36));
 
 	UI_DrawPlayerSummary();
 
@@ -3006,6 +3005,7 @@ void() User_MagicScreen =
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 	my_button("close", [0, 0], [UI(15), UI(15)], "X", "") ? sendevent("ShutDownMenus", "") : 0;
 
+	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 
 	invdrag_enabled = FALSE; // drags only live while one of the three screens is drawing
@@ -3045,7 +3045,6 @@ void() User_InventoryScreen =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_frame_9slice([0, 0], size, UI(36));
 
 	UI_DrawPlayerSummary();
 
@@ -3178,6 +3177,7 @@ void() User_InventoryScreen =
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 	my_button("close", [0, 0], [UI(15), UI(15)], "X", "" ) ? sendevent("ShutDownMenus", "") : 0;
 
+	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 
 	invdrag_enabled = FALSE; // drags only live while one of the three screens is drawing

@@ -95,7 +95,6 @@ void() User_QuestLogScreen =
     sui_push_frame(pos,size);
 
     sui_fill([0,0], size, MENU_BG, 0.75,0);
-    sui_frame_9slice([0, 0], size, UI(36));
 
     //
     // Safety selection
@@ -369,6 +368,7 @@ void() User_QuestLogScreen =
 		sendevent("ShutDownMenus","");
 	}
 
+    sui_frame_9slice([0, 0], size, UI(36));
     sui_pop_frame();
 };
 
