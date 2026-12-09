@@ -1,0 +1,22 @@
+diff --git a/data/dev/src/client/cl_misc.qc b/data/dev/src/client/cl_misc.qc
+index 69674a0..0dc076a 100644
+--- a/data/dev/src/client/cl_misc.qc
++++ b/data/dev/src/client/cl_misc.qc
+@@ -585,10 +585,13 @@ void(vector a, vector b, vector cam, float alpha) FishingLine_Segment =
+ 		return;
+ 	side = normalize(side) * FISHLINE_HALFWIDTH;
+ 
+-	R_PolygonVertex(a + side, '0 0 0', '0.85 0.85 0.8', alpha);
+-	R_PolygonVertex(b + side, '1 0 0', '0.85 0.85 0.8', alpha);
+-	R_PolygonVertex(b - side, '1 1 0', '0.85 0.85 0.8', alpha);
+-	R_PolygonVertex(a - side, '0 1 0', '0.85 0.85 0.8', alpha);
++	// Brownish, to match the rod model: models/fishrod.glb is textured almost entirely in warm
++	// browns (its base colour texture averages 0.61 0.35 0.13 over its brown pixels). The line
++	// used to be near-white (0.85 0.85 0.8), which clashed with the brown rod.
++	R_PolygonVertex(a + side, '0 0 0', '0.61 0.35 0.13', alpha);
++	R_PolygonVertex(b + side, '1 0 0', '0.61 0.35 0.13', alpha);
++	R_PolygonVertex(b - side, '1 1 0', '0.61 0.35 0.13', alpha);
++	R_PolygonVertex(a - side, '0 1 0', '0.61 0.35 0.13', alpha);
+ 	R_EndPolygon();
+ };
+ 
