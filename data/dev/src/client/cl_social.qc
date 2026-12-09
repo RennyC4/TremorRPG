@@ -1027,7 +1027,7 @@ void(vector wsize) Social_DrawGuild =
 			Social_SaveMotd();
 		if (Social_Submitted("soc_in_motd"))
 			Social_SaveMotd();
-		if (my_button("soc_motd_cancel", [UI(378), y - UI(2)], [UI(60), UI(16)], "Cancel", ""))
+		if (my_button("soc_motd_cancel", [wsize_x - UI(80), y - UI(2)], [UI(60), UI(16)], "Cancel", ""))
 			social_motd_editing = FALSE;
 	}
 	else
@@ -1040,7 +1040,7 @@ void(vector wsize) Social_DrawGuild =
 
 		if (social_guild_rank >= GUILD_RANK_OFFICER)
 		{
-			if (my_button("soc_motd_edit", [UI(378), y - UI(2)], [UI(60), UI(16)], "Edit", ""))
+			if (my_button("soc_motd_edit", [wsize_x - UI(80), y - UI(2)], [UI(60), UI(16)], "Edit", ""))
 			{
 				social_motd_editing = TRUE;
 				social_in_motd = social_guild_motd;
@@ -1201,10 +1201,11 @@ void(vector wsize) Social_DrawEmotesTab =
 // SOCIAL SCREEN: MARRIAGE TAB
 // =========================================================
 
-// Marriage level is display only: min(100, days married). It changes no bonus.
+// Marriage level is display only: level 100 takes 365 days married (1 year of playing).
+// It changes no bonus.
 void(vector wsize) Social_DrawMarriageTab =
 {
-	float lvl = min(100, social_marriage_days);
+	float lvl = min(100, floor(social_marriage_days * 100 / 365));
 	float near = Social_SpouseNear();
 	float tp_left = max(0, social_marriage_tp - (time - social_marriage_tp_received));
 	float tp_mins = ceil(tp_left / 60);
@@ -1227,7 +1228,7 @@ void(vector wsize) Social_DrawMarriageTab =
 	Social_Text([UI(12), y], Social_Fit(sprintf("^5Married to ^3%s", social_spouse), wsize_x - UI(24)));
 	y += UI(16);
 
-	// ---- days + level, with a thin days/100 progress bar under it
+	// ---- days + level, with a thin level progress bar under it (full at 365 days)
 	Social_Text([UI(12), y], sprintf("^7Days married: ^3%g   ^7Marriage Level ^3%g ^7/ 100", social_marriage_days, lvl));
 	y += UI(14);
 	sui_fill([UI(12), y], [UI(200), UI(8)], MENU_BG_DARK, 0.75, 0);

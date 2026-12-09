@@ -23,7 +23,7 @@ const float CAMORBIT_PITCH_MIN = -60;  // camera low, looking up (+x is down)
 const float CAMORBIT_PITCH_MAX = 80;   // camera high, looking down
 const float CAMORBIT_RETURN_HALFLIFE = 0.06; // seconds, easing back behind the player
 const float CAMORBIT_ZOOM_DIST = 0.75;   // camera distance while orbiting: 25% closer (100 -> 75)
-const float CAMORBIT_ZOOM_HEIGHT = 0.6;  // camera height while orbiting: 40% lower (20 -> 12)
+const float CAMORBIT_ZOOM_HEIGHT = 0.36; // camera height while orbiting: 64% lower (20 -> 7.2); was 40% lower (20 -> 12)
 
 // switch between first and third person (the "toggle_camera" bind / command)
 void() Camera_ToggleMode =
