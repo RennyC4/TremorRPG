@@ -155,6 +155,18 @@ float(string itemname) ItemCache_Price =
 	return itemcache_price[idx];
 };
 
+// "required_level=" from the item file, 1 if there is no file or no line.
+// Lets sv_magic.qc enforce spell scroll level requirements (Fireball 2,
+// Levitate 6) without duplicating the values.
+float(string itemname) ItemCache_RequiredLevel =
+{
+	float idx = ItemCache_Index(itemname);
+
+	if (idx < 0)
+		return 1;
+	return itemcache_required_level[idx];
+};
+
 //
 // Vendor stock
 //

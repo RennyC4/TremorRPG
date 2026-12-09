@@ -15,6 +15,19 @@ float(float min, float max) random_range =
     return min + (random() * (max - min));
 };
 
+// Diminishing returns on skill damage bonus (2026-12-09): +0.1/pt to 200,
+// +0.05/pt from 200-400, +0.025/pt beyond 400. Spreading points across
+// skills beats dumping everything into one (fixes Renown mono-dumping).
+// At skill 200 the bonus is 20, at 400 it is 30, at 600 it is 35.
+float(float skill) Skill_DamageBonus =
+{
+	if (skill <= 200)
+		return skill * 0.1;
+	if (skill <= 400)
+		return 20 + (skill - 200) * 0.05;
+	return 30 + (skill - 400) * 0.025;
+};
+
 /*
  * misc_math.qc
  *

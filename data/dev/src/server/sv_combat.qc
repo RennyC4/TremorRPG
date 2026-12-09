@@ -132,7 +132,7 @@ void() DoAttack_ShieldBash =
 			// M-4 (2026-12-08): the bash now respects half the target's
 			// total armor (all slots), or it is the only melee tool that
 			// works against a geared opponent. Floored at 1.
-			float bashdmg = self.blockvalue + self.skill_unarmed * 0.1;
+			float bashdmg = self.blockvalue + Skill_DamageBonus(self.skill_unarmed);
 			float basharmor = trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue;
 			bashdmg -= basharmor / 2;
 			if (bashdmg < 1)
@@ -203,8 +203,11 @@ void() DoAttack_ShieldBash =
 
 			// apply effects
 			self.anistate = ANISTATE_IMPACT;
-			self.stagger_finished = time + 4;
-			self.lockview_finished = time + 4;
+			// GB-1 (2026-12-09): route through Combat_TryStagger so
+			// the punish sets stagger immunity — otherwise one ordinary
+			// hit shortens the 4s punish to 0.8s.
+			if (Combat_TryStagger(self, 4))
+				self.lockview_finished = time + 4;
 			sound (self, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
 		}
 	}
@@ -279,23 +282,24 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // calculate base damage
     float damage = ceil(random_range(self.attack_power_min, self.attack_power_max));
 
-    // add skill scaling
-    float howmuch = 0.1;
+    // add skill scaling (diminishing returns via Skill_DamageBonus, 2026-12-09)
     if (!self.attack_type) // unarmed
     {
-        damage += (self.skill_unarmed * 0.055);
+        damage += (Skill_DamageBonus(self.skill_unarmed) * 0.55);
         self.attack_speed = 3 - (self.skill_unarmed * 0.0145);
-        if (self.attack_speed < 0.1)
-            self.attack_speed = 0.1;
+        // NEW-2 (2026-12-09): floor raised 0.1s -> 0.3s. At 0.1s a
+        // skill-200 player punched 10x/s for ~120 DPS, ~5x any weapon.
+        if (self.attack_speed < 0.3)
+            self.attack_speed = 0.3;
     }
     else if (self.attack_type == 1) // slash
-        damage += (self.skill_slash * howmuch);
+        damage += Skill_DamageBonus(self.skill_slash);
     else if (self.attack_type == 2) // pierce
-        damage += (self.skill_pierce * howmuch);
+        damage += Skill_DamageBonus(self.skill_pierce);
     else if (self.attack_type == 3) // bashing
-        damage += (self.skill_bash * howmuch);
+        damage += Skill_DamageBonus(self.skill_bash);
     else
-        damage += (self.skill_archery * howmuch);
+        damage += Skill_DamageBonus(self.skill_archery);
 
     // Aim direction
     if (self.flags & FL_CLIENT)
@@ -393,9 +397,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     float bs_damage = 0;
     if (check_backstab(self, targ) && !jumpattack)
     {
-        bs_damage = (self.skill_backstab * howmuch);
+        bs_damage = Skill_DamageBonus(self.skill_backstab);
         if (self.attack_type == 2)
-            bs_damage += ceil(self.skill_pierce * (howmuch / 1.5));
+            bs_damage += ceil(Skill_DamageBonus(self.skill_pierce) / 1.5);
         if (bs_damage < 1)
             bs_damage = 1;
         backstab = TRUE;
@@ -432,6 +436,25 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         // blocks are unchanged.
         if (self.classname == "player" && targ.classname == "player")
             stamcalc_block *= 2;
+
+        // (2026-12-09): scale the cost by the damage the block actually
+        // prevents. Armor is subtracted after the block, so a hit armor
+        // already reduces to 1 is not made worse by the block — charging
+        // full stamina for preventing 0 damage made blocking vs gear a
+        // stamina trap. Parry stays the better answer: it negates the
+        // hit entirely and punishes the attacker.
+        float totalarmor = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
+        float dmgNoBlock = damage - totalarmor;
+        if (dmgNoBlock < 1)
+            dmgNoBlock = 1;
+        float dmgWithBlock = damage - targ.blockvalue - totalarmor;
+        if (dmgWithBlock < 1)
+            dmgWithBlock = 1;
+        float prevented = dmgNoBlock - dmgWithBlock;
+        if (targ.blockvalue > 0)
+            stamcalc_block = stamcalc_block * prevented / targ.blockvalue;
+        if (stamcalc_block < 5)
+            stamcalc_block = 5;
 
         if (targ.parry_finished < time)
         {
@@ -475,7 +498,11 @@ void(vector ang) CSEv_DoAttack_Melee_v =
             targ.anistate = ANISTATE_PARRY;
 
             // apply stagger to attacker
-            self.stagger_finished = self.lockview_finished = time + 4;
+            // GB-1 (2026-12-09): route through Combat_TryStagger so
+            // the punish sets stagger immunity — otherwise one ordinary
+            // hit shortens the 4s punish to 0.8s.
+            if (Combat_TryStagger(self, 4))
+                self.lockview_finished = time + 4;
         }
         sound(targ, CHAN_AUTO, "shield1.wav", 1, ATTN_NORM);
     }
@@ -498,28 +525,20 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 		damage *= 1.50;
 
 	// Hit player / monster executing a charging up spell
+	// (M-5, 2026-12-09): the PvP Light Heal interrupt lives in
+	// DoDamage now, so every damage source cancels the cast — this
+	// block only extends casts (PvE behaviour, and PvP casts other
+	// than Light Heal).
 	float max_cast = 5.0; // maximum time the cast can be extended
 	if (targ.cast_finished > time)
 	{
-		// M-5 (2026-12-08): in PvP, a hit on a player casting Light
-		// Heal interrupts the cast instead of extending it, or the
-		// healer can out-heal armored melee forever. PvE hits keep
-		// the existing extend behaviour.
-		if (self.classname == "player" && targ.classname == "player" && targ.cast_finished_spell == "Light Heal")
-		{
-			targ.cast_finished_spell = "";
-			targ.cast_finished = time;
-		}
-		else
-		{
-			float remaining = targ.cast_finished - time;
-			float add = 0.8 / (1 + remaining * 0.5); // diminishing return factor
-			targ.cast_finished += add;
+		float remaining = targ.cast_finished - time;
+		float add = 0.8 / (1 + remaining * 0.5); // diminishing return factor
+		targ.cast_finished += add;
 
-			// enforce maximum
-			if ((targ.cast_finished - time) > max_cast)
-				targ.cast_finished = time + max_cast;
-		}
+		// enforce maximum
+		if ((targ.cast_finished - time) > max_cast)
+			targ.cast_finished = time + max_cast;
 	}
 
     damage -= targ.armorvalue;
@@ -672,7 +691,7 @@ void() arrow_touch =
 
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
-		float damage = bow_power + arrow_power + (self.owner.skill_archery * 0.1);
+		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery);
 
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")
@@ -700,6 +719,22 @@ void() arrow_touch =
 			// M-13 (2026-12-08): in PvP, blocking costs double stamina.
 			if (self.owner.classname == "player" && other.classname == "player")
 				stamcalc_block *= 2;
+
+			// (2026-12-09): scale the cost by the damage the block
+			// actually prevents (see direct melee) — a hit armor already
+			// reduces to 1 should not drain full stamina to block.
+			float totalarmor = other.armorvalue + other.helmetvalue + other.greavesvalue + other.capevalue + other.bootsvalue + other.shouldersvalue + other.glovesvalue + other.ring1value + other.ring2value + other.necklacevalue;
+			float dmgNoBlock = damage - totalarmor;
+			if (dmgNoBlock < 1)
+				dmgNoBlock = 1;
+			float dmgWithBlock = damage - other.blockvalue - totalarmor;
+			if (dmgWithBlock < 1)
+				dmgWithBlock = 1;
+			float prevented = dmgNoBlock - dmgWithBlock;
+			if (other.blockvalue > 0)
+				stamcalc_block = stamcalc_block * prevented / other.blockvalue;
+			if (stamcalc_block < 5)
+				stamcalc_block = 5;
 
 			makevectors(other.angles);
 			// --- Regular Block ---
@@ -1154,6 +1189,18 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		EventLog(targ, "^1You drop your potion!");
 	}
 
+	// M-5 (2026-12-09): in PvP, ANY damage that reaches a player
+	// casting Light Heal cancels the cast. This is the authoritative
+	// interrupt — the direct-hit path only covered unarmed/dagger/club
+	// hits, while swords (DoRadiusDamage), arrows, Thorn and Fireball
+	// all route through here and never touched the cast.
+	if (targ.classname == "player" && attacker.classname == "player" && targ.cast_finished_spell == "Light Heal")
+	{
+		targ.cast_finished_spell = "";
+		targ.cast_finished = time;
+		EventLog(targ, "^1Spell cancelled!");
+	}
+
 	// cancel Fishing
 	if (targ.fishcast_finished > time || targ.fishing_finished > time)
 		Fishing_ForceOff(targ);
@@ -1282,12 +1329,11 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		// -------------------------------
 		float backstab = FALSE;
 		float bs_damage = 0;
-		float howmuch = 0.1;
 		if (check_backstab(attacker, targ) && !jumpattack)
 		{
-			bs_damage = (attacker.skill_backstab * howmuch);
+			bs_damage = Skill_DamageBonus(attacker.skill_backstab);
 			if (attacker.attack_type == 2)
-				bs_damage += ceil(attacker.skill_pierce * (howmuch / 1.5));
+				bs_damage += ceil(Skill_DamageBonus(attacker.skill_pierce) / 1.5);
 			if (bs_damage < 1)
 				bs_damage = 1;
 			backstab = TRUE;
@@ -1322,6 +1368,22 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             // M-13 (2026-12-08): in PvP, blocking costs double stamina.
             if (attacker.classname == "player" && targ.classname == "player")
                 stamcalc_block *= 2;
+
+            // (2026-12-09): scale the cost by the damage the block
+            // actually prevents (see direct melee) — a hit armor already
+            // reduces to 1 should not drain full stamina to block.
+            float totalarmor = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
+            float dmgNoBlock = dmg - totalarmor;
+            if (dmgNoBlock < 1)
+                dmgNoBlock = 1;
+            float dmgWithBlock = dmg - targ.blockvalue - totalarmor;
+            if (dmgWithBlock < 1)
+                dmgWithBlock = 1;
+            float prevented = dmgNoBlock - dmgWithBlock;
+            if (targ.blockvalue > 0)
+                stamcalc_block = stamcalc_block * prevented / targ.blockvalue;
+            if (stamcalc_block < 5)
+                stamcalc_block = 5;
 
             if (targ.parry_finished < time)
             {
@@ -1364,7 +1426,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 targ.melee_finished = time + 0.75;
                 targ.anistate = ANISTATE_PARRY;
 
-                attacker.stagger_finished = attacker.lockview_finished = time + 3.5;
+                // GB-1 (2026-12-09): route through Combat_TryStagger
+                // so the punish sets stagger immunity.
+                if (Combat_TryStagger(attacker, 3.5))
+                    attacker.lockview_finished = time + 3.5;
             }
             sound(targ, CHAN_AUTO, "shield1.wav", 1, ATTN_NORM);
         }

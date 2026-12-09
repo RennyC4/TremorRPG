@@ -4,6 +4,10 @@
 
 void() Player_RemoveCrouch;
 
+// Forward declaration: the item cache is defined later (sv_itemcache.qc),
+// but LearnSpell / CSEv_EquipSpell_s need spell scroll level requirements.
+float(string itemname) ItemCache_RequiredLevel;
+
 void(string itemname) LearnSpell =
 {
 	float i;
@@ -14,6 +18,14 @@ void(string itemname) LearnSpell =
 			sprint(self, PRINT_HIGH, strcat(itemname, " is already known!\n"));
 			return;
 		}
+	}
+
+	// Spell scrolls can have a required level (Fireball 2, Levitate 6) so a
+	// player cannot learn a spell they cannot cast yet (m-11, 2026-12-09).
+	if (self.level < ItemCache_RequiredLevel(itemname))
+	{
+		sprint(self, PRINT_HIGH, strcat("You must be level ", ftos(ItemCache_RequiredLevel(itemname)), " to learn ", itemname, "!\n"));
+		return;
 	}
 
 	if (self.spell_count < MAX_SPELLS)
@@ -91,6 +103,14 @@ void(string spellname) CSEv_EquipSpell_s =
 		return;
 	}
 
+	// Spell scrolls can have a required level (Fireball 2, Levitate 6) so a
+	// player cannot equip a spell they cannot cast yet (m-11, 2026-12-09).
+	if (requested != "None" && self.level < ItemCache_RequiredLevel(strcat("Spell - ", requested)))
+	{
+		sprint(self, PRINT_HIGH, strcat("You must be level ", ftos(ItemCache_RequiredLevel(strcat("Spell - ", requested))), " to equip ", requested, "!\n"));
+		return;
+	}
+
 	self.spell_equipped = requested; // update selected spell
 
 	if (requested == "Thorn")
@@ -106,8 +126,10 @@ void(string spellname) CSEv_EquipSpell_s =
 	}
 	else if (requested == "Light Heal")
 	{
-		self.spell_power_min = 25;
-		self.spell_power_max = 50;
+		// Light Heal heals from max HP (15-20% + Defensive Magic bonus), not from power,
+		// so the power display is 0/0 (M-8, 2026-12-09) instead of the stale 25-50.
+		self.spell_power_min = 0;
+		self.spell_power_max = 0;
 	}
 	else if (requested == "Levitate" || requested == "None")
 	{
@@ -125,13 +147,13 @@ void(string spellname) CSEv_EquipSpell_s =
 
 // Fireball tuning (2026-12-08): a 3s-cast offensive spell that launches a slightly-homing
 // projectile. On contact it explodes (radius check) for 2.2x Thorn's damage and lights
-// everyone in the blast on fire (3 damage per second for 5 seconds).
+// everyone in the blast on fire (3 + 0.05 per Offensive Magic point damage per second for 5 seconds).
 #define FIREBALL_MANA 30          // mana per cast
 #define FIREBALL_CAST_TIME 3      // casting time in seconds
 #define FIREBALL_SPEED 700        // projectile speed in units per second
 #define FIREBALL_LIFETIME 3       // projectile fizzles after this many seconds without a hit
 #define FIREBALL_RADIUS 150       // explosion radius in units
-#define FIREBALL_DOT_DAMAGE 3     // "On Fire" damage per tick
+#define FIREBALL_DOT_DAMAGE 3     // "On Fire" base damage per tick (+ 0.05 per Offensive Magic point, see Fireball_Ignite)
 #define FIREBALL_DOT_DURATION 5   // "On Fire" duration in seconds
 #define FIREBALL_DOT_TICK 1       // seconds between "On Fire" ticks
 #define FIREBALL_HOMING_RANGE 500 // homing only looks this far ahead of the fireball
@@ -166,7 +188,7 @@ void(float damage, vector ang) Cast_Thorn =
 
 	vector source = self.origin + v_up * 32;
 
-	damage = damage + (self.skill_offensivemagic * 0.1); // initial damage
+	damage = damage + Skill_DamageBonus(self.skill_offensivemagic); // initial damage
 	traceline (source, source + v_forward * spell_length, MOVE_TRIGGERS, self);
 
 	if (trace_fraction == 1)
@@ -244,7 +266,7 @@ void(float amount) Cast_LightHeal =
 	// the spell stays relevant as HP pools grow. Defensive Magic still adds
 	// +0.1 per point on top, so the skill still matters.
 	amount = self.max_health * (0.15 + random() * 0.05);
-	amount = amount + (self.skill_defensivemagic * 0.1);
+	amount = amount + Skill_DamageBonus(self.skill_defensivemagic);
 	amount = ceil(amount);
 	self.health += amount;
 	if (self.health > self.max_health)
@@ -341,7 +363,9 @@ void(entity targ, entity attacker) Fireball_Ignite =
 	// the duration; it never stacks the per-tick damage.
 	targ.onfire_finished = time + FIREBALL_DOT_DURATION;
 	targ.onfire_tick = time + FIREBALL_DOT_TICK; // first tick in 1s
-	targ.onfire_damage = FIREBALL_DOT_DAMAGE;
+	// On Fire DoT scales with the caster's Offensive Magic (M-6, 2026-12-09):
+	// 3 + 0.05 per point, so at OffMag 100 the burn is 8/s (40 over 5s) instead of 3/s (15).
+	targ.onfire_damage = ceil(FIREBALL_DOT_DAMAGE + attacker.skill_offensivemagic * 0.05);
 	targ.onfire_attacker = attacker;
 
 	if (targ.classname == "player")
@@ -445,7 +469,7 @@ void(float damage) Cast_Fireball =
 
 	vector source = self.origin + v_forward * 24 + v_up * 32;
 
-	damage = damage + (self.skill_offensivemagic * 0.1); // same bonus as Thorn
+	damage = damage + Skill_DamageBonus(self.skill_offensivemagic); // same bonus as Thorn
 
 	entity fb = spawn();
 	fb.classname = "fireball";

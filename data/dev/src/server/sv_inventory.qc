@@ -248,8 +248,11 @@ float(entity player, float baseprice, float unit_buy) Shop_SellUnitPrice =
 
 	if (unit_buy >= 0)
 	{
-		if (price > floor(unit_buy))
-			price = floor(unit_buy);
+		// Round (not floor) the unit buy price: a sub-1g unit price (Scrap Arrows
+		// are 0.9g each at Haggle 1) must round to 1g, not floor to 0g, or the item
+		// becomes unsellable. A priced item therefore always sells for at least 1g.
+		if (price > rint(unit_buy))
+			price = rint(unit_buy);
 	}
 	if (price < 0)
 		price = 0;

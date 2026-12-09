@@ -1,4 +1,4 @@
-price=6
+price=12
 description=^2Small Fish^7
 description=
 description=A small fish, maybe once sold it'll find a better home

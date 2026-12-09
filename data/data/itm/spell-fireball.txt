@@ -1,4 +1,5 @@
 price=250
+required_level=2
 description=^6Magic Spell:^2 Fireball^7
 description=
 description=^5Power:^7 11 - 22
@@ -7,6 +8,6 @@ description=^5Cast Time:^7 3s
 description=^5Mana Use:^7 30
 description=^5Cooldown:^7 2s
 description=^5Blast Radius:^7 150
-description=^5On Fire:^7 3 damage per second for 5s
+description=^5On Fire:^7 3 damage per second + Offensive Magic bonus, for 5s
 description=
 description=Hurls a ball of fire that homes toward its target and explodes on contact, setting all nearby enemies on fire

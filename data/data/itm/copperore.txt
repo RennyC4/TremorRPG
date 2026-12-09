@@ -1,4 +1,4 @@
-price=6
+price=12
 name=Copper Ore
 description=^2Copper Ore^7
 description=

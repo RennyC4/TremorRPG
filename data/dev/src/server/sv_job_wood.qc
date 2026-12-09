@@ -42,8 +42,12 @@ void() CSEv_PlayerSellLumber =
         return;
     }
 
-    // Haggle bonus
+    // Haggle bonus (NEW-1, 2026-12-09): capped at 50% of the base price,
+    // matching the shop sell cap (M-3) — without this, Halvar paid up to
+    // ~518g per Lumber at max Haggle.
     haggle_bonus = ceil(self.skill_haggle * 0.5);
+    if (haggle_bonus > floor(LUMBER_BASE_VALUE * 0.5))
+        haggle_bonus = floor(LUMBER_BASE_VALUE * 0.5);
 
     // --- Harsher woodcutting scaling ---
     wood_bonus = LUMBER_LEVEL1_BONUS * (self.skill_woodcutting / 

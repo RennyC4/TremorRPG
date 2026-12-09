@@ -1098,6 +1098,8 @@ void() CSEv_User_StartAttack_ =
     {
         float stamcalc = self.skill_endurance * 0.015;
         float requiredStamina = self.attack_stamina - stamcalc;
+        if (requiredStamina < 1)
+            requiredStamina = 1; // floor: a swing always costs at least 1 stamina (NEW-2, 2026-12-09)
 
         if (self.stamina < requiredStamina || self.button4)
             return;
@@ -1720,7 +1722,10 @@ void() PlayerPostThink_Game =
 		if (calc != -1)
 		{
 			if (vlen(self.velocity) < 1) // basically not moving
+			{
 				calc *= 0.6667; // faster regen (1.5x)
+				calc = max(calc, 0.05); // floor still applies after the multiplier (GB-6, 2026-12-09)
+			}
 
 			if (self.stamina < 99)
 				self.stamina += 1;
