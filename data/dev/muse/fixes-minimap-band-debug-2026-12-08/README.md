@@ -13,14 +13,19 @@ comment) plus this README and the updated backup copies; see
 `fixes-minimap-band-debug.patch` is unchanged — it still describes the
 batch as pushed in 237ecd8.
 
-## 1. Minimap stays up on Character / Magic / Social
+## 1. Minimap stays up on Character / Magic / Social / Inventory
 
 `cl_player.qc`, `Player_Screen`: the menu branch now draws the minimap when
-`player_menu` is `MENU_CHARACTER`, `MENU_MAGIC`, or `MENU_SOCIAL` — the same
-draw as regular gameplay (minimap cvar check, overworld-only `.hmp` check,
-centred on the compass anchor, UI-scaled), placed just before `Compass_Draw`
-to mirror the gameplay order, under the menu panels. All other menus hide it
-as before.
+`player_menu` is `MENU_CHARACTER`, `MENU_MAGIC`, `MENU_SOCIAL`, or
+`MENU_INVENTORY` — the same draw as regular gameplay (minimap cvar check,
+overworld-only `.hmp` check, centred on the compass anchor, UI-scaled),
+placed just before `Compass_Draw` to mirror the gameplay order, under the
+menu panels. All other menus hide it as before.
+
+(Inventory was added after the batch was pushed: the first version covered
+only Character / Magic / Social, and Jeremy reported `show_inventory`
+still hid the minimap. One-line condition change, 2026-12-08, not yet
+pushed; see `minimap-inventory.patch`, which applies cleanly to 188e01c.)
 
 QuakeC gotcha found during verification: locals are function-scoped, not
 block-scoped, so reusing the gameplay branch's `mm_scale` / `mm_half` /
@@ -105,10 +110,10 @@ is affected.
 
 1. Pull, rebuild **both** `.dat` files from the same commit, restart the
    server.
-2. Minimap: open the Character, Magic, and Social screens on the overworld
-   — the minimap stays visible top-right. Open Dialogue, Banking, Quest
-   Log, or Buy/Sell — it hides as before. Turn the minimap off
-   (`minimap off`) and it hides on those screens too.
+2. Minimap: open the Character, Magic, Social, and Inventory screens on
+   the overworld — the minimap stays visible top-right. Open Dialogue,
+   Banking, Quest Log, or Buy/Sell — it hides as before. Turn the minimap
+   off (`minimap off`) and it hides on those screens too.
 3. Band: marry, then try to drop the band (refused), sell it to Keldran
    (refused), and deposit it in the guild bank (refused). Taking it off
    the ring slot works and leaves it in the inventory. Divorce, and all
