@@ -1277,6 +1277,9 @@ void() _sui_draw_frame_overlays =
 	float old_clipping = _sui_is_clipping;
 	vector old_clip_mins = _sui_clip_area_mins;
 	vector old_clip_maxs = _sui_clip_area_maxs;
+	vector old_root_pos = _frames[1].pos;
+	vector old_root_size = _frames[1].size;
+	vector old_root_align = _frames[1].align;
 	vector old_align = _frames[old_index].align;
 
 	// Frame ornaments intentionally extend outside their panel and must not
@@ -1292,6 +1295,9 @@ void() _sui_draw_frame_overlays =
 
 	// Restore the caller's SUI frame and clipping state for any subsequent
 	// SUI work (including the next menu pass).
+	_frames[1].pos = old_root_pos;
+	_frames[1].size = old_root_size;
+	_frames[1].align = old_root_align;
 	_frame_index = old_index;
 	_frames[old_index].align = old_align;
 	_sui_is_clipping = old_clipping;
