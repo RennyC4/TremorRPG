@@ -278,6 +278,8 @@ void(entity p) Save_MarkHotbar =
 
 // Marriage (2026-12-08): one spouse, opposite genders only. See sv_social.qc and enums.qc
 .string spouse; // married to this character (loginname), "" = unmarried; saved in chr/<name>.chr, networked with ESF_SOCIAL
+.float is_admin; // admin / GM (sv_admin.qc, admins.txt): gold name tag, can kick / ban; set at login in Social_PlayerLoaded, networked with ESF_SOCIAL
+.float last_admin; // last sent (Player_SendFlags)
 .float lastlogin_days; // day number (days since 1970-01-01) this character last logged in, 0 = never recorded; saved in chr/<name>.chr
 .float marry_day; // marriage tab: day number (days since 1970-01-01) this character married, 0 = never recorded; saved in chr/<name>.chr
 .float marry_tp_day; // marriage tab: UTC day number of the last teleport to the spouse, 0 = never; saved in chr/<name>.chr
@@ -300,6 +302,10 @@ void(entity to, string text) Social_Notify; // sv_social.qc: a line in one playe
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
 float(entity p) Marriage_SpouseNear; // sv_social.qc: TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
 float() Marriage_TodayDays; // sv_social.qc: today's day number (days since 1970-01-01), from the server's local date
+float(string name) Admin_IsAdmin; // sv_admin.qc: TRUE when the character is listed in admins.txt
+float(string name) Admin_IsBanned; // sv_admin.qc: TRUE when the character is listed in banned.txt
+float(string from, string cmd, string info) Admin_ClusterEvent; // sv_admin.qc: TRUE when the cluster event was a tr_kick
+float(entity e) CheckChatFlood; // sv_chat.qc: TRUE = too fast, drop the line (sv_admin.qc is compiled before sv_chat.qc)
 float(entity p) Marriage_DaysMarried; // sv_social.qc: days this player has been married (0 if unmarried)
 float(entity p) Marriage_TeleportCooldownLeft; // sv_social.qc: seconds until the spouse teleport is available again, 0 = ready
 

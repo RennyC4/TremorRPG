@@ -1642,6 +1642,14 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		return;
 	}
 
+	// Banned (sv_admin.qc, banned.txt): refuse before the character file is even read.
+	// This covers password login and token login, which both come through here.
+	if (Admin_IsBanned(LOGIN_NAME))
+	{
+		sprint(self, PRINT_HIGH, "^1You are banned from this server\n");
+		return;
+	}
+
 	float i;
 	float restored_from_backup = FALSE; // TRUE once the .bak has been loaded instead of the live file
 

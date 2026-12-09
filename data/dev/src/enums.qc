@@ -153,7 +153,7 @@ string(string s) Hotbar_SpellName =
 // Friends are one-way like WoW (no request to accept) and saved in chr/<name>.fri, one name per line.
 // Guilds are kept in one file for the whole server, chr/guilds.gld, shared by every map node of the cluster.
 //
-#define ESF_SOCIAL 16384 // player entity send flag: guild + spouse names, drawn under the player's name (was ESF_GUILD before marriage, 2026-12-08)
+#define ESF_SOCIAL 16384 // player entity send flag: guild + spouse names + admin flag ("1"/""), drawn under the player's name (was ESF_GUILD before marriage, 2026-12-08; admin added 2026-12-08)
 
 // CGAMEPACKET events (29 is CSQC_HOTBAR)
 #define CSQC_SOCIAL_FRIENDS 30 // byte count: clears the friends list, that many CSQC_SOCIAL_FRIEND packets follow

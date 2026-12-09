@@ -494,7 +494,9 @@ void() Draw_NameTag_ChatBubble =
 		if (b.entnum != player_localentnum && pos_z > 0)
 		{
 			drawstring(pos + [1,1,0], b.netname, scale,'0 0 0',1,0); // shadow
-			if (b.pvp != 1)
+			if (b.is_admin)
+				drawstring(pos,b.netname,scale,'1 0.84 0',1,0); // admin / GM: gold, over the PvP colour
+			else if (b.pvp != 1)
 				drawstring(pos,b.netname,scale,'.5 .5 1',1,0);
 			else
 				drawstring(pos,b.netname,scale,'1 .25 .25',1,0);

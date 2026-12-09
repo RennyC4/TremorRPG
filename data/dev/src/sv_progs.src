@@ -34,5 +34,6 @@ server/sv_job_wood.qc
 server/sv_job_mining.qc
 server/sv_job_fishing.qc
 server/sv_social.qc
+server/sv_admin.qc
 server/sv_chat.qc
 server/sv_guildbank.qc

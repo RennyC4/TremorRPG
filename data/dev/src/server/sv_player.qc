@@ -1497,10 +1497,13 @@ void(float flIsNew) Player_SendFlags =
         if (self.netname != self.last_netname)
             flChanged |= ESF_NAME;
 
-        // SOCIAL tags (sv_social.qc): guild and spouse names, drawn under the name
+        // SOCIAL tags (sv_social.qc): guild and spouse names, drawn under the name;
+        // admin flag (sv_admin.qc), drawn as a gold name tag
         if (self.guildname != self.last_guildname)
             flChanged |= ESF_SOCIAL;
         if (self.spouse != self.last_spouse)
+            flChanged |= ESF_SOCIAL;
+        if (self.is_admin != self.last_admin)
             flChanged |= ESF_SOCIAL;
     }
 
@@ -1524,6 +1527,7 @@ void(float flIsNew) Player_SendFlags =
     {
         self.last_guildname = self.guildname;
         self.last_spouse = self.spouse;
+        self.last_admin = self.is_admin;
     }
     if (flChanged & ESF_HEALTH)
     {
@@ -2130,11 +2134,16 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteFloat(MSG_ENTITY, self.melee_finished);
     }
 
-    // --- SOCIAL tags --- (sv_social.qc) guild and spouse names, "" = none
+    // --- SOCIAL tags --- (sv_social.qc) guild and spouse names, "" = none;
+    // admin flag (sv_admin.qc) "1" = admin (gold name tag), "" = not
     if (flChanged & ESF_SOCIAL)
     {
         WriteString(MSG_ENTITY, self.guildname);
         WriteString(MSG_ENTITY, self.spouse);
+        if (self.is_admin)
+            WriteString(MSG_ENTITY, "1");
+        else
+            WriteString(MSG_ENTITY, "");
     }
 
     return TRUE;

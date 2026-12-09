@@ -3139,6 +3139,10 @@ void(entity p, float fresh) Social_PlayerLoaded =
 	// the pre-transfer save, and server time restarts on the new map.
 	p.playtime_session_start = time;
 
+	// Admin / GM (sv_admin.qc, admins.txt): gold name tag + kick / ban powers.
+	// Re-read here, so a player made an admin while away gets it on this login.
+	p.is_admin = Admin_IsAdmin(p.loginname);
+
 	// E11: a proposal / divorce request pending on the old node dies here (proposals are
 	// same-node only, so it can never complete after a transfer or a fresh login). Drop
 	// it through the Clear functions so the dialog is hidden on this client, and tell
@@ -3192,6 +3196,7 @@ void(entity p) Social_NewCharacter =
 	p.marry_tp_day = 0;
 	p.marry_tp_sec = 0;
 	p.lastlogin_days = 0;
+	p.is_admin = 0; // a new character starts with no admin powers, even on a reused slot
 	p.playtime_total = 0; // /played: a fresh character starts at zero, never on a deleted one's time
 	p.playtime_session_start = 0; // Social_PlayerLoaded below restarts the clock
 
@@ -3269,6 +3274,7 @@ void(entity p) Social_PlayerLeft =
 	p.marry_tp_day = 0;
 	p.marry_tp_sec = 0;
 	p.lastlogin_days = 0;
+	p.is_admin = 0; // admin powers must not carry over to whoever gets this slot next
 	p.ginvite_guild = "";
 	p.ginvite_from = "";
 	p.ginvite_expire = 0;
@@ -3402,6 +3408,10 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 
 	// Whispers and guild / officer chat (sv_chat.qc)
 	if (Chat_ClusterEvent(from, cmd, info))
+		return;
+
+	// Admin kicks from another map node (sv_admin.qc)
+	if (Admin_ClusterEvent(from, cmd, info))
 		return;
 
 	// Someone asks which of these players (info, "\n" separated) are here: answer for each one we have

@@ -331,3 +331,5 @@ float(entity e) Blink_Stage =
 .string guildname;
 // Spouse name of a player entity (ESF_SOCIAL), drawn under the name tag as "Married to <name>", "" = unmarried (cl_social.qc)
 .string spouse;
+// Admin / GM of a player entity (ESF_SOCIAL, "1" = admin): name tag is drawn in gold (cl_hud.qc)
+.float is_admin;

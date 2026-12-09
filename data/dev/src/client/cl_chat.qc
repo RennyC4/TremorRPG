@@ -359,6 +359,7 @@ void() ChatInput_Help =
 	Chat_System("/g guild, /o officer");
 	Chat_System("/w <name> <message> whisper, /r <message> reply");
 	Chat_System("/played total and session play time");
+	Chat_System("/kick <name> [reason], /ban <name> [reason], /unban <name> (admins only)");
 	Chat_System(strcat("Emotes: ", emotes));
 };
 

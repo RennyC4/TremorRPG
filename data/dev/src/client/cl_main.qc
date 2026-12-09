@@ -1565,10 +1565,11 @@ void(float flIsNew) CSQC_Ent_Update =
         }
         if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
-        if (deltaFlags & ESF_SOCIAL) // guild + spouse names, drawn under the name tag (cl_social.qc)
+        if (deltaFlags & ESF_SOCIAL) // guild + spouse names + admin flag, drawn under the name tag (cl_social.qc)
         {
             self.guildname = readstring();
             self.spouse = readstring();
+            self.is_admin = (readstring() == "1");
         }
 
         // Keep the prediction bounding box in sync with the server's crouch state,

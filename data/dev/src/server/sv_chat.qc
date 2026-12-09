@@ -152,6 +152,13 @@ void(float ctype, string text) CSEv_Chat_fs =
 		return;
 	}
 
+	// Admin commands (sv_admin.qc): /kick, /ban, /unban — answered privately and
+	// returned before any channel dispatch, so they work from any channel (and
+	// while dead: Social_CanAct above only requires logged in). Non-admins are
+	// told they're not an admin; the text never goes out as chat.
+	if (Admin_HandleChat(self, text))
+		return;
+
 	if (ctype != CHATTYPE_SAY && ctype != CHATTYPE_YELL && ctype != CHATTYPE_EMOTE
 		&& ctype != CHATTYPE_GUILD && ctype != CHATTYPE_OFFICER && ctype != CHATTYPE_ZONE)
 		return;
