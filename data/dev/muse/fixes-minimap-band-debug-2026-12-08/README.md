@@ -13,19 +13,28 @@ comment) plus this README and the updated backup copies; see
 `fixes-minimap-band-debug.patch` is unchanged — it still describes the
 batch as pushed in 237ecd8.
 
-## 1. Minimap stays up on Character / Magic / Social / Inventory
+## 1. Minimap stays up on every menu except login
 
-`cl_player.qc`, `Player_Screen`: the menu branch now draws the minimap when
-`player_menu` is `MENU_CHARACTER`, `MENU_MAGIC`, `MENU_SOCIAL`, or
-`MENU_INVENTORY` — the same draw as regular gameplay (minimap cvar check,
-overworld-only `.hmp` check, centred on the compass anchor, UI-scaled),
-placed just before `Compass_Draw` to mirror the gameplay order, under the
-menu panels. All other menus hide it as before.
+`cl_player.qc`, `Player_Screen`: the menu branch now draws the minimap on
+every menu except the login screen — the same draw as regular gameplay
+(minimap cvar check, overworld-only `.hmp` check, centred on the compass
+anchor, UI-scaled), placed just before `Compass_Draw` to mirror the
+gameplay order, under the menu panels. The block sits in the non-login
+branch, so the login screen never draws it.
 
-(Inventory was added after the batch was pushed: the first version covered
-only Character / Magic / Social, and Jeremy reported `show_inventory`
-still hid the minimap. One-line condition change, 2026-12-08, not yet
-pushed; see `minimap-inventory.patch`, which applies cleanly to 188e01c.)
+History: the first version gated the draw to Character / Magic / Social,
+then Inventory was added (Jeremy reported `show_inventory` still hid it),
+then Jeremy asked for the NPC screens too (buy/sell, dialogue, guild
+bank, personal bank, etc.) — at which point the gate was dropped entirely
+rather than growing a longer list. The all-menus change (2026-12-08, not
+yet pushed) is `minimap-all-menus.patch`, which applies cleanly to
+f0886c44. It also fixed a naming mix-up from the first version: the
+earlier rename had landed on the gameplay branch's locals instead of the
+menu branch's, so the menu branch used `mm_*` and the gameplay branch
+used `menu_mm_*` with a comment that read backwards. Now the menu branch
+uses `menu_mm_*` (with the comment) and the gameplay branch is back to
+its original `mm_*` names. Functionally nothing changed in that rename —
+both branches assign before use and the compile was clean either way.
 
 QuakeC gotcha found during verification: locals are function-scoped, not
 block-scoped, so reusing the gameplay branch's `mm_scale` / `mm_half` /
@@ -110,10 +119,11 @@ is affected.
 
 1. Pull, rebuild **both** `.dat` files from the same commit, restart the
    server.
-2. Minimap: open the Character, Magic, Social, and Inventory screens on
-   the overworld — the minimap stays visible top-right. Open Dialogue,
-   Banking, Quest Log, or Buy/Sell — it hides as before. Turn the minimap
-   off (`minimap off`) and it hides on those screens too.
+2. Minimap: open any in-game screen on the overworld — Character, Magic,
+   Social, Inventory, Dialogue, Buy/Sell, Banking, Guild Bank, Quest Log,
+   Quest Preview — the minimap stays visible top-right. The login screen
+   never shows it. Turn the minimap off (`minimap off`) and it hides
+   everywhere.
 3. Band: marry, then try to drop the band (refused), sell it to Keldran
    (refused), and deposit it in the guild bank (refused). Taking it off
    the ring slot works and leaves it in the inventory. Divorce, and all
