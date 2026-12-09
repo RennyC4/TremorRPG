@@ -82,6 +82,8 @@ string si_greavesname, si_capename, si_bootsname, si_shouldersname, si_glovesnam
 float si_greaves, si_cape, si_boots, si_shoulders, si_gloves;
 string si_ring1name, si_ring2name, si_necklacename; // (2026-12-08)
 float si_ring1, si_ring2, si_necklace;
+float si_renown, si_reapermarks, si_mana; // Renown, Reaper Marks, current mana (2026-12-08)
+string si_spouse; // spouse (2026-12-08)
 float si_skill[SOCIAL_SKILLS];
 
 // ---- Right-click player menu
@@ -567,6 +569,10 @@ void(float ev) Social_Parse =
 			si_ring2name = "None";
 		if (si_necklacename == "")
 			si_necklacename = "None";
+		si_renown = readfloat(); // Renown, Reaper Marks, current mana, spouse (sv_social.qc, 2026-12-08)
+		si_reapermarks = readfloat();
+		si_mana = readfloat();
+		si_spouse = readstring();
 
 		social_inspect_open = TRUE;
 		social_ctx_open = FALSE;
@@ -1771,12 +1777,13 @@ void() Social_DrawContextMenu =
 
 void() Social_DrawInspect =
 {
-	vector wsz = [UI(380), UI(358)]; // 55 taller for the greaves, cape, boots, shoulders and gloves lines (2026-12-07), 33 more for the necklace and rings (2026-12-08)
+	vector wsz = [UI(380), UI(380)]; // 55 taller for the greaves, cape, boots, shoulders and gloves lines (2026-12-07), 33 more for the necklace and rings (2026-12-08), 22 more for the Renown and Reaper Marks lines (2026-12-08)
 	vector p;
 	float i;
 	float dps = 0;
 	string dps_type = "";
 	string pvptext;
+	string hdr;
 	float isfriend = (Social_FriendIndex(si_name) >= 0);
 	float bx;
 	string sval_str;
@@ -1799,12 +1806,22 @@ void() Social_DrawInspect =
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_text([UI(10), UI(6)], MENU_TEXT_MEDIUM * UI_TextScale() * 0.75, strcat("^5", si_name), MENU_TEXT_1, 1, 0);
 	Social_Text([UI(10), UI(22)], sprintf("^7Level %g %s", si_level, si_gender));
+	// Guild and spouse on one line, like the character screen: "<Guild> Married to <name>", green then pink
+	hdr = "";
 	if (si_guild != "")
-		Social_Text([UI(10), UI(33)], strcat("^2<", si_guild, ">"));
+		hdr = strcat("^2<", si_guild, ">");
+	if (si_spouse != "")
+	{
+		if (hdr != "")
+			hdr = strcat(hdr, " ");
+		hdr = strcat(hdr, "^xFABMarried to ", si_spouse);
+	}
+	if (hdr != "")
+		Social_Text([UI(10), UI(33)], hdr);
 
 	// ---- gear and stats (left)
 	p = [UI(10), UI(50)];
-	sui_fill(p - [UI(4), UI(4)], [UI(220), UI(278)], MENU_BG_DARK, 0.5, 0);
+	sui_fill(p - [UI(4), UI(4)], [UI(220), UI(300)], MENU_BG_DARK, 0.5, 0);
 	Social_Text(p, "^6Equipment"); p_y += UI(13);
 	Social_Text(p, Social_Fit(strcat("^5Main Hand: ^7", si_mainhand), UI(210))); p_y += UI(11);
 	Social_Text(p, Social_Fit(strcat("^5Off Hand: ^7", si_offhand), UI(210))); p_y += UI(11);
@@ -1822,16 +1839,23 @@ void() Social_DrawInspect =
 
 	Social_Text(p, "^6Stats"); p_y += UI(13);
 	Social_Text(p, sprintf("^5Health: ^7%g / %g", ceil(si_health), si_maxhealth)); p_y += UI(11);
-	Social_Text(p, sprintf("^5Mana: ^7%g", si_maxmana)); p_y += UI(11);
+	Social_Text(p, sprintf("^5Mana: ^7%g / %g", ceil(si_mana), si_maxmana)); p_y += UI(11);
 	Social_Text(p, sprintf("^5Attack: ^7%g-%g", si_atmin, si_atmax)); p_y += UI(11);
 	Social_Text(p, Social_Fit(sprintf("^1DPS: ^7%.2f ^8(%s)", dps, dps_type), UI(210))); p_y += UI(11);
 	Social_Text(p, sprintf("^5Spell Power: ^7%g-%g", si_spmin, si_spmax)); p_y += UI(11);
 	Social_Text(p, sprintf("^5Armor: ^7%g   ^5Block: ^7%g", si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves + si_ring1 + si_ring2 + si_necklace, si_block)); p_y += UI(11);
-	Social_Text(p, pvptext);
+	Social_Text(p, pvptext); p_y += UI(11);
+	// Renown, same wording as the character screen (cl_hud.qc); Reaper Marks in red, like the character screen
+	if (si_renown > 0)
+		Social_Text(p, sprintf("^5Renown: ^7%g ^8(%.1f per skill point)", si_renown, 1 + 0.1 * si_renown));
+	else
+		Social_Text(p, "^5Renown: ^70");
+	p_y += UI(11);
+	Social_Text(p, sprintf("^1Reaper Marks: ^7%g", si_reapermarks));
 
 	// ---- skills (right)
 	p = [UI(240), UI(50)];
-	sui_fill(p - [UI(4), UI(4)], [UI(134), UI(278)], MENU_BG_DARK, 0.5, 0);
+	sui_fill(p - [UI(4), UI(4)], [UI(134), UI(300)], MENU_BG_DARK, 0.5, 0);
 	Social_Text(p, "^6Skills"); p_y += UI(12);
 	for (i = 0; i < SOCIAL_SKILLS; i++)
 	{
@@ -1849,12 +1873,12 @@ void() Social_DrawInspect =
 	bx = UI(10);
 	if (isfriend)
 	{
-		if (my_button("soc_insp_friend", [bx, UI(332)], [UI(90), UI(18)], "Remove Friend", ""))
+		if (my_button("soc_insp_friend", [bx, UI(354)], [UI(90), UI(18)], "Remove Friend", ""))
 			sendevent("SocialRemoveFriend", "s", si_name);
 	}
 	else
 	{
-		if (my_button("soc_insp_friend", [bx, UI(332)], [UI(90), UI(18)], "Add Friend", ""))
+		if (my_button("soc_insp_friend", [bx, UI(354)], [UI(90), UI(18)], "Add Friend", ""))
 			sendevent("SocialAddFriend", "s", si_name);
 	}
 	bx += UI(95);
@@ -1863,12 +1887,12 @@ void() Social_DrawInspect =
 	{
 		if (si_guild == "")
 		{
-			if (my_button("soc_insp_invite", [bx, UI(332)], [UI(95), UI(18)], "Invite to Guild", ""))
+			if (my_button("soc_insp_invite", [bx, UI(354)], [UI(95), UI(18)], "Invite to Guild", ""))
 				sendevent("SocialGuildInvite", "s", si_name);
 		}
 	}
 
-	if (my_button("soc_insp_close", [wsz_x - UI(70), UI(332)], [UI(60), UI(18)], "Close", ""))
+	if (my_button("soc_insp_close", [wsz_x - UI(70), UI(354)], [UI(60), UI(18)], "Close", ""))
 		social_inspect_open = FALSE;
 
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);

@@ -2855,6 +2855,11 @@ void(entity to, entity e) Social_SendInspect =
 	WriteFloat(MSG_MULTICAST, e.ring2value);
 	WriteString(MSG_MULTICAST, e.necklacename);
 	WriteFloat(MSG_MULTICAST, e.necklacevalue);
+	// Renown, Reaper Marks, current mana and spouse (2026-12-08), after the rings/necklace: cl_social.qc reads them last
+	WriteFloat(MSG_MULTICAST, e.renown);
+	WriteFloat(MSG_MULTICAST, e.reaper_marks);
+	WriteFloat(MSG_MULTICAST, e.mana);
+	WriteString(MSG_MULTICAST, e.spouse);
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 

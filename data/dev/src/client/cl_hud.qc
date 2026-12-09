@@ -691,6 +691,14 @@ void() Draw_CastingStat =
 	vector color_main = [0.8, 0.5 + 0.25 * sin(time), 0.8];
 	vector color_shadow = [0, 0, 0];
 
+	// dark box behind the text so the light-purple cast name stays legible
+	// over bright terrain; the wobble/pulse only move the text ~0.5px, well
+	// inside the padding
+	float box_pad_x = 6;
+	float box_pad_y = 3;
+	sui_fill([text_pos_x - box_pad_x, text_pos_y - box_pad_y],
+		[str_width + box_pad_x * 2, 12 + box_pad_y * 2], '0 0 0', 0.5, 0);
+
 	drawstring(text_pos + [1, 1 + wobble], cast_string, '12 12'+pulse, color_shadow, 1, 1); // shadow
 	drawstring(text_pos + [0, wobble], cast_string, '12 12'+pulse, color_main, 1, 1);
 
@@ -2573,15 +2581,10 @@ void() UI_DrawPlayerSummary =
 
 	LINE(strcat("^5Skill Points: ^7", ftos(skillpoints)))
 	// Renown (sv_expsys.qc): how many times the player renown'd. The per-point value
-	// is 1 + 0.1*renown; below level 100 the line says when it unlocks. (LINE is
-	// two statements, so each branch needs braces or the else has no if.)
+	// is 1 + 0.1*renown. (LINE is two statements, so each branch needs braces or the else has no if.)
 	if (renown > 0)
 	{
 		LINE(strcat("^5Renown: ^7", ftos(renown), " ^8(", sprintf("%.1f", 1 + 0.1 * renown), " per skill point)"))
-	}
-	else if (level < RENOWN_MIN_LEVEL)
-	{
-		LINE(strcat("^5Renown: ^70 ^8(Level ", ftos(RENOWN_MIN_LEVEL), " to Renown)"))
 	}
 	else
 	{
@@ -2622,6 +2625,18 @@ void() UI_DrawPlayerSummary =
 
 // Renown confirm dialog (User_SkillsScreen): TRUE while the "are you sure?" box is open
 float renown_confirm;
+
+// Same look as my_button, but dimmed and not clickable (like the guild bank / NPC versions)
+void(vector pos, vector size, string text) HUD_DisabledButton =
+{
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BUTTON, 0.3, 0);
+	sui_border_box([0, 0], size, 1, MENU_TEXT_2, 0.25, 0);
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_text([0, 0], MENU_TEXT_SMALL, text, MENU_TEXT_2, 0.6, 0);
+	sui_pop_frame();
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+};
 
 void() User_SkillsScreen =
 {
@@ -2745,22 +2760,27 @@ void() User_SkillsScreen =
 	}
 
 	// =====================================================
-	// RENOWN BUTTON (level 100+, bottom of the skills panel)
+	// RENOWN BUTTON (bottom of the skills panel)
 	// The skill list ends around UI(245) and the panel is UI(300) tall, so there
-	// is room for one button here. Below level 100 there is no button (like the
-	// "+" buttons, which only appear when they can be used); the Renown line in
-	// the player summary says when it unlocks.
+	// is room for one button here. It is always visible; below level 100 it is
+	// dimmed and not clickable, and it becomes a live button at level 100.
 	// =====================================================
 
-	if (level >= RENOWN_MIN_LEVEL)
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		vector renown_btn_size = [UI(90), UI(16)];
 		vector renown_btn_pos = [(UI(250) - renown_btn_size_x) * 0.5, UI(258)];
-		if (my_button("renown", renown_btn_pos, renown_btn_size, "^3Renown", "Start over stronger: level and skills reset, Renown +1"))
+		if (level >= RENOWN_MIN_LEVEL)
 		{
-			localsound("menu/btn_generic.wav");
-			renown_confirm = TRUE;
+			if (my_button("renown", renown_btn_pos, renown_btn_size, "^3Renown", "Start over stronger: level and skills reset, Renown +1"))
+			{
+				localsound("menu/btn_generic.wav");
+				renown_confirm = TRUE;
+			}
+		}
+		else
+		{
+			HUD_DisabledButton(renown_btn_pos, renown_btn_size, "Renown");
 		}
 	}
 
