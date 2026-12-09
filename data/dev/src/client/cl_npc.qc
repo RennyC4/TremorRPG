@@ -114,7 +114,6 @@ void() User_NPCQuestPreview =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.85, 0);
-	sui_frame_9slice([0, 0], size, UI(36));
 
 	//
 	// HEADER
@@ -223,6 +222,7 @@ void() User_NPCQuestPreview =
 		localsound("menu/menu_next.wav");
 	}
 
+	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 };
 
@@ -284,7 +284,6 @@ void() User_NPCDialogue =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_frame_9slice([0, 0], size, UI(36));
 
 	//
 	// HEADER
@@ -465,6 +464,7 @@ void() User_NPCDialogue =
 	if (my_button("close", [UI(0), UI(0)], [UI(15), UI(15)], "X", ""))
 		sendevent("ShutDownMenus", "");
 
+	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 };
 
@@ -878,7 +878,6 @@ void() User_NPCBuySell =
 	sui_push_frame([0, 0], wsz);
 
 	sui_fill([0, 0], wsz, MENU_BG, 0.85, 0);
-	sui_frame_9slice([0, 0], wsz, UI(36));
 
 	// =================
 	// HEADER
@@ -1082,6 +1081,7 @@ void() User_NPCBuySell =
 	if (my_button("npc_talk", [UI(-5), UI(-5)], [UI(85), UI(22.5)], "Dialogue", ""))
 		sendevent("PlayerShowDialogue", "");
 
+	sui_frame_9slice([0, 0], wsz, UI(36));
 	sui_pop_frame();
 
 	Shop_DrawDrag(); // on top of everything
@@ -1111,7 +1111,6 @@ void() User_NPCBanking =
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
 	// Small raw-pixel window (360x160, not UI units): thinner frame, 20 raw px.
-	sui_frame_9slice([0, 0], size, 20);
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 
 	sui_text([0, 0], MENU_TEXT_LARGE, "Banking", MENU_TEXT_MEDIUM, 1, 0);
@@ -1170,5 +1169,6 @@ void() User_NPCBanking =
 		my_button("npc_gbank", pos, [70, 22.5], "Guild Bank", "") ? sendevent("PlayerShowGuildBank", "") : 0;
 	}
 
+	sui_frame_9slice([0, 0], size, 20);
 	sui_pop_frame();
 };
