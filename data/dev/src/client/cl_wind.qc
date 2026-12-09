@@ -44,7 +44,8 @@ var float autocvar_tremor_wind_volume = 1; // wind sound volume multiplier (defa
 
 #define WIND_SOUND "ambience/wind.wav"
 #define WIND_SND_CHANNEL 13        // the rain uses 12
-#define WIND_SND_VOLUME 0.18        // at full dry wind, in the open: deliberately quiet, so it never annoys
+#define WIND_SND_VOLUME 0.243       // at full dry wind, in the open: deliberately quiet, so it never annoys
+                                      // (was 0.18, raised 35% on 2026-12-08)
 #define WIND_SND_INDOOR 0.35        // share of the volume left with a roof overhead (same as the rain)
 
 vector wind_dir;            // current (eased) direction, unit length, z = 0
