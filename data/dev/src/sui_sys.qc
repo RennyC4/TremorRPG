@@ -21,6 +21,18 @@ const float IE_JOYAXIS = 6;	/* Specifies that what value a joystick/controller a
 #endif
 float _sui_draw_initialized;
 
+// Frame overlays are queued during window drawing and rendered at the end of
+// the SUI pass. Declare storage here because FTEQCC requires declarations
+// before their first use.
+#define MAX_FRAME_OVERLAYS 128
+vector _sui_frame_overlay_pos[MAX_FRAME_OVERLAYS];
+vector _sui_frame_overlay_size[MAX_FRAME_OVERLAYS];
+float _sui_frame_overlay_thick[MAX_FRAME_OVERLAYS];
+float _sui_frame_overlay_count;
+vector _sui_screen_size;
+void() _sui_draw_frame_overlays;
+
+
 
 // framing
 
@@ -1178,14 +1190,7 @@ void(vector pos, vector size, float width, vector color, float alpha, float flag
 #define FRAME_UV_RGTB_POS '0.8262 0.5995 0'	// right below stud [580,440,702,510]
 #define FRAME_UV_RGTB_SZ  '0.1738 0.0954 0'
 
-// Frame overlays are queued during window drawing and rendered at the end of
-// the SUI pass. This keeps later menu contents from covering the ornate frame.
-#define MAX_FRAME_OVERLAYS 128
-vector _sui_frame_overlay_pos[MAX_FRAME_OVERLAYS];
-vector _sui_frame_overlay_size[MAX_FRAME_OVERLAYS];
-float _sui_frame_overlay_thick[MAX_FRAME_OVERLAYS];
-float _sui_frame_overlay_count;
-vector _sui_screen_size;
+// Frame overlay storage and forward declaration (used by sui_begin/sui_end).
 
 void(vector pos, vector size, float thick) _sui_draw_frame_9slice =
 {
