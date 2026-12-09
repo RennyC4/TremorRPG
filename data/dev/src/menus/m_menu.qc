@@ -495,8 +495,9 @@ void() singleplayer_button =
 // names on purpose: the earlier glow.png shared its basename with an opaque
 // glow.tga (black background, no alpha) in the same folder, and the engine
 // could resolve the name to the opaque file, which drew as a black box.
-// Menu progs only (menu.dat); no server/client change.
-#define TITLE_EMBERS 48
+// Menu progs only (menu.dat); no server/client change. Flooded 2026-12-08:
+// 150 embers (was 48) so the title screen reads as a shower of embers.
+#define TITLE_EMBERS 150
 
 float ember_have;
 float ember_last_time;
