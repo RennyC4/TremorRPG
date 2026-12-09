@@ -117,12 +117,12 @@ void() DoAttack_ShieldBash =
 		if (self.classname == "player" && trace_ent.classname == "player")
 		{
 			if (self.pvp != 1 || trace_ent.pvp != 1)
-				return;
-			else
 			{
-				self.incombat = trace_ent.incombat = TRUE; // Turn off health regen, flag players for incombat
-				self.incombat_finished = trace_ent.incombat_finished = time + 30; // keep players locked in combat
+				if (!Spar_CanFight(self, trace_ent))
+					return;
 			}
+			self.incombat = trace_ent.incombat = TRUE; // Turn off health regen, flag players for incombat
+			self.incombat_finished = trace_ent.incombat_finished = time + 30; // keep players locked in combat
 		}
 		if (trace_ent.parry_finished < time)
 		{
@@ -377,7 +377,10 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     if (self.classname == "player" && targ.classname == "player")
     {
         if (self.pvp != 1 || targ.pvp != 1)
-            return;
+        {
+            if (!Spar_CanFight(self, targ))
+                return;
+        }
 
         self.incombat = targ.incombat = TRUE;
         self.incombat_finished = targ.incombat_finished = time + 30;
@@ -698,8 +701,11 @@ void() arrow_touch =
 		{
 			if (self.owner.pvp != 1 || other.pvp != 1)
 			{
-				remove(self);
-				return;
+				if (!Spar_CanFight(self.owner, other))
+				{
+					remove(self);
+					return;
+				}
 			}
 
 			self.owner.incombat = other.incombat = TRUE;
@@ -1149,6 +1155,28 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 			damage *= 0.98;
 	}
 
+	// Sparring (2026-12-09): a hit that would kill your spar partner drops them to 1 HP
+	// and ends the match instead — no death, no gold loss, no reaper marks, no respawn.
+	// The match ends in the death block below (spar_defeat), after all the normal
+	// hit feedback, incombat flagging and cast cancels have run.
+	float spar_defeat = FALSE;
+	if (targ.classname == "player" && attacker.classname == "player")
+	{
+		if (Spar_CanFight(attacker, targ))
+		{
+			if (targ.health - damage <= 0)
+			{
+				// Drop them to 1 HP, never below: health can be fractional (the 2%
+				// marriage-bond multiplier), so clamp damage at 0 and pin health to
+				// exactly 1 in the defeat branch below instead of going negative.
+				damage = targ.health - 1;
+				if (damage < 0)
+					damage = 0;
+				spar_defeat = TRUE;
+			}
+		}
+	}
+
 	// apply actual damage
 	if (!(targ.flags & FL_GODMODE))
 	{
@@ -1219,6 +1247,11 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		targ.deadflag = TRUE;
 		DoDeath(targ, attacker);
+	}
+	else if (spar_defeat && targ.health <= 1 && targ.deadflag == DEAD_NO)
+	{
+		targ.health = 1;
+		Spar_EndMatch(attacker, targ, "");
 	}
 };
 
@@ -1304,9 +1337,12 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         // -------------------------------
         if (attacker.classname == "player" && targ.classname == "player")
         {
-            // If either player has PVP disabled, skip damage
+            // If either player has PVP disabled, skip damage — unless the two are sparring
             if (attacker.pvp != 1 || targ.pvp != 1)
-                continue;
+            {
+                if (!Spar_CanFight(attacker, targ))
+                    continue;
+            }
 
             attacker.incombat = targ.incombat = TRUE;
             attacker.incombat_finished = targ.incombat_finished = time + 30;

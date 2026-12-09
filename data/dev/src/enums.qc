@@ -169,6 +169,8 @@ string(string s) Hotbar_SpellName =
 #define CSQC_SOCIAL_MARRIAGE 42 // string spouse ("" = unmarried): your own marriage state
 #define CSQC_SOCIAL_PROPOSE 43 // string proposer ("" = none pending): a marriage proposal is waiting
 #define CSQC_SOCIAL_DIVORCE 44 // string requester ("" = none pending): a divorce request is waiting
+#define CSQC_SOCIAL_SPAR_CHALLENGE 45 // string challenger ("" = none pending): a spar challenge is waiting
+#define CSQC_SOCIAL_SPAR 46 // string opponent ("" = no spar), float start time: your spar state
 
 #define SOCIAL_MAX_FRIENDS 50
 #define GUILD_MAX_MEMBERS 100
@@ -180,6 +182,12 @@ string(string s) Hotbar_SpellName =
 #define MARRIAGE_PROPOSE_TIME 60 // seconds a marriage proposal stays open
 #define MARRIAGE_DIVORCE_TIME 60 // seconds a divorce request stays open
 #define MARRIAGE_BONUS_DIST 2000 // units: the spouse bonuses only apply this close to your spouse
+
+// Sparring (2026-12-09): WoW-style duels. See sv_social.qc / cl_social.qc.
+#define SPAR_CHALLENGE_TIME 60 // seconds a spar challenge stays open
+#define SPAR_COUNTDOWN 5 // seconds between accepting a challenge and the match starting
+#define SPAR_MAX_DIST 2000 // units: a spar ends in a draw if the two players drift further apart than this
+#define SPAR_TIME_LIMIT 300 // seconds: a spar that runs this long from its start ends in a draw
 #define MARRIAGE_DIVORCE_DAYS 7 // days since a spouse last logged in before you may divorce them alone
 #define MARRIAGE_BAND "Wedding Band" // both partners must carry one to marry; sold by Keldran for 2500 gold, never consumed (sv_social.qc). A married player can't drop, sell, or deposit it — but taking it off the ring slot is allowed, since unequipping leaves it in the inventory.
 
@@ -402,7 +410,7 @@ string(string tname) GBank_CleanTabName =
 // last used channel (Say, Guild, Officer, Zone, or a whisper target); /s /y /g /o /1 /w /r /e switch.
 // The engine's say / say_team (messagemode, messagemode2) are retired: the server ignores them.
 //
-#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]. Next free CGAMEPACKET id: 42 (41 is CSQC_SHOP_PRICES)
+#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]. Next free CGAMEPACKET id: 47 (46 is CSQC_SOCIAL_SPAR)
 
 #define CHATTYPE_SAY 1 // players within CHAT_SAY_DIST
 #define CHATTYPE_YELL 2 // players within CHAT_YELL_DIST

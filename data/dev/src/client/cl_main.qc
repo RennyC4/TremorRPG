@@ -1143,12 +1143,13 @@ void() CSQC_Parse_Event =
 			Social_Parse(event);
 	}
 
-	// marriage (cl_social.qc). Separate range: the marriage ids (42-44) sit above
-	// CSQC_SOCIAL_INSPECT (36), so the block above never routes them, and an unrouted event
-	// leaves its payload in the stream and desyncs the client (crash on login, 2026-12-08).
+	// marriage and sparring (cl_social.qc). Separate range: the marriage ids (42-44) and spar
+	// ids (45-46) sit above CSQC_SOCIAL_INSPECT (36), so the block above never routes them,
+	// and an unrouted event leaves its payload in the stream and desyncs the client
+	// (crash on login, 2026-12-08).
 	if (event >= CSQC_SOCIAL_MARRIAGE)
 	{
-		if (event <= CSQC_SOCIAL_DIVORCE)
+		if (event <= CSQC_SOCIAL_SPAR)
 			Social_Parse(event);
 	}
 

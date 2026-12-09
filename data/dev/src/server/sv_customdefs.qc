@@ -291,6 +291,13 @@ void(entity p) Save_MarkHotbar =
 .string mdivorce_from; // pending divorce request from this character, "" = none
 .float mdivorce_expire;
 .float marriage_check_time; // next time to re-check the marriage is still mutual (Social_Think)
+
+// Sparring (2026-12-09): WoW-style duels. See sv_social.qc and enums.qc.
+// Session-only state, never saved to .chr (like mpropose_from).
+.string spar_challenge_from; // pending spar challenge from this character, "" = none
+.float spar_challenge_expire;
+.entity spar_with; // spar opponent once a challenge is accepted, world = none
+.float spar_start; // time the match becomes active (time + SPAR_COUNTDOWN at accept); spar_with set and spar_start > time = countdown, <= time = active
 .float social_next_action; // flood limit for the Social events
 .float social_next_emote;
 .float social_refresh_time; // next online state refresh while the Social screen is open
@@ -301,6 +308,8 @@ void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
 void(entity to, string text) Social_Notify; // sv_social.qc: a line in one player's chat box
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
 float(entity p) Marriage_SpouseNear; // sv_social.qc: TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
+float(entity a, entity b) Spar_CanFight; // sv_social.qc: TRUE when a and b are each other's spar partner and the match is active (countdown over)
+void(entity winner, entity loser, string drawmsg) Spar_EndMatch; // sv_social.qc: end a spar, winner wins; winner == world means a draw, both get drawmsg ("" = generic draw line)
 float() Marriage_TodayDays; // sv_social.qc: today's day number (days since 1970-01-01), from the server's local date
 float(string name) Admin_IsAdmin; // sv_admin.qc: TRUE when the character is listed in admins.txt
 float(string name) Admin_IsBanned; // sv_admin.qc: TRUE when the character is listed in banned.txt

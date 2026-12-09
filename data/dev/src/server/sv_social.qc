@@ -1760,6 +1760,127 @@ void(entity p) Marriage_ClearProposal =
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
 
+// =========================================================
+// SPARRING (2026-12-09): WoW-style duels. Same shape as the marriage proposal flow:
+// challenge -> accept/decline dialog -> 5 second countdown -> match. No death penalty:
+// a hit that would kill your spar partner drops them to 1 HP and ends the match
+// (the clamp lives in DoDamage, sv_combat.qc). The bypass is purely pairwise via
+// Spar_CanFight — .pvp is never touched, so sparring in town never flags you for PvP
+// and never turns your name tag red.
+// =========================================================
+
+// TRUE when a and b are each other's spar partner and the match is active (countdown over)
+float(entity a, entity b) Spar_CanFight =
+{
+	if (!a || !b)
+		return FALSE;
+	if (a.classname != "player" || b.classname != "player")
+		return FALSE;
+	if (a.spar_with != b)
+		return FALSE;
+	if (b.spar_with != a)
+		return FALSE;
+	if (a.spar_start > time)
+		return FALSE;
+	if (b.spar_start > time)
+		return FALSE;
+	return TRUE;
+};
+
+// Send a player their spar state: opponent name ("" = no spar) and match start time
+void(entity p, string opponent, float start) Spar_SendState =
+{
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_SPAR);
+	WriteString(MSG_MULTICAST, opponent);
+	WriteFloat(MSG_MULTICAST, start);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+void(entity target, string challenger) Spar_ReceiveChallenge =
+{
+	target.spar_challenge_from = challenger;
+	target.spar_challenge_expire = time + SPAR_CHALLENGE_TIME;
+
+	if (Net_IsClient(target))
+	{
+		msg_entity = target;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_SOCIAL_SPAR_CHALLENGE);
+		WriteString(MSG_MULTICAST, challenger);
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
+
+	Social_Notify(target, sprintf("^5%s ^7challenges you to a spar.", challenger));
+	Client_PlaySound(target, "menu/menu_open.wav");
+};
+
+// Drop the pending challenge and its dialog
+void(entity p) Spar_ClearChallenge =
+{
+	p.spar_challenge_from = "";
+	p.spar_challenge_expire = 0;
+
+	if (!Net_IsClient(p))
+		return;
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_SOCIAL_SPAR_CHALLENGE);
+	WriteString(MSG_MULTICAST, "");
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// End a spar: winner wins, loser loses. winner == world means a draw, and both players
+// get drawmsg ("" = generic draw line). Clears both players' burns first, so a Fireball
+// burn applied during the match can't kill the loser after the match ends. Safe to call
+// when no spar is active (no-op).
+void(entity winner, entity loser, string drawmsg) Spar_EndMatch =
+{
+	entity opp;
+
+	if (!loser)
+		return;
+	if (loser.spar_with == world)
+		return;
+
+	opp = loser.spar_with;
+
+	loser.onfire_finished = 0;
+	if (opp)
+		opp.onfire_finished = 0;
+
+	loser.spar_with = world;
+	loser.spar_start = 0;
+	if (opp)
+	{
+		opp.spar_with = world;
+		opp.spar_start = 0;
+	}
+
+	Spar_SendState(loser, "", 0);
+	if (opp)
+		Spar_SendState(opp, "", 0);
+
+	if (winner == world)
+	{
+		if (drawmsg == "")
+			drawmsg = "^3The spar ended in a draw.";
+		Social_Notify(loser, drawmsg);
+		if (opp)
+			Social_Notify(opp, drawmsg);
+	}
+	else
+	{
+		Social_Notify(winner, sprintf("^2You won the spar against ^5%s^7!", loser.loginname));
+		Social_Notify(loser, sprintf("^3You lost the spar to ^5%s^7.", winner.loginname));
+	}
+};
+
 // Pending divorce request on a player of this node, and the dialog on their screen
 void(entity target, string requester) Marriage_ReceiveDivorce =
 {
@@ -2267,6 +2388,160 @@ void(float accept) CSEv_SocialMarriageAnswer_f =
 	Marriage_Marry(e, self);
 };
 
+// Challenge another player to a spar. Same-node only: you right-click the player to challenge
+void(string who) CSEv_SocialSparChallenge_s =
+{
+	string cname;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	who = strtrim(who);
+	if (who == "")
+		return;
+	if (Social_SameName(who, self.loginname))
+	{
+		Social_Notify(self, "^1You can't spar yourself.");
+		return;
+	}
+	if (self.spar_with != world)
+	{
+		Social_Notify(self, "^1You are already in a spar.");
+		return;
+	}
+	if (self.health <= 0 || self.deadflag != DEAD_NO)
+	{
+		Social_Notify(self, "^1You must be alive to challenge someone to a spar.");
+		return;
+	}
+
+	cname = Social_CanonicalName(who);
+	if (cname == "")
+	{
+		Social_Notify(self, sprintf("^1There's no character named %s.", who));
+		return;
+	}
+
+	// Spars are same-node only: you right-click the player to challenge
+	e = Social_FindPlayer(cname);
+	if (!e)
+	{
+		Social_Notify(self, sprintf("^3%s is not on this map right now.", cname));
+		return;
+	}
+	if (e.spar_with != world)
+	{
+		Social_Notify(self, sprintf("^3%s is already in a spar.", cname));
+		return;
+	}
+	if (e.spar_challenge_from != "")
+	{
+		Social_Notify(self, sprintf("^3%s already has a spar challenge waiting.", cname));
+		return;
+	}
+	if (e.health <= 0 || e.deadflag != DEAD_NO)
+	{
+		Social_Notify(self, sprintf("^3%s is dead.", cname));
+		return;
+	}
+
+	Spar_ReceiveChallenge(e, self.loginname);
+	Social_Notify(self, sprintf("^7Spar challenge sent to ^5%s^7.", e.loginname));
+};
+
+// Answer a spar challenge: TRUE = accept, FALSE = decline
+void(float accept) CSEv_SocialSparAnswer_f =
+{
+	string challenger;
+	entity e;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	challenger = self.spar_challenge_from;
+
+	if (challenger == "" || self.spar_challenge_expire < time)
+	{
+		Spar_ClearChallenge(self);
+		Social_Notify(self, "^3You have no spar challenge.");
+		return;
+	}
+	Spar_ClearChallenge(self);
+
+	if (!accept)
+	{
+		Social_Notify(self, sprintf("^7You declined ^5%s^7's spar challenge.", challenger));
+		Social_NotifyName(challenger, sprintf("^5%s ^7declines your spar challenge.", self.loginname));
+		return;
+	}
+
+	if (self.spar_with != world)
+	{
+		Social_Notify(self, "^1You are already in a spar.");
+		Social_NotifyName(challenger, sprintf("^3%s could not accept your spar challenge.", self.loginname));
+		return;
+	}
+
+	e = Social_FindPlayer(challenger);
+	if (!e)
+	{
+		Social_Notify(self, sprintf("^3%s is not on this map anymore.", challenger));
+		Social_NotifyName(challenger, sprintf("^3%s could not accept your spar challenge.", self.loginname));
+		return;
+	}
+	if (e.spar_with != world)
+	{
+		Social_Notify(self, sprintf("^3%s is already in a spar.", challenger));
+		Social_NotifyName(challenger, sprintf("^3%s could not accept your spar challenge.", self.loginname));
+		return;
+	}
+	if (self.health <= 0 || self.deadflag != DEAD_NO || e.health <= 0 || e.deadflag != DEAD_NO)
+	{
+		Social_Notify(self, "^1You must both be alive to spar.");
+		Social_NotifyName(challenger, sprintf("^3%s could not accept your spar challenge.", self.loginname));
+		return;
+	}
+
+	// Cross-challenge: the challenger may have a pending challenge from us; clear it
+	if (e.spar_challenge_from != "")
+		Spar_ClearChallenge(e);
+
+	// Start the match: 5 second countdown, then the spar is active. Players can move
+	// into position during the countdown; they are not rooted.
+	self.spar_with = e;
+	e.spar_with = self;
+	self.spar_start = time + SPAR_COUNTDOWN;
+	e.spar_start = time + SPAR_COUNTDOWN;
+	Spar_SendState(self, e.loginname, self.spar_start);
+	Spar_SendState(e, self.loginname, e.spar_start);
+	Social_Notify(self, sprintf("^7Spar against ^5%s ^7starts in 5 seconds!", e.loginname));
+	Social_Notify(e, sprintf("^7Spar against ^5%s ^7starts in 5 seconds!", self.loginname));
+};
+
+// Forfeit a spar you are in (countdown or active): your opponent wins
+void() CSEv_SocialSparForfeit =
+{
+	entity opp;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+	if (self.spar_with == world)
+	{
+		Social_Notify(self, "^3You are not in a spar.");
+		return;
+	}
+
+	opp = self.spar_with;
+	Spar_EndMatch(opp, self, "");
+};
+
 // Teleport to your spouse (Marriage tab button). Once an hour, overworld only, PvP off
 // on both ends. The client button is only a request: every condition is re-checked here,
 // and the cooldown stamp is written to the .chr immediately, so a crash or relog cannot
@@ -2285,6 +2560,11 @@ void() CSEv_SocialMarriageTeleport =
 	if (self.health <= 0 || self.deadflag != DEAD_NO)
 	{
 		Social_Notify(self, "^1You must be alive to teleport to your spouse.");
+		return;
+	}
+	if (self.spar_with != world)
+	{
+		Social_Notify(self, "^1You can't teleport during a spar.");
 		return;
 	}
 	if (self.spouse == "")
@@ -3297,11 +3577,22 @@ void(entity p) Social_PlayerLeft =
 			Social_NotifyName(p.mpropose_from, sprintf("^3Your marriage proposal to ^5%s ^7was withdrawn.", pname));
 		if (p.mdivorce_from != "")
 			Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7was withdrawn.", pname));
+		// Spar: a pending challenge on this player dies when they leave the node, and
+		// an active spar is a forfeit — the opponent wins. Spar_EndMatch clears the
+		// opponent's spar state too, so a reused slot can't inherit it (E11).
+		if (p.spar_challenge_from != "")
+			Social_NotifyName(p.spar_challenge_from, sprintf("^3Your spar challenge to ^5%s ^7was withdrawn.", pname));
+		if (p.spar_with != world)
+			Spar_EndMatch(p.spar_with, p, "");
 	}
 	p.mpropose_from = "";
 	p.mpropose_expire = 0;
 	p.mdivorce_from = "";
 	p.mdivorce_expire = 0;
+	p.spar_challenge_from = "";
+	p.spar_challenge_expire = 0;
+	p.spar_with = world;
+	p.spar_start = 0;
 
 	p.social_refresh_time = 0;
 	p.social_next_action = 0;
@@ -3317,6 +3608,8 @@ void(entity p) Social_PlayerLeft =
 // Every frame from PlayerPreThink, logged in players only
 void(entity p) Social_Think =
 {
+	entity opp;
+
 	Chat_Think(p); // whisper to another map node that nobody answered (sv_chat.qc)
 
 	if (p.ginvite_wait_name != "")
@@ -3354,6 +3647,55 @@ void(entity p) Social_Think =
 			Social_Notify(p, sprintf("^3The divorce request from ^5%s ^7has expired.", p.mdivorce_from));
 			Social_NotifyName(p.mdivorce_from, sprintf("^3Your divorce request to ^5%s ^7has expired.", p.loginname));
 			Marriage_ClearDivorce(p);
+		}
+	}
+
+	// Sparring (2026-12-09): challenge expiry, then supervision of an active spar
+	if (p.spar_challenge_from != "")
+	{
+		if (time > p.spar_challenge_expire)
+		{
+			Social_Notify(p, sprintf("^3The spar challenge from ^5%s ^7has expired.", p.spar_challenge_from));
+			Social_NotifyName(p.spar_challenge_from, sprintf("^3Your spar challenge to ^5%s ^7has expired.", p.loginname));
+			Spar_ClearChallenge(p);
+		}
+	}
+
+	if (p.spar_with != world)
+	{
+		opp = p.spar_with;
+
+		// A participant died for a non-spar reason (monster, fall, drowning,
+		// third-party PvP): the spar ends and the survivor wins. The death itself
+		// is a normal death with normal penalties — only spar-partner damage is
+		// penalty-free. Both thinks see this; the first Spar_EndMatch wins, the
+		// second is a no-op because spar_with is already world.
+		if (p.health <= 0 || p.deadflag != DEAD_NO)
+		{
+			if (opp.health <= 0 || opp.deadflag != DEAD_NO)
+				Spar_EndMatch(world, p, "");
+			else
+				Spar_EndMatch(opp, p, "");
+		}
+		else if (opp.health <= 0 || opp.deadflag != DEAD_NO)
+		{
+			Spar_EndMatch(p, opp, "");
+		}
+		// Too far apart: draw. Applies during the countdown too — you challenged
+		// someone you could see, so 2000 units apart means someone ran off.
+		else if (vlen(p.origin - opp.origin) > SPAR_MAX_DIST)
+		{
+			Spar_EndMatch(world, p, "^3The spar ended — you moved too far apart.");
+		}
+		// Time limit, counted from the match start (not from the challenge): draw
+		else if (p.spar_start <= time && time > p.spar_start + SPAR_TIME_LIMIT)
+		{
+			Spar_EndMatch(world, p, "^3The spar ended in a draw — time ran out.");
+		}
+		// Sitting at a bonfire is a deliberate disengage: draw
+		else if (p.bonfire)
+		{
+			Spar_EndMatch(world, p, "^3The spar ended — someone sat down at a bonfire.");
 		}
 	}
 

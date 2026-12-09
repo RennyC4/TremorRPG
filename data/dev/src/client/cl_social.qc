@@ -70,6 +70,11 @@ float social_spouse_dist; // units between the two players, whole units (-1 if o
 string marriage_propose_from; // "" = no proposal pending
 float marriage_propose_time;
 string marriage_divorce_from; // "" = no divorce request pending
+// ---- Sparring (CSQC_SOCIAL_SPAR_CHALLENGE / CSQC_SOCIAL_SPAR)
+string spar_challenge_from; // "" = no spar challenge pending
+float spar_challenge_time;
+string spar_opponent; // "" = not in a spar (countdown or active)
+float spar_start; // time the spar becomes active (countdown ends)
 float marriage_divorce_time;
 
 // ---- Inspect window (CSQC_SOCIAL_INSPECT)
@@ -508,6 +513,21 @@ void(float ev) Social_Parse =
 		return;
 	}
 
+	if (ev == CSQC_SOCIAL_SPAR_CHALLENGE)
+	{
+		spar_challenge_from = readstring();
+		spar_challenge_time = time;
+		return;
+	}
+
+	if (ev == CSQC_SOCIAL_SPAR)
+	{
+		// Payload order (sv_social.qc Spar_SendState): opponent ("" = no spar), start time
+		spar_opponent = readstring();
+		spar_start = readfloat();
+		return;
+	}
+
 	if (ev == CSQC_SOCIAL_INSPECT)
 	{
 		si_name = readstring();
@@ -637,6 +657,12 @@ void(float accept) Social_AnswerMarriage =
 {
 	sendevent("SocialMarriageAnswer", "f", accept);
 	marriage_propose_from = "";
+};
+
+void(float accept) Social_AnswerSpar =
+{
+	sendevent("SocialSparAnswer", "f", accept);
+	spar_challenge_from = "";
 };
 
 void(float accept) Social_AnswerDivorce =
@@ -799,6 +825,19 @@ float() Social_MarriagePending =
 	if (time > marriage_propose_time + MARRIAGE_PROPOSE_TIME)
 	{
 		marriage_propose_from = "";
+		return FALSE;
+	}
+	return TRUE;
+};
+
+// Pending spar challenge box (also drawn as a dialog outside the Social screen, Social_DrawSparDialog)
+float() Social_SparPending =
+{
+	if (spar_challenge_from == "")
+		return FALSE;
+	if (time > spar_challenge_time + SPAR_CHALLENGE_TIME)
+	{
+		spar_challenge_from = "";
 		return FALSE;
 	}
 	return TRUE;
@@ -1662,6 +1701,7 @@ void() Social_DrawContextMenu =
 	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
 	float can_invite = FALSE;
 	float can_propose = FALSE;
+	float in_spar = (spar_opponent != "");
 	float row_h = UI(16);
 	float pad = UI(4);
 	float header_h = UI(26);
@@ -1685,6 +1725,10 @@ void() Social_DrawContextMenu =
 		can_propose = TRUE;
 		rows = rows + 1;
 	}
+
+	// One spar row always shows: "Challenge to Spar" when you are not in a spar,
+	// "Forfeit Spar" while you are in one (countdown or active)
+	rows = rows + 1;
 
 	social_ctx_size = [UI(130), header_h + rows * (row_h + UI(2)) + pad];
 	bsize = [social_ctx_size_x - pad * 2, row_h];
@@ -1760,6 +1804,25 @@ void() Social_DrawContextMenu =
 		if (my_button("soc_ctx_marry", [pad, y], bsize, "Propose Marriage", ""))
 		{
 			sendevent("SocialMarriagePropose", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+
+	if (in_spar)
+	{
+		if (my_button("soc_ctx_forfeit", [pad, y], bsize, "Forfeit Spar", ""))
+		{
+			sendevent("SocialSparForfeit", "");
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+	else
+	{
+		if (my_button("soc_ctx_spar", [pad, y], bsize, "Challenge to Spar", ""))
+		{
+			sendevent("SocialSparChallenge", "s", social_ctx_name);
 			social_ctx_open = FALSE;
 		}
 		y += row_h + UI(2);
@@ -1977,6 +2040,83 @@ void(float player_menu) Social_DrawMarriageDialog =
 	sui_pop_frame();
 };
 
+// Spar challenge dialog: same shape as the marriage proposal dialog, stacked below the
+// guild invite, marriage proposal and divorce dialogs when several are pending
+void(float player_menu) Social_DrawSparDialog =
+{
+	vector wsz = [UI(280), UI(62)];
+	vector pos;
+	string key;
+
+	pos = [(g_width - wsz_x) * 0.5, UI(70)];
+	if (Social_InvitePending())
+		pos_y = UI(140);
+	if (Social_MarriagePending())
+		pos_y = pos_y + UI(70);
+	if (Social_DivorcePending())
+		pos_y = pos_y + UI(70);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG_DARK, 0.9, 0);
+	sui_border_box([0, 0], wsz, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(8), UI(7)], Social_Fit(sprintf("^5%s ^7challenges you to a spar.", spar_challenge_from), wsz_x - UI(16)));
+
+	if (!cursor_mode)
+	{
+		key = Social_CursorKeyName();
+		if (key == "")
+			Social_Text([UI(8), UI(22)], "^8Turn on the mouse cursor to answer.");
+		else
+			Social_Text([UI(8), UI(22)], sprintf("^8Press %s for the mouse cursor to answer.", key));
+	}
+
+	if (my_button("soc_spar_accept", [UI(8), UI(38)], [UI(80), UI(16)], "^2Accept", ""))
+		Social_AnswerSpar(TRUE);
+	if (my_button("soc_spar_decline", [UI(95), UI(38)], [UI(80), UI(16)], "^1Decline", ""))
+		Social_AnswerSpar(FALSE);
+
+	sui_pop_frame();
+};
+
+// Spar banner: countdown before the match starts, then "Sparring <name>" while the match runs
+void() Social_DrawSparBanner =
+{
+	vector wsz = [UI(280), UI(24)];
+	vector pos;
+	string text;
+	float secs;
+
+	if (spar_opponent == "")
+		return;
+
+	if (time < spar_start)
+	{
+		secs = ceil(spar_start - time);
+		text = sprintf("^7Spar vs ^5%s ^7starts in %g...", spar_opponent, secs);
+	}
+	else
+	{
+		text = sprintf("^7Sparring ^5%s", spar_opponent);
+	}
+
+	pos = [(g_width - wsz_x) * 0.5, UI(8)];
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, wsz);
+
+	sui_fill([0, 0], wsz, MENU_BG_DARK, 0.9, 0);
+	sui_border_box([0, 0], wsz, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(8), UI(4)], Social_Fit(text, wsz_x - UI(16)));
+
+	sui_pop_frame();
+};
+
 // Divorce request dialog: stacked below the guild invite and marriage proposal dialogs when pending
 void(float player_menu) Social_DrawDivorceDialog =
 {
@@ -2071,6 +2211,10 @@ void(float player_menu) Social_DrawOverlays =
 		Social_DrawMarriageDialog(player_menu);
 	if (Social_DivorcePending())
 		Social_DrawDivorceDialog(player_menu);
+	if (Social_SparPending())
+		Social_DrawSparDialog(player_menu);
+	if (spar_opponent != "")
+		Social_DrawSparBanner();
 };
 
 // Enter in a Social screen text field submits it. Called before the UI sees the key: the UI would take

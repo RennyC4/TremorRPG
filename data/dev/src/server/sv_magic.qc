@@ -204,12 +204,12 @@ void(float damage, vector ang) Cast_Thorn =
 		if (self.classname == "player" && trace_ent.classname == "player") // PVP checks
 		{
 			if (self.pvp != 1 || trace_ent.pvp != 1)
-				return;
-			else
 			{
-				self.incombat = trace_ent.incombat = TRUE; // Turn off health regen, flag players for incombat
-				self.incombat_finished = trace_ent.incombat_finished = time + 30; // keep players locked in combat
+				if (!Spar_CanFight(self, trace_ent))
+					return;
 			}
+			self.incombat = trace_ent.incombat = TRUE; // Turn off health regen, flag players for incombat
+			self.incombat_finished = trace_ent.incombat_finished = time + 30; // keep players locked in combat
 		}
 
 		if (trace_ent.parry_finished < time)
@@ -331,11 +331,13 @@ float(entity targ, entity owner) Fireball_ValidTarget =
 	{
 		if (targ.classname == "player")
 		{
-			// PvP: both must have it on, or the blast doesn't touch them
-			if (owner.pvp != 1)
-				return FALSE;
-			if (targ.pvp != 1)
-				return FALSE;
+			// PvP: both must have it on, or the blast doesn't touch them — unless
+			// the two are sparring, in which case the spar bypass applies
+			if (owner.pvp != 1 || targ.pvp != 1)
+			{
+				if (!Spar_CanFight(owner, targ))
+					return FALSE;
+			}
 		}
 	}
 	return TRUE;
