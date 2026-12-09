@@ -114,7 +114,7 @@ void() User_NPCQuestPreview =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.85, 0);
-	sui_border_box([0, 0], size, UI(2), MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], size, UI(36));
 
 	//
 	// HEADER
@@ -284,7 +284,7 @@ void() User_NPCDialogue =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, UI(2), MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], size, UI(36));
 
 	//
 	// HEADER
@@ -878,7 +878,7 @@ void() User_NPCBuySell =
 	sui_push_frame([0, 0], wsz);
 
 	sui_fill([0, 0], wsz, MENU_BG, 0.85, 0);
-	sui_border_box([0, 0], wsz, UI(2), MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], wsz, UI(36));
 
 	// =================
 	// HEADER
@@ -1110,7 +1110,8 @@ void() User_NPCBanking =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+	// Small raw-pixel window (360x160, not UI units): thinner frame, 20 raw px.
+	sui_frame_9slice([0, 0], size, 20);
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 
 	sui_text([0, 0], MENU_TEXT_LARGE, "Banking", MENU_TEXT_MEDIUM, 1, 0);

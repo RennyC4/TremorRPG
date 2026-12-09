@@ -1068,6 +1068,20 @@ void(vector pos, vector size, string pic, vector color, float alpha, float flags
 	drawpic(pos, pic, size, color, alpha, flags);
 };
 
+// Draws a subsection of a texture, through the current SUI frame transform.
+// srcpos/srcsz are NORMALIZED 0-1 texture coords, NOT pixels: the FTE /
+// DarkPlaces drawsubpic spec takes UVs (Xonotic's 9-slice code uses
+// '0.25 0.25 0' + '0.5 0.5 0' for a texture quarter — a 0.5px source rect
+// would be meaningless). NOT verified in game yet: drawsubpic has zero
+// in-repo usage, so if a sub-rect ever renders as the wrong region or the
+// whole texture, the UVs are being read as pixels and the fix is to pass
+// the raw pixel rects instead.
+void(vector pos, vector size, string pic, vector srcpos, vector srcsz, vector color, float alpha, float flags) sui_subpic =
+{
+	sui_transform_box(pos, size);
+	drawsubpic(pos, size, pic, srcpos, srcsz, color, alpha, flags);
+};
+
 void(vector pos, vector size, float width, vector color, float alpha, float flags) sui_border_box =
 {
 	sui_transform_box(pos, size);
@@ -1080,6 +1094,103 @@ void(vector pos, vector size, float width, vector color, float alpha, float flag
 	drawfill([pos_x, pos_y + width], [width, size_y - width * 2], color, alpha, flags);
 	// Right line
 	drawfill([pos_x + size_x - width, pos_y + width], [width, size_y - width * 2], color, alpha, flags);
+};
+
+// ============================================================================
+// Ornate window frame (2026-12-09) — textures/frame.png, 702x734 RGBA with a
+// transparent centre. 9-slice cuts: vertical x=122 / x=550, horizontal
+// y=171 / y=574 (source px). Corners are 122x171 (top) / 122x160 (bottom) —
+// rectangular, not square, because the top chevron dips lower than the
+// bottom one rises.
+//
+// The frame is drawn OUTSIDE the panel rect, so no content ever needs
+// reflow: the panel's own MENU_BG fill stays as the background (the frame
+// centre is transparent) and this call replaces the flat border line.
+// thick is in the panel's own units (UI(36) for normal windows, 20 raw px
+// for the small NPC Banking window). With thick=UI(36) the top band is
+// ~UI(50) tall and the bottom ~UI(47); every centred window has the screen
+// margin for that, and the login panel's left edge lands at UI(4).
+//
+// Edge treatment: the top/bottom bands hold big centre chevrons and the side
+// bands hold small gold studs, so the edges are NOT stretched from
+// ornament-bearing slices. The edges are drawn from PLAIN gold-bar sections
+// of the band (no ornaments anywhere in their source rect), and the
+// chevrons/studs are drawn as separate fixed-aspect ornaments centred on
+// their edges. The plain gold does stretch along the edge, but it is
+// cracked/brushed gold with no distinct shape, so it reads as continuous
+// metal. Flags 0 (normal blending): textured DRAWFLAG_ADD draws do not
+// render in this CSQC build (login-screen lesson, 2026-12-09); the
+// transparency comes from the texture's own alpha.
+// ============================================================================
+#define FRAME_TEX "textures/frame.png"
+// Corners (source-px rect -> normalized UV: px / 702x734)
+#define FRAME_UV_TL_POS '0 0 0'				// [0,0,122,171]
+#define FRAME_UV_TL_SZ  '0.1738 0.2330 0'
+#define FRAME_UV_TR_POS '0.8262 0 0'			// [580,0,122,171]
+#define FRAME_UV_TR_SZ  '0.1738 0.2330 0'
+#define FRAME_UV_BL_POS '0 0.7820 0'			// [0,574,122,160]
+#define FRAME_UV_BL_SZ  '0.1738 0.2180 0'
+#define FRAME_UV_BR_POS '0.8262 0.7820 0'		// [580,574,122,160]
+#define FRAME_UV_BR_SZ  '0.1738 0.2180 0'
+// Plain gold edge slices (no ornaments in their source rect)
+#define FRAME_UV_TOP_POS '0.2493 0 0'			// [175,0,95,171]
+#define FRAME_UV_TOP_SZ  '0.1353 0.2330 0'
+#define FRAME_UV_BOT_POS '0.2493 0.7820 0'		// [175,574,95,160]
+#define FRAME_UV_BOT_SZ  '0.1353 0.2180 0'
+#define FRAME_UV_LFT_POS '0 0.5450 0'			// [0,400,122,140]
+#define FRAME_UV_LFT_SZ  '0.1738 0.1907 0'
+#define FRAME_UV_RGT_POS '0.8262 0.5586 0'		// [580,410,122,130]
+#define FRAME_UV_RGT_SZ  '0.1738 0.1771 0'
+// Centre ornaments (drawn fixed-aspect over the plain edges)
+#define FRAME_UV_TCHEV_POS '0.3704 0 0'		// top chevron [260,0,182,171]
+#define FRAME_UV_TCHEV_SZ  '0.2593 0.2330 0'
+#define FRAME_UV_BCHEV_POS '0.3846 0.7820 0'	// bottom chevron [270,574,230,160]
+#define FRAME_UV_BCHEV_SZ  '0.3276 0.2180 0'
+#define FRAME_UV_LSTUD_POS '0 0.3678 0'		// left stud [0,270,122,130]
+#define FRAME_UV_LSTUD_SZ  '0.1738 0.1771 0'
+#define FRAME_UV_RSTUD_POS '0.8262 0.3338 0'	// right stud [580,245,122,165]
+#define FRAME_UV_RSTUD_SZ  '0.1738 0.2248 0'
+
+void(vector pos, vector size, float thick) sui_frame_9slice =
+{
+	// Band heights follow the source corner aspect: top corners are 122x171,
+	// bottom corners 122x160, so the bands are taller than the side thickness.
+	float top_h = thick * 171 / 122;
+	float bot_h = thick * 160 / 122;
+
+	// Ornament dest sizes keep the source aspect, so the chevrons/studs are
+	// never stretched: their height matches the band they sit on, and the
+	// other dimension follows from it.
+	float tchev_w = 182 * top_h / 171;
+	float bchev_w = 230 * bot_h / 160;
+	float lstud_h = 130 * thick / 122;
+	float rstud_h = 165 * thick / 122;
+
+	// Pieces are positioned relative to the panel's top-left corner, but the
+	// caller may have CENTER alignment (most windows push centred frames), so
+	// force START while drawing and restore the caller's alignment after.
+	vector old_align = _frames[_frame_index].align;
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	// Corners
+	sui_subpic([pos_x - thick, pos_y - top_h], [thick, top_h], FRAME_TEX, FRAME_UV_TL_POS, FRAME_UV_TL_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x + size_x, pos_y - top_h], [thick, top_h], FRAME_TEX, FRAME_UV_TR_POS, FRAME_UV_TR_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x - thick, pos_y + size_y], [thick, bot_h], FRAME_TEX, FRAME_UV_BL_POS, FRAME_UV_BL_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x + size_x, pos_y + size_y], [thick, bot_h], FRAME_TEX, FRAME_UV_BR_POS, FRAME_UV_BR_SZ, '1 1 1', 1, 0);
+
+	// Plain gold edges (between the corners)
+	sui_subpic([pos_x, pos_y - top_h], [size_x, top_h], FRAME_TEX, FRAME_UV_TOP_POS, FRAME_UV_TOP_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x, pos_y + size_y], [size_x, bot_h], FRAME_TEX, FRAME_UV_BOT_POS, FRAME_UV_BOT_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x - thick, pos_y], [thick, size_y], FRAME_TEX, FRAME_UV_LFT_POS, FRAME_UV_LFT_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x + size_x, pos_y], [thick, size_y], FRAME_TEX, FRAME_UV_RGT_POS, FRAME_UV_RGT_SZ, '1 1 1', 1, 0);
+
+	// Centre ornaments, on top of the plain edges
+	sui_subpic([pos_x + (size_x - tchev_w) * 0.5, pos_y - top_h], [tchev_w, top_h], FRAME_TEX, FRAME_UV_TCHEV_POS, FRAME_UV_TCHEV_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x + (size_x - bchev_w) * 0.5, pos_y + size_y], [bchev_w, bot_h], FRAME_TEX, FRAME_UV_BCHEV_POS, FRAME_UV_BCHEV_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x - thick, pos_y + (size_y - lstud_h) * 0.5], [thick, lstud_h], FRAME_TEX, FRAME_UV_LSTUD_POS, FRAME_UV_LSTUD_SZ, '1 1 1', 1, 0);
+	sui_subpic([pos_x + size_x, pos_y + (size_y - rstud_h) * 0.5], [thick, rstud_h], FRAME_TEX, FRAME_UV_RSTUD_POS, FRAME_UV_RSTUD_SZ, '1 1 1', 1, 0);
+
+	sui_set_align(old_align);
 };
 
 void(vector pos, vector size, string text, vector color, float alpha, float flags) sui_text =

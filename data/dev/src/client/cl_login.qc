@@ -213,6 +213,9 @@ void() Login_Precache =
 {
 	precache_pic("textures/ember_glow.png");
 	precache_pic("textures/vignette.png");
+	// Ornate window frame (2026-12-09): shared by the login panel and all
+	// main in-game windows — precached once here at world load, not per window.
+	precache_pic("textures/frame.png");
 };
 
 // The background is drawn overscanned and panned (Ken Burns): 3% overscan each
@@ -439,7 +442,7 @@ void() User_LoginScreen =
 
 	vector logo_pos;
 	logo_pos_x = pos_x + (size_x - logo_size_x) * 0.5;
-	logo_pos_y = pos_y - logo_size_y - UI(20);
+	logo_pos_y = pos_y - logo_size_y - UI(55); // gap clears the ornate frame top (UI(36) thick -> ~UI(50) band)
 
 	drawpic(logo_pos, "textures/logo2.png", logo_size, '1.5 1.5 1.5', 1, 0);
 
@@ -451,7 +454,7 @@ void() User_LoginScreen =
 
 	// Panel background
 	sui_fill([0,0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0,0], size, 2, MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], size, UI(36));
 
 	// ============
 	// CONTENT FLOW

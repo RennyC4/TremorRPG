@@ -2675,7 +2675,7 @@ void() User_SkillsScreen =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], size, UI(36));
 
 	UI_DrawPlayerSummary();
 
@@ -2902,7 +2902,7 @@ void() User_MagicScreen =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], size, UI(36));
 
 	UI_DrawPlayerSummary();
 
@@ -3045,7 +3045,7 @@ void() User_InventoryScreen =
 	sui_push_frame(pos, size);
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], size, UI(36));
 
 	UI_DrawPlayerSummary();
 

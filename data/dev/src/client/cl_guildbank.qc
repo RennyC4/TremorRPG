@@ -744,7 +744,7 @@ void() User_GuildBankScreen =
 	sui_push_frame([0, 0], wsz);
 
 	sui_fill([0, 0], wsz, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], wsz, 2, MENU_BORDER, 0.3, 0);
+	sui_frame_9slice([0, 0], wsz, UI(36));
 
 	// ---- title
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
