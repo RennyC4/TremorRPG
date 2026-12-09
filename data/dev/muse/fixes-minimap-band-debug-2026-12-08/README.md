@@ -1,8 +1,17 @@
 # Minimap on Character/Magic/Social, Wedding Band protection, remove Debug items (2026-12-08)
 
-**Status: implemented and verified, not yet pushed.** 8 code files, +79/−65.
+**Status: pushed as 237ecd8, then corrected (see below).** 8 code files, +79/−65.
 Client + server + shared `enums.qc` changed: rebuild **both** `qwprogs.dat`
 and `csprogs.dat` from the same commit after pulling. No protocol change.
+
+**Correction (2026-12-08, after 237ecd8, not yet pushed):** the unequip
+block was removed again — a married player CAN take the band off the ring
+slot. Unequipping only moves it into the inventory, which is where the band
+must stay. The correction is 2 code files (`sv_items.qc`, `enums.qc`
+comment) plus this README and the updated backup copies; see
+`band-unequip-correction.patch` (applies cleanly to 237ecd8).
+`fixes-minimap-band-debug.patch` is unchanged — it still describes the
+batch as pushed in 237ecd8.
 
 ## 1. Minimap stays up on Character / Magic / Social
 
@@ -19,29 +28,30 @@ block-scoped, so reusing the gameplay branch's `mm_scale` / `mm_half` /
 warnings. The menu-branch locals are named `menu_mm_scale` /
 `menu_mm_half` / `menu_mm_center` instead; the gameplay block is untouched.
 
-## 2. Married players can't drop, sell, remove, or deposit their Wedding Band
+## 2. Married players can't drop, sell, or deposit their Wedding Band
 
 `MARRIAGE_BAND` (`"Wedding Band"`) moved from `sv_social.qc` to `enums.qc`
-next to the other `MARRIAGE_` defines, so the inventory/equipment/bank
-files can use it (they compile before `sv_social.qc`).
+next to the other `MARRIAGE_` defines, so the inventory/bank files can use
+it (they compile before `sv_social.qc`).
 
 - Drop: `CSEv_DropItem_s` (`sv_inventory.qc`) refuses after the `HasItem`
   check: "You can't drop your Wedding Band while you're married."
 - Sell: `Shop_SellItems` (`sv_inventory.qc`) refuses after the `HasItem`
   check, so both the Sell button and Sell All are covered: "You can't sell
   your Wedding Band while you're married."
-- Remove (unequip): `CSEv_User_UnequipRing1_` and `CSEv_User_UnequipRing2_`
-  (`sv_items.qc`) refuse when the equipped ring is the band: "You can't
-  remove your Wedding Band while you're married." The band can only ever be
-  a ring (`EQUIP_RING1`), so no other unequip handler needs the check.
 - Deposit: `CSEv_GBankDeposit_sf` (`sv_guildbank.qc`) refuses after the
   `HasItem` check, since any guild member could withdraw a banked band:
   "You can't deposit your Wedding Band while you're married."
 
-All four checks are `self.spouse != ""` (married). After a divorce (or an
-auto-void), `spouse` is `""` and the band can be dropped, sold, removed, or
+Unequipping is ALLOWED: taking the band off the ring slot just moves it
+into the player's inventory, which is where it must stay while married.
+(The first version of this batch blocked unequip too; Jeremy corrected
+that on 2026-12-08 and the two ring-unequip blocks were removed.)
+
+All three checks are `self.spouse != ""` (married). After a divorce (or an
+auto-void), `spouse` is `""` and the band can be dropped, sold, or
 deposited again. There is no player-trade or item-destroy system, so these
-four paths cover every way a band can leave a player's possession. The
+three paths cover every way a band can leave a player's possession. The
 marriage gate itself is unchanged: the band is still required to propose
 and to accept, and still not consumed.
 
@@ -100,9 +110,10 @@ is affected.
    Log, or Buy/Sell — it hides as before. Turn the minimap off
    (`minimap off`) and it hides on those screens too.
 3. Band: marry, then try to drop the band (refused), sell it to Keldran
-   (refused), take it off the ring slot (refused), and deposit it in the
-   guild bank (refused). Divorce, and all four work again. An unmarried
-   player can drop/sell/remove/deposit a band freely.
+   (refused), and deposit it in the guild bank (refused). Taking it off
+   the ring slot works and leaves it in the inventory. Divorce, and all
+   three work again. An unmarried player can drop/sell/deposit a band
+   freely.
 4. Debug items: turn on `sv_cheats` and use the developer bind — no Debug
    items appear (potions and Small Fish still do). Log in a character that
    already has Debug items: they are gone from the inventory, hotbar, and
