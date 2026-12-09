@@ -192,6 +192,189 @@ void(int what) SetGender =
 };
 
 // ============================================================
+// LOGIN SCREEN AMBIENCE (2026-12-09)
+// Subtle animated dressing over the login background: a slow Ken Burns drift,
+// a soft ambient glow behind the character, a pulsing glow on the red gemstone
+// in her circlet, gentle floating motes, and a slight vignette. All of it is
+// drawn inside User_LoginScreen below, so it only ever appears on the login
+// screen — the title screen keeps its own embers (m_menu.qc). Nothing here
+// touches login logic, buttons, or text.
+// ============================================================
+
+// The background is drawn overscanned and panned (Ken Burns): 3% overscan each
+// side, panning +/-3% on two very slow sines (~210s / ~300s periods), so the
+// drift is barely noticeable. The rect is stored so the gem glow can track
+// the gem while the background moves.
+#define LOGIN_BG_OVERSCAN 0.03
+vector login_bg_pos;
+vector login_bg_size;
+
+// Red gemstone in the circlet, as a fraction of textures/login.png (1536x1024):
+// gem centre measured at pixel (1033, 344) -> (0.6725, 0.3354). The image is
+// stretched to the background rect, so the same fraction lands on the gem at
+// any resolution, and adding the rect offset tracks it while the background
+// drifts. Face centre, same fractions, for the ambient glow.
+#define LOGIN_GEM_FRAC_X 0.6725
+#define LOGIN_GEM_FRAC_Y 0.3354
+#define LOGIN_FACE_FRAC_X 0.70
+#define LOGIN_FACE_FRAC_Y 0.48
+
+void() Login_BackgroundDraw =
+{
+	vector pan;
+	pan_x = sin(time * 0.03) * LOGIN_BG_OVERSCAN * g_width;
+	pan_y = cos(time * 0.021) * LOGIN_BG_OVERSCAN * g_height;
+
+	login_bg_size = [g_width * (1 + LOGIN_BG_OVERSCAN * 2), g_height * (1 + LOGIN_BG_OVERSCAN * 2)];
+	login_bg_pos = [0 - LOGIN_BG_OVERSCAN * g_width + pan_x, 0 - LOGIN_BG_OVERSCAN * g_height + pan_y];
+
+	sui_pic(login_bg_pos, login_bg_size, "textures/login.jpg", '1 1 1', 1, 0);
+};
+
+// Soft warm light behind the character's face and upper body, pulsing very
+// slowly. Additive, so it lifts the dark hair and background without washing
+// out the face.
+void() Login_AmbientGlow =
+{
+	vector centre;
+	vector size;
+	float a;
+
+	centre_x = login_bg_pos_x + LOGIN_FACE_FRAC_X * login_bg_size_x;
+	centre_y = login_bg_pos_y + LOGIN_FACE_FRAC_Y * login_bg_size_y;
+	size = [g_width * 0.55, g_height * 0.85];
+	a = 0.05 + 0.02 * sin(time * 0.25);
+
+	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.85 0.6', a, DRAWFLAG_ADD);
+};
+
+// Soft red halo on the circlet gemstone, pulsing gently. Position is
+// recomputed from the background rect every frame, so it stays on the gem at
+// any resolution and while the background drifts.
+void() Login_GemGlow =
+{
+	vector centre;
+	vector size;
+	float a;
+
+	centre_x = login_bg_pos_x + LOGIN_GEM_FRAC_X * login_bg_size_x;
+	centre_y = login_bg_pos_y + LOGIN_GEM_FRAC_Y * login_bg_size_y;
+	size = [g_width * 0.05, g_width * 0.05];
+	a = 0.22 + 0.08 * sin(time * 1.2);
+
+	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.12 0.08', a, DRAWFLAG_ADD);
+};
+
+// Gentle floating motes, same pattern as the title-screen embers (m_menu.qc)
+// but far fewer, smaller, slower and dimmer — calm dust in the light, not fire.
+#define LOGIN_MOTES 24
+float login_motes_have;
+float login_motes_last_time;
+float login_motes_x[LOGIN_MOTES];
+float login_motes_y[LOGIN_MOTES];
+float login_motes_speed[LOGIN_MOTES]; // rise speed, px/sec
+float login_motes_size[LOGIN_MOTES]; // px
+float login_motes_phase[LOGIN_MOTES];
+float login_motes_alpha[LOGIN_MOTES];
+float login_motes_swayamp[LOGIN_MOTES]; // sideways sway amplitude, px
+float login_motes_swayfreq[LOGIN_MOTES]; // sideways sway frequency
+
+// Give mote i fresh random motion/appearance. anywhere = TRUE spreads it over
+// the whole screen (first fill); FALSE puts it just below the bottom edge
+// (respawn after drifting off the top).
+void(float i, float anywhere) LoginMote_Randomize =
+{
+	login_motes_x[i] = random() * g_width;
+	if (anywhere)
+		login_motes_y[i] = random() * g_height;
+	else
+		login_motes_y[i] = g_height + 8;
+	login_motes_speed[i] = 4 + random() * 8;
+	// Size biased small (random squared): many tiny specks, a few bigger ones.
+	login_motes_size[i] = 2 + random() * random() * 3;
+	login_motes_phase[i] = random() * 6.283;
+	login_motes_alpha[i] = 0.10 + random() * 0.15;
+	login_motes_swayamp[i] = 6 + random() * 18;
+	login_motes_swayfreq[i] = 0.15 + random() * 0.3;
+};
+
+void() Login_MotesDraw =
+{
+	float i;
+	float dt;
+	float sway;
+	float ex;
+	float a;
+	float half;
+	vector centre;
+	vector size;
+
+	if (!login_motes_have)
+	{
+		for (i = 0; i < LOGIN_MOTES; i++)
+			LoginMote_Randomize(i, TRUE);
+		login_motes_last_time = time;
+		login_motes_have = TRUE;
+	}
+
+	// Frame time from the client clock, clamped so a first frame or a long
+	// pause cannot teleport motes.
+	dt = time - login_motes_last_time;
+	login_motes_last_time = time;
+	if (dt < 0)
+		dt = 0;
+	if (dt > 0.1)
+		dt = 0.1;
+
+	for (i = 0; i < LOGIN_MOTES; i++)
+	{
+		// Rise slowly, and respawn at the bottom when off the top.
+		login_motes_y[i] = login_motes_y[i] - login_motes_speed[i] * dt;
+		if (login_motes_y[i] < -8)
+			LoginMote_Randomize(i, FALSE);
+
+		// If the window got narrower since this mote spawned, pull it back on screen.
+		if (login_motes_x[i] > g_width)
+			login_motes_x[i] = random() * g_width;
+
+		// Gentle sideways sway on one slow sine.
+		sway = sin(time * login_motes_swayfreq[i] + login_motes_phase[i]) * login_motes_swayamp[i];
+		ex = login_motes_x[i] + sway;
+
+		// Soft breathing shimmer, never fully out.
+		a = login_motes_alpha[i] * (0.7 + 0.3 * sin(time * 0.9 + login_motes_phase[i] * 2.3));
+
+		half = login_motes_size[i] * 0.5;
+		size = [login_motes_size[i], login_motes_size[i]];
+		centre = [ex, login_motes_y[i]];
+		sui_pic(centre - [half, half], size, "textures/ember_glow.png", '1 0.88 0.65', a, DRAWFLAG_ADD);
+	}
+};
+
+// Slight vignette: three soft steps per edge, darkest at the very edge
+// (0.12 / 0.06 / 0.04 alpha). Corners get two overlapping bands, so they read
+// a touch darker still — that is the point of a vignette. Drawn over the
+// background and motes but under the login panel, so the UI stays crisp.
+void() Login_Vignette =
+{
+	float i;
+	float a;
+	float step_w = 0.035 * g_width;
+	float step_h = 0.035 * g_height;
+
+	for (i = 0; i < 3; i++)
+	{
+		a = 0.12 / (i + 1);
+		// Top and bottom
+		sui_fill([0, i * step_h], [g_width, step_h], '0 0 0', a, 0);
+		sui_fill([0, g_height - (i + 1) * step_h], [g_width, step_h], '0 0 0', a, 0);
+		// Left and right
+		sui_fill([i * step_w, 0], [step_w, g_height], '0 0 0', a, 0);
+		sui_fill([g_width - (i + 1) * step_w, 0], [step_w, g_height], '0 0 0', a, 0);
+	}
+};
+
+// ============================================================
 // LOGIN SCREEN UI
 // ============================================================
 float did_autofill;
@@ -200,7 +383,16 @@ void() User_LoginScreen =
 	// ==========
 	// BACKGROUND
 	// ==========
-	sui_pic([0,0], [g_width, g_height], "textures/login.jpg", '1 1 1', 1, 0);
+	// Ambience (2026-12-09): the background drifts almost imperceptibly (Ken
+	// Burns), then the glows, motes and vignette layer over it — all before the
+	// panel, so the UI stays crisp. Root-frame START alignment, so sui_pic /
+	// sui_fill here are plain screen coordinates.
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Login_BackgroundDraw();
+	Login_AmbientGlow();
+	Login_GemGlow();
+	Login_MotesDraw();
+	Login_Vignette();
 
 	// ========
 	// AUTOFILL
