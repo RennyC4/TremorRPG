@@ -356,6 +356,18 @@ float(float yaw) monster_dodge_clear =
 
 void() monster_ai_update_state =
 {
+	// A monster killed mid-think must never run AI: route it to its death routine
+	// instead of letting the attack logic steal the think slot back. This closes the
+	// steal for any damage source that kills inside the monster's own think, not
+	// just the burn tick (and the runback-blocked branch below, which also resets
+	// think to monster_ai_think).
+	if (self.health <= 0 || self.deadflag == DEAD_DEAD)
+	{
+		self.think = monster_death;
+		self.nextthink = time;
+		return;
+	}
+
 	makevectors(self.angles);
 
 	if (self.ai_mode == AI_DODGE)
@@ -908,6 +920,17 @@ void() monster_ai_think =
 	// before the sleep check below, so a burning monster keeps taking damage even
 	// while idle — and the tick's DoDamage aggros it, so it won't sleep mid-burn.
 	Fireball_OnFireTick(self);
+
+	// The burn tick may have killed the monster (DoDamage -> DoDeath sets think to
+	// monster_death, nextthink = time). Stop here: the AI below would otherwise keep
+	// running on a corpse, and the attack logic in monster_ai_update_state can steal
+	// the think slot back (think = monster_ai_attack -> monster_ai_think), cancelling
+	// the death for good — a zombie that chases, attacks, can't be locked on to
+	// (health <= 0) and can't be hurt (DoDamage refuses it). Returning before
+	// nextthink is overwritten leaves DoDeath's nextthink = time intact, so
+	// monster_death runs on the very next think.
+	if (self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
 
 	// Sleep while idle and nobody is around: no patrol movement and no updates to send.
 	// Wakes up within ~1.5s of a player coming into range, which is far outside sight_range.

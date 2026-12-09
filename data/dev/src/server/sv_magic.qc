@@ -399,7 +399,10 @@ void(entity fb) Fireball_Explode =
 		if (trace_fraction < 1)
 			continue;
 		Fireball_DamageTarget(targ, caster, damage);
-		Fireball_Ignite(targ, caster);
+		// Don't light a corpse on fire: the blast just killed this target, and
+		// burn fields on it are dead weight (the tick guards on health/deadflag).
+		if (targ.health > 0 && targ.deadflag != DEAD_DEAD)
+			Fireball_Ignite(targ, caster);
 	}
 };
 
