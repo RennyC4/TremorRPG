@@ -486,10 +486,14 @@ void() singleplayer_button =
 // upward and wanders side to side on two sines at different rates, so the
 // motion reads as a slow swirl rather than a straight rise, and it flickers
 // as it goes. When an ember leaves the top it respawns at the bottom with a
-// fresh random position, speed, size and warmth. Drawn with the soft glow
-// sprite (textures/particles/glow.png, RGBA with transparent corners) tinted
-// orange-yellow per ember. Menu progs only (menu.dat); no server/client change.
-#define TITLE_EMBERS 36
+// fresh random position, speed, size and warmth. Drawn with soft glow
+// sprites (textures/particles/glow.png and glow2.tga, RGBA with transparent
+// corners) tinted orange-yellow per ember, with DRAWFLAG_ADD (additive
+// blending) so the sprite's black background adds nothing and only the glow
+// shows — normal blending drew the black square around each ember.
+// Variety: two sprite shapes, a wide size/speed/colour range, per-ember
+// sway and twinkle. Menu progs only (menu.dat); no server/client change.
+#define TITLE_EMBERS 48
 
 float ember_have;
 float ember_last_time;
@@ -498,8 +502,12 @@ float ember_y[TITLE_EMBERS];
 float ember_speed[TITLE_EMBERS];  // rise speed, px/sec
 float ember_size[TITLE_EMBERS];   // px
 float ember_phase[TITLE_EMBERS];  // swirl/flicker phase
-float ember_warm[TITLE_EMBERS];   // 0 = deep orange, 1 = bright yellow
+float ember_heat[TITLE_EMBERS];   // 0 = deep red, 1 = bright yellow-white
 float ember_alpha[TITLE_EMBERS];  // base alpha
+float ember_tex[TITLE_EMBERS];    // 0 = soft glow, 1 = crisp glow
+float ember_swayamp[TITLE_EMBERS];  // sideways sway amplitude, px
+float ember_swayfreq[TITLE_EMBERS]; // sideways sway frequency
+float ember_twink[TITLE_EMBERS];  // 1 = twinkles in and out, 0 = gentle flicker
 
 // Give ember i fresh random motion/appearance. anywhere = TRUE spreads it
 // over the whole screen (first fill); FALSE puts it just below the bottom
@@ -511,11 +519,16 @@ void(float i, vector screensize, float anywhere) TitleEmber_Randomize =
 		ember_y[i] = random() * screensize_y;
 	else
 		ember_y[i] = screensize_y + 12;
-	ember_speed[i] = 8 + random() * 16;
-	ember_size[i] = 3 + random() * 6;
+	ember_speed[i] = 6 + random() * 24;
+	// Size biased small (random squared): many tiny sparks, a few big ones.
+	ember_size[i] = 2 + random() * random() * 12;
 	ember_phase[i] = random() * 6.283;
-	ember_warm[i] = random();
+	ember_heat[i] = random();
 	ember_alpha[i] = 0.35 + random() * 0.5;
+	ember_tex[i] = (random() < 0.5) ? 0 : 1;
+	ember_swayamp[i] = 8 + random() * 32;
+	ember_swayfreq[i] = 0.3 + random() * 0.6;
+	ember_twink[i] = (random() < 0.35) ? 1 : 0;
 };
 
 void(vector screensize) TitleEmbers_Draw =
@@ -526,6 +539,7 @@ void(vector screensize) TitleEmbers_Draw =
 	float ex;
 	float a;
 	vector col;
+	string pic;
 
 	if (!ember_have)
 	{
@@ -557,18 +571,28 @@ void(vector screensize) TitleEmbers_Draw =
 		if (ember_x[i] > screensize_x)
 			ember_x[i] = random() * screensize_x;
 
-		// Swirl: two sines at different rates so the sideways drift wanders
-		// instead of ticking back and forth.
-		sway = sin(time * 0.6 + ember_phase[i]) * 26
-			+ sin(time * 0.23 + ember_phase[i] * 1.7) * 16;
+		// Swirl: two sines at this ember's own rate and amplitude, so the
+		// sideways drift wanders instead of ticking back and forth.
+		sway = sin(time * ember_swayfreq[i] + ember_phase[i]) * ember_swayamp[i]
+			+ sin(time * ember_swayfreq[i] * 0.37 + ember_phase[i] * 1.7) * ember_swayamp[i] * 0.6;
 		ex = ember_x[i] + sway;
 
-		// Flicker: alpha breathes so embers glow and dim like real embers.
-		a = ember_alpha[i] * (0.65 + 0.35 * sin(time * 2.1 + ember_phase[i] * 2.3));
-		// Warm colour: deep orange to bright yellow per ember.
-		col = [1, 0.32 + 0.38 * ember_warm[i], 0.06];
+		// Twinklers fade in and out over a couple of seconds; the rest just
+		// flicker gently, so embers glow and dim like real embers.
+		if (ember_twink[i])
+			a = ember_alpha[i] * (0.5 + 0.5 * sin(time * 1.4 + ember_phase[i] * 2.3));
+		else
+			a = ember_alpha[i] * (0.65 + 0.35 * sin(time * 2.1 + ember_phase[i] * 2.3));
+		// Heat colour: deep red through orange to bright yellow-white.
+		col = [1, 0.12 + 0.8 * ember_heat[i], 0.02 + 0.3 * ember_heat[i]];
 
-		sui_pic([ex, ember_y[i]], [ember_size[i], ember_size[i]], "textures/particles/glow.png", col, a, 0);
+		// Two sprite shapes for variety; DRAWFLAG_ADD (additive) so the
+		// sprite's black background adds nothing and only the glow shows.
+		if (ember_tex[i] < 0.5)
+			pic = "textures/particles/glow.png";
+		else
+			pic = "textures/particles/glow2.tga";
+		sui_pic([ex, ember_y[i]], [ember_size[i], ember_size[i]], pic, col, a, DRAWFLAG_ADD);
 	}
 };
 
