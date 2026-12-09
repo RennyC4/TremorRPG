@@ -1260,7 +1260,7 @@ void(vector pos, vector size, float thick) sui_frame_9slice =
 {
 	if (_sui_frame_overlay_count >= MAX_FRAME_OVERLAYS)
 	{
-		printf("^1sui error: frame overlay queue exceeded MAX_FRAME_OVERLAYS = %.0f\\n", MAX_FRAME_OVERLAYS);
+		printf("^1sui error: frame overlay queue exceeded MAX_FRAME_OVERLAYS = %.0f\n", MAX_FRAME_OVERLAYS);
 		return;
 	}
 
