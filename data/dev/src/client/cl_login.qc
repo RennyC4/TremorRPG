@@ -454,7 +454,6 @@ void() User_LoginScreen =
 
 	// Panel background
 	sui_fill([0,0], size, MENU_BG, 0.75, 0);
-	sui_frame_9slice([0, 0], size, UI(36));
 
 	// ============
 	// CONTENT FLOW
@@ -521,6 +520,7 @@ void() User_LoginScreen =
 	// ===========
 	// CLOSE PANEL
 	// ===========
+	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 
 	// =================
