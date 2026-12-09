@@ -52,6 +52,7 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_GOLD, EV_FLOAT, gold);
 	clientstat(STAT_GENDER, EV_STRING, gender);
 	clientstat(STAT_SKILLPOINTS, EV_FLOAT, skillpoints);
+	clientstat(STAT_RENOWN, EV_FLOAT, renown); // Renown count (sv_expsys.qc), shown on the character screen
 	clientstat(STAT_ATTACKMIN, EV_FLOAT, attack_power_min);
 	clientstat(STAT_ATTACKMAX, EV_FLOAT, attack_power_max);
 	clientstat(STAT_ATTACKSPEED, EV_FLOAT, attack_speed);

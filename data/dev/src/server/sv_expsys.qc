@@ -317,8 +317,13 @@ void(float which) CSEv_User_AddSkillPoint_f =
         return;
     }
 
-    // Increment skill and reduce skill points
-    current += 1;
+    // Increment skill and reduce skill points. Renown bonus (2026-12-08): each point
+    // is worth 1 + 0.1 per Renown (1.1 at Renown 1, 1.5 at Renown 5). The skills are
+    // floats, like the job skills (+0.1 per action), so the fraction shows and feeds
+    // the combat formulas. A point spent just below the cap can land a little past
+    // it — that overshoot is the bonus working, and Save_SkillCap leaves room for it
+    // so a load doesn't trim it back (sv_saveload.qc).
+    current += 1 + 0.1 * self.renown;
     self.skillpoints -= 1;
 
     // Write back to the proper skill variable
@@ -343,4 +348,73 @@ void(float which) CSEv_User_AddSkillPoint_f =
         case 16: self.skill_swim = current; break;
         case 17: self.skill_acrobatic = current; break;
     }
+};
+
+// ==================
+// Renown (remort, Tribes RPG)
+// ==================
+
+// A level-100 player starts over stronger: level and all 18 point-bought skills
+// return to 0, and the Renown count goes up by 1, so every skill point spent from
+// now on is worth 1 + 0.1*renown. Job skills (Mining, Woodcutting, Fishing) are
+// NOT reset — they grow +0.1 per action, not from skill points, and they're kept.
+// Everything else is kept too: gear, gold, spells, quests, guild, marriage,
+// friends. The fresh start matches a new character (sv_player.qc): level 1, 100
+// exp to the next level, 25 skill points to spend, 100 health, 25 mana.
+void(entity p) Renown_Do =
+{
+    // E1: only a logged-in, living player may Renown (same guard as CSEv_User_AddSkillPoint_f)
+    if (!p.loggedin || p.health <= 0 || p.deadflag == DEAD_DEAD)
+        return;
+    if (p.level < RENOWN_MIN_LEVEL)
+        return;
+
+    // All point-bought skills back to 0 (job skills untouched)
+    p.skill_unarmed = 0;
+    p.skill_slash = 0;
+    p.skill_pierce = 0;
+    p.skill_bash = 0;
+    p.skill_stealth = 0;
+    p.skill_backstab = 0;
+    p.skill_offensivemagic = 0;
+    p.skill_defensivemagic = 0;
+    p.skill_neutralmagic = 0;
+    p.skill_endurance = 0;
+    p.skill_spellresist = 0;
+    p.skill_archery = 0;
+    p.skill_healthregen = 0;
+    p.skill_manaregen = 0;
+    p.skill_haggle = 0;
+    p.skill_climb = 0;
+    p.skill_swim = 0;
+    p.skill_acrobatic = 0;
+
+    // Fresh start, like a new character
+    p.skillpoints = 25;
+    p.level = 1;
+    p.exp = 0;
+    p.exp_next = 100;
+    p.exp_oldnext = 0;
+    p.max_health = 100;
+    p.health = 100;
+    p.max_mana = 25;
+    p.mana = 25;
+    p.stamina = 100;
+
+    p.renown += 1;
+
+    // Save now: the reset must survive a crash or a logout right after it
+    CSEv_Player_SaveChar(p, 0); // full save
+
+    // Feedback (same sound and particles as a level-up)
+    sound(p, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
+    pointparticles(PART_LEVELUP, p.origin);
+    EventLog(p, sprintf("^3Renown %g reached! Each skill point is now worth %.1f.\n", p.renown, 1 + 0.1 * p.renown));
+    NPC_SendMarkers(p); // level-locked quests may now hide their "!" again
+};
+
+// The character screen's Renown button, after its confirm dialog (cl_hud.qc)
+void() CSEv_User_Renown =
+{
+    Renown_Do(self);
 };

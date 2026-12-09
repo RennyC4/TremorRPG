@@ -119,6 +119,8 @@ float() Net_ReadVelQ =
 #define STAT_WIND 133 // target dry-wind strength 0 .. 1 (sv_weather.qc), clients ease towards it (cl_wind.qc).
                       // Independent of the rain: a windy spell can overlap a shower, and the wind strength
                       // adds to the rain and storm wind, so a windy thunderstorm sways the trees and grass most.
+#define STAT_RENOWN 134 // Renown count (sv_expsys.qc): how many times the player renown'd, shown on the character screen (cl_hud.qc)
+#define RENOWN_MIN_LEVEL 100 // minimum level to Renown (sv_expsys.qc, cl_hud.qc)
 
 //
 // Hotbar (2026-12-04): shared between SSQC and CSQC (sv_hotbar.qc / cl_hotbar.qc)

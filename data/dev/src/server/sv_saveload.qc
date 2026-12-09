@@ -802,6 +802,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	SaveFloat(f, "LEVEL", targ.level);
 	SaveFloat(f, "SKILLPOINTS", targ.skillpoints);
+	SaveFloat(f, "RENOWN", targ.renown);
 
 	SaveFloat(f, "EXP", targ.exp);
 	SaveFloat(f, "EXP_NEXT", targ.exp_next);
@@ -1014,6 +1015,7 @@ float(float v, float lo, float hi) Save_Clamp =
 // kept off the repo / outside the distributed build; until then, these bounds are the
 // defense: a recomputed checksum still can't grant more than a legitimate endgame player.
 #define SAVE_MAX_LEVEL 100 // no cap in code; exp_next(100) = 1,150,000, total XP to 100 = 37,760,250
+#define SAVE_MAX_RENOWN 100 // each Renown needs a full level-100 grind (~38M XP); 100 is far beyond legitimate play
 #define SAVE_MAX_SKILLPOINTS 1525 // 25 starting (sv_player.qc) + 15 per level-up (sv_expsys.qc) x 100 levels
 #define SAVE_MAX_GOLD 10000000 // no player-gold cap in code; same as GBANK_GOLD_MAX (enums.qc), orders above legit earnings (quest rewards <= 250g)
 #define SAVE_MAX_EXP 50000000 // total XP to level 100 is 37,760,250; 50M leaves headroom
@@ -1133,9 +1135,14 @@ float(float hardcap) Save_SkillCap =
 	if (hardcap > 0)
 	{
 		if (hardcap < cap)
-			return hardcap;
+			cap = hardcap;
 	}
-	return cap;
+	// Renown headroom: the bonus (+0.1 per Renown per point, sv_expsys.qc) can push a
+	// skill a little past the cap — a point spent just below it lands at up to cap +
+	// 1 + 0.1*renown. Leave that room, or a legitimate skill would be trimmed on
+	// every load. The headroom is ~1-2 points against caps in the hundreds, so the
+	// anti-tamper bound is barely weakened.
+	return cap + 1 + 0.1 * self.renown;
 };
 
 // TRUE when the loaded spell list contains the spell (stored with the "Spell - " prefix).
@@ -1385,6 +1392,10 @@ void() Save_ValidatePlayer =
 		self.skillpoints = 0;
 	if (self.skillpoints > SAVE_MAX_SKILLPOINTS)
 		self.skillpoints = SAVE_MAX_SKILLPOINTS;
+	if (self.renown < 0)
+		self.renown = 0;
+	if (self.renown > SAVE_MAX_RENOWN)
+		self.renown = SAVE_MAX_RENOWN;
 	if (self.exp < 0)
 		self.exp = 0;
 	if (self.exp > SAVE_MAX_EXP)
@@ -1882,6 +1893,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.skillpoints =
 		ReadSaveFloat("SKILLPOINTS",0);
+
+	self.renown =
+		ReadSaveFloat("RENOWN",0);
 
 	self.exp =
 		ReadSaveFloat("EXP",0);

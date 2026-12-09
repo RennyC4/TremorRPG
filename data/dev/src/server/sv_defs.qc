@@ -2340,6 +2340,7 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 // player stats
 .float level;
 .float skillpoints;
+.float renown; // Renown count (sv_expsys.qc): how many times the player renown'd; each Renown makes a skill point worth 1 + 0.1*renown
 .float exp; // player, for monsters (maximum aount of exp to give)
 .float exp_min; // for monsters (minimum amount of exp to give)
 .float exp_oldnext; // for csqc exp bar hud

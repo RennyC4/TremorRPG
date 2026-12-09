@@ -306,6 +306,7 @@ float(string name) Admin_IsAdmin; // sv_admin.qc: TRUE when the character is lis
 float(string name) Admin_IsBanned; // sv_admin.qc: TRUE when the character is listed in banned.txt
 float(string from, string cmd, string info) Admin_ClusterEvent; // sv_admin.qc: TRUE when the cluster event was a tr_kick
 float(entity e) CheckChatFlood; // sv_chat.qc: TRUE = too fast, drop the line (sv_admin.qc is compiled before sv_chat.qc)
+void(entity targ, float type) CSEv_Player_SaveChar; // sv_saveload.qc: full character save (sv_expsys.qc renown is compiled before sv_saveload.qc)
 float(entity p) Marriage_DaysMarried; // sv_social.qc: days this player has been married (0 if unmarried)
 float(entity p) Marriage_TeleportCooldownLeft; // sv_social.qc: seconds until the spouse teleport is available again, 0 = ready
 

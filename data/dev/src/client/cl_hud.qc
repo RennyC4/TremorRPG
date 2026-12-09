@@ -2438,6 +2438,7 @@ void() UI_DrawPlayerSummary =
 	float level = getstatf(STAT_LEVEL);
 	float exp = getstatf(STAT_EXP);
 	float expneed = getstatf(STAT_EXPNEEDED);
+	float renown = getstatf(STAT_RENOWN);
 
 	float gold = getstatf(STAT_GOLD);
 	float bank = getstatf(STAT_GOLD_BANK);
@@ -2571,6 +2572,21 @@ void() UI_DrawPlayerSummary =
 		info_y += UI_Scale()*line_h;
 
 	LINE(strcat("^5Skill Points: ^7", ftos(skillpoints)))
+	// Renown (sv_expsys.qc): how many times the player renown'd. The per-point value
+	// is 1 + 0.1*renown; below level 100 the line says when it unlocks. (LINE is
+	// two statements, so each branch needs braces or the else has no if.)
+	if (renown > 0)
+	{
+		LINE(strcat("^5Renown: ^7", ftos(renown), " ^8(", sprintf("%.1f", 1 + 0.1 * renown), " per skill point)"))
+	}
+	else if (level < RENOWN_MIN_LEVEL)
+	{
+		LINE(strcat("^5Renown: ^70 ^8(Level ", ftos(RENOWN_MIN_LEVEL), " to Renown)"))
+	}
+	else
+	{
+		LINE(strcat("^5Renown: ^70"))
+	}
 	LINE(strcat("^5Gold: ^7", ftos(gold), "^8 Bank: ", ftos(bank)))
 
 	info_y += UI_Scale()*2;
@@ -2604,11 +2620,16 @@ void() UI_DrawPlayerSummary =
 // Skills Screen
 //
 
+// Renown confirm dialog (User_SkillsScreen): TRUE while the "are you sure?" box is open
+float renown_confirm;
+
 void() User_SkillsScreen =
 {
 	float hp = getstatf(STAT_HEALTH);
 	float skillpoints = getstatf(STAT_SKILLPOINTS);
 	float atbonfire = getstatf(STAT_BONFIRE);
+	float level = getstatf(STAT_LEVEL);
+	float renown = getstatf(STAT_RENOWN);
 
 	if (hp <= 0)
 		return;
@@ -2723,6 +2744,26 @@ void() User_SkillsScreen =
 		row_y += UI(11);
 	}
 
+	// =====================================================
+	// RENOWN BUTTON (level 100+, bottom of the skills panel)
+	// The skill list ends around UI(245) and the panel is UI(300) tall, so there
+	// is room for one button here. Below level 100 there is no button (like the
+	// "+" buttons, which only appear when they can be used); the Renown line in
+	// the player summary says when it unlocks.
+	// =====================================================
+
+	if (level >= RENOWN_MIN_LEVEL)
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		vector renown_btn_size = [UI(90), UI(16)];
+		vector renown_btn_pos = [(UI(250) - renown_btn_size_x) * 0.5, UI(258)];
+		if (my_button("renown", renown_btn_pos, renown_btn_size, "^3Renown", "Start over stronger: level and skills reset, Renown +1"))
+		{
+			localsound("menu/btn_generic.wav");
+			renown_confirm = TRUE;
+		}
+	}
+
 	// Drag and drop: highlight targets, drop on release (screen coordinates)
 	InvDrag_Update();
 
@@ -2733,7 +2774,45 @@ void() User_SkillsScreen =
 	sui_pop_frame();
 
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
-	my_button("close", [0, 0], [UI(15), UI(15)], "X", "") ? sendevent("ShutDownMenus", "") : 0;
+	if (my_button("close", [0, 0], [UI(15), UI(15)], "X", ""))
+	{
+		renown_confirm = FALSE; // don't reopen the dialog if the screen is opened again
+		sendevent("ShutDownMenus", "");
+	}
+
+	// =========================================================
+	// RENOWN CONFIRM DIALOG (over the whole character window)
+	// =========================================================
+
+	if (renown_confirm)
+	{
+		// Short lines on purpose: at MENU_TEXT_SMALL each character is ~8 units
+		// wide, so a 320-wide box fits ~37 characters per line.
+		vector rsize = [UI(320), UI(145)];
+		vector rpos = [(UI(450) - rsize_x) * 0.5, (UI(325) - rsize_y) * 0.5];
+		float new_renown = renown + 1;
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_fill([0, 0], [UI(450), UI(325)], '0 0 0', 0.4, 0);
+		sui_fill(rpos, rsize, MENU_BG_DARK, 0.95, 0);
+		sui_border_box(rpos, rsize, 1, MENU_BORDER, 0.6, 0);
+
+		sui_text(rpos + [UI(10), UI(10)], MENU_TEXT_MEDIUM * UI_TextScale(), "^1Renown?", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(30)], MENU_TEXT_SMALL * UI_TextScale(), "Level and skills return to 0.", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(42)], MENU_TEXT_SMALL * UI_TextScale(), "Job skills are kept:", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Woodcutting, Fishing)", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(66)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Renown becomes %g.", new_renown), MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(78)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.1 * new_renown), MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(90)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);
+
+		if (my_button("renown_yes", rpos + [UI(60), UI(112)], [UI(80), UI(18)], "^2Confirm", ""))
+		{
+			renown_confirm = FALSE;
+			sendevent("User_Renown", "");
+		}
+		if (my_button("renown_no", rpos + [UI(180), UI(112)], [UI(80), UI(18)], "Cancel", ""))
+			renown_confirm = FALSE;
+	}
 
 	sui_pop_frame();
 
