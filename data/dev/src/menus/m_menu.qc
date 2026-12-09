@@ -481,6 +481,97 @@ void() singleplayer_button =
 	localcmd("ssv * quit;mapcluster world\n");
 };
 
+// Title screen fire embers (2026-12-08): glowing embers that rise and swirl
+// over the background image, behind the logo and buttons. Each ember drifts
+// upward and wanders side to side on two sines at different rates, so the
+// motion reads as a slow swirl rather than a straight rise, and it flickers
+// as it goes. When an ember leaves the top it respawns at the bottom with a
+// fresh random position, speed, size and warmth. Drawn with the soft glow
+// sprite (textures/particles/glow.png, RGBA with transparent corners) tinted
+// orange-yellow per ember. Menu progs only (menu.dat); no server/client change.
+#define TITLE_EMBERS 36
+
+float ember_have;
+float ember_last_time;
+float ember_x[TITLE_EMBERS];
+float ember_y[TITLE_EMBERS];
+float ember_speed[TITLE_EMBERS];  // rise speed, px/sec
+float ember_size[TITLE_EMBERS];   // px
+float ember_phase[TITLE_EMBERS];  // swirl/flicker phase
+float ember_warm[TITLE_EMBERS];   // 0 = deep orange, 1 = bright yellow
+float ember_alpha[TITLE_EMBERS];  // base alpha
+
+// Give ember i fresh random motion/appearance. anywhere = TRUE spreads it
+// over the whole screen (first fill); FALSE puts it just below the bottom
+// edge (respawn after leaving the top).
+void(float i, vector screensize, float anywhere) TitleEmber_Randomize =
+{
+	ember_x[i] = random() * screensize_x;
+	if (anywhere)
+		ember_y[i] = random() * screensize_y;
+	else
+		ember_y[i] = screensize_y + 12;
+	ember_speed[i] = 8 + random() * 16;
+	ember_size[i] = 3 + random() * 6;
+	ember_phase[i] = random() * 6.283;
+	ember_warm[i] = random();
+	ember_alpha[i] = 0.35 + random() * 0.5;
+};
+
+void(vector screensize) TitleEmbers_Draw =
+{
+	float i;
+	float dt;
+	float sway;
+	float ex;
+	float a;
+	vector col;
+
+	if (!ember_have)
+	{
+		for (i = 0; i < TITLE_EMBERS; i++)
+			TitleEmber_Randomize(i, screensize, TRUE);
+		ember_last_time = time;
+		ember_have = TRUE;
+	}
+
+	// Frame time from the menu clock (frametime is not used by the menu
+	// progs); clamped so a first frame or a long pause cannot teleport embers.
+	dt = time - ember_last_time;
+	ember_last_time = time;
+	if (dt < 0)
+		dt = 0;
+	if (dt > 0.1)
+		dt = 0.1;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	for (i = 0; i < TITLE_EMBERS; i++)
+	{
+		// Rise, and respawn at the bottom when off the top.
+		ember_y[i] = ember_y[i] - ember_speed[i] * dt;
+		if (ember_y[i] < -12)
+			TitleEmber_Randomize(i, screensize, FALSE);
+
+		// If the window got narrower since this ember spawned, pull it back on screen.
+		if (ember_x[i] > screensize_x)
+			ember_x[i] = random() * screensize_x;
+
+		// Swirl: two sines at different rates so the sideways drift wanders
+		// instead of ticking back and forth.
+		sway = sin(time * 0.6 + ember_phase[i]) * 26
+			+ sin(time * 0.23 + ember_phase[i] * 1.7) * 16;
+		ex = ember_x[i] + sway;
+
+		// Flicker: alpha breathes so embers glow and dim like real embers.
+		a = ember_alpha[i] * (0.65 + 0.35 * sin(time * 2.1 + ember_phase[i] * 2.3));
+		// Warm colour: deep orange to bright yellow per ember.
+		col = [1, 0.32 + 0.38 * ember_warm[i], 0.06];
+
+		sui_pic([ex, ember_y[i]], [ember_size[i], ember_size[i]], "textures/particles/glow.png", col, a, 0);
+	}
+};
+
 void() main_menu =
 {
 	vector realsize = getproperty(VF_SCREENVSIZE);
@@ -488,6 +579,9 @@ void() main_menu =
 	// Draw background
 	vector bg_size = [realsize_x, realsize_y];
 	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+
+	// Fire embers swirling over the background, behind the logo and buttons (2026-12-08)
+	TitleEmbers_Draw(realsize);
 
 	// Draw version #
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
