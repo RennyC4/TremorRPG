@@ -192,14 +192,28 @@ void(int what) SetGender =
 };
 
 // ============================================================
-// LOGIN SCREEN AMBIENCE (2026-12-09)
-// Subtle animated dressing over the login background: a slow Ken Burns drift,
-// a soft ambient glow behind the character, a pulsing glow on the red gemstone
-// in her circlet, gentle floating motes, and a slight vignette. All of it is
-// drawn inside User_LoginScreen below, so it only ever appears on the login
-// screen — the title screen keeps its own embers (m_menu.qc). Nothing here
-// touches login logic, buttons, or text.
+// LOGIN SCREEN AMBIENCE (2026-12-09, strengthened after in-game feedback)
+// Animated dressing over the login background: a slow Ken Burns drift, a
+// warm ambient glow behind the character, a bright two-layer glow on the red
+// gemstone in her circlet, clearly visible floating motes, and a smooth
+// texture-based vignette. All of it is drawn inside User_LoginScreen below,
+// so it only ever appears on the login screen — the title screen keeps its
+// own embers (m_menu.qc). Nothing here touches login logic, buttons, or text.
+// The first pass was too subtle in game (additive light on the bright beige
+// background is nearly invisible), so the glow and motes use normal blending
+// and much stronger values now.
 // ============================================================
+
+// Load the login ambience textures now (CSQC_WorldLoaded), so they are
+// ready before the login screen first shows — same pattern as Icons_Precache
+// (cl_icons.qc). Belt and braces: textured pics render without a precache
+// here (progs/spouse.png is never precached and its buff icon renders), but
+// this guarantees no first-frame pop-in for the new vignette texture.
+void() Login_Precache =
+{
+	precache_pic("textures/ember_glow.png");
+	precache_pic("textures/vignette.png");
+};
 
 // The background is drawn overscanned and panned (Ken Burns): 3% overscan each
 // side, panning +/-3% on two very slow sines (~210s / ~300s periods), so the
@@ -231,9 +245,11 @@ void() Login_BackgroundDraw =
 	sui_pic(login_bg_pos, login_bg_size, "textures/login.jpg", '1 1 1', 1, 0);
 };
 
-// Soft warm light behind the character's face and upper body, pulsing very
-// slowly. Additive, so it lifts the dark hair and background without washing
-// out the face.
+// Warm light behind the character's face and upper body, pulsing very
+// slowly. Normal blending (not additive): additive light on the bright beige
+// background and skin was invisible in game (alpha 0.03-0.07 added nothing),
+// so this is drawn as a warm tint at 0.10-0.22 alpha — clearly visible on
+// both the bright skin and the dark hair, without washing the face out.
 void() Login_AmbientGlow =
 {
 	vector centre;
@@ -242,13 +258,18 @@ void() Login_AmbientGlow =
 
 	centre_x = login_bg_pos_x + LOGIN_FACE_FRAC_X * login_bg_size_x;
 	centre_y = login_bg_pos_y + LOGIN_FACE_FRAC_Y * login_bg_size_y;
-	size = [g_width * 0.55, g_height * 0.85];
-	a = 0.05 + 0.02 * sin(time * 0.25);
+	size = [g_width * 0.7, g_height * 0.95];
+	a = 0.16 + 0.06 * sin(time * 0.25);
 
-	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.85 0.6', a, DRAWFLAG_ADD);
+	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.85 0.6', a, 0);
 };
 
-// Soft red halo on the circlet gemstone, pulsing gently. Position is
+// Bright halo on the circlet gemstone, pulsing gently — two layers, so it
+// reads as a glowing gem instead of a faint tint: a wide soft halo plus a
+// tight hot core, both warm red-orange. Normal blending (NOT additive):
+// drawpic with DRAWFLAG_ADD and a texture does not render in CSQC here —
+// every ADD textured draw on this screen was invisible in game, while every
+// flags-0 textured draw (background, buff icons) renders. Position is
 // recomputed from the background rect every frame, so it stays on the gem at
 // any resolution and while the background drifts.
 void() Login_GemGlow =
@@ -259,15 +280,24 @@ void() Login_GemGlow =
 
 	centre_x = login_bg_pos_x + LOGIN_GEM_FRAC_X * login_bg_size_x;
 	centre_y = login_bg_pos_y + LOGIN_GEM_FRAC_Y * login_bg_size_y;
-	size = [g_width * 0.05, g_width * 0.05];
-	a = 0.22 + 0.08 * sin(time * 1.2);
 
-	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.12 0.08', a, DRAWFLAG_ADD);
+	// Wide soft halo, ~11% of screen width, alpha 0.15-0.35.
+	size = [g_width * 0.11, g_width * 0.11];
+	a = 0.25 + 0.10 * sin(time * 1.2);
+	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.2 0.05', a, 0);
+
+	// Tight hot core, ~6% of screen width, alpha 0.25-0.65.
+	size = [g_width * 0.06, g_width * 0.06];
+	a = 0.45 + 0.20 * sin(time * 1.2);
+	sui_pic(centre - size * 0.5, size, "textures/ember_glow.png", '1 0.35 0.1', a, 0);
 };
 
-// Gentle floating motes, same pattern as the title-screen embers (m_menu.qc)
-// but far fewer, smaller, slower and dimmer — calm dust in the light, not fire.
-#define LOGIN_MOTES 24
+// Floating motes, same pattern as the title-screen embers (m_menu.qc) but
+// calm dust in the light, not fire. Normal blending (not additive) and a
+// deeper gold: the old additive pale-gold specks were invisible on the bright
+// beige background. Bigger (4-9px), brighter (alpha 0.35-0.60) and more of
+// them (40), so they are unmistakable but still gentle.
+#define LOGIN_MOTES 40
 float login_motes_have;
 float login_motes_last_time;
 float login_motes_x[LOGIN_MOTES];
@@ -290,10 +320,10 @@ void(float i, float anywhere) LoginMote_Randomize =
 	else
 		login_motes_y[i] = g_height + 8;
 	login_motes_speed[i] = 4 + random() * 8;
-	// Size biased small (random squared): many tiny specks, a few bigger ones.
-	login_motes_size[i] = 2 + random() * random() * 3;
+	// Size biased small (random squared): many small specks, a few bigger ones.
+	login_motes_size[i] = 4 + random() * random() * 5;
 	login_motes_phase[i] = random() * 6.283;
-	login_motes_alpha[i] = 0.10 + random() * 0.15;
+	login_motes_alpha[i] = 0.35 + random() * 0.25;
 	login_motes_swayamp[i] = 6 + random() * 18;
 	login_motes_swayfreq[i] = 0.15 + random() * 0.3;
 };
@@ -347,31 +377,20 @@ void() Login_MotesDraw =
 		half = login_motes_size[i] * 0.5;
 		size = [login_motes_size[i], login_motes_size[i]];
 		centre = [ex, login_motes_y[i]];
-		sui_pic(centre - [half, half], size, "textures/ember_glow.png", '1 0.88 0.65', a, DRAWFLAG_ADD);
+		sui_pic(centre - [half, half], size, "textures/ember_glow.png", '1 0.8 0.45', a, 0);
 	}
 };
 
-// Slight vignette: three soft steps per edge, darkest at the very edge
-// (0.12 / 0.06 / 0.04 alpha). Corners get two overlapping bands, so they read
-// a touch darker still — that is the point of a vignette. Drawn over the
-// background and motes but under the login panel, so the UI stays crisp.
+// Smooth vignette: one full-screen draw of textures/vignette.png, a radial
+// gradient baked in the texture (transparent centre, smoothly darkening to
+// ~0.45 alpha at the corners, ~0.13 at the edge midpoints). The old 3-band
+// fills had visible hard rectangular edges. Drawn over the background and
+// motes but under the login panel, so the UI stays crisp.
+// NOTE: vignette.png is a NEW binary texture — it must be uploaded via the
+// GitHub web UI before this code is pushed (snapshot push cannot carry it).
 void() Login_Vignette =
 {
-	float i;
-	float a;
-	float step_w = 0.035 * g_width;
-	float step_h = 0.035 * g_height;
-
-	for (i = 0; i < 3; i++)
-	{
-		a = 0.12 / (i + 1);
-		// Top and bottom
-		sui_fill([0, i * step_h], [g_width, step_h], '0 0 0', a, 0);
-		sui_fill([0, g_height - (i + 1) * step_h], [g_width, step_h], '0 0 0', a, 0);
-		// Left and right
-		sui_fill([i * step_w, 0], [step_w, g_height], '0 0 0', a, 0);
-		sui_fill([g_width - (i + 1) * step_w, 0], [step_w, g_height], '0 0 0', a, 0);
-	}
+	sui_pic([0, 0], [g_width, g_height], "textures/vignette.png", '1 1 1', 1, 0);
 };
 
 // ============================================================

@@ -313,6 +313,7 @@ noref void() CSQC_WorldLoaded =
 
 	CSQC_Precache();
 	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
+	Login_Precache(); // login screen ambience textures (cl_login.qc)
 	last_input_time = time + 15; // reset idle cam on map change
 	
 	//
