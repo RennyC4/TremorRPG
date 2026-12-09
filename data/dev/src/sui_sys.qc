@@ -1019,6 +1019,8 @@ float(float evtype, float scanx, float chary, float devid) sui_input_event =
 // Call it before your menu code per frame in your draw/updateview.
 void(float width, float height) sui_begin =
 {
+	_sui_screen_size = [width, height];
+	_sui_frame_overlay_count = 0;
 	_scan_listen_count = 0;
 	_sui_hijacked_dirs = 0;
 	_action_elements_index = 0;
@@ -1035,7 +1037,10 @@ void() sui_debug_draw_action_elements;
 // Call after your menu code per frame in your draw/updateview.
 void() sui_end =
 {
-	// Todo: move overlay drawing elsewhere:
+	// Draw all queued window frames after every menu has drawn its contents.
+	_sui_draw_frame_overlays();
+
+	// Binding capture is modal, so keep it above the window frames.
 	sui_draw_bind_overlay();
 
 	// sui_debug_draw_action_elements();
@@ -1173,7 +1178,16 @@ void(vector pos, vector size, float width, vector color, float alpha, float flag
 #define FRAME_UV_RGTB_POS '0.8262 0.5995 0'	// right below stud [580,440,702,510]
 #define FRAME_UV_RGTB_SZ  '0.1738 0.0954 0'
 
-void(vector pos, vector size, float thick) sui_frame_9slice =
+// Frame overlays are queued during window drawing and rendered at the end of
+// the SUI pass. This keeps later menu contents from covering the ornate frame.
+#define MAX_FRAME_OVERLAYS 128
+vector _sui_frame_overlay_pos[MAX_FRAME_OVERLAYS];
+vector _sui_frame_overlay_size[MAX_FRAME_OVERLAYS];
+float _sui_frame_overlay_thick[MAX_FRAME_OVERLAYS];
+float _sui_frame_overlay_count;
+vector _sui_screen_size;
+
+void(vector pos, vector size, float thick) _sui_draw_frame_9slice =
 {
 	// s is dest units per source pixel; every piece is drawn at this one
 	// scale, so shared edges line up exactly. Band heights follow the
@@ -1237,6 +1251,58 @@ void(vector pos, vector size, float thick) sui_frame_9slice =
 	sui_subpic([pos_x + size_x, rstud_y], [thick, rstud_h], FRAME_TEX, FRAME_UV_RSTUD_POS, FRAME_UV_RSTUD_SZ, '1 1 1', 1, 0);
 
 	sui_set_align(old_align);
+};
+
+// Queue a frame using its fully transformed screen-space rectangle. The queue
+// is cleared by sui_begin and flushed by sui_end, preserving call order for
+// overlapping windows while guaranteeing the frame is above their contents.
+void(vector pos, vector size, float thick) sui_frame_9slice =
+{
+	if (_sui_frame_overlay_count >= MAX_FRAME_OVERLAYS)
+	{
+		printf("^1sui error: frame overlay queue exceeded MAX_FRAME_OVERLAYS = %.0f\n", MAX_FRAME_OVERLAYS);
+		return;
+	}
+
+	sui_transform_box(pos, size);
+	_sui_frame_overlay_pos[_sui_frame_overlay_count] = pos;
+	_sui_frame_overlay_size[_sui_frame_overlay_count] = size;
+	_sui_frame_overlay_thick[_sui_frame_overlay_count] = thick;
+	_sui_frame_overlay_count += 1;
+};
+
+void() _sui_draw_frame_overlays =
+{
+	float old_index = _frame_index;
+	float old_clipping = _sui_is_clipping;
+	vector old_clip_mins = _sui_clip_area_mins;
+	vector old_clip_maxs = _sui_clip_area_maxs;
+	vector old_root_pos = _frames[1].pos;
+	vector old_root_size = _frames[1].size;
+	vector old_root_align = _frames[1].align;
+	vector old_align = _frames[old_index].align;
+
+	// Frame ornaments intentionally extend outside their panel and must not
+	// inherit a scroll-view clip or a nested window's alignment.
+	drawresetcliparea();
+	_sui_is_clipping = FALSE;
+	_frame_index = 0;
+	sui_push_frame([0, 0], _sui_screen_size);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	for (int i = 0; i < _sui_frame_overlay_count; i++)
+		_sui_draw_frame_9slice(_sui_frame_overlay_pos[i], _sui_frame_overlay_size[i], _sui_frame_overlay_thick[i]);
+
+	// Restore the caller's SUI frame and clipping state for any subsequent
+	// SUI work (including the next menu pass).
+	_frames[1].pos = old_root_pos;
+	_frames[1].size = old_root_size;
+	_frames[1].align = old_root_align;
+	_frame_index = old_index;
+	_frames[old_index].align = old_align;
+	_sui_is_clipping = old_clipping;
+	if (old_clipping)
+		drawsetcliparea(old_clip_mins_x, old_clip_mins_y, old_clip_maxs_x - old_clip_mins_x, old_clip_maxs_y - old_clip_mins_y);
 };
 
 void(vector pos, vector size, string text, vector color, float alpha, float flags) sui_text =
