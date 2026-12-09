@@ -740,6 +740,13 @@ void() CSEv_User_UnequipRing1_ =
 		return;
 	}
 
+	// A married player can't take off their Wedding Band
+	if (self.spouse != "" && self.ring1name == MARRIAGE_BAND)
+	{
+		sprint(self, PRINT_HIGH, "You can't remove your Wedding Band while you're married.\n");
+		return;
+	}
+
 	// Inventory full: keep it on rather than lose it
 	if (!AddToInventory(self, self.ring1name, 1))
 		return;
@@ -756,6 +763,13 @@ void() CSEv_User_UnequipRing2_ =
 	if (self.ring2name == "None" || self.ring2name == "")
 	{
 		sprint(self, PRINT_HIGH, "Ring 2 is unequipped already\n");
+		return;
+	}
+
+	// A married player can't take off their Wedding Band
+	if (self.spouse != "" && self.ring2name == MARRIAGE_BAND)
+	{
+		sprint(self, PRINT_HIGH, "You can't remove your Wedding Band while you're married.\n");
 		return;
 	}
 

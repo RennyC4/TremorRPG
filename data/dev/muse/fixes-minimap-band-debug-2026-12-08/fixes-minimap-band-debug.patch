@@ -1,0 +1,269 @@
+diff --git a/data/dev/src/client/cl_player.qc b/data/dev/src/client/cl_player.qc
+index 0f207d1..907c62d 100644
+--- a/data/dev/src/client/cl_player.qc
++++ b/data/dev/src/client/cl_player.qc
+@@ -1257,6 +1257,24 @@ void() Player_Screen =
+ 			Draw_Exp();
+ 			Social_DrawBuffs(); // buff icons, top-centre (cl_social.qc)
+ 			Draw_InCombatorPVP();
++			// Keep the minimap up on the Character / Magic / Social screens (2026-12-08):
++			// same draw as regular gameplay, under the menu panels. Other menus hide
++			// it as before. The || operands are side-effect-free comparisons (no
++			// short-circuit in this compiler).
++			if (player_menu == MENU_CHARACTER || player_menu == MENU_MAGIC || player_menu == MENU_SOCIAL)
++			{
++				if (autocvar_minimap != "off" && autocvar_minimap != "")
++				{
++					if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
++					{
++						// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
++						float mm_scale = UI_Scale();
++						float mm_half = 56.25 * mm_scale;
++						vector mm_center = [g_width - 65 * mm_scale, 65 * mm_scale];
++						WorldMap_Draw(mm_center - [mm_half, mm_half], [mm_half, mm_half] * 2);
++					}
++				}
++			}
+ 			Compass_Draw();
+ 			Coords_Draw();
+ 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
+@@ -1378,10 +1396,12 @@ void() Player_Screen =
+ 				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
+ 				{
+ 					// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
+-					float mm_scale = UI_Scale();
+-					float mm_half = 56.25 * mm_scale;
+-					vector mm_center = [g_width - 65 * mm_scale, 65 * mm_scale];
+-					WorldMap_Draw(mm_center - [mm_half, mm_half], [mm_half, mm_half] * 2);
++					// (menu_mm_* names: this function already declares mm_scale / mm_half /
++					// mm_center in the gameplay branch below, and locals are function-scoped)
++					float menu_mm_scale = UI_Scale();
++					float menu_mm_half = 56.25 * menu_mm_scale;
++					vector menu_mm_center = [g_width - 65 * menu_mm_scale, 65 * menu_mm_scale];
++					WorldMap_Draw(menu_mm_center - [menu_mm_half, menu_mm_half], [menu_mm_half, menu_mm_half] * 2);
+ 				}
+ 			}
+ 			Compass_Draw();
+diff --git a/data/dev/src/enums.qc b/data/dev/src/enums.qc
+index 37787e1..e18eafe 100644
+--- a/data/dev/src/enums.qc
++++ b/data/dev/src/enums.qc
+@@ -175,6 +175,7 @@ string(string s) Hotbar_SpellName =
+ #define MARRIAGE_DIVORCE_TIME 60 // seconds a divorce request stays open
+ #define MARRIAGE_BONUS_DIST 2000 // units: the spouse bonuses only apply this close to your spouse
+ #define MARRIAGE_DIVORCE_DAYS 7 // days since a spouse last logged in before you may divorce them alone
++#define MARRIAGE_BAND "Wedding Band" // both partners must carry one to marry; sold by Keldran for 2500 gold, never consumed (sv_social.qc). A married player can't drop, sell, unequip, or deposit it.
+ 
+ #define GUILD_RANK_MEMBER 0
+ #define GUILD_RANK_OFFICER 1 // can invite, kick members and set the message of the day
+diff --git a/data/dev/src/server/sv_guildbank.qc b/data/dev/src/server/sv_guildbank.qc
+index 36d0ef5..b63ba39 100644
+--- a/data/dev/src/server/sv_guildbank.qc
++++ b/data/dev/src/server/sv_guildbank.qc
+@@ -285,14 +285,12 @@ void(string gname) GBank_Load =
+ 				continue; // duplicate SLOT line for this tab/slot: the first one wins
+ 			// A phantom item must not persist in the bank: it could never have been
+ 			// deposited (deposits come from the player's inventory), and withdrawing
+-			// it would create items from nothing. "Debug ..." items have no item
+-			// file (sv_player.qc dev items, same exemption as sv_saveload.qc), so
+-			// they are exempt from the check.
+-			if (substring(itemname, 0, 6) != "Debug ")
+-			{
+-				if (ItemCache_Index(itemname) < 0)
+-					continue;
+-			}
++			// it would create items from nothing. "Debug ..." items used to be
++			// exempt (the sv_cheats inventory test handed them out with no item
++			// file); the cheat no longer adds them (2026-12-08), so they are
++			// dropped here like any other item with no file.
++			if (ItemCache_Index(itemname) < 0)
++				continue;
+ 			gb_item[t * GBANK_SLOTS + s] = itemname;
+ 			gb_count[t * GBANK_SLOTS + s] = v;
+ 		}
+@@ -1013,6 +1011,12 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
+ 	}
+ 	if (!HasItem(self, itemname))
+ 		return;
++	// A married player can't deposit their Wedding Band (any guild member could withdraw it)
++	if (self.spouse != "" && itemname == MARRIAGE_BAND)
++	{
++		Social_Notify(self, "^1You can't deposit your Wedding Band while you're married.");
++		return;
++	}
+ 	if (!GBank_ItemAllowed(itemname))
+ 	{
+ 		Social_Notify(self, sprintf("^1A %s can't be stored in the guild bank.", itemname));
+diff --git a/data/dev/src/server/sv_inventory.qc b/data/dev/src/server/sv_inventory.qc
+index 26832ea..019e87f 100644
+--- a/data/dev/src/server/sv_inventory.qc
++++ b/data/dev/src/server/sv_inventory.qc
+@@ -259,6 +259,13 @@ void(string itemname, float count) Shop_SellItems =
+ 	if (!HasItem(self, itemname))
+ 		return;
+ 
++	// A married player can't sell their Wedding Band
++	if (self.spouse != "" && itemname == MARRIAGE_BAND)
++	{
++		sprint(self, PRINT_HIGH, "You can't sell your Wedding Band while you're married.\n");
++		return;
++	}
++
+ 	// The count comes from the client: whole numbers from 1 up to what the player has
+ 	// (written so a NaN also ends up in range: comparisons with NaN are false)
+ 	float have = GetItemCount(self, itemname);
+@@ -570,6 +577,13 @@ void(string itemname) CSEv_DropItem_s =
+ 		return;
+ 	}
+ 
++	// A married player can't drop their Wedding Band
++	if (self.spouse != "" && itemname == MARRIAGE_BAND)
++	{
++		sprint(self, PRINT_HIGH, "You can't drop your Wedding Band while you're married.\n");
++		return;
++	}
++
+ 	float dropcount = 1; // regular drop count
+ 
+ 	// special cases - example: scrap Arrows drop in bundles of 10
+diff --git a/data/dev/src/server/sv_items.qc b/data/dev/src/server/sv_items.qc
+index a6187de..4153ce7 100644
+--- a/data/dev/src/server/sv_items.qc
++++ b/data/dev/src/server/sv_items.qc
+@@ -740,6 +740,13 @@ void() CSEv_User_UnequipRing1_ =
+ 		return;
+ 	}
+ 
++	// A married player can't take off their Wedding Band
++	if (self.spouse != "" && self.ring1name == MARRIAGE_BAND)
++	{
++		sprint(self, PRINT_HIGH, "You can't remove your Wedding Band while you're married.\n");
++		return;
++	}
++
+ 	// Inventory full: keep it on rather than lose it
+ 	if (!AddToInventory(self, self.ring1name, 1))
+ 		return;
+@@ -759,6 +766,13 @@ void() CSEv_User_UnequipRing2_ =
+ 		return;
+ 	}
+ 
++	// A married player can't take off their Wedding Band
++	if (self.spouse != "" && self.ring2name == MARRIAGE_BAND)
++	{
++		sprint(self, PRINT_HIGH, "You can't remove your Wedding Band while you're married.\n");
++		return;
++	}
++
+ 	// Inventory full: keep it on rather than lose it
+ 	if (!AddToInventory(self, self.ring2name, 1))
+ 		return;
+diff --git a/data/dev/src/server/sv_player.qc b/data/dev/src/server/sv_player.qc
+index ef3b4f1..ecd3521 100644
+--- a/data/dev/src/server/sv_player.qc
++++ b/data/dev/src/server/sv_player.qc
+@@ -635,37 +635,6 @@ void() Player_DeveloperBind =
+ 		AddToInventory(self, "Mana Potion", 1);
+ 		AddToInventory(self, "Small Fish", 10); // debug item
+ 
+-		// Inventory scroll test
+-		AddToInventory(self, "Debug Sword", 1);
+-		AddToInventory(self, "Debug Shield", 1);
+-		AddToInventory(self, "Debug Helmet", 1);
+-		AddToInventory(self, "Debug Boots", 1);
+-		AddToInventory(self, "Debug Ring", 1);
+-		AddToInventory(self, "Debug Amulet", 1);
+-		AddToInventory(self, "Debug Ruby", 1);
+-		AddToInventory(self, "Debug Emerald", 1);
+-		AddToInventory(self, "Debug Sapphire", 1);
+-		AddToInventory(self, "Debug Scroll", 1);
+-		AddToInventory(self, "Debug Torch", 1);
+-		AddToInventory(self, "Debug Rope", 1);
+-		AddToInventory(self, "Debug Key", 1);
+-		AddToInventory(self, "Debug Map", 1);
+-		AddToInventory(self, "Debug Gem", 1);
+-		AddToInventory(self, "Debug Crystal", 1);
+-		AddToInventory(self, "Debug Artifact", 1);
+-		AddToInventory(self, "Debug Relic", 1);
+-		AddToInventory(self, "Debug Coin", 1);
+-		AddToInventory(self, "Debug Medal", 1);
+-		AddToInventory(self, "Debug Crown", 1);
+-		AddToInventory(self, "Debug Staff", 1);
+-		AddToInventory(self, "Debug Axe", 1);
+-		AddToInventory(self, "Debug Bow", 1);
+-		AddToInventory(self, "Debug Dagger", 1);
+-		AddToInventory(self, "Debug Hammer", 1);
+-		AddToInventory(self, "Debug Orb", 1);
+-		AddToInventory(self, "Debug Stone", 1);
+-		AddToInventory(self, "Debug Feather", 1);
+-		AddToInventory(self, "Debug Claw", 1);		
+ 	}
+ };
+ 
+diff --git a/data/dev/src/server/sv_saveload.qc b/data/dev/src/server/sv_saveload.qc
+index a42b38d..68e2add 100644
+--- a/data/dev/src/server/sv_saveload.qc
++++ b/data/dev/src/server/sv_saveload.qc
+@@ -513,13 +513,12 @@ void(entity targ) Hotbar_ReadEntries =
+ 		{
+ 			// E8: drop a hotbar item whose item file no longer exists (deleted/renamed
+ 			// item), instead of keeping a dangling slot across logins. Same check as the
+-			// inventory loader, including its "Debug ..." exemption, and the same
+-			// cache-safe direct file read (never ItemCache_Index with an untrusted name).
+-			if (substring(name, 0, 6) != "Debug ")
+-			{
+-				if (!Save_LoadItemStats(name))
+-					continue;
+-			}
++			// inventory loader, and the same cache-safe direct file read (never
++			// ItemCache_Index with an untrusted name). "Debug ..." items used to be
++			// exempt; the cheat no longer adds them (2026-12-08), so they are
++			// dropped here like any other item with no file.
++			if (!Save_LoadItemStats(name))
++				continue;
+ 			targ.hotbar_type[i] = HOTBAR_ITEM;
+ 		}
+ 		else if (substring(value, 0, 2) == "S:")
+@@ -2146,18 +2145,16 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+ 			qty = stof(substring(save_lines[i], split + 1, 999));
+ 
+ 			// A tampered save must not create negative stacks or items that don't exist.
+-			// "Debug ..." items are exempt: the sv_cheats inventory test hands them out with no
+-			// item file, so they are legitimate even though they have no file to check.
++			// "Debug ..." items used to be exempt (the sv_cheats inventory test handed
++			// them out with no item file); the cheat no longer adds them (2026-12-08),
++			// so they are dropped here like any other item with no file.
+ 			if (qty <= 0)
+ 				continue;
+-			if (substring(item, 0, 6) != "Debug ")
+-			{
+-				// Save_LoadItemStats reads itm/<name>.txt directly instead of
+-				// ItemCache_Index: a bogus name must not occupy one of the shared
+-				// cache's 64 slots (audit L10). Same file/key rules as the cache.
+-				if (!Save_LoadItemStats(item))
+-					continue;
+-			}
++			// Save_LoadItemStats reads itm/<name>.txt directly instead of
++			// ItemCache_Index: a bogus name must not occupy one of the shared
++			// cache's 64 slots (audit L10). Same file/key rules as the cache.
++			if (!Save_LoadItemStats(item))
++				continue;
+ 
+ 			AddToInventory(self, item, qty);
+ 		}
+diff --git a/data/dev/src/server/sv_social.qc b/data/dev/src/server/sv_social.qc
+index 17a6f8c..76e69ea 100644
+--- a/data/dev/src/server/sv_social.qc
++++ b/data/dev/src/server/sv_social.qc
+@@ -1574,11 +1574,6 @@ float() Marriage_TodayDays =
+ // Spouse teleport (marriage tab): once an hour, overworld only, PvP off on both ends.
+ #define MARRIAGE_TELEPORT_COOLDOWN 3600
+ 
+-// Wedding Band (2026-12-08): both partners must carry one to marry. Sold by Keldran
+-// for 2500 gold (data/data/npc/Keldran_i.txt); the band itself is data/data/itm/weddingband.txt.
+-// The bands are not consumed: proposing and accepting only check they are carried.
+-#define MARRIAGE_BAND "Wedding Band"
+-
+ // Days this player has been married. A marriage recorded before MARRY_DAY existed
+ // (no key in the .chr) counts from when the marriage system began: no marriage can
+ // predate it, and every marriage recorded so far began on that day.

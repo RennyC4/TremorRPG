@@ -1574,11 +1574,6 @@ float() Marriage_TodayDays =
 // Spouse teleport (marriage tab): once an hour, overworld only, PvP off on both ends.
 #define MARRIAGE_TELEPORT_COOLDOWN 3600
 
-// Wedding Band (2026-12-08): both partners must carry one to marry. Sold by Keldran
-// for 2500 gold (data/data/npc/Keldran_i.txt); the band itself is data/data/itm/weddingband.txt.
-// The bands are not consumed: proposing and accepting only check they are carried.
-#define MARRIAGE_BAND "Wedding Band"
-
 // Days this player has been married. A marriage recorded before MARRY_DAY existed
 // (no key in the .chr) counts from when the marriage system began: no marriage can
 // predate it, and every marriage recorded so far began on that day.

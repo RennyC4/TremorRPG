@@ -175,6 +175,7 @@ string(string s) Hotbar_SpellName =
 #define MARRIAGE_DIVORCE_TIME 60 // seconds a divorce request stays open
 #define MARRIAGE_BONUS_DIST 2000 // units: the spouse bonuses only apply this close to your spouse
 #define MARRIAGE_DIVORCE_DAYS 7 // days since a spouse last logged in before you may divorce them alone
+#define MARRIAGE_BAND "Wedding Band" // both partners must carry one to marry; sold by Keldran for 2500 gold, never consumed (sv_social.qc). A married player can't drop, sell, unequip, or deposit it.
 
 #define GUILD_RANK_MEMBER 0
 #define GUILD_RANK_OFFICER 1 // can invite, kick members and set the message of the day

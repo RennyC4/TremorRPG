@@ -1,0 +1,109 @@
+# Minimap on Character/Magic/Social, Wedding Band protection, remove Debug items (2026-12-08)
+
+**Status: implemented and verified, not yet pushed.** 8 code files, +79/−65.
+Client + server + shared `enums.qc` changed: rebuild **both** `qwprogs.dat`
+and `csprogs.dat` from the same commit after pulling. No protocol change.
+
+## 1. Minimap stays up on Character / Magic / Social
+
+`cl_player.qc`, `Player_Screen`: the menu branch now draws the minimap when
+`player_menu` is `MENU_CHARACTER`, `MENU_MAGIC`, or `MENU_SOCIAL` — the same
+draw as regular gameplay (minimap cvar check, overworld-only `.hmp` check,
+centred on the compass anchor, UI-scaled), placed just before `Compass_Draw`
+to mirror the gameplay order, under the menu panels. All other menus hide it
+as before.
+
+QuakeC gotcha found during verification: locals are function-scoped, not
+block-scoped, so reusing the gameplay branch's `mm_scale` / `mm_half` /
+`mm_center` names in the menu branch produced Q207 duplicate-definition
+warnings. The menu-branch locals are named `menu_mm_scale` /
+`menu_mm_half` / `menu_mm_center` instead; the gameplay block is untouched.
+
+## 2. Married players can't drop, sell, remove, or deposit their Wedding Band
+
+`MARRIAGE_BAND` (`"Wedding Band"`) moved from `sv_social.qc` to `enums.qc`
+next to the other `MARRIAGE_` defines, so the inventory/equipment/bank
+files can use it (they compile before `sv_social.qc`).
+
+- Drop: `CSEv_DropItem_s` (`sv_inventory.qc`) refuses after the `HasItem`
+  check: "You can't drop your Wedding Band while you're married."
+- Sell: `Shop_SellItems` (`sv_inventory.qc`) refuses after the `HasItem`
+  check, so both the Sell button and Sell All are covered: "You can't sell
+  your Wedding Band while you're married."
+- Remove (unequip): `CSEv_User_UnequipRing1_` and `CSEv_User_UnequipRing2_`
+  (`sv_items.qc`) refuse when the equipped ring is the band: "You can't
+  remove your Wedding Band while you're married." The band can only ever be
+  a ring (`EQUIP_RING1`), so no other unequip handler needs the check.
+- Deposit: `CSEv_GBankDeposit_sf` (`sv_guildbank.qc`) refuses after the
+  `HasItem` check, since any guild member could withdraw a banked band:
+  "You can't deposit your Wedding Band while you're married."
+
+All four checks are `self.spouse != ""` (married). After a divorce (or an
+auto-void), `spouse` is `""` and the band can be dropped, sold, removed, or
+deposited again. There is no player-trade or item-destroy system, so these
+four paths cover every way a band can leave a player's possession. The
+marriage gate itself is unchanged: the band is still required to propose
+and to accept, and still not consumed.
+
+## 3. Debug items removed
+
+`sv_player.qc`, `Player_DeveloperBind` (the `sv_cheats` block): the 30
+`AddToInventory(self, "Debug ...", 1)` lines ("Inventory scroll test":
+Debug Sword, Shield, Helmet, Boots, Ring, Amulet, Ruby, Emerald, Sapphire,
+Scroll, Torch, Rope, Key, Map, Gem, Crystal, Artifact, Relic, Coin, Medal,
+Crown, Staff, Axe, Bow, Dagger, Hammer, Orb, Stone, Feather, Claw) are
+gone. The cheat's other grants are untouched: skill points, gold, level,
+mana/health refill, Health/Mana Potions, and Small Fish (a real item, not a
+"Debug ..." item). The duplicated potion/fish block above the Debug lines
+was also left alone — out of scope.
+
+Existing Debug items are cleaned up on next login, because the three
+`"Debug "` exemptions that used to let them through are gone:
+
+- `sv_saveload.qc` inventory loader: a "Debug ..." entry no longer skips
+  the `Save_LoadItemStats` file check, so it is dropped like any other
+  item with no file.
+- `sv_saveload.qc` hotbar loader (`Hotbar_ReadEntries`, E8): same, a
+  "Debug ..." hotbar entry is dropped on load.
+- `sv_guildbank.qc` `GBank_Load`: a "Debug ..." bank entry no longer skips
+  the `ItemCache_Index` check, so it is dropped on load.
+
+No ` "Debug "` string literal remains anywhere in the code. Debug items
+were never equippable (no slot mapping, no item file), so nothing equipped
+is affected.
+
+## Verification (2026-12-08)
+
+- Full diff reviewed: exactly the intended edits, nothing else.
+- Brace/paren/bracket counts: every changed file internally balanced, with
+  the two known pre-existing imbalances preserved exactly (`sv_player.qc`
+  parens −1, `sv_saveload.qc` brackets +3).
+- Compiled with `~/workspace/tools/fteqcc.bin` in scratch copies, pristine
+  HEAD (ae123ed2) baseline vs merged tree: server exit 0, menu exit 0,
+  client exit 1 with exactly the same 2 pre-existing errors in both
+  (`DrawFloatingText`, `renderscene_helper` have no body). Client and menu
+  logs byte-identical; the server log differs only in the line numbers of
+  the one pre-existing `tick_heal` Q207 warning, shifted by the 31 removed
+  lines in `sv_player.qc` — same warning, no new one. (An earlier draft of
+  the minimap block reused the gameplay branch's local names and produced
+  three new Q207 warnings; it was renamed and re-verified clean.)
+- Backup copies verified byte-identical to the working tree;
+  `fixes-minimap-band-debug.patch` applies cleanly to pristine HEAD.
+- Not run in-game.
+
+## How Jeremy can test it
+
+1. Pull, rebuild **both** `.dat` files from the same commit, restart the
+   server.
+2. Minimap: open the Character, Magic, and Social screens on the overworld
+   — the minimap stays visible top-right. Open Dialogue, Banking, Quest
+   Log, or Buy/Sell — it hides as before. Turn the minimap off
+   (`minimap off`) and it hides on those screens too.
+3. Band: marry, then try to drop the band (refused), sell it to Keldran
+   (refused), take it off the ring slot (refused), and deposit it in the
+   guild bank (refused). Divorce, and all four work again. An unmarried
+   player can drop/sell/remove/deposit a band freely.
+4. Debug items: turn on `sv_cheats` and use the developer bind — no Debug
+   items appear (potions and Small Fish still do). Log in a character that
+   already has Debug items: they are gone from the inventory, hotbar, and
+   guild bank.

@@ -259,6 +259,13 @@ void(string itemname, float count) Shop_SellItems =
 	if (!HasItem(self, itemname))
 		return;
 
+	// A married player can't sell their Wedding Band
+	if (self.spouse != "" && itemname == MARRIAGE_BAND)
+	{
+		sprint(self, PRINT_HIGH, "You can't sell your Wedding Band while you're married.\n");
+		return;
+	}
+
 	// The count comes from the client: whole numbers from 1 up to what the player has
 	// (written so a NaN also ends up in range: comparisons with NaN are false)
 	float have = GetItemCount(self, itemname);
@@ -567,6 +574,13 @@ void(string itemname) CSEv_DropItem_s =
 	if (!HasItem(self, itemname))
 	{
 		sprint(self, PRINT_HIGH, "You don't have any ", itemname, " to drop.\n");
+		return;
+	}
+
+	// A married player can't drop their Wedding Band
+	if (self.spouse != "" && itemname == MARRIAGE_BAND)
+	{
+		sprint(self, PRINT_HIGH, "You can't drop your Wedding Band while you're married.\n");
 		return;
 	}
 

@@ -513,13 +513,12 @@ void(entity targ) Hotbar_ReadEntries =
 		{
 			// E8: drop a hotbar item whose item file no longer exists (deleted/renamed
 			// item), instead of keeping a dangling slot across logins. Same check as the
-			// inventory loader, including its "Debug ..." exemption, and the same
-			// cache-safe direct file read (never ItemCache_Index with an untrusted name).
-			if (substring(name, 0, 6) != "Debug ")
-			{
-				if (!Save_LoadItemStats(name))
-					continue;
-			}
+			// inventory loader, and the same cache-safe direct file read (never
+			// ItemCache_Index with an untrusted name). "Debug ..." items used to be
+			// exempt; the cheat no longer adds them (2026-12-08), so they are
+			// dropped here like any other item with no file.
+			if (!Save_LoadItemStats(name))
+				continue;
 			targ.hotbar_type[i] = HOTBAR_ITEM;
 		}
 		else if (substring(value, 0, 2) == "S:")
@@ -2146,18 +2145,16 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 			qty = stof(substring(save_lines[i], split + 1, 999));
 
 			// A tampered save must not create negative stacks or items that don't exist.
-			// "Debug ..." items are exempt: the sv_cheats inventory test hands them out with no
-			// item file, so they are legitimate even though they have no file to check.
+			// "Debug ..." items used to be exempt (the sv_cheats inventory test handed
+			// them out with no item file); the cheat no longer adds them (2026-12-08),
+			// so they are dropped here like any other item with no file.
 			if (qty <= 0)
 				continue;
-			if (substring(item, 0, 6) != "Debug ")
-			{
-				// Save_LoadItemStats reads itm/<name>.txt directly instead of
-				// ItemCache_Index: a bogus name must not occupy one of the shared
-				// cache's 64 slots (audit L10). Same file/key rules as the cache.
-				if (!Save_LoadItemStats(item))
-					continue;
-			}
+			// Save_LoadItemStats reads itm/<name>.txt directly instead of
+			// ItemCache_Index: a bogus name must not occupy one of the shared
+			// cache's 64 slots (audit L10). Same file/key rules as the cache.
+			if (!Save_LoadItemStats(item))
+				continue;
 
 			AddToInventory(self, item, qty);
 		}

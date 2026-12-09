@@ -285,14 +285,12 @@ void(string gname) GBank_Load =
 				continue; // duplicate SLOT line for this tab/slot: the first one wins
 			// A phantom item must not persist in the bank: it could never have been
 			// deposited (deposits come from the player's inventory), and withdrawing
-			// it would create items from nothing. "Debug ..." items have no item
-			// file (sv_player.qc dev items, same exemption as sv_saveload.qc), so
-			// they are exempt from the check.
-			if (substring(itemname, 0, 6) != "Debug ")
-			{
-				if (ItemCache_Index(itemname) < 0)
-					continue;
-			}
+			// it would create items from nothing. "Debug ..." items used to be
+			// exempt (the sv_cheats inventory test handed them out with no item
+			// file); the cheat no longer adds them (2026-12-08), so they are
+			// dropped here like any other item with no file.
+			if (ItemCache_Index(itemname) < 0)
+				continue;
 			gb_item[t * GBANK_SLOTS + s] = itemname;
 			gb_count[t * GBANK_SLOTS + s] = v;
 		}
@@ -1013,6 +1011,12 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
 	}
 	if (!HasItem(self, itemname))
 		return;
+	// A married player can't deposit their Wedding Band (any guild member could withdraw it)
+	if (self.spouse != "" && itemname == MARRIAGE_BAND)
+	{
+		Social_Notify(self, "^1You can't deposit your Wedding Band while you're married.");
+		return;
+	}
 	if (!GBank_ItemAllowed(itemname))
 	{
 		Social_Notify(self, sprintf("^1A %s can't be stored in the guild bank.", itemname));

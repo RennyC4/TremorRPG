@@ -1257,6 +1257,24 @@ void() Player_Screen =
 			Draw_Exp();
 			Social_DrawBuffs(); // buff icons, top-centre (cl_social.qc)
 			Draw_InCombatorPVP();
+			// Keep the minimap up on the Character / Magic / Social screens (2026-12-08):
+			// same draw as regular gameplay, under the menu panels. Other menus hide
+			// it as before. The || operands are side-effect-free comparisons (no
+			// short-circuit in this compiler).
+			if (player_menu == MENU_CHARACTER || player_menu == MENU_MAGIC || player_menu == MENU_SOCIAL)
+			{
+				if (autocvar_minimap != "off" && autocvar_minimap != "")
+				{
+					if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
+					{
+						// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
+						float mm_scale = UI_Scale();
+						float mm_half = 56.25 * mm_scale;
+						vector mm_center = [g_width - 65 * mm_scale, 65 * mm_scale];
+						WorldMap_Draw(mm_center - [mm_half, mm_half], [mm_half, mm_half] * 2);
+					}
+				}
+			}
 			Compass_Draw();
 			Coords_Draw();
 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
@@ -1378,10 +1396,12 @@ void() Player_Screen =
 				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
 				{
 					// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
-					float mm_scale = UI_Scale();
-					float mm_half = 56.25 * mm_scale;
-					vector mm_center = [g_width - 65 * mm_scale, 65 * mm_scale];
-					WorldMap_Draw(mm_center - [mm_half, mm_half], [mm_half, mm_half] * 2);
+					// (menu_mm_* names: this function already declares mm_scale / mm_half /
+					// mm_center in the gameplay branch below, and locals are function-scoped)
+					float menu_mm_scale = UI_Scale();
+					float menu_mm_half = 56.25 * menu_mm_scale;
+					vector menu_mm_center = [g_width - 65 * menu_mm_scale, 65 * menu_mm_scale];
+					WorldMap_Draw(menu_mm_center - [menu_mm_half, menu_mm_half], [menu_mm_half, menu_mm_half] * 2);
 				}
 			}
 			Compass_Draw();
