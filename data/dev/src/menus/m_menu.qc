@@ -484,15 +484,18 @@ void() singleplayer_button =
 // Title screen fire embers (2026-12-08): glowing embers that rise and swirl
 // over the background image, behind the logo and buttons. Each ember drifts
 // upward and wanders side to side on two sines at different rates, so the
-// motion reads as a slow swirl rather than a straight rise, and it flickers
-// as it goes. When an ember leaves the top it respawns at the bottom with a
-// fresh random position, speed, size and warmth. Drawn with soft glow
-// sprites (textures/particles/glow.png and glow2.tga, RGBA with transparent
-// corners) tinted orange-yellow per ember, with DRAWFLAG_ADD (additive
-// blending) so the sprite's black background adds nothing and only the glow
-// shows — normal blending drew the black square around each ember.
-// Variety: two sprite shapes, a wide size/speed/colour range, per-ember
-// sway and twinkle. Menu progs only (menu.dat); no server/client change.
+// motion reads as a slow swirl rather than a straight rise, it flickers as
+// it goes, and it spins at its own speed and direction. When an ember leaves
+// the top it respawns at the bottom with a fresh random position, speed,
+// size, warmth and spin. Drawn with two dedicated sprites made for this
+// (textures/ember_glow.png, soft round glow, and textures/ember_streak.png,
+// an elongated comet streak whose long axis makes the spin visible), tinted
+// orange-yellow per ember and rotated with drawrotpic around the ember's
+// centre. The sprites are RGBA with transparent corners and have unique
+// names on purpose: the earlier glow.png shared its basename with an opaque
+// glow.tga (black background, no alpha) in the same folder, and the engine
+// could resolve the name to the opaque file, which drew as a black box.
+// Menu progs only (menu.dat); no server/client change.
 #define TITLE_EMBERS 48
 
 float ember_have;
@@ -504,10 +507,12 @@ float ember_size[TITLE_EMBERS];   // px
 float ember_phase[TITLE_EMBERS];  // swirl/flicker phase
 float ember_heat[TITLE_EMBERS];   // 0 = deep red, 1 = bright yellow-white
 float ember_alpha[TITLE_EMBERS];  // base alpha
-float ember_tex[TITLE_EMBERS];    // 0 = soft glow, 1 = crisp glow
+float ember_tex[TITLE_EMBERS];    // 0 = soft glow, 1 = comet streak
 float ember_swayamp[TITLE_EMBERS];  // sideways sway amplitude, px
 float ember_swayfreq[TITLE_EMBERS]; // sideways sway frequency
 float ember_twink[TITLE_EMBERS];  // 1 = twinkles in and out, 0 = gentle flicker
+float ember_spin[TITLE_EMBERS];   // spin speed, degrees/sec (sign = direction)
+float ember_angle[TITLE_EMBERS];  // current rotation, degrees
 
 // Give ember i fresh random motion/appearance. anywhere = TRUE spreads it
 // over the whole screen (first fill); FALSE puts it just below the bottom
@@ -529,6 +534,12 @@ void(float i, vector screensize, float anywhere) TitleEmber_Randomize =
 	ember_swayamp[i] = 8 + random() * 32;
 	ember_swayfreq[i] = 0.3 + random() * 0.6;
 	ember_twink[i] = (random() < 0.35) ? 1 : 0;
+	// Spin: random speed (20-150 degrees/sec) and random direction.
+	if (random() < 0.5)
+		ember_spin[i] = 20 + random() * 130;
+	else
+		ember_spin[i] = -(20 + random() * 130);
+	ember_angle[i] = random() * 360;
 };
 
 void(vector screensize) TitleEmbers_Draw =
@@ -538,7 +549,9 @@ void(vector screensize) TitleEmbers_Draw =
 	float sway;
 	float ex;
 	float a;
+	float half;
 	vector col;
+	vector centre;
 	string pic;
 
 	if (!ember_have)
@@ -571,6 +584,13 @@ void(vector screensize) TitleEmbers_Draw =
 		if (ember_x[i] > screensize_x)
 			ember_x[i] = random() * screensize_x;
 
+		// Spin at this ember's own speed and direction.
+		ember_angle[i] = ember_angle[i] + ember_spin[i] * dt;
+		if (ember_angle[i] >= 360)
+			ember_angle[i] = ember_angle[i] - 360;
+		if (ember_angle[i] < 0)
+			ember_angle[i] = ember_angle[i] + 360;
+
 		// Swirl: two sines at this ember's own rate and amplitude, so the
 		// sideways drift wanders instead of ticking back and forth.
 		sway = sin(time * ember_swayfreq[i] + ember_phase[i]) * ember_swayamp[i]
@@ -586,13 +606,19 @@ void(vector screensize) TitleEmbers_Draw =
 		// Heat colour: deep red through orange to bright yellow-white.
 		col = [1, 0.12 + 0.8 * ember_heat[i], 0.02 + 0.3 * ember_heat[i]];
 
-		// Two sprite shapes for variety; DRAWFLAG_ADD (additive) so the
-		// sprite's black background adds nothing and only the glow shows.
+		// Two sprite shapes for variety; the streak's long axis makes the
+		// spin visible, the round glow just tumbles in place. drawrotpic
+		// draws the pic rotated by ember_angle around its own centre, in
+		// raw screen coordinates (same space as the SUI frame here, which
+		// starts at 0,0 with START alignment). The sprites are RGBA with
+		// transparent corners and unique names, so no black box.
 		if (ember_tex[i] < 0.5)
-			pic = "textures/particles/glow.png";
+			pic = "textures/ember_glow.png";
 		else
-			pic = "textures/particles/glow2.tga";
-		sui_pic([ex, ember_y[i]], [ember_size[i], ember_size[i]], pic, col, a, DRAWFLAG_ADD);
+			pic = "textures/ember_streak.png";
+		half = ember_size[i] * 0.5;
+		centre = [ex, ember_y[i]];
+		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], pic, col, a, ember_angle[i]);
 	}
 };
 
