@@ -226,7 +226,7 @@ angles "0 0 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
 max_health "55"
-level "5"
+level "6"
 exp "88"
 exp_min "51"
 gold "24"
@@ -348,8 +348,38 @@ main_hand "Scrap Arrow"
 off_hand "Short Bow"
 attack_type "4"
 sight_range "1000"
-dodge_chance "0.75"
+dodge_chance "0.5"
 loottable "bandit4" // bandit bow loot table
+}
+{
+classname "set_monster"
+model "models/bandit_m.glb"
+origin "-1300 600 150"
+angles "0 0 0"
+displayname "Bandit"
+monster_id "bandit" // quest lookup
+max_health "28"
+level "3"
+exp "60"
+exp_min "30"
+gold "13"
+gold_min "6"
+attack_power_min "14"
+attack_power_max "20"
+respawn_finished "20"
+speed "25"
+noise "monsters/sight1.wav" // sight sound
+noise1 "monsters/attack1.wav" // attack sound
+noise2 "monsters/pain1.wav" // pain sound
+noise3 "monsters/death1.wav" // death sound
+attack_speed "2"
+attack_length "64"
+turn_speed "30"
+canbackstab "1"
+gender "Male"
+main_hand "Broken Sword"
+attack_type "1"
+dodge_chance "0.1"
 }
 {
 classname "set_monster"
@@ -372,7 +402,7 @@ noise "monsters/sight1.wav" // sight sound
 noise1 "monsters/attack1.wav" // attack sound
 noise2 "monsters/pain1.wav" // pain sound
 noise3 "monsters/death1.wav" // death sound
-attack_speed "0.8"
+attack_speed "1.5"
 attack_length "55"
 turn_speed "30"
 canbackstab "1"
@@ -447,7 +477,7 @@ main_hand "Scrap Arrow"
 off_hand "Short Bow"
 attack_type "4"
 sight_range "1000"
-dodge_chance "0.75"
+dodge_chance "0.5"
 loottable "bandit4" // bandit bow loot table
 }
 {
@@ -506,7 +536,7 @@ noise "monsters/sight1.wav" // sight sound
 noise1 "monsters/attack1.wav" // attack sound
 noise2 "monsters/pain1.wav" // pain sound
 noise3 "monsters/death1.wav" // death sound
-attack_speed "0.8"
+attack_speed "1.5"
 attack_length "55"
 turn_speed "30"
 canbackstab "1"
@@ -526,14 +556,14 @@ origin "2633 14804 275"
 angles "0 0 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "37"
+max_health "72"
 level "7"
-exp "70"
-exp_min "38"
-gold "16"
-gold_min "9"
-attack_power_min "23" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "28" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+exp "100"
+exp_min "72"
+gold "30"
+gold_min "22"
+attack_power_min "31" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "43" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "20"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -549,6 +579,6 @@ main_hand "Scrap Arrow"
 off_hand "Short Bow"
 attack_type "4"
 sight_range "750"
-dodge_chance "0.75"
+dodge_chance "0.5"
 loottable "bandit4" // bandit bow loot table
 }

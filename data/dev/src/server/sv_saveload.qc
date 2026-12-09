@@ -1014,11 +1014,11 @@ float(float v, float lo, float hi) Save_Clamp =
 // distributed, so any key in the repo is public. Real tamper-proofing would need a secret
 // kept off the repo / outside the distributed build; until then, these bounds are the
 // defense: a recomputed checksum still can't grant more than a legitimate endgame player.
-#define SAVE_MAX_LEVEL 100 // no cap in code; exp_next(100) = 1,150,000, total XP to 100 = 37,760,250
-#define SAVE_MAX_RENOWN 100 // each Renown needs a full level-100 grind (~38M XP); 100 is far beyond legitimate play
+#define SAVE_MAX_LEVEL 100 // no cap in code; exp_next(100) = 1,150,000, total XP to 100 = 1,150,000
+#define SAVE_MAX_RENOWN 100 // each Renown needs a full level-100 grind (~1.15M XP); 100 is far beyond legitimate play
 #define SAVE_MAX_SKILLPOINTS 1525 // 25 starting (sv_player.qc) + 15 per level-up (sv_expsys.qc) x 100 levels
 #define SAVE_MAX_GOLD 10000000 // no player-gold cap in code; same as GBANK_GOLD_MAX (enums.qc), orders above legit earnings (quest rewards <= 250g)
-#define SAVE_MAX_EXP 50000000 // total XP to level 100 is 37,760,250; 50M leaves headroom
+#define SAVE_MAX_EXP 50000000 // total XP to level 100 is 1,150,000; 50M leaves headroom
 #define SAVE_MAX_EXP_NEXT 1150000 // ceil(100 x 100^2 x 1.15), the level-100 threshold (sv_expsys.qc)
 #define SAVE_MAX_HEALTH 1300 // 100 base + 12 per level-up (sv_expsys.qc) x 100 levels (1288 at level 100)
 #define SAVE_MAX_MANA 525 // 25 base (sv_player.qc) + 5 per level-up (sv_expsys.qc) x 100 levels (520 at level 100)
