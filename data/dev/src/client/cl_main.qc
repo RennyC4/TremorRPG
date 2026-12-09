@@ -1470,6 +1470,7 @@ void(float flIsNew) CSQC_Ent_Update =
         if (!flIsNew)
         {
             self.origin = self.last_origin;
+            self.angles = self.last_angles;
             self.velocity = self.last_velocity;
         }
 

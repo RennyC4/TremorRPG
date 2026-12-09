@@ -1653,6 +1653,7 @@ float(void) Player_PreDraw =
         if (flTimeSinceUpdate > SERVER_FRAME_INTERVAL * 2)
         {
             vInterpolated = self.last_origin;
+            self.angles_y = self.last_angles_y; // no recent update: snap, like the origin
         }
         else
         {
@@ -1661,6 +1662,15 @@ float(void) Player_PreDraw =
             vInterpolated = self.prev_origin + (self.last_origin - self.prev_origin) * flInterpFactor;
             float flExtrapTime = min(max(flTimeSinceUpdate - SERVER_FRAME_INTERVAL, 0), SERVER_FRAME_INTERVAL);
             vInterpolated += self.velocity * flExtrapTime;
+            // Yaw, with the same factor as the origin above (so the body turns when it moves, not
+            // before or after). The server only sends the yaw at 20 Hz, and the cape's collar is
+            // pinned to the chest bones, so an unsmoothed yaw step swings the whole cape: a player
+            // turning at 90 degrees a second jumps 4.5 degrees per update, which is ~2 cm at the
+            // shoulders and ~8 cm at the hem, 20 times a second. The history (prev_angles /
+            // last_angles) is already kept by the entity parse (entity_state_update, cl_main.qc),
+            // the same one the origin uses; the model turns smoothly with it too, which the
+            // turn-in-place system already expects (it reads .angles_y).
+            self.angles_y = LerpAngle(self.prev_angles_y, self.last_angles_y, flInterpFactor);
         }
 
         self.origin = vInterpolated;
