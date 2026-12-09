@@ -39,7 +39,8 @@ void() Monster_Animate =
 		return;
 	}
 
-	// adjust speed by attack stat (dodge and block use it too)
+	// adjust speed by attack stat (block uses it too; dodge plays over its own
+	// 0.8s duration instead, see ANISTATE_DODGE below)
 	if (self.attack_speed)
 	{
 		if (self.anistate == ANISTATE_PUNCH) // punch speed (attack_type isn't networked for monsters/allies)
@@ -52,7 +53,12 @@ void() Monster_Animate =
 	{
 		if (Anim_SetClip("Dodge"))
 			sound(self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
-		Anim_PlayOnce(speed * 2);
+		// Play the Dodge clip over exactly the server dodge duration (0.8s).
+		// It used to scale with attack_speed (speed * 2), so fast weapons finished
+		// the 1.667s clip early - a dagger bandit (attack_speed 0.8) was done in
+		// ~0.5s and stood frozen in the final pose while still sliding for the
+		// remaining ~0.3s of the dodge. The clip's own length sets the rate now.
+		Anim_PlayOnce(frameduration(self.modelindex, self.frame) / 0.8);
 		return;
 	}
 

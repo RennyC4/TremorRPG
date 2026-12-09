@@ -219,7 +219,9 @@ float() monster_ai_move =
     if (self.ai_mode == AI_PATROL)
         move_dist *= 0.25;
     else if (self.ai_mode == AI_DODGE)
-        move_dist *= 0.75;
+        move_dist *= 0.3; // dodge roll: 0.3 * speed per 0.1s think, ~60 units over the 0.8s dodge.
+        // Was 0.75 (~19 units per think, ~150-170 total): the roll carried the monster
+        // far past the player instead of a short sidestep.
 
     vector newpos = self.origin + dir * move_dist;
 
@@ -321,7 +323,7 @@ float(float yaw) monster_dodge_clear =
 	vector pos = self.origin;
 	vector up = '0 0 18'; // same step height as monster_ai_move
 
-	float dist = self.speed * 0.75 * 4; // about half of the full dodge distance
+	float dist = self.speed * 0.3 * 4; // about half of the full dodge distance (~60 units over 0.8s)
 	if (dist < 32)
 		dist = 32;
 
@@ -370,6 +372,22 @@ void() monster_ai_update_state =
 			return;
 		}
 
+		// dodge is over, back to fighting. Checked BEFORE moving: the old order
+		// moved first and ended the dodge after, so the monster took one extra
+		// slide step after the dodge duration had already expired.
+		if (self.dodge_finished < time && self.ai_dodge)
+		{
+			self.ai_attacktriggered = TRUE; 	// important: remove incoming attack logic
+			self.ai_doattack = time - 0.25; 	// important: remove incoming attack logic
+
+			self.angles_y = self.dodge_angle; // restore angle
+			self.ai_mode = AI_CHASE;
+			self.anistate = ANISTATE_NONE;
+			self.ai_dodge = FALSE;
+			self.nextthink = time + 0.1;
+			return;
+		}
+
 		if (self.dodge_finished < time && !self.ai_dodge)
 		{
 			self.dodge_angle = self.angles_y; // store angle
@@ -388,18 +406,6 @@ void() monster_ai_update_state =
 		}
 		else
 			monster_ai_move(); // dodge movement
-
-		// dodge is over, back to fighting
-		if (self.dodge_finished < time && self.ai_dodge)
-		{
-			self.ai_attacktriggered = TRUE; 	// important: remove incoming attack logic
-			self.ai_doattack = time - 0.25; 	// important: remove incoming attack logic
-
-			self.angles_y = self.dodge_angle; // restore angle
-			self.ai_mode = AI_CHASE;
-			self.anistate = ANISTATE_NONE;
-			self.ai_dodge = FALSE;
-		}
 
 		self.nextthink = time + 0.1;
 		return;
