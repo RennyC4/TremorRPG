@@ -125,8 +125,8 @@ void() DoAttack_ShieldBash =
 				if (trace_ent.stagger_finished < time)
 				{
 					trace_ent.anistate = ANISTATE_IMPACT;
-					trace_ent.stagger_finished = time + 2;
-					trace_ent.lockview_finished = time + 2;
+					trace_ent.stagger_finished = time + 3;
+					trace_ent.lockview_finished = time + 3;
 				}
 				// Knock target out of casting
 				trace_ent.cast_finished_spell = "";
@@ -137,7 +137,7 @@ void() DoAttack_ShieldBash =
 				// guard outright and drains a player's stamina by half
 				// their bar. Monsters reset stamina to 100 every think,
 				// so the stamina = 0 below is symbolic — the real effect
-				// on a monster is blocking = FALSE + the 3.5s stagger.
+				// on a monster is blocking = FALSE + the 4.5s stagger.
 				// (Jeremy explicitly allowed breaking a monster's guard
 				// here, the one exception to monsters never being
 				// stamina-staggered.)
@@ -147,7 +147,7 @@ void() DoAttack_ShieldBash =
 					{
 						trace_ent.stamina = 0;
 						trace_ent.blocking = FALSE;
-						trace_ent.lockview_finished = trace_ent.stagger_finished = time + 3.5;
+						trace_ent.lockview_finished = trace_ent.stagger_finished = time + 4.5;
 						EventLog(self, "^2Guard broken!");
 					}
 					else if (trace_ent.classname == "player")
