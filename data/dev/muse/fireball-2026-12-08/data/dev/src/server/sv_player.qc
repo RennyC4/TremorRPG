@@ -1,0 +1,2445 @@
+//
+//	Player.qc - Various stuff done for the player, including per-frame functions like PlayerPreThink and PlayerPostThink, also client specific stuff like PutClientInServer etc
+//
+
+float(entity ePVEnt, float flChanged) Player_SendEntity;
+.float sparm_read_pending;
+
+void() ClientConnect = {SpinDown_ClientJoined();}; // sv_spindown.qc
+float(entity player) NPC_PlayerNear;
+void(entity npc, entity player, float farewell) NPC_PlayVoice;
+
+void() CSEv_ShutDownMenus =
+{
+	Client_PlaySound(self, "menu/menu_close.wav");
+
+	// Leaving an NPC window: the NPC says goodbye (sv_npc.qc)
+	if (self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_QUESTPREVIEW || self.menu == MENU_GUILDBANK)
+	{
+		if (NPC_PlayerNear(self))
+			NPC_PlayVoice(self.npc_last_talk, self, TRUE);
+	}
+
+	self.menu = MENU_OFF;
+};
+void(entity targ, float type) CSEv_Player_SaveChar;
+void(entity player) SendPlayerInventory;
+void(entity player) Shop_SendPrices; // sv_inventory.qc
+void(entity player) SendMagicSpells;
+void(entity p) Player_FlushPendingSaves; // sv_saveload.qc
+void(entity p) Hotbar_Send; // sv_hotbar.qc
+void(entity p) Hotbar_Clear; // sv_hotbar.qc
+void() ClientKill = {};
+void() SetNewParms = {};
+void(float elapsedtime) SV_PausedTic = {};
+void() info_player_start = {};
+void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss;
+
+#define player_dimension_hit 1
+#define player_dimension_solid 2
+
+//
+// Parms - for map transfers
+//
+
+void(string reads1, string reads2, string reads3, string reads4, string reads5) CSEv_SSQC_ReadsParms_sssss =
+{
+	if (self.classname != "player" || !self.loggedin || !self.sparm_read_pending)
+		return;
+
+	self.sparm_read_pending = FALSE;
+
+	// Equipment is loaded from the server-side character save during map transfer.
+	// Client string parms are only a consistency check and are never authoritative.
+	if (reads1 != self.main_hand || reads2 != self.off_hand || reads3 != self.armorname ||
+		reads4 != self.spell_equipped || reads5 != self.helmetname)
+		return;
+};
+
+void() WipeParms =
+{
+	parm1 = 0;
+	parm2 = 0;
+	parm3 = 0;
+	parm4 = 0;
+	parm5 = 0;
+	parm6 = 0;
+	parm7 = 0;
+	parm8 = 0;
+	parm9 = 0;
+	parm10 = 0;
+	parm11 = 0;
+	parm12 = 0;
+	parm13 = 0;
+	parm14 = 0;
+	parm15 = 0;
+	parm16 = 0;
+	parm17 = 0;
+	parm18 = 0;
+	parm19 = 0;
+	parm20 = 0;
+	parm21 = 0;
+	parm22 = 0;
+	parm23 = 0;
+	parm24 = 0;
+	parm25 = 0;
+	parm26 = 0;
+};
+
+void() SetChangeParms =
+{
+	CSEv_Player_SaveChar(self, 1); // map transfer save user character before map change (saves inventory/spells properly etc)
+
+	// write updated client string parms
+	msg_entity = self;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_WRITESPARM);
+	multicast(self.origin, MULTICAST_ONE_R);
+	//
+
+	parm1 = self.loggedin;
+	parm2 = self.spawnloc;
+	parm3 = self.health;
+	parm4 = self.max_health;
+	parm5 = self.mana;
+	parm6 = self.max_mana;
+	parm7 = self.gold;
+	parm8 = self.exp;
+	parm9 = self.exp_next;
+	parm10 = self.level;
+	parm11 = self.skillpoints;
+	parm12 = self.attack_power_min;
+	parm13 = self.attack_power_max;
+	parm14 = self.attack_speed;
+	parm15 = self.attack_type;
+	parm16 = self.attack_stamina;
+	parm17 = self.attack_length;
+	parm18 = self.armorvalue;
+	parm19 = self.blockvalue;
+	parm20 = self.spell_power_min;
+	parm21 = self.spell_power_max;
+	parm22 = self.skill_mining;
+	parm23 = self.skill_fishing;
+	parm24 = self.skill_woodcutting;
+	parm25 = self.lantern;
+	parm26 = self.camera_toggle;
+};
+
+void() SetCheckParms =
+{
+	// Parms are advisory, not authoritative: SetChangeParms saved the character right before
+	// setting them, so an out-of-range parm is stale or defaulted (WipeParms zeroes them on
+	// disconnect) and the value loaded from the save is the correct fallback. Each parm is only
+	// applied if it is in range; otherwise the loaded value stands.
+	// E3: maxima are now capped at the same SAVE_MAX_* bounds batch 1 uses in
+	// Save_ValidatePlayer (which runs after this and would clamp the same values — this is
+	// defense in depth, so a forged parm is never visible even between the two), and health
+	// and mana are checked against the maxima loaded from the save, not the parm-supplied
+	// ones: a forged parm4/parm6 can no longer raise the ceiling health/mana are checked
+	// against. The loaded maxima are snapshotted first, before any parm is applied.
+	float loaded_max_health = self.max_health;
+	float loaded_max_mana = self.max_mana;
+
+	if (parm1 == 1)
+		self.loggedin = 1;
+	if (parm2 >= 0)
+		self.spawnloc = parm2;
+	if (parm4 > 0)
+	{
+		if (parm4 > SAVE_MAX_HEALTH)
+			self.max_health = SAVE_MAX_HEALTH;
+		else
+			self.max_health = parm4;
+	}
+	if (parm6 > 0)
+	{
+		if (parm6 > SAVE_MAX_MANA)
+			self.max_mana = SAVE_MAX_MANA;
+		else
+			self.max_mana = parm6;
+	}
+	if (parm3 >= 1)
+	{
+		if (parm3 <= loaded_max_health)
+			self.health = parm3;
+	}
+	if (parm5 >= 0)
+	{
+		if (parm5 <= loaded_max_mana)
+			self.mana = parm5;
+	}
+	if (parm7 >= 0)
+	{
+		if (parm7 > SAVE_MAX_GOLD)
+			self.gold = SAVE_MAX_GOLD;
+		else
+			self.gold = parm7;
+	}
+	if (parm8 >= 0)
+	{
+		if (parm8 > SAVE_MAX_EXP)
+			self.exp = SAVE_MAX_EXP;
+		else
+			self.exp = parm8;
+	}
+	if (parm9 > 0)
+	{
+		if (parm9 > SAVE_MAX_EXP_NEXT)
+			self.exp_next = SAVE_MAX_EXP_NEXT;
+		else
+			self.exp_next = parm9;
+	}
+	if (parm10 >= 1)
+	{
+		if (parm10 > SAVE_MAX_LEVEL)
+			self.level = SAVE_MAX_LEVEL;
+		else
+			self.level = parm10;
+	}
+	if (parm11 >= 0)
+	{
+		if (parm11 > SAVE_MAX_SKILLPOINTS)
+			self.skillpoints = SAVE_MAX_SKILLPOINTS;
+		else
+			self.skillpoints = parm11;
+	}
+	if (parm12 >= 0)
+	{
+		if (parm12 > SAVE_MAX_POWER)
+			self.attack_power_min = SAVE_MAX_POWER;
+		else
+			self.attack_power_min = parm12;
+	}
+	if (parm13 >= 0)
+	{
+		if (parm13 > SAVE_MAX_POWER)
+			self.attack_power_max = SAVE_MAX_POWER;
+		else
+			self.attack_power_max = parm13;
+	}
+	if (parm14 > 0)
+	{
+		if (parm14 < 0.1)
+			self.attack_speed = 0.1;
+		else
+			self.attack_speed = parm14;
+	}
+	if (parm15 >= 0)
+	{
+		if (parm15 <= 4)
+			self.attack_type = parm15;
+	}
+	if (parm16 >= 0)
+	{
+		if (parm16 > 100)
+			self.attack_stamina = 100;
+		else
+			self.attack_stamina = parm16;
+	}
+	if (parm17 >= 0)
+	{
+		if (parm17 > 200)
+			self.attack_length = 200;
+		else
+			self.attack_length = parm17;
+	}
+	if (parm18 >= 0)
+		self.armorvalue = parm18;
+	if (parm19 >= 0)
+	{
+		if (parm19 > 100)
+			self.blockvalue = 100;
+		else
+			self.blockvalue = parm19;
+	}
+	if (parm20 >= 0)
+	{
+		if (parm20 > SAVE_MAX_POWER)
+			self.spell_power_min = SAVE_MAX_POWER;
+		else
+			self.spell_power_min = parm20;
+	}
+	if (parm21 >= 0)
+	{
+		if (parm21 > SAVE_MAX_POWER)
+			self.spell_power_max = SAVE_MAX_POWER;
+		else
+			self.spell_power_max = parm21;
+	}
+	if (parm22 >= 0)
+	{
+		if (parm22 > SAVE_MAX_JOB_SKILL)
+			self.skill_mining = SAVE_MAX_JOB_SKILL;
+		else
+			self.skill_mining = parm22;
+	}
+	if (parm23 >= 0)
+	{
+		if (parm23 > SAVE_MAX_JOB_SKILL)
+			self.skill_fishing = SAVE_MAX_JOB_SKILL;
+		else
+			self.skill_fishing = parm23;
+	}
+	if (parm24 >= 0)
+	{
+		if (parm24 > SAVE_MAX_JOB_SKILL)
+			self.skill_woodcutting = SAVE_MAX_JOB_SKILL;
+		else
+			self.skill_woodcutting = parm24;
+	}
+	if (parm25 == 0 || parm25 == 1)
+		self.lantern = parm25;
+	if (parm26 == 0 || parm26 == 1)
+		self.camera_toggle = parm26;
+};
+
+void() SetCheckStringParms = // read updated client string parms
+{
+	msg_entity = self;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_READSPARM);
+	multicast(self.origin, MULTICAST_ONE_R);
+};
+
+//
+
+.float climb_stamina_finished;
+void() PlayerClimb =
+{
+	// aim with the movement direction (v_angle yaw, set every tick by sh_physics.qc), flat,
+	// so holding forward into a wall always finds it whatever the camera pitch is
+	makevectors ([0, self.v_angle_y, 0]);
+	vector source = self.origin + '0 0 16';
+	traceline (source, source + v_forward * 24, MOVE_NORMAL, self);
+
+	if (trace_fraction == 1)
+		return;
+	if (self.climb_finished > time)
+		return;
+	if (self.levitate_finished > time)
+		return;
+
+	float climbcalc = 50 + (self.skill_climb * 0.35); // speed calculation
+	float stamcalc = 0.01 + (self.skill_climb * 0.0005); // stamina calculation
+
+	if (trace_ent.solid == SOLID_BSP)
+	{
+		if (self.stamina > 0)
+		{
+			self.inair_count = 0; // reset inair counter on climbing
+			self.fall_maxspeed = 0;
+			self.climbing = TRUE;
+			self.velocity = [0, 0];
+			self.velocity_z += climbcalc;
+			self.flags &= ~FL_ONGROUND;
+			self.flags &= ~FL_PARTIALGROUND;
+			if (self.climb_stamina_finished < time)
+			{
+				self.stamina -= 1;
+				self.climb_stamina_finished = time + stamcalc;
+			}
+		}
+		else
+		{
+			self.stamina = 0;
+			self.climb_finished = time + 3;
+		}
+	}
+
+	// check for ledge to climb over
+	makevectors ([0, self.v_angle_y, 0]);
+	vector start = self.origin;
+	start_z += 8;
+	v_forward_z = 0;
+	normalize(v_forward);
+	vector end = start + v_forward * 24;
+
+	traceline (start, end, TRUE, self);
+	if (trace_fraction < 1)
+	{
+		start_z = start_z + self.maxs_z - 8;
+		end = start + v_forward * 24;
+		self.movedir = trace_plane_normal * -50;
+
+		traceline (start, end, TRUE, self);
+		if (trace_fraction == 1) // empty air
+		{
+			self.velocity_z = 225;
+			self.flags &= ~FL_ONGROUND; // take off (sh_physics.qc would otherwise keep you glued to the ground)
+		}
+	}
+};
+
+void() Player_RemoveCrouch =
+{
+	vector from = self.origin;
+	vector mins = [-16, -16, 0];
+	vector maxs = [16, 16, 56]; // standing bbox
+
+	tracebox(from, mins, maxs, from, MOVE_NOMONSTERS, self);
+
+	if (trace_fraction) // trace is clear
+	{
+		self.crouch = FALSE;
+		self.view_ofs = [0, 0, 48];
+		setsize (self, mins, maxs);
+	}
+};
+
+void() CSEv_PlayerJump =
+{
+    if (self.bonfire)
+        return;
+    if (self.dodge_finished > time)
+        return;
+	if (self.spellani_finished > time)
+		return;
+    if (self.stagger_finished > time)
+        return;
+
+    PlayerClimb();
+
+    if (self.climbing)
+        return;
+    if (self.melee_finished > time)
+        return;
+	if (self.fishcast_finished > time) // fishing
+		return;
+	if (self.fishing_finished > time) // fishing
+		return;
+    if (!(self.flags & FL_ONGROUND))
+        return;
+    if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || 
+        self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
+        || self.menu == MENU_GUILDBANK)
+        return;
+
+    // Skill-based calculations
+    float stamcalc = self.skill_acrobatic * 0.35;
+    float jumpcalc = self.skill_acrobatic * 1.1;
+
+    // Cap
+    if (stamcalc > 35)
+        stamcalc = 35;
+
+    // Cap jump bonus to avoid excessive height
+    float maxJumpBonus = 150; // tweak as needed
+    if (jumpcalc > maxJumpBonus)
+        jumpcalc = maxJumpBonus;
+
+    // Optional minimum stamina cost
+    float staminaCost = max(5, 35 - stamcalc);
+
+    if (self.stamina >= staminaCost)
+    {
+        Player_RemoveCrouch();
+		// You should be able to jump out of spell casting
+		if (self.cast_finished > time)
+		{
+			self.cast_finished = time;
+			self.cast_finished_spell = ""; // important: always clear this after the spell is fired, or else it'll refire
+			self.anistate = ANISTATE_NONE;
+			sprint (self, PRINT_HIGH, "^1Spell cancelled!\n");
+		}
+		if (self.potion_use_finished > time) // cancel potion use
+		{
+			self.healthpot_heal_rate = self.healthpot_heal_remaining = 0;
+			self.healthpot_finished = time;
+			self.manapot_heal_rate = self.manapot_heal_remaining = 0;
+			self.manapot_finished = time;
+			self.potion_use_finished = time;
+		}
+
+        // Perform jump
+        self.velocity_z = (270 + jumpcalc);
+        self.flags &= ~FL_ONGROUND; // take off: sh_physics.qc follows the ground over crests while FL_ONGROUND is set
+        self.weaponframe = 0;
+        self.pressedJump = TRUE; // Air melee check
+        self.stamina -= staminaCost;
+		if (self.levitate_finished < time) // do not overwrite levitation state
+			self.anistate = ANISTATE_JUMP;
+    }
+};
+
+void(float whichdir) CSEv_PlayerDodge_f =
+{
+	if (self.bonfire)
+		return;
+	if (self.spellani_finished > time)
+		return;
+	if (self.climbing)
+		return;
+
+// You should be able to dodge out of stagger
+//	if (self.stagger_finished > time)
+//		return;
+
+	if (self.dodge_finished > time)
+		return;
+	if (self.melee_finished > time)
+		return;
+	if (self.fishcast_finished > time) // fishing
+		return;
+	if (self.fishing_finished > time) // fishing
+		return;
+	if (!(self.flags & FL_ONGROUND))
+		return;
+	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK)
+		return;
+
+	if (self.stamina >= 25)
+	{
+		// You should be able to dodge out of spell casting
+		if (self.cast_finished > time)
+		{
+			self.cast_finished = time;
+			self.cast_finished_spell = ""; // important: always clear this after the spell is fired, or else it'll refire
+			self.anistate = ANISTATE_NONE;
+			sprint (self, PRINT_HIGH, "^1Spell cancelled!\n");
+		}
+
+		if (self.potion_use_finished > time) // cancel potion use
+		{
+			self.healthpot_heal_rate = self.healthpot_heal_remaining = 0;
+			self.healthpot_finished = time;
+			self.manapot_heal_rate = self.manapot_heal_remaining = 0;
+			self.manapot_finished = time;
+			self.potion_use_finished = time;
+		}
+
+		self.stamina -= 25;
+		self.dodgedir = whichdir;
+		//print (ftos(self.dodgedir), "\n");
+
+		if (whichdir == 8)
+		{
+			self.godmode_finished = time + 0.35;
+			self.dodge_finished = time + 0.5;
+			if (self.main_hand != "Fishing Rod")
+				self.stepdodge_counter = time + 1;
+			self.anistate = ANISTATE_STEPDODGE;
+		}
+		else
+		{
+			self.godmode_finished = time + 0.2;
+			self.dodge_finished = time + 0.8;
+			self.anistate = ANISTATE_DODGE;
+		}
+
+		self.velocitypush_finished = self.dodge_finished;
+		self.lockview_finished = self.dodge_finished;
+		self.stagger_finished = time; // remove stagger on dodge
+
+		Player_RemoveCrouch(); // remove crouch
+	}
+};
+
+// camera toggle from csqc -> ssqc for various reasons
+void(float toggle) CSEv_CameraToggle_f =
+{
+	if (self.menu != MENU_OFF)
+		return;
+
+	if (!toggle)
+		self.camera_toggle = FALSE;
+	else
+		self.camera_toggle = TRUE;
+};
+
+// pitch update from CSQC
+void(vector ang) CSEv_PitchUpdate_v =
+{
+	if (!ang)
+		return;
+
+	makevectors (ang);
+	self.angles_x = ang_x;
+	self.fixangle = TRUE;
+};
+
+void() CSEv_PlayerCrouch =
+{
+	if (!self.loggedin)
+		return;
+	if (self.blocking)
+		return;
+	if (self.deadflag == DEAD_DEAD || self.health <= 0)
+		return;
+	if (self.potion_use_finished > time)
+		return;
+	if (self.bonfire)
+		return;
+	if (self.melee_finished > time)
+		return;
+	if (self.fishcast_finished > time) // fishing
+		return;
+	if (self.fishing_finished > time) // fishing
+		return;
+	if (self.stagger_finished > time)
+		return;
+	if (self.cancast_finished > time) // for insta-cast spells
+		return;
+	if (self.cast_finished > time)
+		return;
+	if (self.spellani_finished > time)
+		return;
+
+	// --- Entering crouch ---
+	if (!self.crouch)
+	{
+		setsize(self, [-16, -16, 0], [16, 16, 28]);
+		self.view_ofs = [0, 0, 24];
+		self.crouch = TRUE;
+	}
+	else
+		Player_RemoveCrouch();
+};
+
+void() SV_RunClientCommand =
+{
+	input_buttons &= ~2; // taking over +jump
+	Tremor_PlayerPhysics(self); // sh_physics.qc, also used by client prediction
+};
+
+// function used for helping developer placing objects in terrain mode + cheats 
+void() Player_DeveloperBind =
+{
+	if (cvar("developer") > 0 ||  cvar("sv_cheats") > 0)
+	{
+		string pos_x = ftos(self.origin_x);
+		string pos_y = ftos(self.origin_y);
+		string pos_z = ftos(self.origin_z);
+
+		string ang_x = ftos(self.angles_x);
+		string ang_y = ftos(self.angles_y);
+		string ang_z = ftos(self.angles_z);
+
+		sprint(self, PRINT_HIGH, "Coords: ", pos_x, " ", pos_y, " ", pos_z);
+		sprint(self, PRINT_HIGH, "\nAngles: ", ang_x, " ", ang_y, "\n");
+	}
+
+	if (cvar("sv_cheats") > 0) // give cheat stats
+	{
+		self.skillpoints = 99999;
+		self.gold = 99999;
+		self.level ++;
+		self.mana = self.max_mana;
+		self.health = self.max_health;
+
+		AddToInventory(self, "Health Potion", 1);
+		AddToInventory(self, "Mana Potion", 1);
+		AddToInventory(self, "Small Fish", 10); // debug item
+
+		AddToInventory(self, "Health Potion", 1);
+		AddToInventory(self, "Mana Potion", 1);
+		AddToInventory(self, "Small Fish", 10); // debug item
+
+	}
+};
+
+// called from CSQC ("show_character" console command)
+void() CSEv_PlayerShowStats = 
+{
+	if (self.deadflag != DEAD_NO)
+		return;
+	
+	if (self.menu == MENU_CHARACTER)
+	{
+		self.menushut_finished = time + 0.2; // prevent +attack misfire
+		self.menu = MENU_OFF;
+		Client_PlaySound(self, "menu/menu_close.wav"); // sound
+	}
+	else if (self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
+	{
+		if (self.menu == MENU_OFF)
+			Client_PlaySound(self, "menu/menu_open.wav"); // sound
+		else
+			Client_PlaySound(self, "menu/menu_next.wav"); // sound
+		self.menu = MENU_CHARACTER;
+	}
+};
+
+// called from CSQC ("show_inventory" console command + button)
+void() CSEv_PlayerShowInventory = 
+{
+	if (self.deadflag != DEAD_NO)
+		return;
+
+	if (self.menu == MENU_INVENTORY)
+	{
+		self.menushut_finished = time + 0.2; // prevent +attack misfire
+		self.menu = MENU_OFF;
+		Client_PlaySound(self, "menu/menu_close.wav"); // sound
+	}
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
+	{
+		if (self.menu == MENU_OFF)
+			Client_PlaySound(self, "menu/menu_open.wav"); // sound
+		else
+			Client_PlaySound(self, "menu/menu_next.wav"); // sound
+		self.menu = MENU_INVENTORY;
+	}		
+};
+
+// called from CSQC ("show_magic" console command)
+void() CSEv_PlayerShowMagic = 
+{
+	if (self.deadflag != DEAD_NO)
+		return;
+
+	if (self.menu == MENU_MAGIC)
+	{
+		self.menushut_finished = time + 0.2; // prevent +attack misfire
+		self.menu = MENU_OFF;
+		Client_PlaySound(self, "menu/menu_close.wav"); // sound
+	}
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
+	{
+		if (self.menu == MENU_OFF)
+			Client_PlaySound(self, "menu/menu_open.wav"); // sound
+		else
+			Client_PlaySound(self, "menu/menu_next.wav"); // sound
+		self.menu = MENU_MAGIC;
+	}
+};
+
+// called from CSQC ("show_questlog" console command + button)
+void() CSEv_PlayerShowQuestLog = 
+{
+	if (self.deadflag != DEAD_NO)
+		return;
+
+	if (self.menu == MENU_QUESTLOG)
+	{
+		self.menushut_finished = time + 0.2; // prevent +attack misfire
+		self.menu = MENU_OFF;
+		Client_PlaySound(self, "menu/menu_close.wav");
+	}
+	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_SOCIAL || self.menu == MENU_OFF)
+	{
+		if (self.menu == MENU_OFF)
+			Client_PlaySound(self, "menu/menu_open.wav");
+		else
+			Client_PlaySound(self, "menu/menu_next.wav");
+
+		self.menu = MENU_QUESTLOG;
+	}
+};
+
+// called from CSQC button
+void() CSEv_PlayerShowBuySell = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BUYSELL;};
+void() CSEv_PlayerShowDialogue = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_DIALOGUE;};
+void() CSEv_PlayerShowBanking = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BANKING;};
+
+// called from CSQC (PVP button)
+void() CSEv_User_TogglePVP_ =
+{
+	if (self.deadflag != DEAD_NO)
+		return;
+	if (self.pvp_autoflagged)
+		return;
+
+	if (!self.pvp)
+	{
+		sprint(self, PRINT_HIGH, "PVP: ^8Unavailable\n");
+		Client_PlaySound(self, "menu/btn_generic.wav");
+		return;
+	}
+
+	// Disable PVP
+	if (self.pvp == 1)
+	{
+		self.pvp = 2;
+		sprint(self, PRINT_HIGH, "PVP: ^2Disabled\n");
+		Client_PlaySound(self, "menu/btn_pvp.wav");
+		return;
+	}
+
+	// switch dimension hit then run the trace
+	self.dimension_hit = player_dimension_hit + 1;
+	tracebox(self.origin, self.mins, self.maxs, self.origin, MOVE_NORMAL, self);
+
+	if (trace_startsolid)
+	{
+		sprint(self, PRINT_HIGH, "PVP: ^3Can't enable, too close to another player!\n");
+		self.dimension_hit = player_dimension_hit;
+		return;
+	}
+
+	self.pvp = 1;
+	sprint(self, PRINT_HIGH, "PVP: ^1Enabled\n");
+	Client_PlaySound(self, "menu/btn_pvp.wav");
+};
+
+void() CheckImpulses =
+{
+	switch (self.impulse)
+	{
+		case 1:
+			Player_DeveloperBind(); // Debugging
+		break;
+		default:
+			break;
+	}
+	self.impulse = 0;
+};
+
+entity() get_spawn_point =
+{
+	entity spawnpoint;
+
+	for (spawnpoint = world; (spawnpoint = find(spawnpoint, classname, "info_player_start"));)
+	{
+		if (spawnpoint.spawnloc == self.spawnloc)
+			return spawnpoint;
+	}
+	return find(world, classname, "info_player_start"); // fallback: just return the first info_player_start
+};
+
+//
+// Use button
+//
+
+void() Player_Use =
+{
+	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
+	// CSEv_UseItem_s and CSEv_EquipSpell_s already refuse.
+	if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
+		return;
+
+	if (self.bonfire && self.bonfire_finished < time)
+	{
+		Player_RemoveCrouch(); // remove crouch
+		self.movetype = MOVETYPE_WALK; // start movement
+
+		string eventlog_print = "^5You stand back up ...\n";
+		EventLog(self, eventlog_print);
+		self.anistate = ANISTATE_NONE;
+		self.bonfire = FALSE;
+		self.bonfire_finished = time + 1; // fixes input bleed
+		self.pvp_autoflagged = FALSE;
+		self.pvpenable_count = 0;
+		CSEv_Player_SaveChar(self, 0); // full save
+		return;
+	}
+
+	if (self.menu)
+		return;
+
+	makevectors (self.angles);
+	vector source = self.origin;
+	source = self.origin + self.view_ofs;
+	traceline (source, source + v_forward * USEDISTANCE, MOVE_ENTCHAIN, self);
+
+	if (trace_ent.th_use)
+	{
+		trace_ent.user = self;
+		trace_ent.think = trace_ent.th_use;
+		trace_ent.nextthink = time + 0.1;
+	}
+	else
+		sprint(self, PRINT_HIGH, "There's nothing there ...\n");
+
+	self.button3_pressed = TRUE;
+};
+
+//
+// Block button
+//
+
+void() Player_ShieldBlock =
+{
+	if (self.blockvalue <= 0)
+		return;
+	if (self.fishcast_finished > time) // fishing
+		return;
+	if (self.fishing_finished > time) // fishing
+		return;
+
+	if (self.melee_finished < time && self.stagger_finished < time)
+	{
+		if (!self.blocking)
+		{
+			if (self.parry_finished < time && self.parry_cooldown_finished < time)
+			{
+				self.parry_finished = time + 0.135; // success window
+				self.parry_cooldown_finished = time + 0.8;
+			}			
+		}
+		self.blocking = TRUE;
+	}
+	else
+		self.blocking = FALSE;
+};
+
+//
+// Fall Damage
+//
+
+float() FallDamage_MediumMul =
+{
+    if (self.waterlevel >= 3)
+        return FALL_WATER_MUL_LVL3;
+    if (self.waterlevel >= 2)
+        return FALL_WATER_MUL_LVL2;
+    if (self.watertype == CONTENT_SLIME)
+        return FALL_SLIME_MUL;
+    if (self.watertype == CONTENT_LAVA)
+        return FALL_LAVA_MUL;
+    return 1; // normal air
+};
+
+// Sliding down a steep slope (sh_physics.qc) counts as being on the ground: it isn't a fall, and only
+// the landing onto it can hurt. The physics measures each landing (pm_landspeed, PM_LandImpact): mostly
+// the speed straight into the surface, so dropping onto a steep slope hurts less than onto flat ground
+// (a long drop onto one still hurts), and jumping off a cliff onto flat ground hurts as before.
+void() FallDamage_Update =
+{
+    float grounded = (self.flags & FL_ONGROUND) || self.pm_sliding;
+
+    if (self.movetype == MOVETYPE_NOCLIP || self.health <= 0 || self.deadflag == DEAD_DEAD)
+    {
+        self.fall_maxspeed = 0;
+        self.pm_landed = FALSE;
+        self.pm_landspeed = 0;
+        self.was_onground = grounded;
+        return;
+    }
+
+    // While airborne, keep the largest downward speed seen this airtime
+    if (!grounded && !self.climbing)
+    {
+		self.inair_count += 1;
+		if (self.inair_count >= 12 && !self.waterlevel && !self.climbing && self.levitate_finished < time)
+			self.lockview_finished = time + 0.1; // lock view when leaving ground, but not over small inclines (climbing is fine)
+        float down = - self.velocity_z; // positive when falling
+        if (down > self.fall_maxspeed)
+            self.fall_maxspeed = down;
+    }
+
+    // Landing
+    if (grounded && !self.was_onground)
+    {
+		self.inair_count = 0;
+        // small guard against multiple hits in the same frame slice
+        if (time - self.last_landtime > LAND_COOLDOWN)
+        {
+            // Tremor physics measured the landing; engine physics (water etc) didn't, use the fall speed
+            float impact = self.pm_landed ? self.pm_landspeed : self.fall_maxspeed;
+            impact = impact - (self.skill_acrobatic / 2);
+            float mul = FallDamage_MediumMul(); // cushion media reduces impact
+            impact *= mul;
+
+            // Reset for next airtime *before* any early exits
+            self.fall_maxspeed = 0;
+            self.last_landtime = time;
+
+            // Soft landing sound only
+            if (impact > FALL_SOFT_SPEED && impact <= FALL_DAMAGE_SPEED)
+				sound (self, CHAN_AUTO, "land1.wav", 1, ATTN_NORM);
+            // Damage
+            else if (impact > FALL_DAMAGE_SPEED)
+            {
+                float dmg = (impact - FALL_DAMAGE_SPEED) * FALL_SCALE;
+				dmg = ceil(dmg);
+				DoDamage(self, world, dmg, TRUE);
+                sound (self, CHAN_AUTO, "land2.wav", 1, ATTN_NORM);
+            }
+        }
+        self.fall_maxspeed = 0;
+    }
+
+    if (grounded)
+    {
+        self.pm_landed = FALSE;
+        self.pm_landspeed = 0;
+    }
+    self.was_onground = grounded;
+};
+
+.float swim_stamina_finished;
+.float drowning_finished;
+void() WaterUpdate =
+{
+	// The underwater sound loop is played by the client now (Player_UnderwaterSound, cl_player.qc).
+	// It used to be stuffcmd "play"/"stopsound" from here, but FTE's stopsound command stops EVERY
+	// sound (it ignores the name), so coming up for air killed the music.
+
+	if (self.waterlevel > 1)
+	{
+		if (self.lantern)
+		{
+			sound(self, CHAN_AUTO, "lantern.wav", 0.25, ATTN_NORM);
+			sprint(self, PRINT_HIGH, strcat("Lantern is unlit\n"));
+			self.effects &= ~EF_BRIGHTLIGHT;
+			self.lantern = FALSE;
+		}
+
+		float stamcalc = 0.01 + (self.skill_swim * 0.0025); // stamina calculation
+		if (self.stamina > 0)
+		{
+			if (self.swim_stamina_finished < time)
+			{
+				self.stamina -= 1;
+				self.swim_stamina_finished = time + stamcalc;
+			}
+		}
+		else
+		{
+			if (self.drowning_finished < time)
+			{
+				if (self.health > ceil(self.max_health / 5))
+					DoDamage(self, world, ceil(self.max_health / 5), TRUE); // drowning
+				else
+					DoDamage(self, world, self.max_health, TRUE); // drowned
+				self.drowning_finished = time + 3;
+			}
+		}
+	}
+};
+
+void(float speed) Player_VelocityPush =
+{
+	// Extra check to ensure that players dodgedir doesn't hang
+	if (self.dodge_finished < time && self.dodgedir != 0)
+		self.dodgedir = 0;
+
+    if (self.velocitypush_finished < time)
+        return;
+    if (!(self.flags & FL_ONGROUND))
+        return;
+    if (self.deadflag == DEAD_DEAD)
+        return;
+
+    makevectors([0, self.angles_y, 0]);
+
+	if (!self.dodgedir)
+		self.velocity = v_forward * speed;
+	else if (self.dodgedir == 1)
+		self.velocity = -v_right * speed;
+	else if (self.dodgedir == 2)
+		self.velocity = v_right * speed;
+	else if (self.dodgedir == 3)
+		self.velocity = -v_forward * speed;
+	else if (self.dodgedir == 4)
+		self.velocity = normalize((-v_right) + (-v_forward)) * speed;
+	else if (self.dodgedir == 5)
+		self.velocity = normalize((-v_right) + (v_forward)) * speed;
+	else if (self.dodgedir == 6)
+		self.velocity = normalize((v_right) + (-v_forward)) * speed;
+	else if (self.dodgedir == 7)
+		self.velocity = normalize((v_right) + (v_forward)) * speed;
+	else
+		self.velocity = -v_forward * speed;
+
+	// Stays FL_ONGROUND: the physics moves the push along the ground, so dodging down a slope
+	// follows it instead of launching you off it
+};
+
+// Helper: Check if all attack cooldowns are ready
+float() CanAttack =
+{
+    return (self.melee_finished < time &&
+            self.cancast_finished < time &&
+			self.stagger_finished < time &&
+            self.cast_finished < time &&
+			self.potion_use_finished < time &&
+            self.menushut_finished < time);
+};
+
+// Main SSQC attack function
+void() CSEv_User_StartAttack_ =
+{
+	// E1: attacking needs a logged-in player (dead / menu / bonfire are checked below;
+	// a dead player is still logged in, so the respawn branch below still runs).
+	if (!self.loggedin)
+		return;
+
+	if (self.dodge_finished > time || self.menu != MENU_OFF || self.bonfire)
+		return;
+
+	// Dead / respawn check
+	if (self.deadflag == DEAD_DEAD || self.health <= 0)
+	{
+		if (self.respawn_finished < time)
+		{
+			PlayerSpawn(3); // respawn
+			// Reset timers to avoid stuck states
+			self.melee_finished = time + 1;
+			self.cancast_finished = time;
+			self.cast_finished = time;
+			self.lockview_finished = time;
+			self.velocitypush_finished = time;
+			self.stepdodge_counter = time;
+			self.anistate = ANISTATE_NONE;
+			// E17: also reset the fishing timers, or a player who died while fishing
+			// respawns still "fishing" (weapon changes / dodging / jumping blocked until
+			// the 9999 s cast timer lapses). Fishing_ForceOff is not used here: it would
+			// also reset melee_finished to time, undoing the anti-attack guard above.
+			self.fishcast_finished = time;
+			self.fishing_finished = time;
+			return;
+		}
+		else
+			return;
+	}
+
+    // Blocking with shield
+    if (self.blocking && self.blockvalue > 0)
+    {
+        self.anistate = ANISTATE_BASH;
+        DoAttack_ShieldBash();
+        return;
+    }
+
+    // Main attack logic
+    if (!self.blocking && CanAttack())
+    {
+        float stamcalc = self.skill_endurance * 0.015;
+        float requiredStamina = self.attack_stamina - stamcalc;
+
+        if (self.stamina < requiredStamina || self.button4)
+            return;
+
+        // Deduct stamina
+        self.stamina -= requiredStamina;
+        self.attack_event_fired = FALSE;
+        self.attack_event_next = time;
+
+		// Air melee attack priority with ground distance check
+		if (!(self.flags & FL_ONGROUND) && self.attack_type != 4 && self.pressedJump)
+		{
+			if (self.main_hand != "Fishing Rod")
+			{
+				self.anistate = ANISTATE_AIRMELEE;
+				self.melee_finished = time + self.attack_speed;
+				self.velocitypush_finished = time + (self.attack_speed / 4);
+				self.lockview_finished = time + self.attack_speed;
+				return;
+			}
+			else
+			{
+				self.anistate = ANISTATE_JUMP;
+				self.melee_finished = time;
+				self.velocitypush_finished = time;
+				self.lockview_finished = time + self.attack_speed;
+
+			}
+		}
+
+        // Ground attacks
+        float nobow = FALSE;
+
+        if (self.stepdodge_counter >= time)
+        {
+            // Step counter interrupts normal attack
+            self.anistate = ANISTATE_STEPCOUNTER;
+            self.melee_finished = time + 1.5;
+            self.lockview_finished = time + 1.5;
+            self.velocitypush_finished = time + 0.75;
+            self.stepdodge_counter = time; // Turn off counter
+        }
+        else
+        {
+            // Select attack type
+            if (self.attack_type == 0)
+			{
+				if (self.main_hand == "Fishing Rod")
+					self.anistate = ANISTATE_FISHCAST;
+				else
+					self.anistate = ANISTATE_PUNCH;
+			}
+            else if (self.attack_type == 1)
+                self.anistate = ANISTATE_SLASH;
+            else if (self.attack_type == 2)
+                self.anistate = ANISTATE_STAB;
+            else if (self.attack_type == 3)
+                self.anistate = ANISTATE_SMASH;
+            else if (self.attack_type == 4)
+            {
+                string lname = string_tolower(self.off_hand);
+                if (strstrofs(lname, "bow", 0) != -1 && self.flags & FL_ONGROUND)
+                    self.anistate = ANISTATE_ARCHERY;
+                else
+                    nobow = TRUE;
+            }
+            else
+            {
+                print("Error: Unknown attack_type in User_StartAttack\n");
+                return;
+            }
+
+            // Set cooldown timers
+            if (!nobow)
+            {
+				if (self.main_hand == "Fishing Rod")
+						self.melee_finished = time + 9999;
+					else
+						self.melee_finished = time + self.attack_speed;
+
+                if (self.attack_type != 4)
+				{
+					if (self.main_hand != "Hatchet" && self.main_hand != "Mining Pick" && self.main_hand != "Fishing Rod") // job equippables do not push players
+						self.velocitypush_finished = time + (self.attack_speed / 4);
+
+					if (self.main_hand == "Fishing Rod")
+						self.lockview_finished = time + 9999;
+					else
+						self.lockview_finished = time + self.attack_speed; // bows don't lock player view
+				}
+            }
+        }
+    }
+};
+
+//
+// Special animation states sent to CSQC
+//
+
+void() Anistate_Handler =
+{
+	// Tied to stagger_finished
+	if (self.anistate == ANISTATE_STUNNED || self.anistate == ANISTATE_IMPACT)
+	{
+		if (self.stagger_finished < time)
+			self.anistate = ANISTATE_NONE;
+	}
+
+	if (self.anistate == ANISTATE_FISHCAST)
+	{
+		if (self.fishing_finished > time)
+			self.anistate = ANISTATE_FISHIDLE;
+		return;
+	}
+
+	// Tied to melee_finished
+	if (self.anistate == ANISTATE_SLASH || self.anistate == ANISTATE_STAB || self.anistate == ANISTATE_PUNCH || self.anistate == ANISTATE_BASH
+	|| self.anistate == ANISTATE_PARRY || self.anistate == ANISTATE_SMASH || self.anistate == ANISTATE_ARCHERY || self.anistate == ANISTATE_BLOCK
+	|| self.anistate == ANISTATE_AIRMELEE || self.anistate == ANISTATE_STEPCOUNTER)// || self.anistate == ANISTATE_FISHCAST)
+	{
+		if (self.anistate == ANISTATE_AIRMELEE)
+		{
+			if (self.melee_finished < time && self.flags & FL_ONGROUND)
+			{
+				Player_RemoveCrouch();
+				self.anistate = ANISTATE_NONE;
+			}
+		}
+		else
+		{
+			if (self.melee_finished < time)
+			{
+				Player_RemoveCrouch();
+				self.anistate = ANISTATE_NONE;
+			}
+		}
+	}
+
+	// Tied to spellani_finished
+	if (self.anistate == ANISTATE_CASTAOE || self.anistate == ANISTATE_CASTTARGET || self.anistate == ANISTATE_CASTSELF)
+	{
+		if (self.spellani_finished < time)
+			self.anistate = ANISTATE_NONE;
+	}
+
+	// Tied to potion_use_finished
+	if (self.anistate == ANISTATE_DRINK)
+	{
+		if (self.potion_use_finished < time)
+			self.anistate = ANISTATE_NONE;
+	}
+
+	// Tied to dodge_finished
+	if (self.anistate == ANISTATE_DODGE || self.anistate == ANISTATE_STEPDODGE)
+	{
+		if (self.dodge_finished + 0.05 < time)
+		{
+			self.anistate = ANISTATE_NONE;
+			self.dodgedir = 0;
+			if (self.flags & FL_ONGROUND)
+				self.velocity_x = self.velocity_y = 0; // remove velocity from roll
+			self.melee_finished = time;
+		}
+	}
+
+	if (self.flags & FL_ONGROUND || self.levitate_finished > time)
+	{
+		if (self.anistate == ANISTATE_JUMP)
+			self.anistate = ANISTATE_NONE;
+		self.climbing = FALSE;
+	}
+};
+
+// Ran before physics
+void() PlayerPreThink =
+{
+	// use button
+	if (self.button3)
+	{
+		if (!self.button3_pressed)
+			Player_Use();
+	}
+	else
+		self.button3_pressed = FALSE;
+	
+	// block button
+	if (self.button4 && self.potion_use_finished < time && !self.menu && self.blockvalue > 0)
+	{
+		if (!self.crouch)
+			Player_ShieldBlock();
+	}
+	else
+		self.blocking = FALSE;
+
+	// player movement + speed checks
+	if (self.stagger_finished < time)
+	{
+		// attack / dodge / magic commitment / npc interaction menus
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK
+			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
+			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
+			self.maxspeed = 1;
+		else
+		{
+			if (self.maxspeed != 225 && !self.crouch)
+				self.maxspeed = 225;
+			if (self.maxspeed != 135 && self.blocking)
+				self.maxspeed = 135;
+			if ((self.crouch) && self.maxspeed != 100)
+				self.maxspeed = 100;
+		}
+	}
+	else // stagger is active
+	{
+		if (self.anistate != ANISTATE_IMPACT && self.anistate != ANISTATE_STUNNED)
+		{
+			self.anistate = ANISTATE_IMPACT;
+			self.impact_frame = time + 1; // impact frame duration
+		}
+		if (self.anistate == ANISTATE_IMPACT && self.impact_frame < time)
+			self.anistate = ANISTATE_STUNNED;
+
+		self.maxspeed = 1; // staggered speed
+	}
+
+	// removes console spam in developer mode
+	if (cvar("developer") == 0)
+	{
+		if (self.loggedin) // enforce name
+		{
+			if (self.loginname != self.netname)
+				forceinfokey(self, "name", self.loginname);
+		}
+		//else
+		//		forceinfokey(self, "name", "");
+	}
+
+	// Inventory / spell list go to CSQC only when they changed (inv_dirty / spells_dirty) or a menu
+	// was just opened. They used to be resent on the reliable channel every frame while the menu was open.
+	if (self.menu != self.menu_last_seen)
+	{
+		self.menu_last_seen = self.menu;
+		self.inv_dirty = TRUE;
+		self.spells_dirty = TRUE;
+		self.inv_full_resend = TRUE; // next inventory send is the full list (SendPlayerInventory)
+	}
+	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK) && self.inv_dirty)
+	{
+		SendPlayerInventory(self); // send inventory to CSQC
+		if (self.menu == MENU_BUYSELL)
+			Shop_SendPrices(self); // buy / sell prices for the shop screen (sv_inventory.qc)
+		self.inv_dirty = FALSE;
+	}
+	if (self.menu == MENU_MAGIC && self.spells_dirty)
+	{
+		SendMagicSpells(self); // send magic spells to CSQC
+		self.spells_dirty = FALSE;
+	}
+	// The hotbar is on screen all the time, so it goes out whenever a binding or a bound item's count changed
+	if (self.hotbar_dirty && self.loggedin && self.classname == "player")
+	{
+		Hotbar_Send(self); // sv_hotbar.qc
+		self.hotbar_dirty = FALSE;
+	}
+
+	// Guild invitations, Social screen refresh (sv_social.qc)
+	if (self.loggedin)
+	{
+		if (self.classname == "player")
+			Social_Think(self);
+	}
+
+	CheckImpulses();
+};
+
+// The only .flags bits the client reads from the network: 1 = FL_ONGROUND, 2 = FL_CLIENT
+float(entity e) Player_NetFlags =
+{
+	float f = 0;
+	if (e.flags & FL_ONGROUND)
+		f |= PMNET_ONGROUND;
+	if (e.flags & FL_CLIENT)
+		f |= PMNET_CLIENT;
+	if (e.pm_sliding)
+		f |= PMNET_SLIDING; // client prediction needs it (sh_physics.qc)
+	return f;
+};
+
+// The view pitch as sent to other clients: -90..90 degrees (+ = looking down) in 2 degree steps, fits
+// WriteChar. Other clients only use it to bend the spine (cl_anim.qc Anim_Lean), and smooth it there.
+float(entity p) Player_PitchQ =
+{
+	float a = anglemod(p.v_angle_x);
+	if (a > 180)
+		a -= 360;
+	return rint(bound(-90, a, 90) / 2);
+};
+
+// Decides which parts of the player entity changed and need sending, then remembers the sent
+// values (last_*). This is the only place last_* is written: SendEntity is called once per client
+// (and again after packet loss), so it must only write data.
+// Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
+// seen on the other end (pitch changes under 2 degrees, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
+// PLAYER_ORG_SEND_EPSILON_SQ lives in sv_defs.qc now (shared with monsters / allies).
+
+void(float flIsNew) Player_SendFlags =
+{
+    float flChanged = 0;
+    float yaw_q = Net_AngleQ(self.v_angle_y);
+    float pitch_q = Player_PitchQ(self);
+    vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
+    float netflags = Player_NetFlags(self);
+    float alpha_q = rint(self.alpha * 255);
+
+    // On first spawn, send all fields
+    if (flIsNew)
+    {
+        flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
+                    ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION |
+                    ESF_MISC | ESF_MODEL | ESF_NAME | ESF_SOCIAL;
+        self.equip_send_mask = EQUIP_SEND_ALL;
+    }
+    else
+    {
+        // ORIGIN. Moves under 1/8 unit (what other clients can see) aren't sent on their own: terrain traces can
+        // leave a standing player shifting by tiny fractions, and every one of those used to cost a full origin
+        // to every client in range. When the velocity or ground state changes too (stopping, landing) the exact
+        // origin goes with it, so the owner's prediction still starts from where the server really stopped.
+        vector org_d = self.origin - self.last_origin;
+        if (org_d * org_d > PLAYER_ORG_SEND_EPSILON_SQ)
+            flChanged |= ESF_ORIGIN;
+        else if (org_d != '0 0 0' && (vel_q != self.last_velocity || netflags != self.last_flags))
+            flChanged |= ESF_ORIGIN;
+
+        // ANGLES (yaw turns the model, the pitch only bends its spine, see Player_PreDraw / Anim_Lean)
+        if (yaw_q != self.last_yaw_q || pitch_q != self.last_pitch_q)
+            flChanged |= ESF_ANGLES;
+
+        // VELOCITY (sent in whole units)
+        if (vel_q != self.last_velocity)
+            flChanged |= ESF_VELOCITY;
+
+        // FLAGS (only FL_ONGROUND / FL_CLIENT are used by the client) / EFFECTS + ALPHA
+        if (netflags != self.last_flags)
+            flChanged |= ESF_FLAGS;
+        if (self.effects != self.last_effects || alpha_q != self.last_alpha_q)
+            flChanged |= ESF_EFFECTS;
+
+        // HEALTH
+        if (self.health != self.last_health || self.max_health != self.last_max_health)
+            flChanged |= ESF_HEALTH;
+
+        // LEVEL
+        if (self.level != self.last_level)
+            flChanged |= ESF_LEVEL;
+
+        // PVP
+        if (self.pvp != self.last_pvp)
+            flChanged |= ESF_PVP;
+
+        // EQUIPMENT: only the changed slots are written (mask, see Player_SendEntity). The mask is
+        // rebuilt from scratch on every SendFlags call (once a frame, PlayerPostThink), so a slot that
+        // changed last frame is already in last_* and won't be sent twice.
+        self.equip_send_mask = 0;
+        if (self.main_hand != self.last_main_hand) self.equip_send_mask |= EQUIP_SEND_MAINHAND;
+        if (self.off_hand != self.last_off_hand) self.equip_send_mask |= EQUIP_SEND_OFFHAND;
+        if (self.armorname != self.last_armorname) self.equip_send_mask |= EQUIP_SEND_ARMOR;
+        if (self.helmetname != self.last_helmetname) self.equip_send_mask |= EQUIP_SEND_HELMET;
+        if (self.greavesname != self.last_greavesname) self.equip_send_mask |= EQUIP_SEND_GREAVES;
+        if (self.capename != self.last_capename) self.equip_send_mask |= EQUIP_SEND_CAPE;
+        if (self.bootsname != self.last_bootsname) self.equip_send_mask |= EQUIP_SEND_BOOTS;
+        if (self.shouldersname != self.last_shouldersname) self.equip_send_mask |= EQUIP_SEND_SHOULDERS;
+        if (self.glovesname != self.last_glovesname) self.equip_send_mask |= EQUIP_SEND_GLOVES;
+        if (self.equip_send_mask) flChanged |= ESF_EQUIPMENT;
+
+        // ANIMATION
+        if (self.anistate != self.last_anistate ||
+            self.cast_finished != self.last_cast_finished ||
+            self.attack_type != self.last_attack_type ||
+            self.blocking != self.last_blocking)
+            flChanged |= ESF_ANIMATION;
+
+        // MISC small flags
+        if (self.climbing != self.last_climbing ||
+            self.bonfire != self.last_bonfire ||
+            self.crouch != self.last_crouch ||
+            self.dodgedir != self.last_dodgedir ||
+            self.stepdodge_counter != self.last_stepdodge ||
+			self.waterlevel != self.last_waterlevel ||
+			self.levitate_finished != self.last_levitate_finished ||
+			self.melee_finished != self.last_melee_finished)
+            flChanged |= ESF_MISC;
+
+        // MODEL & NAME
+        if (self.modelindex != self.last_modelindex)
+            flChanged |= ESF_MODEL;
+        if (self.netname != self.last_netname)
+            flChanged |= ESF_NAME;
+
+        // SOCIAL tags (sv_social.qc): guild and spouse names, drawn under the name;
+        // admin flag (sv_admin.qc), drawn as a gold name tag
+        if (self.guildname != self.last_guildname)
+            flChanged |= ESF_SOCIAL;
+        if (self.spouse != self.last_spouse)
+            flChanged |= ESF_SOCIAL;
+        if (self.is_admin != self.last_admin)
+            flChanged |= ESF_SOCIAL;
+    }
+
+    // --- Remember what is being sent ---
+    if (flChanged & ESF_ORIGIN)       self.last_origin = self.origin;
+    if (flChanged & ESF_ANGLES)
+    {
+        self.last_yaw_q = yaw_q;
+        self.last_pitch_q = pitch_q;
+    }
+    if (flChanged & ESF_VELOCITY)     self.last_velocity = vel_q;
+    if (flChanged & ESF_FLAGS)        self.last_flags = netflags;
+    if (flChanged & ESF_EFFECTS)
+    {
+        self.last_effects = self.effects;
+        self.last_alpha_q = alpha_q;
+    }
+    if (flChanged & ESF_MODEL)        self.last_modelindex = self.modelindex;
+    if (flChanged & ESF_NAME)         self.last_netname = self.netname;
+    if (flChanged & ESF_SOCIAL)
+    {
+        self.last_guildname = self.guildname;
+        self.last_spouse = self.spouse;
+        self.last_admin = self.is_admin;
+    }
+    if (flChanged & ESF_HEALTH)
+    {
+        self.last_health = self.health;
+        self.last_max_health = self.max_health;
+    }
+    if (flChanged & ESF_LEVEL)        self.last_level = self.level;
+    if (flChanged & ESF_PVP)          self.last_pvp = self.pvp;
+    if (flChanged & ESF_EQUIPMENT)
+    {
+        self.last_main_hand = self.main_hand;
+        self.last_off_hand = self.off_hand;
+        self.last_armorname = self.armorname;
+        self.last_helmetname = self.helmetname;
+        self.last_greavesname = self.greavesname;
+        self.last_capename = self.capename;
+        self.last_bootsname = self.bootsname;
+        self.last_shouldersname = self.shouldersname;
+        self.last_glovesname = self.glovesname;
+    }
+    if (flChanged & ESF_ANIMATION)
+    {
+        self.last_anistate = self.anistate;
+        self.last_cast_finished = self.cast_finished;
+        self.last_attack_type = self.attack_type;
+        self.last_blocking = self.blocking;
+    }
+    if (flChanged & ESF_MISC)
+    {
+        self.last_climbing = self.climbing;
+        self.last_bonfire = self.bonfire;
+        self.last_crouch = self.crouch;
+        self.last_dodgedir = self.dodgedir;
+        self.last_stepdodge = self.stepdodge_counter;
+        self.last_waterlevel = self.waterlevel;
+        self.last_levitate_finished = self.levitate_finished;
+		self.last_melee_finished = self.melee_finished;
+    }
+
+    // OR in: assigning would wipe bits raised earlier this frame that the engine hasn't picked up yet
+    self.SendFlags |= flChanged;
+};
+
+void() PlayerPostThink_Game;
+
+// Ran after physics
+void() PlayerPostThink =
+{
+	if (cvar("developer") > 0)
+		return;
+
+	PlayerPostThink_Game();
+
+	// Last, so the update sent for this tick includes what PostThink itself changed (animation state, landing,
+	// dodge pushes, stealth alpha, regen). It used to run first, so those went out one input packet later.
+	Player_SendFlags(FALSE);
+};
+
+void() PlayerPostThink_Game =
+{
+	if (!self.loggedin)
+		return;
+
+	// Deferred saves (item pickups, quest progress): written at most SAVE_DEFER_TIME seconds later
+	if (self.save_pending_time && time >= self.save_pending_time)
+		Player_FlushPendingSaves(self);
+
+	// A repeatable quest's cooldown ran out: show its "!" again
+	if (self.quest_marker_refresh && time >= self.quest_marker_refresh)
+	{
+		NPC_SendMarkers(self);
+		Quest_ScheduleMarkerRefresh(self);
+
+		// Still talking to an NPC: refresh its quest list so the greyed out quest becomes clickable
+		if (self.menu != MENU_OFF && NPC_PlayerNear(self))
+			NPC_SendDialogue(self.npc_last_talk, self);
+	}
+
+	float calc;
+
+	WaterUpdate();
+	FallDamage_Update();
+	Anistate_Handler();
+
+	if (self.deadflag == DEAD_DEAD)
+	{
+		self.anistate = ANISTATE_NONE; // CSQC handles death animation
+		return;
+	}
+
+	if (self.frags != self.level) // HACK: used to display level on the scoreboard
+		self.frags = self.level;
+	
+	if (self.pvp == 1)
+		self.dimension_hit = player_dimension_hit + 1;
+	else
+		self.dimension_hit = player_dimension_hit;
+
+	//
+	// velocity push on player: melee/dodges
+	//
+	if (self.dodgedir != 8)
+		Player_VelocityPush(200);
+	else
+		Player_VelocityPush(150); // step dodge speed
+	//
+	
+	// Health potion: ticks every 0.25 s instead of 0.1 s, healing 2.5x per tick — same total healing
+	// over the same time, but the health stat (sent on change) goes out 4x a second instead of 10x.
+	if (self.healthpot_heal_remaining > 0 && time > self.healthpot_finished) // health potion - apply ongoing healing
+	{
+		if (self.health >= self.max_health)
+			self.healthpot_heal_remaining = 0;
+
+		float tick_heal = self.healthpot_heal_rate * 2.5;
+		self.health = min(self.max_health, self.health + tick_heal);
+		self.healthpot_heal_remaining -= tick_heal;
+		self.healthpot_finished = time + 0.25; // how fast to tick
+	}
+
+	// Mana potion: same 0.25 s tick as the health potion above.
+	if (self.manapot_heal_remaining > 0 && time > self.manapot_finished) // mana potion - apply ongoing increase
+	{
+		if (self.mana >= self.max_mana)
+			self.manapot_heal_remaining = 0;
+
+		float tick_heal = self.manapot_heal_rate * 2.5;
+		self.mana = min(self.max_mana, self.mana + tick_heal);
+		self.manapot_heal_remaining -= tick_heal;
+		self.manapot_finished = time + 0.25; // how fast to tick
+	}
+
+	// not in combat
+	if (!self.incombat)
+	{
+		// health regeneration
+		if (self.healthregen_finished < time)
+		{
+			calc = 60 - (self.skill_healthregen * 0.25);
+			if (self.health < self.max_health)
+				self.health += 1;
+			else
+				self.health = self.max_health;
+			self.healthregen_finished = time + calc;
+		}
+		if (self.music == MUSIC_COMBAT) // not in combat, return to previous music
+			self.music = self.old_music;
+	}
+	else // players in combat
+	{
+		if (self.music != MUSIC_DUNGEON && self.music != MUSIC_COMBAT)
+		{
+			self.old_music = self.music;
+			self.music = MUSIC_COMBAT;
+		}
+	}
+
+	// mana regeneration
+	if (self.manaregen_finished < time)
+	{
+		calc = 60 - (self.skill_manaregen * 0.25);
+		// Companion's Blessing: +5% mana regeneration when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+		if (Marriage_SpouseNear(self))
+			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration
+		if (self.mana < self.max_mana)
+			self.mana += 1;
+		else
+			self.mana = self.max_mana;
+		self.manaregen_finished = time + calc;
+	}
+
+	// "On Fire" debuff (Fireball): ticks damage while the burn is active, in or out
+	// of combat. Fireball_OnFireTick (sv_magic.qc) is a no-op once the burn ends.
+	Fireball_OnFireTick(self);
+
+	// stamina regeneration
+	if (self.staminaregen_finished < time)
+	{
+		if (!self.blocking)
+			calc = 0.2 - (self.skill_endurance * 0.0005);
+		else
+			calc = 0.4 - (self.skill_endurance * 0.0005);
+
+		if (self.climbing || self.waterlevel > 1)
+			calc = -1;
+
+		// Check if standing still
+		if (calc != -1)
+		{
+			if (vlen(self.velocity) < 1) // basically not moving
+				calc *= 0.6667; // faster regen (1.5x)
+
+			if (self.stamina < 99)
+				self.stamina += 1;
+			else
+				self.stamina = 100;
+		}
+
+		self.staminaregen_finished = time + calc;
+	}
+
+	// PVP
+	if (self.pvp == 2)
+	{
+		if (self.pvpenable_count >= 900) // 15 minutes
+		{
+			if (self.pvp_autoflagged == FALSE)
+			{
+				self.pvp = 1;
+				self.pvp_autoflagged = TRUE;
+				string eventlog_print = "^1You've been auto flagged for PVP!\n";
+				EventLog(self, eventlog_print);
+			}
+		}
+		else // count
+		{
+			if (self.pvpenable_finished < time && !self.bonfire)
+			{
+				self.pvpenable_count += 1;
+				self.pvpenable_finished = time + 1;
+			}
+		}
+	}
+	if (self.incombat_finished < time && self.incombat)
+	{
+		self.incombat = FALSE;
+		self.incombat_finished = time;
+		eventlog_print = (strcat("^2You've left combat\n"));
+		EventLog(self, eventlog_print);
+	}
+
+	// Alpha transparency handler for crouch/sneaking
+	if (self.crouch && !self.bonfire)
+	{
+		if (self.skill_stealth >= 25) // 25 is when stealth mechanics actually kick in
+		{
+			if (!self.lantern)
+			{
+				self.alpha = 1 - (self.skill_stealth * 0.004);
+				self.colormod_x = self.colormod_y = self.colormod_z = self.alpha;
+				if (self.alpha < 0.1)
+					self.alpha = 0.1;
+				self.effects |= EF_ADDITIVE;
+			}
+			else
+			{
+				self.alpha = 1;
+				self.colormod_x = self.colormod_y = self.colormod_z = self.alpha;
+				self.effects &= ~EF_ADDITIVE;
+			}
+		}
+	}
+	else
+	{
+		self.alpha = 1;
+		self.colormod_x = self.colormod_y = self.colormod_z = self.alpha;
+		self.effects &= ~EF_ADDITIVE;
+	}
+
+	if (self.flags & FL_ONGROUND)
+	{
+		if (self.inair_swing_sfx)
+			self.inair_swing_sfx = FALSE;
+		if (self.pressedJump)
+			self.pressedJump = FALSE;
+	}
+	
+	// levitate handler
+	if (self.levitate_finished > time)
+	{
+		if (self.movetype != MOVETYPE_FLY)
+			self.movetype = MOVETYPE_FLY;
+	}
+	else
+	{
+		// Only revert if we were actually levitating
+		if (self.movetype == MOVETYPE_FLY)
+		{
+			self.movetype = MOVETYPE_WALK;
+			sound(self, CHAN_AUTO, "magic/levitateend.wav", 1, ATTN_NORM);
+		}
+	}
+
+	Player_CastMagic();
+};
+
+void() PlayerDeath =
+{
+	self.respawn_finished = time + 5;
+
+	float g = ceil(self.gold * 0.25);
+	if (self.gold > 1)
+		self.gold -= g; // drop some gold
+	string h = ftos(g);
+
+	string eventlog_print = "^1You're dead!\n";
+	EventLog(self, eventlog_print);
+
+	self.menu = MENU_OFF; // flip all menus off
+	self.incombat = FALSE;
+	self.deadflag = DEAD_DEAD;
+
+	// Dying cancels a charged spell, like jumping or dodging does: without this the cast would
+	// still fire (and charge mana) when its timer expired, from a corpse
+	self.cast_finished_spell = "";
+	self.cast_finished = 0;
+	self.radius_candamage = FALSE;
+	self.movetype = MOVETYPE_TOSS;
+	self.view_ofs = [0, 0, 4];
+	self.healthpot_heal_remaining = 0;
+	self.healthpot_heal_rate = 0;
+	self.healthpot_finished = time;
+	self.lantern = FALSE;
+
+	// E17: dying also cancels fishing (DoDamage already does, but a death that doesn't go
+	// through DoDamage — fall / lava / drowning — would otherwise leave the player fishing
+	// on respawn). Same call ClientDisconnect makes for a reused client slot.
+	Fishing_ForceOff(self);
+
+	centerprint (self, "/P^1You're Dead!\n^7--------\n\nYou've lost ^3" , h, " ^7gold!" , "\n\n^b^5Press Attack to respawn\n");
+};
+
+void(float type) PlayerSpawn =
+{
+	entity spawn_spot = get_spawn_point();
+
+	if (!type) // login screen
+	{
+		self.classname = "notloggedin";
+		self.solid = SOLID_NOT;
+		setmodel(self, string_null);
+		self.modelindex = 0;
+		if (cvar("developer") == 0)
+			self.movetype = MOVETYPE_NONE;
+		else
+			self.movetype = MOVETYPE_WALK;
+		self.health = 100;
+		self.max_health = 100;
+		self.takedamage = DAMAGE_NO;
+		setorigin(self, spawn_spot.origin + '0 0 1');
+		self.angles = spawn_spot.angles;
+		self.fixangle = TRUE;
+		setsize(self, [-16, -16, 0], [16, 16, 56]);
+		self.view_ofs = [0, 0, 48];
+		self.velocity = '0 0 0';
+
+		self.menu = MENU_LOGIN;
+		self.loggedin = FALSE;
+		self.radius_candamage = FALSE;
+
+		stuffcmd (self, sprintf("music sound/music/login.ogg\n")); // login screen music
+	}
+	else if (type == 1) // new or resumed character entry
+	{
+		self.flags |= FL_CLIENT;
+		self.classname = "player";
+		self.takedamage = DAMAGE_AIM;
+		self.movetype = MOVETYPE_WALK;
+		setsize(self, [-16, -16, 0], [16, 16, 56]);
+		self.view_ofs = [0, 0, 48];
+		self.menu = MENU_OFF;
+		self.loggedin = TRUE;
+		self.radius_candamage = TRUE;
+		self.solid = SOLID_SLIDEBOX;
+
+		self.dimension_hit = player_dimension_hit;
+		self.dimension_solid = player_dimension_solid;
+
+		self.flags |= FL_FINDABLE_NONSOLID;
+		self.crouch = FALSE;
+		self.alpha = 1;
+		self.canbackstab = TRUE; // can be backstabbed
+		self.th_die = PlayerDeath;
+
+		if (self.gender == "Male")
+		{
+			setmodel(self, "models/player_m.glb");
+			modelindex_player_m = self.modelindex;
+		}
+		else
+		{
+			setmodel(self, "models/player_f.glb");
+			modelindex_player_f = self.modelindex;
+		}
+		bprint(PRINT_HIGH, self.netname);
+		bprint(PRINT_HIGH, " enters the zone\n");
+
+		stuffcmd (self, sprintf("stopmusic\n")); // stop music playback, CSQC handles the rest
+
+		string mdl = world.model;
+		float len = strlen(mdl);
+		float is_hmp = (len >= 3 && substring(mdl, len - 3, 3) == "hmp");
+
+		if (is_hmp)
+			self.music = 2; // overwrite possible dungeon music, this will be overwritten by a trigger on load if in a town etc
+	}
+	else if (type == 2) // map transition spawn
+	{	
+		self.flags |= FL_CLIENT;
+		self.classname = "player";
+		self.takedamage = DAMAGE_AIM;
+		self.movetype = MOVETYPE_WALK;
+		setsize(self, [-16, -16, 0], [16, 16, 56]);
+		self.view_ofs = [0, 0, 48];
+		self.menu = MENU_OFF;
+		self.radius_candamage = TRUE;
+		self.solid = SOLID_SLIDEBOX;
+
+		self.dimension_hit = player_dimension_hit;
+		self.dimension_solid = player_dimension_solid;
+
+		self.flags |= FL_FINDABLE_NONSOLID;
+		self.crouch = FALSE;
+		self.alpha = 1;
+		self.canbackstab = TRUE; // can be backstabbed
+		self.th_die = PlayerDeath;
+
+		if (self.gender == "Male")
+		{
+			setmodel(self, "models/player_m.glb");
+			modelindex_player_m = self.modelindex;
+		}
+		else
+		{
+			setmodel(self, "models/player_f.glb");
+			modelindex_player_f = self.modelindex;
+		}
+		bprint(PRINT_HIGH, self.netname);
+		bprint(PRINT_HIGH, " enters the zone\n");
+
+		setorigin(self, spawn_spot.origin + '0 0 1');
+		self.angles = spawn_spot.angles;
+		self.fixangle = TRUE;
+		self.velocity = '0 0 0';
+	}
+	else // respawning from death
+	{
+		centerprint (self, ""); // clear centerprint
+		self.melee_finished = time + 1; // prevent attack on respawn
+
+		self.classname = "player";
+		self.health = self.max_health;
+		self.takedamage = DAMAGE_AIM;
+		self.movetype = MOVETYPE_WALK;
+		self.view_ofs = [0, 0, 48];
+		self.deadflag = DEAD_NO;
+		self.radius_candamage = TRUE;
+		self.solid = SOLID_SLIDEBOX;
+
+		self.dimension_hit = player_dimension_hit;
+		self.dimension_solid = player_dimension_solid;
+		
+		self.flags |= FL_FINDABLE_NONSOLID;
+		self.stamina = 100;
+		self.pvp_autoflagged = FALSE;
+		self.pvp = 0;
+		self.mana = self.max_mana;
+		self.incombat_finished = time;
+		self.crouch = FALSE;
+		self.alpha = 1;
+		self.canbackstab = TRUE; // can be backstabbed
+
+		setorigin(self, spawn_spot.origin + '0 0 1');
+		self.angles = spawn_spot.angles;
+		self.fixangle = TRUE;
+		self.velocity = '0 0 0';
+
+		CSEv_Player_SaveChar(self, 0); // full save on respawn
+	}
+};
+
+// ======================================
+// Send only changed entity data
+// Called once per client that needs an update (and again after packet loss),
+// so it only writes: the change bookkeeping is in Player_SendFlags.
+// Must match the ENT_PLAYER reader in cl_main.qc CSQC_Ent_Update.
+// ======================================
+float(entity ePVEnt, float flChanged) Player_SendEntity =
+{
+	// Too far away from this client: hide it (the engine removes it on their side and
+	// sends it again in full when it comes back in range)
+	if (!Net_InRange(ePVEnt))
+		return FALSE;
+
+	// Full precision position / velocity only for the player's own client (prediction) and demos (world).
+	// Everyone else gets the compact form (enums.qc ESF_FULLPREC).
+	float fullprec = (!ePVEnt || ePVEnt == self);
+
+	// Only the bits this function really writes data for. When the entity is new to a client (first sight,
+	// back in range, after a reconnect) FTE asks for EVERY send flag (0xffffff), and that includes 32768 =
+	// ESF_FULLPREC. Unmasked, other players' clients were told "full precision" while getting the compact
+	// origin / velocity: they read 6 bytes too many, so angles, velocity, flags, effects and the modelindex
+	// were garbage (broken skeleton) and the name lost its first 6 letters ("RenegadeC" -> "deC").
+	flChanged &= ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS | ESF_MODEL | ESF_NAME |
+		ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_SOCIAL;
+
+    // Unique identifier for player entity
+    WriteByte(MSG_ENTITY, ENT_PLAYER);
+	if (fullprec)
+		WriteShort(MSG_ENTITY, flChanged | ESF_FULLPREC); // 32768+: read back as negative, cl_main.qc adds 65536
+	else
+		WriteShort(MSG_ENTITY, flChanged);
+
+    // --- ORIGIN ---
+    if (flChanged & ESF_ORIGIN)
+    {
+		if (fullprec)
+		{
+			WriteCoord(MSG_ENTITY, self.origin_x);
+			WriteCoord(MSG_ENTITY, self.origin_y);
+			WriteCoord(MSG_ENTITY, self.origin_z);
+		}
+		else
+		{
+			Net_WriteOrgQ(self.origin_x);
+			Net_WriteOrgQ(self.origin_y);
+			Net_WriteOrgQ(self.origin_z);
+		}
+    }
+
+    // --- ANGLES --- yaw in hundredths of a degree, then the view pitch in 2 degree steps (other clients draw
+    // players with no pitch / roll, the pitch only bends the spine)
+    if (flChanged & ESF_ANGLES)
+    {
+        WriteShort(MSG_ENTITY, Net_AngleQ(self.v_angle_y));
+        WriteChar(MSG_ENTITY, Player_PitchQ(self));
+    }
+
+    // --- VELOCITY --- whole units for the owner (prediction), 8 unit steps for everyone else
+    // (they only use it to extrapolate a few ms and to pick the run / jump animation)
+    if (flChanged & ESF_VELOCITY)
+    {
+		if (fullprec)
+		{
+			WriteShort(MSG_ENTITY, rint(self.velocity_x));
+			WriteShort(MSG_ENTITY, rint(self.velocity_y));
+			WriteShort(MSG_ENTITY, rint(self.velocity_z));
+		}
+		else
+		{
+			Net_WriteVelQ(self.velocity_x);
+			Net_WriteVelQ(self.velocity_y);
+			Net_WriteVelQ(self.velocity_z);
+		}
+    }
+
+    // --- FLAGS & EFFECTS ---
+    if (flChanged & ESF_FLAGS)   WriteByte(MSG_ENTITY, Player_NetFlags(self)); // 1 = FL_ONGROUND, 2 = FL_CLIENT
+    if (flChanged & ESF_EFFECTS)
+    {
+        WriteFloat(MSG_ENTITY, self.effects);
+        WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // stealth transparency, 0 = opaque
+    }
+
+    // --- MODEL & NAME ---
+    if (flChanged & ESF_MODEL) WriteShort(MSG_ENTITY, self.modelindex);
+    if (flChanged & ESF_NAME)  WriteString(MSG_ENTITY, self.netname);
+
+    // --- HEALTH ---
+    if (flChanged & ESF_HEALTH)
+    {
+        WriteShort(MSG_ENTITY, self.health);
+        WriteShort(MSG_ENTITY, self.max_health);
+    }
+
+    // --- LEVEL & PVP ---
+    if (flChanged & ESF_LEVEL) WriteByte(MSG_ENTITY, self.level);
+    if (flChanged & ESF_PVP)   WriteByte(MSG_ENTITY, self.pvp);
+
+    // --- EQUIPMENT --- only the slots in the mask (Player_SendFlags). Mask 0 means a full send:
+    // a client seeing the entity for the first time, a reconnect, or a re-send after packet loss.
+    if (flChanged & ESF_EQUIPMENT)
+    {
+        float eqmask = self.equip_send_mask;
+        if (eqmask == 0)
+            eqmask = EQUIP_SEND_ALL;
+        WriteShort(MSG_ENTITY, eqmask);
+        if (eqmask & EQUIP_SEND_MAINHAND) WriteString(MSG_ENTITY, self.main_hand);
+        if (eqmask & EQUIP_SEND_OFFHAND) WriteString(MSG_ENTITY, self.off_hand);
+        if (eqmask & EQUIP_SEND_ARMOR) WriteString(MSG_ENTITY, self.armorname);
+        if (eqmask & EQUIP_SEND_HELMET) WriteString(MSG_ENTITY, self.helmetname);
+        if (eqmask & EQUIP_SEND_GREAVES) WriteString(MSG_ENTITY, self.greavesname);
+        if (eqmask & EQUIP_SEND_CAPE) WriteString(MSG_ENTITY, self.capename);
+        if (eqmask & EQUIP_SEND_BOOTS) WriteString(MSG_ENTITY, self.bootsname);
+        if (eqmask & EQUIP_SEND_SHOULDERS) WriteString(MSG_ENTITY, self.shouldersname);
+        if (eqmask & EQUIP_SEND_GLOVES) WriteString(MSG_ENTITY, self.glovesname);
+    }
+
+    // --- ANIMATION & ACTION STATES ---
+    if (flChanged & ESF_ANIMATION)
+    {
+        WriteByte(MSG_ENTITY, self.anistate);
+        WriteFloat(MSG_ENTITY, self.cast_finished);
+        WriteByte(MSG_ENTITY, self.attack_type);
+        WriteByte(MSG_ENTITY, self.blocking);
+    }
+
+    // --- MISC small flags ---
+    if (flChanged & ESF_MISC)
+    {
+        WriteByte(MSG_ENTITY, self.climbing);
+        WriteByte(MSG_ENTITY, self.bonfire);
+        WriteByte(MSG_ENTITY, self.crouch);
+        WriteByte(MSG_ENTITY, self.dodgedir);
+        WriteFloat(MSG_ENTITY, self.stepdodge_counter); // a timestamp, so it must be a float
+        WriteByte(MSG_ENTITY, self.waterlevel);
+        WriteFloat(MSG_ENTITY, self.levitate_finished);
+        WriteFloat(MSG_ENTITY, self.melee_finished);
+    }
+
+    // --- SOCIAL tags --- (sv_social.qc) guild and spouse names, "" = none;
+    // admin flag (sv_admin.qc) "1" = admin (gold name tag), "" = not
+    if (flChanged & ESF_SOCIAL)
+    {
+        WriteString(MSG_ENTITY, self.guildname);
+        WriteString(MSG_ENTITY, self.spouse);
+        if (self.is_admin)
+            WriteString(MSG_ENTITY, "1");
+        else
+            WriteString(MSG_ENTITY, "");
+    }
+
+    return TRUE;
+};
+
+void() PutClientInServer =
+{
+    if (cvar("developer") > 0)
+        return;
+
+    player_chain_add(self);
+
+    // IMPORTANT: Register sender first
+    if (cvar("developer") == 0)
+        self.SendEntity = Player_SendEntity;
+
+    // Now force a full delta AFTER SendEntity exists
+    Player_SendFlags(TRUE);
+
+    // this is important, do not remove
+    self.loggedin = parm1;
+    self.spawnloc = parm2;
+	//
+
+	if (cvar("developer") == 0)
+		self.SendEntity = Player_SendEntity;
+
+	// map transition
+	if (self.loggedin)
+	{
+		msg_entity = self;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_LASTLOGIN);
+		multicast(self.origin, MULTICAST_ONE_R);
+
+		self.sparm_read_pending = TRUE;
+		SetCheckStringParms();
+
+		if (parm26)
+			stuffcmd (self, sprintf("toggle_camera\n")); // carry 3rd person camera state
+		return;
+	}
+	else // wipe string parms on first entrance
+	{
+		msg_entity = self;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_WIPESPARM);
+		multicast(self.origin, MULTICAST_ONE_R);
+	}
+
+	self.guid = infokey(self, INFOKEY_P_GUID);
+	if (!self.guid)
+	{
+		sprint(self, PRINT_HIGH, "Please set cl_sendguid to 1\n");
+		dropclient(self);
+		return;
+	}
+	else
+		PlayerSpawn(0);
+
+	// Send MOTD on user entry to CSQC
+	msg_entity = self;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_MOTD);
+	WriteString(MSG_MULTICAST, motd);
+	multicast(self.origin, MULTICAST_ONE_R);
+
+	// Send time of day to players CSQC
+	msg_entity = self;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_TIMEOFDAY);
+	WriteByte(MSG_MULTICAST, timeofday);
+	multicast(self.origin, MULTICAST_ONE_R);
+
+	self.worldlight = TRUE;
+};
+
+void() ClientDisconnect =
+{
+	entity m; // E30: monster being swept for this player's attacker entries
+	float ai; // E30: attacker slot index
+
+	CSEv_Player_SaveChar(self, 1); // save character on disconnect, do not update X/Y position
+
+	// A cast left running (fishcast_finished = time + 9999) would carry over to whoever gets this client slot
+	// next: frozen movement and, since 2026-12-08, locked weapons. Also makes the bobber remove itself.
+	Fishing_ForceOff(self);
+
+	// E30: the disconnecting player otherwise stays in monsters' attacker tracking
+	// (attackers[] / attacker_damage[]) until the monster dies and MonsterReward wipes it.
+	// A later player reusing this client slot could then inherit the credit, and a monster
+	// killed after the disconnect would reward a gone player. Clear this player's entries
+	// now; MonsterReward and DoDeath already skip empty slots, and RegisterAttacker treats
+	// an empty slot as free.
+	for (m = world; (m = find(m, classname, "monster")); )
+	{
+		for (ai = 0; ai < 8; ai++)
+		{
+			if (m.attackers[ai] == self)
+			{
+				m.attackers[ai] = world;
+				m.attacker_damage[ai] = 0;
+			}
+		}
+	}
+
+	// The full save above already wrote inventory and quests. Don't let deferred saves
+	// or stale menu state carry over to whoever gets this client slot next.
+	self.inv_save_pending = FALSE;
+	self.quest_save_pending = FALSE;
+	self.save_pending_time = 0;
+	self.menu_last_seen = 0;
+	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
+	Social_PlayerLeft(self); // friends / guild members see them go, social state cleared for the next client (sv_social.qc)
+
+	player_chain_remove(self); // clean up removed player
+	setmodel (self, string_null);
+	self.modelindex = 0;
+	self.solid = SOLID_NOT;
+	self.classname = "notloggedin";
+	self.loggedin = FALSE;
+	WipeParms();
+	self.SendEntity = 0; // wipe this so CSQC can clean up player ents
+
+	bprint(PRINT_HIGH, self.netname);
+	bprint(PRINT_HIGH, " has left the zone\n");
+};
+
+//
+// Saving / Loading / Map Transfer / Character creation
+//
+
+void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_ss =
+{
+	if (cvar("developer") > 0)
+		return;
+
+	if (!LOGIN_NAME) // local user tampered with lastlogin
+	{
+		sprint(self, PRINT_HIGH, "Error: Last login is invalid\n");
+		dropclient(self);
+		return;
+	}
+
+	// Only valid while transferring between maps
+	if (self.classname == "player")
+		return;
+
+	self.loginname = LOGIN_NAME;
+	self.netname = LOGIN_NAME;
+
+	// The client sends its saved login token here, never the password.
+	// CSEv_ResumeCharacter_ss also does the GUID lock check.
+	resume_by_token = TRUE;
+	resume_is_transfer = TRUE; // no "has come online" for friends (sv_social.qc)
+	CSEv_ResumeCharacter_ss(LOGIN_NAME, LOGIN_PASSWORD);
+	resume_by_token = FALSE;
+	resume_is_transfer = FALSE;
+
+	// Resuming failed (bad token / guid lock), send them back to the login screen instead of spawning them
+	if (!resume_ok)
+	{
+		self.loggedin = FALSE;
+		PlayerSpawn(0);
+		return;
+	}
+	self.zonename = ""; // clear after load
+	PlayerSpawn(2);
+	SetCheckParms(); // grab and restore parms AFTER character is resumed
+	Save_ValidatePlayer(); // no parm may leave the player in a state the loader would have rejected
+
+	if (parm25)
+		self.effects |= EF_BRIGHTLIGHT;
+};
+
+void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateNewCharacter_sss =
+{
+	if (strlen(LOGIN_NAME) < 1) // Validate the name BEFORE touching any player fields
+	{
+		sprint(self, PRINT_HIGH, "^1Please enter a character name\n");
+		return;
+	}
+	if (strlen(LOGIN_NAME) > CHARNAME_MAX)
+	{
+		sprint(self, PRINT_HIGH, strcat("^1Character name cannot be longer than ", ftos(CHARNAME_MAX), " characters\n"));
+		return;
+	}
+	if (!CharName_IsSafe(LOGIN_NAME)) // name becomes part of a file path
+	{
+		sprint(self, PRINT_HIGH, "^1Character name contains invalid characters\n");
+		return;
+	}
+	if (LOGIN_PASSWORD == "")
+	{
+		sprint(self, PRINT_HIGH, "^1Please set a password\n");
+		return;
+	}
+	if (self.classname == "player") // already in the world
+		return;
+
+	// Login throttle (audit L27, sv_saveload.qc): creating a character also costs 1001x
+	// SHA-256, so refuse before the hash runs when this client already failed too often.
+	if (!Login_ThrottleOk(self))
+	{
+		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
+		return;
+	}
+
+	self.loginname = LOGIN_NAME; // Grab login name from CSQC
+	self.gender = LOGIN_GENDER; // Grab gender from CSQC
+	self.password_hash = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD); // only the hash is kept
+	
+	string add_ext = strcat("chr/", self.loginname, ".chr");
+	float v = fopen(add_ext, FILE_READ);
+	if (v >= 0) // User exists
+	{
+		fclose(v);
+		sprint (self, PRINT_HIGH, "That characters name is already taken\n");
+		Login_FailedAttempt(self); // a wasted 1001-hash creation attempt counts against the throttle
+		return;
+	}
+	else
+	{
+		self.loggedin = TRUE;
+		self.menu = MENU_OFF; // turn off menu in CSQC
+
+		// starting stats
+		self.health = self.max_health = 100;
+		self.mana = self.max_mana = 25;
+		self.level = 1;
+		self.exp = 0;
+		self.exp_next = 100;
+		self.stamina = 100;
+		self.skillpoints = 25; // 25 skill points new players can dump into stats
+
+		// default starters
+		self.attack_power_min = 2;
+		self.attack_power_max = 6;
+		self.attack_speed = 1.2;
+		self.attack_stamina = 25;
+		self.attack_type = 1; // slashing weapon
+		self.attack_length = 64; // weapon length
+		self.main_hand = "Broken Sword";
+		self.off_hand = "Broken Buckler";
+		self.blockvalue = 4;
+		self.gold = 0;
+		self.gold_bank = 0;
+		self.exp_oldnext = 0;
+
+		// default armor
+		self.armorname = "Plain Clothes";
+		self.armorvalue = 0;
+		self.helmetname = "None";
+		self.helmetvalue = 0;
+		self.greavesname = "None";
+		self.greavesvalue = 0;
+		self.capename = "None";
+		self.capevalue = 0;
+		self.bootsname = "None";
+		self.bootsvalue = 0;
+		self.shouldersname = "None";
+		self.shouldersvalue = 0;
+		self.glovesname = "None";
+		self.glovesvalue = 0;
+		self.ring1name = "None";
+		self.ring1value = 0;
+		self.ring2name = "None";
+		self.ring2value = 0;
+		self.necklacename = "None";
+		self.necklacevalue = 0;
+		self.pvp = FALSE;
+
+		self.spell_equipped = "None";
+
+		// A reused client slot can still carry the previous occupant's marriage: clear it (and
+		// the last-login day) before the creation save, so the fresh .chr has no SPOUSE.
+		self.spouse = "";
+		self.lastlogin_days = 0;
+
+		Hotbar_Clear(self); // a new character starts with an empty hotbar
+
+		forceinfokey(self, "name", LOGIN_NAME);
+		self.displayname = self.loginname;
+		PlayerSpawn(1); // Put player in game
+		Social_NewCharacter(self); // empty friends list, no guild (sv_social.qc)
+		NPC_SendMarkers(self); // "!" over the starting quest givers
+		IssueLoginToken(self); // so "Use Last Login" works without storing the password
+		CSEv_Player_SaveChar(self, 0); // full save on creation
+		Login_ClearAttempts(self); // a successful creation ends any typo streak
+	}
+};
+
+//
+//
+//

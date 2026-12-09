@@ -689,7 +689,7 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(4, itemname);
 
 	// Magic spells
-	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate")
+	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball")
 		Player_UseItem(3, itemname);
 
 	// Equippables: main hand, armor, off hand, helmet, greaves, cape, boots, shoulders, gloves, rings, necklace. The item -> slot list is shared with the

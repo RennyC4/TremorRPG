@@ -775,6 +775,30 @@ def spell_levitate(path):
     finish(img, path)
 
 
+def spell_fireball(path):
+    img = spell_base((120, 30, 10), (40, 10, 5), None)
+    img = glow(img, (255, 140, 40, 255), (128, 150), 140, 0.9)
+    d = ImageDraw.Draw(img)
+    # flame tongues rising from the ball
+    flames = [
+        ([(92, 150), (104, 70), (118, 118), (130, 48), (144, 118), (156, 78), (166, 150)], (255, 110, 30, 255)),
+        ([(104, 150), (116, 96), (128, 128), (142, 88), (154, 150)], (255, 170, 60, 255)),
+    ]
+    for (pts, fill) in flames:
+        poly(d, pts, fill, outline=(180, 60, 10, 255), width=5)
+    img = glow(img, (255, 200, 90, 255), (128, 170), 80, 1.0)
+    d = ImageDraw.Draw(img)
+    # the ball: orange shell, bright yellow core, white-hot centre
+    d.ellipse([68, 110, 188, 230], fill=(255, 120, 30, 255), outline=(200, 60, 10, 255), width=6)
+    d.ellipse([88, 130, 168, 210], fill=(255, 200, 90, 255))
+    d.ellipse([102, 144, 154, 196], fill=(255, 245, 210, 255))
+    # embers
+    for (x, y, r) in ((60, 90, 6), (200, 80, 5), (210, 150, 7), (50, 170, 5)):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 200, 100, 230))
+    img = spell_frame(img, (230, 120, 40, 255))
+    finish(img, path)
+
+
 def spell_unknown(path):
     img = spell_base((50, 60, 80), (12, 14, 24), None)
     img = glow(img, (140, 200, 255, 255), (128, 128), 110, 0.6)
@@ -859,6 +883,7 @@ def main():
     spell_thorn(p("spell_thorn"))
     spell_lightheal(p("spell_lightheal"))
     spell_levitate(p("spell_levitate"))
+    spell_fireball(p("spell_fireball"))
     spell_unknown(p("spell_unknown"))
 
 

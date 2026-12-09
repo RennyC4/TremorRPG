@@ -98,6 +98,12 @@ void(string spellname) CSEv_EquipSpell_s =
 		self.spell_power_min = 7;
 		self.spell_power_max = 14;
 	}
+	else if (requested == "Fireball")
+	{
+		// Double Thorn's damage on contact (Thorn is 7-14)
+		self.spell_power_min = 14;
+		self.spell_power_max = 28;
+	}
 	else if (requested == "Light Heal")
 	{
 		self.spell_power_min = 25;
@@ -116,6 +122,23 @@ void(string spellname) CSEv_EquipSpell_s =
 //
 // Magic Spells
 //
+
+// Fireball tuning (2026-12-08): a 3s-cast offensive spell that launches a slightly-homing
+// projectile. On contact it explodes (radius check) for double Thorn's damage and lights
+// everyone in the blast on fire (3 damage per second for 5 seconds).
+#define FIREBALL_MANA 30          // mana per cast
+#define FIREBALL_CAST_TIME 3      // casting time in seconds
+#define FIREBALL_SPEED 700        // projectile speed in units per second
+#define FIREBALL_LIFETIME 3       // projectile fizzles after this many seconds without a hit
+#define FIREBALL_RADIUS 150       // explosion radius in units
+#define FIREBALL_DOT_DAMAGE 3     // "On Fire" damage per tick
+#define FIREBALL_DOT_DURATION 5   // "On Fire" duration in seconds
+#define FIREBALL_DOT_TICK 1       // seconds between "On Fire" ticks
+#define FIREBALL_HOMING_RANGE 500 // homing only looks this far ahead of the fireball
+
+// Fireball projectile fields (classname "fireball")
+.float fireball_damage; // base damage (rolled power + Offensive Magic bonus, set at cast)
+.float fireball_born;   // time the projectile was spawned (lifetime check)
 
 void(float damage, vector ang) Cast_Thorn =
 {
@@ -242,6 +265,219 @@ void() Cast_Levitate =
 	pointparticles(PART_MAGIC_LEVITATE, self.origin);
 };
 
+//
+// Fireball
+//
+
+float(entity targ, entity owner) Fireball_ValidTarget =
+{
+	// Shared filter for the homing scan and the explosion radius check: who may the
+	// fireball home toward and hurt. Mirrors DoDamage's own guards (sv_combat.qc) so
+	// the two never disagree about a target. Nested ifs, not &&: && doesn't
+	// short-circuit here (fteqcc.ini "flag lo false").
+	if (!targ)
+		return FALSE;
+	if (targ == owner)
+		return FALSE;
+	if (!targ.takedamage)
+		return FALSE;
+	if (targ.health <= 0)
+		return FALSE;
+	if (targ.deadflag != DEAD_NO)
+		return FALSE;
+	if (targ.godmode_finished > time)
+		return FALSE;
+	if (targ.flags & FL_ALLY) // town guards can't be hurt
+		return FALSE;
+	if (owner.flags & FL_MONSTER)
+	{
+		if (targ.flags & FL_MONSTER) // monsters can't hit each other
+			return FALSE;
+	}
+	if (owner.flags & FL_ALLY)
+	{
+		if (!(targ.flags & FL_MONSTER)) // guards only hurt monsters
+			return FALSE;
+	}
+	if (owner.classname == "player")
+	{
+		if (targ.classname == "player")
+		{
+			// PvP: both must have it on, or the blast doesn't touch them
+			if (owner.pvp != 1)
+				return FALSE;
+			if (targ.pvp != 1)
+				return FALSE;
+		}
+	}
+	return TRUE;
+};
+
+void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
+{
+	// Same pipeline as Thorn (Cast_Thorn above): armor and spell resist soak some of
+	// the blast, and a blocking target soaks more. No parry: you can't parry an explosion.
+	if (targ.armorvalue / 3 > damage)
+		damage = 1;
+	else
+		damage = damage - (targ.armorvalue / 3);
+	damage -= (targ.skill_spellresist * 0.1);
+	if (check_block(attacker, targ) && targ.blocking)
+		damage = damage - (targ.blockvalue / 3);
+
+	damage = ceil(damage);
+	DoDamage(targ, attacker, damage, FALSE);
+};
+
+void(entity targ, entity attacker) Fireball_Ignite =
+{
+	// Light the target on fire for FIREBALL_DOT_DURATION seconds. Re-igniting refreshes
+	// the duration; it never stacks the per-tick damage.
+	targ.onfire_finished = time + FIREBALL_DOT_DURATION;
+	targ.onfire_tick = time + FIREBALL_DOT_TICK; // first tick in 1s
+	targ.onfire_damage = FIREBALL_DOT_DAMAGE;
+	targ.onfire_attacker = attacker;
+
+	if (targ.classname == "player")
+		EventLog(targ, "^1You are on fire!\n");
+	pointparticles(PART_FIREBALL, targ.origin + '0 0 24');
+};
+
+void(entity fb) Fireball_Explode =
+{
+	// "origin" is an entity field name, so a local called origin confuses fteqcc
+	// ("origin is not a field"): use blast_org instead. Same for "owner" below.
+	vector blast_org = fb.origin;
+	entity caster = fb.owner;
+	float damage = fb.fireball_damage;
+
+	pointparticles(PART_FIREBALL_EXPLODE, blast_org);
+	sound(fb, CHAN_WEAPON, "magic/fireball_explode.wav", 1, ATTN_NORM);
+
+	// Radius check: everyone in the blast takes the fireball's damage and catches fire.
+	// No line-of-sight check: the blast fills the radius (it reaches around corners
+	// within 150 units). The direct hit is at distance 0, so it is always in the blast.
+	for (entity targ = findradius(blast_org, FIREBALL_RADIUS); targ; targ = targ.chain)
+	{
+		if (!Fireball_ValidTarget(targ, caster))
+			continue;
+		Fireball_DamageTarget(targ, caster, damage);
+		Fireball_Ignite(targ, caster);
+	}
+};
+
+void() Fireball_Touch =
+{
+	// Never explode on the caster (the fireball spawns just in front of them)
+	if (other == self.owner)
+		return;
+	Fireball_Explode(self);
+	remove(self);
+};
+
+void() Fireball_Think =
+{
+	// Lifetime: fizzle out if it never hits anything
+	if (time - self.fireball_born > FIREBALL_LIFETIME)
+	{
+		pointparticles(PART_FIREBALL, self.origin);
+		remove(self);
+		return;
+	}
+
+	// Trail: a burst of flame at the fireball's position every think
+	pointparticles(PART_FIREBALL, self.origin);
+
+	// Slight homing: steer toward the nearest valid enemy roughly in front of the
+	// fireball. The 10% blend per think is a gentle curve (about 6 degrees), and the
+	// forward-cone check means it can never turn around and come back.
+	entity best = world;
+	float best_dist = FIREBALL_HOMING_RANGE;
+	for (entity targ = findradius(self.origin, FIREBALL_HOMING_RANGE); targ; targ = targ.chain)
+	{
+		if (!Fireball_ValidTarget(targ, self.owner))
+			continue;
+		vector to_targ = targ.origin - self.origin;
+		float dist = vlen(to_targ);
+		if (dist >= best_dist)
+			continue;
+		if (vlen(self.velocity) > 0)
+		{
+			vector dir = normalize(self.velocity);
+			// Vector * is the dot product: below 0.5 is more than ~60 degrees off course
+			if (dir * normalize(to_targ) < 0.5)
+				continue;
+		}
+		best = targ;
+		best_dist = dist;
+	}
+	if (best != world)
+	{
+		vector dir = normalize(best.origin + '0 0 24' - self.origin); // aim at the torso
+		float speed = vlen(self.velocity);
+		self.velocity = normalize(self.velocity * 0.9 + dir * speed * 0.1) * speed;
+		self.angles = vectoangles(self.velocity);
+	}
+
+	self.nextthink = time + 0.1;
+};
+
+void(float damage) Cast_Fireball =
+{
+	// The fireball launches where the caster is looking when the 3s charge finishes
+	// (self.v_angle is the current view angles). Thorn instead takes the lock-on angle
+	// from the attack event, which is only available at cast start, not at fire time;
+	// the slight homing forgives any aim drift during the cast.
+	makevectors(self.v_angle);
+
+	sound(self, CHAN_WEAPON, "magic/fireball_cast.wav", 1, ATTN_NORM);
+
+	vector source = self.origin + v_forward * 24 + v_up * 32;
+
+	damage = damage + (self.skill_offensivemagic * 0.1); // same bonus as Thorn
+
+	entity fb = spawn();
+	fb.classname = "fireball";
+	fb.owner = self;
+	fb.fireball_damage = damage;
+	fb.movetype = MOVETYPE_FLY;
+	fb.solid = SOLID_BBOX;
+	setsize(fb, '-4 -4 -4', '4 4 4');
+	setorigin(fb, source);
+	fb.velocity = v_forward * FIREBALL_SPEED;
+	fb.angles = vectoangles(fb.velocity);
+	fb.think = Fireball_Think;
+	fb.nextthink = time + 0.1;
+	fb.touch = Fireball_Touch;
+	fb.fireball_born = time;
+};
+
+void(entity ent) Fireball_OnFireTick =
+{
+	// "On Fire" DoT tick. Called from the player postthink (sv_player.qc) and the
+	// monster think (sv_enemy_ai.qc): if the burn is active and a tick is due, deal
+	// the tick damage and show the flames. The timestamp check makes the tick rate
+	// independent of how often the caller's think runs.
+	if (ent.onfire_finished <= time)
+		return;
+	if (ent.onfire_tick > time)
+		return;
+	if (ent.health <= 0)
+		return;
+	if (ent.deadflag == DEAD_DEAD)
+		return;
+
+	entity attacker = ent.onfire_attacker;
+	// The caster may have logged out mid-burn: the fire still hurts, it just has no
+	// one to credit. DoDamage handles a world attacker safely (no feedback, no XP).
+	if (!attacker)
+		attacker = world;
+
+	DoDamage(ent, attacker, ent.onfire_damage, TRUE); // silent: no "You've taken" spam
+	pointparticles(PART_FIREBALL, ent.origin + '0 0 24');
+	ent.onfire_tick = time + FIREBALL_DOT_TICK;
+};
+
 .float casting_loop;
 void() Player_CastMagic = // called from player postthink
 {
@@ -304,6 +540,24 @@ void() Player_CastMagic = // called from player postthink
 				self.spellani_finished = time + 2; // Delay movement so animation can play
 				Cast_Levitate();
 				self.mana -= 50;
+				if (self.mana < 0)
+					self.mana = 0;
+			}
+		}
+		if (self.cast_finished_spell == "Fireball")
+		{
+			// Same re-check: the cast start check was 3 seconds ago
+			if (self.mana < FIREBALL_MANA)
+			{
+				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
+				self.cast_finished_spell = "";
+			}
+			else
+			{
+				self.anistate = ANISTATE_CASTTARGET;
+				self.spellani_finished = time + 0.5; // Delay movement so animation can play
+				Cast_Fireball(spellpower);
+				self.mana -= FIREBALL_MANA;
 				if (self.mana < 0)
 					self.mana = 0;
 			}
@@ -374,6 +628,16 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 		{
 			self.cast_finished_spell = self.spell_equipped; // this is cleared once the spell is done casting
 			self.cast_finished = time + 6; // casting time	
+		}
+		else
+			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
+	}
+	else if (self.spell_equipped == "Fireball")
+	{
+		if (self.mana >= FIREBALL_MANA)
+		{
+			self.cast_finished_spell = self.spell_equipped; // this is cleared once the spell is done casting
+			self.cast_finished = time + FIREBALL_CAST_TIME; // casting time
 		}
 		else
 			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");

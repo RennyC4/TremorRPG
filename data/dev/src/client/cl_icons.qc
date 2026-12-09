@@ -16,7 +16,7 @@
 
 // Keys (lower case, no spaces) that have a picture in gfx/icons, each one between spaces
 string ICON_ITEM_PICS = " bandithood brokenbuckler brokensword copperore fishingrod flimsybuckler hatchet healthpotion lantern lumber manapotion miningpick oldboot paddedarmor paddedboots paddedgloves paddedgreaves paddedshoulders plainclothes rustydagger scraparrow shortbow shortsword smallfish tatteredcape weddingband woodclub ";
-string ICON_SPELL_PICS = " thorn lightheal levitate ";
+string ICON_SPELL_PICS = " thorn lightheal levitate fireball ";
 
 // "Health Potion" -> "healthpotion"
 string(string name) Icon_Key =

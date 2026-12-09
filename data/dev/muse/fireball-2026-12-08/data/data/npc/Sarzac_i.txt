@@ -1,0 +1,11 @@
+5
+Spell - Thorn
+100
+Spell - Light Heal
+250
+Spell - Levitate
+5000
+Spell - Fireball
+1000
+Mana Potion
+30

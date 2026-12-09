@@ -1,0 +1,11 @@
+price=250
+description=^6Magic Spell:^2 Fireball^7
+description=
+description=^5Power:^7 14 - 28
+description=^5Type:^7 Offensive
+description=^5Cast Time:^7 3s
+description=^5Mana Use:^7 30
+description=^5Blast Radius:^7 150
+description=^5On Fire:^7 3 damage per second for 5s
+description=
+description=Hurls a ball of fire that homes toward its target and explodes on contact, setting all nearby enemies on fire

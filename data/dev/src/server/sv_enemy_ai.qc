@@ -24,6 +24,7 @@ void(vector ang) CSEv_DoAttack_Melee_v;
 void(vector ang) CSEv_DoAttack_Arrow_v;
 void(entity e) NPC_CommitState;
 void(string lootfile, vector pos) Spawn_LootChest;
+void(entity ent) Fireball_OnFireTick; // "On Fire" DoT tick (sv_magic.qc, included after this file)
 
 // range values
 float	RANGE_CLOSE				= 0;
@@ -897,6 +898,11 @@ float(float dist) AI_PlayerNearby =
 
 void() monster_ai_think =
 {
+	// "On Fire" debuff (Fireball): ticks damage while the burn is active. This is
+	// before the sleep check below, so a burning monster keeps taking damage even
+	// while idle — and the tick's DoDamage aggros it, so it won't sleep mid-burn.
+	Fireball_OnFireTick(self);
+
 	// Sleep while idle and nobody is around: no patrol movement and no updates to send.
 	// Wakes up within ~1.5s of a player coming into range, which is far outside sight_range.
 	// Nested ifs, not &&: && doesn't short-circuit here (fteqcc.ini "flag lo false"), so the player scan

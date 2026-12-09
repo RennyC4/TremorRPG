@@ -1699,6 +1699,10 @@ void() PlayerPostThink_Game =
 		self.manaregen_finished = time + calc;
 	}
 
+	// "On Fire" debuff (Fireball): ticks damage while the burn is active, in or out
+	// of combat. Fireball_OnFireTick (sv_magic.qc) is a no-op once the burn ends.
+	Fireball_OnFireTick(self);
+
 	// stamina regeneration
 	if (self.staminaregen_finished < time)
 	{

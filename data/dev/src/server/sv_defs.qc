@@ -2584,6 +2584,8 @@ var float PART_MAGIC_THORN1; // Hit target
 var float PART_MAGIC_THORN2; // Hit wall
 var float PART_MAGIC_LIGHTHEAL;
 var float PART_MAGIC_LEVITATE;
+var float PART_FIREBALL; // Fireball projectile trail + burning
+var float PART_FIREBALL_EXPLODE; // Fireball explosion
 var float PART_HEALTHPOTION;
 var float PART_MANAPOTION;
 var float PART_BLOCK;
@@ -2614,6 +2616,14 @@ var float PART_ARROW_HITWALL;
 .string spell[MAX_SPELLS];
 .float cancast_finished; // similar to quake's attack_finished
 .float levitate_finished;
+
+// "On Fire" debuff (Fireball): a burn that ticks damage for a few seconds.
+// onfire_finished is when the burn ends, onfire_tick is the next damage tick,
+// onfire_damage is the damage per tick, onfire_attacker is who lit it (DoDamage credit).
+.float onfire_finished;
+.float onfire_tick;
+.float onfire_damage;
+.entity onfire_attacker;
 
 // Day/Night
 float timeofday;

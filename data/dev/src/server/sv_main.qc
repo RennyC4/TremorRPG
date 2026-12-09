@@ -170,6 +170,8 @@ void() worldspawn =
 	PART_MAGIC_THORN2 = particleeffectnum("thornwall");
 	PART_MAGIC_LIGHTHEAL = particleeffectnum("lightheal");
 	PART_MAGIC_LEVITATE = particleeffectnum("levitate");
+	PART_FIREBALL = particleeffectnum("fireball");
+	PART_FIREBALL_EXPLODE = particleeffectnum("fireball_explode");
 	//
 
 	precache_model("models/player_m.glb");
@@ -228,6 +230,8 @@ void() worldspawn =
 	precache_sound ("magic/levitate.wav");
 	precache_sound ("magic/levitateend.wav");
 	precache_sound ("magic/casting.wav");
+	precache_sound ("magic/fireball_cast.wav");
+	precache_sound ("magic/fireball_explode.wav");
 
 	SSQC_SendValuesToCSQC();
 
