@@ -100,6 +100,16 @@ float(float f) Anim_Ease =
 	return f * f * (3 - 2 * f);
 };
 
+// TRUE when n is a moving locomotion clip (legs in a stride, not an idle): Run, Backpedal, the
+// strafes, CrouchWalk, BlockWalk
+float(string n) Anim_IsMovingClip =
+{
+	if (n == "Run" || n == "Backpedal" || n == "StrafeLeft" || n == "StrafeRight" ||
+		n == "CrouchWalk" || n == "BlockWalk")
+		return TRUE;
+	return FALSE;
+};
+
 // How long the fade from oldframe into newframe takes, 0 = snap
 float(entity e, float newframe, float oldframe) Anim_FadeLength =
 {
@@ -112,6 +122,15 @@ float(entity e, float newframe, float oldframe) Anim_FadeLength =
 
 	// Coming back from death is a respawn: snap, don't show the body getting up off the floor
 	if (oldname == "Death")
+		return 0;
+
+	// Sudden direction changes snap instead of fading: Run, Backpedal and the strafes hold the
+	// legs in opposite positions (one clip's left foot forward is the other's left foot back), so
+	// fading between two of them averages the legs together under the body and the player visibly
+	// squashes horizontally for the whole fade. A snap reads as a sharp plant-and-reverse, which
+	// is what a sudden reversal looks like anyway. Transitions involving an idle keep their fade:
+	// legs go from together to a stride (or back), which never collapses.
+	if (oldname != newname && Anim_IsMovingClip(oldname) && Anim_IsMovingClip(newname))
 		return 0;
 
 	// Attacks: short, so the swing reads instantly
