@@ -7,4 +7,4 @@ description=^5Cast Time:^7 6s
 description=^5Mana Use:^7 50
 description=^5Distance:^7 Self
 description=
-description=Allows temporary flight while draining mana
+description=Allows temporary flight

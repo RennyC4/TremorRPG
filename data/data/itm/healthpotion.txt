@@ -2,4 +2,4 @@ price=15
 description=^2Health Potion^7
 description=
 description=Restores 25% of health per use,
-description=can only carry a limited quantity
+description=can only carry 2 at a time
