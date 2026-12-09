@@ -1,0 +1,196 @@
+//
+// Water look (glsl/tremor_water.glsl, scripts/tremor_water.shader)
+//
+// The water shader has no lightmap, so it takes its lighting from cvars. This sets them from the
+// time of day and the rain, and eases between them so dawn/dusk and showers don't snap.
+// The cvars are only written when they've moved enough to see (at most 10 times a second):
+// the shader reads them as uniforms, so changing them is free (no recompile).
+//
+// set tremor_water_auto 0 to stop this touching them and tune tremor_water_* by hand.
+//
+
+var float autocvar_tremor_water_auto = 1;
+
+// The terrain water plane. world.hmp has water at exactly this height in every section
+// (_defaultwaterheight 4, and every .hms section stores 4), so it is one flat plane.
+// The engine's own terrain water is hidden (scripts/tremor_water.shader, "water" is nodraw), because
+// FTE re-queues it for every shadow-map pass and it ended up drawn several times over (flicker/stripes).
+#define WATER_PLANE_Z 4
+#define WATER_PLANE_CELL 4096   // quad size
+#define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
+
+// The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
+// because this file is compiled first and uses them.
+vector sky_sun_dir;         // unit vector towards the sun
+vector sky_moon_dir;        // unit vector towards the moon
+float sky_sun_up;           // 0 .. 1, fades in and out at the horizon
+float sky_moon_up;          // 0 .. 1, the same, and 0 in full daylight
+
+vector water_light, water_sky, water_sun;   // current (eased) values
+float water_rough;
+vector water_light_w, water_sky_w, water_sun_w; // last values written to the cvars
+float water_rough_w;
+float water_snap;           // jump straight to the targets (map load)
+float water_next_write;
+float water_phase;          // wave scroll phase, seconds (tremor_water_phase: see Water_Update)
+float water_foamphase;      // foam-line phase, seconds (tremor_water_foamphase: see Water_Update)
+
+void() Water_Init =
+{
+	// The shader registers these too, whichever runs first wins with the same defaults.
+	registercvar("tremor_water_light", "1 1 1");
+	registercvar("tremor_water_sky", "0.42 0.62 0.85");
+	registercvar("tremor_water_sun", "0.45 0.25 0.85");
+	registercvar("tremor_water_rough", "0");
+	registercvar("tremor_water_alpha", "0.6");
+	registercvar("tremor_water_phase", "0");
+	registercvar("tremor_water_foamphase", "0");
+
+	water_snap = TRUE;
+	water_next_write = 0;
+};
+
+static float(vector a, vector b) Water_Diff =
+{
+	vector d = a - b;
+	return max(fabs(d_x), max(fabs(d_y), fabs(d_z)));
+};
+
+static string(vector v) Water_Vec =
+{
+	return sprintf("%.3f %.3f %.3f", v_x, v_y, v_z);
+};
+
+// Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
+// for every view that should show water (main view, minimap).
+void(vector centre) Water_DrawPlane =
+{
+	float x, y, x0, y0, x1, y1;
+	float cx = floor(centre_x / WATER_PLANE_CELL) * WATER_PLANE_CELL;
+	float cy = floor(centre_y / WATER_PLANE_CELL) * WATER_PLANE_CELL;
+
+	if (substring(world.model, -3, 3) != "hmp")
+		return; // only the terrain world has the plane; BSP water draws itself
+
+	for (y = -WATER_PLANE_CELLS; y < WATER_PLANE_CELLS; y++)
+	{
+		y0 = cy + y * WATER_PLANE_CELL;
+		y1 = y0 + WATER_PLANE_CELL;
+		for (x = -WATER_PLANE_CELLS; x < WATER_PLANE_CELLS; x++)
+		{
+			x0 = cx + x * WATER_PLANE_CELL;
+			x1 = x0 + WATER_PLANE_CELL;
+			// texcoords = world / 64, the same as the engine's terrain water
+			R_BeginPolygon("tremor_water_plane", 0, FALSE);
+			R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
+			R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
+			R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
+			R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
+			R_EndPolygon();
+		}
+	}
+};
+
+// Every frame, from CSQC_UpdateView (after Weather_Update, which sets weather_level)
+void() Water_Update =
+{
+	vector light, sky, sun;
+	float rough, k, grey;
+
+	// The wave phase (2026-12-08): the shader used to scroll the waves with fract(e_time * speed),
+	// where speed rose with the rain — but changing a time multiplier while running makes the whole
+	// pattern jump (the tremor_wind_speed note in cl_wind.qc says the same for the leaves), and the
+	// jump grows with uptime because e_time is in the thousands after an hour. So the phase is
+	// accumulated here instead: it advances at the current speed, so a speed change only changes how
+	// fast it advances, never where it is. It wraps at 1000, which is invisible because 1000 times
+	// every scroll rate the shader uses (0.011, 0.007, -0.016, 0.021, 0.027, -0.019) is a whole
+	// number of cycles. The foam lines get their own phase for the same reason (their rate also rose
+	// with the rain). Both advance every frame, even with tremor_water_auto 0, so a hand-tuner's
+	// waves keep moving; the rate then comes from the tremor_water_rough cvar they set by hand.
+	// Written every frame, not through the 10 Hz throttle below: the shader needs them at frame rate.
+	float rough_now;
+	if (autocvar_tremor_water_auto > 0)
+		rough_now = water_rough; // eased, updated below (a frame behind: unnoticeable)
+	else
+		rough_now = bound(0, stof(cvar_string("tremor_water_rough")), 1);
+	float pdt = bound(0, frametime, 0.25);
+	water_phase += pdt * (1.0 + rough_now * 0.8);
+	if (water_phase >= 1000)
+		water_phase -= 1000;
+	water_foamphase += pdt * (0.28 + 0.14 * rough_now);
+	cvar_set("tremor_water_phase", sprintf("%.3f", water_phase));
+	cvar_set("tremor_water_foamphase", sprintf("%.3f", water_foamphase));
+
+	if (autocvar_tremor_water_auto <= 0)
+		return;
+
+	if (substring(world.model, -3, 3) != "hmp")
+	{	// dungeons / interiors: dim, no sky, no sun
+		light = '0.35 0.4 0.45';
+		sky = '0.05 0.06 0.07';
+		sun = '0 0 0';
+	}
+	else
+	{	// blend dawn / day / dusk / night with the time-of-day weights (DayNight_Update sets dn_w_* each frame)
+		light = DN_MixV('0.8 0.72 0.7', '1 1 1', '0.75 0.5 0.38', '0.16 0.18 0.28');
+		sky = DN_MixV('0.55 0.55 0.65', '0.42 0.62 0.85', '0.6 0.4 0.35', '0.05 0.07 0.13');
+		// the glint comes from where the sun and moon really are (cl_sky.qc). Each fades out at the horizon
+		// on its own, so at sunset the sun's glint dies away in the north while the moon's starts in the south.
+		sun = sky_sun_dir * (DN_Mix(0.8, 1, 0.9, 0.9) * sky_sun_up)
+			+ sky_moon_dir * (0.35 * sky_moon_up);
+	}
+
+	// rain: darker, greyer, rougher, sun mostly hidden
+	rough = bound(0, max(weather_level, storm_level), 1); // storm: rough even before the rain is at its heaviest
+	if (rough > 0)
+	{
+		light = light * (1 - 0.25 * rough);
+		grey = (sky_x + sky_y + sky_z) * (0.45 / 3);
+		sky = sky + ([grey, grey, grey] - sky) * (0.6 * rough);
+		sun = sun * (1 - 0.85 * rough);
+	}
+	if (storm_level > 0)
+		light = light * (1 - 0.25 * storm_level); // thunderstorm: darker still
+
+	if (water_snap)
+	{
+		water_light = light;
+		water_sky = sky;
+		water_sun = sun;
+		water_rough = rough;
+	}
+	else
+	{	// ease over a couple of seconds
+		k = 1 - pow(0.5, bound(0, frametime, 0.25) / 1.4); // half way every 1.4 s
+		water_light = water_light + (light - water_light) * k;
+		water_sky = water_sky + (sky - water_sky) * k;
+		water_sun = water_sun + (sun - water_sun) * k;
+		water_rough = water_rough + (rough - water_rough) * k;
+	}
+
+	if (!water_snap && cltime < water_next_write)
+		return;
+	water_next_write = cltime + 0.1;
+
+	if (water_snap || Water_Diff(water_light, water_light_w) > 0.004)
+	{
+		cvar_set("tremor_water_light", Water_Vec(water_light));
+		water_light_w = water_light;
+	}
+	if (water_snap || Water_Diff(water_sky, water_sky_w) > 0.004)
+	{
+		cvar_set("tremor_water_sky", Water_Vec(water_sky));
+		water_sky_w = water_sky;
+	}
+	if (water_snap || Water_Diff(water_sun, water_sun_w) > 0.004)
+	{
+		cvar_set("tremor_water_sun", Water_Vec(water_sun));
+		water_sun_w = water_sun;
+	}
+	if (water_snap || fabs(water_rough - water_rough_w) > 0.01)
+	{
+		cvar_set("tremor_water_rough", sprintf("%.3f", water_rough));
+		water_rough_w = water_rough;
+	}
+	water_snap = FALSE;
+};

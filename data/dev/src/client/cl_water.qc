@@ -32,6 +32,8 @@ vector water_light_w, water_sky_w, water_sun_w; // last values written to the cv
 float water_rough_w;
 float water_snap;           // jump straight to the targets (map load)
 float water_next_write;
+float water_phase;          // wave scroll phase, seconds (tremor_water_phase: see Water_Update)
+float water_foamphase;      // foam-line phase, seconds (tremor_water_foamphase: see Water_Update)
 
 void() Water_Init =
 {
@@ -41,6 +43,8 @@ void() Water_Init =
 	registercvar("tremor_water_sun", "0.45 0.25 0.85");
 	registercvar("tremor_water_rough", "0");
 	registercvar("tremor_water_alpha", "0.6");
+	registercvar("tremor_water_phase", "0");
+	registercvar("tremor_water_foamphase", "0");
 
 	water_snap = TRUE;
 	water_next_write = 0;
@@ -92,6 +96,30 @@ void() Water_Update =
 {
 	vector light, sky, sun;
 	float rough, k, grey;
+
+	// The wave phase (2026-12-08): the shader used to scroll the waves with fract(e_time * speed),
+	// where speed rose with the rain — but changing a time multiplier while running makes the whole
+	// pattern jump (the tremor_wind_speed note in cl_wind.qc says the same for the leaves), and the
+	// jump grows with uptime because e_time is in the thousands after an hour. So the phase is
+	// accumulated here instead: it advances at the current speed, so a speed change only changes how
+	// fast it advances, never where it is. It wraps at 1000, which is invisible because 1000 times
+	// every scroll rate the shader uses (0.011, 0.007, -0.016, 0.021, 0.027, -0.019) is a whole
+	// number of cycles. The foam lines get their own phase for the same reason (their rate also rose
+	// with the rain). Both advance every frame, even with tremor_water_auto 0, so a hand-tuner's
+	// waves keep moving; the rate then comes from the tremor_water_rough cvar they set by hand.
+	// Written every frame, not through the 10 Hz throttle below: the shader needs them at frame rate.
+	float rough_now;
+	if (autocvar_tremor_water_auto > 0)
+		rough_now = water_rough; // eased, updated below (a frame behind: unnoticeable)
+	else
+		rough_now = bound(0, stof(cvar_string("tremor_water_rough")), 1);
+	float pdt = bound(0, frametime, 0.25);
+	water_phase += pdt * (1.0 + rough_now * 0.8);
+	if (water_phase >= 1000)
+		water_phase -= 1000;
+	water_foamphase += pdt * (0.28 + 0.14 * rough_now);
+	cvar_set("tremor_water_phase", sprintf("%.3f", water_phase));
+	cvar_set("tremor_water_foamphase", sprintf("%.3f", water_foamphase));
 
 	if (autocvar_tremor_water_auto <= 0)
 		return;
