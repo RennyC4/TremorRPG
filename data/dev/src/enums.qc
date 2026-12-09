@@ -120,6 +120,7 @@ float() Net_ReadVelQ =
                       // Independent of the rain: a windy spell can overlap a shower, and the wind strength
                       // adds to the rain and storm wind, so a windy thunderstorm sways the trees and grass most.
 #define STAT_RENOWN 134 // Renown count (sv_expsys.qc): how many times the player renown'd, shown on the character screen (cl_hud.qc)
+#define STAT_ONFIRE 135 // "On Fire" burn end time (sv_magic.qc): when the Fireball burn ends; the client shows the debuff icon while it is in the future (cl_social.qc). Not a protocol break — an old client ignores the extra stat, a new client on an old server reads 0.
 #define RENOWN_MIN_LEVEL 100 // minimum level to Renown (sv_expsys.qc, cl_hud.qc)
 
 //

@@ -849,6 +849,18 @@ float() Social_LevitateRemaining =
 	return 0;
 };
 
+// Remaining "On Fire" burn time in seconds, 0 when not burning. The server
+// networks onfire_finished as STAT_ONFIRE (sv_main.qc), set when Fireball
+// ignites the player; it is left at the past end time when the burn expires,
+// so the icon hides itself once the burn is over.
+float() Social_OnFireRemaining =
+{
+	float remain = getstatf(STAT_ONFIRE) - time;
+	if (remain > 0)
+		return remain;
+	return 0;
+};
+
 // One buff icon: the picture, plus a hover tooltip while the mouse cursor is on
 // (toggle_cursor, or a menu). Clicking does nothing — these are not cancellable.
 void(vector pos, vector size, string pic, string id, string tip) Social_DrawBuffIcon =
@@ -880,6 +892,7 @@ void() Social_DrawBuffs =
 {
 	float spouse_near = Social_SpouseNear();
 	float lev = Social_LevitateRemaining();
+	float fire = Social_OnFireRemaining();
 	float n = 0;
 	vector size;
 	float gap;
@@ -891,16 +904,20 @@ void() Social_DrawBuffs =
 		n = n + 1;
 	if (lev > 0)
 		n = n + 1;
+	if (fire > 0)
+		n = n + 1;
 	if (n == 0)
 		return;
 
 	size = [UI(24), UI(24)];
 	gap = UI(4);
 	// Column height: each icon is 24 tall; a timed buff also has its duration line below it.
-	// (Spouse Bond has no duration; Levitate does.)
+	// (Spouse Bond has no duration; Levitate and On Fire do.)
 	total = n * size_y + (n - 1) * gap;
 	if (lev > 0)
 		total = total + UI(12); // duration line under the Levitate icon
+	if (fire > 0)
+		total = total + UI(12); // duration line under the On Fire icon
 	pos = [UI(8), (g_height - total) * 0.5];
 
 	y = pos_y;
@@ -933,6 +950,31 @@ void() Social_DrawBuffs =
 		dpos = [ipos_x + (size_x - dw) * 0.5, ipos_y + size_y + UI(1)];
 		drawstring(dpos + [UI(1), UI(1)], dur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
 		drawstring(dpos, dur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
+	if (fire > 0)
+	{
+		// "On Fire" debuff (Fireball): drawn below the buffs, same column.
+		// (Locals are function-scoped, so these use distinct names from the
+		// Levitate block above to avoid Q207 duplicates.)
+		vector fipos;
+		string fdur;
+		float fdw;
+		vector fdpos;
+
+		fipos = [pos_x, y];
+		fdur = ftos(ceil(fire));
+
+		Social_DrawBuffIcon(fipos, size, Icon_SpellPic("fireball"), "buff_onfire",
+			strcat("^1On Fire\n",
+				"^7You are burning — 3 damage per second.\n",
+				"^7", fdur, " seconds remaining"));
+
+		// Remaining time under the icon, like the duration on a WoW buff
+		fdw = stringwidth(fdur, FALSE, MENU_TEXT_SMALL);
+		fdpos = [fipos_x + (size_x - fdw) * 0.5, fipos_y + size_y + UI(1)];
+		drawstring(fdpos + [UI(1), UI(1)], fdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+		drawstring(fdpos, fdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
 		y = y + size_y + UI(12) + gap;
 	}
 };
