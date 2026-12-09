@@ -1,0 +1,13 @@
+diff --git a/data/dev/src/client/cl_icons.qc b/data/dev/src/client/cl_icons.qc
+index 7af4550..1921ad4 100644
+--- a/data/dev/src/client/cl_icons.qc
++++ b/data/dev/src/client/cl_icons.qc
+@@ -15,7 +15,7 @@
+ //
+ 
+ // Keys (lower case, no spaces) that have a picture in gfx/icons, each one between spaces
+-string ICON_ITEM_PICS = " bandithood brokenbuckler brokensword copperore fishingrod flimsybuckler hatchet healthpotion lantern lumber manapotion miningpick oldboot paddedarmor paddedboots paddedgloves paddedgreaves paddedshoulders plainclothes rustydagger scraparrow shortbow shortsword smallfish tatteredcape woodclub ";
++string ICON_ITEM_PICS = " bandithood brokenbuckler brokensword copperore fishingrod flimsybuckler hatchet healthpotion lantern lumber manapotion miningpick oldboot paddedarmor paddedboots paddedgloves paddedgreaves paddedshoulders plainclothes rustydagger scraparrow shortbow shortsword smallfish tatteredcape weddingband woodclub ";
+ string ICON_SPELL_PICS = " thorn lightheal levitate ";
+ 
+ // "Health Potion" -> "healthpotion"
