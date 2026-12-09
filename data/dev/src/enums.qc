@@ -496,8 +496,9 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Padded Gloves")
 		return EQUIP_GLOVES;
 
-	// Rings (2026-12-08): none yet. List them here with EQUIP_RING1 (never EQUIP_RING2), e.g.
-	// if (itemname == "Copper Ring") return EQUIP_RING1;
+	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
+	if (itemname == "Wedding Band")
+		return EQUIP_RING1;
 
 	// Necklaces (2026-12-08): none yet. List them here with EQUIP_NECKLACE, e.g.
 	// if (itemname == "Bone Necklace") return EQUIP_NECKLACE;

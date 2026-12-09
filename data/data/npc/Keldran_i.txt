@@ -1,4 +1,4 @@
-17
+18
 Short Sword
 200
 Health Potion
@@ -33,3 +33,5 @@ Mining Pick
 40
 Fishing Rod
 100
+Wedding Band
+2500

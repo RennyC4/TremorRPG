@@ -1574,6 +1574,11 @@ float() Marriage_TodayDays =
 // Spouse teleport (marriage tab): once an hour, overworld only, PvP off on both ends.
 #define MARRIAGE_TELEPORT_COOLDOWN 3600
 
+// Wedding Band (2026-12-08): both partners must carry one to marry. Sold by Keldran
+// for 2500 gold (data/data/npc/Keldran_i.txt); the band itself is data/data/itm/weddingband.txt.
+// The bands are not consumed: proposing and accepting only check they are carried.
+#define MARRIAGE_BAND "Wedding Band"
+
 // Days this player has been married. A marriage recorded before MARRY_DAY existed
 // (no key in the .chr) counts from when the marriage system began: no marriage can
 // predate it, and every marriage recorded so far began on that day.
@@ -2180,6 +2185,16 @@ void(string who) CSEv_SocialMarriagePropose_s =
 		Social_Notify(self, sprintf("^3%s already has a proposal waiting.", cname));
 		return;
 	}
+	if (!HasItem(self, MARRIAGE_BAND))
+	{
+		Social_Notify(self, "^1You need a Wedding Band to propose marriage. Keldran sells them for 2500 gold.");
+		return;
+	}
+	if (!HasItem(e, MARRIAGE_BAND))
+	{
+		Social_Notify(self, sprintf("^3%s does not have a Wedding Band. Both of you need one to marry.", cname));
+		return;
+	}
 
 	Marriage_ReceiveProposal(e, self.loginname);
 	Social_Notify(self, sprintf("^7Marriage proposal sent to ^5%s^7.", e.loginname));
@@ -2236,6 +2251,20 @@ void(float accept) CSEv_SocialMarriageAnswer_f =
 	if (self.gender == "" || e.gender == "" || Social_SameName(self.gender, e.gender))
 	{
 		Social_Notify(self, "^1Marriage is only between a man and a woman.");
+		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
+		return;
+	}
+	// Re-check the bands at accept time: either of them could have spent, sold, or
+	// dropped theirs since the proposal was sent.
+	if (!HasItem(self, MARRIAGE_BAND))
+	{
+		Social_Notify(self, "^1You need a Wedding Band to marry. Keldran sells them for 2500 gold.");
+		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
+		return;
+	}
+	if (!HasItem(e, MARRIAGE_BAND))
+	{
+		Social_Notify(self, sprintf("^3%s does not have a Wedding Band. Both of you need one to marry.", proposer));
 		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
 		return;
 	}
