@@ -4,6 +4,30 @@
 
 .float ally_walk; // patrolling: Walk clip instead of Run, sent with the animation byte (ALLY_ANIM_WALK, cl_main.qc)
 
+// Play an attack clip over exactly one server attack cycle (attack_speed).
+// Keep the final frame visible until the server changes the animation state.
+void(string clipname) Ally_PlayAttack =
+{
+	float clip = frameforname(self.modelindex, clipname);
+
+	if (self.frame != clip)
+	{
+		self.frame = clip;
+		self.frame1time = 0;
+	}
+
+	float duration = frameduration(self.modelindex, self.frame);
+	float rate = 1;
+
+	if (self.attack_speed > 0)
+		rate = duration / self.attack_speed;
+
+	if (self.frame1time >= duration - 0.1)
+		self.frame1time = duration - 0.1;
+	else
+		self.frame1time += frametime * rate;
+};
+
 // Picks the clip (.frame) and advances .frame1time. Blending between clips is done afterwards by Anim_Pose().
 void() Ally_Animate =
 {
@@ -34,36 +58,31 @@ void() Ally_Animate =
 
 	if (self.anistate == ANISTATE_PUNCH)
 	{
-		Anim_SetClip("Punch");
-		Anim_PlayOnce(speed);
+		Ally_PlayAttack("Punch");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_SLASH)
 	{
-		Anim_SetClip("Slash");
-		Anim_PlayOnce(speed);
+		Ally_PlayAttack("Slash");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_STAB)
 	{
-		Anim_SetClip("Stab");
-		Anim_PlayOnce(speed);
+		Ally_PlayAttack("Stab");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_SMASH)
 	{
-		Anim_SetClip("Smash");
-		Anim_PlayOnce(speed);
+		Ally_PlayAttack("Smash");
 		return;
 	}
 
 	if (self.anistate == ANISTATE_ARCHERY)
 	{
-		Anim_SetClip("Archery");
-		Anim_PlayOnce(speed);
+		Ally_PlayAttack("Archery");
 		return;
 	}
 
