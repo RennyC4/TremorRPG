@@ -1376,6 +1376,10 @@ void() CSQC_Parse_Event =
 
 	if (event == CSQC_QUEST_NOTIFY)
 	{
+		// A new notification replaces any older quest notification.
+		quest_complete_time = 0;
+		quest_complete_name = "";
+
 		quest_notify_image = "progs/q_acpt.png"; // no longer sent by the server
 		quest_notify_name = readstring();
 
@@ -1383,6 +1387,11 @@ void() CSQC_Parse_Event =
 	}
 	if (event == CSQC_QUEST_COMPLETE)
 	{
+		// Keep accepted and completed notifications mutually exclusive.
+		quest_notify_time = 0;
+		quest_notify_name = "";
+		quest_notify_image = "";
+
 		quest_complete_name = readstring();
 
 		quest_complete_time = time + 6;
