@@ -688,6 +688,10 @@ void(string itemname) CSEv_UseItem_s =
         return;
     }
 
+    // Block repeated Lantern requests before they can toggle, play sounds, or count as quest uses.
+    if (itemname == "Lantern" && self.lantern_toggle_finished > time)
+        return;
+
 	// IMPORTANT: Capital letters are considered in itemname string!
 
 	//
