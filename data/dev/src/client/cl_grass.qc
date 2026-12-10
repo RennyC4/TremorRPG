@@ -22,7 +22,7 @@
 // Cvars:
 //   tremor_grass 0/1          off / on (default 1)
 //   tremor_grass_density 0..1 fraction of the tufts drawn (default 1)
-//   tremor_grass_distance     how far it's drawn, 64 .. 4096 (default 1024); above 1280 the far ring is drawn too
+//   tremor_grass_distance     how far it's drawn, 64 .. 4096 (default 4096); above 1280 the far ring is drawn too
 //   tremor_grass_tint "r g b" / tremor_grass_tint2 "r g b"   colour on grass / grass2
 //
 // Grass switches itself off (with one console message) if gl_compress is on, d_mipcap doesn't start at 0 or
@@ -93,7 +93,7 @@ void() Grass_Init =
 	// The shader reads these as uniforms; an empty one reads as 0 (density 0 hides every tuft, tint 0 is black).
 	Grass_Cvar("tremor_grass", "1");
 	Grass_Cvar("tremor_grass_density", "1");
-	Grass_Cvar("tremor_grass_distance", "1024");
+	Grass_Cvar("tremor_grass_distance", "4096");
 	Grass_Cvar("tremor_grass_tint", "0.31 0.31 0.11");
 	Grass_Cvar("tremor_grass_tint2", "0.57 0.53 0.36");
 	Grass_Cvar("tremor_grass_debug", "0");
