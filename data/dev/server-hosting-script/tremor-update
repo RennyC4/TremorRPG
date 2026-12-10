@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+REPO="/opt/tremor/repository"
+SERVER="/opt/tremor/server"
+BRANCH="main"
+LOCK="/run/lock/tremor-update.lock"
+
+exec 9>"$LOCK"
+flock -n 9 || exit 0
+
+log() {
+    echo "[Tremor Updater] $*"
+}
+
+rcon() {
+    /usr/local/bin/tremor-rcon "$@" >/dev/null 2>&1 || true
+}
+
+# Verify repository branch.
+if [[ "$(runuser -u ubuntu -- git -C "$REPO" branch --show-current)" != "$BRANCH" ]]; then
+    log "ERROR: Repository is not on main."
+    exit 1
+fi
+
+# Never overwrite local tracked changes.
+if ! runuser -u ubuntu -- git -C "$REPO" diff --quiet ||
+   ! runuser -u ubuntu -- git -C "$REPO" diff --cached --quiet; then
+    log "ERROR: Repository has local tracked changes. Skipping."
+    exit 1
+fi
+
+log "Checking GitHub for updates..."
+runuser -u ubuntu -- git -C "$REPO" fetch origin "$BRANCH"
+
+if ! runuser -u ubuntu -- git -C "$REPO" merge-base --is-ancestor HEAD "origin/$BRANCH"; then
+    log "ERROR: Local repository cannot fast-forward to origin/main."
+    exit 1
+fi
+
+COUNT=$(runuser -u ubuntu -- git -C "$REPO" rev-list --count HEAD.."origin/$BRANCH")
+
+if [[ "$COUNT" -eq 0 ]]; then
+    log "Already up to date."
+    exit 0
+fi
+
+log "Found $COUNT new commit(s)."
+
+# Remember the previous commit before updating.
+OLD_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
+
+# Validate deployment sources.
+[[ -d "$REPO/data" ]] || {
+    log "ERROR: Repository data directory is missing."
+    exit 1
+}
+
+[[ -f "$REPO/data/qwprogs.dat" ]] || {
+    log "ERROR: qwprogs.dat is missing."
+    exit 1
+}
+
+[[ -f "$REPO/default.fmf" ]] || {
+    log "ERROR: default.fmf is missing."
+    exit 1
+}
+
+# Fast-forward repository.
+runuser -u ubuntu -- git -C "$REPO" merge --ff-only "origin/$BRANCH"
+
+NEW_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
+COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse --short=12 HEAD)
+
+# Only qwprogs.dat changes require a server restart.
+CHANGED_FILES=$(runuser -u ubuntu -- git -C "$REPO" diff \
+    --name-only "$OLD_COMMIT" "$NEW_COMMIT" -- data/qwprogs.dat)
+
+RESTART_REQUIRED=0
+
+if [[ "$CHANGED_FILES" == "data/qwprogs.dat" ]]; then
+    RESTART_REQUIRED=1
+    log "qwprogs.dat changed. Server restart required."
+else
+    log "qwprogs.dat unchanged. Deploying without restarting."
+fi
+
+# Restart only when game logic has changed.
+STOPPED=0
+
+restart_on_exit() {
+    if [[ "$STOPPED" -eq 1 ]]; then
+        log "Ensuring server is running."
+        systemctl start tremor.service || true
+    fi
+}
+
+if [[ "$RESTART_REQUIRED" -eq 1 ]]; then
+    trap restart_on_exit EXIT
+
+    log "Announcing update to players."
+    rcon say "Tremor RPG update available! Server restarting in 30 seconds."
+
+    for seconds in 20 10 5 4 3 2 1; do
+        case "$seconds" in
+            20|10) sleep 10 ;;
+            5) sleep 5 ;;
+            *) sleep 1 ;;
+        esac
+
+        rcon say "Server restart in $seconds seconds!"
+    done
+
+    log "Stopping server."
+    systemctl stop tremor.service
+    STOPPED=1
+fi
+
+install -d -o tremor -g tremor -m 0750 "$SERVER/data/data/chr"
+# Deploy updated game data.
+log "Deploying updated game data."
+
+rsync -a --delete --delay-updates --chown=tremor:tremor \
+    --exclude='/chr/***' \
+    --exclude='/data/chr/***' \
+    --exclude='/ftesrv.cfg' \
+    --exclude='/motd.txt' \
+    "$REPO/data/" "$SERVER/data/"
+
+# Update MOTD commit tracking.
+log "Updating MOTD with deployed commit."
+
+MOTD_TMP=$(mktemp)
+
+if [[ -f "$SERVER/data/motd.txt" ]]; then
+    grep -v '^Server commit: ' "$SERVER/data/motd.txt" > "$MOTD_TMP" || true
+fi
+
+# Remove trailing blank lines while preserving internal spacing.
+awk 'NF {last=NR} {lines[NR]=$0} END {for (i=1; i<=last; i++) print lines[i]}' \
+    "$MOTD_TMP" > "$MOTD_TMP.clean"
+
+mv "$MOTD_TMP.clean" "$MOTD_TMP"
+
+if [[ -s "$MOTD_TMP" ]]; then
+    printf '\n' >> "$MOTD_TMP"
+fi
+
+printf 'Server commit: %s\n' "$COMMIT" >> "$MOTD_TMP"
+
+install -o tremor -g tremor -m 644 \
+    "$MOTD_TMP" "$SERVER/data/motd.txt"
+
+rm -f "$MOTD_TMP"
+
+# Deploy default.fmf.
+log "Deploying default.fmf."
+
+install -o tremor -g tremor -m 644 \
+    "$REPO/default.fmf" "$SERVER/default.fmf"
+
+# Only start the server if we actually stopped it.
+if [[ "$STOPPED" -eq 1 ]]; then
+    log "Starting server."
+    systemctl start tremor.service
+
+    for attempt in {1..30}; do
+        if systemctl is-active --quiet tremor.service; then
+            STOPPED=0
+            break
+        fi
+        sleep 1
+    done
+
+    if [[ "$STOPPED" -eq 1 ]]; then
+        log "ERROR: Server did not become active."
+        exit 1
+    fi
+
+    trap - EXIT
+
+    rcon say "Tremor RPG is back online. Update complete!"
+else
+    log "No restart necessary. Server remains online."
+fi
+
+log "Update completed successfully."
