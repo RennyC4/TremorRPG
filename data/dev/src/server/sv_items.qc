@@ -451,6 +451,7 @@ void(float id, string itemname) Player_UseItem =
 		{
 			if (!self.bonfire)
 			{
+				self.lantern_toggle_finished = time + 1;
 				if (!self.lantern)
 				{
 					sound(self, CHAN_AUTO, "lantern.wav", 0.5, ATTN_NORM);
