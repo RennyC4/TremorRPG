@@ -261,6 +261,21 @@ void(vector pos, vector size) settings_grassdistance =
 		localcmd(sprintf("seta tremor_grass_distance %.0f\n", now));
 };
 
+// Framerate: cl_maxfps (the engine's client frame rate cap), 30 .. 165 in steps of 1.
+// The slider's step count is the number of intervals, so [30, 165, 135] = 1 fps per notch.
+// cl_maxfps is an engine cvar that always exists, so it is read with cvar() and no autocvar default is declared
+// (a menu-created default could only get in the way of the engine's own value).
+// Saved with seta, only when the value changes. Note: the slider clamps to 30..165, so a cl_maxfps outside that
+// range (0 = unlimited, or above 165) is pulled into range when the mouse is over the slider.
+void(vector pos, vector size) settings_framerate =
+{
+	float old = cvar("cl_maxfps");
+	cvar_slider(pos, size, [30, 165, 135], "cl_maxfps", "Framerate", "%.0f");
+	float now = cvar("cl_maxfps");
+	if (now != old)
+		localcmd(sprintf("seta cl_maxfps %.0f\n", now));
+};
+
 string autocvar_minimap;
 void() settings_minimap =
 {
@@ -288,7 +303,7 @@ void() settings_menu =
 	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
 
 	vector pos = [0, 0];
-	vector size = [360, 344];	// 64 taller than the other menus, for the Water Detail and Grass Distance rows
+	vector size = [360, 380];	// 100 taller than the other menus, for the Water Detail, Grass Distance and Framerate rows
 
 	sui_push_frame(pos, size);
 
@@ -353,6 +368,9 @@ void() settings_menu =
 
 	ypos += 24;
 	settings_grassdistance([xpos, ypos], [width, 32]);
+
+	ypos += 36;
+	settings_framerate([xpos, ypos], [width, 32]);
 
 	ypos = 32;
 	xpos = 8 + width + 8 + 8;
