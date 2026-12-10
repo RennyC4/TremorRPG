@@ -8,7 +8,7 @@
 !!cvarf tremor_water_alpha=0.6
 !!cvarf tremor_water_phase=0
 !!cvarf tremor_water_foamphase=0
-!!cvardf r_tremor_water_detail=1
+!!cvardf r_tremor_water_detail=2
 
 // Tremor RPG water (scripts/tremor_water.shader).
 //
