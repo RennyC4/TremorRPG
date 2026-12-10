@@ -1622,11 +1622,35 @@ void() PlayerPostThink_Game =
 
 	if (self.frags != self.level) // HACK: used to display level on the scoreboard
 		self.frags = self.level;
-	
-	if (self.pvp == 1)
-		self.dimension_hit = player_dimension_hit + 1;
-	else
-		self.dimension_hit = player_dimension_hit;
+ 	
+	// Players only collide with (and trace-hit) other players while PvP is on, or while
+	// an active spar is running. Every player is dimension_solid 2; dimension_hit gains
+	// bit 2 to make other players solid to this one. Without this a spar's Spar_CanFight
+	// bypass is never reached: melee / shield bash / Thorn tracelines pass straight through
+	// the opponent. The spar bit is only added once the two aren't overlapping (same
+	// tracebox guard as CSEv_User_TogglePVP_), so it can never trap anyone inside another
+	// player; recomputed every frame, so it drops by itself when the spar ends.
+	float want_collide = (self.pvp == 1);
+	if (!want_collide && self.spar_with != world)
+	{
+		if (Spar_CanFight(self, self.spar_with))
+		{
+			if (self.dimension_hit & 2)
+				want_collide = TRUE; // already colliding
+			else
+			{
+				self.dimension_hit = player_dimension_hit + 1;
+				tracebox(self.origin, self.mins, self.maxs, self.origin, MOVE_NORMAL, self);
+				if (!trace_startsolid)
+					want_collide = TRUE;
+			}
+		}
+	}
+
+	if (want_collide)
+ 		self.dimension_hit = player_dimension_hit + 1;
+ 	else
+ 		self.dimension_hit = player_dimension_hit;
 
 	//
 	// velocity push on player: melee/dodges
