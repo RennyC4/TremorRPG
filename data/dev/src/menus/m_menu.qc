@@ -292,6 +292,7 @@ const float MENU_MAIN = 1;
 const float MENU_SETTINGS = 2;
 const float MENU_HELP = 3;
 const float MENU_CREDITS = 4;
+const float MENU_MULTIPLAYER = 5;
 
 vector binds_scroll;
 void() settings_menu =
@@ -483,6 +484,12 @@ void() connect_mainserver =
 	{
 		if ((line = fgets(v)))
 			server_ip = line;
+		fclose(v);
+		if (server_ip == "")
+		{
+			print ("^1Empty File:^7 data/server.txt\n");
+			return;
+		}
 		localcmd(sprintf("connect %s\n", server_ip));
 		connect_text = TRUE; // flash connect message on screen
 		m_toggle(0); // close menu
@@ -490,6 +497,227 @@ void() connect_mainserver =
 	}
 	else
 		print ("^2Missing File:^7 data/server.txt\n");
+};
+
+// =====================
+// MULTIPLAYER PANEL (2026-12-10)
+// Multiplayer on the main menu opens this panel: connect to the main server
+// (address from data/server.txt, see connect_mainserver), or type a custom
+// server address + port. "Save Server" remembers the custom server in the
+// cvars tremor_srv_host / tremor_srv_port / tremor_srv_save (seta = kept in
+// the user's config) and fills the boxes in next time. With the toggle off,
+// connecting forgets any previously saved server.
+// The address is checked against a whitelist (letters, digits . - _), the port
+// must be 1-65535, so nothing typed here can break out of the connect command.
+// =====================
+#define SRV_DEFAULT_PORT_STR "27500"
+#define SRV_HOST_CHARS "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_"
+const float SRV_MAX_HOST = 64;
+const float SRV_MAX_PORT = 5;
+
+string autocvar_tremor_srv_host;
+string autocvar_tremor_srv_port;
+var float autocvar_tremor_srv_save = 0;
+
+string srv_host;
+string srv_port;
+float srv_cur_host;
+float srv_cur_port;
+float srv_save;
+string srv_error;
+
+// Returns "" when host/port are usable, otherwise a short message for the player.
+string(string host, string port) Srv_Validate =
+{
+	float i;
+	float n;
+	float p;
+	string c;
+
+	if (host == "")
+		return "Enter a server address.";
+
+	n = strlen(host);
+	if (n > SRV_MAX_HOST)
+		return "Address is too long.";
+	for (i = 0; i < n; i++)
+	{
+		c = substring(host, i, 1);
+		if (strstrofs(SRV_HOST_CHARS, c) < 0)
+			return "Address: use letters, numbers . - _ only.";
+	}
+
+	if (port != "")
+	{
+		n = strlen(port);
+		if (n > SRV_MAX_PORT)
+			return "Port must be 1-65535.";
+		for (i = 0; i < n; i++)
+		{
+			c = substring(port, i, 1);
+			if (strstrofs("0123456789", c) < 0)
+				return "Port must be a number (1-65535).";
+		}
+		p = stof(port);
+		if (p < 1)
+			return "Port must be 1-65535.";
+		if (p > 65535)
+			return "Port must be 1-65535.";
+	}
+	return "";
+};
+
+// Opens the panel, filling the boxes from the saved server if there is one.
+void() multiplayer_open =
+{
+	srv_error = "";
+	srv_cur_host = 0;
+	srv_cur_port = 0;
+	srv_save = FALSE;
+	srv_host = "";
+	srv_port = "";
+	if (autocvar_tremor_srv_save >= 1)
+	{
+		srv_save = TRUE;
+		srv_host = strcat(autocvar_tremor_srv_host, "");
+		srv_port = strcat(autocvar_tremor_srv_port, "");
+	}
+	if (srv_port == "")
+		srv_port = SRV_DEFAULT_PORT_STR;
+	current_menu = MENU_MULTIPLAYER;
+};
+
+void() connect_customserver =
+{
+	string host = strtrim(srv_host);
+	string port = strtrim(srv_port);
+	string err = Srv_Validate(host, port);
+	if (err != "")
+	{
+		srv_error = err;
+		return;
+	}
+
+	// Normalised port (drops leading zeros); empty = engine default port
+	string portclean = "";
+	string addr = host;
+	if (port != "")
+	{
+		portclean = ftos(stof(port));
+		addr = strcat(host, ":", portclean);
+	}
+
+	if (srv_save)
+	{
+		localcmd(sprintf("seta tremor_srv_host \"%s\"\n", host));
+		localcmd(sprintf("seta tremor_srv_port \"%s\"\n", portclean));
+		localcmd("seta tremor_srv_save 1\n");
+	}
+	else
+	{
+		// toggle off: don't keep this server (or an older saved one)
+		localcmd("seta tremor_srv_host \"\"\n");
+		localcmd("seta tremor_srv_port \"\"\n");
+		localcmd("seta tremor_srv_save 0\n");
+	}
+
+	srv_error = "";
+	localcmd(sprintf("connect %s\n", addr));
+	connect_text = TRUE; // flash connect message on screen
+	m_toggle(0); // close menu
+};
+
+void() multiplayer_menu =
+{
+	vector realsize = getproperty(VF_SCREENVSIZE);
+
+	// Draw background
+	vector bg_size = [realsize_x, realsize_y];
+	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+
+	vector pos = [0, 0];
+	vector size = [360, 270];
+
+	// Is a text box being typed in? Decided before the boxes are drawn, because
+	// Esc inside a box defocuses it (that Esc must not also leave the panel).
+	float typing = sui_is_last_clicked("srv_ip");
+	if (sui_is_last_clicked("srv_port"))
+		typing = TRUE;
+	if (typing)
+	{
+		// arrow keys / WASD belong to the text box, not to menu navigation
+		sui_hijack_kb_nav(KB_DIR_UP);
+		sui_hijack_kb_nav(KB_DIR_DOWN);
+		sui_hijack_kb_nav(KB_DIR_LEFT);
+		sui_hijack_kb_nav(KB_DIR_RIGHT);
+	}
+
+	sui_push_frame(pos, size);
+
+	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
+	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, 4], MENU_TEXT_MEDIUM, "Multiplayer", MENU_TEXT_1, 1, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	float xpos = 8;
+	float fullw = size_x - 16;
+
+	// Main server
+	sui_text([xpos, 32], MENU_TEXT_SMALL, "Official Server", MENU_TEXT_1, 1, 0);
+	if (my_button("mp_main", [xpos, 46], [fullw, 24], "Connect to Main Server"))
+		connect_mainserver();
+
+	sui_fill([xpos, 80], [fullw, 1], MENU_BORDER, 0.6, 0);
+
+	// Custom server
+	sui_text([xpos, 90], MENU_TEXT_SMALL, "Custom Server", MENU_TEXT_1, 1, 0);
+	sui_text([xpos, 108], MENU_TEXT_SMALL, "IP / Address", MENU_TEXT_2, 1, 0);
+	sui_text([244, 108], MENU_TEXT_SMALL, "Port", MENU_TEXT_2, 1, 0);
+
+	text_input_control("srv_ip", [xpos, 120], [228, 20], SRV_MAX_HOST, srv_host, srv_cur_host);
+	sui_cap_input_length(SRV_MAX_HOST, srv_host, srv_cur_host);
+	sui_border_box([xpos, 120], [228, 20], 1, MENU_BORDER, 0.3, 0);
+
+	text_input_control("srv_port", [244, 120], [108, 20], SRV_MAX_PORT, srv_port, srv_cur_port);
+	sui_cap_input_length(SRV_MAX_PORT, srv_port, srv_cur_port);
+	sui_border_box([244, 120], [108, 20], 1, MENU_BORDER, 0.3, 0);
+
+	// Save toggle
+	if (my_button("srv_save", [xpos, 150], [110, 20], "Save Server"))
+		srv_save = !srv_save;
+	if (srv_save)
+		sui_text([xpos + 118, 156], MENU_TEXT_SMALL, "On", '0.55 0.95 0.6', 1, 0);
+	else
+		sui_text([xpos + 118, 156], MENU_TEXT_SMALL, "Off", MENU_TEXT_2, 1, 0);
+	sui_text([xpos, 174], MENU_TEXT_SMALL, "On: remembered and filled in next time.", MENU_TEXT_2, 0.8, 0);
+
+	if (my_button("srv_connect", [xpos, 190], [fullw, 24], "Connect"))
+		connect_customserver();
+
+	if (srv_error != "")
+		sui_text([xpos, 222], MENU_TEXT_SMALL, srv_error, '1 0.45 0.45', 1, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
+	if (my_button("mp_back", [8, -8], [40, 20], "Back"))
+		current_menu = MENU_MAIN;
+
+	// Enter with the keyboard cursor: connects to the custom server while typing
+	if (typing)
+		sui_set_default_kb_focus("srv_connect");
+	else
+		sui_set_default_kb_focus("mp_main");
+
+	// Always listen for Esc (so it never closes the whole menu), but only
+	// go back when no text box was being typed in.
+	float back_pressed = sui_listen_back();
+	if (back_pressed)
+		if (!typing)
+			current_menu = MENU_MAIN;
+
+	sui_pop_frame();
 };
 
 void() singleplayer_button =
@@ -687,7 +915,7 @@ void() main_menu =
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 
 	my_button("mm_start", [0, 8], [size_x - 16, 20], "Single Player") ? singleplayer_button() : 0;
-	my_button("mm_connect", [0, 8 +24], [size_x - 16, 20], "Multiplayer") ? connect_mainserver() : 0; // rennyc
+	my_button("mm_connect", [0, 8 +24], [size_x - 16, 20], "Multiplayer") ? multiplayer_open() : 0; // opens the Multiplayer panel
 	my_button("mm_settings", [0, 8 + 48], [size_x - 16, 20], "Settings") ? current_menu = MENU_SETTINGS : 0;
 	my_button("mm_help", [0, 8 + 72], [size_x - 16, 20], "Help") ? current_menu = MENU_HELP : 0;
 	my_button("mm_credits", [0, 8 + 96], [size_x - 16, 20], "Credits") ? current_menu = MENU_CREDITS : 0;
@@ -747,6 +975,7 @@ void(vector size) root_menu =
 		case MENU_SETTINGS: settings_menu(); break;
 		case MENU_HELP: help_menu(); break;
 		case MENU_CREDITS: credits_menu(); break;
+		case MENU_MULTIPLAYER: multiplayer_menu(); break;
 		default: break;
 	}
 };
