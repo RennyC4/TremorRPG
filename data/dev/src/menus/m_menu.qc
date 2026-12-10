@@ -219,12 +219,12 @@ void() settings_lighting =
 		localcmd ("tremor_lighting simple\n");
 };
 
-// Water Detail: r_tremor_water_detail 0 Low / 1 Medium (default) / 2 High (glsl/tremor_water.glsl).
+// Water Detail: r_tremor_water_detail 0 Low / 1 Medium / 2 High (default, glsl/tremor_water.glsl).
 // The engine creates a missing autocvar from this default when the menu loads, so it must be the same
-// default as the shader's (!!cvardf r_tremor_water_detail=1): a plain "string autocvar_..." would create it
+// default as the shader's (!!cvardf r_tremor_water_detail=2): a plain "string autocvar_..." would create it
 // empty, and the water shader would then be built with an empty value.
 // Set with seta, so it's saved with the config. Changing it rebuilds the shaders (the screen may hitch once).
-var float autocvar_r_tremor_water_detail = 1;
+var float autocvar_r_tremor_water_detail = 2;
 float() settings_waterdetail_level =
 {
 	float d = autocvar_r_tremor_water_detail;
@@ -247,11 +247,11 @@ void() settings_waterdetail =
 };
 
 // Grass Distance: tremor_grass_distance (client/cl_grass.qc, glsl/tremor_grass.glsl), how far grass is drawn.
-// 256 .. 4096 in steps of 256; the default 1024 is the game's normal look. Above 1280 a second, thinner grass
+// 256 .. 4096 in steps of 256; the default 4096 is the maximum grass draw distance. Above 1280 a second, thinner grass
 // model is drawn out to the chosen distance, which costs more GPU time the further it goes.
 // The default here must match Grass_Init's, so the cvar is right even before a game has been started.
 // Saved with seta (cl_grass.qc creates it without the archive flag), only when the value changes.
-var float autocvar_tremor_grass_distance = 1024;
+var float autocvar_tremor_grass_distance = 4096;
 void(vector pos, vector size) settings_grassdistance =
 {
 	float old = autocvar_tremor_grass_distance;
