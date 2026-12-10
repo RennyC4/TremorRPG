@@ -2,36 +2,130 @@
 //setprop - put down buildings / bsps on terrain
 //
 
+
+//
+// setprop - put down buildings / bsps on terrain
+//
+
 void() set_prop =
 {
     precache_model(self.model);
 
-	self.angles = '0 0 0';
-	self.solid = SOLID_BSP;
+    self.angles = '0 0 0';
+    self.solid = SOLID_BSP;
     setmodel(self, self.model);
 
-	// Obtain other ents inside .bsps
-    int i;
-    entity newent;
     entity oself = self;
-    int numents = (int)terrain_edit(TEREDIT_ENT_COUNT);
-    for (i = 1; i < numents; i++)
+    entity newent;
+    filestream fh;
+    __variant *header;
+    __variant *entbuf;
+    string entdata;
+    int filesize, readlen, bspversion, entofs, entlen;
+    float offset, next_offset;
+    int ent_index;
+
+    // Read the BSP header and locate its entity lump.
+    //fh = fopen(strcat("data/", self.model), FILE_READ);
+	fh = fopen(strcat("", self.model), FILE_READ);
+    if (fh < 0)
     {
-		string entdata = (string)terrain_edit(TEREDIT_ENT_GET, (__variant)(int)i); // { classname foo origin "x y z" }
-		//print(sprintf("ent %i: %S\n", i, entdata));
-		if (!entdata)
-			continue; //can happen when editing
-		self = newent = spawn();
-		parseentitydata(newent, strcat("{\n", entdata, "\n}")); //reads it into the entity
-		//TODO: fix up inline model names
-		if (substring(newent.model, 0, 1) == "*")
-			newent.model = sprintf("%s:%s", newent.model, oself.model);
-		precache_model(newent.model);
-		newent.origin += oself.origin;
-		callfunction(self.classname); //gotta make sense of it by calling its spawn function
-		self = oself;
+        dprint(sprintf("[set_prop] Could not open BSP: %s\n", self.model));
+        return;
     }
+
+    filesize = fsize(fh);
+    header = memalloc(12);
+    if (!header)
+    {
+        fclose(fh);
+        return;
+    }
+
+    readlen = fread(fh, header, 12);
+    if (readlen != 12)
+    {
+        dprint(sprintf("[set_prop] Could not read BSP header: %s\n", self.model));
+        memfree(header);
+        fclose(fh);
+        return;
+    }
+
+    bspversion = (int)memgetval(header, 0);
+    entofs = (int)memgetval(header, 1);
+    entlen = (int)memgetval(header, 2);
+    memfree(header);
+
+    if (bspversion != 29 || entofs < 12 || entlen <= 0 || entofs > filesize || entlen > filesize - entofs)
+    {
+        dprint(sprintf("[set_prop] Invalid or unsupported BSP entity lump: %s (version %i, offset %i, length %i)\n", self.model, bspversion, entofs, entlen));
+        fclose(fh);
+        return;
+    }
+
+    // Read the entity lump into a null-terminated string.
+    fseek(fh, entofs);
+    entbuf = memalloc(entlen + 1);
+    if (!entbuf)
+    {
+        fclose(fh);
+        return;
+    }
+
+    memfill8(entbuf, 0, entlen + 1);
+    readlen = fread(fh, entbuf, entlen);
+    fclose(fh);
+
+    if (readlen != entlen)
+    {
+        dprint(sprintf("[set_prop] Could not read BSP entities: %s\n", self.model));
+        memfree(entbuf);
+        return;
+    }
+
+    entdata = (string)entbuf;
+
+    // Parse the embedded entities. The first entity is worldspawn.
+    offset = 0;
+    ent_index = 0;
+
+    while (offset < entlen)
+    {
+        self = newent = spawn();
+        next_offset = parseentitydata(newent, entdata, offset);
+
+        if (next_offset <= offset || next_offset > entlen)
+        {
+            remove(newent);
+            break;
+        }
+
+        offset = next_offset;
+
+        if (ent_index++ == 0)
+        {
+            remove(newent);
+            continue;
+        }
+
+        // Fix up inline model names.
+        if (substring(newent.model, 0, 1) == "*")
+            newent.model = sprintf("%s:%s", newent.model, oself.model);
+
+        if (newent.model)
+            precache_model(newent.model);
+
+        newent.origin += oself.origin;
+        callfunction(self.classname);
+        self = oself;
+    }
+
+    self = oself;
+    memfree(entbuf);
+
+    dprint(sprintf("[set_prop] Loaded %i embedded entities from %s\n", ent_index - 1, oself.model));
 };
+
 
 //
 // set_dlight - set a dynamic light

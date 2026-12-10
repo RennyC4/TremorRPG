@@ -1,1 +1,1 @@
-thinkcloud.ddns.net:27500
+40.233.93.212
