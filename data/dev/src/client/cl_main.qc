@@ -814,7 +814,14 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 					button_down = TRUE;
 
 				if (bind == "+button4")
+				{
+					if (cursor_mode)
+					{
+						button4 = FALSE;
+						return TRUE; // right-click belongs to the cursor UI, never block
+					}
 					button4 = TRUE;
+				}
 
 				return FALSE;
 			}
