@@ -2788,7 +2788,7 @@ float idle_threshold = 15; // 15 seconds until idle orbit cam is hit
 float player_idle;
 float lantern;
 var string autocvar_minimap = "full";
-string autocvar_tremor_lighting;
+var string autocvar_tremor_lighting = "full";
 float deathcam_dist;
 float thirdcam_dist;
 float thirdcam_distz;
