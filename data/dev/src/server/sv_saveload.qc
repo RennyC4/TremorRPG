@@ -193,7 +193,7 @@ float(entity p, string character_name) Login_ReconnectOk =
 	}
 
 	if (login_reconnect_last[slot] > 0 &&
-		time - login_reconnect_last[slot] > LOGIN_RECONNECT_WINDOW)
+		time - login_reconnect_last[slot] >= LOGIN_RECONNECT_WINDOW)
 	{
 		login_reconnect_attempts[slot] = 0;
 		login_reconnect_locked_until[slot] = 0;
