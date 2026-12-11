@@ -267,26 +267,31 @@ float(entity e, float dist) PM_GroundTrace =
 
 // Last position where the player wasn't stuck, used if nothing else frees them
 .vector pm_safeorigin;
+.float pm_safevalid;
 
 // Terrain collision can leave the player slightly inside the ground, which blocks all movement.
 // Try straight up first, then up and outward in 8 directions at growing distances: on a steep slope
 // the nearest free space is out from the slope, not straight up. If nothing works, go back to the last
 // position where they weren't stuck. World only, so overlapping a monster doesn't pop you around.
-.vector pm_safemaxs; // box size pm_safeorigin was checked with (standing up from a crouch grows it)
+.vector pm_safemins; // complete hull used when pm_safeorigin was checked
+.vector pm_safemaxs;
 .vector pm_snap_org;  // where the stick-to-ground snap last left the player (Tremor_PlayerPhysics)
+.vector pm_snap_mins;
 .vector pm_snap_maxs;
 void(entity e) PM_Unstick =
 {
 	// Already checked free at exactly this spot with this box: the world doesn't move, so it still is.
 	// (A standing player used to pay for this trace on every input packet.)
-	if (e.origin == e.pm_safeorigin && e.maxs == e.pm_safemaxs && e.pm_safeorigin != '0 0 0')
+	if (e.pm_safevalid && e.origin == e.pm_safeorigin && e.mins == e.pm_safemins && e.maxs == e.pm_safemaxs)
 		return;
 
 	tracebox(e.origin, e.mins, e.maxs, e.origin, MOVE_NOMONSTERS, e);
 	if (!trace_startsolid)
 	{
 		e.pm_safeorigin = e.origin;
+		e.pm_safemins = e.mins;
 		e.pm_safemaxs = e.maxs;
+		e.pm_safevalid = TRUE;
 		return;
 	}
 
@@ -314,7 +319,9 @@ void(entity e) PM_Unstick =
 			{
 				e.origin = tryorg;
 				e.pm_safeorigin = tryorg;
+				e.pm_safemins = e.mins;
 				e.pm_safemaxs = e.maxs;
+				e.pm_safevalid = TRUE;
 				return;
 			}
 		}
@@ -326,7 +333,7 @@ void(entity e) PM_Unstick =
 	}
 
 	// still stuck: back to the last free spot
-	if (e.pm_safeorigin != '0 0 0')
+	if (e.pm_safevalid)
 	{
 		tracebox(e.pm_safeorigin, e.mins, e.maxs, e.pm_safeorigin, MOVE_NOMONSTERS, e);
 		if (!trace_startsolid)
@@ -334,6 +341,8 @@ void(entity e) PM_Unstick =
 			e.origin = e.pm_safeorigin;
 			e.velocity = '0 0 0';
 		}
+		else
+			e.pm_safevalid = FALSE; // the old hull no longer fits here
 	}
 };
 
@@ -477,7 +486,7 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 	e.velocity = oldvel;
 
 	tracebox(e.origin, e.mins, e.maxs, e.origin + [0, 0, pm_stepheight], MOVE_NORMAL, e);
-	if (trace_allsolid)
+	if (trace_allsolid || trace_startsolid)
 	{
 		e.origin = nosteporg;
 		e.velocity = nostepvel;
@@ -782,7 +791,7 @@ void(entity e) Tremor_PlayerPhysics =
 	// Standing still on the world, exactly where the last snap left us: the snap below would find the same
 	// spot again, so skip its trace (an idle player used to cost it on every input packet).
 	float atrest = (ground == PM_GROUND_WALK && pm_groundent == world && e.velocity == '0 0 0'
-		&& e.origin == premoveorg && e.origin == e.pm_snap_org && e.maxs == e.pm_snap_maxs);
+		&& e.origin == premoveorg && e.origin == e.pm_snap_org && e.mins == e.pm_snap_mins && e.maxs == e.pm_snap_maxs);
 
 	// stick to the ground walking downhill / over small dips, instead of skipping off it.
 	// Walking off onto something too steep to stand on puts you on it, sliding, instead of falling.
@@ -797,6 +806,7 @@ void(entity e) Tremor_PlayerPhysics =
 				e.origin = beforesnap; // a cliff edge: nothing to stand or slide on there, fall
 		}
 		e.pm_snap_org = e.origin;
+		e.pm_snap_mins = e.mins;
 		e.pm_snap_maxs = e.maxs;
 	}
 
