@@ -449,7 +449,18 @@ float(entity e, float dt) PM_SlideMove =
 				e.velocity = '0 0 0';
 				return 3;
 			}
+			// The crease direction must be a unit vector: the raw cross product has length sin(angle between the
+			// planes), so using it as is scaled the speed by sin^2. Two terrain triangles meeting at a shallow valley
+			// or ridge line (or a steep gully) took most of your speed every time you touched both, which is what made
+			// bumpy terrain feel sticky.
 			vector crease = PM_Cross(planes[0], planes[1]);
+			float creaselen = vlen(crease);
+			if (creaselen < 0.001)
+			{
+				e.velocity = '0 0 0'; // (almost) parallel planes, nowhere to slide
+				break;
+			}
+			crease = crease * (1 / creaselen);
 			e.velocity = crease * (crease * e.velocity);
 		}
 
