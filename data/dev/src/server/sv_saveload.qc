@@ -621,16 +621,17 @@ void(entity p) Played_Report =
 	float session;
 	float elapsed;
 
-	session = p.playtime_session_total;
+	elapsed = 0;
 	if (p.playtime_session_start > 0)
 	{
 		elapsed = time - p.playtime_session_start;
-		if (elapsed > 0)
-			session = session + elapsed;
+		if (elapsed < 0)
+			elapsed = 0;
 	}
+	session = p.playtime_session_total + elapsed;
 	if (session < 0)
 		session = 0;
-	total = p.playtime_total + session;
+	total = p.playtime_total + elapsed;
 
 	Social_Notify(p, strcat("^3Total time played: ^7", Played_FormatDuration(total)));
 	Social_Notify(p, strcat("^3This session: ^7", Played_FormatDuration(session)));
