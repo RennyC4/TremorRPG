@@ -2574,12 +2574,26 @@ void() UI_DrawPlayerSummary =
 	if (subtext != "")
 		sui_text(header + [0, UI_Scale()*13], MENU_TEXT_SMALL * UI_TextScale() * 0.9, subtext, MENU_TEXT_1, 1, 0);
 
-	// Keep the helmet control inside the lower-right corner of the paper-doll preview,
-	// clear of the name, guild/spouse line and experience text above it.
-	if (me && my_button("helmet_display", [UI(4), UI(158)], [UI(25), UI(11)], me.helmet_visible ? "ON" : "OFF", "Toggle helmet display"))
+	// Compact checkbox at the foot of the paper-doll preview, clear of its header and the stats below.
+	if (me)
 	{
-		sendevent("ToggleHelmetDisplay", "");
-		localsound("menu/menu_next.wav");
+		vector helmet_toggle_pos = [UI(8), UI(157)];
+		vector helmet_toggle_size = [UI(72), UI(13)];
+		sui_push_frame(helmet_toggle_pos, helmet_toggle_size);
+		float helmet_hovered = cursor_mode ? sui_is_hovered("helmet_display") : 0;
+		vector helmet_box_color = me.helmet_visible ? MENU_HIGHLIGHT : MENU_BG_DARK;
+		sui_fill([0, UI(2)], [UI(9), UI(9)], helmet_box_color, me.helmet_visible ? 0.9 : 0.7, 0);
+		sui_border_box([0, UI(2)], [UI(9), UI(9)], 1, helmet_hovered ? MENU_HIGHLIGHT : MENU_BUTTON_BORDER, 0.85, 0);
+		if (me.helmet_visible)
+			sui_text([UI(1), UI(1)], [UI(7), UI(7)], "✓", MENU_TEXT_1, 1, 0);
+		sui_text([UI(13), UI(1)], MENU_TEXT_SMALL * UI_TextScale() * 0.9, "Show Helmet", MENU_TEXT_1, 1, 0);
+		sui_action_element([0, 0], helmet_toggle_size, "helmet_display", sui_noop);
+		sui_pop_frame();
+		if (sui_is_clicked("helmet_display"))
+		{
+			sendevent("ToggleHelmetDisplay", "");
+			localsound("menu/menu_next.wav");
+		}
 	}
 
 	// =================
