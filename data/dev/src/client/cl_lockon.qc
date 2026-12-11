@@ -9,6 +9,7 @@ entity lock_on_target;
 entity lockon_focus; // smoothed tracking entity
 float lockon_smoothness = 5; // higher = faster snapping
 vector lockon_angles;
+string spar_opponent; // set by the social spar-state packet; used to authorize spar lock-on
 
 float(entity targ) Monster_Visible;
 
