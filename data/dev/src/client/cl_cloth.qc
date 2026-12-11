@@ -81,6 +81,7 @@ var float autocvar_tremor_cloth_debug = 0;      // 1 = print setup info, 2 = cap
 #define CAPE_BACK_SIDE 0.25                     // facing), its side edges up to this much less: never in front
 #define CAPE_SHOULDER_FOLLOW 0.9                // how much the collar's ends follow the shoulders up / down
 #define CAPE_TELEPORT 3                         // collar moved further than this in a frame: start again
+#define CAPE_REBASE 0.75                        // large network/frame-step movement: carry the cloth with the wearer
 
 
 // pools
@@ -514,6 +515,7 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 	vector p, o, v, d, nrm, rel, fw, rt, up, org, rw, f1, f2, fn, r1, r2, rnn, hips, sp2, nk, lul, rul, ll, rl, lf, rf, lfa, rfa, la2, ra2, lh, rh;
 	vector b0, b1, b2, sp1, hd;
 	float sc, lim, u;
+	vector delta;
 
 	// the cape entity is drawn where the wearer is, turned only by its yaw (also its rest pose's place
 	// when there's no simulation)
@@ -608,6 +610,19 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 	}
 	else if (e.cloth_lasttime != time) // (once a frame, however many times it's drawn)
 	{
+		// A delayed snapshot / long frame can move the wearer much farther than the three
+		// fixed cloth steps can cover. Carry the existing cloth state with that large move
+		// instead of leaving the cape stretched out behind in its old world-space position.
+		// Small movement is left untouched so normal cloth inertia and running motion remain.
+		delta = cape_fo - e.cloth_anchor;
+		if (vlen(delta) > CAPE_REBASE * sw)
+			for (i = 0; i < CLOTH_CAPE_N; i++)
+			{
+				cloth_pos[base + i] += delta;
+				cloth_old[base + i] += delta;
+				cloth_pin[base + i] += delta;
+			}
+
 		cloth_wind = '0 0 0';
 		if (cflags & CLOTH_F_WIND)
 		{
