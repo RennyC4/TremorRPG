@@ -285,7 +285,8 @@ void(entity p) Save_MarkHotbar =
 .float marry_tp_day; // marriage tab: UTC day number of the last teleport to the spouse, 0 = never; saved in chr/<name>.chr
 .float marry_tp_sec; // marriage tab: seconds since midnight UTC of the last teleport to the spouse; saved in chr/<name>.chr
 .float playtime_total; // total seconds played, stored; saved in chr/<name>.chr as PLAYTIME
-.float playtime_session_start; // server time the current session started counting, 0 = not counting
+.float playtime_session_total; // seconds accumulated in the current login, saved across map transfers
+.float playtime_session_start; // server time the current segment started counting, 0 = not counting
 .string mpropose_from; // pending marriage proposal from this character, "" = none
 .float mpropose_expire;
 .string mdivorce_from; // pending divorce request from this character, "" = none
