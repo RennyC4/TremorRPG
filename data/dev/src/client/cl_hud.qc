@@ -312,6 +312,33 @@ void() CSQC_DrawMonsterPlaques =
             mon.lockon_reticle_scale = 2.5;
         }
     }
+
+    // Player targets (PvP and sparring) use the same reticle as monsters.
+    // The monster plaque loop above only visits classname \"monster\", so player
+    // targets need their own draw path here.
+    if (lock_on_active && lock_on_target && !wasfreed(lock_on_target) &&
+        (lock_on_target.flags & FL_CLIENT) && lock_on_target.health > 0)
+    {
+        if (!lock_on_target.lockon_reticle_scale || lock_on_target.lockon_reticle_scale > 2.5)
+            lock_on_target.lockon_reticle_scale = 2.5;
+
+        lock_on_target.lockon_reticle_scale +=
+            (1.0 - lock_on_target.lockon_reticle_scale) *
+            min(1, LOCKON_SCALE_SPEED * frametime);
+
+        vector player_target_coord = project(lock_on_target.origin + [0,0, lock_on_target.maxs_z * 0.6]);
+        if (player_target_coord_z > 0)
+        {
+            float player_target_scale = lock_on_target.lockon_reticle_scale;
+            vector player_draw_size = [64 * player_target_scale, 64 * player_target_scale];
+            player_target_coord_x -= player_draw_size_x * 0.5;
+            player_target_coord_y -= player_draw_size_y * 0.5;
+            if (player_target_coord_y > g_height / 1.75)
+                player_target_coord_y = g_height / 1.75;
+
+            drawpic(player_target_coord, "progs/targetdot.spr_0", player_draw_size, '1 1 1', 1, 0);
+        }
+    }
 };
 
 
