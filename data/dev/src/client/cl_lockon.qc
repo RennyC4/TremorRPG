@@ -12,6 +12,19 @@ vector lockon_angles;
 
 float(entity targ) Monster_Visible;
 
+// Players can target each other with PvP enabled, or when the local server has
+// confirmed an accepted spar with that exact opponent (including the countdown).
+float(entity viewer, entity target) LockOn_PlayerAllowed =
+{
+	if (!viewer || !target)
+		return FALSE;
+	if (viewer.pvp == 1 && target.pvp == 1)
+		return TRUE;
+	if (spar_opponent != "" && strtolower(spar_opponent) == strtolower(target.displayname))
+		return TRUE;
+	return FALSE;
+};
+
 // Utility
 float(vector a, vector b) vdot = { return a_x * b_x + a_y * b_y + a_z * b_z; };
 
@@ -65,8 +78,7 @@ void() CSQC_LockOn_Update =
     {
         // --- EARLY AUTO-UNLOCK (PVP checks before any rotation) ---
         if (
-            ((me.flags & FL_CLIENT) && me.pvp != 1 && (lock_on_target.flags & FL_CLIENT)) || // self turned off PVP
-            ((lock_on_target.flags & FL_CLIENT) && lock_on_target.pvp != 1)                     // target turned off PVP
+            ((me.flags & FL_CLIENT) && (lock_on_target.flags & FL_CLIENT) && !LockOn_PlayerAllowed(me, lock_on_target)) // neither PvP nor the accepted spar partner
         )
         {
             sendevent("PitchUpdate", "v", lockon_angles);
@@ -112,8 +124,7 @@ void() CSQC_LockOn_Update =
         player_health <= 0 ||
         atbonfire ||
         lock_on_target.health <= 0 ||
-        ((me.flags & FL_CLIENT) && me.pvp != 1 && (lock_on_target.flags & FL_CLIENT)) ||
-        ((lock_on_target.flags & FL_CLIENT) && lock_on_target.pvp != 1) ||
+        ((me.flags & FL_CLIENT) && (lock_on_target.flags & FL_CLIENT) && !LockOn_PlayerAllowed(me, lock_on_target)) ||
         vlen(lock_on_target.origin - vPlayerOrigin) > LOCK_ON_DIST ||
         lock_on_target.ai_mode == AI_RUNBACK))
     {
@@ -174,7 +185,7 @@ void() CSQC_LockOn_Toggle =
 	// find players
 	for (entity e = world; (e = find(e, classname, "player")); )
 	{
-		if (!e || e.health <= 0 || e.pvp != 1 || e == self || self.pvp != 1)
+		if (!e || e.health <= 0 || e == self || !LockOn_PlayerAllowed(self, e))
 			continue;
 
 		vector dir = e.origin - self.origin;
@@ -249,7 +260,7 @@ void() CSQC_LockOn_Cycle =
 
 	for (entity e = world; (e = find(e, classname, "player")); )
 	{
-		if (!e || e.health <= 0 || e == current || e.pvp != 1 || e == self)
+		if (!e || e.health <= 0 || e == current || e == self || !LockOn_PlayerAllowed(self, e))
 			continue;
 
 		vector dir = normalize(e.origin - self.origin);
