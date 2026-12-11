@@ -3064,6 +3064,8 @@ float LockOn_CycleToggle; // same
 
 // Animation States, typically used for other players server -> client stuff
 .float anistate;
+.float anim_seq; // server action-animation sequence; changes even when the same clip is triggered again
+.float seen_anim_seq;
 const float ANISTATE_NONE = 0;
 const float ANISTATE_SLASH = 1;
 const float ANISTATE_SIT = 2;
