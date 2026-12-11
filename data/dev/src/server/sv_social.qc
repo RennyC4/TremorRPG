@@ -2242,6 +2242,16 @@ void(float accept) CSEv_SocialGuildAnswer_f =
 		Social_Notify(self, strcat("^2Guild Message of the Day: ^7", guild_motd[g]));
 };
 
+// TRUE when a player carries a Wedding Band or has one equipped in either ring slot.
+float(entity p) Marriage_HasBand =
+{
+	if (HasItem(p, MARRIAGE_BAND))
+		return TRUE;
+	if (p.ring1name == MARRIAGE_BAND || p.ring2name == MARRIAGE_BAND)
+		return TRUE;
+	return FALSE;
+};
+
 // Propose marriage to a player (right-click them in cursor mode). Same-node only.
 void(string who) CSEv_SocialMarriagePropose_s =
 {
@@ -2301,12 +2311,12 @@ void(string who) CSEv_SocialMarriagePropose_s =
 		Social_Notify(self, sprintf("^3%s already has a proposal waiting.", cname));
 		return;
 	}
-	if (!HasItem(self, MARRIAGE_BAND))
+	if (!Marriage_HasBand(self))
 	{
 		Social_Notify(self, "^1You need a Wedding Band to propose marriage. Keldran sells them for 2500 gold.");
 		return;
 	}
-	if (!HasItem(e, MARRIAGE_BAND))
+	if (!Marriage_HasBand(e))
 	{
 		Social_Notify(self, sprintf("^3%s does not have a Wedding Band. Both of you need one to marry.", cname));
 		return;
@@ -2372,13 +2382,13 @@ void(float accept) CSEv_SocialMarriageAnswer_f =
 	}
 	// Re-check the bands at accept time: either of them could have spent, sold, or
 	// dropped theirs since the proposal was sent.
-	if (!HasItem(self, MARRIAGE_BAND))
+	if (!Marriage_HasBand(self))
 	{
 		Social_Notify(self, "^1You need a Wedding Band to marry. Keldran sells them for 2500 gold.");
 		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
 		return;
 	}
-	if (!HasItem(e, MARRIAGE_BAND))
+	if (!Marriage_HasBand(e))
 	{
 		Social_Notify(self, sprintf("^3%s does not have a Wedding Band. Both of you need one to marry.", proposer));
 		Social_NotifyName(proposer, sprintf("^3%s could not accept your marriage proposal.", self.loginname));
