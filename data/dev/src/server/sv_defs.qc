@@ -2414,6 +2414,8 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 
 // Animation States
 .float anistate;
+.float anim_seq; // increments for each transient action animation, so repeated identical clips restart
+.float last_anim_seq;
 const float ANISTATE_NONE = 0;
 const float ANISTATE_SLASH = 1;
 const float ANISTATE_SIT = 2;
