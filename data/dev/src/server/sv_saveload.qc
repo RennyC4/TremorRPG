@@ -57,16 +57,27 @@ float resume_by_token; // TRUE while CSEv_ResumeCharacter_ss checks a login toke
 float resume_is_transfer; // TRUE while CSEv_ResumeCharacter_ss runs for a map transfer, not a login
 float resume_ok; // set by CSEv_ResumeCharacter_ss when the character was loaded
 
-// Login throttle (audit L27): per-client failed-attempt state. These fields live here,
-// not sv_customdefs.qc, because this fix owns only sv_saveload.qc / sv_player.qc;
-// sv_saveload.qc is compiled before sv_player.qc, so character creation sees them too.
-.float login_attempts; // consecutive failed password/token logins on this client slot
-.float login_last_attempt; // time of the last failed login (quiet-period reset)
-.float login_locked_until; // time until which logins are refused, 0 = not locked
+// Failed-login throttle is per client slot; reconnect throttling below is server-global.
+.float login_attempts;
+.float login_last_attempt;
+.float login_locked_until;
 
-#define LOGIN_MAX_ATTEMPTS 5 // failed logins before a short lockout
-#define LOGIN_LOCKOUT_TIME 60 // seconds a locked-out client must wait
-#define LOGIN_ATTEMPT_WINDOW 300 // seconds of quiet before the failure counter resets
+#define LOGIN_MAX_ATTEMPTS 5
+#define LOGIN_LOCKOUT_TIME 60
+#define LOGIN_ATTEMPT_WINDOW 300
+
+// Reconnect throttle is keyed by the client's GUID (falling back to character name when
+// unavailable), not the client entity, so disconnecting cannot reset it. The fixed table
+// avoids file I/O and survives ordinary disconnect/reconnect cycles within this server map.
+string login_reconnect_identity[64];
+float login_reconnect_attempts[64];
+float login_reconnect_last[64];
+float login_reconnect_locked_until[64];
+
+#define LOGIN_RECONNECT_WINDOW 60
+#define LOGIN_RECONNECT_FREE_ATTEMPTS 3
+#define LOGIN_RECONNECT_BASE_COOLDOWN 10
+#define LOGIN_RECONNECT_MAX_COOLDOWN 60
 
 // QC has no secure random source, so several random() calls are mixed with time and the client guid
 string(entity p) NewLoginToken =
@@ -129,6 +140,81 @@ void(entity p) Login_ClearAttempts =
 	p.login_attempts = 0;
 	p.login_last_attempt = 0;
 	p.login_locked_until = 0;
+};
+
+// Rate-limit rapid reconnects before loading saves or sending character initialization data.
+// The first three login attempts in a 60-second window are allowed; further attempts receive
+// escalating cooldowns (10 seconds, then 20, up to 60). Attempts during a cooldown do not
+// extend it. A quiet minute clears the counter. Map-transfer token resumes are exempt at the
+// call site, so changing maps does not count as logging out and back in.
+float(entity p, string character_name) Login_ReconnectOk =
+{
+	string identity;
+	float i, slot, empty_slot, oldest_slot, oldest_time, cooldown;
+
+	identity = p.guid;
+	if (identity == "")
+		identity = character_name;
+
+	slot = -1;
+	empty_slot = -1;
+	oldest_slot = 0;
+	oldest_time = 999999999;
+
+	for (i = 0; i < 64; i++)
+	{
+		if (login_reconnect_identity[i] == identity)
+		{
+			slot = i;
+			break;
+		}
+		if (login_reconnect_identity[i] == "")
+		{
+			if (empty_slot < 0)
+				empty_slot = i;
+		}
+		else if (login_reconnect_last[i] < oldest_time)
+		{
+			oldest_time = login_reconnect_last[i];
+			oldest_slot = i;
+		}
+	}
+
+	if (slot < 0)
+	{
+		if (empty_slot >= 0)
+			slot = empty_slot;
+		else
+			slot = oldest_slot;
+		login_reconnect_identity[slot] = identity;
+		login_reconnect_attempts[slot] = 0;
+		login_reconnect_last[slot] = 0;
+		login_reconnect_locked_until[slot] = 0;
+	}
+
+	if (login_reconnect_last[slot] > 0 &&
+		time - login_reconnect_last[slot] >= LOGIN_RECONNECT_WINDOW)
+	{
+		login_reconnect_attempts[slot] = 0;
+		login_reconnect_locked_until[slot] = 0;
+	}
+
+	if (login_reconnect_locked_until[slot] > time)
+		return FALSE;
+
+	login_reconnect_attempts[slot]++;
+	login_reconnect_last[slot] = time;
+
+	if (login_reconnect_attempts[slot] > LOGIN_RECONNECT_FREE_ATTEMPTS)
+	{
+		cooldown = (login_reconnect_attempts[slot] - LOGIN_RECONNECT_FREE_ATTEMPTS) * LOGIN_RECONNECT_BASE_COOLDOWN;
+		if (cooldown > LOGIN_RECONNECT_MAX_COOLDOWN)
+			cooldown = LOGIN_RECONNECT_MAX_COOLDOWN;
+		login_reconnect_locked_until[slot] = time + cooldown;
+		return FALSE;
+	}
+
+	return TRUE;
 };
 
 // ============================================================
@@ -1672,10 +1758,18 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 		return;
 	}
 
-	// Login throttle (audit L27): refuse before any file load or password hash runs.
+	// Failed-password throttle runs before file access or password hashing.
 	if (!Login_ThrottleOk(self))
 	{
 		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
+		return;
+	}
+
+	// Reconnect throttle also runs before file access, hashing, and all character packets.
+	// Internal map-transfer resumes are not logouts and must never consume reconnect allowance.
+	if (!resume_is_transfer && !Login_ReconnectOk(self, LOGIN_NAME))
+	{
+		sprint(self, PRINT_HIGH, "^1You are reconnecting too quickly. Please wait before logging in again.\n");
 		return;
 	}
 
