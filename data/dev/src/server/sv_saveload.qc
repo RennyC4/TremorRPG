@@ -1473,7 +1473,9 @@ void() Save_ValidatePlayer =
 	if (self.blockvalue < 0)
 		self.blockvalue = 0;
 
-	self.pvp = Save_Clamp(self.pvp, 0, 1);
+	// PvP uses 0 = unavailable, 1 = enabled, 2 = disabled. Preserve all three states;
+	// clamping to 1 silently converted saved PvP-off characters into PvP-on at login.
+	self.pvp = Save_Clamp(self.pvp, 0, 2);
 	if (self.pvpenable_count < 0)
 		self.pvpenable_count = 0;
 	self.pvp_autoflagged = Save_Clamp(self.pvp_autoflagged, 0, 1);
