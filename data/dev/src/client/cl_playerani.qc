@@ -14,12 +14,18 @@
 
 void(float newframe, float animstate, float animenum) SetOtherPlayerAnim =
 {
-	if (self.frame != newframe)
+	float restart = (animstate == ANISTATE_DODGE || animstate == ANISTATE_STEPDODGE ||
+		animstate == ANISTATE_STEPCOUNTER) && self.anim_seq != self.seen_anim_seq;
+
+	if (self.frame != newframe || restart)
 	{
 		self.frame1time = 0;
 		self.frame = newframe;
 		self.anim_state = animenum;
 	}
+
+	if (restart)
+		self.seen_anim_seq = self.anim_seq;
 
 	self.anistate = animstate;
 };
