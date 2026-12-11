@@ -1817,6 +1817,10 @@ void() Player_DoJump =
 		return;
 	JumpPress = TRUE;
 
+	// Keep observing key-up while attacking or levitating, but don't act during either state.
+	if (self.melee_finished > time || self.levitate_finished > time)
+		return;
+
 	{
 		// step dodge
 		if (!button_left && !button_right && !button_down && !button_up)
@@ -2083,7 +2087,6 @@ void() Player_Think =
 	//
 
 	float levitating = (self.levitate_finished > time);
-	float melee = (self.melee_finished > time);
 	// Attacks used to switch prediction to MOVETYPE_FLY because the client didn't know the server
 	// drops maxspeed during attacks. It does now (STAT_PM_MAXSPEED), so only levitation flies.
 	if (!levitating)
@@ -2092,8 +2095,6 @@ void() Player_Think =
 			self.movetype = MOVETYPE_TOSS;
 		else
 			self.movetype = MOVETYPE_WALK;
-		if (!melee)
-			Player_DoJump();
 	}
 	else // levitation movetype handler
 	{
@@ -2103,6 +2104,8 @@ void() Player_Think =
 		self.gravity = 0;
 		self.velocity_z = 0;
 	}
+
+	Player_DoJump(); // also tracks key release while attacks / levitation suppress the action
 
 	FootstepThink();
 
