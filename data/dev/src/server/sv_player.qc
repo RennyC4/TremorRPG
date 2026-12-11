@@ -1688,7 +1688,7 @@ void() PlayerPostThink_Game =
 		if (self.mana >= self.max_mana)
 			self.manapot_heal_remaining = 0;
 
-		float tick_heal = self.manapot_heal_rate * 2.5;
+		tick_heal = self.manapot_heal_rate * 2.5;
 		self.mana = min(self.max_mana, self.mana + tick_heal);
 		self.manapot_heal_remaining -= tick_heal;
 		self.manapot_finished = time + 0.25; // how fast to tick

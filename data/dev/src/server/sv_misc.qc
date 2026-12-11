@@ -122,8 +122,6 @@ void() set_prop =
 
     self = oself;
     memfree(entbuf);
-
-    dprint(sprintf("[set_prop] Loaded %i embedded entities from %s\n", ent_index - 1, oself.model));
 };
 
 

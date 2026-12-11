@@ -970,7 +970,6 @@ float(float evtype, float scanx, float chary, float devid) sui_input_event =
 	case IE_MOUSEABS:
 		_sui_mouse_move([scanx, chary]);
 		return TRUE;
-		break;
 	case IE_MOUSEDELTA:
 		// Big question mark...
 		// maybe make our own delta based sui_cursor here..
@@ -978,7 +977,6 @@ float(float evtype, float scanx, float chary, float devid) sui_input_event =
 		// delta cursor by passing different params to this func...?
 		// for MVP let's just use mouseabs only
 		return FALSE;
-		break;
 	case IE_KEYDOWN:
 		vector keydir = sui_input_dir(scanx);
 		// We are binding, always swallow
@@ -994,7 +992,6 @@ float(float evtype, float scanx, float chary, float devid) sui_input_event =
 			_sui_add_input(chary, scanx);
 		
 		return mouse_hit || sui_block_input_fn(scanx, chary);
-		break;
 	case IE_KEYUP:
 		if (_sui_binding_command != "")
 		{
@@ -1006,7 +1003,6 @@ float(float evtype, float scanx, float chary, float devid) sui_input_event =
 		else if (sui_input_is_confirm(scanx))
 			_sui_mouse1_up(FALSE);
 		return mouse_hit || sui_block_input_fn(scanx, chary);
-		break;
 	default: 
 		break;
 	}
