@@ -648,7 +648,6 @@ void() CSEv_ToggleHelmetDisplay =
 		return;
 
 	self.helmet_visible = !self.helmet_visible;
-	CSEv_Player_SaveChar(self, 0); // persist this character preference immediately
 	Client_PlaySound(self, "menu/menu_next.wav");
 };
 
