@@ -2601,14 +2601,14 @@ void() UI_DrawPlayerSummary =
 	// Bright, compact checkbox aligned close to the bottom edge of the paper-doll preview.
 	if (me)
 	{
-		vector helmet_toggle_pos = [UI(8), UI(163)];
+		vector helmet_toggle_pos = [UI(4), UI(163)];
 		vector helmet_toggle_size = [UI(76), UI(13)];
 		sui_push_frame(helmet_toggle_pos, helmet_toggle_size);
 		float helmet_hovered = cursor_mode ? sui_is_hovered("helmet_display") : 0;
 		vector helmet_box_color = me.helmet_visible ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
 		sui_fill([0, UI(2)], [UI(9), UI(9)], helmet_box_color, me.helmet_visible ? 1 : 0.9, 0);
 		sui_border_box([0, UI(2)], [UI(9), UI(9)], 1, helmet_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-		sui_text([UI(13), UI(1)], MENU_TEXT_SMALL * UI_TextScale() * 0.9, "Show Helmet", '0.95 0.98 1.00', 1, 0);
+		sui_text([UI(13), UI(3)], MENU_TEXT_SMALL * UI_TextScale() * 0.9, "Show Helmet", '1 1 1', 1, 0);
 		sui_action_element([0, 0], helmet_toggle_size, "helmet_display", sui_noop);
 		sui_pop_frame();
 		if (sui_is_clicked("helmet_display"))
@@ -2632,7 +2632,6 @@ void() UI_DrawPlayerSummary =
 		sui_text(info, MENU_TEXT_SMALL * UI_TextScale(), str, MENU_TEXT_1, 1, 0); \
 		info_y += UI_Scale()*line_h;
 
-	LINE(strcat("^5Skill Points: ^7", ftos(skillpoints)))
 	// Renown (sv_expsys.qc): how many times the player renown'd. The per-point value
 	// is 1 + 0.1*renown. (LINE is two statements, so each branch needs braces or the else has no if.)
 	if (renown > 0)
@@ -2643,6 +2642,7 @@ void() UI_DrawPlayerSummary =
 	{
 		LINE(strcat("^5Renown: ^70"))
 	}
+	LINE(strcat("^5Skill Points: ^7", ftos(skillpoints)))
 	LINE(strcat("^5Gold: ^7", ftos(gold), "^8 Bank: ", ftos(bank)))
 
 	info_y += UI_Scale()*2;
@@ -2657,16 +2657,19 @@ void() UI_DrawPlayerSummary =
 	LINE(strcat("^5Main Hand: ^7", mainhand, " (^8", ftos(atmin), "-", ftos(atmax), "^7)"))
 	LINE(strcat("    ^1DPS: ^7", dpss, " (^8", dps_type, "^7)"))
 	LINE(strcat("^5Off Hand: ^7", offhand, " (^2+", ftos(blocking), "^7)"))
+	LINE("");
 	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval + glovesval + jewelryval)))
 	line_h = 10;
 
 	// 1 unit gaps instead of 5: keeps Reaper Marks inside the window
 	info_y += UI_Scale()*1;
 
+	LINE("");
 	LINE(strcat("^5Magic Spell: ^7", spell_selected, " (^8", ftos(spmin), "-", ftos(spmax), "^7)"))
 
 	info_y += UI_Scale()*1;
 
+	LINE("");
 	LINE(strcat("^1Reaper Marks: ^7", ftos(reapermarks)))
 
 	#undef LINE
