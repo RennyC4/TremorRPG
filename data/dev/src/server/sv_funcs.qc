@@ -10,6 +10,9 @@ void() func_illusionary =
 };
 
 // FTEQW rotating brush entities. The ORIGIN brush in the brush model defines the pivot.
+// Map keys: speed = degrees/second; rotate_distance = door travel in degrees; wait = open time (0 = stay open).
+// Spawnflags: 1 = pitch, 2 = yaw (default), 4 = roll, 8 = swinging door, 16 = start door open.
+// Without flag 8 the brush spins continuously. A negative rotate_distance reverses a door's opening direction.
 .float rotate_distance;
 .float rotate_state;
 .vector rotate_axis;
