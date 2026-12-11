@@ -313,6 +313,10 @@ void() monster_respawn =
 
 	// Safe to respawn now
 	setorigin(self, self.saveorigin);
+	// saveorigin is a few units above the ground (see set_monster). The respawned monster still has FL_ONGROUND
+	// set, so the engine applies no gravity: without this drop it would hover at saveorigin until its AI next
+	// moved it (monster_ai_move snaps to the ground) and then warp down.
+	movetofloor(self);
 
 	self.solid = SOLID_SLIDEBOX;
 	self.deadflag = DEAD_NO;
@@ -338,6 +342,7 @@ void() monster_respawn =
 	self.dodgedir = 0;
 	self.stuck_time = 0;
 	self.last_origin = '0 0 0';
+	self.ai_spot_finished = time + 5; // 5 s before it can notice a player
 
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1;
@@ -389,7 +394,6 @@ void() set_monster =
 		// field respawned effectively instantly (monster_death: nextthink = time + 0)
 
 	makevectors(self.angles);
-	self.saveorigin = self.origin; // stash initial spawn spot
 
 	setmodel(self, self.model);
 	setsize(self, [-16, -16, 0], [16, 16, 56]);
@@ -397,6 +401,14 @@ void() set_monster =
 	self.flags |= FL_FINDABLE_NONSOLID;
 	
 	movetofloor(self); 
+
+	// Stash the spawn spot AFTER the drop, so it is on the ground and not wherever the mapper placed it (those
+	// were 4-60 units up). Run-back measures its arrival in 3D to this spot, so a spot more than ~75 up could
+	// never be reached, and respawns used to appear hovering there. Lifted 16 units because movetofloor puts the
+	// origin exactly on the surface: on a slope the uphill corners of the 32x32 box are then inside the ground
+	// and the respawn / run-back "is the spot free" tracebox would report startsolid forever.
+	// monster_respawn and the run-back arrival drop the monster back onto the floor from here.
+	self.saveorigin = self.origin + '0 0 16';
 	
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1 + random()*1; // stagger start think

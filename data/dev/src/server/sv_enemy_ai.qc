@@ -16,6 +16,7 @@ const float AI_DODGE = 5;
 .float ai_move_dist;
 .float ai_doattack;
 .float ai_attacktriggered;
+.float ai_spot_finished; // can't notice players before this time (set on respawn and after a completed run-back)
 
 void(float flIsNew) Monster_SendFlags;
 void() monster_ai_think;
@@ -514,8 +515,12 @@ void() monster_ai_update_state =
             }
         }
 
-		// Detect nearby players
-		for (entity targ = findradius(self.origin, self.sight_range); targ; targ = targ.chain)
+		// Detect nearby players (not for a few seconds after a respawn / finished run-back: ai_spot_finished).
+		// Being hit still makes it fight back, that goes through DoDamage.
+		entity spot_list = world;
+		if (self.ai_spot_finished < time)
+			spot_list = findradius(self.origin, self.sight_range);
+		for (entity targ = spot_list; targ; targ = targ.chain)
 		{
 			if (targ.classname != "player")
 				continue;
@@ -666,6 +671,7 @@ void() monster_ai_update_state =
 			self.takedamage = DAMAGE_AIM;
 
             self.ai_standstill = time + 4 + random()*4;
+            self.ai_spot_finished = time + 5; // 5 s before it can notice a player again
             self.ai_mode = AI_IDLE;
             self.anistate = ANISTATE_NONE;
 
