@@ -1695,22 +1695,8 @@ float(float player_menu) Social_RightClick =
 	return TRUE;
 };
 
-// TRUE when the local player carries a Wedding Band or has one equipped in either ring slot.
-float() Social_HasWeddingBand =
-{
-	float i;
-
-	if (getstats(STAT_RING1NAME) == MARRIAGE_BAND || getstats(STAT_RING2NAME) == MARRIAGE_BAND)
-		return TRUE;
-
-	for (i = 0; i < inv_count && i < MAX_INVENTORY; i++)
-	{
-		if (inventory[i] == MARRIAGE_BAND && inventory_count[i] > 0)
-			return TRUE;
-	}
-	return FALSE;
-};
-
+// The right-click menu cannot inspect another player's private inventory.
+// Show the proposal action while unmarried; the server validates both players' bands.
 void() Social_DrawContextMenu =
 {
 	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
@@ -1733,8 +1719,9 @@ void() Social_DrawContextMenu =
 		}
 	}
 
-	// A Wedding Band is required to propose; the server re-checks both players.
-	if (social_spouse == "" && Social_HasWeddingBand())
+	// Inventory is not replicated to the client, so don't gate this on our own band.
+	// The server checks that both players have a Wedding Band before creating the proposal.
+	if (social_spouse == "")
 	{
 		can_propose = TRUE;
 		rows = rows + 1;
