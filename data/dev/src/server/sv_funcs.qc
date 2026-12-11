@@ -10,7 +10,7 @@ void() func_illusionary =
 };
 
 // FTEQW rotating brush entities. The ORIGIN brush in the brush model defines the pivot.
-// Map keys: speed = degrees/second; rotate_distance = door travel in degrees; wait = open time (0 = stay open).
+// Map keys: speed = degrees/second; rotate_distance = door travel in degrees; wait = open time (0 = stay open); noise = movement sound; noise1 = stop sound.
 // Spawnflags: 1 = pitch, 2 = yaw (default), 4 = roll, 8 = swinging door, 16 = start door open.
 // Without flag 8 the brush spins continuously. A negative rotate_distance reverses a door's opening direction.
 .float rotate_distance;
@@ -44,6 +44,8 @@ void() func_rotate_finish =
 {
 	self.avelocity = '0 0 0';
 	self.angles = self.rotate_target_angles;
+	if (self.noise1)
+		sound(self, CHAN_VOICE, self.noise1, 1, ATTN_NORM);
 
 	if (self.rotate_state == ROTATE_OPENING)
 	{
@@ -84,6 +86,8 @@ void(float opening) func_rotate_move =
 		direction = -direction;
 
 	self.avelocity = self.rotate_axis * (self.speed * direction);
+	if (self.noise)
+		sound(self, CHAN_VOICE, self.noise, 1, ATTN_NORM);
 	duration = fabs(self.rotate_distance) / self.speed;
 	self.think = func_rotate_finish;
 	self.nextthink = self.ltime + duration;
@@ -106,6 +110,11 @@ void() func_rotate =
 		remove(self);
 		return;
 	}
+
+	if (self.noise)
+		precache_sound(self.noise);
+	if (self.noise1)
+		precache_sound(self.noise1);
 
 	setmodel(self, self.model);
 	self.solid = SOLID_BSP;
