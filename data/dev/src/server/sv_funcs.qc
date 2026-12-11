@@ -29,6 +29,7 @@ void() func_illusionary =
 #define ROTATE_CLOSING 3
 
 void() func_rotate_noop = {};
+void(float opening) func_rotate_move;
 
 void() func_rotate_autoclose =
 {
