@@ -73,7 +73,6 @@ string marriage_divorce_from; // "" = no divorce request pending
 // ---- Sparring (CSQC_SOCIAL_SPAR_CHALLENGE / CSQC_SOCIAL_SPAR)
 string spar_challenge_from; // "" = no spar challenge pending
 float spar_challenge_time;
-string spar_opponent; // "" = not in a spar (countdown or active)
 float spar_start; // time the spar becomes active (countdown ends)
 float marriage_divorce_time;
 
