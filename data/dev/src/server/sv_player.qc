@@ -510,6 +510,9 @@ void(float whichdir) CSEv_PlayerDodge_f =
 
 		self.stamina -= 25;
 		self.dodgedir = whichdir;
+		self.anim_seq++;
+		if (self.anim_seq > 255)
+			self.anim_seq = 1;
 		//print (ftos(self.dodgedir), "\n");
 
 		if (whichdir == 8)
@@ -1137,6 +1140,9 @@ void() CSEv_User_StartAttack_ =
         {
             // Step counter interrupts normal attack
             self.anistate = ANISTATE_STEPCOUNTER;
+            self.anim_seq++;
+            if (self.anim_seq > 255)
+                self.anim_seq = 1;
             self.melee_finished = time + 1.5;
             self.lockview_finished = time + 1.5;
             self.velocitypush_finished = time + 0.75;
@@ -1477,6 +1483,7 @@ void(float flIsNew) Player_SendFlags =
 
         // ANIMATION
         if (self.anistate != self.last_anistate ||
+            self.anim_seq != self.last_anim_seq ||
             self.cast_finished != self.last_cast_finished ||
             self.attack_type != self.last_attack_type ||
             self.blocking != self.last_blocking)
@@ -1553,6 +1560,7 @@ void(float flIsNew) Player_SendFlags =
     if (flChanged & ESF_ANIMATION)
     {
         self.last_anistate = self.anistate;
+        self.last_anim_seq = self.anim_seq;
         self.last_cast_finished = self.cast_finished;
         self.last_attack_type = self.attack_type;
         self.last_blocking = self.blocking;
@@ -2152,6 +2160,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     if (flChanged & ESF_ANIMATION)
     {
         WriteByte(MSG_ENTITY, self.anistate);
+        WriteByte(MSG_ENTITY, self.anim_seq);
         WriteFloat(MSG_ENTITY, self.cast_finished);
         WriteByte(MSG_ENTITY, self.attack_type);
         WriteByte(MSG_ENTITY, self.blocking);
