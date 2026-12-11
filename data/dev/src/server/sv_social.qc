@@ -3418,10 +3418,11 @@ void(entity p, float fresh) Social_PlayerLoaded =
 	p.ginvite_wait_name = "";
 	p.social_refresh_time = 0;
 
-	// /played: the session clock starts here. Login, token login, map-transfer
-	// resume and new character all come through here, exactly once per session —
-	// on a transfer the old map's time is already folded into playtime_total by
-	// the pre-transfer save, and server time restarts on the new map.
+	// /played: fresh logins start a new session; map-transfer resumes retain the
+	// accumulated session total saved by the previous node. Every save folds only
+	// the current server-time segment, not the whole login, into both totals.
+	if (fresh)
+		p.playtime_session_total = 0;
 	p.playtime_session_start = time;
 
 	// Admin / GM (sv_admin.qc, admins.txt): gold name tag + kick / ban powers.
@@ -3483,6 +3484,7 @@ void(entity p) Social_NewCharacter =
 	p.lastlogin_days = 0;
 	p.is_admin = 0; // a new character starts with no admin powers, even on a reused slot
 	p.playtime_total = 0; // /played: a fresh character starts at zero, never on a deleted one's time
+	p.playtime_session_total = 0;
 	p.playtime_session_start = 0; // Social_PlayerLoaded below restarts the clock
 
 	Friends_Clear(p);
@@ -3597,7 +3599,9 @@ void(entity p) Social_PlayerLeft =
 	p.social_refresh_time = 0;
 	p.social_next_action = 0;
 	p.social_next_emote = 0;
-	p.playtime_session_start = 0; // /played: stop the session clock. Safe on both paths out:
+	p.playtime_session_start = 0; // /played: stop the session clock.
+	p.playtime_session_total = 0; // next fresh login starts at zero; transfer state was saved before leaving.
+	// Safe on both paths out:
 	// logout saves (and folds) in ClientDisconnect before calling here, and a map transfer
 	// saves (and folds) in SetChangeParms before the client leaves this node — the disconnect
 	// save above folds the seconds since then, so nothing is lost. The new node restarts the
