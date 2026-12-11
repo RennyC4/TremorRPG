@@ -149,6 +149,11 @@ void() DayNight_Update =
 	if (!dn_was_hmp)
 	{
 		dn_was_hmp = TRUE;
+		// Auto fog culling (1) is disabled by FTE when sky fog is active. Tremor's skies
+		// deliberately use non-zero r_skyfog, so force fog culling for distant entities.
+		// Leave an explicit user choice of 0 (off) untouched.
+		if (cvar("r_fog_cullentities") == 1)
+			cvar_set("r_fog_cullentities", "2");
 		dn_fog_snap = TRUE;
 		dn_next_skycheck = 0;
 	}
