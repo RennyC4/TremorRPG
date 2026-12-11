@@ -2574,27 +2574,6 @@ void() UI_DrawPlayerSummary =
 	if (subtext != "")
 		sui_text(header + [0, UI_Scale()*13], MENU_TEXT_SMALL * UI_TextScale() * 0.9, subtext, MENU_TEXT_1, 1, 0);
 
-	// Bright, compact checkbox aligned close to the bottom edge of the paper-doll preview.
-	if (me)
-	{
-		vector helmet_toggle_pos = [UI(8), UI(163)];
-		vector helmet_toggle_size = [UI(76), UI(13)];
-		sui_push_frame(helmet_toggle_pos, helmet_toggle_size);
-		float helmet_hovered = cursor_mode ? sui_is_hovered("helmet_display") : 0;
-		vector helmet_box_color = me.helmet_visible ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
-		sui_fill([0, UI(2)], [UI(9), UI(9)], helmet_box_color, me.helmet_visible ? 1 : 0.9, 0);
-		sui_border_box([0, UI(2)], [UI(9), UI(9)], 1, helmet_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-		if (me.helmet_visible)
-			sui_text([UI(1), UI(1)], [UI(7), UI(7)], "✓", '0.08 0.10 0.14', 1, 0);
-		sui_text([UI(13), UI(1)], MENU_TEXT_SMALL * UI_TextScale() * 0.9, "Show Helmet", '0.95 0.98 1.00', 1, 0);
-		sui_action_element([0, 0], helmet_toggle_size, "helmet_display", sui_noop);
-		sui_pop_frame();
-		if (sui_is_clicked("helmet_display"))
-		{
-			sendevent("ToggleHelmetDisplay", "");
-			localsound("menu/menu_next.wav");
-		}
-	}
 
 	// =================
 	// MODEL
@@ -2618,6 +2597,29 @@ void() UI_DrawPlayerSummary =
 	// EQUIPMENT SLOTS (paper doll column, drag and drop)
 	// =================
 	UI_DrawEquipSlots(boxpos, boxsz);
+
+	// Bright, compact checkbox aligned close to the bottom edge of the paper-doll preview.
+	if (me)
+	{
+		vector helmet_toggle_pos = [UI(8), UI(163)];
+		vector helmet_toggle_size = [UI(76), UI(13)];
+		sui_push_frame(helmet_toggle_pos, helmet_toggle_size);
+		float helmet_hovered = cursor_mode ? sui_is_hovered("helmet_display") : 0;
+		vector helmet_box_color = me.helmet_visible ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
+		sui_fill([0, UI(2)], [UI(9), UI(9)], helmet_box_color, me.helmet_visible ? 1 : 0.9, 0);
+		sui_border_box([0, UI(2)], [UI(9), UI(9)], 1, helmet_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+		if (me.helmet_visible)
+			sui_text([UI(1), UI(1)], [UI(7), UI(7)], "✓", '0.08 0.10 0.14', 1, 0);
+		sui_text([UI(13), UI(1)], MENU_TEXT_SMALL * UI_TextScale() * 0.9, "Show Helmet", '0.95 0.98 1.00', 1, 0);
+		sui_action_element([0, 0], helmet_toggle_size, "helmet_display", sui_noop);
+		sui_pop_frame();
+		if (sui_is_clicked("helmet_display"))
+		{
+			sendevent("ToggleHelmetDisplay", "");
+			localsound("menu/menu_next.wav");
+		}
+	}
+
 
 	// =================
 	// INFO
