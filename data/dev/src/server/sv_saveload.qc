@@ -543,8 +543,9 @@ void(entity targ) Hotbar_ReadEntries =
 // PLAY TIME (/played, 2026-12-08)
 // ============================================================
 // The server is authoritative: the client never computes or stores play time.
-// playtime_total holds the stored seconds; playtime_session_start is the server
-// time the current session started counting (0 = not counting). No periodic
+// playtime_total holds all stored seconds. playtime_session_total accumulates the
+// current login across saves/map transfers; playtime_session_start is the current
+// server-time segment (0 = not counting). No periodic
 // save and no periodic network update: the only traffic is the existing Chat
 // event up and the existing private-notify packet down, both on demand.
 //
@@ -564,6 +565,7 @@ void(entity targ) Played_Fold =
 	if (elapsed < 0)
 		elapsed = 0;
 	targ.playtime_total = targ.playtime_total + elapsed;
+	targ.playtime_session_total = targ.playtime_session_total + elapsed;
 	targ.playtime_session_start = time;
 };
 
@@ -617,14 +619,17 @@ void(entity p) Played_Report =
 {
 	float total;
 	float session;
+	float elapsed;
 
-	session = 0;
+	session = p.playtime_session_total;
 	if (p.playtime_session_start > 0)
 	{
-		session = time - p.playtime_session_start;
-		if (session < 0)
-			session = 0;
+		elapsed = time - p.playtime_session_start;
+		if (elapsed > 0)
+			session = session + elapsed;
 	}
+	if (session < 0)
+		session = 0;
 	total = p.playtime_total + session;
 
 	Social_Notify(p, strcat("^3Total time played: ^7", Played_FormatDuration(total)));
@@ -749,6 +754,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "SPOUSE", targ.spouse);
 	SaveFloat(f, "LASTLOGIN_DAYS", targ.lastlogin_days);
 	SaveFloat(f, "PLAYTIME", targ.playtime_total); // /played: total seconds played (folded above)
+	SaveFloat(f, "PLAYTIME_SESSION", targ.playtime_session_total); // current login, preserved across map transfers
 	SaveFloat(f, "MARRY_DAY", targ.marry_day); // marriage tab: day number this character married, 0 = never recorded
 	SaveFloat(f, "MARRY_TP_DAY", targ.marry_tp_day); // marriage tab: UTC day of the last teleport to the spouse, 0 = never
 	SaveFloat(f, "MARRY_TP_SEC", targ.marry_tp_sec); // marriage tab: seconds since midnight UTC of the last teleport to the spouse
@@ -1433,6 +1439,10 @@ void() Save_ValidatePlayer =
 		self.playtime_total = 0;
 	if (self.playtime_total > SAVE_MAX_PLAYTIME)
 		self.playtime_total = SAVE_MAX_PLAYTIME;
+	if (self.playtime_session_total < 0)
+		self.playtime_session_total = 0;
+	if (self.playtime_session_total > SAVE_MAX_PLAYTIME)
+		self.playtime_session_total = SAVE_MAX_PLAYTIME;
 
 	// Marriage tab: a tampered MARRY_DAY / teleport stamp must not break the login or the report
 	if (self.marry_day < 0)
@@ -1851,6 +1861,7 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.spouse = ReadSaveString("SPOUSE"); // "" on old saves: unmarried
 	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
 	self.playtime_total = ReadSaveFloat("PLAYTIME", 0); // /played: 0 on old saves: no time recorded yet
+	self.playtime_session_total = ReadSaveFloat("PLAYTIME_SESSION", 0); // 0 on older saves; current login survives map transfers
 	self.marry_day = ReadSaveFloat("MARRY_DAY", 0); // 0 on old saves: never recorded (Marriage_DaysMarried falls back to the tracking start)
 	self.marry_tp_day = ReadSaveFloat("MARRY_TP_DAY", 0); // 0 on old saves: never teleported
 	self.marry_tp_sec = ReadSaveFloat("MARRY_TP_SEC", 0);
