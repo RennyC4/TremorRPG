@@ -20,7 +20,7 @@ float(entity viewer, entity target) LockOn_PlayerAllowed =
 		return FALSE;
 	if (viewer.pvp == 1 && target.pvp == 1)
 		return TRUE;
-	if (spar_opponent != "" && strtolower(spar_opponent) == strtolower(target.displayname))
+	if (spar_opponent != "" && strtolower(spar_opponent) == strtolower(target.netname))
 		return TRUE;
 	return FALSE;
 };
