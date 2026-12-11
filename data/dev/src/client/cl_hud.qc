@@ -2576,7 +2576,7 @@ void() UI_DrawPlayerSummary =
 
 	// Keep the helmet control inside the lower-right corner of the paper-doll preview,
 	// clear of the name, guild/spouse line and experience text above it.
-	if (me && my_button("helmet_display", [UI(96), UI(158)], [UI(25), UI(11)], me.helmet_visible ? "ON" : "OFF", "Toggle helmet display"))
+	if (me && my_button("helmet_display", [UI(4), UI(158)], [UI(25), UI(11)], me.helmet_visible ? "ON" : "OFF", "Toggle helmet display"))
 	{
 		sendevent("ToggleHelmetDisplay", "");
 		localsound("menu/menu_next.wav");
