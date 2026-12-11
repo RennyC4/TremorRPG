@@ -333,3 +333,5 @@ float(entity e) Blink_Stage =
 .string spouse;
 // Admin / GM of a player entity (ESF_SOCIAL, "1" = admin): name tag is drawn in gold (cl_hud.qc)
 .float is_admin;
+// Whether this player wants their equipped helmet rendered (ESF_SOCIAL).
+.float helmet_visible;

@@ -642,6 +642,16 @@ void() Player_DeveloperBind =
 };
 
 // called from CSQC ("show_character" console command)
+void() CSEv_ToggleHelmetDisplay =
+{
+	if (!self.loggedin || self.deadflag != DEAD_NO || self.health <= 0)
+		return;
+
+	self.helmet_visible = !self.helmet_visible;
+	CSEv_Player_SaveChar(self, 0); // persist this character preference immediately
+	Client_PlaySound(self, "menu/menu_next.wav");
+};
+
 void() CSEv_PlayerShowStats = 
 {
 	if (self.deadflag != DEAD_NO)
@@ -1514,6 +1524,8 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_SOCIAL;
         if (self.is_admin != self.last_admin)
             flChanged |= ESF_SOCIAL;
+        if (self.helmet_visible != self.last_helmet_visible)
+            flChanged |= ESF_SOCIAL;
     }
 
     // --- Remember what is being sent ---
@@ -1537,6 +1549,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_guildname = self.guildname;
         self.last_spouse = self.spouse;
         self.last_admin = self.is_admin;
+        self.last_helmet_visible = self.helmet_visible;
     }
     if (flChanged & ESF_HEALTH)
     {
@@ -2189,6 +2202,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
             WriteString(MSG_ENTITY, "1");
         else
             WriteString(MSG_ENTITY, "");
+        WriteByte(MSG_ENTITY, self.helmet_visible);
     }
 
     return TRUE;

@@ -280,6 +280,8 @@ void(entity p) Save_MarkHotbar =
 .string spouse; // married to this character (loginname), "" = unmarried; saved in chr/<name>.chr, networked with ESF_SOCIAL
 .float is_admin; // admin / GM (sv_admin.qc, admins.txt): gold name tag, can kick / ban; set at login in Social_PlayerLoaded, networked with ESF_SOCIAL
 .float last_admin; // last sent (Player_SendFlags)
+.float helmet_visible; // character preference: TRUE = render the equipped helmet
+.float last_helmet_visible; // last sent (Player_SendFlags)
 .float lastlogin_days; // day number (days since 1970-01-01) this character last logged in, 0 = never recorded; saved in chr/<name>.chr
 .float marry_day; // marriage tab: day number (days since 1970-01-01) this character married, 0 = never recorded; saved in chr/<name>.chr
 .float marry_tp_day; // marriage tab: UTC day number of the last teleport to the spouse, 0 = never; saved in chr/<name>.chr

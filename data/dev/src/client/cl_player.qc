@@ -813,7 +813,7 @@ void() Skeleton_ObjectDraw =
 	// Draw helmet
 	//
 
-	if (self.helmetname != "None" && self.helmetname != "") // monsters don't send a helmet, "" means none
+	if (self.helmet_visible && self.helmetname != "None" && self.helmetname != "") // monsters don't send a helmet, "" means none
 	{
 		if (!self.helmet_vfx)
 		{

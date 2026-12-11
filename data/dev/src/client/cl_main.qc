@@ -1588,6 +1588,7 @@ void(float flIsNew) CSQC_Ent_Update =
             self.guildname = readstring();
             self.spouse = readstring();
             self.is_admin = (readstring() == "1");
+            self.helmet_visible = readbyte();
         }
 
         // Keep the prediction bounding box in sync with the server's crouch state,

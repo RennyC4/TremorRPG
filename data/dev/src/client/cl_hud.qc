@@ -2574,6 +2574,14 @@ void() UI_DrawPlayerSummary =
 	if (subtext != "")
 		sui_text(header + [0, UI_Scale()*13], MENU_TEXT_SMALL * UI_TextScale() * 0.9, subtext, MENU_TEXT_1, 1, 0);
 
+	// Helmet display is a character preference shared with everyone nearby.
+	sui_text([UI(88), UI(20)], MENU_TEXT_SMALL * UI_TextScale(), "Helmet", MENU_TEXT_1, 1, 0);
+	if (me && my_button("helmet_display", [UI(88), UI(27)], [UI(30), UI(12)], me.helmet_visible ? "ON" : "OFF", "Toggle helmet display"))
+	{
+		sendevent("ToggleHelmetDisplay", "");
+		localsound("menu/menu_next.wav");
+	}
+
 	// =================
 	// MODEL
 	// =================

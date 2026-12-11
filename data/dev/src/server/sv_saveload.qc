@@ -942,6 +942,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	SaveString(f, "HELMET", targ.helmetname);
 	SaveFloat(f, "HELMET_VALUE", targ.helmetvalue);
+	SaveFloat(f, "HELMET_VISIBLE", targ.helmet_visible);
 
 	SaveString(f, "GREAVES", targ.greavesname);
 	SaveFloat(f, "GREAVES_VALUE", targ.greavesvalue);
@@ -2103,6 +2104,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.helmetvalue =
 		ReadSaveFloat("HELMET_VALUE",0);
+
+	// Older characters have no preference saved yet; keep helmets visible by default.
+	self.helmet_visible = ReadSaveFloat("HELMET_VISIBLE", 1);
 
 	// Greaves (2026-12-07): characters saved before the slot existed have no GREAVES line
 	self.greavesname =
