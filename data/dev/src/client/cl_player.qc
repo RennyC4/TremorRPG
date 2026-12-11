@@ -1804,7 +1804,19 @@ void() Player_DoAttack =
 float JumpPress;
 void() Player_DoJump =
 {
-	if (User_DoJump)
+	if (!User_DoJump)
+	{
+		JumpPress = FALSE;
+		return;
+	}
+
+	// Treat jump/dodge as a press, not a held action. Without this latch, holding
+	// the key sends PlayerJump again as soon as the player lands, causing rapid
+	// repeated hops and landing sounds.
+	if (JumpPress)
+		return;
+	JumpPress = TRUE;
+
 	{
 		// step dodge
 		if (!button_left && !button_right && !button_down && !button_up)
