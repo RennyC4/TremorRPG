@@ -1355,7 +1355,7 @@ void() CSQC_Parse_Event =
 		if (ev_id == EVLOG_HIT)
 			con_printf("event", "%s\n", strcat("You hit for ^2", ftos(floor(ev_value)), " ^7damage"));
 		else if (ev_id == EVLOG_TAKEN)
-			con_printf("event", "%s\n", strcat("You've taken ^1", ftos(ev_value), " ^7damage"));
+			con_printf("event", "%s\n", strcat("You've taken ^1", ftos(floor(ev_value)), " ^7damage"));
 		else if (ev_id == EVLOG_STAGGERED)
 			con_printf("event", "%s\n", "^1You've been staggered!");
 		else if (ev_id == EVLOG_PARRY)
