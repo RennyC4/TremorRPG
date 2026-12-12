@@ -623,6 +623,11 @@ void() FishingLines_Draw =
 		if (!owner || wasfreed(owner))
 			continue; // owner not known here (out of range), no line
 
+		// The server cancels fishing by clearing the owner's animation state. The bobber entity can
+		// take another server think to disappear, so don't keep drawing its line after the cast ends.
+		if (owner.anistate != ANISTATE_FISHCAST && owner.anistate != ANISTATE_FISHIDLE)
+			continue;
+
 		tip = FishingRod_Tip(owner);
 		dist = vlen(b.origin - tip);
 
