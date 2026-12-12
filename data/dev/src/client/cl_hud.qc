@@ -2612,10 +2612,7 @@ void() UI_DrawPlayerSummary =
 		sui_action_element([0, 0], helmet_toggle_size, "helmet_display", sui_noop);
 		sui_pop_frame();
 		if (sui_is_clicked("helmet_display"))
-		{
 			sendevent("ToggleHelmetDisplay", "");
-			localsound("menu/menu_next.wav");
-		}
 	}
 
 
