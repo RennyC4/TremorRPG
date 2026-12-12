@@ -647,6 +647,11 @@ void() CSEv_ToggleHelmetDisplay =
 	if (!self.loggedin || self.deadflag != DEAD_NO || self.health <= 0)
 		return;
 
+	// Ignore repeated click events during the one-second toggle cooldown.
+	if (self.helmet_toggle_finished > time)
+		return;
+
+	self.helmet_toggle_finished = time + 1;
 	self.helmet_visible = !self.helmet_visible;
 	Client_PlaySound(self, "menu/menu_next.wav");
 };
