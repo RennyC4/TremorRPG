@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 # "*" also matches "/", so "data/dev/*" excludes everything below data/dev.
 DEFAULT_EXCLUDES = [
     "data/dev/*",            # sources, tools, backups
+    "data/user.cfg", "user.cfg",   # your personal settings
     "data/chr/*",            # character saves
     "data/data/chr/*",       # character saves, guilds, banks, friends, admin list (the game's chr folder)
     "data/data/sparms",      # FTE save-parms scratch file
@@ -55,9 +56,7 @@ DEFAULT_EXCLUDES = [
 ]
 
 # Shipped only if missing on the player's PC, never overwritten afterwards.
-DEFAULT_SEED = [
-    "data/user.cfg",
-]
+DEFAULT_SEED = []
 
 MAX_ASSETS_PER_RELEASE = 900          # GitHub's hard limit is 1000 per release
 UPLOAD_BATCH = 15                     # files per `gh release upload` call (keeps the command line short)
