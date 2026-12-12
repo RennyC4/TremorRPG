@@ -653,7 +653,6 @@ void() CSEv_ToggleHelmetDisplay =
 
 	self.helmet_toggle_finished = time + 1;
 	self.helmet_visible = !self.helmet_visible;
-	Client_PlaySound(self, "menu/menu_next.wav");
 };
 
 void() CSEv_PlayerShowStats = 
