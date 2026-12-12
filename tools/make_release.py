@@ -49,6 +49,7 @@ DEFAULT_EXCLUDES = [
     "fte.cfg", "*/fte.cfg", "config.cfg", "*/config.cfg",
     ".git/*", "*/.git/*", ".gitignore", "*/.gitignore", ".gitattributes",
     ".launcher/*", "*/.launcher/*",
+    "release-out/*",
     "TremorRPGLauncher.exe*",
     "*_backup_*",
     "Thumbs.db", "*/Thumbs.db", ".DS_Store", "*/.DS_Store",
@@ -159,9 +160,12 @@ def main():
 
     # ---- scan ----
     found = []
+    out_abs = os.path.abspath(a.out)
     for dirpath, dirnames, filenames in os.walk(root):
         for fn in filenames:
             full = os.path.join(dirpath, fn)
+            if os.path.abspath(full).startswith(out_abs + os.sep):
+                continue            # never ship our own output (manifest.json is rewritten after hashing)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
             if matches(rel, excludes):
                 continue
