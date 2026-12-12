@@ -1,0 +1,54 @@
+name: Build launcher
+
+# Push a tag like  launcher-v1.0.1  (or run it by hand) to build the launcher and publish it.
+# Players always download / auto-update from the moving "launcher" release:
+#   https://github.com/<owner>/<repo>/releases/download/launcher/TremorRPGLauncher.exe
+on:
+  push:
+    tags: ['launcher-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Launcher version, e.g. 1.0.1 (must be higher than the last one)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: v
+        shell: pwsh
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') { $v = '${{ github.ref_name }}'.Substring('launcher-v'.Length) }
+          else { $v = '${{ inputs.version }}' }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3, got '$v'" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build launcher/TremorRPGLauncher.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out
+
+      - name: Publish the launcher release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v    = '${{ steps.v.outputs.version }}'
+          $exe  = 'out/TremorRPGLauncher.exe'
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item $exe).Length
+          $url  = 'https://github.com/${{ github.repository }}/releases/download/launcher/TremorRPGLauncher.exe'
+          @{ version = $v; sha256 = $hash; size = $size; url = $url } | ConvertTo-Json | Set-Content -Encoding utf8 out/launcher.json
+
+          # recreate the moving release (prerelease, so it never becomes the game's "latest")
+          gh release delete launcher --cleanup-tag --yes 2>$null
+          $global:LASTEXITCODE = 0
+          gh release create launcher $exe out/launcher.json --prerelease --target ${{ github.sha }} `
+            --title "Launcher $v" --notes "Tremor RPG launcher $v. Download TremorRPGLauncher.exe to install the game."
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
