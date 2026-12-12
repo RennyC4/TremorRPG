@@ -266,9 +266,12 @@ namespace TremorLauncher
                             p.Current = file.path;
                             await FetchOneAsync(root, file, p, lcts.Token).ConfigureAwait(false);
                             var fi = new FileInfo(SafePath(root, file.path));
-                            lock (stateLock)
+                            if (file.mode != "seed")           // seed files belong to the player: never track, never delete
                             {
-                                plan.St.files[file.path] = new FileState { size = fi.Length, mtime = fi.LastWriteTimeUtc.Ticks, sha = file.sha256 };
+                                lock (stateLock)
+                                {
+                                    plan.St.files[file.path] = new FileState { size = fi.Length, mtime = fi.LastWriteTimeUtc.Ticks, sha = file.sha256 };
+                                }
                             }
                             Interlocked.Increment(ref p.FilesDone);
                         }
