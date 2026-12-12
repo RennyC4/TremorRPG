@@ -35,6 +35,13 @@ from concurrent.futures import ThreadPoolExecutor
 DEFAULT_EXCLUDES = [
     "data/dev/*",            # sources, tools, backups
     "data/chr/*",            # character saves
+    "data/data/chr/*",       # character saves, guilds, banks, friends, admin list (the game's chr folder)
+    "data/data/server.txt",  # server-only config
+    "data/data/sparms",      # FTE save-parms scratch file
+    "data/csprogsvers/*",    # FTE's csprogs download cache (generated)
+    "*.lno",                 # compiler line-number files
+    "*.pfx", "qkey", "*/qkey", "installed.lst", "conhistory.txt", "*.exe.db",
+    "fteqwsv64.exe", "server_*.bat", "README.md", "launcher/*", "tools/*", ".github/*",
     "data/screenshots/*",
     "data/downloads/*",
     "data/demos/*",
