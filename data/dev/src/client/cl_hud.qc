@@ -2,6 +2,8 @@
 // Player HUD
 //
 
+float cl_helmet_toggle_finished;
+
 vector inventory_scroll_offset;
 vector magic_scroll_offset;
 
@@ -2611,8 +2613,12 @@ void() UI_DrawPlayerSummary =
 		sui_text([UI(13), UI(3)], MENU_TEXT_SMALL * UI_TextScale() * 0.9, "Show Helmet", '1 1 1', 1, 0);
 		sui_action_element([0, 0], helmet_toggle_size, "helmet_display", sui_noop);
 		sui_pop_frame();
-		if (sui_is_clicked("helmet_display"))
+		if (sui_is_clicked("helmet_display") && cl_helmet_toggle_finished <= time)
+		{
+			cl_helmet_toggle_finished = time + 1;
 			sendevent("ToggleHelmetDisplay", "");
+			localsound("menu/menu_next.wav");
+		}
 	}
 
 
