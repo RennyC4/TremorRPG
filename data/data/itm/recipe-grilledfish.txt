@@ -1,0 +1,4 @@
+price=30
+description=^2Recipe - Grilled Fish^7
+description=
+description=A simple recipe card for grilling a Small Fish at a bonfire.

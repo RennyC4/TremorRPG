@@ -555,6 +555,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     damage -= targ.ring2value;
     damage -= targ.necklacevalue;
     damage += bs_damage;
+    if (self.food_buff_finished > time)
+        damage *= 1 + (self.food_damage_bonus / 100);
     damage = ceil(damage);
     if (damage < 1)
         damage = 1;
@@ -695,6 +697,8 @@ void() arrow_touch =
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
 		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery);
+		if (self.owner.food_buff_finished > time)
+			damage *= 1 + (self.owner.food_damage_bonus / 100);
 
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")

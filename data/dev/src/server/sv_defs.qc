@@ -2243,6 +2243,7 @@ const float MENU_QUESTLOG = 8; // user quest log screen
 const float MENU_QUESTPREVIEW = 9; // for NPC interaction
 const float MENU_SOCIAL = 10; // user social screen: friends, guild, emotes (sv_social.qc)
 const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (sv_guildbank.qc)
+const float MENU_COOKING = 12; // recipe list while resting at a bonfire (sv_job_cooking.qc)
 
 .float button3_pressed;
 
@@ -2287,6 +2288,11 @@ const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (sv_guildbank.qc)
 .float crouch;
 .float bonfire;
 .float bonfire_finished; // prevent spam
+.float food_damage_bonus; // percentage bonus from the active food buff
+.float food_buff_finished;
+.float food_buff_type; // 1 = Grilled Fish, 2 = Hearty Stew
+.float food_buff_client_synced;
+.float cooking_cooldown_finished; // shared one-second cooldown between successful cooking actions
 .entity user; // mainly used for th_use
 .float was_onground;
 .float climbing; // boolean
@@ -2473,6 +2479,7 @@ const float ANISTATE_FISHIDLE = 25;
 .float skill_mining;
 .float skill_fishing;
 .float skill_woodcutting;
+.float skill_cooking;
 
 //
 // Send stats to CSQC 
@@ -2548,6 +2555,7 @@ const float ANISTATE_FISHIDLE = 25;
 #define STAT_MINING 98
 #define STAT_FISHING 99
 #define STAT_WOODCUTTING 100
+#define STAT_COOKING 114
 #define STAT_PM_MAXSPEED 101 // player physics: current maxspeed for client prediction
 #define STAT_PM_ENABLED 102 // player physics settings (globalstats), see sh_physics.qc
 #define STAT_PM_MAXSLOPE 103

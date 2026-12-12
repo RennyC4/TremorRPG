@@ -410,7 +410,8 @@ string(string tname) GBank_CleanTabName =
 // last used channel (Say, Guild, Officer, Zone, or a whisper target); /s /y /g /o /1 /w /r /e switch.
 // The engine's say / say_team (messagemode, messagemode2) are retired: the server ignores them.
 //
-#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]. Next free CGAMEPACKET id: 47 (46 is CSQC_SOCIAL_SPAR)
+#define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]
+#define CSQC_FOODBUFF 47 // byte food type, float duration in seconds. Next free CGAMEPACKET id: 48
 
 #define CHATTYPE_SAY 1 // players within CHAT_SAY_DIST
 #define CHATTYPE_YELL 2 // players within CHAT_YELL_DIST

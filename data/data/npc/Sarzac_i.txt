@@ -1,4 +1,4 @@
-5
+7
 Spell - Thorn
 100
 Spell - Light Heal
@@ -9,3 +9,7 @@ Spell - Fireball
 1000
 Mana Potion
 30
+Recipe - Grilled Fish
+75
+Recipe - Hearty Stew
+125

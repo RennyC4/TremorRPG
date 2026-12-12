@@ -22,7 +22,7 @@
 // slot ItemCache_Index returns. A missing file is cached too (found = 0), so a
 // bad name doesn't re-open the file on every call.
 //
-// Limits: 29 items and 21 vendor stock lines exist today. Bump ITEMCACHE_MAX /
+// Limits: 33 items and 23 vendor stock lines exist today. Bump ITEMCACHE_MAX /
 // VENDORCACHE_MAX (and VENDORCACHE_NPCS_MAX, one entry per NPC name) before
 // adding enough items to get near them: past the limit, new items read as
 // "no file". Item or stock files edited while the server is running only take

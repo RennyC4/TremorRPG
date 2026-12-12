@@ -526,6 +526,36 @@ void(float id, string itemname) Player_UseItem =
 
 		RemoveFromInventory(self, itemname, 1);
 	}
+	else if (id == 5) // Grilled fish - temporary combat buff
+	{
+		if (!HasItem(self, "Grilled Fish"))
+			return;
+		float bonus = 2.5;
+		float duration = 300;
+		// Food buffs replace one another; they never stack or extend an existing buff.
+		self.food_buff_type = 1;
+		self.food_damage_bonus = bonus;
+		self.food_buff_finished = time + duration;
+		FoodBuff_Send(self);
+		Client_PlaySound(self, "eat.wav");
+		EventLog(self, sprintf("^5%s:^2 +%g%% damage food buff", itemname, self.food_damage_bonus));
+		RemoveFromInventory(self, itemname, 1);
+	}
+	else if (id == 6) // Hearty stew - stronger temporary combat buff
+	{
+		if (!HasItem(self, "Hearty Stew"))
+			return;
+		float bonus = 5;
+		float duration = 300;
+		// Eating a different food replaces the current food buff immediately.
+		self.food_buff_type = 2;
+		self.food_damage_bonus = bonus;
+		self.food_buff_finished = time + duration;
+		FoodBuff_Send(self);
+		Client_PlaySound(self, "eat.wav");
+		EventLog(self, sprintf("^5%s:^2 +%g%% damage food buff", itemname, self.food_damage_bonus));
+		RemoveFromInventory(self, itemname, 1);
+	}
 	else
 		print("Player_UseItem: Item use ID not found\n");
 };

@@ -154,6 +154,76 @@ def small_fish(path):
     finish(drop_shadow(img), path)
 
 
+def grilled_fish(path):
+    """A golden, fire-grilled fish with char marks and a fresh herb garnish."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    # Tail and body
+    poly(d, [(64, 130), (24, 92), (34, 130), (24, 168)], (178, 105, 43, 255))
+    d.ellipse([48, 78, 226, 182], fill=OUTLINE)
+    d.ellipse([56, 86, 218, 174], fill=(220, 151, 61, 255))
+    d.chord([56, 86, 218, 174], 0, 180, fill=(245, 194, 103, 255))
+    d.ellipse([56, 86, 218, 174], outline=OUTLINE, width=6)
+    # Crisp scoring and fins
+    for x in (102, 132, 162):
+        d.line([(x - 10, 98), (x + 8, 158)], fill=(115, 58, 27, 255), width=8)
+        d.line([(x - 5, 101), (x + 10, 150)], fill=(255, 216, 132, 255), width=3)
+    poly(d, [(106, 91), (132, 57), (167, 75), (174, 93)], (191, 112, 45, 255), width=6)
+    d.arc([160, 96, 198, 158], 115, 245, fill=OUTLINE, width=5)
+    d.ellipse([190, 108, 207, 125], fill=(255, 250, 226, 255), outline=OUTLINE, width=4)
+    d.ellipse([197, 114, 204, 121], fill=OUTLINE)
+    # Garnish leaves
+    poly(d, [(84, 74), (60, 50), (91, 60)], (87, 143, 60, 255), width=4)
+    poly(d, [(82, 72), (104, 45), (99, 77)], (119, 171, 67, 255), width=4)
+    finish(drop_shadow(img), path)
+
+
+def hearty_stew(path):
+    """A hearty bowl of stew with visible fish, roots, and steam."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    # Steam
+    for x in (86, 128, 170):
+        d.arc([x - 18, 28, x + 18, 88], 190, 350, fill=(226, 232, 224, 230), width=8)
+    # Bowl
+    d.ellipse([36, 78, 220, 154], fill=(108, 54, 34, 255), outline=OUTLINE, width=8)
+    d.pieslice([42, 98, 214, 226], 0, 180, fill=(165, 87, 47, 255), outline=OUTLINE, width=8)
+    d.line([(48, 151), (207, 151)], fill=(223, 177, 105, 255), width=9)
+    d.arc([58, 164, 198, 211], 10, 170, fill=(213, 147, 83, 255), width=5)
+    # Broth and ingredients
+    d.ellipse([46, 83, 210, 150], fill=(133, 65, 34, 255), outline=OUTLINE, width=5)
+    d.ellipse([68, 97, 112, 132], fill=(223, 176, 91, 255), outline=(65, 34, 21, 255), width=4)
+    d.ellipse([132, 91, 174, 126], fill=(226, 189, 102, 255), outline=(65, 34, 21, 255), width=4)
+    d.ellipse([112, 116, 147, 145], fill=(92, 142, 58, 255), outline=(42, 76, 35, 255), width=4)
+    d.ellipse([76, 123, 98, 145], fill=(213, 97, 44, 255), outline=(80, 39, 22, 255), width=3)
+    d.ellipse([167, 119, 188, 140], fill=(213, 97, 44, 255), outline=(80, 39, 22, 255), width=3)
+    finish(drop_shadow(img), path)
+
+
+def recipe_card(path, kind):
+    """Readable parchment recipe card; kind selects fish or stew decoration."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    card = [(62, 24), (192, 34), (207, 224), (76, 232)]
+    poly(d, card, (226, 205, 151, 255), width=10)
+    d.line([(79, 54), (176, 62)], fill=(154, 116, 65, 255), width=5)
+    d.line([(82, 194), (188, 201)], fill=(154, 116, 65, 255), width=4)
+    d.line([(82, 211), (165, 216)], fill=(154, 116, 65, 255), width=4)
+    if kind == "fish":
+        d.ellipse([88, 94, 176, 148], fill=(195, 137, 54, 255), outline=OUTLINE, width=5)
+        poly(d, [(97, 121), (75, 103), (80, 122), (75, 140)], (157, 90, 39, 255), width=5)
+        d.ellipse([154, 109, 164, 119], fill=OUTLINE)
+        for x in (112, 132, 150):
+            d.line([(x, 101), (x + 8, 140)], fill=(112, 63, 33, 255), width=5)
+    else:
+        d.ellipse([82, 91, 182, 132], fill=(119, 62, 38, 255), outline=OUTLINE, width=5)
+        d.pieslice([89, 103, 175, 169], 0, 180, fill=(170, 92, 49, 255), outline=OUTLINE, width=5)
+        d.line([(95, 129), (168, 129)], fill=(230, 184, 108, 255), width=5)
+        d.ellipse([107, 108, 126, 124], fill=(222, 173, 80, 255))
+        d.ellipse([141, 107, 158, 123], fill=(96, 145, 64, 255))
+    finish(drop_shadow(img), path)
+
+
 def tunic(cloth, path, padded=False):
     img = new()
     d = ImageDraw.Draw(img)
@@ -856,6 +926,10 @@ def main():
     potion((40, 90, 220, 255), p("item_manapotion"))
     old_boot(p("item_oldboot"))
     small_fish(p("item_smallfish"))
+    grilled_fish(p("item_grilledfish"))
+    hearty_stew(p("item_heartystew"))
+    recipe_card(p("item_recipe-grilledfish"), "fish")
+    recipe_card(p("item_recipe-heartystew"), "stew")
     tunic((190, 170, 130, 255), p("item_plainclothes"))
     tunic((150, 110, 70, 255), p("item_paddedarmor"), padded=True)
     greaves(p("item_paddedgreaves"))

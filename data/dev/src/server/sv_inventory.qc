@@ -706,6 +706,10 @@ void(string itemname) CSEv_UseItem_s =
 	// Fish
 	if (itemname == "Small Fish")
 		Player_UseItem(4, itemname);
+	if (itemname == "Grilled Fish")
+		Player_UseItem(5, itemname);
+	if (itemname == "Hearty Stew")
+		Player_UseItem(6, itemname);
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball")

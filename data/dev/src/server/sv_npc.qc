@@ -949,7 +949,7 @@ void() bonfire_use =
 
 			CSEv_Player_SaveChar(self.user, 0); // full save
 
-			string eventlog_print = "^5You rest at the bonfire\n";
+			string eventlog_print = "^5You rest by the bonfire.\n";
 			EventLog(self.user, eventlog_print);
 			stuffcmd (self.user, "wf\n");
 

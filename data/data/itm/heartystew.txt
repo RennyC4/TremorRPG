@@ -1,0 +1,4 @@
+price=30
+description=^2Hearty Stew^7
+description=
+description=A hearty meal. Use it to gain a temporary damage bonus.

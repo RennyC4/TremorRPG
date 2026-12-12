@@ -1,0 +1,4 @@
+price=18
+description=^2Grilled Fish^7
+description=
+description=A hot meal. Use it to gain a temporary damage bonus.

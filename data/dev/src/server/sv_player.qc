@@ -409,7 +409,7 @@ void() CSEv_PlayerJump =
 		return;
     if (!(self.flags & FL_ONGROUND))
         return;
-    if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || 
+    if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
         || self.menu == MENU_GUILDBANK)
         return;
@@ -484,7 +484,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 		return;
 	if (!(self.flags & FL_ONGROUND))
 		return;
-	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
+	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
 	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK)
 		return;
 
@@ -747,6 +747,14 @@ void() CSEv_PlayerShowQuestLog =
 void() CSEv_PlayerShowBuySell = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BUYSELL;};
 void() CSEv_PlayerShowDialogue = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_DIALOGUE;};
 void() CSEv_PlayerShowBanking = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BANKING;};
+
+void() CSEv_CookingOpen =
+{
+	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || !self.bonfire)
+		return;
+	self.menu = MENU_COOKING;
+	Client_PlaySound(self, "menu/menu_open.wav");
+};
 
 // called from CSQC (PVP button)
 void() CSEv_User_TogglePVP_ =
@@ -1317,7 +1325,7 @@ void() PlayerPreThink =
 	if (self.stagger_finished < time)
 	{
 		// attack / dodge / magic commitment / npc interaction menus
-		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING
 			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
 			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
 			self.maxspeed = 1;
@@ -1365,7 +1373,7 @@ void() PlayerPreThink =
 		self.spells_dirty = TRUE;
 		self.inv_full_resend = TRUE; // next inventory send is the full list (SendPlayerInventory)
 	}
-	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK) && self.inv_dirty)
+	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING) && self.inv_dirty)
 	{
 		SendPlayerInventory(self); // send inventory to CSQC
 		if (self.menu == MENU_BUYSELL)
@@ -1599,6 +1607,18 @@ void(float flIsNew) Player_SendFlags =
 
 void() PlayerPostThink_Game;
 
+// Send the active food state directly to the owning CSQC client. Unlike an
+// absolute server timestamp, the client can count this duration down locally.
+void(entity p) FoodBuff_Send =
+{
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_FOODBUFF);
+	WriteByte(MSG_MULTICAST, p.food_buff_type);
+	WriteFloat(MSG_MULTICAST, max(0, p.food_buff_finished - time));
+	multicast(p.origin, MULTICAST_ONE_R);
+};
+
 // Ran after physics
 void() PlayerPostThink =
 {
@@ -1615,7 +1635,26 @@ void() PlayerPostThink =
 void() PlayerPostThink_Game =
 {
 	if (!self.loggedin)
+	{
+		self.food_buff_client_synced = FALSE;
 		return;
+	}
+
+	if (!self.food_buff_client_synced)
+	{
+		FoodBuff_Send(self);
+		self.food_buff_client_synced = TRUE;
+	}
+
+	// Clear expired food state so the client can reliably hide its icon without
+	// depending on client and server clocks having identical offsets.
+	if (self.food_buff_type > 0 && self.food_buff_finished <= time)
+	{
+		self.food_buff_type = 0;
+		self.food_damage_bonus = 0;
+		self.food_buff_finished = 0;
+		FoodBuff_Send(self);
+	}
 
 	// Deferred saves (item pickups, quest progress): written at most SAVE_DEFER_TIME seconds later
 	if (self.save_pending_time && time >= self.save_pending_time)

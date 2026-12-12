@@ -3123,6 +3123,7 @@ void(entity to, entity e) Social_SendInspect =
 	WriteFloat(MSG_MULTICAST, e.skill_mining);
 	WriteFloat(MSG_MULTICAST, e.skill_fishing);
 	WriteFloat(MSG_MULTICAST, e.skill_woodcutting);
+	WriteFloat(MSG_MULTICAST, e.skill_cooking);
 
 	// Greaves and cape (2026-12-07), after the skills: cl_social.qc reads them last
 	WriteString(MSG_MULTICAST, e.greavesname);

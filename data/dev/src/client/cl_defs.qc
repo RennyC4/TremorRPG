@@ -2825,6 +2825,7 @@ const float MENU_QUESTLOG = 8; // user quest log screen
 const float MENU_QUESTPREVIEW = 9; // for NPC interaction
 const float MENU_SOCIAL = 10; // user social screen: friends, guild, emotes (cl_social.qc)
 const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (cl_guildbank.qc)
+const float MENU_COOKING = 12; // bonfire cooking screen (cl_cooking.qc)
 
 //
 // Quest notification
@@ -2932,6 +2933,7 @@ float quest_preview_reward_item_count;
 #define STAT_MINING 98
 #define STAT_FISHING 99
 #define STAT_WOODCUTTING 100
+#define STAT_COOKING 114
 #define STAT_PM_MAXSPEED 101 // player physics: current maxspeed for client prediction
 #define STAT_PM_ENABLED 102 // player physics settings (globalstats), see sh_physics.qc
 #define STAT_PM_MAXSLOPE 103

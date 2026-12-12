@@ -1013,6 +1013,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "MINING", targ.skill_mining);
 	SaveFloat(f, "FISHING", targ.skill_fishing);
 	SaveFloat(f, "WOODCUTTING", targ.skill_woodcutting);
+	SaveFloat(f, "COOKING", targ.skill_cooking);
 
 	// ========================================================
 	// INVENTORY
@@ -1624,6 +1625,7 @@ void() Save_ValidatePlayer =
 	self.skill_mining = Save_Clamp(self.skill_mining, 0, SAVE_MAX_JOB_SKILL);
 	self.skill_fishing = Save_Clamp(self.skill_fishing, 0, SAVE_MAX_JOB_SKILL);
 	self.skill_woodcutting = Save_Clamp(self.skill_woodcutting, 0, SAVE_MAX_JOB_SKILL);
+	self.skill_cooking = Save_Clamp(self.skill_cooking, 0, SAVE_MAX_JOB_SKILL);
 
 	// Equipment: every combat/armor value must come from the equipped item's file
 	// (sv_items.qc Player_EquipItem). Unknown or wrong-slot items are unequipped.
@@ -2251,6 +2253,9 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.skill_woodcutting =
 		ReadSaveFloat("WOODCUTTING",0);
+
+	self.skill_cooking =
+		ReadSaveFloat("COOKING",0);
 
 	// ========================================================
 	// INVENTORY

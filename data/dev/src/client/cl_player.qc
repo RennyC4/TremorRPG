@@ -1226,6 +1226,7 @@ void() Player_Screen =
 {
 	float player_loggedin = getstatf(STAT_LOGGEDIN);
 	float player_menu = getstatf(STAT_MENU);
+	float atbonfire = getstatf(STAT_BONFIRE);
 
 	// Mouse cursor follows the real menu state: on when a menu opens (keys, HUD icons, NPCs, login),
 	// stays on while switching between menus, off when every menu is closed (Escape, X, death...)
@@ -1255,7 +1256,6 @@ void() Player_Screen =
 			Draw_Mana();
 			Draw_Stamina();
 			Draw_Exp();
-			Social_DrawBuffs(); // buff icons, top-centre (cl_social.qc)
 			Draw_InCombatorPVP();
 			// The minimap stays up on every menu except the login screen (2026-12-08):
 			// same draw as regular gameplay, under the menu panels. This block sits
@@ -1336,6 +1336,10 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_GuildBankScreen(); // cl_guildbank.qc
 		}
+		if (player_menu == MENU_COOKING)
+		{
+			User_CookingScreen(); // cl_cooking.qc
+		}
 		if (player_menu == MENU_SOCIAL)
 		{
 			Draw_EventLog();
@@ -1367,7 +1371,6 @@ void() Player_Screen =
 		float zonedisplay_finished = getstatf(STAT_ZONENAME_TIME);
 		float health = getstatf(STAT_HEALTH);
 		float casting = getstatf(STAT_CASTING);
-		float atbonfire = getstatf(STAT_BONFIRE);
 		float skillpoints = getstatf(STAT_SKILLPOINTS);
 
 		if (zonedisplay_finished > time)
@@ -1386,7 +1389,6 @@ void() Player_Screen =
 			Draw_Mana();
 			Draw_Stamina();
 			Draw_Exp();
-			Social_DrawBuffs(); // buff icons, top-centre (cl_social.qc)
 			Draw_InCombatorPVP();
 			Draw_PlayerAlerts();
 			if (autocvar_minimap != "off" && autocvar_minimap != "")
@@ -1412,7 +1414,7 @@ void() Player_Screen =
 
 		ChatInput_Draw(); // the chat input box while typing, over the bottom of the chat box (cl_chat.qc)
 
-		// bonfire SP reminder text
+		// Bonfire skill point reminder.
 		if (atbonfire)
 		{
 			if (skillpoints > 0)
@@ -1509,6 +1511,27 @@ void() Player_Screen =
 			setcursormode(FALSE,"", 0, 0);
 		else
 			setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale")); // enable mouse by user
+	}
+
+	// Draw buff icons once in a fresh screen-space frame so the effects stay visible
+	// during gameplay, while idle, and above menu panels.
+	if (getstatf(STAT_HEALTH) > 0)
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_push_frame([0, 0], [g_width, g_height]);
+		Social_DrawBuffs();
+		sui_pop_frame();
+	}
+
+	// Keep the manual cooking control in a stable screen-space position. The
+	// explicit full-screen frame avoids inheriting alignment from other HUDs.
+	if (atbonfire && player_menu != MENU_COOKING)
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_push_frame([0, 0], [g_width, g_height]);
+		if (my_button("bonfire_cooking", [(g_width - UI(72)) * 0.5, Hotbar_TextBaseline() - UI(60)], [UI(72), UI(15)], "Cooking", ""))
+			sendevent("CookingOpen", "");
+		sui_pop_frame();
 	}
 
 	Draw_QuestAccepted();

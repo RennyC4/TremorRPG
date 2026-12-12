@@ -23,6 +23,9 @@
 void(entity p) Stuck_Command;
 void(entity p) Stuck_Think;
 void(entity p) Stuck_PlayerLeft;
+void(entity p) Cooking_ListRecipes;
+void(entity p) Cooking_CookGrilledFish;
+void(entity p) Cooking_CookHeartyStew;
 
 // Flood limit, shared by every chat type (was in sv_main.qc). TRUE = too fast, drop the line.
 float(entity e) CheckChatFlood =
@@ -143,6 +146,36 @@ void(float ctype, string text) CSEv_Chat_fs =
 	text = Chat_Clean(text);
 	if (text == "")
 		return;
+
+	// Recipes are learned by carrying recipe cards; cooking requires the bonfire rest state.
+	if (strtolower(text) == "/recipes")
+	{
+		if (CheckChatFlood(self))
+			return;
+		Cooking_ListRecipes(self);
+		return;
+	}
+	if (strtolower(text) == "/cook")
+	{
+		if (CheckChatFlood(self))
+			return;
+		Cooking_ListRecipes(self);
+		return;
+	}
+	if (strtolower(text) == "/cook grilled fish")
+	{
+		if (CheckChatFlood(self))
+			return;
+		Cooking_CookGrilledFish(self);
+		return;
+	}
+	if (strtolower(text) == "/cook hearty stew")
+	{
+		if (CheckChatFlood(self))
+			return;
+		Cooking_CookHeartyStew(self);
+		return;
+	}
 
 	// /played: play-time report, not chat — answer privately and return before any
 	// channel dispatch, so it works from any channel (and while dead: Social_CanAct

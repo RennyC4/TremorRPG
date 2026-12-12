@@ -1531,6 +1531,7 @@ string(float i) SkillName =
 		case 18: return "Mining";
 		case 19: return "Fishing";
 		case 20: return "Wood Cutting";
+		case 21: return "Cooking";
 	}
 	return "Unknown";
 };
@@ -1562,6 +1563,7 @@ float(float i) SkillValue =
 		case 18: return getstatf(STAT_MINING);
 		case 19: return getstatf(STAT_FISHING);
 		case 20: return getstatf(STAT_WOODCUTTING);
+		case 21: return getstatf(STAT_COOKING);
 	}
 	return 0;
 };
@@ -2765,7 +2767,7 @@ void() User_SkillsScreen =
 	vector row = [UI(5), UI(2)];
 
 	float i;
-	float MAX_SKILLS = 21;
+	float MAX_SKILLS = 22;
 
 	for (i = 0; i < MAX_SKILLS; i++)
 	{
@@ -2878,7 +2880,7 @@ void() User_SkillsScreen =
 		sui_text(rpos + [UI(10), UI(10)], MENU_TEXT_MEDIUM * UI_TextScale(), "^1Renown?", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(30)], MENU_TEXT_SMALL * UI_TextScale(), "Level and skills return to 0.", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(42)], MENU_TEXT_SMALL * UI_TextScale(), "Job skills are kept:", MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Woodcutting, Fishing)", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Woodcutting, Fishing, Cooking)", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(66)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Renown becomes %g.", new_renown), MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(78)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.1 * new_renown), MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(90)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);

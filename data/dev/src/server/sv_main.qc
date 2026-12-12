@@ -119,6 +119,7 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_MINING, EV_FLOAT, skill_mining);
 	clientstat(STAT_FISHING, EV_FLOAT, skill_fishing);
 	clientstat(STAT_WOODCUTTING, EV_FLOAT, skill_woodcutting);
+	clientstat(STAT_COOKING, EV_FLOAT, skill_cooking);
 	clientstat(STAT_PM_MAXSPEED, EV_FLOAT, maxspeed); // player physics prediction
 };
 

@@ -26,7 +26,7 @@ void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
 #define SOCIAL_CONFIRM_UNFRIEND 5
 
 #define SOCIAL_PICK_DIST 1250 // same as the name tags (Draw_NameTag_ChatBubble)
-#define SOCIAL_SKILLS 21 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
+#define SOCIAL_SKILLS 22 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
 
 // ---- Friends (CSQC_SOCIAL_FRIENDS / CSQC_SOCIAL_FRIEND, updated by CSQC_SOCIAL_PRESENCE)
 float social_friend_count;
@@ -67,6 +67,8 @@ float social_marriage_tp_received; // client time the last marriage state arrive
 float social_spouse_online; // 1 = spouse online on this node, 0 = not
 string social_spouse_zone; // spouse's zone name ("" if offline or none)
 float social_spouse_dist; // units between the two players, whole units (-1 if offline)
+float food_icon_type;
+float food_icon_finished;
 string marriage_propose_from; // "" = no proposal pending
 float marriage_propose_time;
 string marriage_divorce_from; // "" = no divorce request pending
@@ -905,6 +907,17 @@ float() Social_OnFireRemaining =
 	return 0;
 };
 
+// The server sends this directly when food is eaten, when it expires, and once
+// after login. Duration is relative, so client and server clocks need not match.
+void(float buff_type, float duration) Social_FoodBuffUpdate =
+{
+	food_icon_type = buff_type;
+	if (buff_type > 0 && duration > 0)
+		food_icon_finished = time + duration;
+	else
+		food_icon_finished = 0;
+};
+
 // One buff icon: the picture, plus a hover tooltip while the mouse cursor is on
 // (toggle_cursor, or a menu). Clicking does nothing — these are not cancellable.
 void(vector pos, vector size, string pic, string id, string tip) Social_DrawBuffIcon =
@@ -937,6 +950,10 @@ void() Social_DrawBuffs =
 	float spouse_near = Social_SpouseNear();
 	float lev = Social_LevitateRemaining();
 	float fire = Social_OnFireRemaining();
+	float food_type = food_icon_type;
+	float food;
+	float food_bonus = 0;
+	float food_active;
 	float n = 0;
 	vector size;
 	float gap;
@@ -944,11 +961,21 @@ void() Social_DrawBuffs =
 	vector pos;
 	float y;
 
+	food = food_icon_finished - time;
+
+	if (food_type == 1)
+		food_bonus = 2.5;
+	else if (food_type == 2)
+		food_bonus = 5;
+	food_active = (food_type > 0 && food_bonus > 0 && food > 0);
+
 	if (spouse_near)
 		n = n + 1;
 	if (lev > 0)
 		n = n + 1;
 	if (fire > 0)
+		n = n + 1;
+	if (food_active)
 		n = n + 1;
 	if (n == 0)
 		return;
@@ -962,6 +989,8 @@ void() Social_DrawBuffs =
 		total = total + UI(12); // duration line under the Levitate icon
 	if (fire > 0)
 		total = total + UI(12); // duration line under the On Fire icon
+	if (food_active)
+		total = total + UI(12); // duration line under the food buff icon
 	pos = [UI(8), (g_height - total) * 0.5];
 
 	y = pos_y;
@@ -973,6 +1002,37 @@ void() Social_DrawBuffs =
 				"^7+5% EXP  +3% gold  -2% damage  +5% mana regen\n",
 				"^8Active while your spouse is within 2000 units"));
 		y = y + size_y + gap;
+	}
+	if (food_active)
+	{
+		vector foodpos;
+		string fooddur;
+		string foodpic;
+		string foodname;
+		float foodw;
+		vector fooddpos;
+
+		foodpos = [pos_x, y];
+		fooddur = ftos(ceil(max(0, food)));
+		if (food_type == 2)
+		{
+			foodpic = Icon_ItemPic("heartystew");
+			foodname = "Hearty Stew";
+		}
+		else
+		{
+			foodpic = Icon_ItemPic("grilledfish");
+			foodname = "Grilled Fish";
+		}
+		Social_DrawBuffIcon(foodpos, size, foodpic, "buff_food",
+			strcat("^xDC9", foodname, "\n",
+				"^7+", ftos(food_bonus), "% melee and ranged damage\n",
+				"^7", fooddur, " seconds remaining"));
+		foodw = stringwidth(fooddur, FALSE, MENU_TEXT_SMALL);
+		fooddpos = [foodpos_x + (size_x - foodw) * 0.5, foodpos_y + size_y + UI(1)];
+		drawstring(fooddpos + [UI(1), UI(1)], fooddur, MENU_TEXT_SMALL, '0 0 0', 1, 0);
+		drawstring(fooddpos, fooddur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
 	}
 	if (lev > 0)
 	{
@@ -1924,7 +1984,7 @@ void() Social_DrawInspect =
 	for (i = 0; i < SOCIAL_SKILLS; i++)
 	{
 		sui_text(p, Social_TextSize() * 0.85, strcat("^7", SkillName(i)), MENU_TEXT_1, 1, 0);
-		// job skills (18-20: Mining, Fishing, Wood Cutting) have one decimal, like the Skills screen (cl_hud.qc)
+		// job skills (18-21: Mining, Fishing, Wood Cutting, Cooking) have one decimal, like the Skills screen (cl_hud.qc)
 		if (i > 17)
 			sval_str = sprintf("%.1f", si_skill[i]);
 		else

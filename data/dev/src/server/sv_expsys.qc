@@ -357,7 +357,7 @@ void(float which) CSEv_User_AddSkillPoint_f =
 
 // A level-100 player starts over stronger: level and all 18 point-bought skills
 // return to 0, and the Renown count goes up by 1, so every skill point spent from
-// now on is worth 1 + 0.1*renown. Job skills (Mining, Woodcutting, Fishing) are
+// now on is worth 1 + 0.1*renown. Job skills (Mining, Woodcutting, Fishing, Cooking) are
 // NOT reset — they grow +0.1 per action, not from skill points, and they're kept.
 // Everything else is kept too: gear, gold, spells, quests, guild, marriage,
 // friends. The fresh start matches a new character (sv_player.qc): level 1, 100
