@@ -2297,6 +2297,7 @@ const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (sv_guildbank.qc)
 .float canbackstab; // can be backstabbed
 .float lantern; // on or off
 .float lantern_toggle_finished; // server-side Lantern toggle cooldown
+.float helmet_toggle_finished; // server-side Show Helmet toggle cooldown
 .float sight_range; // used by monsters & npcs
 .float velocitypush_finished;
 .float dodgedir;
