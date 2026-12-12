@@ -1,9 +1,4 @@
 //
-//setprop - put down buildings / bsps on terrain
-//
-
-
-//
 // setprop - put down buildings / bsps on terrain
 //
 

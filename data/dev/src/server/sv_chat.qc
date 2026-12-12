@@ -19,6 +19,11 @@
 // NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false").
 //
 
+// /stuck (sv_stuck.qc, compiled after this file)
+void(entity p) Stuck_Command;
+void(entity p) Stuck_Think;
+void(entity p) Stuck_PlayerLeft;
+
 // Flood limit, shared by every chat type (was in sv_main.qc). TRUE = too fast, drop the line.
 float(entity e) CheckChatFlood =
 {
@@ -152,6 +157,17 @@ void(float ctype, string text) CSEv_Chat_fs =
 		return;
 	}
 
+	// /stuck (sv_stuck.qc): frees a player who can't move, else sends them to their last bonfire. Handled like
+	// /played: answered privately before any channel dispatch, so it works from any channel and isn't blocked by
+	// the mute penalty (it isn't talking). Flood-protected; trailing arguments ignored; "/stuckfoo" doesn't match.
+	if (strtolower(text) == "/stuck" || substring(strtolower(text), 0, 7) == "/stuck ")
+	{
+		if (CheckChatFlood(self))
+			return;
+		Stuck_Command(self);
+		return;
+	}
+
 	// Admin commands (sv_admin.qc): /kick, /ban, /unban — answered privately and
 	// returned before any channel dispatch, so they work from any channel (and
 	// while dead: Social_CanAct above only requires logged in). Non-admins are
@@ -262,6 +278,8 @@ void(string wto, string text) CSEv_ChatWhisper_ss =
 // Every frame for logged in players (Social_Think)
 void(entity p) Chat_Think =
 {
+	Stuck_Think(p); // sv_stuck.qc: loads the /stuck file once per login, records bonfires, finishes transfers
+
 	if (p.whisper_wait_name != "")
 	{
 		if (time > p.whisper_wait_time)
@@ -277,6 +295,7 @@ void(entity p) Chat_PlayerLeft =
 {
 	p.whisper_wait_name = "";
 	p.whisper_wait_time = 0;
+	Stuck_PlayerLeft(p); // sv_stuck.qc
 };
 
 // Chat events from the other map nodes (SV_ParseClusterEvent, sv_social.qc). TRUE = it was one of them.

@@ -359,6 +359,7 @@ void() ChatInput_Help =
 	Chat_System("/g guild, /o officer");
 	Chat_System("/w <name> <message> whisper, /r <message> reply");
 	Chat_System("/played total and session play time");
+	Chat_System("/stuck free yourself if you can't move (once every 30 minutes, not in combat)");
 	Chat_System("/kick <name> [reason], /ban <name> [reason], /unban <name> (admins only)");
 	Chat_System(strcat("Emotes: ", emotes));
 };
@@ -526,6 +527,15 @@ void() ChatInput_Submit =
 	if (lcmd == "/played")
 	{
 		sendevent("Chat", "fs", CHATTYPE_SAY, "/played");
+		ChatInput_Close();
+		return;
+	}
+
+	// /stuck: ask the server to free us. Sent as a plain say line like /played (the server intercepts it
+	// before any channel dispatch), so it doesn't change the sticky channel. Arguments ignored.
+	if (lcmd == "/stuck")
+	{
+		sendevent("Chat", "fs", CHATTYPE_SAY, "/stuck");
 		ChatInput_Close();
 		return;
 	}
