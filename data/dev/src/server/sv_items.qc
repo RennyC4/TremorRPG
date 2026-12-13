@@ -415,6 +415,11 @@ void(string itemname, float id) Player_EquipItem =
 
 void(float id, string itemname) Player_UseItem =
 {
+	// Food buff values, shared by the grilled fish and hearty stew branches below.
+	// Declaring these per branch made FTEQCC warn Q207 (duplicate local definition).
+	float bonus;
+	float duration;
+
 	if (id == 0) // health potion
 	{
 		if (HasItem(self, "Health Potion"))
@@ -530,8 +535,8 @@ void(float id, string itemname) Player_UseItem =
 	{
 		if (!HasItem(self, "Grilled Fish"))
 			return;
-		float bonus = 2.5;
-		float duration = 300;
+		bonus = 2.5;
+		duration = 300;
 		// Food buffs replace one another; they never stack or extend an existing buff.
 		self.food_buff_type = 1;
 		self.food_damage_bonus = bonus;
@@ -545,8 +550,8 @@ void(float id, string itemname) Player_UseItem =
 	{
 		if (!HasItem(self, "Hearty Stew"))
 			return;
-		float bonus = 5;
-		float duration = 300;
+		bonus = 5;
+		duration = 300;
 		// Eating a different food replaces the current food buff immediately.
 		self.food_buff_type = 2;
 		self.food_damage_bonus = bonus;

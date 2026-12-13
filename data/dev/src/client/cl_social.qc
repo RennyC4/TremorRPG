@@ -1027,7 +1027,7 @@ void() Social_DrawBuffs =
 		Social_DrawBuffIcon(foodpos, size, foodpic, "buff_food",
 			strcat("^xDC9", foodname, "\n",
 				"^7+", ftos(food_bonus), "% melee and ranged damage\n",
-				"^7", fooddur, " seconds remaining"));
+				strcat("^7", fooddur, " seconds remaining")));
 		foodw = stringwidth(fooddur, FALSE, MENU_TEXT_SMALL);
 		fooddpos = [foodpos_x + (size_x - foodw) * 0.5, foodpos_y + size_y + UI(1)];
 		drawstring(fooddpos + [UI(1), UI(1)], fooddur, MENU_TEXT_SMALL, '0 0 0', 1, 0);
