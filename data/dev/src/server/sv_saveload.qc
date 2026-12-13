@@ -1068,7 +1068,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 		return;
 	}
 
-	sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
+	if (!save_silent)
+		sprint(targ, PRINT_HIGH, strcat(targ.loginname, " character saved\n"));
 	targ.inv_save_pending = FALSE; // the inventory was just written
 	targ.hotbar_save_pending = FALSE; // and the hotbar
 	Quest_SavePlayer(targ); // clears quest_save_pending

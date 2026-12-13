@@ -3,6 +3,7 @@
 //
 
 float(entity targ, string itemname, float count) AddToInventory;
+void(entity targ, float type) CSEv_Player_SaveChar; // sv_saveload.qc, compiled after this file
 void(entity player, entity q) Quest_SendDescription;
 string(string filename) SaveFile_TempName; // sv_saveload.qc, compiled after this file
 float(string filename) SaveFile_AtomicReplace; // sv_saveload.qc, compiled after this file
@@ -48,6 +49,7 @@ entity quest_list;
 .string required_quest;
 .string quest_filename;
 .float quest_index;
+.float quest_invalid; // set when the .qst is malformed; Quest_LoadAll drops it instead of linking it
 .entity quest_next;
 
 //
@@ -136,7 +138,7 @@ float(entity p) Quest_FloodOk =
 // Convert quest/objective pair into a single array index
 float(float quest, float objective) Quest_ObjectiveIndex =
 {
-	return (quest * 8) + objective;
+	return (quest * MAX_QUEST_OBJECTIVES) + objective;
 };
 
 //
@@ -287,6 +289,10 @@ void(entity q, string value) Quest_AddObjective =
 	float p2;
 	float p3;
 
+	// Already failed (a previous objective overflowed): don't pile on more errors.
+	if (q.quest_invalid)
+		return;
+
 	//
 	// Find commas
 	//
@@ -313,8 +319,10 @@ void(entity q, string value) Quest_AddObjective =
 	text = strtrim(substring(value, p3 + 1, strlen(value) - p3));
 
 	//
-	// Each quest has room for MAX_QUEST_OBJECTIVES progress slots per player (Quest_ObjectiveIndex), a 9th
-	// objective would write its progress into the next quest's slots
+	// Each quest has room for MAX_QUEST_OBJECTIVES progress slots per player (Quest_ObjectiveIndex), so a
+	// 9th objective cannot be stored. This used to be dropped with a server-console warning while the quest
+	// still loaded: the quest then completed without the omitted objective ever being done. Treat it as a
+	// hard definition error instead and let Quest_LoadAll drop the whole quest.
 	//
 
 	float existing = 0;
@@ -322,7 +330,9 @@ void(entity q, string value) Quest_AddObjective =
 		existing++;
 	if (existing >= MAX_QUEST_OBJECTIVES)
 	{
-		dprint(sprintf("^1Quest %s: more than %g objectives, ignoring: %s\n", q.quest_id, MAX_QUEST_OBJECTIVES, value));
+		dprint(sprintf("^1Quest %s (%s): %g objectives exceeds MAX_QUEST_OBJECTIVES (%g), disabling quest: %s\n",
+			q.quest_id, q.quest_filename, existing + 1, MAX_QUEST_OBJECTIVES, value));
+		q.quest_invalid = TRUE;
 		return;
 	}
 
@@ -568,8 +578,8 @@ void(entity player) Quest_SendLog =
 		for (obj = q.quest_objectives; obj; obj = obj.objective_next)
 			obj_count++;
 
-		if (obj_count > 8)
-			obj_count = 8;
+		if (obj_count > MAX_QUEST_OBJECTIVES)
+			obj_count = MAX_QUEST_OBJECTIVES;
 
 		WriteByte(MSG_MULTICAST, obj_count);
 
@@ -663,26 +673,41 @@ void() Quest_LoadAll =
 
 		index = index + 1;
 
+		Quest_Load(q, filename);
+
 		//
-		// Add to linked list
+		// Link only valid definitions. The old code linked first and then only logged a
+		// missing id, leaving a malformed quest in quest_list where Quest_Find() could
+		// still resolve it. Invalid quests are now never offered, never satisfy a chain
+		// reference, and never appear in an NPC's list.
 		//
+
+		if (q.quest_invalid)
+		{
+			dprint(sprintf("^1Invalid quest file, skipped:^7 %s\n", filename));
+			continue;
+		}
 
 		q.quest_next = quest_list;
 		quest_list = q;
-
-		Quest_Load(q, filename);
-
-		if (!q.quest_id)
-		{
-			dprint(sprintf("^1Invalid quest file:^7 %s\n", filename));
-			continue;
-		}
 
 		// Show loaded quests (debugging)
 		//dprint(sprintf("^2Loaded Quest:^7 %s\n", q.quest_id));
 	}
 
 	fclose(f);
+
+	//
+	// Chain validation has to wait until every definition is loaded: next= can point
+	// forward or backward in index.txt. A dangling reference silently dead-ends a
+	// quest chain, so report it loudly at boot.
+	//
+
+	for (q = quest_list; q; q = q.quest_next)
+	{
+		if (q.next_quest != "" && !Quest_Find(q.next_quest))
+			dprint(sprintf("^3Quest %s: next=%s does not exist (chain stops here)\n", q.quest_id, q.next_quest));
+	}
 };
 
 //
@@ -731,32 +756,35 @@ void(entity q, string filename) Quest_Load =
 		// Quest data
 		//
 
+		// Quest ids are matched with ==, so everything that stores an id has to be trimmed and
+		// lowercased in exactly the same way. A "next=Bandit_Purge" used to be stored verbatim
+		// and never matched the lowercased id, silently breaking the chain.
 		if (key == "id")
-			q.quest_id = strtolower(value);
+			q.quest_id = strtolower(strtrim(value));
 	
 		else if (key == "name")
-			q.quest_name = value;
+			q.quest_name = strtrim(value);
 
 		else if (key == "giver")
-			q.quest_giver = value;
+			q.quest_giver = strtrim(value);
 
 		else if (key == "turnin")
-			q.quest_turnin = value;
+			q.quest_turnin = strtrim(value);
 
 		else if (key == "description")
-			q.quest_description = value;
+			q.quest_description = strtrim(value);
 
 		else if (key == "objective")
 			Quest_AddObjective(q, value);
 
 		else if (key == "zone")
-			q.quest_zone = value;
+			q.quest_zone = strtrim(value);
 
 		else if (key == "type")
-			q.quest_type = value;
+			q.quest_type = strtrim(value);
 
 		else if (key == "target")
-			q.quest_target = strtolower(value);
+			q.quest_target = strtolower(strtrim(value));
 
 		else if (key == "count")
 			q.quest_count = stof(value);
@@ -781,7 +809,7 @@ void(entity q, string filename) Quest_Load =
 			q.reward_gold = stof(value);
 
 		else if (key == "reward_item")
-			q.reward_item = value;
+			q.reward_item = strtrim(value);
 
 		else if (key == "reward_item_count")
 			q.reward_item_count = stof(value);
@@ -790,11 +818,12 @@ void(entity q, string filename) Quest_Load =
 		// Quest chain
 		//
 
+		// Same normalization as id: next= and requires= are looked up with Quest_Find().
 		else if (key == "next")
-			q.next_quest = value;
+			q.next_quest = strtolower(strtrim(value));
 
 		else if (key == "requires")
-			q.required_quest = strtolower(value);
+			q.required_quest = strtolower(strtrim(value));
 	}
 
 	fclose(f);
@@ -803,14 +832,29 @@ void(entity q, string filename) Quest_Load =
 	// Validation
 	//
 
+	// Malformed definitions are dropped by Quest_LoadAll rather than linked with missing
+	// pieces, so a half-written .qst can never be offered to a player.
 	if (!q.quest_id)
-		dprint("^1Quest missing id\n");
+	{
+		dprint(sprintf("^1Quest (%s) missing id\n", filename));
+		q.quest_invalid = TRUE;
+	}
 
 	if (!q.quest_name)
-		dprint(sprintf("^1Quest %s missing name\n", q.quest_id));
+	{
+		dprint(sprintf("^1Quest %s (%s) missing name\n", q.quest_id, filename));
+		q.quest_invalid = TRUE;
+	}
 
 	if (!q.quest_objectives)
-		dprint(sprintf("^1Quest %s has no objectives\n", q.quest_id));
+	{
+		dprint(sprintf("^1Quest %s (%s) has no objectives\n", q.quest_id, filename));
+		q.quest_invalid = TRUE;
+	}
+
+	// reward_item with no count used to award nothing while still consuming the quest.
+	if (q.reward_item != "" && q.reward_item_count <= 0)
+		q.reward_item_count = 1;
 };
 
 //
@@ -1214,6 +1258,7 @@ void(entity player, string id) Quest_TurnIn =
 	//
 
 	string eventlog_print;
+	float rewarded = FALSE;
 
 	if (q.reward_item)
 	{
@@ -1225,9 +1270,13 @@ void(entity player, string id) Quest_TurnIn =
 				dprint(sprintf("^3Quest_TurnIn: %s inventory full, %s not turned in\n", player.netname, id));
 				return;
 			}
+			// AddToInventory only marks inv_dirty; queue the deferred inventory save too so a
+			// failed full save below still has a retry path for the item.
+			Save_MarkInventory(player);
 			Client_PlaySound(player, "item/get.wav"); // sound
 			eventlog_print = strcat("Acquired ", ftos(q.reward_item_count), " ", q.reward_item, "\n");
 			EventLog(player, eventlog_print);
+			rewarded = TRUE;
 		}
 	}
 
@@ -1243,14 +1292,20 @@ void(entity player, string id) Quest_TurnIn =
 	//
 
 	if (q.reward_exp > 0)
+	{
 		GiveQuestExperience(player, q.reward_exp);
+		rewarded = TRUE;
+	}
 
 	//
 	// Give gold
 	//
 
 	if (q.reward_gold > 0)
+	{
 		GiveGold(player, world, q.reward_gold, q.reward_gold);
+		rewarded = TRUE;
+	}
 
 	//
 	// Mark complete
@@ -1274,8 +1329,25 @@ void(entity player, string id) Quest_TurnIn =
 	//
 	// Save
 	//
+	// Order matters. Write the quest file (TURNEDIN) first, then the character file that holds the
+	// reward. If the server dies between the two writes the player loses a reward, which is bad, but
+	// the reverse order is worse: rewards persisted while the quest is still COMPLETE can be claimed
+	// again after the crash.
+	//
+	// The full save is required because items, gold and exp live in the .chr file and AddToInventory /
+	// GiveQuestExperience / GiveGold only change memory (inventory is deferred, gold and exp are not
+	// marked at all). Saving just the .qst consumed the quest and left the reward vulnerable until the
+	// next unrelated full save. Turn-ins are flood-limited and rare, so the extra write is cheap.
+	//
 
 	Quest_SavePlayer(player);
+	if (rewarded)
+	{
+		save_silent = TRUE; // don't print "<name> character saved" after every turn-in
+		CSEv_Player_SaveChar(player, 0);
+		save_silent = FALSE;
+	}
+
 	Quest_SendLog(player);
 	Quest_ScheduleMarkerRefresh(player);
 
@@ -1302,10 +1374,10 @@ void(entity player, string id) Quest_TurnIn =
 //
 
 // Objective progress changed: send just that number (CSQC_QUEST_PROGRESS) instead of the whole quest log.
-// The log only carries the first 8 objectives of a quest, same limit as Quest_SendLog.
+// The log only carries MAX_QUEST_OBJECTIVES objectives of a quest, same limit as Quest_SendLog.
 void(entity player, entity quest, float slot, float objective) Quest_SendProgress =
 {
-	if (objective >= 8)
+	if (objective >= MAX_QUEST_OBJECTIVES)
 		return;
 
 	msg_entity = player;
@@ -1652,7 +1724,7 @@ void(entity player) Quest_LoadPlayer =
 	entity quest;
 	entity obj;
 	float obj_total;
-	float obj_count[8]; // target count of each objective, for clamping loaded progress
+	float obj_count[MAX_QUEST_OBJECTIVES]; // target count of each objective, for clamping loaded progress
 
 	string loadfile;
 	float from_backup = FALSE;

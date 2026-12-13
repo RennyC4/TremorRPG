@@ -225,6 +225,10 @@ void(entity to, string sample) Client_PlaySound =
 .float quest_save_pending;
 .float save_pending_time;
 
+// Set while a scripted full save runs (quest turn-in): suppresses the "character saved"
+// success line so routine saves don't spam the player. Failure messages still print.
+float save_silent;
+
 void(entity p) Save_MarkInventory =
 {
 	p.inv_save_pending = TRUE;
