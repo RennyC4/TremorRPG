@@ -1016,6 +1016,22 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "COOKING", targ.skill_cooking);
 
 	// ========================================================
+	// BUFFS
+	// ========================================================
+
+	// The food buff stores its remaining seconds, not the absolute end time: server time
+	// starts over on the next map (or login), so an absolute timestamp would be wrong.
+	float food_remaining = 0;
+	if (targ.food_buff_paused > 0)
+		food_remaining = targ.food_buff_paused; // died: the timer is paused until respawn
+	else if (targ.food_buff_finished > time)
+		food_remaining = targ.food_buff_finished - time;
+
+	SaveSection(f, "FOOD");
+	SaveFloat(f, "FOODTYPE", food_remaining > 0 ? targ.food_buff_type : 0);
+	SaveFloat(f, "FOODREMAIN", food_remaining);
+
+	// ========================================================
 	// INVENTORY
 	// ========================================================
 
@@ -2257,6 +2273,27 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	self.skill_cooking =
 		ReadSaveFloat("COOKING",0);
+
+	// ========================================================
+	// BUFFS
+	// ========================================================
+
+	// The food buff is saved as remaining seconds (see the save block): map transfers and
+	// logins resume it instead of dropping it.
+	self.food_buff_type = 0;
+	self.food_damage_bonus = 0;
+	self.food_buff_finished = 0;
+	self.food_buff_paused = 0;
+	self.food_buff_client_synced = FALSE;
+
+	float food_saved_type = ReadSaveFloat("FOODTYPE", 0);
+	float food_saved_remaining = Save_Clamp(ReadSaveFloat("FOODREMAIN", 0), 0, FOOD_DURATION);
+	if (food_saved_type > 0 && Food_Bonus(food_saved_type) > 0 && food_saved_remaining > 0)
+	{
+		self.food_buff_type = food_saved_type;
+		self.food_damage_bonus = Food_Bonus(food_saved_type);
+		self.food_buff_finished = time + food_saved_remaining;
+	}
 
 	// ========================================================
 	// INVENTORY

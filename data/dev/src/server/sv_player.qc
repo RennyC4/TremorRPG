@@ -1649,8 +1649,10 @@ void() PlayerPostThink_Game =
 	}
 
 	// Clear expired food state so the client can reliably hide its icon without
-	// depending on client and server clocks having identical offsets.
-	if (self.food_buff_type > 0 && self.food_buff_finished <= time)
+	// depending on client and server clocks having identical offsets. A paused buff
+	// (dead player) has food_buff_finished = 0 and keeps its remaining time in
+	// food_buff_paused until PlayerSpawn resumes it.
+	if (self.food_buff_type > 0 && !self.food_buff_paused && self.food_buff_finished <= time)
 	{
 		self.food_buff_type = 0;
 		self.food_damage_bonus = 0;
@@ -1948,6 +1950,15 @@ void() PlayerDeath =
 	// on respawn). Same call ClientDisconnect makes for a reused client slot.
 	Fishing_ForceOff(self);
 
+	// Dying pauses the food buff instead of burning its remaining time: the countdown
+	// resumes on respawn (PlayerSpawn) and the character save keeps it across logins.
+	if (!self.food_buff_paused)
+	{
+		if (self.food_buff_finished > time)
+			self.food_buff_paused = self.food_buff_finished - time;
+		self.food_buff_finished = 0;
+	}
+
 	centerprint (self, "/P^1You're Dead!\n^7--------\n\nYou've lost ^3" , h, " ^7gold!" , "\n\n^b^5Press Attack to respawn\n");
 };
 
@@ -2095,6 +2106,14 @@ void(float type) PlayerSpawn =
 		self.angles = spawn_spot.angles;
 		self.fixangle = TRUE;
 		self.velocity = '0 0 0';
+
+		// Resume the food buff that PlayerDeath paused, with the time that was left
+		if (self.food_buff_paused > 0 && self.food_buff_type > 0)
+		{
+			self.food_buff_finished = time + self.food_buff_paused;
+			self.food_buff_client_synced = FALSE; // resend the resumed duration
+		}
+		self.food_buff_paused = 0;
 
 		CSEv_Player_SaveChar(self, 0); // full save on respawn
 	}
@@ -2367,6 +2386,7 @@ void() ClientDisconnect =
 	self.food_buff_type = 0;
 	self.food_damage_bonus = 0;
 	self.food_buff_finished = 0;
+	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar

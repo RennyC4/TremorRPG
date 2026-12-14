@@ -2291,6 +2291,7 @@ const float MENU_COOKING = 12; // recipe list while resting at a bonfire (sv_job
 .float food_damage_bonus; // percentage bonus from the active food buff
 .float food_buff_finished;
 .float food_buff_type; // 1 = Grilled Fish, 2 = Hearty Stew
+.float food_buff_paused; // seconds left in the food buff while dead: death pauses the timer (sv_player.qc)
 .float food_buff_client_synced;
 .float cooking_cooldown_finished; // shared one-second cooldown between successful cooking actions
 .entity user; // mainly used for th_use
