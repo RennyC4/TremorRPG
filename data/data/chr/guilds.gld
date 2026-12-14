@@ -1,0 +1,8 @@
+REV=3
+[GUILD]
+NAME=Barbie Bar Fighters
+MOTD=Welcome to the Barbie Bar Fighters
+MEMBER=2:15:RenegadeC
+MEMBER=0:1:test
+
+CHECKSUM=00113f8ad12c35018dd84ed231fb414bff89e86b9f860085fc4602f9f673c293
