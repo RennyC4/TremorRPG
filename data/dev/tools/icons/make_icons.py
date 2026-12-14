@@ -845,6 +845,26 @@ def spell_levitate(path):
     finish(img, path)
 
 
+def spell_rain(path):
+    img = spell_base((46, 76, 112), (10, 18, 32), None)
+    img = glow(img, (110, 180, 255, 255), (128, 110), 130, 0.45)
+    d = ImageDraw.Draw(img)
+    # flat-bottomed rain cloud
+    cloud = [(44, 168), (48, 138), (62, 116), (84, 104), (100, 86), (118, 74),
+             (144, 68), (168, 74), (190, 88), (206, 108), (216, 132), (214, 158), (208, 168)]
+    poly(d, cloud, (176, 194, 214, 255), width=8)
+    # lit top and shaded underside
+    d.polygon([(64, 128), (82, 110), (100, 94), (122, 80), (146, 76), (170, 82),
+               (188, 94), (178, 104), (154, 94), (126, 96), (100, 112), (78, 132)],
+              fill=(214, 228, 242, 255))
+    d.polygon([(52, 152), (202, 152), (206, 164), (48, 164)], fill=(132, 150, 172, 255))
+    # rain streaks under it
+    for (x, y, length) in ((66, 176, 40), (92, 184, 36), (118, 178, 42), (146, 186, 38), (172, 180, 40), (198, 188, 34)):
+        thick_line(d, [(x, y), (x - 12, y + length)], (128, 198, 255, 235), 7)
+    img = spell_frame(img, (90, 150, 210, 255))
+    finish(img, path)
+
+
 def spell_fireball(path):
     img = spell_base((120, 30, 10), (40, 10, 5), None)
     img = glow(img, (255, 140, 40, 255), (128, 150), 140, 0.9)
@@ -957,6 +977,7 @@ def main():
     spell_thorn(p("spell_thorn"))
     spell_lightheal(p("spell_lightheal"))
     spell_levitate(p("spell_levitate"))
+    spell_rain(p("spell_rain"))
     spell_fireball(p("spell_fireball"))
     spell_unknown(p("spell_unknown"))
 

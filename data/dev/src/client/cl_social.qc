@@ -948,6 +948,7 @@ void(vector pos, vector size, string pic, string id, string tip) Social_DrawBuff
 void() Social_DrawBuffs =
 {
 	float spouse_near = Social_SpouseNear();
+	float rain = (getstatf(STAT_WEATHER) > 0); // the server gives the +5% fishing bonus while this is set
 	float lev = Social_LevitateRemaining();
 	float fire = Social_OnFireRemaining();
 	float food_type = food_icon_type;
@@ -968,6 +969,8 @@ void() Social_DrawBuffs =
 
 	if (spouse_near)
 		n = n + 1;
+	if (rain)
+		n = n + 1;
 	if (lev > 0)
 		n = n + 1;
 	if (fire > 0)
@@ -980,7 +983,7 @@ void() Social_DrawBuffs =
 	size = [UI(24), UI(24)];
 	gap = UI(4);
 	// Column height: each icon is 24 tall; a timed buff also has its duration line below it.
-	// (Spouse Bond has no duration; Levitate and On Fire do.)
+	// (Spouse Bond and Rainy Weather have no duration; Levitate and On Fire do.)
 	total = n * size_y + (n - 1) * gap;
 	if (lev > 0)
 		total = total + UI(12); // duration line under the Levitate icon
@@ -998,6 +1001,14 @@ void() Social_DrawBuffs =
 				"^7Married to ", social_spouse, "\n",
 				"^7+5% EXP  +3% gold  -2% damage  +5% mana regen\n",
 				"^8Active while your spouse is within 2000 units"));
+		y = y + size_y + gap;
+	}
+	if (rain)
+	{
+		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic("rain"), "buff_rain",
+			strcat("^4Rainy Weather\n",
+				"^7Fish bite more often while it rains.\n",
+				sprintf("^7+%g%% fishing catch chance", FISHING_RAIN_BONUS * 100)));
 		y = y + size_y + gap;
 	}
 	if (food_active)

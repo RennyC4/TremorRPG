@@ -3,3 +3,4 @@ launcher/obj/
 out/
 release-out/
 data/dev/bsps/autosave/
+__pycache__/

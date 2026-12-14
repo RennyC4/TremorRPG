@@ -234,6 +234,10 @@ void() Fishing_Bobber_SearchNode =
 			else
 				success_chance += diff * 0.002; // softer bonus
 
+			// Rain makes fish bite more often (+5% catch chance, shown in the buff column)
+			if (weather_stat > 0)
+				success_chance = success_chance * (1 + FISHING_RAIN_BONUS);
+
 			// Clamp
 			if (success_chance < 0.02) success_chance = 0.02;
 			if (success_chance > 0.9) success_chance = 0.9;

@@ -116,6 +116,9 @@ float() Net_ReadVelQ =
 // 0 = clear, up to 1 = heavy rain. Clients ease towards it and draw / play everything locally (cl_weather.qc).
 // 109 / 110 are the netcull distances, 111-113 the player physics stats.
 #define STAT_WEATHER 114
+// Rain helps fishing: while the target rain intensity above is non-zero, every catch roll gets this
+// much more chance to land (sv_job_fishing.qc). The client shows it in the buff column (cl_social.qc).
+#define FISHING_RAIN_BONUS 0.05
 #define STAT_WIND 133 // target dry-wind strength 0 .. 1 (sv_weather.qc), clients ease towards it (cl_wind.qc).
                       // Independent of the rain: a windy spell can overlap a shower, and the wind strength
                       // adds to the rain and storm wind, so a windy thunderstorm sways the trees and grass most.
