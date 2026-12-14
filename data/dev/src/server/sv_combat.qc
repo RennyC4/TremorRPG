@@ -4,6 +4,21 @@
 
 void(entity targ, entity attacker, float damage, float silent) DoDamage;
 float(entity attacker, vector org, float radius, float damage, float diminish, float silent) DoRadiusDamage;
+
+// Food buff (Grilled Fish, Hearty Stew): +N% of the attacker's base damage. The bonus is worked
+// out on the raw damage, before armor, and its fraction is rounded up or down at random so the
+// average gain is exactly N%. Rounding it up every time would turn +2.5% into a flat +1 at low
+// damage. The base keeps its own fraction, so the buff can never make a hit weaker.
+float(entity who, float dmg) Food_ScaleDamage =
+{
+	if (who.food_buff_finished <= time || who.food_damage_bonus <= 0)
+		return dmg;
+	float extra = dmg * who.food_damage_bonus / 100;
+	float whole = floor(extra);
+	if (random() < extra - whole)
+		whole = whole + 1;
+	return dmg + whole;
+};
 void(entity player, string itemname, float count) RemoveFromInventory;
 void() CSEv_User_UnequipMainhand_;
 float(entity player, string itemname) HasItem;
@@ -301,6 +316,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     else
         damage += Skill_DamageBonus(self.skill_archery);
 
+    // Food buff on the base damage: this covers the slash cleave (DoRadiusDamage) as well as direct hits
+    damage = Food_ScaleDamage(self, damage);
+
     // Aim direction
     if (self.flags & FL_CLIENT)
     {
@@ -555,8 +573,6 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     damage -= targ.ring2value;
     damage -= targ.necklacevalue;
     damage += bs_damage;
-    if (self.food_buff_finished > time)
-        damage *= 1 + (self.food_damage_bonus / 100);
     damage = ceil(damage);
     if (damage < 1)
         damage = 1;
@@ -697,8 +713,7 @@ void() arrow_touch =
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
 		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery);
-		if (self.owner.food_buff_finished > time)
-			damage *= 1 + (self.owner.food_damage_bonus / 100);
+		damage = Food_ScaleDamage(self.owner, damage);
 
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")

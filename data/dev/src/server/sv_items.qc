@@ -413,13 +413,33 @@ void(string itemname, float id) Player_EquipItem =
 	sprint(self, PRINT_HIGH, strcat(itemname, " equipped\n"));
 };
 
+// Eat a cooked food (self = the player, already checked alive and logged in by CSEv_UseItem_s).
+// One food buff at a time: a stronger food replaces a weaker one, the same food restarts its timer,
+// and a weaker food is refused (not used up) while a stronger buff is still running.
+void(string itemname, float ftype) Food_Eat =
+{
+	float bonus = Food_Bonus(ftype);
+	if (bonus <= 0 || !HasItem(self, itemname))
+		return;
+
+	if (self.food_buff_finished > time && self.food_damage_bonus > bonus)
+	{
+		sprint(self, PRINT_HIGH, "A stronger food effect is already active.\n");
+		EventLog(self, "^5Food:^1 a stronger food effect is already active");
+		return;
+	}
+
+	self.food_buff_type = ftype;
+	self.food_damage_bonus = bonus;
+	self.food_buff_finished = time + FOOD_DURATION;
+	FoodBuff_Send(self);
+	Client_PlaySound(self, "eat.wav");
+	EventLog(self, sprintf("^5%s:^2 +%g%% damage for %g min", itemname, bonus, FOOD_DURATION / 60));
+	RemoveFromInventory(self, itemname, 1);
+};
+
 void(float id, string itemname) Player_UseItem =
 {
-	// Food buff values, shared by the grilled fish and hearty stew branches below.
-	// Declaring these per branch made FTEQCC warn Q207 (duplicate local definition).
-	float bonus;
-	float duration;
-
 	if (id == 0) // health potion
 	{
 		if (HasItem(self, "Health Potion"))
@@ -531,36 +551,10 @@ void(float id, string itemname) Player_UseItem =
 
 		RemoveFromInventory(self, itemname, 1);
 	}
-	else if (id == 5) // Grilled fish - temporary combat buff
-	{
-		if (!HasItem(self, "Grilled Fish"))
-			return;
-		bonus = 2.5;
-		duration = 300;
-		// Food buffs replace one another; they never stack or extend an existing buff.
-		self.food_buff_type = 1;
-		self.food_damage_bonus = bonus;
-		self.food_buff_finished = time + duration;
-		FoodBuff_Send(self);
-		Client_PlaySound(self, "eat.wav");
-		EventLog(self, sprintf("^5%s:^2 +%g%% damage food buff", itemname, self.food_damage_bonus));
-		RemoveFromInventory(self, itemname, 1);
-	}
-	else if (id == 6) // Hearty stew - stronger temporary combat buff
-	{
-		if (!HasItem(self, "Hearty Stew"))
-			return;
-		bonus = 5;
-		duration = 300;
-		// Eating a different food replaces the current food buff immediately.
-		self.food_buff_type = 2;
-		self.food_damage_bonus = bonus;
-		self.food_buff_finished = time + duration;
-		FoodBuff_Send(self);
-		Client_PlaySound(self, "eat.wav");
-		EventLog(self, sprintf("^5%s:^2 +%g%% damage food buff", itemname, self.food_damage_bonus));
-		RemoveFromInventory(self, itemname, 1);
-	}
+	else if (id == 5) // Grilled Fish: temporary damage buff
+		Food_Eat(itemname, FOOD_GRILLED_FISH);
+	else if (id == 6) // Hearty Stew: stronger temporary damage buff
+		Food_Eat(itemname, FOOD_HEARTY_STEW);
 	else
 		print("Player_UseItem: Item use ID not found\n");
 };

@@ -1,4 +1,8 @@
 price=18
 description=^2Grilled Fish^7
 description=
-description=A hot meal. Use it to gain a temporary damage bonus.
+description=A hot meal. Eat it for +2.5% melee and
+description=ranged damage for 5 minutes.
+description=
+description=A stronger food effect is not replaced by
+description=a weaker one.

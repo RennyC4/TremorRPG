@@ -1,4 +1,8 @@
 price=30
 description=^2Hearty Stew^7
 description=
-description=A hearty meal. Use it to gain a temporary damage bonus.
+description=A filling meal. Eat it for +5% melee and
+description=ranged damage for 5 minutes.
+description=
+description=A stronger food effect is not replaced by
+description=a weaker one.

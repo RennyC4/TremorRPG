@@ -752,6 +752,8 @@ void() CSEv_CookingOpen =
 {
 	if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || !self.bonfire)
 		return;
+	if (self.menu != MENU_OFF)
+		return; // the Cooking button only exists with no other window open
 	self.menu = MENU_COOKING;
 	Client_PlaySound(self, "menu/menu_open.wav");
 };
@@ -1656,6 +1658,10 @@ void() PlayerPostThink_Game =
 		FoodBuff_Send(self);
 	}
 
+	// The cooking window only makes sense while resting at the bonfire: close it when the player stands up
+	if (self.menu == MENU_COOKING && !self.bonfire)
+		self.menu = MENU_OFF;
+
 	// Deferred saves (item pickups, quest progress): written at most SAVE_DEFER_TIME seconds later
 	if (self.save_pending_time && time >= self.save_pending_time)
 		Player_FlushPendingSaves(self);
@@ -2357,6 +2363,12 @@ void() ClientDisconnect =
 	self.quest_save_pending = FALSE;
 	self.save_pending_time = 0;
 	self.menu_last_seen = 0;
+	// Food buff and cooking cooldown must not carry over to whoever gets this client slot next
+	self.food_buff_type = 0;
+	self.food_damage_bonus = 0;
+	self.food_buff_finished = 0;
+	self.food_buff_client_synced = FALSE;
+	self.cooking_cooldown_finished = 0;
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
 	Social_PlayerLeft(self); // friends / guild members see them go, social state cleared for the next client (sv_social.qc)
 

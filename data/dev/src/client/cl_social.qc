@@ -963,10 +963,7 @@ void() Social_DrawBuffs =
 
 	food = food_icon_finished - time;
 
-	if (food_type == 1)
-		food_bonus = 2.5;
-	else if (food_type == 2)
-		food_bonus = 5;
+	food_bonus = Food_Bonus(food_type);
 	food_active = (food_type > 0 && food_bonus > 0 && food > 0);
 
 	if (spouse_near)
@@ -1007,27 +1004,16 @@ void() Social_DrawBuffs =
 	{
 		vector foodpos;
 		string fooddur;
-		string foodpic;
-		string foodname;
+		string foodtip;
 		float foodw;
 		vector fooddpos;
 
 		foodpos = [pos_x, y];
 		fooddur = ftos(ceil(max(0, food)));
-		if (food_type == 2)
-		{
-			foodpic = Icon_ItemPic("heartystew");
-			foodname = "Hearty Stew";
-		}
-		else
-		{
-			foodpic = Icon_ItemPic("grilledfish");
-			foodname = "Grilled Fish";
-		}
-		Social_DrawBuffIcon(foodpos, size, foodpic, "buff_food",
-			strcat("^xDC9", foodname, "\n",
-				"^7+", ftos(food_bonus), "% melee and ranged damage\n",
-				strcat("^7", fooddur, " seconds remaining")));
+		foodtip = strcat("^xDC9", Food_Name(food_type), "\n");
+		foodtip = strcat(foodtip, "^7+", ftos(food_bonus), "% melee and ranged damage\n");
+		foodtip = strcat(foodtip, "^7", fooddur, " seconds remaining");
+		Social_DrawBuffIcon(foodpos, size, Icon_ItemPic(Food_IconKey(food_type)), "buff_food", foodtip);
 		foodw = stringwidth(fooddur, FALSE, MENU_TEXT_SMALL);
 		fooddpos = [foodpos_x + (size_x - foodw) * 0.5, foodpos_y + size_y + UI(1)];
 		drawstring(fooddpos + [UI(1), UI(1)], fooddur, MENU_TEXT_SMALL, '0 0 0', 1, 0);

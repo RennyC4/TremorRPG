@@ -955,7 +955,12 @@ void() CSQC_Parse_Event =
 	int i;
 	float event = readbyte();
 	if (event == CSQC_FOODBUFF)
-		Social_FoodBuffUpdate(readbyte(), readfloat());
+	{
+		// read into locals: the order function arguments are evaluated in isn't guaranteed
+		float food_type_in = readbyte();
+		float food_secs_in = readfloat();
+		Social_FoodBuffUpdate(food_type_in, food_secs_in);
+	}
 
 	// inventory update: full list (mode 0) or only the changed slots (mode 1, sv_inventory.qc).
 	// The delta arrives on the reliable channel, in order, so the local list stays in sync.
