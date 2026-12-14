@@ -283,7 +283,7 @@ void() Camera_Third =
 	// prevent player model intrusion
 	float dist = vlen(trace_endpos - plyr_pos);
 	if (dist < 24)
-		setviewprop(VF_VIEWENTITY, 1);
+		setviewprop(VF_VIEWENTITY, player_localentnum);
 	else
 		setviewprop(VF_VIEWENTITY, 0.0);
 
