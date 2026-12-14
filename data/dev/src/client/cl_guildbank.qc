@@ -39,7 +39,6 @@ float gbc_log_count;
 
 // ---- screen
 float gbc_view; // tab, GBANK_VIEW_LOG or GBANK_VIEW_SETTINGS
-float gbc_last_frame; // framecount the screen was last drawn (opening it resets the selections)
 float gbc_sel_slot; // selected bank slot, -1 = none (no initializer: fteqcc makes initialized globals const)
 string gbc_sel_bank; // its item, so a stale selection is noticed
 string gbc_sel_inv; // selected inventory item
@@ -246,6 +245,31 @@ void() GBank_DragReset =
 	gbc_drag_active = FALSE;
 	gbc_drag_item = "";
 	gbc_drag_slot = -1;
+};
+
+// Start a clean session when the player asks for the guild bank (the "Guild Bank" buttons in
+// cl_npc.qc). This must run at the click, not on the first frame the screen is drawn: the server's
+// INFO / TAB packets can arrive in the same frame the menu opens, and resetting on that first draw
+// used to wipe the tab contents the server had just sent (the screen then stayed on "Loading ..."
+// until the player switched tabs).
+void() GBank_BeginOpen =
+{
+	gbc_received = FALSE; // show "Opening the guild bank ..." until the server answers
+	gbc_guild = "";
+	gbc_view = 0;
+	gbc_tab_shown = -1; // don't show the last visit's contents
+	gbc_sel_slot = -1;
+	gbc_sel_bank = "";
+	gbc_sel_inv = "";
+	gbc_in_amount = "";
+	gbc_cur_amount = 0;
+	gbc_in_gold = "";
+	gbc_cur_gold = 0;
+	gbc_rename_tab = -1;
+	gbc_bank_scroll = '0 0 0';
+	gbc_inv_scroll = '0 0 0';
+	gbc_log_scroll = '0 0 0';
+	GBank_DragReset();
 };
 
 // Call for each row right after its Social_Row: a mouse press on the row starts a (possible) drag
@@ -718,24 +742,7 @@ void() User_GuildBankScreen =
 	string label;
 	string left;
 
-	// Just opened: start clean
-	if (gbc_last_frame < framecount - 1)
-	{
-		gbc_tab_shown = -1; // don't show the last visit's contents until the server sends them
-		gbc_sel_slot = -1;
-		gbc_sel_bank = "";
-		gbc_sel_inv = "";
-		gbc_in_amount = "";
-		gbc_cur_amount = 0;
-		gbc_in_gold = "";
-		gbc_cur_gold = 0;
-		gbc_rename_tab = -1;
-		gbc_bank_scroll = '0 0 0';
-		gbc_inv_scroll = '0 0 0';
-		gbc_log_scroll = '0 0 0';
-		GBank_DragReset();
-	}
-	gbc_last_frame = framecount;
+	// The screen starts clean: GBank_BeginOpen does the reset when the player opens it (cl_npc.qc).
 	gbc_focus_id = ""; // set again by the field that has the keyboard (GBank_TrackFocus)
 
 	drawfill('0 0', [g_width, g_height], '0 0 0', 0.65);

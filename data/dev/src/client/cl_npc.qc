@@ -325,7 +325,10 @@ void() User_NPCDialogue =
 		if (social_guild != "")
 		{
 			if (my_button("npc_gbank", [UI(-92.5), UI(-2.5)], btn_large, "Guild Bank", ""))
+			{
+				GBank_BeginOpen();
 				sendevent("PlayerShowGuildBank", "");
+			}
 		}
 	}
 	else if (buysell == 3)
@@ -1166,7 +1169,11 @@ void() User_NPCBanking =
 	if (social_guild != "")
 	{
 		sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_END]);
-		my_button("npc_gbank", pos, [70, 22.5], "Guild Bank", "") ? sendevent("PlayerShowGuildBank", "") : 0;
+		if (my_button("npc_gbank", pos, [70, 22.5], "Guild Bank", ""))
+		{
+			GBank_BeginOpen();
+			sendevent("PlayerShowGuildBank", "");
+		}
 	}
 
 	sui_frame_9slice([0, 0], size, 20);
