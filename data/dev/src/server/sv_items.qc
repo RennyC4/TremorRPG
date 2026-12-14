@@ -55,14 +55,51 @@ float(entity p) Player_IsFishing =
 	return (p.fishcast_finished > time || p.fishing_finished > time);
 };
 
+// TRUE while the player's own attack animation is playing: melee, archery, shield bash, air melee
+// and the step counter all run off melee_finished (CSEv_User_StartAttack_, sv_player.qc) and the
+// matching ANISTATE_* (Anistate_Handler). The other users of melee_finished (respawn lock, dodge)
+// play no attack clip, so the state separates them.
+float(entity p) Player_AttackAnimActive =
+{
+	if (p.melee_finished < time)
+		return FALSE;
+
+	if (p.anistate == ANISTATE_PUNCH)
+		return TRUE;
+	if (p.anistate == ANISTATE_SLASH)
+		return TRUE;
+	if (p.anistate == ANISTATE_STAB)
+		return TRUE;
+	if (p.anistate == ANISTATE_SMASH)
+		return TRUE;
+	if (p.anistate == ANISTATE_ARCHERY)
+		return TRUE;
+	if (p.anistate == ANISTATE_AIRMELEE)
+		return TRUE;
+	if (p.anistate == ANISTATE_STEPCOUNTER)
+		return TRUE;
+	if (p.anistate == ANISTATE_BASH)
+		return TRUE;
+	return FALSE;
+};
+
 // No main hand / off hand changes while fishing (2026-12-08): swapping the rod mid-cast left the cast running
-// with another weapon in hand. Prints the reason and returns TRUE when the change must be refused.
+// with another weapon in hand. Also no changes during an attack: the swing / shot would carry on with the
+// new weapon's stats and the hand would change mid-clip (2026-12-14). Prints the reason and returns TRUE
+// when the change must be refused.
 float() Player_WeaponChangeBlocked =
 {
-	if (!Player_IsFishing(self))
-		return FALSE;
-	sprint(self, PRINT_HIGH, "You can't change weapons while fishing\n");
-	return TRUE;
+	if (Player_IsFishing(self))
+	{
+		sprint(self, PRINT_HIGH, "You can't change weapons while fishing\n");
+		return TRUE;
+	}
+	if (Player_AttackAnimActive(self))
+	{
+		sprint(self, PRINT_HIGH, "You can't change weapons in the middle of an attack\n");
+		return TRUE;
+	}
+	return FALSE;
 };
 
 void(string itemname, float id) Player_EquipItem =
