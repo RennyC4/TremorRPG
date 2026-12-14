@@ -257,6 +257,7 @@ void(entity p) Save_MarkQuests =
 .float hotbar_dirty; // send the bar to its owner on the next PlayerPreThink (binding or bound item count changed)
 .float hotbar_save_pending; // bindings changed, written within SAVE_DEFER_TIME (or by any full save)
 .float hotbar_next_use; // flood limit for CSEv_HotbarUse_f
+.float hotbar_slot_next[HOTBAR_SLOTS]; // per slot: not before this time (HOTBAR_USE_COOLDOWN, sv_hotbar.qc)
 
 void(entity p) Save_MarkHotbar =
 {

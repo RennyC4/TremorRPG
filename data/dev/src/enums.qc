@@ -137,6 +137,9 @@ float() Net_ReadVelQ =
 #define HOTBAR_EMPTY 0
 #define HOTBAR_ITEM 1 // used / equipped like the inventory "Use" button
 #define HOTBAR_SPELL 2 // memorized like the magic screen "Equip" button (name without "Spell - ")
+#define HOTBAR_USE_COOLDOWN 1 // seconds before the same equipment slot can be used again: pressing a
+                              // weapon / armor slot twice in a row equips then unequips it, and this
+                              // keeps a double-tap or key repeat from flickering it on and off
 
 // Menus a hotbar slot can be used from: none, or the player's own screens (not NPC dialogue / shops / bank / login)
 float(float menu) Hotbar_MenuAllows =

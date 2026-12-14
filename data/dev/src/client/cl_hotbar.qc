@@ -6,7 +6,8 @@
 //
 // - Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10" (default.cfg; Hotbar_MigrateBinds updates older configs).
 //   Using an item slot works like the inventory "Use" button (drink, eat, equip...), a spell slot
-//   memorizes the spell like the magic screen "Equip" button.
+//   memorizes the spell like the magic screen "Equip" button. Pressing an equipped weapon / armor
+//   slot again takes it off; equipment slots have a 1 s per-slot cooldown (HOTBAR_USE_COOLDOWN).
 // - The slots can be clicked whenever the mouse cursor is on (cursor mode or a menu).
 // - Binding: "Bind" on an inventory / magic screen row, then click a slot or press its key.
 //   Esc or right-click cancels. Right-click a slot on those screens to clear it.
@@ -21,6 +22,7 @@ float hotbar_type[HOTBAR_SLOTS]; // HOTBAR_EMPTY / HOTBAR_ITEM / HOTBAR_SPELL
 string hotbar_name[HOTBAR_SLOTS]; // item name, or spell name without "Spell - "
 float hotbar_count[HOTBAR_SLOTS]; // items: how many are in the inventory
 float hotbar_flash[HOTBAR_SLOTS]; // time the slot was last used, for the press flash
+float hotbar_use_next[HOTBAR_SLOTS]; // equipment slots: not before this time (HOTBAR_USE_COOLDOWN)
 
 // Binding: the item / spell whose "Bind" button was clicked, waiting for a slot
 float hotbar_pick_type; // HOTBAR_EMPTY = not binding
@@ -88,6 +90,17 @@ float(string itemname) Hotbar_IsEquipped =
 		|| getstats(STAT_GREAVESNAME) == itemname || getstats(STAT_CAPENAME) == itemname || getstats(STAT_BOOTSNAME) == itemname
 		|| getstats(STAT_SHOULDERSNAME) == itemname || getstats(STAT_GLOVESNAME) == itemname
 		|| getstats(STAT_RING1NAME) == itemname || getstats(STAT_RING2NAME) == itemname || getstats(STAT_NECKLACENAME) == itemname);
+};
+
+// Pressing the slot again takes this item off. The starter armor has nothing under it and arrows are
+// consumed rather than returned, so neither is a toggle (same rule as the server, sv_hotbar.qc).
+float(string itemname) Hotbar_TogglesUnequip =
+{
+	if (itemname == "" || itemname == "Plain Clothes")
+		return FALSE;
+	if (strstrofs(strtolower(itemname), "arrow", 0) != -1)
+		return FALSE;
+	return Hotbar_IsEquipped(itemname);
 };
 
 // Count in the client's copy of the inventory (sent while the inventory screen is open)
@@ -197,12 +210,21 @@ void(float slot) Hotbar_Activate =
 	if (hotbar_type[slot] == HOTBAR_EMPTY)
 		return;
 
+	// Equipment slots toggle (press again to unequip) with a one second cooldown per slot, so a
+	// double-tap or key repeat can't flicker it. Mirrors the server guard in CSEv_HotbarUse_f.
+	float equipment = FALSE;
+	if (hotbar_type[slot] == HOTBAR_ITEM)
+		equipment = (Item_EquipSlot(hotbar_name[slot]) != EQUIP_NONE);
+	if (equipment)
+	{
+		if (hotbar_use_next[slot] > time)
+			return;
+		hotbar_use_next[slot] = time + HOTBAR_USE_COOLDOWN;
+	}
+
 	hotbar_flash[slot] = time;
 
-	// Already holding / wearing it, and no spare one to use
-	if (hotbar_type[slot] == HOTBAR_ITEM && hotbar_count[slot] <= 0 && Hotbar_IsEquipped(hotbar_name[slot]))
-		return;
-
+	// The server equips an item in the inventory, or unequips it when it is already worn
 	sendevent("HotbarUse", "f", slot);
 };
 
@@ -541,7 +563,11 @@ void(float i, float binding_screen) Hotbar_DrawTooltip =
 		{
 			line1 = strcat("^7", hotbar_name[i]);
 			if (Hotbar_IsEquipped(hotbar_name[i]))
+			{
 				line2 = "^2Equipped";
+				if (Hotbar_TogglesUnequip(hotbar_name[i]))
+					line2 = "^2Equipped ^8- press again to unequip";
+			}
 			else if (hotbar_count[i] <= 0)
 				line2 = "^1None left";
 			else
