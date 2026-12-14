@@ -2,3 +2,4 @@ launcher/bin/
 launcher/obj/
 out/
 release-out/
+data/dev/bsps/autosave/
