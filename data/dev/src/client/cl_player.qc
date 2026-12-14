@@ -1824,6 +1824,24 @@ void() Player_DoAttack =
 	}
 };
 
+// Holding forward into a wall within climbing reach? Same probe as PlayerClimb (sv_player.qc): flat, 24 units
+// ahead, from 16 up. Climbing needs PlayerJump re-sent every frame, so this lifts the press latch below.
+// Forward only (no strafe/back) so it can never repeat a dodge. The server still decides if it's climbable.
+float() Player_WallAhead =
+{
+	if (!button_up)
+		return FALSE;
+	if (button_left || button_right || button_down)
+		return FALSE;
+	if (getstatf(STAT_STAMINA) <= 0)
+		return FALSE;
+
+	float wall_yaw = view_angles_y * (M_PI / 180);
+	vector wall_src = vPlayerOrigin + '0 0 16';
+	traceline(wall_src, wall_src + [cos(wall_yaw), sin(wall_yaw), 0] * 24, MOVE_NOMONSTERS, self);
+	return (trace_fraction < 1);
+};
+
 float JumpPress;
 void() Player_DoJump =
 {
@@ -1837,7 +1855,10 @@ void() Player_DoJump =
 	// the key sends PlayerJump again as soon as the player lands, causing rapid
 	// repeated hops and landing sounds.
 	if (JumpPress)
-		return;
+	{
+		if (!Player_WallAhead())
+			return; // held key, not climbing: still a single press
+	}
 	JumpPress = TRUE;
 
 	// Keep observing key-up while attacking or levitating, but don't act during either state.
