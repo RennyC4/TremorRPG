@@ -68,6 +68,27 @@ entity() Doll_SpawnAttachment =
 	return att;
 };
 
+// Remove a doll attachment outright, mirroring the in-world unequip path
+// (Skeleton_ObjectDraw, cl_player.qc). Keeping the entity and clearing it
+// with setmodel(__NULL__) left the skinned pieces and the cape invisible
+// after a trip to the create screen and back (2026-12-15): Armor_Pose and
+// the cape block only call setmodel when the entity's .model name differs
+// from the wanted model, and a NULL-cleared entity does not reliably
+// re-set, so the piece never came back. A fresh spawn on re-equip always
+// works. Skinned pieces share the doll's skeleton object: detach it, never
+// delete it through the attachment. Cloth pieces own theirs: release it.
+entity(entity att, float cloth) Doll_RemoveAttachment =
+{
+	if (att)
+	{
+		if (cloth)
+			Cloth_Release(att);
+		att.skeletonindex = 0;
+		remove(att);
+	}
+	return world;
+};
+
 void() Doll_ObjectDraw =
 {
 	vector org, ang, offset;
@@ -244,10 +265,7 @@ void() Doll_ObjectDraw =
 		// after the doll has turned for this frame
 	}
 	else
-	{
-		if (doll.armor_vfx)
-			setmodel(doll.armor_vfx, __NULL__);
-	}
+		doll.armor_vfx = Doll_RemoveAttachment(doll.armor_vfx, FALSE);
 
 	//
 	// Draw helmet (hidden when the character's Show Helmet preference is off;
@@ -319,10 +337,7 @@ void() Doll_ObjectDraw =
 			doll.greaves_vfx = Doll_SpawnAttachment();
 	}
 	else
-	{
-		if (doll.greaves_vfx)
-			setmodel(doll.greaves_vfx, __NULL__);
-	}
+		doll.greaves_vfx = Doll_RemoveAttachment(doll.greaves_vfx, FALSE);
 
 	if (!Doll_SlotEmpty(doll_boots))
 	{
@@ -330,10 +345,7 @@ void() Doll_ObjectDraw =
 			doll.boots_vfx = Doll_SpawnAttachment();
 	}
 	else
-	{
-		if (doll.boots_vfx)
-			setmodel(doll.boots_vfx, __NULL__);
-	}
+		doll.boots_vfx = Doll_RemoveAttachment(doll.boots_vfx, FALSE);
 
 	if (!Doll_SlotEmpty(doll_shoulders))
 	{
@@ -341,10 +353,7 @@ void() Doll_ObjectDraw =
 			doll.shoulders_vfx = Doll_SpawnAttachment();
 	}
 	else
-	{
-		if (doll.shoulders_vfx)
-			setmodel(doll.shoulders_vfx, __NULL__);
-	}
+		doll.shoulders_vfx = Doll_RemoveAttachment(doll.shoulders_vfx, FALSE);
 
 	if (!Doll_SlotEmpty(doll_gloves))
 	{
@@ -352,10 +361,7 @@ void() Doll_ObjectDraw =
 			doll.gloves_vfx = Doll_SpawnAttachment();
 	}
 	else
-	{
-		if (doll.gloves_vfx)
-			setmodel(doll.gloves_vfx, __NULL__);
-	}
+		doll.gloves_vfx = Doll_RemoveAttachment(doll.gloves_vfx, FALSE);
 
 	//
 	// cape: cloth simulated, posed in Doll_DrawScene after the doll turns
@@ -369,13 +375,7 @@ void() Doll_ObjectDraw =
 			setmodel(doll.cape_vfx, Cape_Model(doll_cape));
 	}
 	else
-	{
-		if (doll.cape_vfx)
-		{
-			Cloth_Release(doll.cape_vfx);
-			setmodel(doll.cape_vfx, __NULL__);
-		}
-	}
+		doll.cape_vfx = Doll_RemoveAttachment(doll.cape_vfx, TRUE);
 };
 
 // Shared doll render: pos/size are the viewport rect in screen coordinates
@@ -390,10 +390,11 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 	Doll_ObjectDraw();
 
 	doll.angles_y += turn_rate * frametime;
-	if (doll_gender == "Female")
-		doll.frame1time += frametime / 2;
-	else
-		doll.frame1time += frametime;
+	// Idle at full rate for both genders, matching in-world Player_Animate /
+	// Anim_LegsUpdate (speed/rate 1). The female doll used to advance at
+	// frametime / 2, a leftover that made her idle exactly 2x too slow
+	// (17.4s loop for an 8.7s clip; Jeremy, 2026-12-15).
+	doll.frame1time += frametime;
 
 	// Draw equippables
 	clearscene();
@@ -418,7 +419,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 			addentity(doll.armor_vfx);
 		}
 		else
-			setmodel(doll.armor_vfx, __NULL__);
+			doll.armor_vfx = Doll_RemoveAttachment(doll.armor_vfx, FALSE);
 	}
 
 	if (doll.helmet_vfx)
@@ -435,7 +436,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 			addentity(doll.greaves_vfx);
 		}
 		else
-			setmodel(doll.greaves_vfx, __NULL__);
+			doll.greaves_vfx = Doll_RemoveAttachment(doll.greaves_vfx, FALSE);
 	}
 
 	if (doll.boots_vfx)
@@ -446,7 +447,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 			addentity(doll.boots_vfx);
 		}
 		else
-			setmodel(doll.boots_vfx, __NULL__);
+			doll.boots_vfx = Doll_RemoveAttachment(doll.boots_vfx, FALSE);
 	}
 
 	if (doll.shoulders_vfx)
@@ -457,7 +458,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 			addentity(doll.shoulders_vfx);
 		}
 		else
-			setmodel(doll.shoulders_vfx, __NULL__);
+			doll.shoulders_vfx = Doll_RemoveAttachment(doll.shoulders_vfx, FALSE);
 	}
 
 	if (doll.gloves_vfx)
@@ -468,7 +469,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 			addentity(doll.gloves_vfx);
 		}
 		else
-			setmodel(doll.gloves_vfx, __NULL__);
+			doll.gloves_vfx = Doll_RemoveAttachment(doll.gloves_vfx, FALSE);
 	}
 
 	// blink (2026-12-08): eyelid patch, skinned like the armor (Blink_Stage, cl_customdefs.qc)
@@ -557,6 +558,21 @@ void(string gender, string weapon, string offhand, string armor, string helmet, 
 		// nothing from the previous character sticks to this one. Models are
 		// re-picked from the gear names every frame in Doll_ObjectDraw, and
 		// skinned pieces re-pose against the new skeleton in Doll_DrawScene.
+		// Skinned attachments hold the just-deleted skeleton handle until
+		// Armor_Pose reassigns it; detach it now so nothing can pose or
+		// delete through a stale handle if their slot is empty this frame.
+		if (doll.armor_vfx)
+			doll.armor_vfx.skeletonindex = 0;
+		if (doll.greaves_vfx)
+			doll.greaves_vfx.skeletonindex = 0;
+		if (doll.boots_vfx)
+			doll.boots_vfx.skeletonindex = 0;
+		if (doll.shoulders_vfx)
+			doll.shoulders_vfx.skeletonindex = 0;
+		if (doll.gloves_vfx)
+			doll.gloves_vfx.skeletonindex = 0;
+		if (doll.eyelid_vfx)
+			doll.eyelid_vfx.skeletonindex = 0;
 		if (doll.helmet_vfx)
 			doll.helmet_vfx.scale = 1;
 		if (doll.weapon_vfx)

@@ -937,11 +937,13 @@ void() Login_AccountPanel =
 	// from any screen edge the frame faces, and headers start at UI(28)
 	// so they clear the frame's top centre ornament (which reaches
 	// ~UI(24) inside the panel). Same rules on select/create/delete.
-	vector size = [UI(360), UI(280)];
+	vector size = [UI(360), UI(308)];
 	float margin = UI(58);
 	vector pos;
 	float y;
-	vector input_size = [UI(240), UI(26)];
+	// One content column: fields and buttons share left/right edges
+	// (x UI(16), width UI(328)), labels above their fields.
+	vector input_size = [UI(328), UI(26)];
 	float btn_h = UI(28);
 
 	pos_x = margin;
@@ -962,17 +964,19 @@ void() Login_AccountPanel =
 
 	// ---- ACCOUNT NAME ----
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(16), y + UI(9)], MENU_TEXT_SMALL, "Account", MENU_TEXT_MEDIUM, 1, 0);
-	sui_fill([UI(84), y], input_size, MENU_BG_DARK, 0.95, 0);
-	text_input_control("account_name_entry", [UI(84), y], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
-	sui_border_box([UI(84), y], input_size, 2, MENU_BORDER, 0.55, 0);
+	sui_text([UI(16), y], MENU_TEXT_SMALL, "Account", MENU_TEXT_MEDIUM, 1, 0);
+	y += UI(18);
+	sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
+	text_input_control("account_name_entry", [UI(16), y], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
+	sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
 	y += UI(38);
 
 	// ---- PASSWORD ----
-	sui_text([UI(16), y + UI(9)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
-	sui_fill([UI(84), y], input_size, MENU_BG_DARK, 0.95, 0);
-	text_input_control("account_password_entry", [UI(84), y], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
-	sui_border_box([UI(84), y], input_size, 2, MENU_BORDER, 0.55, 0);
+	sui_text([UI(16), y], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
+	y += UI(18);
+	sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
+	text_input_control("account_password_entry", [UI(16), y], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
+	sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
 	y += UI(36);
 
 	// ---- STATUS / ERROR ----
@@ -1237,10 +1241,15 @@ void() Login_CreatePanel =
 	float margin = UI(58);
 	vector pos;
 	float y;
-	vector input_size = [UI(248), UI(28)];
-	float btn_w = UI(130);
-	float gap = UI(16);
-	float start_x;
+	// One content column: name field, gender pair and Create/Back row all
+	// share left/right edges (x UI(16), width UI(308), UI(8) gaps). Before
+	// this the field started at UI(76), the gender pair spanned
+	// UI(32)..UI(308) and the button row UI(16)..UI(324): no two edges
+	// lined up (in-game screenshot, 2026-12-15).
+	vector input_size = [UI(308), UI(28)];
+	float btn_w = UI(150);
+	float gap = UI(8);
+	float start_x = UI(16);
 	float centre_x;
 
 	pos_x = margin;
@@ -1268,13 +1277,14 @@ void() Login_CreatePanel =
 	sui_text([0, y], MENU_TEXT_MEDIUM, "Create Character", '0 1 1', 1, 0);
 	y += UI(38);
 
-	// ---- NAME (label aligned with the field) ----
+	// ---- NAME (label above the full-width field) ----
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(16), y + UI(10)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
-	sui_fill([UI(76), y], input_size, MENU_BG_DARK, 0.95, 0);
-	text_input_control("create_name_entry", [UI(76), y], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
-	sui_border_box([UI(76), y], input_size, 2, MENU_BORDER, 0.55, 0);
-	y += UI(44);
+	sui_text([UI(16), y], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
+	y += UI(18);
+	sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
+	text_input_control("create_name_entry", [UI(16), y], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
+	sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
+	y += UI(40);
 
 	// ---- GENDER ----
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
@@ -1282,16 +1292,15 @@ void() Login_CreatePanel =
 	y += UI(24);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	start_x = (size_x - (btn_w * 2 + gap)) * 0.5;
 	Login_GenderButton("create_male", [start_x, y], [btn_w, UI(32)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
 	Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(32)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
-	y += UI(48);
+	y += UI(44);
 
 	// ---- STATUS / ERROR ----
 	Login_StatusLine(y);
-	y += UI(24);
+	y += UI(22);
 
-	// ---- CREATE / BACK ----
+	// ---- CREATE / BACK (184 + 8 gap + 116 = the UI(308) column) ----
 	my_button("create_confirm", [UI(16), y], [UI(184), UI(38)], "Create Character", "") ? User_CreateCharacter() : 0;
 	if (my_button("create_back", [UI(208), y], [UI(116), UI(38)], "Back", ""))
 	{
@@ -1351,9 +1360,10 @@ void() Login_DeleteOverlay =
 	y += UI(24);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_fill([UI(70), y], [UI(240), UI(25)], MENU_BG, 0.95, 0);
-	text_input_control("delete_name_entry", [UI(70), y], [UI(240), UI(25)], CHARNAME_MAX, login_delete_typed, login_cur_delete, FALSE);
-	sui_border_box([UI(70), y], [UI(240), UI(25)], 2, MENU_BORDER, 0.4, 0);
+	// Field shares the button row's column (x UI(20), width UI(340))
+	sui_fill([UI(20), y], [UI(340), UI(25)], MENU_BG, 0.95, 0);
+	text_input_control("delete_name_entry", [UI(20), y], [UI(340), UI(25)], CHARNAME_MAX, login_delete_typed, login_cur_delete, FALSE);
+	sui_border_box([UI(20), y], [UI(340), UI(25)], 2, MENU_BORDER, 0.4, 0);
 	y += UI(38);
 
 	Login_StatusLine(y);
