@@ -1094,144 +1094,137 @@ void(vector pos, vector size, float width, vector color, float alpha, float flag
 };
 
 // ============================================================================
-// Ornate window frame (2026-12-09, fixed 2026-12-09) — textures/frame.png,
-// 702x734 RGBA with a transparent centre. 9-slice cuts: vertical x=122 /
-// x=550, horizontal y=171 / y=574 (source px). Corners are 122x171 (top) /
-// 122x160 (bottom) — rectangular, not square, because the top chevron dips
-// lower than the bottom one rises.
+// Ornate window frame (2026-12-14) — textures/frame.png, a 1248x832 RGBA
+// sheet with a transparent centre.
 //
-// The frame is drawn OUTSIDE the panel rect, so no content ever needs
-// reflow: the panel's own MENU_BG fill stays as the background (the frame
-// centre is transparent) and this call replaces the flat border line.
-// thick is in the panel's own units (UI(36) for normal windows, 20 raw px
-// for the small NPC Banking window). With thick=UI(36) the top band is
-// ~UI(50) tall and the bottom ~UI(47); every centred window has the screen
-// margin for that, and the login panel's left edge lands at UI(4).
+// The frame is drawn OUTSIDE the panel rect: the panel keeps its own MENU_BG
+// fill (the frame centre is transparent) and this call supplies the decorated
+// border. thick is the side border thickness in panel units (UI(36) for normal
+// windows, 20 raw px for the small NPC Banking window). s converts source
+// pixels to panel units and every piece is drawn at that one scale, so a piece
+// edge and the piece next to it sample the same source row/column and meet
+// with no seam.
 //
-// WHY THE CORNERS ARE WIDER THAN 122px (the 2026-12-09 fix): the corner
-// spikes extend beyond the straight band sections, and the band gold tapers
-// where it meets the corners (top band gold bottom: 170px at the seam,
-// 123px in the straight section; bottom band gold top: 571px at the seam,
-// 626px straight). Cutting the corners at x=122 / y=171 / y=574 left the
-// edge bands' gold inset from the corners' gold — a visible step at every
-// junction. So each corner piece INCLUDES its taper zones — TL [0,0,175,224],
-// TR [530,0,702,224], BL [0,510,175,734], BR [530,510,702,734] — and every
-// junction lands on a SHARED source row/column (the corner's edge and the
-// neighbouring piece's edge sample the same texture row/column), which makes
-// the frame tile seamlessly by construction. The side edges are split around
-// the studs for the same reason: each stud's full extent (left y 300-460,
-// right y 300-440) is drawn as one piece, and the plain sections above and
-// below it share source rows with the stud and the corners.
-// Edge treatment: the top/bottom bands hold big centre chevrons and the side
-// bands hold small gold studs, so the edges are NOT stretched from
-// ornament-bearing slices. The edges are drawn from PLAIN gold-bar sections
-// of the band (no ornaments anywhere in their source rect), and the
-// chevrons/studs are drawn as separate fixed-aspect ornaments centred on
-// their edges. The plain gold does stretch along the edge, but it is
-// cracked/brushed gold with no distinct shape, so it reads as continuous
-// metal. Flags 0 (normal blending): textured DRAWFLAG_ADD draws do not
-// render in this CSQC build (login-screen lesson, 2026-12-09); the
-// transparency comes from the texture's own alpha.
+// Measured source geometry (px): the opening is (228,238)-(1018,628) and the
+// decorated body is (72,86)-(1171,771), so the straight side border is 156 px
+// and s = thick / 156. Corners are 340x340 blocks: the gold "claw" ornaments
+// and the inner rounded taper all sit inside that box, and by 340 px the
+// straight bands are uniform.
+//
+//   corners  [0,0,340,340]        [908,0,1248,340]
+//            [0,492,340,832]      [908,492,1248,832]
+//   top/bot  plain [340..460] + chevron [460..788] + plain [788..908]
+//   sides    plain [340..345] + stud [345..485] + plain [485..492]
+//
+// Each corner is anchored to the panel corner through the opening's straight
+// edge, so the chamfer wraps the panel corner exactly. The plain slices are
+// stretched along the band only (horizontally on the top/bottom, vertically on
+// the sides), which leaves the band's cross-section untouched, and they abut
+// the corner and the centre ornament on shared source rows/columns.
+//
+// Flags 0 (normal blending): textured DRAWFLAG_ADD draws do not render in this
+// CSQC build (login-screen lesson, 2026-12-09); the transparency comes from the
+// texture's own alpha.
 // ============================================================================
 #define FRAME_TEX "textures/frame.png"
-// Widened corners (include the taper zones; source-px rect -> normalized UV)
-#define FRAME_UV_TL_POS '0 0 0'				// [0,0,175,224]
-#define FRAME_UV_TL_SZ  '0.2493 0.3052 0'
-#define FRAME_UV_TR_POS '0.7550 0 0'			// [530,0,702,224]
-#define FRAME_UV_TR_SZ  '0.2450 0.3052 0'
-#define FRAME_UV_BL_POS '0 0.6948 0'			// [0,510,175,734]
-#define FRAME_UV_BL_SZ  '0.2493 0.3052 0'
-#define FRAME_UV_BR_POS '0.7550 0.6948 0'		// [530,510,702,734]
-#define FRAME_UV_BR_SZ  '0.2450 0.3052 0'
-// Centre ornaments (drawn fixed-aspect over the plain edges)
-#define FRAME_UV_TCHEV_POS '0.3704 0 0'		// top chevron [260,0,442,171]
-#define FRAME_UV_TCHEV_SZ  '0.2593 0.2330 0'
-#define FRAME_UV_BCHEV_POS '0.3846 0.7820 0'	// bottom chevron [270,574,500,734]
-#define FRAME_UV_BCHEV_SZ  '0.3276 0.2180 0'
-#define FRAME_UV_LSTUD_POS '0 0.4087 0'		// left stud [0,300,122,460]
-#define FRAME_UV_LSTUD_SZ  '0.1738 0.2180 0'
-#define FRAME_UV_RSTUD_POS '0.8262 0.4087 0'	// right stud [580,300,702,440]
-#define FRAME_UV_RSTUD_SZ  '0.1738 0.1907 0'
-// Plain gold edge slices (no ornaments in their source rect)
-#define FRAME_UV_TOPL_POS '0.2493 0 0'		// [175,0,260,171]
-#define FRAME_UV_TOPL_SZ  '0.1211 0.2330 0'
-#define FRAME_UV_TOPR_POS '0.6296 0 0'		// [442,0,530,171]
-#define FRAME_UV_TOPR_SZ  '0.1254 0.2330 0'
-#define FRAME_UV_BOTL_POS '0.2493 0.7820 0'	// [175,574,270,734]
-#define FRAME_UV_BOTL_SZ  '0.1353 0.2180 0'
-#define FRAME_UV_BOTR_POS '0.7123 0.7820 0'	// [500,574,530,734]
-#define FRAME_UV_BOTR_SZ  '0.0427 0.2180 0'
-#define FRAME_UV_LFTA_POS '0 0.3052 0'		// left above stud [0,224,122,300]
-#define FRAME_UV_LFTA_SZ  '0.1738 0.1035 0'
-#define FRAME_UV_LFTB_POS '0 0.6267 0'		// left below stud [0,460,122,510]
-#define FRAME_UV_LFTB_SZ  '0.1738 0.0681 0'
-#define FRAME_UV_RGTA_POS '0.8262 0.3052 0'	// right above stud [580,224,702,300]
-#define FRAME_UV_RGTA_SZ  '0.1738 0.1035 0'
-#define FRAME_UV_RGTB_POS '0.8262 0.5995 0'	// right below stud [580,440,702,510]
-#define FRAME_UV_RGTB_SZ  '0.1738 0.0954 0'
+// Normalised UV rects (source px / 1248 x 832)
+#define FRAME_UV_TL_POS '0 0 0'
+#define FRAME_UV_TL_SZ  '0.2724359 0.4086538 0'
+#define FRAME_UV_TR_POS '0.7275641 0 0'
+#define FRAME_UV_TR_SZ  '0.2724359 0.4086538 0'
+#define FRAME_UV_BL_POS '0 0.5913462 0'
+#define FRAME_UV_BL_SZ  '0.2724359 0.4086538 0'
+#define FRAME_UV_BR_POS '0.7275641 0.5913462 0'
+#define FRAME_UV_BR_SZ  '0.2724359 0.4086538 0'
+#define FRAME_UV_TOPL_POS '0.2724359 0 0'
+#define FRAME_UV_TOPL_SZ  '0.0961538 0.4086538 0'
+#define FRAME_UV_TCHEV_POS '0.3685897 0 0'
+#define FRAME_UV_TCHEV_SZ  '0.2628205 0.4086538 0'
+#define FRAME_UV_TOPR_POS '0.6314103 0 0'
+#define FRAME_UV_TOPR_SZ  '0.0961538 0.4086538 0'
+#define FRAME_UV_BOTL_POS '0.2724359 0.5913462 0'
+#define FRAME_UV_BOTL_SZ  '0.0961538 0.4086538 0'
+#define FRAME_UV_BCHEV_POS '0.3685897 0.5913462 0'
+#define FRAME_UV_BCHEV_SZ  '0.2628205 0.4086538 0'
+#define FRAME_UV_BOTR_POS '0.6314103 0.5913462 0'
+#define FRAME_UV_BOTR_SZ  '0.0961538 0.4086538 0'
+#define FRAME_UV_LFTA_POS '0 0.4086538 0'
+#define FRAME_UV_LFTA_SZ  '0.2724359 0.0060096 0'
+#define FRAME_UV_LSTUD_POS '0 0.4146635 0'
+#define FRAME_UV_LSTUD_SZ  '0.2724359 0.1682692 0'
+#define FRAME_UV_LFTB_POS '0 0.5829327 0'
+#define FRAME_UV_LFTB_SZ  '0.2724359 0.0084135 0'
+#define FRAME_UV_RGTA_POS '0.7275641 0.4086538 0'
+#define FRAME_UV_RGTA_SZ  '0.2724359 0.0060096 0'
+#define FRAME_UV_RSTUD_POS '0.7275641 0.4146635 0'
+#define FRAME_UV_RSTUD_SZ  '0.2724359 0.1682692 0'
+#define FRAME_UV_RGTB_POS '0.7275641 0.5829327 0'
+#define FRAME_UV_RGTB_SZ  '0.2724359 0.0084135 0'
 
 void(vector pos, vector size, float thick) sui_frame_9slice =
 {
-	// s is dest units per source pixel; every piece is drawn at this one
-	// scale, so shared edges line up exactly. Band heights follow the
-	// source corner aspect: top corners are 122x171, bottom corners
-	// 122x160, so the bands are taller than the side thickness.
-	float s = thick / 122;
-	float top_h = 171 * s;
-	float bot_h = 160 * s;
+	// s is dest units per source pixel; every piece uses it so shared
+	// source edges land on the same dest edge.
+	float s = thick / 156;
+	float cw = 340 * s;
 
-	// Shared dest edges, computed once and reused so neighbouring pieces
-	// meet exactly (no 1px gaps): the top corners end 53 source px inside
-	// the panel (53*s), the right corners start 50 source px inside, the
-	// top corners reach 53 source px below the panel top, and the bottom
-	// corners reach 64 source px above the panel bottom.
-	float in_l = pos_x + 53 * s;
-	float in_r = pos_x + size_x - 50 * s;
-	float down_t = pos_y + 53 * s;
-	float up_b = pos_y + size_y - 64 * s;
+	// Source x=228 / y=238 / x=1018 / y=628 are the opening's straight
+	// edges; source 0/0 and 1248/832 are the texture bounds.
+	float left_x  = pos_x - 228 * s;
+	float top_y   = pos_y - 238 * s;
+	float right_x = pos_x + size_x - 110 * s;	// 1018 - (1248 - 340)
+	float bot_y   = pos_y + size_y - 136 * s;	// 628 - (832 - 340)
 
-	// Ornament dest sizes keep the source aspect, so the chevrons/studs
-	// are never stretched: their height (top/bottom) or width (sides)
-	// matches the band they sit on, and the other dimension follows.
-	float tchev_w = 182 * s;
-	float bchev_w = 230 * s;
-	float lstud_h = 160 * s;
-	float rstud_h = 140 * s;
-	float tchev_x = pos_x + (size_x - tchev_w) * 0.5;
-	float bchev_x = pos_x + (size_x - bchev_w) * 0.5;
-	float lstud_y = pos_y + (size_y - lstud_h) * 0.5;
-	float rstud_y = pos_y + (size_y - rstud_h) * 0.5;
+	// Centre ornaments keep their source aspect and stay centred on the panel.
+	float chev_w = 328 * s;
+	float chev_x = pos_x + (size_x - chev_w) * 0.5;
+	float stud_h = 140 * s;
+	float stud_y = pos_y + (size_y - stud_h) * 0.5;
 
-	// Pieces are positioned relative to the panel's top-left corner, but the
-	// caller may have CENTER alignment (most windows push centred frames), so
+	// Dest rows where the corners hand over to the side pieces.
+	float side_top = pos_y + 102 * s;		// source y=340
+	float side_bot = bot_y;				// source y=492
+
+	// Caller may have CENTER alignment (most windows push centred frames), so
 	// force START while drawing and restore the caller's alignment after.
 	vector old_align = _frames[_frame_index].align;
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
-	// Widened corners (taper zones included)
-	sui_subpic([pos_x - thick, pos_y - top_h], [175 * s, 224 * s], FRAME_TEX, FRAME_UV_TL_POS, FRAME_UV_TL_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x + size_x + thick - 172 * s, pos_y - top_h], [172 * s, 224 * s], FRAME_TEX, FRAME_UV_TR_POS, FRAME_UV_TR_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x - thick, pos_y + size_y + bot_h - 224 * s], [175 * s, 224 * s], FRAME_TEX, FRAME_UV_BL_POS, FRAME_UV_BL_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x + size_x + thick - 172 * s, pos_y + size_y + bot_h - 224 * s], [172 * s, 224 * s], FRAME_TEX, FRAME_UV_BR_POS, FRAME_UV_BR_SZ, '1 1 1', 1, 0);
+	// Corners (340x340 source blocks, claw + outer spikes + inner chamfer).
+	sui_subpic([left_x, top_y], [cw, cw], FRAME_TEX, FRAME_UV_TL_POS, FRAME_UV_TL_SZ, '1 1 1', 1, 0);
+	sui_subpic([right_x, top_y], [cw, cw], FRAME_TEX, FRAME_UV_TR_POS, FRAME_UV_TR_SZ, '1 1 1', 1, 0);
+	sui_subpic([left_x, bot_y], [cw, cw], FRAME_TEX, FRAME_UV_BL_POS, FRAME_UV_BL_SZ, '1 1 1', 1, 0);
+	sui_subpic([right_x, bot_y], [cw, cw], FRAME_TEX, FRAME_UV_BR_POS, FRAME_UV_BR_SZ, '1 1 1', 1, 0);
 
-	// Plain gold edges (between the corners and the ornaments)
-	sui_subpic([in_l, pos_y - top_h], [tchev_x - in_l, top_h], FRAME_TEX, FRAME_UV_TOPL_POS, FRAME_UV_TOPL_SZ, '1 1 1', 1, 0);
-	sui_subpic([tchev_x + tchev_w, pos_y - top_h], [in_r - (tchev_x + tchev_w), top_h], FRAME_TEX, FRAME_UV_TOPR_POS, FRAME_UV_TOPR_SZ, '1 1 1', 1, 0);
-	sui_subpic([in_l, pos_y + size_y], [bchev_x - in_l, bot_h], FRAME_TEX, FRAME_UV_BOTL_POS, FRAME_UV_BOTL_SZ, '1 1 1', 1, 0);
-	sui_subpic([bchev_x + bchev_w, pos_y + size_y], [in_r - (bchev_x + bchev_w), bot_h], FRAME_TEX, FRAME_UV_BOTR_POS, FRAME_UV_BOTR_SZ, '1 1 1', 1, 0);
+	// Top / bottom: stretched plain gold, centre chevron, stretched plain gold.
+	float band_l = pos_x + 112 * s;			// source x=340
+	float band_r = pos_x + size_x - 110 * s;	// source x=908
+	if (chev_x - band_l > 0)
+	{
+		sui_subpic([band_l, top_y], [chev_x - band_l, cw], FRAME_TEX, FRAME_UV_TOPL_POS, FRAME_UV_TOPL_SZ, '1 1 1', 1, 0);
+		sui_subpic([band_l, bot_y], [chev_x - band_l, cw], FRAME_TEX, FRAME_UV_BOTL_POS, FRAME_UV_BOTL_SZ, '1 1 1', 1, 0);
+	}
+	if (band_r - (chev_x + chev_w) > 0)
+	{
+		sui_subpic([chev_x + chev_w, top_y], [band_r - (chev_x + chev_w), cw], FRAME_TEX, FRAME_UV_TOPR_POS, FRAME_UV_TOPR_SZ, '1 1 1', 1, 0);
+		sui_subpic([chev_x + chev_w, bot_y], [band_r - (chev_x + chev_w), cw], FRAME_TEX, FRAME_UV_BOTR_POS, FRAME_UV_BOTR_SZ, '1 1 1', 1, 0);
+	}
+	sui_subpic([chev_x, top_y], [chev_w, cw], FRAME_TEX, FRAME_UV_TCHEV_POS, FRAME_UV_TCHEV_SZ, '1 1 1', 1, 0);
+	sui_subpic([chev_x, bot_y], [chev_w, cw], FRAME_TEX, FRAME_UV_BCHEV_POS, FRAME_UV_BCHEV_SZ, '1 1 1', 1, 0);
 
-	// Plain side edges, split around the studs so every junction shares a
-	// source row with its neighbour (top corner / stud / bottom corner).
-	sui_subpic([pos_x - thick, down_t], [thick, lstud_y - down_t], FRAME_TEX, FRAME_UV_LFTA_POS, FRAME_UV_LFTA_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x - thick, lstud_y + lstud_h], [thick, up_b - (lstud_y + lstud_h)], FRAME_TEX, FRAME_UV_LFTB_POS, FRAME_UV_LFTB_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x + size_x, down_t], [thick, rstud_y - down_t], FRAME_TEX, FRAME_UV_RGTA_POS, FRAME_UV_RGTA_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x + size_x, rstud_y + rstud_h], [thick, up_b - (rstud_y + rstud_h)], FRAME_TEX, FRAME_UV_RGTB_POS, FRAME_UV_RGTB_SZ, '1 1 1', 1, 0);
-
-	// Centre ornaments, on top of the plain edges
-	sui_subpic([tchev_x, pos_y - top_h], [tchev_w, top_h], FRAME_TEX, FRAME_UV_TCHEV_POS, FRAME_UV_TCHEV_SZ, '1 1 1', 1, 0);
-	sui_subpic([bchev_x, pos_y + size_y], [bchev_w, bot_h], FRAME_TEX, FRAME_UV_BCHEV_POS, FRAME_UV_BCHEV_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x - thick, lstud_y], [thick, lstud_h], FRAME_TEX, FRAME_UV_LSTUD_POS, FRAME_UV_LSTUD_SZ, '1 1 1', 1, 0);
-	sui_subpic([pos_x + size_x, rstud_y], [thick, rstud_h], FRAME_TEX, FRAME_UV_RSTUD_POS, FRAME_UV_RSTUD_SZ, '1 1 1', 1, 0);
+	// Sides: stretched plain, centre stud, stretched plain.
+	if (stud_y - side_top > 0)
+	{
+		sui_subpic([left_x, side_top], [cw, stud_y - side_top], FRAME_TEX, FRAME_UV_LFTA_POS, FRAME_UV_LFTA_SZ, '1 1 1', 1, 0);
+		sui_subpic([right_x, side_top], [cw, stud_y - side_top], FRAME_TEX, FRAME_UV_RGTA_POS, FRAME_UV_RGTA_SZ, '1 1 1', 1, 0);
+	}
+	if (side_bot - (stud_y + stud_h) > 0)
+	{
+		sui_subpic([left_x, stud_y + stud_h], [cw, side_bot - (stud_y + stud_h)], FRAME_TEX, FRAME_UV_LFTB_POS, FRAME_UV_LFTB_SZ, '1 1 1', 1, 0);
+		sui_subpic([right_x, stud_y + stud_h], [cw, side_bot - (stud_y + stud_h)], FRAME_TEX, FRAME_UV_RGTB_POS, FRAME_UV_RGTB_SZ, '1 1 1', 1, 0);
+	}
+	sui_subpic([left_x, stud_y], [cw, stud_h], FRAME_TEX, FRAME_UV_LSTUD_POS, FRAME_UV_LSTUD_SZ, '1 1 1', 1, 0);
+	sui_subpic([right_x, stud_y], [cw, stud_h], FRAME_TEX, FRAME_UV_RSTUD_POS, FRAME_UV_RSTUD_SZ, '1 1 1', 1, 0);
 
 	sui_set_align(old_align);
 };
