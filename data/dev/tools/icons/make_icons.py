@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Tremor RPG: 2D inventory / spell icons (64x64 RGBA PNG).
+"""Tremor RPG: 2D inventory / spell icons (64x64 RGBA PNG), uniform plate style.
 
-Item icons are drawn on a transparent background (the game draws the slot behind them).
-Spell icons are full square paintings with their own background and frame.
-Drawn at 4x and scaled down for smooth edges. Run: python3 make_icons.py <outdir>
+Every icon (item and spell) sits on the same dark navy hatched plate with a steel
+outer border and gold inner border, rounded corners, transparent outside the plate.
+Item glyphs are drawn centred on the plate; spell paintings are inset inside the
+plate frame. Drawn at 4x and scaled down for smooth edges.
+Run: python3 make_icons.py <outdir>
 """
 import math
 import os
@@ -21,8 +23,70 @@ def new():
     return Image.new("RGBA", (S, S), (0, 0, 0, 0))
 
 
+
+# ---------------------------------------------------------------- uniform plate
+# Geometry/colours sampled from the established in-game icons (e.g. item_brokensword):
+# rounded plate inset ~2px at 64px, steel outer border, dark groove, gold inner
+# border, navy interior with diagonal hatching. Drawn at 256 working size.
+
+def _plate_base():
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    # interior: navy vertical gradient + diagonal hatch, masked to rounded rect
+    inner = Image.new("RGBA", (S, S), (0, 0, 0, 255))
+    idr = ImageDraw.Draw(inner)
+    top, bot = (34, 46, 66), (15, 21, 33)
+    for y in range(S):
+        t = y / (S - 1)
+        idr.line([(0, y), (S, y)], fill=tuple(int(top[i] * (1 - t) + bot[i] * t) for i in range(3)) + (255,))
+    for k in range(-S, S * 2, 30):
+        idr.line([(k, 0), (k + S, S)], fill=(86, 108, 138, 46), width=6)
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([8, 8, S - 9, S - 9], 34, fill=255)
+    img.paste(inner, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    # borders: steel outer, dark groove, gold inner, dark pinline
+    d.rounded_rectangle([8, 8, S - 9, S - 9], 34, outline=(140, 158, 178, 255), width=7)
+    d.rounded_rectangle([15, 15, S - 16, S - 16], 28, outline=(18, 22, 28, 255), width=6)
+    d.rounded_rectangle([21, 21, S - 22, S - 22], 24, outline=(158, 126, 78, 255), width=6)
+    d.rounded_rectangle([27, 27, S - 28, S - 28], 20, outline=(10, 13, 18, 255), width=4)
+    # top sheen
+    sheen = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(sheen).rounded_rectangle([16, 14, S - 17, 90], 28, fill=(190, 210, 235, 26))
+    img = Image.alpha_composite(img, sheen)
+    return img
+
+
+def _plate_frame_only():
+    """Plate borders with transparent interior (for spell paintings inset beneath)."""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([8, 8, S - 9, S - 9], 34, outline=(140, 158, 178, 255), width=7)
+    d.rounded_rectangle([15, 15, S - 16, S - 16], 28, outline=(18, 22, 28, 255), width=6)
+    d.rounded_rectangle([21, 21, S - 22, S - 22], 24, outline=(158, 126, 78, 255), width=6)
+    d.rounded_rectangle([27, 27, S - 28, S - 28], 20, outline=(10, 13, 18, 255), width=4)
+    return img
+
+
 def finish(img, path):
-    img.resize((OUT, OUT), Image.LANCZOS).save(path)
+    """Composite the drawn glyph/painting onto the uniform plate, then save 64x64."""
+    name = os.path.basename(path)
+    if name.startswith("spell_"):
+        # inset the full-square painting inside the plate frame
+        inset = 30
+        painting = img.resize((S - inset * 2, S - inset * 2), Image.LANCZOS)
+        mask = Image.new("L", painting.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, painting.size[0] - 1, painting.size[1] - 1], 18, fill=255)
+        base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        base.paste(painting, (inset, inset), mask)
+        base = Image.alpha_composite(base, _plate_frame_only())
+    else:
+        base = _plate_base()
+        glyph = img.resize((int(S * 0.86), int(S * 0.86)), Image.LANCZOS)
+        off = (S - glyph.size[0]) // 2
+        base.alpha_composite(glyph, (off, off))
+    base.resize((OUT, OUT), Image.LANCZOS).save(path)
+
 
 
 def shade(c, f):
@@ -937,6 +1001,41 @@ def cape(path):
     finish(drop_shadow(img), path)
 
 
+def wedding_band(path):
+    """Wedding Band: gold ring with a pink gem, in the uniform glyph style."""
+    img = new()
+    d = ImageDraw.Draw(img)
+    cx, cy = 128, 140
+    # ring band (outer gold, inner hole punched by plate-colour-free transparency:
+    # draw ring as thick ellipse outline via two ellipses + mask)
+    ring = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(ring)
+    rd.ellipse([cx - 78, cy - 78, cx + 78, cy + 78], fill=(212, 160, 52, 255))
+    hole = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(hole).ellipse([cx - 52, cy - 52, cx + 52, cy + 52], fill=255)
+    ring.putalpha(Image.composite(Image.new("L", (S, S), 0), ring.split()[3], hole))
+    img = Image.alpha_composite(img, ring)
+    d = ImageDraw.Draw(img)
+    d.ellipse([cx - 78, cy - 78, cx + 78, cy + 78], outline=OUTLINE, width=7)
+    d.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], outline=OUTLINE, width=6)
+    # band shading: bright arc top-left, dark arc bottom-right
+    d.arc([cx - 70, cy - 70, cx + 70, cy + 70], 150, 300, fill=(255, 224, 130, 255), width=10)
+    d.arc([cx - 66, cy - 66, cx + 66, cy + 66], 20, 120, fill=(150, 100, 28, 255), width=8)
+    # gem setting + pink gem
+    poly(d, [(cx - 26, cy - 66), (cx + 26, cy - 66), (cx + 16, cy - 92), (cx - 16, cy - 92)], (190, 140, 44, 255), width=5)
+    gem = [(cx, cy - 128), (cx + 30, cy - 96), (cx, cy - 62), (cx - 30, cy - 96)]
+    poly(d, gem, (232, 84, 130, 255), width=6)
+    d.polygon([(cx, cy - 128), (cx + 30, cy - 96), (cx, cy - 96)], fill=(248, 150, 185, 255))
+    d.polygon([(cx, cy - 128), (cx - 30, cy - 96), (cx, cy - 96)], fill=(255, 190, 215, 255))
+    d.line([(cx - 30, cy - 96), (cx + 30, cy - 96)], fill=OUTLINE, width=4)
+    d.ellipse([cx - 12, cy - 118, cx - 2, cy - 108], fill=(255, 255, 255, 235))
+    # sparkles
+    for (x, y, r) in ((52, 62, 9), (206, 84, 7), (196, 196, 8)):
+        d.polygon([(x, y - r * 2), (x + r * 0.5, y), (x, y + r * 2), (x - r * 0.5, y)], fill=(255, 240, 190, 230))
+        d.polygon([(x - r * 2, y), (x, y + r * 0.5), (x + r * 2, y), (x, y - r * 0.5)], fill=(255, 240, 190, 230))
+    finish(drop_shadow(img), path)
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "icons"
     os.makedirs(out, exist_ok=True)
@@ -973,6 +1072,7 @@ def main():
     lumber(p("item_lumber"))
     copper_ore(p("item_copperore"))
     sack(p("item_unknown"))
+    wedding_band(p("item_weddingband"))
 
     spell_thorn(p("spell_thorn"))
     spell_lightheal(p("spell_lightheal"))
