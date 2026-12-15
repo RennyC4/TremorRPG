@@ -475,19 +475,20 @@ void(string itemname, float ftype) Food_Eat =
 	RemoveFromInventory(self, itemname, 1);
 };
 
-// Potions are allowed while fishing, but their drink animation must not replace the fishing clip:
-// the cast keeps running (the rod stays out, and the CSQC fishing line is only drawn in
-// ANISTATE_FISHCAST / ANISTATE_FISHIDLE, cl_misc.qc). Setting ANISTATE_DRINK made the rod idle and
-// the line vanish until the bite, so the potion looked like it had cancelled the cast.
-// self = the player; the heal, timers, sound and particles are unaffected.
-void() Potion_Anistate =
-{
-	if (!Player_IsFishing(self))
-		self.anistate = ANISTATE_DRINK;
-};
-
 void(float id, string itemname) Player_UseItem =
 {
+	// Potions are not consumed while a fishing cast is out (line in the water or waiting for a bite):
+	// the rod is in hand and the cast is committed, like the other fishing locks (sv_player.qc).
+	// Hotbar and inventory "Use" both end up here, so they are blocked in one place.
+	if (id == 0 || id == 2)
+	{
+		if (Player_IsFishing(self))
+		{
+			sprint(self, PRINT_HIGH, "You can't use potions while fishing\n");
+			return;
+		}
+	}
+
 	if (id == 0) // health potion
 	{
 		if (HasItem(self, "Health Potion"))
@@ -502,7 +503,7 @@ void(float id, string itemname) Player_UseItem =
 			if (self.healthpot_finished < time)
 				self.healthpot_finished = time + 3; // delay before first tick (drink time)
 
-			Potion_Anistate(); // drink clip, unless a fishing cast must keep its own animation
+			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_HEALTHPOTION, self.origin);
 
 			Client_PlaySound(self, "drink.wav"); // sound
@@ -558,7 +559,7 @@ void(float id, string itemname) Player_UseItem =
 			if (self.manapot_finished < time)
 				self.manapot_finished = time + 3; // delay before first tick (drink time)
 
-			Potion_Anistate(); // drink clip, unless a fishing cast must keep its own animation
+			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_MANAPOTION, self.origin);
 
 			Client_PlaySound(self, "drink.wav"); // sound
