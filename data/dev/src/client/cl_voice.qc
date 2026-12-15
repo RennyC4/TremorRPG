@@ -9,7 +9,8 @@
 // player's mic level is "voiploudness" (0..1, local only).
 //
 // What this file does:
-//   - HUD mic icon while the local player is transmitting (Voice_DrawHUDMic).
+//   - HUD mic icon: dark grey while idle, bright green while the local player is
+//     transmitting (Voice_DrawHUDMic).
 //   - Speaking table for the name tags: which entity numbers are transmitting right now
 //     (Voice_EntSpeaking, drawn beside the name in Draw_NameTag_ChatBubble, cl_hud.qc).
 //   - The Voice Chat on/off switch from Menu Settings (tremor_voicechat, default on):
@@ -50,7 +51,8 @@ var float autocvar_tremor_voicechat = 1;       // Menu Settings "Voice Chat" che
 var float autocvar_tremor_voicechat_micamp = 1; // mic level to restore when voice is turned back on
 
 #define VOICE_MIC_PIC "progs/mic.png"
-#define VOICE_MIC_COLOUR '0.55 1 0.55' // talking green; the glyph is white, tinted by drawpic
+#define VOICE_MIC_COLOUR '0.55 1 0.55'      // talking green; the glyph is white, tinted by drawpic
+#define VOICE_MIC_IDLE_COLOUR '0.4 0.4 0.4' // dark grey while not transmitting
 #define VOICE_MAX_SPEAKING 32          // speaking entities tracked at once (plenty for proximity chat)
 
 // Entity numbers currently transmitting, rebuilt by Voice_Update each frame.
@@ -189,14 +191,20 @@ void() Voice_DrawHUDMic =
 {
 	if (!Voice_Enabled())
 		return;
-	if (getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPSPEAKING) == 0)
-		return;
 
-	float loudness = bound(0, getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPLOUDNESS), 1);
-	float alpha = 0.75 + 0.25 * loudness;
 	vector pos = [UI(236), g_height - UI(175)];
 	vector size = [UI(28), UI(28)];
+	vector colour = VOICE_MIC_IDLE_COLOUR;
+	float alpha = 0.6;
+	float loudness;
+
+	if (getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPSPEAKING) != 0)
+	{
+		loudness = bound(0, getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPLOUDNESS), 1);
+		colour = VOICE_MIC_COLOUR;
+		alpha = 0.75 + 0.25 * loudness;
+	}
 
 	drawpic(pos + [UI(1), UI(1)], VOICE_MIC_PIC, size, '0 0 0', alpha * 0.6, 0); // shadow
-	drawpic(pos, VOICE_MIC_PIC, size, VOICE_MIC_COLOUR, alpha, 0);
+	drawpic(pos, VOICE_MIC_PIC, size, colour, alpha, 0);
 };
