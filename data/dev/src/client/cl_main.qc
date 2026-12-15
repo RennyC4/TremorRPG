@@ -577,6 +577,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)
+	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
 	renderscene(); // does what you think it does
 	if (minimap_listener)
 		Minimap_RestoreListener(); // the minimap rendered first this frame and took the sound listener (cl_hud.qc)
