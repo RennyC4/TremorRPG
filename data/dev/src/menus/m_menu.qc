@@ -986,7 +986,8 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 // edge far away), rotating around the vertical axis like a turntable while
 // flying toward the screen and tilting up to face the viewer, then slams
 // flat into place just as the splash fade clears, shakes the whole title
-// screen and plays a smash sound, and settles into the usual pulsing logo.
+// screen, plays a smash sound and bursts into fire particles, then settles
+// into the usual pulsing logo.
 // Everything is keyed to splash_time (set by m_init in m_main.qc): the
 // flight runs for LOGO_INTRO_FLIGHT seconds ending exactly at splash_time,
 // the impact shake and scale overshoot run for LOGO_INTRO_SHAKE seconds
@@ -1005,19 +1006,201 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 #define LOGO_INTRO_SHAKE 0.4        // seconds of screen shake after impact
 #define LOGO_INTRO_SHAKE_AMP 12     // shake amplitude at impact, px (decays to 0)
 #define LOGO_INTRO_OVERSHOOT 0.03   // impact scale overshoot, fraction (decays to 0)
+#define LOGO_INTRO_BURST_COUNT 300  // fire burst particles spawned at impact
+#define LOGO_INTRO_BURST_LIFE 1.5   // longest burst particle lifetime, seconds
+#define LOGO_INTRO_BURST_SPEED 1.0  // burst speed multiplier
+#define LOGO_INTRO_BURST_SIZE 1.0   // burst particle size multiplier
+#define LOGO_INTRO_BURST_FLASH 0.28 // white-hot core flash duration, seconds
 
 float logo_smash_played_for; // splash_time value the smash sound already played for
 vector logo_shake_ofs;       // this frame's shake offset, [0,0] when not shaking
 float logo_shake_env;        // shake envelope: 1 at impact, decaying to 0
 
+// Fire burst at impact (2026-12-15): one-shot particle explosion when the
+// logo smacks the screen, spawned by the same guard that plays the smash
+// sound, so it fires exactly once at impact and never late. Particle state
+// is an analytic function of age (time - burst_birth) rather than
+// dt-integrated: displacement is the closed-form integral of a velocity
+// easing linearly to rest, plus constant vertical acceleration, so a frame
+// hitch or a trip into Settings mid-burst cannot teleport or freeze the
+// particles and the burst dies on schedule whatever menu is showing. Two
+// classes: fast streak sparks that arc and rain down under gravity, and
+// larger soft-glow fireballs that billow upward on buoyant rise, over a
+// brief white-hot core flash at birth. Colour cools white-yellow ->
+// orange -> deep red over life (the ember heat model), alpha and size
+// shrink away. Drawn last in main_menu, over the logo and buttons: it is
+// exploding off the screen surface, it is gone in about a second and a
+// half, and clicks are unaffected. Reuses the ember sprites; no new assets.
+float burst_active;
+float burst_birth;   // time the burst spawned (the impact frame)
+vector burst_centre; // logo centre at spawn, raw screen coords
+float burst_screen_h; // screen height at spawn, for core flash sizing
+float burst_ox[LOGO_INTRO_BURST_COUNT];    // spawn offset from centre, px
+float burst_oy[LOGO_INTRO_BURST_COUNT];
+float burst_vx[LOGO_INTRO_BURST_COUNT];    // initial velocity, px/sec
+float burst_vy[LOGO_INTRO_BURST_COUNT];
+float burst_life[LOGO_INTRO_BURST_COUNT];  // seconds
+float burst_size[LOGO_INTRO_BURST_COUNT];  // px at birth
+float burst_tex[LOGO_INTRO_BURST_COUNT];   // 0 = soft glow, 1 = comet streak
+float burst_alpha[LOGO_INTRO_BURST_COUNT]; // peak alpha
+float burst_accel[LOGO_INTRO_BURST_COUNT]; // vertical accel px/sec^2 (negative = buoyant rise)
+float burst_spin[LOGO_INTRO_BURST_COUNT];  // spin speed, degrees/sec
+float burst_angle[LOGO_INTRO_BURST_COUNT]; // rotation at birth, degrees
+float burst_phase[LOGO_INTRO_BURST_COUNT]; // flicker phase
+
+void(vector centre, vector realsize) LogoBurst_Spawn =
+{
+	float i;
+	float k;
+	float ox;
+	float oy;
+	float speed;
+	vector dir;
+
+	burst_active = TRUE;
+	burst_birth = time;
+	burst_centre = centre;
+	k = realsize_y / 1080; // speeds/sizes below are tuned at 1080p
+	burst_screen_h = realsize_y;
+
+	for (i = 0; i < LOGO_INTRO_BURST_COUNT; i++)
+	{
+		// Spawn across the logo face, denser at the centre (triangular
+		// distribution), so the whole logo smacking erupts rather than
+		// a single point.
+		ox = (random() + random() - 1) * 0.38 * realsize_x;
+		oy = (random() + random() - 1) * 0.24 * realsize_y;
+		burst_ox[i] = ox;
+		burst_oy[i] = oy;
+		// Burst outward from the centre, with jitter.
+		dir = [ox, oy, 0];
+		if (vlen(dir) < 1)
+			dir = [random() * 2 - 1, random() * 2 - 1, 0];
+		dir = normalize(dir);
+		dir = dir + [(random() - 0.5) * 0.9, (random() - 0.5) * 0.9, 0];
+		dir = normalize(dir);
+		if (random() < 0.55)
+		{
+			// Spark: small, fast streak, arcs down under gravity.
+			burst_tex[i] = 1;
+			speed = (600 + random() * 1000) * k * LOGO_INTRO_BURST_SPEED;
+			burst_size[i] = (4 + random() * 8) * k * LOGO_INTRO_BURST_SIZE;
+			burst_life[i] = LOGO_INTRO_BURST_LIFE * (0.35 + 0.5 * random());
+			burst_alpha[i] = 0.9;
+			burst_accel[i] = (220 + random() * 340) * k;
+			if (random() < 0.5)
+				burst_spin[i] = 240 + random() * 480;
+			else
+				burst_spin[i] = -(240 + random() * 480);
+		}
+		else
+		{
+			// Fireball: large soft glow, slower, buoyant rise.
+			burst_tex[i] = 0;
+			speed = (120 + random() * 440) * k * LOGO_INTRO_BURST_SPEED;
+			burst_size[i] = (36 + random() * 74) * k * LOGO_INTRO_BURST_SIZE;
+			burst_life[i] = LOGO_INTRO_BURST_LIFE * (0.55 + 0.45 * random());
+			burst_alpha[i] = 0.34;
+			burst_accel[i] = -(140 + random() * 240) * k;
+			if (random() < 0.5)
+				burst_spin[i] = 30 + random() * 90;
+			else
+				burst_spin[i] = -(30 + random() * 90);
+		}
+		burst_vx[i] = dir_x * speed;
+		burst_vy[i] = dir_y * speed - speed * 0.12; // slight upward bias
+		burst_angle[i] = random() * 360;
+		burst_phase[i] = random() * 6.283;
+	}
+};
+
+void() LogoBurst_Draw =
+{
+	float i;
+	float age;
+	float t;
+	float frac;
+	float stop;
+	float tt;
+	float disp;
+	float heat;
+	float a;
+	float half;
+	float flash_env;
+	vector col;
+	vector centre;
+	string pic;
+
+	if (!burst_active)
+		return;
+	age = time - burst_birth;
+	if (age < 0)
+		return;
+	if (age > LOGO_INTRO_BURST_LIFE)
+	{
+		burst_active = FALSE;
+		return;
+	}
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	// White-hot core flash: three layered glows at the logo centre,
+	// decaying quadratically over LOGO_INTRO_BURST_FLASH seconds, under
+	// the particles. Sizes are fractions of screen height.
+	if (age < LOGO_INTRO_BURST_FLASH)
+	{
+		flash_env = 1 - age / LOGO_INTRO_BURST_FLASH;
+		flash_env = flash_env * flash_env;
+		centre = burst_centre + logo_shake_ofs;
+		half = 0.575 * burst_screen_h;
+		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], "textures/ember_glow.png", [1, 0.75, 0.4], 0.55 * flash_env, 0);
+		half = 0.375 * burst_screen_h;
+		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], "textures/ember_glow.png", [1, 0.9, 0.65], 0.75 * flash_env, 0);
+		half = 0.21 * burst_screen_h;
+		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], "textures/ember_glow.png", [1, 0.98, 0.92], 0.95 * flash_env, 0);
+	}
+
+	for (i = 0; i < LOGO_INTRO_BURST_COUNT; i++)
+	{
+		t = age;
+		if (t < burst_life[i])
+		{
+			frac = t / burst_life[i];
+			// Drag: velocity eases linearly to rest at stop = 85% of
+			// life; disp is the closed-form displacement integral,
+			// clamped once stopped so particles never drift backwards.
+			stop = burst_life[i] * 0.85;
+			tt = bound(0, t, stop);
+			disp = tt - tt * tt / (2 * stop);
+			centre = [burst_centre_x + burst_ox[i] + burst_vx[i] * disp + logo_shake_ofs_x,
+				burst_centre_y + burst_oy[i] + burst_vy[i] * disp + 0.5 * burst_accel[i] * t * t + logo_shake_ofs_y, 0];
+			// Cool white-yellow -> orange -> deep red; stays hot
+			// early, cools fast at the end.
+			heat = 1 - frac * frac;
+			col = [1, 0.12 + 0.8 * heat, 0.02 + 0.3 * heat];
+			a = burst_alpha[i] * (1 - frac) * (0.88 + 0.12 * sin(time * 23 + burst_phase[i] * 7));
+			if (burst_tex[i] < 0.5)
+				pic = "textures/ember_glow.png";
+			else
+				pic = "textures/ember_streak.png";
+			half = burst_size[i] * (1 - 0.55 * frac) * 0.5;
+			drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], pic, col, a, burst_angle[i] + burst_spin[i] * t);
+		}
+	}
+};
+
 // Called at the top of main_menu every frame: works out the shake offset for
-// this frame and fires the smash sound once, on the first main-menu frame of
-// the shake. If the player is in Settings for the whole shake the sound is
-// skipped rather than playing late on return.
+// this frame and fires the smash sound and fire burst once, on the first
+// main-menu frame of the shake. If the player is in Settings for the whole
+// shake both are skipped rather than firing late on return.
 void() LogoIntro_Update =
 {
 	float intro_t = time - splash_time;
 	float env;
+	vector realsize;
+	vector frame_pos;
+	vector frame_size;
+	float pulse;
 
 	logo_shake_ofs = [0, 0, 0];
 	logo_shake_env = 0;
@@ -1033,6 +1216,13 @@ void() LogoIntro_Update =
 			{
 				logo_smash_played_for = splash_time;
 				localsound("menu/logo_smash.wav");
+				// Fire burst from the logo centre (the same centre
+				// the flight lands on: frame centre x, logo centre y).
+				realsize = getproperty(VF_SCREENVSIZE);
+				pulse = 1 - 0.05 * sin(time * 0.2);
+				frame_pos = sui_current_frame_pos();
+				frame_size = sui_current_frame_size();
+				LogoBurst_Spawn([frame_pos_x + frame_size_x * 0.5, frame_pos_y + realsize_y * pulse * 0.5, 0], realsize);
 			}
 		}
 	}
@@ -1229,6 +1419,9 @@ void() main_menu =
 		connect_text = FALSE;
 
 	sui_set_default_kb_focus("mm_start");
+
+	// Impact fire burst, over everything (no-op once it has died).
+	LogoBurst_Draw();
 };
 
 void m_drawloading (vector screensize, float opaque)
