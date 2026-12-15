@@ -10,7 +10,7 @@
 // Player_Think re-syncs the doll_* globals once back in the world.
 //
 
-void(entity ent, vector pos, vector canvas_size, float zoom) entdraw =
+void(entity ent, vector pos, vector canvas_size, float zoom, float cam_z) entdraw =
 {
     vector pad = [UI(4), UI(4)];
 
@@ -23,7 +23,7 @@ void(entity ent, vector pos, vector canvas_size, float zoom) entdraw =
     setviewprop(VF_DRAWWORLD, FALSE);
     setviewprop(VF_ANGLES, '0 0 0');
     setviewprop(VF_AFOV, 25);
-    setviewprop(VF_ORIGIN, [zoom, 0, 0]);
+    setviewprop(VF_ORIGIN, [zoom, 0, cam_z]);
 
     //addentity(ent);
 };
@@ -380,7 +380,10 @@ void() Doll_ObjectDraw =
 
 // Shared doll render: pos/size are the viewport rect in screen coordinates
 // (already transformed by the caller), turn_rate is degrees per second.
-void(vector pos, vector size, float turn_rate) Doll_DrawScene =
+// cam_x/cam_z place the camera: the character screen passes the original
+// (-245, 0); the login preview passes a closer, raised camera (see
+// Draw_3DPDollPreview) so the character fills its tall box.
+void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_DrawScene =
 {
 	float dblink;
 
@@ -397,13 +400,13 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 
 	if (doll.weapon_vfx)
 	{
-		entdraw(doll.weapon_vfx, pos, size, -245);
+		entdraw(doll.weapon_vfx, pos, size, cam_x, cam_z);
 		addentity(doll.weapon_vfx);
 	}
 
 	if (doll.offhand_vfx)
 	{
-		entdraw(doll.offhand_vfx, pos, size, -245);
+		entdraw(doll.offhand_vfx, pos, size, cam_x, cam_z);
 		addentity(doll.offhand_vfx);
 	}
 
@@ -411,7 +414,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 	{
 		if (Armor_Pose(doll.armor_vfx, doll, Armor_SkinnedModel(doll_armor, doll.modelindex)))
 		{
-			entdraw(doll.armor_vfx, pos, size, -245);
+			entdraw(doll.armor_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.armor_vfx);
 		}
 		else
@@ -420,7 +423,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 
 	if (doll.helmet_vfx)
 	{
-		entdraw(doll.helmet_vfx, pos, size, -245);
+		entdraw(doll.helmet_vfx, pos, size, cam_x, cam_z);
 		addentity(doll.helmet_vfx);
 	}
 
@@ -428,7 +431,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 	{
 		if (Armor_Pose(doll.greaves_vfx, doll, Greaves_SkinnedModel(doll_greaves, doll.modelindex)))
 		{
-			entdraw(doll.greaves_vfx, pos, size, -245);
+			entdraw(doll.greaves_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.greaves_vfx);
 		}
 		else
@@ -439,7 +442,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 	{
 		if (Armor_Pose(doll.boots_vfx, doll, Boots_SkinnedModel(doll_boots, doll.modelindex)))
 		{
-			entdraw(doll.boots_vfx, pos, size, -245);
+			entdraw(doll.boots_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.boots_vfx);
 		}
 		else
@@ -450,7 +453,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 	{
 		if (Armor_Pose(doll.shoulders_vfx, doll, Shoulders_SkinnedModel(doll_shoulders, doll.modelindex)))
 		{
-			entdraw(doll.shoulders_vfx, pos, size, -245);
+			entdraw(doll.shoulders_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.shoulders_vfx);
 		}
 		else
@@ -461,7 +464,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 	{
 		if (Armor_Pose(doll.gloves_vfx, doll, Gloves_SkinnedModel(doll_gloves, doll.modelindex)))
 		{
-			entdraw(doll.gloves_vfx, pos, size, -245);
+			entdraw(doll.gloves_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.gloves_vfx);
 		}
 		else
@@ -476,7 +479,7 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 			doll.eyelid_vfx = Doll_SpawnAttachment();
 		if (Armor_Pose(doll.eyelid_vfx, doll, Eyelids_Model(doll.modelindex, dblink)))
 		{
-			entdraw(doll.eyelid_vfx, pos, size, -245);
+			entdraw(doll.eyelid_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.eyelid_vfx);
 		}
 	}
@@ -485,11 +488,11 @@ void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 	if (doll.cape_vfx.model != "")
 	{
 		Cloth_CapeUpdate(doll.cape_vfx, doll, CLOTH_F_ALWAYS);
-		entdraw(doll.cape_vfx, pos, size, -245);
+		entdraw(doll.cape_vfx, pos, size, cam_x, cam_z);
 		addentity(doll.cape_vfx);
 	}
 
-	entdraw(doll, pos, size, -245); // draw main character
+	entdraw(doll, pos, size, cam_x, cam_z); // draw main character
 	addentity(doll);
 
 	renderscene();
@@ -563,13 +566,34 @@ void(string gender, string weapon, string offhand, string armor, string helmet, 
 	}
 };
 
+// Preview turntable control for the login screens (cl_login.qc): reset to
+// facing the camera (the spawn angle), and drag-to-rotate yaw. The character
+// screen never calls these, so its doll behaviour is unchanged.
+void() Doll_ResetPreviewAngle =
+{
+	if (doll)
+		doll.angles_y = 180;
+};
+
+void(float deg) Doll_AddPreviewYaw =
+{
+	if (doll)
+		doll.angles_y += deg;
+};
+
 // Character select / create preview (cl_login.qc): pos/size are the viewport
 // rect in the caller's frame, turn_rate degrees per second (30 on select).
+// Camera: the doll origin is at its feet and the model is ~56 units tall.
+// The old character-screen camera (-245, z 0) left the character filling
+// only the top ~46% of the tall UI(240)xUI(350) login box, feet at box
+// centre (in-game screenshot, 2026-12-15). -136 with the camera raised to
+// mid-body (z 28.5) fills ~84% of the box height, head near the top and
+// feet near the bottom, with a little headroom for a raised sword tip.
 void(vector pos, vector size, string gender, string weapon, string offhand, string armor, string helmet, string greaves, string cape, string boots, string shoulders, string gloves, float helmet_visible, float turn_rate) Draw_3DPDollPreview =
 {
 	sui_transform_box(pos, size);
 	Doll_SetPreview(gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible);
-	Doll_DrawScene(pos, size, turn_rate);
+	Doll_DrawScene(pos, size, turn_rate, -136, 28.5);
 };
 
 // Character screen paper doll: gear from the doll_* globals (Player_Think),
@@ -588,5 +612,6 @@ void(vector pos) Draw_3DPDoll =
 		gender = "Female";
 
 	Doll_SetPreview(gender, doll_weapon, doll_offhand, doll_armor, doll_helmet, doll_greaves, doll_cape, doll_boots, doll_shoulders, doll_gloves, TRUE);
-	Doll_DrawScene(pos, [UI(175), UI(275)], 50);
+	// Original camera (-245, z 0), viewport and turntable speed: unchanged.
+	Doll_DrawScene(pos, [UI(175), UI(275)], 50, -245, 0);
 };

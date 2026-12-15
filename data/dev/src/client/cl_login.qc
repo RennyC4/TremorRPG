@@ -59,6 +59,13 @@ string charlist_gloves[CHARLIST_MAX];
 float charlist_last_click_slot;
 float charlist_last_click_time;
 
+// Drag-to-rotate the preview model (select + create screens): hold left
+// mouse over the preview box and drag horizontally. Auto-turntable pauses
+// while dragging and for 3s after release.
+float login_preview_dragging;
+float login_preview_drag_last_x;
+float login_preview_drag_time; // last drag activity (time), for resume delay
+
 void() sParms_Write;
 void(string name, string token) WriteLastLogin;
 
@@ -314,10 +321,18 @@ void() User_DeleteCharacter =
 // ============================================================
 void(int what) SetGender =
 {
+	string new_gender;
+
 	if (!what)
-		LOGIN_GENDER = "Male";
+		new_gender = "Male";
 	else
-		LOGIN_GENDER = "Female";
+		new_gender = "Female";
+
+	if (LOGIN_GENDER != new_gender)
+	{
+		LOGIN_GENDER = new_gender;
+		Doll_ResetPreviewAngle(); // preview starts facing the camera
+	}
 };
 
 // ============================================================
@@ -414,6 +429,9 @@ void() Login_ParseCharList =
 	login_create_name = "";
 	login_status = "";
 	LOGIN_PASSWORD = "";
+	login_preview_dragging = FALSE;
+	login_preview_drag_time = -10; // turntable runs straight away
+	Doll_ResetPreviewAngle(); // preview starts facing the camera
 	Login_ClearCharacterState();
 };
 
@@ -794,23 +812,51 @@ void(vector pos) Login_DrawLogo =
 	drawpic(pos, "textures/logo2.png", logo_size, '1.5 1.5 1.5', 1, 0);
 };
 
-// Framed doll viewport centred on centre_x, top at top_y. The frame box is
-// drawn under the doll: whether the doll viewport clears transparent over
-// the login art is unverified in game, so v1 gives it a deliberate backdrop
-// either way (same look as the character screen model box).
+// Framed doll viewport centred on centre_x, top at top_y. The doll viewport
+// does not clear opaque over the login art (the painted face showed through
+// it in game), so the backdrop box is a deliberate near-opaque dark panel,
+// same look as the character screen model box.
+//
+// Drag-to-rotate: an SUI action element over the box (nothing clickable
+// lives underneath it, and the delete overlay suppresses it), yaw follows
+// mouse X at 360 degrees per box-width drag. The auto-turntable pauses
+// while dragging and resumes 3 seconds after release, from the dragged
+// angle. Mouse state is SUI's own (_cursor_position / sui_is_held), the
+// same input path every login button uses.
 void(float centre_x, float top_y, string gender, string weapon, string offhand, string armor, string helmet, string greaves, string cape, string boots, string shoulders, string gloves, float helmet_visible) Login_DrawPreview =
 {
 	vector size = [UI(240), UI(350)];
 	vector pos;
+	float turn_rate;
 
 	pos_x = centre_x - size_x * 0.5;
 	pos_y = top_y;
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_fill(pos, size, MENU_BG_DARK, 0.45, 0);
-	sui_border_box(pos, size, 2, MENU_BORDER, 0.35, 0);
+	sui_fill(pos, size, MENU_BG_DARK, 0.92, 0);
+	sui_border_box(pos, size, 2, MENU_BORDER, 0.85, 0);
 
-	Draw_3DPDollPreview(pos, size, gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible, 30);
+	if (!login_delete_open)
+		sui_action_element(pos, size, "login_preview_drag", sui_noop);
+
+	if (sui_is_held("login_preview_drag"))
+	{
+		if (login_preview_dragging)
+			Doll_AddPreviewYaw((_cursor_position_x - login_preview_drag_last_x) * 360 / size_x);
+		login_preview_dragging = TRUE;
+		login_preview_drag_last_x = _cursor_position_x;
+		login_preview_drag_time = time;
+	}
+	else
+		login_preview_dragging = FALSE;
+
+	turn_rate = 30;
+	if (login_preview_dragging)
+		turn_rate = 0;
+	else if (time - login_preview_drag_time < 3)
+		turn_rate = 0;
+
+	Draw_3DPDollPreview(pos, size, gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible, turn_rate);
 };
 
 // Selected character's preview, or nothing when no character is selected
@@ -846,6 +892,12 @@ float(string id, vector pos, vector size, string text, float selected) Login_Gen
 	vector bordercolor;
 	vector textcolor;
 
+	// pos is in the parent frame's START coordinates. The caller had just
+	// drawn the centred "Gender" header, so the first button inherited
+	// CENTER alignment and landed shifted right over the second button
+	// (in-game screenshot, 2026-12-15). Force START so box, label,
+	// highlight and click rect always agree.
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_push_frame(pos, size);
 
 	if (selected)
@@ -862,8 +914,8 @@ float(string id, vector pos, vector size, string text, float selected) Login_Gen
 	}
 	basecolor = sui_is_held(id) ? basecolor - MENU_DARKEN * 0.1 : basecolor;
 
-	sui_fill([0, 0], size, basecolor, 0.75, 0);
-	sui_border_box([0, 0], size, selected ? 2 : 1, bordercolor, selected ? 0.95 : 0.4, 0);
+	sui_fill([0, 0], size, basecolor, 0.95, 0);
+	sui_border_box([0, 0], size, selected ? 2 : 1, bordercolor, selected ? 0.95 : 0.55, 0);
 
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
 	sui_text([0, 0], MENU_TEXT_SMALL, text, textcolor, 1, 0);
@@ -879,66 +931,74 @@ float(string id, vector pos, vector size, string text, float selected) Login_Gen
 // ============================================================
 void() Login_AccountPanel =
 {
-	vector size = [UI(380), UI(270)];
-	float margin = UI(40);
+	// The ornate frame is drawn OUTSIDE the panel rect (sui_frame_9slice):
+	// at UI(36) thick it extends ~UI(53) left/right, ~UI(55) top and
+	// ~UI(47) bottom past the panel. Panels therefore sit at least UI(58)
+	// from any screen edge the frame faces, and headers start at UI(28)
+	// so they clear the frame's top centre ornament (which reaches
+	// ~UI(24) inside the panel). Same rules on select/create/delete.
+	vector size = [UI(360), UI(280)];
+	float margin = UI(58);
 	vector pos;
 	float y;
-	vector input_size = [UI(240), UI(25)];
-	float btn_h = UI(24);
+	vector input_size = [UI(240), UI(26)];
+	float btn_h = UI(28);
 
 	pos_x = margin;
 	pos_y = (g_height - size_y) * 0.5;
 
-	Login_DrawLogo([pos_x + (size_x - UI(214)) * 0.5, pos_y - UI(90) - UI(55)]);
+	Login_DrawLogo([pos_x + (size_x - UI(214)) * 0.5, UI(10)]);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_push_frame(pos, size);
-	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
+	sui_fill([0, 0], size, MENU_BG, 0.96, 0);
 
-	y = UI(10);
+	y = UI(28);
 
 	// ---- HEADER ----
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_MEDIUM, "Account Login", '0 1 1', 1, 0);
-	y += UI(35);
+	y += UI(34);
 
 	// ---- ACCOUNT NAME ----
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Account", MENU_TEXT_MEDIUM, 1, 0);
-	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("account_name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
-	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
-	y += UI(35);
+	sui_text([UI(16), y + UI(9)], MENU_TEXT_SMALL, "Account", MENU_TEXT_MEDIUM, 1, 0);
+	sui_fill([UI(84), y], input_size, MENU_BG_DARK, 0.95, 0);
+	text_input_control("account_name_entry", [UI(84), y], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
+	sui_border_box([UI(84), y], input_size, 2, MENU_BORDER, 0.55, 0);
+	y += UI(38);
 
 	// ---- PASSWORD ----
-	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
-	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("account_password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
-	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
-	y += UI(38);
+	sui_text([UI(16), y + UI(9)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
+	sui_fill([UI(84), y], input_size, MENU_BG_DARK, 0.95, 0);
+	text_input_control("account_password_entry", [UI(84), y], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
+	sui_border_box([UI(84), y], input_size, 2, MENU_BORDER, 0.55, 0);
+	y += UI(36);
 
 	// ---- STATUS / ERROR ----
 	Login_StatusLine(y);
 	y += UI(20);
 
 	// ---- LOGIN BUTTONS ----
-	my_button("login_login", [0, y], [size_x * 0.5, btn_h], "Login", "") ? User_AccountLogin(FALSE) : 0;
-	my_button("login_lastlogin", [size_x * 0.5, y], [size_x * 0.5, btn_h], "Use Last Login", "") ? User_AccountLogin(TRUE) : 0;
-	y += UI(38);
+	my_button("login_login", [UI(16), y], [UI(160), btn_h], "Login", "") ? User_AccountLogin(FALSE) : 0;
+	my_button("login_lastlogin", [UI(184), y], [UI(160), btn_h], "Use Last Login", "") ? User_AccountLogin(TRUE) : 0;
+	y += UI(36);
 
 	// ---- CREATE ACCOUNT ----
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_SMALL, "New here?", '0 1 1', 1, 0);
-	y += UI(22);
+	y += UI(20);
 
-	my_button("login_createaccount", [0, y], [size_x, UI(36)], "Create Account", "") ? User_CreateAccount() : 0;
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	my_button("login_createaccount", [UI(16), y], [UI(328), UI(34)], "Create Account", "") ? User_CreateAccount() : 0;
 
 	sui_frame_9slice([0, 0], size, UI(36));
 	sui_pop_frame();
 
 	// Disconnect bottom-right, MOTD bottom-centre (as before)
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
-	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(70), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	sui_fill([UI(-10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
+	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
 
 	if (motd != "")
 	{
@@ -946,7 +1006,7 @@ void() Login_AccountPanel =
 		vector mpos;
 		mpos_x = (g_width - msize_x) * 0.5;
 		mpos_y = g_height - UI(70) - UI(10);
-		drawfill(mpos, msize, MENU_BG_DARK, 0.25, 0);
+		drawfill(mpos, msize, MENU_BG_DARK, 0.85, 0);
 		drawtextfield(mpos, msize, 3, motd);
 	}
 };
@@ -958,11 +1018,13 @@ void() Login_AccountPanel =
 void() Login_SelectScreen =
 {
 	float list_w = UI(300);
-	float list_x = g_width - list_w - UI(20);
-	float list_y = UI(110);
+	// Frame extends ~UI(53) past the panel on each side (see account
+	// panel): keep the whole frame on screen, spikes included.
+	float list_x = g_width - list_w - UI(58);
+	float list_y;
 	float row_h;
 	float row_gap = UI(6);
-	float header_h = UI(26);
+	float header_h = UI(52); // header text at UI(28), clear of the ornament
 	float btn_h = UI(28);
 	float panel_h;
 	float centre_x;
@@ -978,8 +1040,15 @@ void() Login_SelectScreen =
 	else
 		row_h = UI(56);
 
-	panel_h = header_h + charlist_max * (row_h + row_gap) + UI(10) + btn_h + UI(6) + btn_h + UI(12);
-	centre_x = (g_width - list_w - UI(40)) * 0.5;
+	panel_h = header_h + charlist_max * (row_h + row_gap) + UI(4) + btn_h + UI(6) + btn_h + UI(14);
+	// Model centred in the space left of the list frame. At the 800x600
+	// base: list panel 442..742 (frame 389..795), model box 75..315.
+	centre_x = (list_x - UI(53)) * 0.5;
+	list_y = UI(118);
+	if (list_y + panel_h + UI(47) > g_height - UI(8))
+		list_y = g_height - UI(55) - panel_h;
+	if (list_y < UI(58))
+		list_y = UI(58);
 
 	// Logo top-centre over the model
 	Login_DrawLogo([centre_x - UI(107), UI(8)]);
@@ -1006,10 +1075,10 @@ void() Login_SelectScreen =
 	// ---- CHARACTER LIST PANEL ----
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_push_frame([list_x, list_y], [list_w, panel_h]);
-	sui_fill([0, 0], [list_w, panel_h], MENU_BG, 0.75, 0);
+	sui_fill([0, 0], [list_w, panel_h], MENU_BG, 0.96, 0);
 
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	sui_text([0, UI(6)], MENU_TEXT_SMALL * UI_TextScale() * 1.2,
+	sui_text([0, UI(28)], MENU_TEXT_SMALL * UI_TextScale() * 1.2,
 		strcat("Characters (", ftos(charlist_count), "/", ftos(charlist_max), ")"), '0 1 1', 1, 0);
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
@@ -1020,11 +1089,11 @@ void() Login_SelectScreen =
 		if (slot >= CHARLIST_MAX)
 			break;
 
-		sui_border_box([UI(8), y], [list_w - UI(16), row_h], 1, MENU_BORDER, 0.35, 0);
+		sui_border_box([UI(14), y], [list_w - UI(28), row_h], 1, MENU_BORDER, 0.55, 0);
 
 		if (charlist_have[slot])
 		{
-			if (Social_Row(strcat("charsel_row_", ftos(slot)), [UI(8), y], [list_w - UI(16), row_h], charlist_selected == slot) && !login_delete_open)
+			if (Social_Row(strcat("charsel_row_", ftos(slot)), [UI(14), y], [list_w - UI(28), row_h], charlist_selected == slot) && !login_delete_open)
 			{
 				// Double-click enters the world
 				if (charlist_last_click_slot == slot)
@@ -1036,6 +1105,8 @@ void() Login_SelectScreen =
 					}
 					else
 					{
+						if (charlist_selected != slot)
+							Doll_ResetPreviewAngle();
 						charlist_selected = slot;
 						charlist_last_click_slot = slot;
 						charlist_last_click_time = time;
@@ -1043,6 +1114,8 @@ void() Login_SelectScreen =
 				}
 				else
 				{
+					if (charlist_selected != slot)
+						Doll_ResetPreviewAngle();
 					charlist_selected = slot;
 					charlist_last_click_slot = slot;
 					charlist_last_click_time = time;
@@ -1056,20 +1129,20 @@ void() Login_SelectScreen =
 				name_col = MENU_TEXT_1;
 
 			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-			sui_text([UI(16), y + row_h * 0.07], MENU_TEXT_SMALL * UI_TextScale() * 1.5, charlist_name[slot], name_col, 1, 0);
+			sui_text([UI(22), y + row_h * 0.07], MENU_TEXT_SMALL * UI_TextScale() * 1.5, charlist_name[slot], name_col, 1, 0);
 
 			line = strcat("Level ", ftos(charlist_level[slot]));
 			if (charlist_zone[slot] != "")
 				line = strcat(line, " - ", charlist_zone[slot]);
 			if (charlist_renown[slot] > 0)
 				line = strcat(line, " - Renown ", ftos(charlist_renown[slot]));
-			sui_text([UI(16), y + row_h * 0.43], MENU_TEXT_SMALL * UI_TextScale(), line, MENU_TEXT_2, 1, 0);
-			sui_text([UI(16), y + row_h * 0.66], MENU_TEXT_SMALL * UI_TextScale() * 0.9, Login_LastPlayedText(charlist_lastplayed[slot]), MENU_TEXT_2, 0.85, 0);
+			sui_text([UI(22), y + row_h * 0.43], MENU_TEXT_SMALL * UI_TextScale(), line, MENU_TEXT_2, 1, 0);
+			sui_text([UI(22), y + row_h * 0.66], MENU_TEXT_SMALL * UI_TextScale() * 0.9, Login_LastPlayedText(charlist_lastplayed[slot]), MENU_TEXT_2, 0.85, 0);
 		}
 		else
 		{
 			// Empty slot: clicking it starts character creation (if allowed)
-			if (Social_Row(strcat("charsel_empty_", ftos(slot)), [UI(8), y], [list_w - UI(16), row_h], FALSE) && !login_delete_open)
+			if (Social_Row(strcat("charsel_empty_", ftos(slot)), [UI(14), y], [list_w - UI(28), row_h], FALSE) && !login_delete_open)
 			{
 				if (charlist_count < charlist_max)
 				{
@@ -1077,6 +1150,7 @@ void() Login_SelectScreen =
 					login_status = "";
 					if (LOGIN_GENDER == "")
 						LOGIN_GENDER = "Male";
+					Doll_ResetPreviewAngle();
 					localsound("menu/menu_next.wav");
 				}
 			}
@@ -1093,22 +1167,23 @@ void() Login_SelectScreen =
 	// ---- CREATE / DELETE ----
 	if (charlist_count < charlist_max)
 	{
-		if (my_button("charsel_create", [UI(8), y], [list_w - UI(16), btn_h], "Create Character", "") && !login_delete_open)
+		if (my_button("charsel_create", [UI(14), y], [list_w - UI(28), btn_h], "Create Character", "") && !login_delete_open)
 		{
 			login_state = LOGIN_STATE_CREATE;
 			login_status = "";
 			if (LOGIN_GENDER == "")
 				LOGIN_GENDER = "Male";
+			Doll_ResetPreviewAngle();
 			localsound("menu/menu_next.wav");
 		}
 	}
 	else
-		HUD_DisabledButton([UI(8), y], [list_w - UI(16), btn_h], strcat("Create Character (", ftos(charlist_count), "/", ftos(charlist_max), ")"));
+		HUD_DisabledButton([UI(14), y], [list_w - UI(28), btn_h], strcat("Create Character (", ftos(charlist_count), "/", ftos(charlist_max), ")"));
 	y += btn_h + UI(6);
 
 	if (charlist_selected >= 0)
 	{
-		if (my_button("charsel_delete", [UI(8), y], [list_w - UI(16), btn_h], "^1Delete Character", "") && !login_delete_open)
+		if (my_button("charsel_delete", [UI(14), y], [list_w - UI(28), btn_h], "^1Delete Character", "") && !login_delete_open)
 		{
 			login_delete_open = TRUE;
 			login_delete_slot = charlist_selected;
@@ -1119,13 +1194,20 @@ void() Login_SelectScreen =
 		}
 	}
 	else
-		HUD_DisabledButton([UI(8), y], [list_w - UI(16), btn_h], "Delete Character");
+		HUD_DisabledButton([UI(14), y], [list_w - UI(28), btn_h], "Delete Character");
 
 	sui_frame_9slice([0, 0], [list_w, panel_h], UI(36));
 	sui_pop_frame();
 
-	// ---- ENTER WORLD (bottom centre) ----
+	// Status / error between the nameplate and Enter World
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame([centre_x - UI(150), UI(494)], [UI(300), UI(16)]);
+	Login_StatusLine(0);
+	sui_pop_frame();
+
+	// ---- ENTER WORLD (bottom centre) ----
+	// Opaque backing: my_button's own fill is translucent over the art.
+	sui_fill([centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], MENU_BG_DARK, 0.92, 0);
 	if (charlist_selected >= 0)
 	{
 		if (my_button("charsel_enter", [centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World", "") && !login_delete_open)
@@ -1134,14 +1216,10 @@ void() Login_SelectScreen =
 	else
 		HUD_DisabledButton([centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World");
 
-	// Status / error under Enter World
-	sui_push_frame([centre_x - UI(200), g_height - UI(34)], [UI(400), UI(16)]);
-	Login_StatusLine(0);
-	sui_pop_frame();
-
 	// Disconnect bottom-left
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
-	my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
+	my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1152,21 +1230,26 @@ void() Login_SelectScreen =
 // ============================================================
 void() Login_CreatePanel =
 {
-	vector size = [UI(380), UI(270)];
-	float margin = UI(40);
+	// Tightened panel (was 380x270, mostly empty middle): content-sized,
+	// frame-safe inset like the account panel (frame extends ~UI(53)
+	// past the panel, header at UI(28) clears the top ornament).
+	vector size = [UI(340), UI(280)];
+	float margin = UI(58);
 	vector pos;
 	float y;
-	vector input_size = [UI(240), UI(25)];
-	float btn_w = UI(90);
-	float gap = UI(20);
+	vector input_size = [UI(248), UI(28)];
+	float btn_w = UI(130);
+	float gap = UI(16);
 	float start_x;
 	float centre_x;
 
 	pos_x = margin;
 	pos_y = (g_height - size_y) * 0.5;
-	centre_x = UI(420) + (g_width - UI(420)) * 0.5; // centre of the space right of the panel
+	// Model centred in the space right of the panel frame. At the 800x600
+	// base: panel 58..398 (frame 5..451), model box 505..745.
+	centre_x = (margin + size_x + UI(53) + g_width) * 0.5;
 
-	Login_DrawLogo([pos_x + (size_x - UI(214)) * 0.5, pos_y - UI(90) - UI(55)]);
+	Login_DrawLogo([pos_x + (size_x - UI(214)) * 0.5, UI(10)]);
 
 	// Live preview with starting gear
 	if (LOGIN_GENDER == "")
@@ -1177,42 +1260,44 @@ void() Login_CreatePanel =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_push_frame(pos, size);
-	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
+	sui_fill([0, 0], size, MENU_BG, 0.96, 0);
 
-	y = UI(10);
+	y = UI(28);
 
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_MEDIUM, "Create Character", '0 1 1', 1, 0);
-	y += UI(40);
+	y += UI(38);
 
-	// ---- NAME ----
+	// ---- NAME (label aligned with the field) ----
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
-	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("create_name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
-	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
-	y += UI(45);
+	sui_text([UI(16), y + UI(10)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
+	sui_fill([UI(76), y], input_size, MENU_BG_DARK, 0.95, 0);
+	text_input_control("create_name_entry", [UI(76), y], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
+	sui_border_box([UI(76), y], input_size, 2, MENU_BORDER, 0.55, 0);
+	y += UI(44);
 
 	// ---- GENDER ----
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_SMALL, "Gender", '0 1 1', 1, 0);
 	y += UI(24);
 
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	start_x = (size_x - (btn_w * 2 + gap)) * 0.5;
-	Login_GenderButton("create_male", [start_x, y], [btn_w, UI(28)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
-	Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(28)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
+	Login_GenderButton("create_male", [start_x, y], [btn_w, UI(32)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
+	Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(32)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
 	y += UI(48);
 
 	// ---- STATUS / ERROR ----
 	Login_StatusLine(y);
-	y += UI(22);
+	y += UI(24);
 
 	// ---- CREATE / BACK ----
-	my_button("create_confirm", [0, y], [size_x * 0.6, UI(36)], "Create Character", "") ? User_CreateCharacter() : 0;
-	if (my_button("create_back", [size_x * 0.6, y], [size_x * 0.4, UI(36)], "Back", ""))
+	my_button("create_confirm", [UI(16), y], [UI(184), UI(38)], "Create Character", "") ? User_CreateCharacter() : 0;
+	if (my_button("create_back", [UI(208), y], [UI(116), UI(38)], "Back", ""))
 	{
 		login_state = LOGIN_STATE_SELECT;
 		login_status = "";
+		Doll_ResetPreviewAngle();
 		localsound("menu/menu_next.wav");
 	}
 
@@ -1220,7 +1305,8 @@ void() Login_CreatePanel =
 	sui_pop_frame();
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
-	my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
+	my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1229,7 +1315,7 @@ void() Login_CreatePanel =
 // ============================================================
 void() Login_DeleteOverlay =
 {
-	vector size = [UI(380), UI(190)];
+	vector size = [UI(380), UI(226)];
 	vector pos;
 	float y;
 	float matched;
@@ -1252,9 +1338,9 @@ void() Login_DeleteOverlay =
 	pos_y = (g_height - size_y) * 0.5;
 
 	sui_push_frame(pos, size);
-	sui_fill([0, 0], size, MENU_BG_DARK, 0.95, 0);
+	sui_fill([0, 0], size, MENU_BG_DARK, 0.97, 0);
 
-	y = UI(12);
+	y = UI(28); // clear of the frame top ornament, like the other panels
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_MEDIUM * UI_TextScale() * 0.9,
 		strcat("^1Delete ", charlist_name[login_delete_slot], "?"), MENU_TEXT_1, 1, 0);
@@ -1265,7 +1351,7 @@ void() Login_DeleteOverlay =
 	y += UI(24);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_fill([UI(70), y], [UI(240), UI(25)], MENU_BG, 0.9, 0);
+	sui_fill([UI(70), y], [UI(240), UI(25)], MENU_BG, 0.95, 0);
 	text_input_control("delete_name_entry", [UI(70), y], [UI(240), UI(25)], CHARNAME_MAX, login_delete_typed, login_cur_delete, FALSE);
 	sui_border_box([UI(70), y], [UI(240), UI(25)], 2, MENU_BORDER, 0.4, 0);
 	y += UI(38);
