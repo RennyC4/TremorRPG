@@ -522,12 +522,14 @@ void(float whichdir) CSEv_PlayerDodge_f =
 			if (self.main_hand != "Fishing Rod")
 				self.stepdodge_counter = time + 1;
 			self.anistate = ANISTATE_STEPDODGE;
+			self.anim_trigger = ANISTATE_STEPDODGE;
 		}
 		else
 		{
 			self.godmode_finished = time + 0.2;
 			self.dodge_finished = time + 0.8;
 			self.anistate = ANISTATE_DODGE;
+			self.anim_trigger = ANISTATE_DODGE;
 		}
 
 		self.velocitypush_finished = self.dodge_finished;
@@ -1163,6 +1165,7 @@ void() CSEv_User_StartAttack_ =
         {
             // Step counter interrupts normal attack
             self.anistate = ANISTATE_STEPCOUNTER;
+            self.anim_trigger = ANISTATE_STEPCOUNTER;
             self.anim_seq++;
             if (self.anim_seq > 255)
                 self.anim_seq = 1;
@@ -1507,6 +1510,7 @@ void(float flIsNew) Player_SendFlags =
         // ANIMATION
         if (self.anistate != self.last_anistate ||
             self.anim_seq != self.last_anim_seq ||
+            self.anim_trigger != self.last_anim_trigger ||
             self.cast_finished != self.last_cast_finished ||
             self.attack_type != self.last_attack_type ||
             self.blocking != self.last_blocking)
@@ -1587,6 +1591,7 @@ void(float flIsNew) Player_SendFlags =
     {
         self.last_anistate = self.anistate;
         self.last_anim_seq = self.anim_seq;
+        self.last_anim_trigger = self.anim_trigger;
         self.last_cast_finished = self.cast_finished;
         self.last_attack_type = self.attack_type;
         self.last_blocking = self.blocking;
@@ -2241,6 +2246,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     {
         WriteByte(MSG_ENTITY, self.anistate);
         WriteByte(MSG_ENTITY, self.anim_seq);
+        WriteByte(MSG_ENTITY, self.anim_trigger); // last transient clip, for late play after packet loss
         WriteFloat(MSG_ENTITY, self.cast_finished);
         WriteByte(MSG_ENTITY, self.attack_type);
         WriteByte(MSG_ENTITY, self.blocking);

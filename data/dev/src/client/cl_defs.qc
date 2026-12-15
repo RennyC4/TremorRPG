@@ -3068,6 +3068,10 @@ float LockOn_CycleToggle; // same
 .float anistate;
 .float anim_seq; // server action-animation sequence; changes even when the same clip is triggered again
 .float seen_anim_seq;
+.float anim_trigger; // last transient clip the server bumped anim_seq for; lets a client that missed the
+                     // whole anistate window (packet loss) still play the clip late (cl_playerani.qc)
+.float late_anim_until; // client time the late-played trigger clip holds until
+.float late_anim_state; // ANISTATE_* of the late-played trigger clip
 const float ANISTATE_NONE = 0;
 const float ANISTATE_SLASH = 1;
 const float ANISTATE_SIT = 2;

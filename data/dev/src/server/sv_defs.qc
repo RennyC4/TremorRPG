@@ -2424,6 +2424,11 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float anistate;
 .float anim_seq; // increments for each transient action animation, so repeated identical clips restart
 .float last_anim_seq;
+.float anim_trigger; // last transient clip anim_seq was bumped for (DODGE/STEPDODGE/STEPCOUNTER), never cleared:
+                     // anistate is a current-value delta over unreliable updates, so a client that loses the
+                     // whole state window only sees anistate back at NONE with a new anim_seq; anim_trigger
+                     // tells it which clip to play late instead of never (2026-12-15)
+.float last_anim_trigger;
 const float ANISTATE_NONE = 0;
 const float ANISTATE_SLASH = 1;
 const float ANISTATE_SIT = 2;

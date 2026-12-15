@@ -37,6 +37,22 @@ void() OtherPlayer_Anistate =
 
 	self.anim_reverse = FALSE; // only BlockWalk plays backwards (Player_Animate)
 
+	// A transient trigger (dodge / step counter) whose whole anistate window was lost in
+	// transit arrives as a new anim_seq with some other state already showing. It has been
+	// superseded, so consume the sequence here instead of late-playing it stale seconds
+	// later when anistate next reaches NONE (Player_Animate arms the late play from there).
+	if (self.anim_seq != self.seen_anim_seq)
+	{
+		if (self.anistate != ANISTATE_DODGE)
+		{
+			if (self.anistate != ANISTATE_STEPDODGE)
+			{
+				if (self.anistate != ANISTATE_STEPCOUNTER)
+					self.seen_anim_seq = self.anim_seq;
+			}
+		}
+	}
+
 	// -------------------
 	// Animation selection
 	// -------------------
@@ -242,6 +258,10 @@ void() Player_Animate =
     // -----------------------------
     if (self.health <= 0)
     {
+        // No late-playing a dodge / step counter from before the death on respawn
+        self.seen_anim_seq = self.anim_seq;
+        self.late_anim_until = 0;
+
         if (self.anim_state != ANIM_DEATH)
         {
             self.frame = frameforname(self.modelindex, "Death");
@@ -264,6 +284,21 @@ void() Player_Animate =
 		self.frame1time = 0;
 		self.anim_attacking = FALSE; // turn off attack animation flag
 		self.frame = frameforname(self.modelindex, "Idle");
+	}
+
+	// A transient trigger superseded by another live state (dodge lost in transit, then a
+	// slash arrived): consume its sequence so it isn't late-played stale afterwards. The
+	// dodge / step dodge / step counter branches below consume their own.
+	if (self.anistate && self.anim_seq != self.seen_anim_seq)
+	{
+		if (self.anistate != ANISTATE_DODGE)
+		{
+			if (self.anistate != ANISTATE_STEPDODGE)
+			{
+				if (self.anistate != ANISTATE_STEPCOUNTER)
+					self.seen_anim_seq = self.anim_seq;
+			}
+		}
 	}
 
 	// -----------------------------
@@ -317,8 +352,14 @@ void() Player_Animate =
 	if (self.anistate == ANISTATE_STEPCOUNTER)
 	{
 		self.anim_attacking = FALSE; // turn off attack animation flag
-		if (self.frame != frameforname(self.modelindex, "StepCounter"))
+		// Restart on a new anim_seq too: online, the NONE gap between two step counters can
+		// coalesce into one update, leaving frame already StepCounter holding its final pose
+		// (and attack_triggered still set, so the hit event would never be sent). The remote
+		// path got this restart in the 2026-12-10 anim_seq fix; the local path never did.
+		if (self.frame != frameforname(self.modelindex, "StepCounter") || self.anim_seq != self.seen_anim_seq)
 		{
+			self.seen_anim_seq = self.anim_seq;
+			self.late_anim_until = 0;
 			self.attack_triggered = FALSE;
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "StepCounter");
@@ -396,8 +437,12 @@ void() Player_Animate =
     // -----------------------------
 	if (self.anistate == ANISTATE_DODGE)
 	{
-		if (self.frame != frameforname(self.modelindex, "Dodge"))
+		// anim_seq restart as in the step counter branch above: repeated dodges online can
+		// arrive with no rendered NONE gap between them, and frame alone wouldn't restart.
+		if (self.frame != frameforname(self.modelindex, "Dodge") || self.anim_seq != self.seen_anim_seq)
 		{
+			self.seen_anim_seq = self.anim_seq;
+			self.late_anim_until = 0;
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "Dodge");
 			self.anim_state = ANIM_DODGE;
@@ -421,8 +466,10 @@ void() Player_Animate =
     // -----------------------------
 	if (self.anistate == ANISTATE_STEPDODGE)
 	{
-		if (self.frame != frameforname(self.modelindex, "StepDodge"))
+		if (self.frame != frameforname(self.modelindex, "StepDodge") || self.anim_seq != self.seen_anim_seq)
 		{
+			self.seen_anim_seq = self.anim_seq;
+			self.late_anim_until = 0;
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "StepDodge");
 			self.anim_state = ANIM_STEPDODGE;
@@ -438,6 +485,81 @@ void() Player_Animate =
 			self.frame1time += speed;
 		return;
 	}
+
+	// -----------------------------
+	// Late-played dodge / step counter (missed packet)
+	// -----------------------------
+	// anistate is a current-value delta over unreliable entity updates: if every update
+	// during a dodge (0.85s) / step dodge (0.55s) / step counter (1.5s) is lost, the next
+	// one to arrive shows anistate back at NONE with a bumped anim_seq, and the clip would
+	// never play at all. anim_trigger names the clip that was bumped, so play it late
+	// instead. Visual only: a late step counter must not send its hit event (the server
+	// state has expired and would reject it anyway), so attack_triggered stays set.
+	// Runs for the local player and for remote players whose anistate is NONE (they take
+	// this path from Player_PreDraw); a live anistate supersedes it via the branches above
+	// and the anistate check here.
+	if (!self.anistate)
+	{
+		if (self.anim_seq != self.seen_anim_seq)
+		{
+			self.seen_anim_seq = self.anim_seq;
+
+			if (!self.bonfire)
+			{
+				if (self.anim_trigger == ANISTATE_DODGE)
+				{
+					self.frame = frameforname(self.modelindex, "Dodge");
+					self.anim_state = ANIM_DODGE;
+					self.late_anim_state = ANISTATE_DODGE;
+					self.frame1time = 0;
+					self.anim_attacking = FALSE;
+					duration = frameduration(self.modelindex, self.frame);
+					self.late_anim_until = time + max(duration / 1.5, 0.4);
+					if (self.entnum == player_localentnum)
+						sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+				}
+				else if (self.anim_trigger == ANISTATE_STEPDODGE)
+				{
+					self.frame = frameforname(self.modelindex, "StepDodge");
+					self.anim_state = ANIM_STEPDODGE;
+					self.late_anim_state = ANISTATE_STEPDODGE;
+					self.frame1time = 0;
+					self.anim_attacking = FALSE;
+					duration = frameduration(self.modelindex, self.frame);
+					self.late_anim_until = time + max(duration / 1.5, 0.4);
+				}
+				else if (self.anim_trigger == ANISTATE_STEPCOUNTER)
+				{
+					self.frame = frameforname(self.modelindex, "StepCounter");
+					self.anim_state = ANIM_STEPCOUNTER;
+					self.late_anim_state = ANISTATE_STEPCOUNTER;
+					self.frame1time = 0;
+					self.anim_attacking = FALSE;
+					self.attack_triggered = TRUE; // visual only, no hit event
+					duration = frameduration(self.modelindex, self.frame);
+					self.late_anim_until = time + max(duration, 0.4);
+				}
+			}
+		}
+
+		// A predicted swing interrupts the late play; it is only feedback for a missed clip
+		if (self.late_anim_until > time && !self.anim_attacking)
+		{
+			if (self.late_anim_state == ANISTATE_STEPCOUNTER)
+				speed = 1;
+			else
+				speed = 1.5;
+			speed *= frametime;
+
+			if (self.frame1time >= duration - 0.1)
+				self.frame1time = duration - 0.1;
+			else
+				self.frame1time += speed;
+			return;
+		}
+	}
+	else
+		self.late_anim_until = 0; // a live state supersedes any late play
 
 	// -----------------------------
     // Fishing Idle Animation

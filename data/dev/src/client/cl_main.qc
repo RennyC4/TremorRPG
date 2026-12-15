@@ -1593,7 +1593,18 @@ void(float flIsNew) CSQC_Ent_Update =
             if (eqmask & EQUIP_SEND_SHOULDERS) self.shouldersname = readstring();
             if (eqmask & EQUIP_SEND_GLOVES) self.glovesname = readstring();
         }
-        if (deltaFlags & ESF_ANIMATION) { self.anistate = readbyte(); self.anim_seq = readbyte(); self.cast_finished = readfloat(); self.attack_type = readbyte(); self.blocking = readbyte(); }
+        if (deltaFlags & ESF_ANIMATION)
+        {
+            self.anistate = readbyte();
+            self.anim_seq = readbyte();
+            self.anim_trigger = readbyte(); // last transient clip, for late play after packet loss
+            self.cast_finished = readfloat();
+            self.attack_type = readbyte();
+            self.blocking = readbyte();
+            // First sight (spawn / back in range): the trigger already happened, don't late-play it
+            if (flIsNew)
+                self.seen_anim_seq = self.anim_seq;
+        }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
         if (deltaFlags & ESF_SOCIAL) // guild + spouse names + admin flag, drawn under the name tag (cl_social.qc)
         {
