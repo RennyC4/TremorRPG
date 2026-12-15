@@ -981,10 +981,10 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 	}
 };
 
-// Title logo intro (2026-12-15): the logo comes spinning in fast from the
-// background and the left side of the screen, slams into place just as the
-// splash fade clears, shakes the whole title screen and plays a smash sound,
-// then settles into the usual pulsing logo. Everything is keyed to
+// Title logo intro (2026-12-15): the logo spins in place around its centre
+// while growing toward the screen from the background, slams into place just
+// as the splash fade clears, shakes the whole title screen and plays a smash
+// sound, then settles into the usual pulsing logo. Everything is keyed to
 // splash_time (set by m_init in m_main.qc): the flight runs for
 // LOGO_INTRO_FLIGHT seconds ending exactly at splash_time, the impact shake
 // and scale overshoot run for LOGO_INTRO_SHAKE seconds after it. Before the
@@ -996,7 +996,6 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 #define LOGO_INTRO_FLIGHT 0.6     // seconds of flight before impact
 #define LOGO_INTRO_SPIN 720       // total spin over the flight, degrees (sign flips direction)
 #define LOGO_INTRO_START_SCALE 0.18 // logo size at flight start, fraction of resting size
-#define LOGO_INTRO_START_X -0.2   // flight start centre x, fraction of screen width (off the left edge)
 #define LOGO_INTRO_SHAKE 0.4      // seconds of screen shake after impact
 #define LOGO_INTRO_SHAKE_AMP 12   // shake amplitude at impact, px (decays to 0)
 #define LOGO_INTRO_OVERSHOOT 0.03 // impact scale overshoot, fraction (decays to 0)
@@ -1051,7 +1050,6 @@ void(vector realsize) Logo_Draw =
 	float e;
 	vector frame_pos;
 	vector frame_size;
-	vector rest_centre;
 	vector centre;
 	vector shadow_size;
 	vector shadow_centre;
@@ -1062,17 +1060,18 @@ void(vector realsize) Logo_Draw =
 
 	if (intro_t < 0)
 	{
-		// Flight: ease-out cubic for position, scale and spin together, so
-		// the logo hurtles in spinning fast, decelerates and locks at angle
-		// exactly 0 on the resting centre at impact.
+		// Flight: the logo spins in place around its resting centre while
+		// growing toward the screen. The spin eases out (fast in the
+		// background, decelerating to lock at angle exactly 0); the scale
+		// eases in (slow while far away, accelerating as it nears), so it
+		// arrives still moving and stops hard at impact.
 		u = 1 + intro_t / LOGO_INTRO_FLIGHT; // 0 at flight start, 1 at impact
 		inv = 1 - u;
-		e = 1 - inv * inv * inv;
+		e = 1 - inv * inv * inv; // spin ease-out cubic
 		frame_pos = sui_current_frame_pos();
 		frame_size = sui_current_frame_size();
-		rest_centre = [frame_pos_x + frame_size_x * 0.5, frame_pos_y + logo_size_y * 0.5, 0];
-		centre = [LOGO_INTRO_START_X * realsize_x + (rest_centre_x - LOGO_INTRO_START_X * realsize_x) * e, rest_centre_y, 0];
-		draw_size = logo_size * (LOGO_INTRO_START_SCALE + (1 - LOGO_INTRO_START_SCALE) * e);
+		centre = [frame_pos_x + frame_size_x * 0.5, frame_pos_y + logo_size_y * 0.5, 0];
+		draw_size = logo_size * (LOGO_INTRO_START_SCALE + (1 - LOGO_INTRO_START_SCALE) * u * u);
 		angle = LOGO_INTRO_SPIN * (1 - e);
 		shadow_size = draw_size + [5, 5, 0];
 		shadow_centre = centre + [0, 2.5, 0]; // resting shadow sits 2.5px lower (same top, 5px taller)
