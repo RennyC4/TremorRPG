@@ -1514,8 +1514,10 @@ void() Player_Screen =
 	}
 
 	// Draw buff icons once in a fresh screen-space frame so the effects stay visible
-	// during gameplay, while idle, and above menu panels.
-	if (getstatf(STAT_HEALTH) > 0)
+	// during gameplay, while idle, and above menu panels. Never on the login screen:
+	// STAT_HEALTH still holds the last character's value there, which left the whole
+	// buff/debuff column floating over the login panel.
+	if (getstatf(STAT_HEALTH) > 0 && player_menu != MENU_LOGIN)
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		sui_push_frame([0, 0], [g_width, g_height]);
