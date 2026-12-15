@@ -4,6 +4,7 @@ void() m_init =
 {
 	localcmd("music sound/music/title.ogg");
 	splash_time = time + 2.5;
+	precache_sound("menu/logo_smash.wav"); // title logo intro impact, so first play doesn't hitch
 	// drawfont = loadfont("", "Courier Prime Code", "12,16,24,32,48,64,72,128,256,512", -1, 0, 0);
 	drawfont = loadfont("", "fonts/trpg", "12", -1, 0, 0);
 	setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale"));

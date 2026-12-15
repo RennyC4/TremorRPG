@@ -849,7 +849,7 @@ void(float i, vector screensize, float anywhere) TitleEmber_Randomize =
 	ember_angle[i] = random() * 360;
 };
 
-void(vector screensize) TitleEmbers_Draw =
+void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 {
 	float i;
 	float dt;
@@ -924,47 +924,156 @@ void(vector screensize) TitleEmbers_Draw =
 		else
 			pic = "textures/ember_streak.png";
 		half = ember_size[i] * 0.5;
-		centre = [ex, ember_y[i]];
+		// shake_ofs is the logo-intro screen shake offset ([0,0] at rest),
+		// applied to the draw position only, never to the ember's own motion.
+		centre = [ex + shake_ofs_x, ember_y[i] + shake_ofs_y];
 		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], pic, col, a, ember_angle[i]);
 	}
+};
+
+// Title logo intro (2026-12-15): the logo comes spinning in fast from the
+// background and the left side of the screen, slams into place just as the
+// splash fade clears, shakes the whole title screen and plays a smash sound,
+// then settles into the usual pulsing logo. Everything is keyed to
+// splash_time (set by m_init in m_main.qc): the flight runs for
+// LOGO_INTRO_FLIGHT seconds ending exactly at splash_time, the impact shake
+// and scale overshoot run for LOGO_INTRO_SHAKE seconds after it. Before the
+// flight the logo is not drawn at all (the splash covers the screen anyway);
+// after the shake the resting draw below is the original code with shake
+// offset [0,0] and overshoot 0, so there is no pop. Returning from
+// Settings/Help/Credits never replays it (splash_time is in the past); it
+// replays when m_init reruns the splash. Menu progs only (menu.dat).
+#define LOGO_INTRO_FLIGHT 0.6     // seconds of flight before impact
+#define LOGO_INTRO_SPIN 720       // total spin over the flight, degrees (sign flips direction)
+#define LOGO_INTRO_START_SCALE 0.18 // logo size at flight start, fraction of resting size
+#define LOGO_INTRO_START_X -0.2   // flight start centre x, fraction of screen width (off the left edge)
+#define LOGO_INTRO_SHAKE 0.4      // seconds of screen shake after impact
+#define LOGO_INTRO_SHAKE_AMP 12   // shake amplitude at impact, px (decays to 0)
+#define LOGO_INTRO_OVERSHOOT 0.03 // impact scale overshoot, fraction (decays to 0)
+
+float logo_smash_played_for; // splash_time value the smash sound already played for
+vector logo_shake_ofs;       // this frame's shake offset, [0,0] when not shaking
+float logo_shake_env;        // shake envelope: 1 at impact, decaying to 0
+
+// Called at the top of main_menu every frame: works out the shake offset for
+// this frame and fires the smash sound once, on the first main-menu frame of
+// the shake. If the player is in Settings for the whole shake the sound is
+// skipped rather than playing late on return.
+void() LogoIntro_Update =
+{
+	float intro_t = time - splash_time;
+	float env;
+
+	logo_shake_ofs = [0, 0, 0];
+	logo_shake_env = 0;
+
+	if (intro_t >= 0)
+	{
+		if (intro_t < LOGO_INTRO_SHAKE)
+		{
+			env = 1 - intro_t / LOGO_INTRO_SHAKE;
+			logo_shake_env = env * env;
+			logo_shake_ofs = [(random() * 2 - 1), (random() * 2 - 1), 0] * (LOGO_INTRO_SHAKE_AMP * logo_shake_env);
+			if (logo_smash_played_for != splash_time)
+			{
+				logo_smash_played_for = splash_time;
+				localsound("menu/logo_smash.wav");
+			}
+		}
+	}
+};
+
+// Draws the title logo in all its states: hidden behind the splash, spinning
+// flight (drawrotpic, same raw coordinate space sui_pic draws in, so the
+// flight ends exactly on the resting rect), impact shake, and the resting
+// pulse. The red shadow copy follows the same transform throughout.
+void(vector realsize) Logo_Draw =
+{
+	float intro_t = time - splash_time;
+	float scale = 1 - 0.05 * sin(time * 0.2);
+	float s = sin(time * 0.375);
+	vector colour = [3 * pow(s, 4), 0, 0]; // red tinge on text
+	vector logo_size = [realsize_x, realsize_y] * scale;
+	vector draw_size;
+	vector logo_pos;
+	float u;
+	float inv;
+	float e;
+	vector frame_pos;
+	vector frame_size;
+	vector rest_centre;
+	vector centre;
+	vector shadow_size;
+	vector shadow_centre;
+	float angle;
+
+	if (intro_t < -LOGO_INTRO_FLIGHT)
+		return; // still behind the splash, not flying yet
+
+	if (intro_t < 0)
+	{
+		// Flight: ease-out cubic for position, scale and spin together, so
+		// the logo hurtles in spinning fast, decelerates and locks at angle
+		// exactly 0 on the resting centre at impact.
+		u = 1 + intro_t / LOGO_INTRO_FLIGHT; // 0 at flight start, 1 at impact
+		inv = 1 - u;
+		e = 1 - inv * inv * inv;
+		frame_pos = sui_current_frame_pos();
+		frame_size = sui_current_frame_size();
+		rest_centre = [frame_pos_x + frame_size_x * 0.5, frame_pos_y + logo_size_y * 0.5, 0];
+		centre = [LOGO_INTRO_START_X * realsize_x + (rest_centre_x - LOGO_INTRO_START_X * realsize_x) * e, rest_centre_y, 0];
+		draw_size = logo_size * (LOGO_INTRO_START_SCALE + (1 - LOGO_INTRO_START_SCALE) * e);
+		angle = LOGO_INTRO_SPIN * (1 - e);
+		shadow_size = draw_size + [5, 5, 0];
+		shadow_centre = centre + [0, 2.5, 0]; // resting shadow sits 2.5px lower (same top, 5px taller)
+		drawrotpic(shadow_centre, shadow_centre - shadow_size * 0.5, shadow_centre + shadow_size * 0.5, "textures/logo.png", colour, 1, angle);
+		drawrotpic(centre, centre - draw_size * 0.5, centre + draw_size * 0.5, "textures/logo.png", '1 1 1', 1, angle);
+		return;
+	}
+
+	// Impact shake and resting pulse: the original sui_pic draw, with the
+	// shake offset in the position and the overshoot in the size. Both decay
+	// to exactly the resting values ([0,0] and logo_size) as the shake ends.
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	logo_pos = [logo_shake_ofs_x, logo_shake_ofs_y, 0];
+	draw_size = logo_size * (1 + LOGO_INTRO_OVERSHOOT * logo_shake_env);
+	sui_pic(logo_pos, draw_size + [5, 5, 5], "textures/logo.png", colour, 1, 0); // logo shadow effect
+	sui_pic(logo_pos, draw_size, "textures/logo.png", '1 1 1', 1, 0);
 };
 
 void() main_menu =
 {
 	vector realsize = getproperty(VF_SCREENVSIZE);
-	
-	// Draw background
-	vector bg_size = [realsize_x, realsize_y];
-	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+
+	// Logo intro: shake offset for this frame (and the smash sound at impact)
+	LogoIntro_Update();
+
+	// Draw background. While shaking it is drawn oversized by the shake
+	// margin so the shake never reveals the screen edges; the margin is 0
+	// at rest, so the resting draw is unchanged.
+	float bg_margin = LOGO_INTRO_SHAKE_AMP * logo_shake_env;
+	vector bg_size = [realsize_x + bg_margin * 2, realsize_y + bg_margin * 2];
+	sui_pic([logo_shake_ofs_x, logo_shake_ofs_y], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
 
 	// Fire embers swirling over the background, behind the logo and buttons (2026-12-08)
-	TitleEmbers_Draw(realsize);
+	TitleEmbers_Draw(realsize, logo_shake_ofs);
 
 	// Draw version #
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
-	sui_text([0, -10], MENU_TEXT_SMALL, "TRPG Version Beta - Public\n", MENU_TEXT_1, 1, 0);
-	sui_text([0, 0], MENU_TEXT_SMALL, "^5SUI^7 powered by ^5shpuld\n", MENU_TEXT_1, 1, 0);
-	
-	// Draw logo
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	
-	vector logo_size = [realsize_x, realsize_y];
-	vector logo_pos = [(realsize_x - logo_size_x) * 0.1, 0, 0];
+	sui_text([logo_shake_ofs_x, -10 + logo_shake_ofs_y], MENU_TEXT_SMALL, "TRPG Version Beta - Public\n", MENU_TEXT_1, 1, 0);
+	sui_text([logo_shake_ofs_x, logo_shake_ofs_y], MENU_TEXT_SMALL, "^5SUI^7 powered by ^5shpuld\n", MENU_TEXT_1, 1, 0);
 
-	float scale = 1 - 0.05 * sin(time * 0.2);
-	float s = sin(time * 0.375);
-	float colour_scale = 3 * pow(s, 4);
-	vector colour = [colour_scale, 0, 0]; // red tinge on text
-	logo_size = logo_size * scale;
-
-	sui_pic(logo_pos, logo_size+[5,5,5], "textures/logo.png", colour, 1, 0); // logo shadow effect
-	sui_pic(logo_pos, logo_size, "textures/logo.png", '1 1 1', 1, 0);
+	// Draw logo (spinning intro, impact shake, then the resting pulse)
+	Logo_Draw(realsize);
 
 	//
 	// Handling the actual menu
 	//
 
-	vector pos = [25, -75];
+	// Button panel. The frame carries the shake offset, so the buttons'
+	// hit rects move with their visuals (sui_action_element stores the
+	// transformed rect). Offset is [0,0] at rest.
+	vector pos = [25 + logo_shake_ofs_x, -75 + logo_shake_ofs_y];
 	vector size = [120, 180];
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_CENTER]);
 	sui_push_frame(pos, size);
@@ -991,7 +1100,7 @@ void() main_menu =
 	//
 	if (ingame_status == 2)
 	{
-		pos = [25, -185];
+		pos = [25 + logo_shake_ofs_x, -185 + logo_shake_ofs_y];
 		size = [120, 20];
 
 		sui_push_frame(pos, size);
