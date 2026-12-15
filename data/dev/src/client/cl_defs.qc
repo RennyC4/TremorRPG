@@ -2768,9 +2768,10 @@ float vPlayerOrigin_time;
 vector vCameraSmoothOrigin;
 float  vCameraZVelocity;
 
-string LOGIN_NAME; // users login name
-string LOGIN_PASSWORD; // users password, only kept until the server sends a login token
-string LOGIN_TOKEN; // saved login token, stored on disk instead of the password
+string LOGIN_NAME; // account name (multi-character select, 2026-12-15: was the character name)
+string LOGIN_PASSWORD; // account password, only kept until the server sends a login token
+string LOGIN_TOKEN; // saved account login token, stored on disk instead of the password
+string LOGIN_CHARACTER; // character last entered on this account (map-transfer sparms)
 string LOGIN_GENDER; // create gender
 float cursor;
 float cursor_mode; // on or off
@@ -2826,6 +2827,7 @@ const float MENU_QUESTPREVIEW = 9; // for NPC interaction
 const float MENU_SOCIAL = 10; // user social screen: friends, guild, emotes (cl_social.qc)
 const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (cl_guildbank.qc)
 const float MENU_COOKING = 12; // bonfire cooking screen (cl_cooking.qc)
+const float MENU_CHARSELECT = 13; // character select / create / delete (cl_login.qc, account authed)
 
 //
 // Quest notification

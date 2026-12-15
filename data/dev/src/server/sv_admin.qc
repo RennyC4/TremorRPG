@@ -12,12 +12,14 @@
 // log out (their next /kick / /ban already fails, because those re-read the file).
 // There is no in-game promotion: only the server operator designates admins.
 //
-// Bans live in banned.txt, same directory, one character name per line. /ban appends
-// it and kicks the player; the ban is enforced at login (CSEv_ResumeCharacter_ss in
-// sv_saveload.qc, which covers password and token login), so a banned player can't
-// log back in. /unban removes the name. The operator can also edit banned.txt by
-// hand (same format). Both files are read case-insensitively and tolerate Windows
-// line endings. A ban is by character name, not by IP: the game logs in by character.
+// Bans live in banned.txt, same directory, one name per line. Since the 2026-12-15
+// character select update bans are account-wide: /ban of an online character writes the
+// ACCOUNT name, enforced at account login and again at EnterWorld (sv_saveload.qc), so
+// an alt character can't evade it. Legacy entries naming a character still block that
+// character at EnterWorld. /ban of an offline/unknown name writes the name as given.
+// /unban removes the name (use the account name for account bans). The operator can also
+// edit banned.txt by hand (same format). Both files are read case-insensitively and
+// tolerate Windows line endings.
 //
 // Kick / ban across map nodes: the game is a cluster, so when the target isn't on
 // this node the kick is sent to the other nodes as a "tr_kick" cluster event
@@ -29,7 +31,7 @@
 // rest is the reason, the same convention as /w: a character name with a space in it
 // can't be targeted by these commands, just as it can't be whispered to.
 //   /kick <name> [reason]   drop the player from the game
-//   /ban <name> [reason]    ban the character and kick them if they're online
+//   /ban <name> [reason]    ban the character's account and kick them if they're online
 //   /unban <name>           lift a ban
 //
 
@@ -75,13 +77,13 @@ float(string name) Admin_IsAdmin =
 	return Admin_IsListed(ADMIN_FILE, name);
 };
 
-// Is this character banned? (re-reads banned.txt — see the header)
+// Is this account/character name banned? (re-reads banned.txt — see the header)
 float(string name) Admin_IsBanned =
 {
 	return Admin_IsListed(BAN_FILE, name);
 };
 
-// Ban this character (canonical name): append to banned.txt unless already listed.
+// Ban this name (account name for online targets): append to banned.txt unless already listed.
 // TRUE = the name is now in the file (or was already there).
 float(string name) Admin_Ban =
 {
@@ -98,7 +100,7 @@ float(string name) Admin_Ban =
 	return TRUE;
 };
 
-// Unban this character: rewrite banned.txt without the name (temp file + rename, so a
+// Unban this name: rewrite banned.txt without the name (temp file + rename, so a
 // crash can't truncate the live list). TRUE = the name was listed and is now gone.
 float(string name) Admin_Unban =
 {
@@ -317,15 +319,29 @@ float(entity admin, string text) Admin_HandleChat =
 			Social_Notify(admin, "^xFF0No player by that name.");
 			return TRUE;
 		}
-		if (Admin_IsBanned(cname))
+		// Bans are account-wide (2026-12-15): an online target's account name goes in
+		// the file, so their other characters are banned too. Offline/unknown targets
+		// fall back to the character name as given (still enforced at EnterWorld).
 		{
-			Social_Notify(admin, sprintf("^3%s is already banned.", cname));
-			return TRUE;
-		}
-		if (!Admin_Ban(cname))
-		{
-			Social_Notify(admin, "^1Couldn't write the ban file. The ban did not happen.");
-			return TRUE;
+			entity online = Social_FindPlayer(cname);
+			string banname = cname;
+			if (online)
+			{
+				if (online.account_name != "")
+					banname = online.account_name;
+			}
+			if (Admin_IsBanned(banname))
+			{
+				Social_Notify(admin, sprintf("^3%s is already banned.", cname));
+				return TRUE;
+			}
+			if (!Admin_Ban(banname))
+			{
+				Social_Notify(admin, "^1Couldn't write the ban file. The ban did not happen.");
+				return TRUE;
+			}
+			if (banname != cname)
+				Social_Notify(admin, sprintf("^3Banned account %s (character %s).", banname, cname));
 		}
 		Admin_DropPlayer(admin, cname, reason, TRUE);
 		return TRUE;

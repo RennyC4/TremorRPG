@@ -1,76 +1,149 @@
-// Character login screen / creation / map transfer
+// Account login / character select / character creation / map transfer
+//
+// Multi-character select (2026-12-15): the login name is now an ACCOUNT
+// (LOGIN_NAME), holding up to 3 characters (6 later). Flow:
+//   MENU_LOGIN      -> account panel (login / use last login / create account)
+//   MENU_CHARSELECT -> character list + model preview, with create and
+//                      delete-confirm as client-side sub-states
+// The server drives the menu state (STAT_MENU); login_state below only picks
+// which charselect sub-state is drawn. Errors come back as CSQC_AUTHRESULT
+// and are shown on the panel (they used to be console-only and invisible).
 
-string Send_LastLogin;
-string Send_Token;
+#define LOGIN_STATE_ACCOUNT 0
+#define LOGIN_STATE_SELECT 1
+#define LOGIN_STATE_CREATE 2
+
+float login_state;
+string login_status; // last CSQC_AUTHRESULT message, shown on the panel
+float login_status_error; // TRUE = red, FALSE = green
+float login_enter_pressed; // Enter key, set from CSQC_InputEvent (cl_main.qc)
+float did_autofill;
+
 // One text-input cursor per login field (E37): sharing the global `cursor`
-// between Name and Password carried the caret position across fields.
-// Same pattern as the Social screen (social_cur_friend, etc.).
+// between fields carried the caret position across fields.
 float login_cur_name;
 float login_cur_password;
+float login_cur_create;
+float login_cur_delete;
+
+string login_create_name; // name being typed on the create screen
+float login_delete_open; // delete-confirm overlay over the select screen
+float login_delete_slot;
+string login_delete_typed;
+
+// Character list from the server (CSQC_CHARLIST header + CSQC_CHARENTRY rows).
+// Arrays sized for the future 6-character limit; count/max come from the packet.
+#define CHARLIST_MAX 6
+float charlist_count; // characters on the account
+float charlist_max; // slot limit from the server (3 now, 6 later)
+float charlist_selected; // selected slot, -1 = none
+float charlist_have[CHARLIST_MAX]; // an entry was received for this slot
+string charlist_name[CHARLIST_MAX];
+float charlist_level[CHARLIST_MAX];
+float charlist_gender[CHARLIST_MAX]; // 0 = Male, 1 = Female
+float charlist_renown[CHARLIST_MAX];
+string charlist_zone[CHARLIST_MAX];
+float charlist_lastplayed[CHARLIST_MAX]; // elapsed seconds, -1 = unknown
+float charlist_helmetvis[CHARLIST_MAX];
+string charlist_weapon[CHARLIST_MAX];
+string charlist_offhand[CHARLIST_MAX];
+string charlist_armor[CHARLIST_MAX];
+string charlist_helmet[CHARLIST_MAX];
+string charlist_greaves[CHARLIST_MAX];
+string charlist_cape[CHARLIST_MAX];
+string charlist_boots[CHARLIST_MAX];
+string charlist_shoulders[CHARLIST_MAX];
+string charlist_gloves[CHARLIST_MAX];
+
+// Double-click a character row to enter the world
+float charlist_last_click_slot;
+float charlist_last_click_time;
+
 void() sParms_Write;
 void(string name, string token) WriteLastLogin;
 
+void(string msg) Login_SetError =
+{
+	login_status = msg;
+	login_status_error = TRUE;
+};
+
+void(string msg) Login_SetInfo =
+{
+	login_status = msg;
+	login_status_error = FALSE;
+};
+
 // ============================================================
-// MAP TRANSFER LOGIN (unchanged)
+// MAP TRANSFER LOGIN
+// sparms lines: account, character, token, then the advisory equipment
+// strings (sParms_Read, cl_player.qc). Old-format sparms (name, token, ...)
+// fail safe: line 3 is then an equipment name, not a 64-hex token, and no
+// resume is sent.
 // ============================================================
 void() User_ResumeCharacter_MapTransfer =
 {
-    string line;
+	string account;
+	string character;
+	string token;
+	string line;
 
-    // E36: clear first, so a missing or short sparms file can't resume with
-    // the previous session's name/token still sitting in these globals.
-    Send_LastLogin = "";
-    Send_Token = "";
+	account = "";
+	character = "";
+	token = "";
 
-    float v = fopen("sparms", FILE_READ);
-    if (v >= 0) // fopen returns -1 on failure
-    {
-        if ((line = fgets(v)))
-            Send_LastLogin = line;
-        if ((line = fgets(v)))
-            Send_Token = line; // saved login token, not the password
-        fclose(v);
-    }
+	float v = fopen("sparms", FILE_READ);
+	if (v >= 0) // fopen returns -1 on failure
+	{
+		if ((line = fgets(v)))
+			account = line;
+		if ((line = fgets(v)))
+			character = line;
+		if ((line = fgets(v)))
+			token = line; // saved account login token, not the password
+		fclose(v);
+	}
 
-    // Only resume when BOTH a name and a token were actually read from the
-    // file; a one-line file must not resume. (Nested ifs: && does not
-    // short-circuit in QuakeC, and the codebase avoids it for guards.)
-    if (Send_LastLogin != "")
-        if (Send_Token != "")
-            sendevent("ResumeCharacterMapTransfer", "ss", Send_LastLogin, Send_Token);
+	// Only resume when account, character and a real token were read.
+	// (Nested ifs: && does not short-circuit in QuakeC.)
+	if (account != "")
+		if (character != "")
+			if (strlen(token) == 64)
+				sendevent("ResumeCharacterMapTransfer", "sss", account, character, token);
 
-    LOGIN_NAME = Send_LastLogin;
-	LOGIN_TOKEN = Send_Token;
+	LOGIN_NAME = account;
+	LOGIN_CHARACTER = character;
+	LOGIN_TOKEN = token;
 };
 
 // ===============
-// READ LAST LOGIN
+// READ LAST LOGIN (account name + token)
 // ===============
 void() ReadLastLogin =
 {
-    float f;
-    string name, token;
+	float f;
+	string name, token;
 
-    LOGIN_NAME = "";
-    LOGIN_TOKEN = "";
+	LOGIN_NAME = "";
+	LOGIN_TOKEN = "";
 
-    f = fopen("lastlogin", FILE_READ);
-    if (f < 0)
-        return;
+	f = fopen("lastlogin", FILE_READ);
+	if (f < 0)
+		return;
 
-    name = fgets(f);
-    token = fgets(f);
+	name = fgets(f);
+	token = fgets(f);
 
-    fclose(f);
+	fclose(f);
 
-    if (name && name != "")
-        LOGIN_NAME = name;
+	if (name && name != "")
+		LOGIN_NAME = name;
 
-    // Tokens are 64 hex characters. Anything else is an old saved password: drop it from disk.
-    if (token && strlen(token) == 64)
-        LOGIN_TOKEN = token;
-    else if (token && token != "")
-        WriteLastLogin(LOGIN_NAME, "");
+	// Tokens are 64 hex characters. Anything else is an old saved password: drop it from disk.
+	if (token && strlen(token) == 64)
+		LOGIN_TOKEN = token;
+	else if (token && token != "")
+		WriteLastLogin(LOGIN_NAME, "");
 };
 
 // ================
@@ -78,117 +151,397 @@ void() ReadLastLogin =
 // ================
 void(string name, string token) WriteLastLogin =
 {
-    float f;
+	float f;
 
-    if (!name || name == "")
-        return;
+	if (!name || name == "")
+		return;
 
-    f = fopen("lastlogin", FILE_WRITE);
-    if (f < 0)
-        return;
+	f = fopen("lastlogin", FILE_WRITE);
+	if (f < 0)
+		return;
 
-    fputs(f, name, "\n");
-    fputs(f, token, "\n"); // login token from the server, never the password
+	fputs(f, name, "\n");
+	fputs(f, token, "\n"); // account login token from the server, never the password
 
-    fclose(f);
+	fclose(f);
 };
 
 // ============================================================
-// LOGIN TOKEN (sent by the server after a password login / character creation)
+// LOGIN TOKEN (sent by the server after an account password login /
+// account creation; carries the account name)
 // ============================================================
 void(string name, string token) User_ReceiveLoginToken =
 {
-    LOGIN_NAME = name;
-    LOGIN_TOKEN = token;
-    LOGIN_PASSWORD = ""; // the typed password isn't needed anymore
-    WriteLastLogin(name, token);
+	LOGIN_NAME = name;
+	LOGIN_TOKEN = token;
+	LOGIN_PASSWORD = ""; // the typed password isn't needed anymore
+	WriteLastLogin(name, token);
 };
 
 // ============================================================
-// RESUME CHARACTER
+// ACCOUNT LOGIN / CREATE ACCOUNT
 // ============================================================
-void(float lastlogin) User_ResumeCharacter =
+void(float lastlogin) User_AccountLogin =
 {
-    // Use last login
-    if (lastlogin)
-    {
-        ReadLastLogin();
+	// Use last login: account token from disk, lands on character select
+	if (lastlogin)
+	{
+		ReadLastLogin();
 
-        if (!LOGIN_NAME || LOGIN_NAME == "" || !LOGIN_TOKEN || LOGIN_TOKEN == "")
-        {
-            print("No saved login, please login with your password\n");
-            return;
-        }
+		if (LOGIN_NAME == "")
+		{
+			Login_SetError("No saved login, please login with your password");
+			return;
+		}
+		if (LOGIN_TOKEN == "")
+		{
+			Login_SetError("No saved login, please login with your password");
+			return;
+		}
 
-        sendevent("ResumeCharacterToken", "ss", LOGIN_NAME, LOGIN_TOKEN);
-		localsound ("menu/btn_login.wav");
-        return;
-    }
+		sendevent("AccountLoginToken", "ss", LOGIN_NAME, LOGIN_TOKEN);
+		localsound("menu/btn_login.wav");
+		return;
+	}
 
-    // Manual login
-    if (!LOGIN_NAME || LOGIN_NAME == "")
-    {
-        print("Please enter your character name\n");
-        return;
-    }
+	if (LOGIN_NAME == "")
+	{
+		Login_SetError("Please enter your account name");
+		return;
+	}
+	if (LOGIN_PASSWORD == "")
+	{
+		Login_SetError("Please enter your password");
+		return;
+	}
 
-    if (!LOGIN_PASSWORD || LOGIN_PASSWORD == "")
-    {
-        print("Please enter your password\n");
-        return;
-    }
-
-    // The server answers a successful login with a login token, which is saved instead of the password
-    sendevent("ResumeCharacter", "ss", LOGIN_NAME, LOGIN_PASSWORD);
-	localsound ("menu/btn_login.wav");
+	// Existing characters migrate on first login: the server claims the
+	// character into an account of the same name (same password).
+	sendevent("AccountLogin", "ss", LOGIN_NAME, LOGIN_PASSWORD);
+	localsound("menu/btn_login.wav");
 };
 
-// ============================================================
-// CREATE NEW CHARACTER
-// ============================================================
-void(string sendgender) User_NewCharacter =
+void() User_CreateAccount =
 {
-    if (!LOGIN_NAME)
-    {
-        print("Please enter a new character name!\n");
-        return;
-    }
-    if (!LOGIN_GENDER)
-    {
-        print("Please select your gender!\n");
-        return;
-    }
-    if (!LOGIN_PASSWORD)
-    {
-        print("Please set a password!\n");
-        return;
-    }
-    if (strlen(LOGIN_NAME) > 12) // keep in sync with CHARNAME_MAX on the server
-    {
-        print("Character name cannot be longer than 12 characters\n");
-        return;
-    }
+	if (LOGIN_NAME == "")
+	{
+		Login_SetError("Please enter an account name");
+		return;
+	}
+	if (strlen(LOGIN_NAME) > 12) // keep in sync with CHARNAME_MAX on the server
+	{
+		Login_SetError("Account name cannot be longer than 12 characters");
+		return;
+	}
+	if (LOGIN_PASSWORD == "")
+	{
+		Login_SetError("Please set a password");
+		return;
+	}
 
-    sendevent("CreateNewCharacter", "sss", LOGIN_NAME, sendgender, LOGIN_PASSWORD);
-    sParms_Write();
-	localsound ("menu/btn_login.wav");
+	sendevent("CreateAccount", "ss", LOGIN_NAME, LOGIN_PASSWORD);
+	localsound("menu/btn_login.wav");
 };
 
 // ============================================================
-// GENDER SELECT
+// CHARACTER SELECT ACTIONS
+// ============================================================
+void(float slot) User_EnterWorld =
+{
+	if (slot < 0)
+		return;
+	if (slot >= CHARLIST_MAX)
+		return;
+	if (!charlist_have[slot])
+		return;
+
+	LOGIN_CHARACTER = charlist_name[slot];
+	LOGIN_PASSWORD = "";
+	sendevent("EnterWorld", "f", slot); // NOTE: spec said "b" (byte) but fteqcc does not recognise that sendevent type (F333); slot travels as float, server handler is CSEv_EnterWorld_f
+	localsound("menu/btn_login.wav");
+};
+
+void() User_CreateCharacter =
+{
+	if (login_create_name == "")
+	{
+		Login_SetError("Please enter a character name");
+		return;
+	}
+	if (strlen(login_create_name) > 12) // keep in sync with CHARNAME_MAX on the server
+	{
+		Login_SetError("Character name cannot be longer than 12 characters");
+		return;
+	}
+	if (LOGIN_GENDER != "Male")
+	{
+		if (LOGIN_GENDER != "Female")
+		{
+			Login_SetError("Please select Male or Female");
+			return;
+		}
+	}
+
+	// No password: creation happens inside the authed account session.
+	// Success comes back as a fresh character list (WoW style: back to
+	// select with the new character selected, not straight into the world).
+	sendevent("CreateCharacter", "ss", login_create_name, LOGIN_GENDER);
+	localsound("menu/btn_login.wav");
+};
+
+void() User_DeleteCharacter =
+{
+	if (!login_delete_open)
+		return;
+	if (login_delete_slot < 0)
+		return;
+	if (login_delete_slot >= CHARLIST_MAX)
+		return;
+	if (!charlist_have[login_delete_slot])
+		return;
+	if (string_tolower(login_delete_typed) != string_tolower(charlist_name[login_delete_slot]))
+	{
+		Login_SetError("Type the character name exactly to delete");
+		return;
+	}
+
+	sendevent("DeleteCharacter", "fs", login_delete_slot, login_delete_typed); // float slot, see EnterWorld note; CSEv_DeleteCharacter_fs
+	localsound("menu/btn_login.wav");
+};
+
+// ============================================================
+// GENDER SELECT (create screen)
 // ============================================================
 void(int what) SetGender =
 {
-    if (!what)
-    {
-        print("Male selected\n");
-        LOGIN_GENDER = "Male";
-    }
-    else
-    {
-        print("Female selected\n");
-        LOGIN_GENDER = "Female";
-    }
+	if (!what)
+		LOGIN_GENDER = "Male";
+	else
+		LOGIN_GENDER = "Female";
+};
+
+// ============================================================
+// PER-CHARACTER STATE CLEAR (logout to select / fresh character list)
+// Everything that belonged to the character just left must not leak into
+// the next one: inventory, spells, hotbar, social, quests, chat, doll gear.
+// Safe to run on first login too (it is all empty then anyway).
+// ============================================================
+void() Login_ClearCharacterState =
+{
+	float i;
+
+	inv_count = 0;
+	spell_count = 0;
+	quest_count = 0;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		hotbar_type[i] = 0;
+		hotbar_name[i] = "";
+		hotbar_count[i] = 0;
+	}
+	hotbar_pick_type = 0;
+	hotbar_pick_name = "";
+
+	social_friend_count = 0;
+	social_guild = "";
+	social_guild_motd = "";
+	social_guild_rank = 0;
+	social_spouse = "";
+	social_spouse_online = 0;
+	social_spouse_zone = "";
+	spar_challenge_from = "";
+	spar_opponent = "";
+
+	for (i = 0; i < MAX_CHAT_MSGS; i++)
+	{
+		if (chat_msgs[i] != "")
+			strunzone(chat_msgs[i]);
+		chat_msgs[i] = "";
+		chat_msg_times[i] = 0;
+	}
+	chat_wrap_dirty = TRUE;
+
+	doll_weapon = "";
+	doll_offhand = "";
+	doll_armor = "";
+	doll_helmet = "";
+	doll_greaves = "";
+	doll_cape = "";
+	doll_boots = "";
+	doll_shoulders = "";
+	doll_gloves = "";
+
+	tt_contents = "";
+};
+
+// ============================================================
+// NETWORK (called from CSQC_Parse_Event, cl_main.qc)
+// Payloads are always read in full, even past the array size: an unread
+// remainder desyncs the client (crash on login, 2026-12-08).
+// ============================================================
+void() Login_ParseCharList =
+{
+	float i;
+	float count_in;
+	float max_in;
+	float selected_in;
+
+	count_in = readbyte();
+	max_in = readbyte();
+	selected_in = readbyte();
+
+	charlist_count = count_in;
+	charlist_max = max_in;
+	if (selected_in == 255)
+		charlist_selected = -1;
+	else
+		charlist_selected = selected_in;
+
+	for (i = 0; i < CHARLIST_MAX; i++)
+	{
+		charlist_have[i] = FALSE;
+		charlist_name[i] = "";
+	}
+
+	// A fresh list means: just authed, just created/deleted, or just logged
+	// out to select. Land on the select sub-state with a clean slate.
+	login_state = LOGIN_STATE_SELECT;
+	charlist_last_click_slot = -1;
+	charlist_last_click_time = 0;
+	login_delete_open = FALSE;
+	login_delete_typed = "";
+	login_create_name = "";
+	login_status = "";
+	LOGIN_PASSWORD = "";
+	Login_ClearCharacterState();
+};
+
+void() Login_ParseCharEntry =
+{
+	float slot;
+	string cname;
+	float clevel;
+	float cgender;
+	float crenown;
+	string czone;
+	float clastplayed;
+	float chelmetvis;
+	string cweapon;
+	string coffhand;
+	string carmor;
+	string chelmet;
+	string cgreaves;
+	string ccape;
+	string cboots;
+	string cshoulders;
+	string cgloves;
+
+	// Read the whole entry into locals first (contract order), then store
+	// it if the slot fits; entries past CHARLIST_MAX are read and dropped.
+	slot = readbyte();
+	cname = readstring();
+	clevel = readshort();
+	cgender = readbyte();
+	crenown = readbyte();
+	czone = readstring();
+	clastplayed = readfloat();
+	chelmetvis = readbyte();
+	cweapon = readstring();
+	coffhand = readstring();
+	carmor = readstring();
+	chelmet = readstring();
+	cgreaves = readstring();
+	ccape = readstring();
+	cboots = readstring();
+	cshoulders = readstring();
+	cgloves = readstring();
+
+	if (slot < 0)
+		return;
+	if (slot >= CHARLIST_MAX)
+		return;
+
+	charlist_have[slot] = TRUE;
+	charlist_name[slot] = cname;
+	charlist_level[slot] = clevel;
+	charlist_gender[slot] = cgender;
+	charlist_renown[slot] = crenown;
+	charlist_zone[slot] = czone;
+	charlist_lastplayed[slot] = clastplayed;
+	charlist_helmetvis[slot] = chelmetvis;
+	charlist_weapon[slot] = cweapon;
+	charlist_offhand[slot] = coffhand;
+	charlist_armor[slot] = carmor;
+	charlist_helmet[slot] = chelmet;
+	charlist_greaves[slot] = cgreaves;
+	charlist_cape[slot] = ccape;
+	charlist_boots[slot] = cboots;
+	charlist_shoulders[slot] = cshoulders;
+	charlist_gloves[slot] = cgloves;
+};
+
+void() Login_ParseAuthResult =
+{
+	float code;
+	string msg;
+
+	code = readbyte();
+	msg = readstring();
+
+	if (code == 1)
+		Login_SetError(msg);
+	else
+		Login_SetInfo(msg);
+};
+
+// Enter key on the account / select / create screens, called from
+// CSQC_InputEvent before the UI sees the key (the UI would take Enter as a
+// click, and text fields would swallow it). TRUE = used up. The action
+// itself runs in the draw, where the sub-state is known.
+float(float evtype, float scanx) Login_EnterKey =
+{
+	float menu;
+
+	if (evtype != IE_KEYDOWN)
+	{
+		if (evtype != IE_KEYUP)
+			return FALSE;
+	}
+	if (scanx != K_ENTER)
+	{
+		if (scanx != K_KP_ENTER)
+			return FALSE;
+	}
+
+	menu = getstatf(STAT_MENU);
+	if (menu != MENU_LOGIN)
+	{
+		if (menu != MENU_CHARSELECT)
+			return FALSE;
+	}
+
+	if (evtype == IE_KEYDOWN)
+		login_enter_pressed = TRUE;
+	return TRUE;
+};
+
+// "Last played ..." line for a character row, from elapsed seconds
+string(float elapsed) Login_LastPlayedText =
+{
+	float days;
+
+	if (elapsed < 0)
+		return "Last played: unknown";
+	if (elapsed < 3600)
+		return "Last played: within the hour";
+	if (elapsed < 86400)
+		return "Last played: today";
+	if (elapsed < 172800)
+		return "Last played: yesterday";
+
+	days = floor(elapsed / 86400);
+	return strcat("Last played: ", ftos(days), " days ago");
 };
 
 // ============================================================
@@ -216,6 +569,10 @@ void() Login_Precache =
 	// Ornate window frame (2026-12-09): shared by the login panel and all
 	// main in-game windows — precached once here at world load, not per window.
 	precache_pic("textures/frame.png");
+	// Character select / create model preview (2026-12-15): both body models
+	// up front so the doll doesn't hitch or pop in on the select screen.
+	precache_model("models/player_m.glb");
+	precache_model("models/player_f.glb");
 };
 
 // The background is drawn overscanned and panned (Ken Burns): 3% overscan each
@@ -399,149 +756,589 @@ void() Login_Vignette =
 // ============================================================
 // LOGIN SCREEN UI
 // ============================================================
-float did_autofill;
-void() User_LoginScreen =
+
+// Status / error line, centred in the current frame at height y
+void(float y) Login_StatusLine =
 {
-	// ==========
-	// BACKGROUND
-	// ==========
-	// Ambience (2026-12-09): the background drifts almost imperceptibly (Ken
-	// Burns), then the glows, motes and vignette layer over it — all before the
-	// panel, so the UI stays crisp. Root-frame START alignment, so sui_pic /
-	// sui_fill here are plain screen coordinates.
+	vector col;
+
+	if (login_status == "")
+		return;
+
+	if (login_status_error)
+		col = '1 0.4 0.35';
+	else
+		col = '0.55 1 0.55';
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_SMALL * UI_TextScale(), login_status, col, 1, 0);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+};
+
+void() Login_DrawBackground =
+{
+	// Ambience (2026-12-09): Ken Burns drift, glows, motes, vignette, all
+	// before the panels so the UI stays crisp. Root-frame START alignment,
+	// so sui_pic / sui_fill here are plain screen coordinates.
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	Login_BackgroundDraw();
 	Login_AmbientGlow();
 	Login_GemGlow();
 	Login_MotesDraw();
 	Login_Vignette();
+};
 
-	// ========
-	// AUTOFILL
-	// ========
+void(vector pos) Login_DrawLogo =
+{
+	vector logo_size = [UI(214), UI(90)];
+	drawpic(pos, "textures/logo2.png", logo_size, '1.5 1.5 1.5', 1, 0);
+};
+
+// Framed doll viewport centred on centre_x, top at top_y. The frame box is
+// drawn under the doll: whether the doll viewport clears transparent over
+// the login art is unverified in game, so v1 gives it a deliberate backdrop
+// either way (same look as the character screen model box).
+void(float centre_x, float top_y, string gender, string weapon, string offhand, string armor, string helmet, string greaves, string cape, string boots, string shoulders, string gloves, float helmet_visible) Login_DrawPreview =
+{
+	vector size = [UI(240), UI(350)];
+	vector pos;
+
+	pos_x = centre_x - size_x * 0.5;
+	pos_y = top_y;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill(pos, size, MENU_BG_DARK, 0.45, 0);
+	sui_border_box(pos, size, 2, MENU_BORDER, 0.35, 0);
+
+	Draw_3DPDollPreview(pos, size, gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible, 30);
+};
+
+// Selected character's preview, or nothing when no character is selected
+void(float centre_x, float top_y) Login_DrawSelectedPreview =
+{
+	float slot = charlist_selected;
+	string gender;
+
+	if (slot < 0)
+		return;
+	if (slot >= CHARLIST_MAX)
+		return;
+	if (!charlist_have[slot])
+		return;
+
+	if (charlist_gender[slot] == 1)
+		gender = "Female";
+	else
+		gender = "Male";
+
+	Login_DrawPreview(centre_x, top_y, gender,
+		charlist_weapon[slot], charlist_offhand[slot], charlist_armor[slot],
+		charlist_helmet[slot], charlist_greaves[slot], charlist_cape[slot],
+		charlist_boots[slot], charlist_shoulders[slot], charlist_gloves[slot],
+		charlist_helmetvis[slot]);
+};
+
+// Gender button with a visible selected state (the old login gender buttons
+// showed no selection at all). Same look as my_button, gold when selected.
+float(string id, vector pos, vector size, string text, float selected) Login_GenderButton =
+{
+	vector basecolor;
+	vector bordercolor;
+	vector textcolor;
+
+	sui_push_frame(pos, size);
+
+	if (selected)
+	{
+		basecolor = MENU_HIGHLIGHT * 0.55;
+		bordercolor = '1.00 0.78 0.18';
+		textcolor = '1 1 1';
+	}
+	else
+	{
+		basecolor = sui_is_hovered(id) ? MENU_BUTTON + MENU_HIGHLIGHT * 0.25 : MENU_BUTTON;
+		bordercolor = MENU_BUTTON_BORDER;
+		textcolor = MENU_TEXT_1;
+	}
+	basecolor = sui_is_held(id) ? basecolor - MENU_DARKEN * 0.1 : basecolor;
+
+	sui_fill([0, 0], size, basecolor, 0.75, 0);
+	sui_border_box([0, 0], size, selected ? 2 : 1, bordercolor, selected ? 0.95 : 0.4, 0);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_text([0, 0], MENU_TEXT_SMALL, text, textcolor, 1, 0);
+	sui_action_element([0, 0], size, id, sui_noop);
+	sui_pop_frame();
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	return sui_is_clicked(id);
+};
+
+// ============================================================
+// ACCOUNT PANEL (MENU_LOGIN)
+// ============================================================
+void() Login_AccountPanel =
+{
+	vector size = [UI(380), UI(270)];
+	float margin = UI(40);
+	vector pos;
+	float y;
+	vector input_size = [UI(240), UI(25)];
+	float btn_h = UI(24);
+
+	pos_x = margin;
+	pos_y = (g_height - size_y) * 0.5;
+
+	Login_DrawLogo([pos_x + (size_x - UI(214)) * 0.5, pos_y - UI(90) - UI(55)]);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
+
+	y = UI(10);
+
+	// ---- HEADER ----
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_MEDIUM, "Account Login", '0 1 1', 1, 0);
+	y += UI(35);
+
+	// ---- ACCOUNT NAME ----
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Account", MENU_TEXT_MEDIUM, 1, 0);
+	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
+	text_input_control("account_name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
+	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
+	y += UI(35);
+
+	// ---- PASSWORD ----
+	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
+	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
+	text_input_control("account_password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
+	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
+	y += UI(38);
+
+	// ---- STATUS / ERROR ----
+	Login_StatusLine(y);
+	y += UI(20);
+
+	// ---- LOGIN BUTTONS ----
+	my_button("login_login", [0, y], [size_x * 0.5, btn_h], "Login", "") ? User_AccountLogin(FALSE) : 0;
+	my_button("login_lastlogin", [size_x * 0.5, y], [size_x * 0.5, btn_h], "Use Last Login", "") ? User_AccountLogin(TRUE) : 0;
+	y += UI(38);
+
+	// ---- CREATE ACCOUNT ----
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_SMALL, "New here?", '0 1 1', 1, 0);
+	y += UI(22);
+
+	my_button("login_createaccount", [0, y], [size_x, UI(36)], "Create Account", "") ? User_CreateAccount() : 0;
+
+	sui_frame_9slice([0, 0], size, UI(36));
+	sui_pop_frame();
+
+	// Disconnect bottom-right, MOTD bottom-centre (as before)
+	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
+	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(70), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+
+	if (motd != "")
+	{
+		vector msize = [UI(500), UI(70), 0];
+		vector mpos;
+		mpos_x = (g_width - msize_x) * 0.5;
+		mpos_y = g_height - UI(70) - UI(10);
+		drawfill(mpos, msize, MENU_BG_DARK, 0.25, 0);
+		drawtextfield(mpos, msize, 3, motd);
+	}
+};
+
+// ============================================================
+// CHARACTER SELECT (MENU_CHARSELECT, WoW-classic: list right,
+// model centre, Enter World bottom-centre)
+// ============================================================
+void() Login_SelectScreen =
+{
+	float list_w = UI(300);
+	float list_x = g_width - list_w - UI(20);
+	float list_y = UI(110);
+	float row_h;
+	float row_gap = UI(6);
+	float header_h = UI(26);
+	float btn_h = UI(28);
+	float panel_h;
+	float centre_x;
+	float i;
+	float slot;
+	float y;
+	string line;
+	vector name_col;
+
+	// Rows shrink a little if the limit ever goes to 6, so the panel fits
+	if (charlist_max > 3)
+		row_h = UI(44);
+	else
+		row_h = UI(56);
+
+	panel_h = header_h + charlist_max * (row_h + row_gap) + UI(10) + btn_h + UI(6) + btn_h + UI(12);
+	centre_x = (g_width - list_w - UI(40)) * 0.5;
+
+	// Logo top-centre over the model
+	Login_DrawLogo([centre_x - UI(107), UI(8)]);
+
+	// Model preview of the selected character
+	Login_DrawSelectedPreview(centre_x, UI(105));
+
+	// Nameplate under the model
+	if (charlist_selected >= 0)
+	{
+		if (charlist_selected < CHARLIST_MAX)
+		{
+			if (charlist_have[charlist_selected])
+			{
+				sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+				sui_push_frame([centre_x - UI(150), UI(462)], [UI(300), UI(20)]);
+				sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+				sui_text([0, 0], MENU_TEXT_MEDIUM * UI_TextScale() * 0.85, charlist_name[charlist_selected], '1 0.85 0.4', 1, 0);
+				sui_pop_frame();
+			}
+		}
+	}
+
+	// ---- CHARACTER LIST PANEL ----
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame([list_x, list_y], [list_w, panel_h]);
+	sui_fill([0, 0], [list_w, panel_h], MENU_BG, 0.75, 0);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, UI(6)], MENU_TEXT_SMALL * UI_TextScale() * 1.2,
+		strcat("Characters (", ftos(charlist_count), "/", ftos(charlist_max), ")"), '0 1 1', 1, 0);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	y = header_h;
+	for (i = 0; i < charlist_max; i++)
+	{
+		slot = i;
+		if (slot >= CHARLIST_MAX)
+			break;
+
+		sui_border_box([UI(8), y], [list_w - UI(16), row_h], 1, MENU_BORDER, 0.35, 0);
+
+		if (charlist_have[slot])
+		{
+			if (Social_Row(strcat("charsel_row_", ftos(slot)), [UI(8), y], [list_w - UI(16), row_h], charlist_selected == slot) && !login_delete_open)
+			{
+				// Double-click enters the world
+				if (charlist_last_click_slot == slot)
+				{
+					if (time - charlist_last_click_time < 0.45)
+					{
+						charlist_last_click_slot = -1;
+						User_EnterWorld(slot);
+					}
+					else
+					{
+						charlist_selected = slot;
+						charlist_last_click_slot = slot;
+						charlist_last_click_time = time;
+					}
+				}
+				else
+				{
+					charlist_selected = slot;
+					charlist_last_click_slot = slot;
+					charlist_last_click_time = time;
+				}
+				localsound("menu/menu_next.wav");
+			}
+
+			if (charlist_selected == slot)
+				name_col = '1 0.85 0.4';
+			else
+				name_col = MENU_TEXT_1;
+
+			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+			sui_text([UI(16), y + row_h * 0.07], MENU_TEXT_SMALL * UI_TextScale() * 1.5, charlist_name[slot], name_col, 1, 0);
+
+			line = strcat("Level ", ftos(charlist_level[slot]));
+			if (charlist_zone[slot] != "")
+				line = strcat(line, " - ", charlist_zone[slot]);
+			if (charlist_renown[slot] > 0)
+				line = strcat(line, " - Renown ", ftos(charlist_renown[slot]));
+			sui_text([UI(16), y + row_h * 0.43], MENU_TEXT_SMALL * UI_TextScale(), line, MENU_TEXT_2, 1, 0);
+			sui_text([UI(16), y + row_h * 0.66], MENU_TEXT_SMALL * UI_TextScale() * 0.9, Login_LastPlayedText(charlist_lastplayed[slot]), MENU_TEXT_2, 0.85, 0);
+		}
+		else
+		{
+			// Empty slot: clicking it starts character creation (if allowed)
+			if (Social_Row(strcat("charsel_empty_", ftos(slot)), [UI(8), y], [list_w - UI(16), row_h], FALSE) && !login_delete_open)
+			{
+				if (charlist_count < charlist_max)
+				{
+					login_state = LOGIN_STATE_CREATE;
+					login_status = "";
+					if (LOGIN_GENDER == "")
+						LOGIN_GENDER = "Male";
+					localsound("menu/menu_next.wav");
+				}
+			}
+			sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+			sui_text([0, y + row_h * 0.5 - UI(6)], MENU_TEXT_SMALL * UI_TextScale(), "Empty Slot", MENU_TEXT_2, 0.55, 0);
+			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		}
+
+		y += row_h + row_gap;
+	}
+
+	y += UI(4);
+
+	// ---- CREATE / DELETE ----
+	if (charlist_count < charlist_max)
+	{
+		if (my_button("charsel_create", [UI(8), y], [list_w - UI(16), btn_h], "Create Character", "") && !login_delete_open)
+		{
+			login_state = LOGIN_STATE_CREATE;
+			login_status = "";
+			if (LOGIN_GENDER == "")
+				LOGIN_GENDER = "Male";
+			localsound("menu/menu_next.wav");
+		}
+	}
+	else
+		HUD_DisabledButton([UI(8), y], [list_w - UI(16), btn_h], strcat("Create Character (", ftos(charlist_count), "/", ftos(charlist_max), ")"));
+	y += btn_h + UI(6);
+
+	if (charlist_selected >= 0)
+	{
+		if (my_button("charsel_delete", [UI(8), y], [list_w - UI(16), btn_h], "^1Delete Character", "") && !login_delete_open)
+		{
+			login_delete_open = TRUE;
+			login_delete_slot = charlist_selected;
+			login_delete_typed = "";
+			login_cur_delete = 0;
+			login_status = "";
+			localsound("menu/menu_next.wav");
+		}
+	}
+	else
+		HUD_DisabledButton([UI(8), y], [list_w - UI(16), btn_h], "Delete Character");
+
+	sui_frame_9slice([0, 0], [list_w, panel_h], UI(36));
+	sui_pop_frame();
+
+	// ---- ENTER WORLD (bottom centre) ----
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	if (charlist_selected >= 0)
+	{
+		if (my_button("charsel_enter", [centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World", "") && !login_delete_open)
+			User_EnterWorld(charlist_selected);
+	}
+	else
+		HUD_DisabledButton([centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World");
+
+	// Status / error under Enter World
+	sui_push_frame([centre_x - UI(200), g_height - UI(34)], [UI(400), UI(16)]);
+	Login_StatusLine(0);
+	sui_pop_frame();
+
+	// Disconnect bottom-left
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
+	my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+};
+
+// ============================================================
+// CREATE CHARACTER (sub-state of MENU_CHARSELECT)
+// Panel left, live model preview centre (gender toggle swaps the body,
+// default starting gear as a new character spawns with)
+// ============================================================
+void() Login_CreatePanel =
+{
+	vector size = [UI(380), UI(270)];
+	float margin = UI(40);
+	vector pos;
+	float y;
+	vector input_size = [UI(240), UI(25)];
+	float btn_w = UI(90);
+	float gap = UI(20);
+	float start_x;
+	float centre_x;
+
+	pos_x = margin;
+	pos_y = (g_height - size_y) * 0.5;
+	centre_x = UI(420) + (g_width - UI(420)) * 0.5; // centre of the space right of the panel
+
+	Login_DrawLogo([pos_x + (size_x - UI(214)) * 0.5, pos_y - UI(90) - UI(55)]);
+
+	// Live preview with starting gear
+	if (LOGIN_GENDER == "")
+		LOGIN_GENDER = "Male";
+	Login_DrawPreview(centre_x, UI(105), LOGIN_GENDER,
+		"Broken Sword", "Broken Buckler", "Plain Clothes",
+		"None", "None", "None", "None", "None", "None", TRUE);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
+
+	y = UI(10);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_MEDIUM, "Create Character", '0 1 1', 1, 0);
+	y += UI(40);
+
+	// ---- NAME ----
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
+	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
+	text_input_control("create_name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
+	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
+	y += UI(45);
+
+	// ---- GENDER ----
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_SMALL, "Gender", '0 1 1', 1, 0);
+	y += UI(24);
+
+	start_x = (size_x - (btn_w * 2 + gap)) * 0.5;
+	Login_GenderButton("create_male", [start_x, y], [btn_w, UI(28)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
+	Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(28)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
+	y += UI(48);
+
+	// ---- STATUS / ERROR ----
+	Login_StatusLine(y);
+	y += UI(22);
+
+	// ---- CREATE / BACK ----
+	my_button("create_confirm", [0, y], [size_x * 0.6, UI(36)], "Create Character", "") ? User_CreateCharacter() : 0;
+	if (my_button("create_back", [size_x * 0.6, y], [size_x * 0.4, UI(36)], "Back", ""))
+	{
+		login_state = LOGIN_STATE_SELECT;
+		login_status = "";
+		localsound("menu/menu_next.wav");
+	}
+
+	sui_frame_9slice([0, 0], size, UI(36));
+	sui_pop_frame();
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
+	my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+};
+
+// ============================================================
+// DELETE CONFIRM OVERLAY (over the select screen)
+// ============================================================
+void() Login_DeleteOverlay =
+{
+	vector size = [UI(380), UI(190)];
+	vector pos;
+	float y;
+	float matched;
+
+	if (login_delete_slot < 0)
+		return;
+	if (login_delete_slot >= CHARLIST_MAX)
+		return;
+	if (!charlist_have[login_delete_slot])
+	{
+		login_delete_open = FALSE;
+		return;
+	}
+
+	// Dim the select screen behind the dialog
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill([0, 0], [g_width, g_height], '0 0 0', 0.55, 0);
+
+	pos_x = (g_width - size_x) * 0.5;
+	pos_y = (g_height - size_y) * 0.5;
+
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BG_DARK, 0.95, 0);
+
+	y = UI(12);
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_MEDIUM * UI_TextScale() * 0.9,
+		strcat("^1Delete ", charlist_name[login_delete_slot], "?"), MENU_TEXT_1, 1, 0);
+	y += UI(30);
+	sui_text([0, y], MENU_TEXT_SMALL * UI_TextScale(), "This character will be gone forever.", MENU_TEXT_1, 1, 0);
+	y += UI(20);
+	sui_text([0, y], MENU_TEXT_SMALL * UI_TextScale(), "Type the character name to confirm:", MENU_TEXT_2, 1, 0);
+	y += UI(24);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill([UI(70), y], [UI(240), UI(25)], MENU_BG, 0.9, 0);
+	text_input_control("delete_name_entry", [UI(70), y], [UI(240), UI(25)], CHARNAME_MAX, login_delete_typed, login_cur_delete, FALSE);
+	sui_border_box([UI(70), y], [UI(240), UI(25)], 2, MENU_BORDER, 0.4, 0);
+	y += UI(38);
+
+	Login_StatusLine(y);
+	y += UI(20);
+
+	matched = (string_tolower(login_delete_typed) == string_tolower(charlist_name[login_delete_slot]));
+	if (matched)
+	{
+		if (my_button("delete_confirm", [UI(20), y], [UI(160), UI(30)], "^1Delete Character", ""))
+			User_DeleteCharacter();
+	}
+	else
+		HUD_DisabledButton([UI(20), y], [UI(160), UI(30)], "Delete Character");
+
+	if (my_button("delete_cancel", [UI(200), y], [UI(160), UI(30)], "Cancel", ""))
+	{
+		login_delete_open = FALSE;
+		login_delete_typed = "";
+		login_status = "";
+		localsound("menu/menu_next.wav");
+	}
+
+	sui_frame_9slice([0, 0], size, UI(36));
+	sui_pop_frame();
+};
+
+// ============================================================
+// LOGIN / SELECT SCREEN ENTRY (Player_Screen, cl_player.qc)
+// MENU_LOGIN = account panel, MENU_CHARSELECT = select/create/delete.
+// No HUD, chat or minimap in either (buff icons stay hidden here too).
+// ============================================================
+void() User_LoginScreen =
+{
+	float menu = getstatf(STAT_MENU);
+
+	Login_DrawBackground();
+
 	if (!did_autofill)
 	{
 		ReadLastLogin();
 		did_autofill = TRUE;
 	}
 
-	// ==========
-	// MAIN PANEL
-	// ==========
-	vector size = [UI(380), UI(270)];
-	float margin = UI(40);
-
-	vector pos;
-	pos_x = margin;
-	pos_y = (g_height - size_y) * 0.5;
-
-	// ====
-	// LOGO
-	// ====
-	vector logo_size = [UI(214), UI(90)];
-
-	vector logo_pos;
-	logo_pos_x = pos_x + (size_x - logo_size_x) * 0.5;
-	logo_pos_y = pos_y - logo_size_y - UI(55); // gap clears the ornate frame top (UI(36) thick -> ~UI(50) band)
-
-	drawpic(logo_pos, "textures/logo2.png", logo_size, '1.5 1.5 1.5', 1, 0);
-
-	// =====
-	// PANEL
-	// =====
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_push_frame(pos, size);
-
-	// Panel background
-	sui_fill([0,0], size, MENU_BG, 0.75, 0);
-
-	// ============
-	// CONTENT FLOW
-	// ============
-	float y = UI(10);
-	vector input_size = [UI(240), UI(25)];
-
-	// ---- HEADER ----
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	sui_text([size_x * 0.01, y], MENU_TEXT_MEDIUM, "Character Information", '0 1 1', 1, 0);
-
-	y += UI(35);
-
-	// ---- NAME ----
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-
-	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
-
-	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("name_entry", [UI(80), y - UI(5)], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
-	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
-
-	y += UI(35);
-
-	// ---- PASSWORD ----
-	sui_text([UI(10), y + UI(5)], MENU_TEXT_SMALL, "Password", MENU_TEXT_MEDIUM, 1, 0);
-
-	sui_fill([UI(80), y - UI(5)], input_size, MENU_BG_DARK, 0.75, 0);
-	text_input_control("password_entry", [UI(80), y - UI(5)], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
-	sui_border_box([UI(80), y - UI(5)], input_size, 2, MENU_BORDER, 0.3, 0);
-
-	y += UI(40);
-
-	// ---- LOGIN BUTTONS ----
-	float btn_h = UI(24);
-
-	my_button("login_login", [0, y], [size_x * 0.5, btn_h], "Login", "") ? User_ResumeCharacter(FALSE) : 0;
-	my_button("login_lastlogin", [size_x * 0.5, y], [size_x * 0.5, btn_h], "Use Last Login", "") ? User_ResumeCharacter(TRUE) : 0;
-
-	y += UI(35);
-
-	// ---- NEW CHARACTER ----
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([size_x * 0.45, y], MENU_TEXT_SMALL, "New Character", '0 1 1', 1, 0);
-
-	y += UI(25);
-
-	// ---- GENDER BUTTONS ----
-	float btn_w = UI(70);
-	float gap = UI(20);
-
-	float start_x = (size_x - (btn_w * 2 + gap)) * 0.5;
-
-	my_button("login_male", [start_x, y], [btn_w, UI(26)], "Male", "") ? SetGender(0) : 0;
-	my_button("login_female", [start_x + btn_w + gap, y], [btn_w, UI(26)], "Female", "") ? SetGender(1) : 0;
-
-	y += UI(40);
-
-	// ---- CREATE CHARACTER ----
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-
-	my_button("login_newchar", [0, y], [size_x, UI(36)], "Create New Character", "")? User_NewCharacter(LOGIN_GENDER) : 0;
-
-	// ===========
-	// CLOSE PANEL
-	// ===========
-	sui_frame_9slice([0, 0], size, UI(36));
-	sui_pop_frame();
-
-	// =================
-	// DISCONNECT BUTTON
-	// =================
-	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
-
-	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(70), UI(16), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
-
-	// ====
-	// MOTD
-	// ====
-	if (motd != "")
+	// Enter key action for the current screen (flag set in CSQC_InputEvent)
+	if (login_enter_pressed)
 	{
-		vector msize = [UI(500), UI(70), 0];
+		login_enter_pressed = FALSE;
+		if (menu == MENU_LOGIN)
+			User_AccountLogin(FALSE);
+		else if (!login_delete_open)
+		{
+			if (login_state == LOGIN_STATE_CREATE)
+				User_CreateCharacter();
+			else if (charlist_selected >= 0)
+				User_EnterWorld(charlist_selected);
+		}
+	}
 
-		vector mpos;
-		mpos_x = (g_width - msize_x) * 0.5;
-		mpos_y = g_height - UI(70) - UI(10);
+	if (menu == MENU_CHARSELECT)
+	{
+		if (login_state == LOGIN_STATE_CREATE)
+			Login_CreatePanel();
+		else
+			Login_SelectScreen();
 
-		drawfill(mpos, msize, MENU_BG_DARK, 0.25, 0);
-		drawtextfield(mpos, msize, 3, motd);
+		if (login_delete_open)
+			Login_DeleteOverlay();
+	}
+	else
+	{
+		login_state = LOGIN_STATE_ACCOUNT;
+		Login_AccountPanel();
 	}
 };

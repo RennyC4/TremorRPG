@@ -1275,6 +1275,19 @@ void() Draw_HUDIcons =
 	pos_x -= UI(40);
 
 	my_button_gfx("button_pvp", pos, size, "progs/pvp.png", "PvP Toggle") ? sendevent("User_TogglePVP", "") : 0;
+
+	// Log Out to character select (2026-12-15), under the System/PvP icons.
+	// The character is saved server-side; Disconnect (full) stays in the
+	// System menu and on the select screen.
+	if (getstatf(STAT_LOGGEDIN))
+	{
+		if (my_button("button_logout", [UI(-8), UI(202)], [UI(72), UI(16)], "Log Out", "Back to character select"))
+		{
+			LOGIN_PASSWORD = "";
+			sendevent("LogoutToSelect", "");
+			localsound("menu/btn_login.wav");
+		}
+	}
 };
 
 void() Draw_EventLog =

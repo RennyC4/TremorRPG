@@ -610,6 +610,8 @@ void(float id, string itemname) Player_UseItem =
 
 void() CSEv_User_UnequipMainhand_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
     if (self.main_hand == "Unarmed")
     {
         sprint(self, PRINT_HIGH, "Main hand is already unequipped\n");
@@ -649,6 +651,8 @@ void() CSEv_User_UnequipMainhand_ =
 
 void() CSEv_User_UnequipOffhand_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.off_hand == "Empty")
 	{
 		sprint(self, PRINT_HIGH, "Off hand is unequipped already\n");
@@ -673,6 +677,8 @@ void() CSEv_User_UnequipOffhand_ =
 
 void() CSEv_User_UnequipArmor_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.armorname == "Plain Clothes")
 	{
 		sprint(self, PRINT_HIGH, "Armor is unequipped already\n");
@@ -695,6 +701,8 @@ void() CSEv_User_UnequipArmor_ =
 
 void() CSEv_User_UnequipHelmet_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.helmetname == "None")
 	{
 		sprint(self, PRINT_HIGH, "Helmet is unequipped already\n");
@@ -717,6 +725,8 @@ void() CSEv_User_UnequipHelmet_ =
 
 void() CSEv_User_UnequipGreaves_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.greavesname == "None" || self.greavesname == "")
 	{
 		sprint(self, PRINT_HIGH, "Greaves are unequipped already\n");
@@ -736,6 +746,8 @@ void() CSEv_User_UnequipGreaves_ =
 
 void() CSEv_User_UnequipCape_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.capename == "None" || self.capename == "")
 	{
 		sprint(self, PRINT_HIGH, "No cape to take off\n");
@@ -755,6 +767,8 @@ void() CSEv_User_UnequipCape_ =
 
 void() CSEv_User_UnequipBoots_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.bootsname == "None" || self.bootsname == "")
 	{
 		sprint(self, PRINT_HIGH, "Boots are unequipped already\n");
@@ -774,6 +788,8 @@ void() CSEv_User_UnequipBoots_ =
 
 void() CSEv_User_UnequipShoulders_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.shouldersname == "None" || self.shouldersname == "")
 	{
 		sprint(self, PRINT_HIGH, "Shoulders are unequipped already\n");
@@ -793,6 +809,8 @@ void() CSEv_User_UnequipShoulders_ =
 
 void() CSEv_User_UnequipGloves_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.glovesname == "None" || self.glovesname == "")
 	{
 		sprint(self, PRINT_HIGH, "Gloves are unequipped already\n");
@@ -813,6 +831,8 @@ void() CSEv_User_UnequipGloves_ =
 // Rings and necklace (2026-12-08)
 void() CSEv_User_UnequipRing1_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.ring1name == "None" || self.ring1name == "")
 	{
 		sprint(self, PRINT_HIGH, "Ring 1 is unequipped already\n");
@@ -832,6 +852,8 @@ void() CSEv_User_UnequipRing1_ =
 
 void() CSEv_User_UnequipRing2_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.ring2name == "None" || self.ring2name == "")
 	{
 		sprint(self, PRINT_HIGH, "Ring 2 is unequipped already\n");
@@ -851,6 +873,8 @@ void() CSEv_User_UnequipRing2_ =
 
 void() CSEv_User_UnequipNecklace_ =
 {
+	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
 	if (self.necklacename == "None" || self.necklacename == "")
 	{
 		sprint(self, PRINT_HIGH, "Necklace is unequipped already\n");

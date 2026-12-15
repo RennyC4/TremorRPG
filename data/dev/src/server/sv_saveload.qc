@@ -31,6 +31,8 @@ void(float type) PlayerSpawn;
 float(string itemname) Save_LoadItemStats; // loaded-item lookup, defined below (E8)
 float(string s) Save_IsKnownSpell; // known-spell check, defined below (E8)
 float(string filename) SaveFile_CommitFile; // generic checksum+commit, defined below (E4)
+float() Account_Save; // account file write, defined in the account section below
+void(entity p, float selected_slot) Account_SendCharList; // character list packet, defined below
 
 // ============================================================
 // PASSWORD
@@ -51,11 +53,31 @@ string EncodePassword(string username, string password)
 // LOGIN TOKENS
 // ============================================================
 // The client stores a random login token instead of the password (lastlogin / sparms files).
-// Only a hash of the token is kept in the save, so a leaked save or client file never reveals the password.
+// Only a hash of the token is kept server-side, so a leaked save or client file never reveals
+// the password. Since the 2026-12-15 character select update the token belongs to the ACCOUNT
+// (chr/<account>.acc TOKEN=), not the character: "Use Last Login" authenticates the account
+// and lands on the character select screen, and map-transfer sparms carry account + character
+// + token. The acc_* globals are defined in the account section below; the token issuer here
+// assumes the account is already loaded into them.
 
-float resume_by_token; // TRUE while CSEv_ResumeCharacter_ss checks a login token instead of a password
-float resume_is_transfer; // TRUE while CSEv_ResumeCharacter_ss runs for a map transfer, not a login
-float resume_ok; // set by CSEv_ResumeCharacter_ss when the character was loaded
+float resume_is_transfer; // TRUE while Character_LoadAndSpawn runs for a map transfer, not a login
+float resume_ok; // set by Character_LoadAndSpawn when the character was loaded
+float resume_restored; // TRUE when Character_LoadFileVerified had to fall back to the .bak
+
+// Account record globals (2026-12-15 character select): one account is loaded at a time into
+// these, copied out of the shared save parser before anything else loads a file. The account
+// file chr/<account>.acc is the only account -> characters mapping; character .chr files are
+// unchanged apart from an ACCOUNT= stamp in [SECURITY]. See the account section below.
+#define ACCOUNT_MAX_CHARS 3 // characters per account (Jeremy: maybe 6 later; the file format already holds 6)
+#define ACCOUNT_SLOTS 6 // CHAR1..CHAR6 slots read/written, so raising the limit later needs no format change
+#define ACCOUNT_IDLE_TIMEOUT 600 // seconds idle on the character select screen before the client is dropped
+
+string acc_name;
+string acc_password_hash;
+string acc_token_hash;
+string acc_char[ACCOUNT_SLOTS];
+string acc_lastchar;
+float acc_created_day;
 
 // Failed-login throttle is per client slot; reconnect throttling below is server-global.
 .float login_attempts;
@@ -83,20 +105,24 @@ float login_reconnect_locked_until[64];
 string(entity p) NewLoginToken =
 {
 	// (QC builtins take at most 8 parameters, so the seed is built in pieces)
-	string seed = strcat(sprintf("%f:%f:%f:%f:", random(), random(), random(), random()), sprintf("%f:%f:", time, random()), p.guid, ":", p.loginname);
+	string seed = strcat(sprintf("%f:%f:%f:%f:", random(), random(), random(), random()), sprintf("%f:%f:", time, random()), p.guid, ":", p.account_name);
 	return digest_hex("SHA2-256", seed);
 };
 
-// Give the client a fresh login token, invalidating the previous one
-void(entity p) IssueLoginToken =
+// Give the client a fresh account login token, invalidating the previous one. The account must
+// already be loaded in the acc_* globals; the new token hash is saved back to the .acc here.
+// The client stores account name + token (lastlogin file) instead of the password.
+void(entity p) IssueAccountToken =
 {
 	string token = NewLoginToken(p);
-	p.token_hash = digest_hex("SHA2-256", token);
+	acc_token_hash = digest_hex("SHA2-256", token);
+	if (!Account_Save())
+		print(strcat("^1Account: couldn't save the login token for ", acc_name, "\n"));
 
 	msg_entity = p;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_LOGINTOKEN);
-	WriteString(MSG_MULTICAST, p.loginname);
+	WriteString(MSG_MULTICAST, acc_name);
 	WriteString(MSG_MULTICAST, token);
 	multicast(p.origin, MULTICAST_ONE_R);
 };
@@ -555,6 +581,1153 @@ float(string login_name) SaveFile_IsComplete =
 };
 
 // ============================================================
+// ACCOUNTS + CHARACTER SELECT (2026-12-15)
+// ============================================================
+// WoW-style multi-character login. Before this there was no account at all: the character
+// name was the login, chr/<name>.chr held the password/token hashes, and auth + load +
+// spawn were one fused handler. Now:
+//
+//   account login (password or token) -> character list -> EnterWorld(slot) -> spawn
+//   CreateCharacter(name, gender) inside the authed session, back to the list
+//   DeleteCharacter(slot, typed name), LogoutToSelect from in-world (sv_player.qc)
+//
+// The account record is chr/<account>.acc, same KEY=VALUE + CHECKSUM + atomic-write
+// machinery as a .chr:
+//   [ACCOUNT] ACCOUNTNAME, PASSWORD (EncodePassword hash, salted with the account name),
+//   TOKEN (hash), CHAR1..CHAR6 (character names, "" = free slot), LASTCHAR, CREATED_DAY.
+// Character files are untouched apart from ACCOUNT= in [SECURITY] and the LASTPLAYED_*
+// stamp; every name-keyed system (guild, friends, marriage, admins, whispers) keeps keying
+// on the globally unique character name, so characters stay independent silos.
+//
+// Migration is lazy and lossless: logging in with an existing character name + password
+// when no .acc exists creates the account (named after the character, character = slot 1,
+// password/token hashes copied — the salt is username-based, so the copied hash verifies
+// unchanged). No file is renamed. One namespace: a name may not be both an account and
+// another account's character, enforced by file-existence checks at account/character
+// creation (including .bak files, so a recoverable save can never be clobbered).
+//
+// Ownership is enforced server-side at every step from the .acc record re-read fresh:
+// the client only ever sends a slot index, never a character it claims to own.
+
+float(string charname) Character_LoadAndSpawn; // shared load+spawn core, defined below
+
+// Login/select feedback the client can actually show on the panel (CSQC_AUTHRESULT).
+// Login errors used to be sprint-only, which is invisible on the login screen.
+void(entity p, float code, string msg) Account_AuthResult =
+{
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_AUTHRESULT);
+	WriteByte(MSG_MULTICAST, code);
+	WriteString(MSG_MULTICAST, msg);
+	multicast(p.origin, MULTICAST_ONE_R);
+
+	if (code == 1)
+		sprint(p, PRINT_HIGH, strcat("^1", msg, "\n"));
+	else
+		sprint(p, PRINT_HIGH, strcat(msg, "\n"));
+};
+
+// TRUE when chr/<name><ext> exists (namespace checks; ext includes the dot)
+float(string name, string ext) Account_FileExists =
+{
+	float f = fopen(strcat("chr/", name, ext), FILE_READ);
+	if (f < 0)
+		return FALSE;
+	fclose(f);
+	return TRUE;
+};
+
+// Load chr/<name>.acc into the acc_* globals. Returns 1 = loaded, 0 = no such account,
+// -1 = file exists but is damaged (neither live nor .bak verifies). Values are copied out
+// of the shared parser globals before returning, so callers may load character files next.
+float(string name) Account_Load =
+{
+	float i;
+	string filename = strcat("chr/", name, ".acc");
+	float loaded = FALSE;
+
+	if (LoadCharacterFile(filename))
+	{
+		if (FindSection("ACCOUNT") >= 0)
+		{
+			if (Social_SameName(ReadSaveString("ACCOUNTNAME"), name))
+			{
+				if (SaveFile_VerifyChecksum())
+					loaded = TRUE;
+			}
+		}
+	}
+	if (!loaded)
+	{
+		// Live file missing or damaged: the atomic save keeps the previous good copy as
+		// .bak, exactly like a character save. A crash in the rename window leaves only it.
+		if (LoadCharacterFile(strcat(filename, ".bak")))
+		{
+			if (FindSection("ACCOUNT") >= 0)
+			{
+				if (Social_SameName(ReadSaveString("ACCOUNTNAME"), name))
+				{
+					if (SaveFile_VerifyChecksum())
+						loaded = TRUE;
+				}
+			}
+		}
+	}
+	if (!loaded)
+	{
+		if (Account_FileExists(name, ".acc"))
+			return -1;
+		if (Account_FileExists(name, ".acc.bak"))
+			return -1;
+		return 0;
+	}
+
+	acc_name = ReadSaveString("ACCOUNTNAME");
+	acc_password_hash = ReadSaveString("PASSWORD");
+	acc_token_hash = ReadSaveString("TOKEN");
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+	{
+		acc_char[i] = ReadSaveString(strcat("CHAR", ftos(i + 1)));
+		// A tampered .acc must not smuggle a path into the file operations that trust
+		// slot names (summary load, EnterWorld, delete): unsafe names read as empty.
+		if (acc_char[i] != "")
+		{
+			if (strlen(acc_char[i]) > CHARNAME_MAX || !CharName_IsSafe(acc_char[i]))
+				acc_char[i] = "";
+		}
+	}
+	acc_lastchar = ReadSaveString("LASTCHAR");
+	acc_created_day = ReadSaveFloat("CREATED_DAY", 0);
+	return 1;
+};
+
+// Write the acc_* globals back to chr/<acc_name>.acc (temp file + checksum + atomic swap,
+// keeping the previous copy as .bak, like every other save here).
+float() Account_Save =
+{
+	string filename = strcat("chr/", acc_name, ".acc");
+	float f;
+	float i;
+
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+	if (f < 0)
+		return FALSE;
+
+	SaveSection(f, "ACCOUNT");
+	SaveString(f, "ACCOUNTNAME", acc_name);
+	if (acc_password_hash != "")
+		SaveString(f, "PASSWORD", acc_password_hash);
+	if (acc_token_hash != "")
+		SaveString(f, "TOKEN", acc_token_hash);
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+	{
+		// CHAR1..CHAR3 always (the documented format); CHAR4..CHAR6 only once used, so
+		// raising ACCOUNT_MAX_CHARS later needs no format change.
+		if (i < ACCOUNT_MAX_CHARS || acc_char[i] != "")
+			SaveString(f, strcat("CHAR", ftos(i + 1)), acc_char[i]);
+	}
+	SaveString(f, "LASTCHAR", acc_lastchar);
+	SaveFloat(f, "CREATED_DAY", acc_created_day);
+
+	fclose(f);
+	return SaveFile_CommitFile(filename);
+};
+
+// Characters on the loaded account
+float() Account_CountChars =
+{
+	float i;
+	float n = 0;
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+	{
+		if (acc_char[i] != "")
+			n++;
+	}
+	return n;
+};
+
+// First free slot within the character limit, -1 when the account is full
+float() Account_FirstFreeSlot =
+{
+	float i;
+	for (i = 0; i < ACCOUNT_MAX_CHARS; i++)
+	{
+		if (acc_char[i] == "")
+			return i;
+	}
+	return -1;
+};
+
+// Slot of a character on the loaded account (any case), -1 if it isn't on this account
+float(string pname) Account_SlotOf =
+{
+	float i;
+	if (pname == "")
+		return -1;
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+	{
+		if (acc_char[i] != "")
+		{
+			if (Social_SameName(acc_char[i], pname))
+				return i;
+		}
+	}
+	return -1;
+};
+
+// One login per account (Jeremy, 2026-12-15): TRUE when another client on this node is
+// already authenticated as this account, at select or in world. Cross-node duplicates
+// share chr/ files but not memory, so this is per-node like every other presence check;
+// the GUID multi-instance check below covers the same-computer case cluster-wide in
+// practice.
+float(entity p, string account) Account_AlreadyOnline =
+{
+	entity e;
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e != p)
+		{
+			if (e.loggedin)
+			{
+				if (Social_SameName(e.account_name, account))
+					return TRUE;
+			}
+		}
+	}
+	for (e = world; (e = find(e, classname, "notloggedin")); )
+	{
+		if (e != p)
+		{
+			if (e.account_authed)
+			{
+				if (Social_SameName(e.account_name, account))
+					return TRUE;
+			}
+		}
+	}
+	return FALSE;
+};
+
+// The GUID multi-instance check from the old fused login handler, unchanged: with
+// sv_multilogin 0 a second instance from the same computer is dropped. TRUE = dropped.
+float(entity p) Account_GuidMultiInstance =
+{
+	entity targ;
+
+	p.guid = infokey(p, INFOKEY_P_GUID);
+	if (cvar("sv_multilogin") != 0)
+		return FALSE;
+
+	for (targ = world; (targ = find(targ, classname, "player")); )
+	{
+		if (targ != p)
+		{
+			if (targ.loggedin)
+			{
+				if (targ.guid == p.guid)
+				{
+					sprint(p, PRINT_HIGH, "You cannot run multiple instances of Tremor RPG on the same server\n");
+					dropclient(p);
+					return TRUE;
+				}
+			}
+		}
+	}
+	return FALSE;
+};
+
+// Load a character file the way login does: live file when complete + checksum-valid,
+// else the .bak (promoted back to live when possible). Leaves the trusted copy in the
+// parser globals for the caller's ReadSave* calls and sets resume_restored. Returns
+// 1 = loaded, 0 = no such character, -1 = damaged beyond the backup. Shared by the
+// lazy-claim path and the load+spawn core so both verify identically.
+float(string charname) Character_LoadFileVerified =
+{
+	string filename = strcat("chr/", charname, ".chr");
+
+	resume_restored = FALSE;
+
+	// The live file can be missing even though the character exists: the atomic save
+	// moves it aside first (SaveFile_AtomicReplace), so a crash in the rename window —
+	// or an external delete — leaves only the .bak. Try the backup before giving up.
+	if (!LoadCharacterFile(filename))
+	{
+		if (!LoadCharacterFile(strcat(filename, ".bak")))
+			return 0;
+		resume_restored = TRUE;
+		print("Character save was missing, restored from backup\n");
+	}
+
+	// A truncated or tampered save must never load as a half-empty character. Try the
+	// backup (the previous good copy, kept by the atomic save); refuse if that fails
+	// too. This runs before any password check, so a truncated file can never fall into
+	// the legacy claim branch and let anyone set a new password for the character.
+	if (!SaveFile_IsComplete(charname))
+	{
+		if (!LoadCharacterFile(strcat(filename, ".bak")))
+			return -1;
+		if (!SaveFile_IsComplete(charname))
+			return -1;
+		resume_restored = TRUE;
+		print("Character save was damaged, restored from backup\n");
+	}
+	if (!SaveFile_VerifyChecksum())
+	{
+		if (!LoadCharacterFile(strcat(filename, ".bak")))
+			return -1;
+		if (!SaveFile_VerifyChecksum())
+			return -1;
+		resume_restored = TRUE;
+		print("Character save was damaged, restored from backup\n");
+	}
+
+	// Put a restored backup back as the live file now, while its contents are validated
+	// and in memory: a login that then fails (wrong password, GUID lock) or a save that
+	// fails must never leave the character with no live file at all.
+	if (resume_restored)
+	{
+		if (frename(strcat(filename, ".bak"), filename) != 0)
+		{
+			// The live file exists but is corrupt, so the rename was refused (frename
+			// won't overwrite). Remove the corrupt live file and retry: the backup in
+			// memory is already verified complete and checksum-valid.
+			fremove(filename);
+			if (frename(strcat(filename, ".bak"), filename) != 0)
+				print("Character save was restored from backup, but the live file could not be rewritten yet\n");
+		}
+	}
+	return 1;
+};
+
+// Stamp ACCOUNT=<account> into a character file that isn't loaded into an entity (the
+// lazy-claim path). Rewrites the live file through the parser globals + atomic commit,
+// like SaveInventory rewrites a section. Best-effort: the first EnterWorld save stamps
+// it again from the entity, and the .acc existing already blocks any re-claim.
+void(string charname, string account) Account_StampChr =
+{
+	string filename = strcat("chr/", charname, ".chr");
+	float f;
+	float i;
+	float stamped = FALSE;
+
+	if (!LoadCharacterFile(filename))
+		return;
+	if (!SaveFile_IsComplete(charname))
+		return;
+	if (!SaveFile_VerifyChecksum())
+		return;
+	if (ReadSaveString("ACCOUNT") == account)
+		return;
+
+	f = fopen(SaveFile_TempName(filename), FILE_WRITE);
+	if (f < 0)
+		return;
+
+	for (i = 0; i < save_line_count; i++)
+	{
+		// The checksum is recomputed on commit; any old ACCOUNT= is replaced below
+		if (substring(save_lines[i], 0, 9) == "CHECKSUM=")
+			continue;
+		if (substring(save_lines[i], 0, 8) == "ACCOUNT=")
+			continue;
+		fputs(f, save_lines[i], "\n");
+		if (save_lines[i] == "[SECURITY]")
+		{
+			SaveString(f, "ACCOUNT", account);
+			stamped = TRUE;
+		}
+	}
+	if (!stamped)
+	{
+		SaveSection(f, "SECURITY");
+		SaveString(f, "ACCOUNT", account);
+	}
+	fclose(f);
+
+	if (!SaveFile_CommitChr(filename))
+		print(strcat("^1Account: couldn't stamp ACCOUNT= into ", filename, "\n"));
+};
+
+// Character summary for one select-screen row, copied out of the parser globals.
+float sum_level;
+float sum_gender; // 0 = Male, 1 = Female
+float sum_renown;
+string sum_zone;
+float sum_lastplayed; // elapsed seconds, -1 = unknown
+float sum_helmet_visible;
+string sum_gear[9]; // main, off, armor, helmet, greaves, cape, boots, shoulders, gloves
+
+// Read one character's select-screen summary from its .chr (live, else .bak, verified
+// like Marriage_LoadSpouseFile). A damaged character still gets a row (name from the
+// account record, level 0) instead of failing the whole login.
+void(string charname) Account_LoadCharSummary =
+{
+	float i;
+	float day;
+	float sec;
+	float days;
+
+	sum_level = 0;
+	sum_gender = 0;
+	sum_renown = 0;
+	sum_zone = "";
+	sum_lastplayed = -1;
+	sum_helmet_visible = 1;
+	for (i = 0; i < 9; i++)
+		sum_gear[i] = "";
+
+	if (Character_LoadFileVerified(charname) != 1)
+		return;
+
+	sum_level = ReadSaveFloat("LEVEL", 0);
+	if (sum_level < 0)
+		sum_level = 0;
+	if (sum_level > 100)
+		sum_level = 100; // SAVE_MAX_LEVEL (defined below); display clamp only
+	if (ReadSaveString("GENDER") == "Female")
+		sum_gender = 1;
+	sum_renown = ReadSaveFloat("RENOWN", 0);
+	if (sum_renown < 0)
+		sum_renown = 0;
+	if (sum_renown > 255)
+		sum_renown = 255; // sent as a byte
+	sum_zone = ReadSaveString("ZONE");
+	sum_helmet_visible = ReadSaveFloat("HELMET_VISIBLE", 1);
+	if (sum_helmet_visible != 0)
+		sum_helmet_visible = 1;
+	sum_gear[0] = ReadSaveString("MAIN_HAND");
+	sum_gear[1] = ReadSaveString("OFF_HAND");
+	sum_gear[2] = ReadSaveString("ARMOR");
+	sum_gear[3] = ReadSaveString("HELMET");
+	sum_gear[4] = ReadSaveString("GREAVES");
+	sum_gear[5] = ReadSaveString("CAPE");
+	sum_gear[6] = ReadSaveString("BOOTS");
+	sum_gear[7] = ReadSaveString("SHOULDERS");
+	sum_gear[8] = ReadSaveString("GLOVES");
+
+	// Last played: the LASTPLAYED_* wall-clock stamp when present, else the older
+	// LASTLOGIN_DAYS at day precision, else unknown.
+	day = ReadSaveFloat("LASTPLAYED_DAY", 0);
+	sec = ReadSaveFloat("LASTPLAYED_SEC", 0);
+	if (day > 0)
+	{
+		Quest_UpdateNow();
+		sum_lastplayed = (quest_now_day - day) * 86400 + (quest_now_sec - sec);
+		if (sum_lastplayed < 0)
+			sum_lastplayed = 0; // server clock moved backwards
+	}
+	else
+	{
+		days = ReadSaveFloat("LASTLOGIN_DAYS", 0);
+		if (days > 0)
+		{
+			sum_lastplayed = (Marriage_TodayDays() - days) * 86400;
+			if (sum_lastplayed < 0)
+				sum_lastplayed = 0;
+		}
+	}
+};
+
+// Send the character list to an authenticated client: CSQC_CHARLIST header, then one
+// CSQC_CHARENTRY per character. Re-reads the .acc fresh so the list always matches the
+// server record. selected_slot -1 = default (LASTCHAR, else first character, else 255).
+void(entity p, float selected_slot) Account_SendCharList =
+{
+	float i;
+	float count;
+
+	if (Account_Load(p.account_name) != 1)
+	{
+		// Account record vanished or broke under an authed session: back to the login
+		// panel rather than a select screen with nothing behind it.
+		p.account_authed = FALSE;
+		p.account_name = "";
+		p.menu = MENU_LOGIN;
+		Account_AuthResult(p, 1, "Account save is corrupted, please contact an admin");
+		return;
+	}
+
+	if (selected_slot < 0)
+	{
+		selected_slot = Account_SlotOf(acc_lastchar);
+		if (selected_slot < 0)
+		{
+			for (i = 0; i < ACCOUNT_SLOTS; i++)
+			{
+				if (acc_char[i] != "")
+				{
+					selected_slot = i;
+					break;
+				}
+			}
+		}
+		if (selected_slot < 0)
+			selected_slot = 255;
+	}
+
+	count = Account_CountChars();
+
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_CHARLIST);
+	WriteByte(MSG_MULTICAST, count);
+	WriteByte(MSG_MULTICAST, ACCOUNT_MAX_CHARS);
+	WriteByte(MSG_MULTICAST, selected_slot);
+	multicast(p.origin, MULTICAST_ONE_R);
+
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+	{
+		if (acc_char[i] == "")
+			continue;
+
+		// Summary load clobbers the parser globals, never the acc_* strings.
+		Account_LoadCharSummary(acc_char[i]);
+
+		msg_entity = p;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_CHARENTRY);
+		WriteByte(MSG_MULTICAST, i);
+		WriteString(MSG_MULTICAST, acc_char[i]);
+		WriteShort(MSG_MULTICAST, sum_level);
+		WriteByte(MSG_MULTICAST, sum_gender);
+		WriteByte(MSG_MULTICAST, sum_renown);
+		WriteString(MSG_MULTICAST, sum_zone);
+		WriteFloat(MSG_MULTICAST, sum_lastplayed);
+		WriteByte(MSG_MULTICAST, sum_helmet_visible);
+		WriteString(MSG_MULTICAST, sum_gear[0]);
+		WriteString(MSG_MULTICAST, sum_gear[1]);
+		WriteString(MSG_MULTICAST, sum_gear[2]);
+		WriteString(MSG_MULTICAST, sum_gear[3]);
+		WriteString(MSG_MULTICAST, sum_gear[4]);
+		WriteString(MSG_MULTICAST, sum_gear[5]);
+		WriteString(MSG_MULTICAST, sum_gear[6]);
+		WriteString(MSG_MULTICAST, sum_gear[7]);
+		WriteString(MSG_MULTICAST, sum_gear[8]);
+		multicast(p.origin, MULTICAST_ONE_R);
+	}
+};
+
+// Shared front-door checks for AccountLogin / AccountLoginToken / CreateAccount, in the
+// same order the fused login handler used: name safety, failed-login throttle, reconnect
+// throttle, ban — all before any file access or password hashing. TRUE = may proceed.
+// The ban check is by account name now (bans are account-wide); a legacy banned.txt entry
+// naming a character still blocks that character at EnterWorld.
+float(entity p, string account) Account_FrontDoorOk =
+{
+	if (cvar("developer") > 0)
+		return FALSE;
+	if (p.classname == "player" || p.loggedin)
+		return FALSE;
+	if (strlen(account) < 1 || strlen(account) > CHARNAME_MAX || !CharName_IsSafe(account))
+	{
+		Account_AuthResult(p, 1, "Invalid account name");
+		return FALSE;
+	}
+	if (!Login_ThrottleOk(p))
+	{
+		Account_AuthResult(p, 1, "Too many failed login attempts, please wait a minute and try again");
+		return FALSE;
+	}
+	if (!Login_ReconnectOk(p, account))
+	{
+		Account_AuthResult(p, 1, "You are reconnecting too quickly. Please wait before logging in again.");
+		return FALSE;
+	}
+	if (Admin_IsBanned(account))
+	{
+		Account_AuthResult(p, 1, "You are banned from this server");
+		return FALSE;
+	}
+	return TRUE;
+};
+
+// Credentials verified: enter the authenticated select-screen state. The account must be
+// loaded in the acc_* globals. issue_token rotates the account token (password logins and
+// account creation, like the old password login did) and sends it to the client.
+void(entity p, float issue_token) Account_AuthSuccess =
+{
+	p.account_name = acc_name;
+	p.account_authed = TRUE;
+	p.auth_time = time;
+	p.menu = MENU_CHARSELECT;
+	Login_ClearAttempts(p);
+	if (issue_token)
+		IssueAccountToken(p);
+	Account_SendCharList(p, -1);
+};
+
+// Post-password checks shared by every front-door path, run only after the credential
+// verified so neither is an account-existence oracle. TRUE = may authenticate.
+float(entity p, string account) Account_PostAuthOk =
+{
+	if (Account_AlreadyOnline(p, account))
+	{
+		Account_AuthResult(p, 1, "Account already logged in");
+		return FALSE;
+	}
+	if (Account_GuidMultiInstance(p))
+		return FALSE;
+	return TRUE;
+};
+
+// Account login with password. No .acc but an unclaimed character of the same name whose
+// password verifies = lazy migration: the account is created around the character.
+void(string account, string password) CSEv_AccountLogin_ss =
+{
+	float loaded;
+	float chr_loaded;
+	string charname;
+	string file_password;
+	string file_token;
+	float i;
+
+	if (!Account_FrontDoorOk(self, account))
+		return;
+	if (password == "")
+	{
+		Account_AuthResult(self, 1, "Password required");
+		return;
+	}
+
+	loaded = Account_Load(account);
+	if (loaded == 1)
+	{
+		if (EncodePassword(account, password) != acc_password_hash)
+		{
+			Account_AuthResult(self, 1, "Incorrect password");
+			Login_FailedAttempt(self);
+			return;
+		}
+		Login_ClearAttempts(self);
+		if (!Account_PostAuthOk(self, acc_name))
+			return;
+		Account_AuthSuccess(self, TRUE);
+		return;
+	}
+	if (loaded < 0)
+	{
+		Account_AuthResult(self, 1, "Account save is corrupted, please contact an admin");
+		return;
+	}
+
+	// No account file: lazy claim of a pre-account character with this name, if any.
+	chr_loaded = Character_LoadFileVerified(account);
+	if (chr_loaded == 0)
+	{
+		Account_AuthResult(self, 1, "Account doesn't exist - use Create Account");
+		return;
+	}
+	if (chr_loaded < 0)
+	{
+		Account_AuthResult(self, 1, "Character save is corrupted, please contact an admin");
+		return;
+	}
+	if (ReadSaveString("ACCOUNT") != "")
+	{
+		// Already belongs to an account (under a different account name): the character
+		// has no password of its own any more, so there is nothing to claim here.
+		Account_AuthResult(self, 1, "That character belongs to an account - log in with your account name");
+		return;
+	}
+
+	charname = ReadSaveString("LOGINNAME");
+	file_password = ReadSaveString("PASSWORD");
+	file_token = ReadSaveString("TOKEN");
+
+	if (file_password != "")
+	{
+		if (EncodePassword(account, password) != file_password)
+		{
+			Account_AuthResult(self, 1, "Incorrect password");
+			Login_FailedAttempt(self);
+			return;
+		}
+	}
+	else
+	{
+		// Legacy character with no password line: whoever logs in first sets it, the
+		// same claim rule the fused handler had (completeness/checksum already verified
+		// above, so a truncated file can never reach this branch).
+		file_password = EncodePassword(account, password);
+	}
+	Login_ClearAttempts(self);
+	if (!Account_PostAuthOk(self, account))
+		return;
+
+	// Create the account around the character: same name, character in slot 1, hashes
+	// copied (the password salt is the username, so the copied hash verifies unchanged).
+	acc_name = account;
+	acc_password_hash = file_password;
+	acc_token_hash = file_token;
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+		acc_char[i] = "";
+	acc_char[0] = charname;
+	acc_lastchar = charname;
+	acc_created_day = Marriage_TodayDays();
+
+	if (!Account_Save())
+	{
+		Account_AuthResult(self, 1, "Couldn't create your account, please contact an admin");
+		return;
+	}
+	print(strcat("Account: migrated character ", charname, " into account ", account, "\n"));
+	Account_StampChr(charname, account);
+	Account_AuthSuccess(self, TRUE);
+};
+
+// "Use Last Login": account token instead of password, lands on the select screen with
+// the last character preselected. No token rotation, like the old token login. A
+// pre-update lastlogin token names a character, not an account, and simply fails here.
+void(string account, string token) CSEv_AccountLoginToken_ss =
+{
+	float loaded;
+
+	if (!Account_FrontDoorOk(self, account))
+		return;
+	if (token == "")
+	{
+		Account_AuthResult(self, 1, "Saved login is no longer valid, please log in with your password");
+		Login_FailedAttempt(self);
+		return;
+	}
+
+	loaded = Account_Load(account);
+	if (loaded < 0)
+	{
+		Account_AuthResult(self, 1, "Account save is corrupted, please contact an admin");
+		return;
+	}
+	if (loaded == 0 || acc_password_hash == "" || acc_token_hash == "" ||
+		digest_hex("SHA2-256", token) != acc_token_hash)
+	{
+		Account_AuthResult(self, 1, "Saved login is no longer valid, please log in with your password");
+		Login_FailedAttempt(self);
+		return;
+	}
+	Login_ClearAttempts(self);
+	if (!Account_PostAuthOk(self, acc_name))
+		return;
+	Account_AuthSuccess(self, FALSE);
+};
+
+// New account with no characters yet; creation of the first character happens on the
+// select screen. One namespace: the name may not collide with an account or a character.
+void(string account, string password) CSEv_CreateAccount_ss =
+{
+	float i;
+
+	if (!Account_FrontDoorOk(self, account))
+		return;
+	if (password == "")
+	{
+		Account_AuthResult(self, 1, "Please set a password");
+		return;
+	}
+	if (Account_FileExists(account, ".acc") || Account_FileExists(account, ".acc.bak") ||
+		Account_FileExists(account, ".chr") || Account_FileExists(account, ".chr.bak"))
+	{
+		Account_AuthResult(self, 1, "That name is already taken");
+		Login_FailedAttempt(self); // a wasted creation attempt counts against the throttle
+		return;
+	}
+	if (!Account_PostAuthOk(self, account))
+		return;
+
+	acc_name = account;
+	acc_password_hash = EncodePassword(account, password);
+	acc_token_hash = "";
+	for (i = 0; i < ACCOUNT_SLOTS; i++)
+		acc_char[i] = "";
+	acc_lastchar = "";
+	acc_created_day = Marriage_TodayDays();
+
+	if (!Account_Save())
+	{
+		Account_AuthResult(self, 1, "Couldn't create your account, please contact an admin");
+		return;
+	}
+	Account_AuthSuccess(self, TRUE);
+};
+
+// Rate limit + idle-timeout refresh for select-screen actions (enter / create / delete).
+float(entity p) Account_ActionOk =
+{
+	if (time < p.account_action_next)
+		return FALSE;
+	p.account_action_next = time + 0.5;
+	p.auth_time = time;
+	return TRUE;
+};
+
+// Enter the world as the character in this slot. Ownership, ban and already-online are
+// re-checked here from the freshly re-read account record; the load itself is the shared
+// core the old fused login handler used, minus the credential check (already done).
+void(float slot) CSEv_EnterWorld_f =
+{
+	string charname;
+
+	if (cvar("developer") > 0)
+		return;
+	if (!self.account_authed || self.loggedin || self.classname == "player")
+		return;
+	if (!Account_ActionOk(self))
+		return;
+
+	slot = floor(slot);
+	if (Account_Load(self.account_name) != 1)
+	{
+		self.account_authed = FALSE;
+		self.account_name = "";
+		self.menu = MENU_LOGIN;
+		Account_AuthResult(self, 1, "Account save is corrupted, please contact an admin");
+		return;
+	}
+	if (slot < 0 || slot >= ACCOUNT_SLOTS || acc_char[slot] == "")
+	{
+		Account_AuthResult(self, 1, "No character in that slot");
+		Account_SendCharList(self, -1);
+		return;
+	}
+	charname = acc_char[slot];
+
+	if (Admin_IsBanned(self.account_name) || Admin_IsBanned(charname))
+	{
+		Account_AuthResult(self, 1, "You are banned from this server");
+		return;
+	}
+	if (Social_FindPlayer(charname))
+	{
+		Account_AuthResult(self, 1, "That character is already online");
+		Account_SendCharList(self, slot);
+		return;
+	}
+
+	resume_is_transfer = FALSE;
+	if (!Character_LoadAndSpawn(charname))
+	{
+		// The core already sent the reason; stay on the select screen with a fresh list.
+		self.menu = MENU_CHARSELECT;
+		Account_SendCharList(self, slot);
+		return;
+	}
+
+	// Remember for preselection next login. acc_* still holds this account (the load
+	// core only clobbers the parser globals).
+	acc_lastchar = charname;
+	if (!Account_Save())
+		print(strcat("^1Account: couldn't save LASTCHAR for ", acc_name, "\n"));
+	self.auth_time = time;
+};
+
+// Create a character on the authenticated account and return to the select screen with
+// it selected (WoW style; entering the world is a separate EnterWorld). The character
+// is initialised on this entity and written through the normal save path, then the
+// entity is put back into select-screen state — it never spawns.
+void(string charname, string gender_in) CSEv_CreateCharacter_ss =
+{
+	float slot;
+	float i;
+
+	if (cvar("developer") > 0)
+		return;
+	if (!self.account_authed || self.loggedin || self.classname == "player")
+		return;
+	if (!Account_ActionOk(self))
+		return;
+
+	if (gender_in != "Male" && gender_in != "Female")
+	{
+		Account_AuthResult(self, 1, "Please choose Male or Female");
+		return;
+	}
+	if (strlen(charname) < 1)
+	{
+		Account_AuthResult(self, 1, "Please enter a character name");
+		return;
+	}
+	if (strlen(charname) > CHARNAME_MAX)
+	{
+		Account_AuthResult(self, 1, strcat("Character name cannot be longer than ", ftos(CHARNAME_MAX), " characters"));
+		return;
+	}
+	if (!CharName_IsSafe(charname))
+	{
+		Account_AuthResult(self, 1, "Character name contains invalid characters");
+		return;
+	}
+	if (Admin_IsBanned(charname))
+	{
+		Account_AuthResult(self, 1, "That character name is banned");
+		return;
+	}
+	// One namespace, and a name with any recoverable save left is still taken.
+	if (Account_FileExists(charname, ".chr") || Account_FileExists(charname, ".chr.bak") ||
+		Account_FileExists(charname, ".acc") || Account_FileExists(charname, ".acc.bak"))
+	{
+		Account_AuthResult(self, 1, "That character name is already taken");
+		Login_FailedAttempt(self);
+		return;
+	}
+
+	if (Account_Load(self.account_name) != 1)
+	{
+		self.account_authed = FALSE;
+		self.account_name = "";
+		self.menu = MENU_LOGIN;
+		Account_AuthResult(self, 1, "Account save is corrupted, please contact an admin");
+		return;
+	}
+	slot = Account_FirstFreeSlot();
+	if (slot < 0)
+	{
+		Account_AuthResult(self, 1, "Character limit reached");
+		Login_FailedAttempt(self);
+		return;
+	}
+
+	// Initialise a fresh character on this entity, exactly the starting state the old
+	// creation handler used, plus clearing everything a previous character on this
+	// client slot (logout-to-select) or a deleted same-name character could leave in
+	// the fields the save writes. classname/loggedin are set only so the save paths
+	// (CSEv_Player_SaveChar, Quest_SavePlayer) accept the entity; nothing thinks or
+	// spawns during this synchronous handler.
+	self.loginname = charname;
+	self.gender = gender_in;
+	self.password_hash = "";
+	self.token_hash = "";
+	self.spouse = "";
+	self.marry_day = 0;
+	self.marry_tp_day = 0;
+	self.marry_tp_sec = 0;
+	self.lastlogin_days = 0;
+	self.playtime_total = 0;
+	self.playtime_session_total = 0;
+	self.playtime_session_start = 0;
+	self.music = 0;
+	self.zonename = "";
+	self.lantern = 0;
+	self.camera_toggle = 0;
+	self.spawnloc = 0;
+	self.guildname = "";
+	self.is_admin = 0;
+
+	self.health = self.max_health = 100;
+	self.mana = self.max_mana = 25;
+	self.level = 1;
+	self.exp = 0;
+	self.exp_next = 100;
+	self.exp_oldnext = 0;
+	self.stamina = 100;
+	self.skillpoints = 25;
+	self.renown = 0;
+	self.gold = 0;
+	self.gold_bank = 0;
+
+	self.attack_power_min = 2;
+	self.attack_power_max = 6;
+	self.attack_speed = 1.2;
+	self.attack_stamina = 25;
+	self.attack_type = 1; // slashing weapon
+	self.attack_length = 64;
+	self.main_hand = "Broken Sword";
+	self.off_hand = "Broken Buckler";
+	self.blockvalue = 4;
+	self.projectile_power_min = 0;
+	self.projectile_power_max = 0;
+	self.spell_equipped = "None";
+	self.spell_power_min = 0;
+	self.spell_power_max = 0;
+
+	self.armorname = "Plain Clothes";
+	self.armorvalue = 0;
+	self.helmetname = "None";
+	self.helmetvalue = 0;
+	self.helmet_visible = 1;
+	self.greavesname = "None";
+	self.greavesvalue = 0;
+	self.capename = "None";
+	self.capevalue = 0;
+	self.bootsname = "None";
+	self.bootsvalue = 0;
+	self.shouldersname = "None";
+	self.shouldersvalue = 0;
+	self.glovesname = "None";
+	self.glovesvalue = 0;
+	self.ring1name = "None";
+	self.ring1value = 0;
+	self.ring2name = "None";
+	self.ring2value = 0;
+	self.necklacename = "None";
+	self.necklacevalue = 0;
+	self.hatchet_durability = 100;
+	self.pick_durability = 100;
+
+	self.pvp = 0;
+	self.pvpenable_count = 0;
+	self.pvp_autoflagged = 0;
+
+	self.skill_unarmed = 0;
+	self.skill_slash = 0;
+	self.skill_pierce = 0;
+	self.skill_bash = 0;
+	self.skill_stealth = 0;
+	self.skill_backstab = 0;
+	self.skill_offensivemagic = 0;
+	self.skill_defensivemagic = 0;
+	self.skill_neutralmagic = 0;
+	self.skill_endurance = 0;
+	self.skill_spellresist = 0;
+	self.skill_archery = 0;
+	self.skill_healthregen = 0;
+	self.skill_manaregen = 0;
+	self.skill_haggle = 0;
+	self.skill_climb = 0;
+	self.skill_swim = 0;
+	self.skill_acrobatic = 0;
+	self.skill_mining = 0;
+	self.skill_fishing = 0;
+	self.skill_woodcutting = 0;
+	self.skill_cooking = 0;
+
+	self.food_buff_type = 0;
+	self.food_damage_bonus = 0;
+	self.food_buff_finished = 0;
+	self.food_buff_paused = 0;
+	self.food_buff_client_synced = FALSE;
+
+	self.inv_count = 0;
+	for (i = 0; i < MAX_INVENTORY; i++)
+	{
+		self.inventory[i] = "";
+		self.inventory_count[i] = 0;
+	}
+	self.spell_count = 0;
+	for (i = 0; i < MAX_SPELLS; i++)
+		self.spell[i] = "";
+	self.player_quest_count = 0;
+	Hotbar_Clear(self);
+
+	// A deleted character of this name leaves nothing behind: friends/guild purged,
+	// stale stuck state removed, corrupt-file save blocks cleared for the fresh files.
+	Quest_ClearLoadFailed(charname);
+	fremove(strcat("chr/", charname, ".stk"));
+	fremove(strcat("chr/", charname, ".stk.bak"));
+	Social_PurgeNewCharacter(self);
+
+	self.classname = "player";
+	self.loggedin = TRUE;
+	save_silent = TRUE;
+	CSEv_Player_SaveChar(self, 1); // type 1: no old file, so the default spawn point is saved
+	save_silent = FALSE;
+	self.classname = "notloggedin";
+	self.loggedin = FALSE;
+
+	// Back to select-screen state, whatever the save did.
+	self.loginname = "";
+	self.gender = "";
+	self.spouse = "";
+	self.guildname = "";
+	self.inv_count = 0;
+	self.spell_count = 0;
+	self.player_quest_count = 0;
+	Hotbar_Clear(self);
+	self.health = self.max_health = 100;
+	self.menu = MENU_CHARSELECT;
+
+	if (!Account_FileExists(charname, ".chr"))
+	{
+		Account_AuthResult(self, 1, "Couldn't create the character, please contact an admin");
+		Account_SendCharList(self, -1);
+		return;
+	}
+
+	// Character file first, then the account slot: a crash between them leaves an
+	// orphan .chr (name burned, invisible) rather than a slot pointing at nothing.
+	acc_char[slot] = charname;
+	if (!Account_Save())
+	{
+		print(strcat("^1Account: created ", charname, " but couldn't add it to account ", acc_name, "\n"));
+		Account_AuthResult(self, 1, "Character created but couldn't be added to your account, please contact an admin");
+		Account_SendCharList(self, -1);
+		return;
+	}
+
+	Login_ClearAttempts(self);
+	Account_SendCharList(self, slot);
+};
+
+// Delete the character in this slot. The client already made the player type the name;
+// the server verifies it against the account record before touching anything.
+void(float slot, string typed_name) CSEv_DeleteCharacter_fs =
+{
+	string charname;
+
+	if (cvar("developer") > 0)
+		return;
+	if (!self.account_authed || self.loggedin || self.classname == "player")
+		return;
+	if (!Account_ActionOk(self))
+		return;
+
+	slot = floor(slot);
+	if (Account_Load(self.account_name) != 1)
+	{
+		self.account_authed = FALSE;
+		self.account_name = "";
+		self.menu = MENU_LOGIN;
+		Account_AuthResult(self, 1, "Account save is corrupted, please contact an admin");
+		return;
+	}
+	if (slot < 0 || slot >= ACCOUNT_SLOTS || acc_char[slot] == "")
+	{
+		Account_AuthResult(self, 1, "No character in that slot");
+		Account_SendCharList(self, -1);
+		return;
+	}
+	charname = acc_char[slot];
+	if (!Social_SameName(charname, typed_name))
+	{
+		Account_AuthResult(self, 1, "Name does not match");
+		return;
+	}
+	if (Social_FindPlayer(charname))
+	{
+		Account_AuthResult(self, 1, "That character is already online");
+		return;
+	}
+
+	// Account record first: once the slot is gone the character is unreachable even if
+	// a file delete below fails, and the name-reuse purge covers any leftovers.
+	acc_char[slot] = "";
+	if (Social_SameName(acc_lastchar, charname))
+		acc_lastchar = "";
+	if (!Account_Save())
+	{
+		Account_AuthResult(self, 1, "Couldn't delete the character, please contact an admin");
+		Account_SendCharList(self, -1);
+		return;
+	}
+
+	// Real deletion (fremove): every per-character file and its backup, so nothing can
+	// resurrect the character on a later login or claim.
+	fremove(strcat("chr/", charname, ".chr"));
+	fremove(strcat("chr/", charname, ".chr.bak"));
+	fremove(strcat("chr/", charname, ".qst"));
+	fremove(strcat("chr/", charname, ".qst.bak"));
+	fremove(strcat("chr/", charname, ".fri"));
+	fremove(strcat("chr/", charname, ".fri.bak"));
+	fremove(strcat("chr/", charname, ".stk"));
+	fremove(strcat("chr/", charname, ".stk.bak"));
+	Quest_ClearLoadFailed(charname);
+	Social_PurgeDeletedCharacter(charname); // guild roster/bank; a spouse self-repairs on login
+	print(strcat("Account: deleted character ", charname, " from account ", acc_name, "\n"));
+
+	Account_SendCharList(self, -1);
+};
+
+// ============================================================
 // HOTBAR (2026-12-04, sv_hotbar.qc)
 // ============================================================
 // One line per slot: HOTBAR_1=I:Health Potion (item), HOTBAR_2=S:Thorn (spell), HOTBAR_3= (empty).
@@ -734,6 +1907,13 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	// /played: fold the running session into the stored total first, so every
 	// full save persists a current total and the session restarts from here.
 	Played_Fold(targ);
+
+	// Character select "last played" (2026-12-15): every full save stamps the wall clock
+	// (UTC day + seconds, the quest/marriage-teleport pattern), which covers EnterWorld,
+	// logout, disconnect and map transfer without a separate stamp at each call site.
+	Quest_UpdateNow();
+	targ.lastplayed_day = quest_now_day;
+	targ.lastplayed_sec = quest_now_sec;
 	string filename;
 	float f;
 	float i;
@@ -840,6 +2020,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "GENDER", targ.gender);
 	SaveString(f, "SPOUSE", targ.spouse);
 	SaveFloat(f, "LASTLOGIN_DAYS", targ.lastlogin_days);
+	SaveFloat(f, "LASTPLAYED_DAY", targ.lastplayed_day); // character select: UTC day last played, 0 = never recorded
+	SaveFloat(f, "LASTPLAYED_SEC", targ.lastplayed_sec); // character select: seconds since midnight UTC last played
 	SaveFloat(f, "PLAYTIME", targ.playtime_total); // /played: total seconds played (folded above)
 	SaveFloat(f, "PLAYTIME_SESSION", targ.playtime_session_total); // current login, preserved across map transfers
 	SaveFloat(f, "MARRY_DAY", targ.marry_day); // marriage tab: day number this character married, 0 = never recorded
@@ -1068,11 +2250,20 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	SaveSection(f, "SECURITY");
 
-	if (targ.password_hash != "" && targ.password_hash != __NULL__)
-		SaveString(f, "PASSWORD", targ.password_hash);
+	// Character select (2026-12-15): credentials live in the account file now. A character
+	// saved while logged in via an account stamps ACCOUNT= (which also blocks the lazy-claim
+	// path from ever claiming it into another account) and writes no PASSWORD/TOKEN lines,
+	// so a migrated character's old per-character hashes disappear on its first save.
+	if (targ.account_name != "")
+		SaveString(f, "ACCOUNT", targ.account_name);
+	else
+	{
+		if (targ.password_hash != "" && targ.password_hash != __NULL__)
+			SaveString(f, "PASSWORD", targ.password_hash);
 
-	if (targ.token_hash != "" && targ.token_hash != __NULL__)
-		SaveString(f, "TOKEN", targ.token_hash);
+		if (targ.token_hash != "" && targ.token_hash != __NULL__)
+			SaveString(f, "TOKEN", targ.token_hash);
+	}
 
 	fclose(f);
 
@@ -1758,201 +2949,73 @@ float(string s) Save_IsKnownSpell =
 };
 
 // ============================================================
-// LOAD CHARACTER
+// LOAD CHARACTER (shared core)
 // ============================================================
 
-void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+// Load + spawn a character whose ownership the caller has already verified (EnterWorld
+// from the select screen, or a map transfer with the account token). This is the old
+// fused CSEv_ResumeCharacter_ss minus credential checks and throttles, which now live in
+// the account handlers above; ban, GUID multi-instance, GUID lock, file verification,
+// population, validation and social load are unchanged. Failures report through
+// CSQC_AUTHRESULT so the select screen can show them. Returns TRUE when in world.
+float(string LOGIN_NAME) Character_LoadAndSpawn =
 {
+	float i;
+	float loaded;
+	string file_guid;
+
 	resume_ok = FALSE;
 
 	if (cvar("developer") > 0)
-		return;
+		return FALSE;
 
 	// Already in the world, don't load another character over the live one
-	if (self.classname == "player")
-		return;
+	if (self.classname == "player" || self.loggedin)
+		return FALSE;
 
 	if (!CharName_IsSafe(LOGIN_NAME))
 	{
-		sprint(self, PRINT_HIGH, "Character doesn't exist\n");
-		return;
+		Account_AuthResult(self, 1, "Character doesn't exist");
+		return FALSE;
 	}
 
-	// Failed-password throttle runs before file access or password hashing.
-	if (!Login_ThrottleOk(self))
-	{
-		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
-		return;
-	}
-
-	// Reconnect throttle also runs before file access, hashing, and all character packets.
-	// Internal map-transfer resumes are not logouts and must never consume reconnect allowance.
-	if (!resume_is_transfer && !Login_ReconnectOk(self, LOGIN_NAME))
-	{
-		sprint(self, PRINT_HIGH, "^1You are reconnecting too quickly. Please wait before logging in again.\n");
-		return;
-	}
-
-	// Banned (sv_admin.qc, banned.txt): refuse before the character file is even read.
-	// This covers password login and token login, which both come through here.
+	// Banned (sv_admin.qc, banned.txt): account-wide, plus legacy character-name entries.
+	// Refuse before the character file is even read, as the old login handler did.
 	if (Admin_IsBanned(LOGIN_NAME))
 	{
-		sprint(self, PRINT_HIGH, "^1You are banned from this server\n");
-		return;
+		Account_AuthResult(self, 1, "You are banned from this server");
+		return FALSE;
+	}
+	if (self.account_name != "")
+	{
+		if (Admin_IsBanned(self.account_name))
+		{
+			Account_AuthResult(self, 1, "You are banned from this server");
+			return FALSE;
+		}
 	}
 
-	float i;
-	float restored_from_backup = FALSE; // TRUE once the .bak has been loaded instead of the live file
-
-	string filename;
-	string file_password;
-	string encoded_password;
-
-	filename = strcat("chr/", LOGIN_NAME, ".chr");
-
-	// ========================================================
-	// LOAD FILE
-	// ========================================================
-
-	// The live file can be missing even though the character exists: the atomic save
-	// moves it aside first (SaveFile_AtomicReplace), so a crash in the rename window —
-	// or an external delete — leaves only the .bak. Try the backup before giving up.
-	// The completeness / checksum checks below then run on the loaded backup lines,
-	// exactly as they do for a damaged live file.
-	if (!LoadCharacterFile(filename))
+	loaded = Character_LoadFileVerified(LOGIN_NAME);
+	if (loaded == 0)
 	{
-		if (!LoadCharacterFile(strcat(filename, ".bak")))
-		{
-			sprint(self, PRINT_HIGH, "Character doesn't exist\n");
-			return;
-		}
-		restored_from_backup = TRUE;
-		print("Character save was missing, restored from backup\n");
+		Account_AuthResult(self, 1, "Character doesn't exist");
+		return FALSE;
 	}
-
-	// A truncated or tampered save must never load as a half-empty character. Try the backup
-	// (the previous good copy, kept by the atomic save); refuse the login if that fails too.
-	// This runs before the password check below, so a truncated file can never fall into the
-	// "new character" branch and let anyone set a new password for the character.
-	if (!SaveFile_IsComplete(LOGIN_NAME))
+	if (loaded < 0)
 	{
-		if (!LoadCharacterFile(strcat(filename, ".bak")))
-		{
-			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
-			return;
-		}
-		if (!SaveFile_IsComplete(LOGIN_NAME))
-		{
-			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
-			return;
-		}
-		restored_from_backup = TRUE;
-		print("Character save was damaged, restored from backup\n");
-	}
-	if (!SaveFile_VerifyChecksum())
-	{
-		if (!LoadCharacterFile(strcat(filename, ".bak")))
-		{
-			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
-			return;
-		}
-		if (!SaveFile_VerifyChecksum())
-		{
-			sprint(self, PRINT_HIGH, "^1Character save is corrupted, please contact an admin\n");
-			return;
-		}
-		restored_from_backup = TRUE;
-		print("Character save was damaged, restored from backup\n");
-	}
-
-	// Put a restored backup back as the live file now, while its contents are validated
-	// and in memory: the end-of-login save below rewrites the live file anyway, but a
-	// login that then fails (wrong password, GUID lock) or a save that fails must never
-	// leave the character with no live file at all. When the live file exists but is
-	// corrupt the rename is refused (frename won't overwrite) and the login save below
-	// repairs it instead.
-	if (restored_from_backup)
-	{
-		if (frename(strcat(filename, ".bak"), filename) != 0)
-		{
-			// E6: the live file exists but is corrupt, so the rename was refused (frename
-			// won't overwrite). Remove the corrupt live file and retry: the backup in
-			// memory is already verified complete and checksum-valid, so this repairs the
-			// live file now instead of leaving it corrupt when the login below fails at
-			// the password or GUID-lock check (previously only a successful login's save
-			// repaired it). If the retry also fails the character still loads from the
-			// in-memory backup, and the end-of-login save rewrites the live file.
-			fremove(filename);
-			if (frename(strcat(filename, ".bak"), filename) != 0)
-				print("Character save was restored from backup, but the live file could not be rewritten yet\n");
-		}
+		Account_AuthResult(self, 1, "Character save is corrupted, please contact an admin");
+		return FALSE;
 	}
 
 	// ========================================================
 	// GUID CHECK
 	// ========================================================
 
-	string file_guid;
 	file_guid = ReadSaveString("GUID");
-
 	self.guid = infokey(self, INFOKEY_P_GUID);
 
-	if (cvar("sv_multilogin") == 0)
-	{
-		entity targ;
-
-		for (targ = world; (targ = find(targ, classname, "player")); )
-		{
-			if (targ != self && targ.guid == self.guid)
-			{
-				sprint(self, PRINT_HIGH, "You cannot run multiple instances of Tremor RPG on the same server\n");
-				dropclient(self);
-				return;
-			}
-		}
-	}
-
-	// ========================================================
-	// PASSWORD
-	// ========================================================
-
-	file_password = ReadSaveString("PASSWORD");
-	string file_token = ReadSaveString("TOKEN");
-
-	if (resume_by_token)
-	{
-		// "Use Last Login" and map transfers send the saved login token, not the password
-		if (file_password == "" || file_token == "" || LOGIN_PASSWORD == "" ||
-			digest_hex("SHA2-256", LOGIN_PASSWORD) != file_token)
-		{
-			sprint(self, PRINT_HIGH, "^1Saved login is no longer valid, please enter your password\n");
-			Login_FailedAttempt(self);
-			return;
-		}
-	}
-	else if (file_password != "")
-	{
-		encoded_password = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD);
-
-		if (encoded_password != file_password)
-		{
-			sprint(self, PRINT_HIGH, "^1Incorrect password\n");
-			Login_FailedAttempt(self);
-			return;
-		}
-	}
-	else
-	{
-		if (LOGIN_PASSWORD == "")
-		{
-			sprint(self, PRINT_HIGH, "^1Password required\n");
-			return;
-		}
-		file_password = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD);
-	}
-
-	// The password (or token) was right: a typo streak ends here.
-	Login_ClearAttempts(self);
+	if (Account_GuidMultiInstance(self))
+		return FALSE;
 
 	// ========================================================
 	// GUID LOCK
@@ -1962,12 +3025,14 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 
 	if (cvar("sv_guidlock") && file_guid != "" && file_guid != self.guid)
 	{
-		sprint(self, PRINT_HIGH, "^1This character is locked to another computer\n");
-		return;
+		Account_AuthResult(self, 1, "This character is locked to another computer");
+		return FALSE;
 	}
 
-	self.password_hash = file_password;
-	self.token_hash = file_token;
+	// Credentials live in the account file now; the entity carries none, so saves write
+	// ACCOUNT= instead of the legacy per-character PASSWORD/TOKEN lines.
+	self.password_hash = "";
+	self.token_hash = "";
 
 	// ========================================================
 	// CHARACTER
@@ -1977,6 +3042,8 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	self.gender = ReadSaveString("GENDER");
 	self.spouse = ReadSaveString("SPOUSE"); // "" on old saves: unmarried
 	self.lastlogin_days = ReadSaveFloat("LASTLOGIN_DAYS", 0); // 0 on old saves: never recorded
+	self.lastplayed_day = ReadSaveFloat("LASTPLAYED_DAY", 0); // 0 on old saves: never recorded
+	self.lastplayed_sec = ReadSaveFloat("LASTPLAYED_SEC", 0);
 	self.playtime_total = ReadSaveFloat("PLAYTIME", 0); // /played: 0 on old saves: no time recorded yet
 	self.playtime_session_total = ReadSaveFloat("PLAYTIME_SESSION", 0); // 0 on older saves; current login survives map transfers
 	self.marry_day = ReadSaveFloat("MARRY_DAY", 0); // 0 on old saves: never recorded (Marriage_DaysMarried falls back to the tracking start)
@@ -2420,40 +3487,45 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
 	Quest_SendLog(self);
 
 	// Marriage (2026-12-08): remember today's login, so a spouse can divorce unilaterally after
-	// MARRIAGE_DIVORCE_DAYS away. Password logins save right below (token); token logins save here.
+	// MARRIAGE_DIVORCE_DAYS away.
 	float today = Marriage_TodayDays();
+	float day_changed = FALSE;
 	if (self.lastlogin_days != today)
 	{
 		self.lastlogin_days = today;
-		if (resume_by_token)
-			CSEv_Player_SaveChar(self, 1);
+		day_changed = TRUE;
 	}
-	// A backup-restored character must be written back to the live file even when the login
-	// above didn't save (token login, same day): otherwise a live file the rename above
-	// couldn't repair stays missing/corrupt and every login needs the fallback. Password
-	// logins save below regardless.
-	else if (resume_by_token && restored_from_backup)
-		CSEv_Player_SaveChar(self, 1);
 
-	// A password login gets a new login token, which also invalidates any old one
-	if (!resume_by_token)
-	{
-		IssueLoginToken(self);
-		CSEv_Player_SaveChar(self, 1); // store the new token hash right away (and the login day)
-	}
+	// Entering from the select screen always saves once: it stamps ACCOUNT= and the
+	// last-played time and drops any legacy PASSWORD/TOKEN lines. A map transfer keeps
+	// the old token-login behaviour (save only when the login day changed or a backup
+	// was restored, so the live file is repaired) — SetChangeParms already saved.
+	if (!resume_is_transfer)
+		CSEv_Player_SaveChar(self, 1);
+	else if (day_changed || resume_restored)
+		CSEv_Player_SaveChar(self, 1);
 
 	// Friends list and guild; friends / guild members are told "has come online" on a login (sv_social.qc)
 	Social_PlayerLoaded(self, !resume_is_transfer);
 
 	resume_ok = TRUE;
+	return TRUE;
 };
 
-// "Use Last Login": same as a normal login, but checks the saved login token instead of a password
+// Retired front-door handlers (pre-character-select clients). They must not load anything,
+// and they must not reply with CSQC_AUTHRESULT: an old client has no dispatch case for
+// event 50, so the payload would be left unread and desync it. sprint + centerprint is a
+// defined, visible failure on every client version.
+void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+{
+	sprint(self, PRINT_HIGH, "^1Please update your client\n");
+	centerprint(self, "^1Please update your client\n");
+};
+
 void(string LOGIN_NAME, string LOGIN_TOKEN) CSEv_ResumeCharacterToken_ss =
 {
-	resume_by_token = TRUE;
-	CSEv_ResumeCharacter_ss(LOGIN_NAME, LOGIN_TOKEN);
-	resume_by_token = FALSE;
+	sprint(self, PRINT_HIGH, "^1Please update your client\n");
+	centerprint(self, "^1Please update your client\n");
 };
 
 // ============================================================

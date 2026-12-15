@@ -113,7 +113,7 @@ void(float health, float atbonfire, float player_menu) CameraOrbit_Update =
 	// disagreed. Resetting here matches the server and stops the "I start in
 	// third person" surprise. The event keeps the server in sync (it accepts it
 	// now that the menu is off).
-	if (player_menu == MENU_LOGIN)
+	if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
 		camorbit_was_login = TRUE;
 	else if (camorbit_was_login)
 	{

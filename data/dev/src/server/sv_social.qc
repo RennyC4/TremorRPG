@@ -3480,8 +3480,11 @@ void(entity p, float fresh) Social_PlayerLoaded =
 	}
 };
 
-// A brand new character: nothing may carry over from a deleted character that had the same name
-void(entity p) Social_NewCharacter =
+// Name-reuse purge for a brand new character: nothing may carry over from a deleted
+// character that had the same name. Split out of Social_NewCharacter for character-select
+// creation (2026-12-15), where the character is written to disk without entering the
+// world, so there must be no friends/guild/online-notice load (Social_PlayerLoaded).
+void(entity p) Social_PurgeNewCharacter =
 {
 	string gname = "";
 	float m;
@@ -3496,7 +3499,7 @@ void(entity p) Social_NewCharacter =
 	p.is_admin = 0; // a new character starts with no admin powers, even on a reused slot
 	p.playtime_total = 0; // /played: a fresh character starts at zero, never on a deleted one's time
 	p.playtime_session_total = 0;
-	p.playtime_session_start = 0; // Social_PlayerLoaded below restarts the clock
+	p.playtime_session_start = 0; // Social_PlayerLoaded restarts the clock on first entry
 
 	Friends_Clear(p);
 	// A new character starts with no friends, so a failed load recorded for this name must
@@ -3521,8 +3524,38 @@ void(entity p) Social_NewCharacter =
 		else
 			print("^1Social: couldn't save the guild file after purging ", p.loginname, "\n");
 	}
+};
 
+// A brand new character entering the world (legacy creation path)
+void(entity p) Social_NewCharacter =
+{
+	Social_PurgeNewCharacter(p);
 	Social_PlayerLoaded(p, TRUE);
+};
+
+// Guild cleanup for a character deleted from the select screen (2026-12-15): roster entry
+// removed now instead of waiting for a same-name recreation to purge it. A spouse's side
+// self-repairs on their next login (Marriage_Repair); friends lists are one-way and keep
+// the name, like a character who simply never logs in again.
+void(string pname) Social_PurgeDeletedCharacter =
+{
+	string gname = "";
+	float m;
+
+	Guild_Load();
+	m = Guild_MemberSlot(pname);
+	if (m >= 0)
+		gname = guild_name[gm_guild[m]];
+	if (Guild_PurgeName(pname))
+	{
+		if (Guild_Commit(gname))
+		{
+			if (gname != "" && Guild_Find(gname) < 0)
+				GBank_Wipe(gname);
+		}
+		else
+			print("^1Social: couldn't save the guild file after deleting ", pname, "\n");
+	}
 };
 
 // The player is leaving this node (logout, or moving to another map)

@@ -1,6 +1,14 @@
 //
 // 3D Character portrait
 //
+// Draw_3DPDoll(pos) is the character screen paper doll (gear from the doll_*
+// globals, synced from the local player in Player_Think, cl_player.qc).
+// Draw_3DPDollPreview(...) is the same doll parameterized for the character
+// select / create screens (cl_login.qc, 2026-12-15), where there is no local
+// player yet: gender and gear come from the character-list packet instead.
+// Both share the one doll entity; whichever drew last owns its pose/gear, and
+// Player_Think re-syncs the doll_* globals once back in the world.
+//
 
 void(entity ent, vector pos, vector canvas_size, float zoom) entdraw =
 {
@@ -30,11 +38,44 @@ string doll_cape;
 string doll_boots;
 string doll_shoulders;
 string doll_gloves;
+string doll_gender; // "Male" / "Female" body currently on the doll, "" before first draw
+float doll_helmet_visible; // preview honours the character's Show Helmet preference
+
+// Empty-slot sentinels are inconsistent in the save data ("" / "None" /
+// "Empty" / "Unarmed" / "Plain Clothes" depending on slot), so every slot
+// check goes through here instead of comparing against one spelling.
+float(string itemname) Doll_SlotEmpty =
+{
+	if (itemname == "")
+		return TRUE;
+	if (itemname == "None")
+		return TRUE;
+	if (itemname == "Empty")
+		return TRUE;
+	if (itemname == "Unarmed")
+		return TRUE;
+	if (itemname == "Plain Clothes")
+		return TRUE;
+	return FALSE;
+};
+
+entity() Doll_SpawnAttachment =
+{
+	entity att = spawn();
+	att.owner = doll;
+	att.drawflags = 7; // override engine lighting
+	att.abslight = 500; // new lighting level
+	return att;
+};
 
 void() Doll_ObjectDraw =
 {
 	vector org, ang, offset;
-	string gender = getstats(STAT_GENDER);
+	string gender = doll_gender;
+	string lname;
+	float is_arrow;
+	float matched;
+
 	if (!doll.skeletonindex)
 	{
 		doll.skeletonindex = skel_create(doll.modelindex);
@@ -46,69 +87,91 @@ void() Doll_ObjectDraw =
 	// draw weapon
 	//
 
-	if (doll_weapon != "" && doll_weapon != "Unarmed")
+	if (!Doll_SlotEmpty(doll_weapon))
 	{
 		if (!doll.weapon_vfx)
+			doll.weapon_vfx = Doll_SpawnAttachment();
+
+		lname = string_tolower(doll_weapon); // case insensitivity
+		matched = FALSE;
+
+		// Misc
+		if (doll_weapon == "Hatchet")
 		{
-			doll.weapon_vfx = spawn();
-			doll.weapon_vfx.owner = doll;
-			doll.weapon_vfx.drawflags = 7; // override engine lighting
-			doll.weapon_vfx.abslight = 500; // new lighting level
-			
+			setmodel(doll.weapon_vfx, "models/hatchet0.glb");
+			matched = TRUE;
 		}
+		if (doll_weapon == "Mining Pick")
+		{
+			setmodel(doll.weapon_vfx, "models/pick0.glb");
+			matched = TRUE;
+		}
+		if (doll_weapon == "Fishing Rod")
+		{
+			setmodel(doll.weapon_vfx, "models/fishrod.glb");
+			matched = TRUE;
+		}
+
+		// Swords
+		if (doll_weapon == "Broken Sword")
+		{
+			setmodel(doll.weapon_vfx, "models/sword0.glb");
+			matched = TRUE;
+		}
+		if (doll_weapon == "Short Sword")
+		{
+			setmodel(doll.weapon_vfx, "models/sword1.glb");
+			matched = TRUE;
+		}
+
+		// Daggers
+		if (doll_weapon == "Rusty Dagger")
+		{
+			setmodel(doll.weapon_vfx, "models/dagger0.glb");
+			matched = TRUE;
+		}
+
+		// Clubs
+		if (doll_weapon == "Wood Club")
+		{
+			setmodel(doll.weapon_vfx, "models/club0.glb");
+			matched = TRUE;
+		}
+
+		// Arrows
+		is_arrow = (strstrofs(lname, "arrow", 0) != -1);
+		if (is_arrow) // check if this is an arrow-type item
+		{
+			setmodel(doll.weapon_vfx, "models/quiver.glb");
+			matched = TRUE;
+		}
+
+		// Unknown weapon: clear the model instead of leaving the previous
+		// character's weapon in this character's hand (select screen switch)
+		if (!matched)
+			setmodel(doll.weapon_vfx, __NULL__);
+
+		//
+		// Draw it
+		//
+		if (is_arrow) // check if this is an arrow-type item
+			org = gettaginfo(doll, gettagindex(doll, "mixamorig:Spine1"));
 		else
-		{
-			string lname = string_tolower(doll_weapon); // case insensitivity
+			org = gettaginfo(doll, gettagindex(doll, "mixamorig:RightHand"));
 
-			// Misc
-			if (doll_weapon == "Hatchet")
-				setmodel(doll.weapon_vfx, "models/hatchet0.glb");
-			if (doll_weapon == "Mining Pick")
-				setmodel(doll.weapon_vfx, "models/pick0.glb");
-			if (doll_weapon == "Fishing Rod")
-				setmodel(doll.weapon_vfx, "models/fishrod.glb");
+		offset = '0 0 0';  // offset relative to the bone
+		if (gender == "Female")
+			offset = '0 10 0';
 
-			// Swords
-			if (doll_weapon == "Broken Sword")
-				setmodel(doll.weapon_vfx, "models/sword0.glb");
-			if (doll_weapon == "Short Sword")
-				setmodel(doll.weapon_vfx, "models/sword1.glb");
+		// local offset into world space
+		org += v_forward * offset_x;
+		org += v_right   * offset_y;
+		org += v_up      * offset_z;
+		doll.weapon_vfx.origin = org;
 
-			// Daggers
-			if (doll_weapon == "Rusty Dagger")
-				setmodel(doll.weapon_vfx, "models/dagger0.glb");
-
-			// Clubs
-			if (doll_weapon == "Wood Club")
-				setmodel(doll.weapon_vfx, "models/club0.glb");
-
-			// Arrows
-			float is_arrow = (strstrofs(lname, "arrow", 0) != -1);
-			if (is_arrow) // check if this is an arrow-type item
-				setmodel(doll.weapon_vfx, "models/quiver.glb");
-
-			//
-			// Draw it
-			//
-			if (is_arrow) // check if this is an arrow-type item
-				org = gettaginfo(doll, gettagindex(doll, "mixamorig:Spine1"));			
-			else
-				org = gettaginfo(doll, gettagindex(doll, "mixamorig:RightHand"));
-
-			offset = '0 0 0';  // offset relative to the bone
-			if (gender == "Female")
-				offset = '0 10 0';
-
-			// local offset into world space
-			org += v_forward * offset_x;
-			org += v_right   * offset_y;
-			org += v_up      * offset_z;
-			doll.weapon_vfx.origin = org;
-
-			// angles
-			ang = vectoangles(v_forward, v_up);
-			doll.weapon_vfx.angles = ang;
-		}
+		// angles
+		ang = vectoangles(v_forward, v_up);
+		doll.weapon_vfx.angles = ang;
 	}
 	else
 	{
@@ -120,45 +183,48 @@ void() Doll_ObjectDraw =
 	// draw offhand
 	//
 
-	if (doll_offhand != "" && doll_offhand != "Empty")
+	if (!Doll_SlotEmpty(doll_offhand))
 	{
 		if (!doll.offhand_vfx)
+			doll.offhand_vfx = Doll_SpawnAttachment();
+
+		matched = FALSE;
+
+		// Shields
+		if (doll_offhand == "Broken Buckler")
 		{
-			doll.offhand_vfx = spawn();
-			doll.offhand_vfx.owner = doll;
-			doll.offhand_vfx.drawflags = 7; // override engine lighting
-			doll.offhand_vfx.abslight = 500; // new lighting level
+			setmodel(doll.offhand_vfx, "models/shield0.glb");
+			matched = TRUE;
 		}
-		else
+		if (doll_offhand == "Flimsy Buckler")
 		{
-			//
-			// Models to draw
-			//
-
-			// Shields
-			if (doll_offhand == "Broken Buckler")
-				setmodel(doll.offhand_vfx, "models/shield0.glb");
-			if (doll_offhand == "Flimsy Buckler")
-				setmodel(doll.offhand_vfx, "models/shield1.glb");
-
-			// Bows
-			if (doll_offhand == "Short Bow")
-				setmodel(doll.offhand_vfx, "models/bow0.glb");
-
-			org = gettaginfo(doll, gettagindex(doll, "mixamorig:LeftHand"));
-			offset = '0 0 0';  // offset relative to the bone
-
-			// local offset into world space
-			org += v_forward * offset_x;
-			org += v_right   * offset_y;
-			org += v_up      * offset_z;
-
-			doll.offhand_vfx.origin = org;
-
-			// angles
-			ang = vectoangles(v_forward, v_up);
-			doll.offhand_vfx.angles = ang;
+			setmodel(doll.offhand_vfx, "models/shield1.glb");
+			matched = TRUE;
 		}
+
+		// Bows
+		if (doll_offhand == "Short Bow")
+		{
+			setmodel(doll.offhand_vfx, "models/bow0.glb");
+			matched = TRUE;
+		}
+
+		if (!matched)
+			setmodel(doll.offhand_vfx, __NULL__);
+
+		org = gettaginfo(doll, gettagindex(doll, "mixamorig:LeftHand"));
+		offset = '0 0 0';  // offset relative to the bone
+
+		// local offset into world space
+		org += v_forward * offset_x;
+		org += v_right   * offset_y;
+		org += v_up      * offset_z;
+
+		doll.offhand_vfx.origin = org;
+
+		// angles
+		ang = vectoangles(v_forward, v_up);
+		doll.offhand_vfx.angles = ang;
 	}
 	else
 	{
@@ -166,21 +232,15 @@ void() Doll_ObjectDraw =
 			setmodel(doll.offhand_vfx, __NULL__);
 	}
 
-
 	//
 	// draw armor
 	//
 
-	if (doll_armor != "Plain Clothes")
+	if (!Doll_SlotEmpty(doll_armor))
 	{
 		if (!doll.armor_vfx)
-		{
-			doll.armor_vfx = spawn();
-			doll.armor_vfx.owner = doll;
-			doll.armor_vfx.drawflags = 7; // override engine lighting
-			doll.armor_vfx.abslight = 500; // new lighting level
-		}
-		// The armor is skinned to the doll's skeleton: posed in Draw_3DPDoll (Armor_Pose),
+			doll.armor_vfx = Doll_SpawnAttachment();
+		// The armor is skinned to the doll's skeleton: posed in Doll_DrawScene (Armor_Pose),
 		// after the doll has turned for this frame
 	}
 	else
@@ -190,52 +250,54 @@ void() Doll_ObjectDraw =
 	}
 
 	//
-	// Draw helmet
+	// Draw helmet (hidden when the character's Show Helmet preference is off;
+	// the character screen passes TRUE, so it keeps showing the helmet there)
 	//
 
-	if (doll_helmet != "None")
+	if (!Doll_SlotEmpty(doll_helmet) && doll_helmet_visible)
 	{
 		if (!doll.helmet_vfx)
-		{
-			doll.helmet_vfx = spawn();
-			doll.helmet_vfx.owner = doll;
-			doll.helmet_vfx.drawflags = 7; // override engine lighting
-			doll.helmet_vfx.abslight = 500; // new lighting level
-		}
-		else
-		{
-			org = gettaginfo(doll, gettagindex(doll, "mixamorig:Head"));
-			offset = '0 0 0';  // offset relative to the bone
+			doll.helmet_vfx = Doll_SpawnAttachment();
 
-			//
-			// Models to draw
-			//
+		org = gettaginfo(doll, gettagindex(doll, "mixamorig:Head"));
+		offset = '0 0 0';  // offset relative to the bone
+		doll.helmet_vfx.scale = 1; // reset: the female hood scale must not stick to the next character
+		matched = FALSE;
 
-			if (doll_helmet == "Bandit Hood")
+		//
+		// Models to draw
+		//
+
+		if (doll_helmet == "Bandit Hood")
+		{
+			setmodel(doll.helmet_vfx, "models/helmet0.glb");
+			matched = TRUE;
+			if (gender == "Female")
 			{
-				setmodel(doll.helmet_vfx, "models/helmet0.glb");
-				if (gender == "Female")
-				{
-					doll.helmet_vfx.scale = 0.935;
-					offset = '0.95 0 -2.5';  // offset relative to the bone
-				}
+				doll.helmet_vfx.scale = 0.935;
+				offset = '0.95 0 -2.5';  // offset relative to the bone
 			}
-			
-			// local offset into world space
-			org += v_forward * offset_x;
-			org += v_right   * offset_y;
-			org += v_up      * offset_z;
-
-			doll.helmet_vfx.origin = org;
-
-			// angles
-			ang = vectoangles(v_forward, v_up);
-			doll.helmet_vfx.angles = ang;
-
-			// cloth: no wind in here, the doll turning sways it (cl_cloth.qc)
-			if (doll.helmet_vfx.model != "")
-				Cloth_HoodUpdate(doll.helmet_vfx, org, v_forward, v_right, v_up, doll.helmet_vfx.scale, CLOTH_F_ALWAYS);
 		}
+
+		if (!matched)
+			setmodel(doll.helmet_vfx, __NULL__);
+
+		// local offset into world space
+		org += v_forward * offset_x;
+		org += v_right   * offset_y;
+		org += v_up      * offset_z;
+
+		doll.helmet_vfx.origin = org;
+
+		// angles
+		ang = vectoangles(v_forward, v_up);
+		doll.helmet_vfx.angles = ang;
+
+		// cloth: no wind in here, the doll turning sways it (cl_cloth.qc)
+		if (doll.helmet_vfx.model != "")
+			Cloth_HoodUpdate(doll.helmet_vfx, org, v_forward, v_right, v_up, doll.helmet_vfx.scale, CLOTH_F_ALWAYS);
+		else
+			Cloth_Release(doll.helmet_vfx);
 	}
 	else
 	{
@@ -243,22 +305,18 @@ void() Doll_ObjectDraw =
 		{
 			Cloth_Release(doll.helmet_vfx);
 			setmodel(doll.helmet_vfx, __NULL__);
+			doll.helmet_vfx.scale = 1;
 		}
 	}
 
 	//
-	// greaves (2026-12-07): skinned, posed in Draw_3DPDoll like the armor
+	// greaves / boots / shoulders / gloves: skinned, posed in Doll_DrawScene like the armor
 	//
 
-	if (doll_greaves != "None" && doll_greaves != "")
+	if (!Doll_SlotEmpty(doll_greaves))
 	{
 		if (!doll.greaves_vfx)
-		{
-			doll.greaves_vfx = spawn();
-			doll.greaves_vfx.owner = doll;
-			doll.greaves_vfx.drawflags = 7; // override engine lighting
-			doll.greaves_vfx.abslight = 500; // new lighting level
-		}
+			doll.greaves_vfx = Doll_SpawnAttachment();
 	}
 	else
 	{
@@ -266,19 +324,10 @@ void() Doll_ObjectDraw =
 			setmodel(doll.greaves_vfx, __NULL__);
 	}
 
-	//
-	// boots (2026-12-07): skinned, posed in Draw_3DPDoll like the greaves
-	//
-
-	if (doll_boots != "None" && doll_boots != "")
+	if (!Doll_SlotEmpty(doll_boots))
 	{
 		if (!doll.boots_vfx)
-		{
-			doll.boots_vfx = spawn();
-			doll.boots_vfx.owner = doll;
-			doll.boots_vfx.drawflags = 7; // override engine lighting
-			doll.boots_vfx.abslight = 500; // new lighting level
-		}
+			doll.boots_vfx = Doll_SpawnAttachment();
 	}
 	else
 	{
@@ -286,19 +335,10 @@ void() Doll_ObjectDraw =
 			setmodel(doll.boots_vfx, __NULL__);
 	}
 
-	//
-	// shoulders (2026-12-07): skinned, posed in Draw_3DPDoll like the greaves
-	//
-
-	if (doll_shoulders != "None" && doll_shoulders != "")
+	if (!Doll_SlotEmpty(doll_shoulders))
 	{
 		if (!doll.shoulders_vfx)
-		{
-			doll.shoulders_vfx = spawn();
-			doll.shoulders_vfx.owner = doll;
-			doll.shoulders_vfx.drawflags = 7; // override engine lighting
-			doll.shoulders_vfx.abslight = 500; // new lighting level
-		}
+			doll.shoulders_vfx = Doll_SpawnAttachment();
 	}
 	else
 	{
@@ -306,19 +346,10 @@ void() Doll_ObjectDraw =
 			setmodel(doll.shoulders_vfx, __NULL__);
 	}
 
-	//
-	// gloves (2026-12-07): skinned, posed in Draw_3DPDoll like the greaves
-	//
-
-	if (doll_gloves != "None" && doll_gloves != "")
+	if (!Doll_SlotEmpty(doll_gloves))
 	{
 		if (!doll.gloves_vfx)
-		{
-			doll.gloves_vfx = spawn();
-			doll.gloves_vfx.owner = doll;
-			doll.gloves_vfx.drawflags = 7; // override engine lighting
-			doll.gloves_vfx.abslight = 500; // new lighting level
-		}
+			doll.gloves_vfx = Doll_SpawnAttachment();
 	}
 	else
 	{
@@ -327,18 +358,13 @@ void() Doll_ObjectDraw =
 	}
 
 	//
-	// cape (2026-12-07): cloth simulated, posed in Draw_3DPDoll after the doll turns
+	// cape: cloth simulated, posed in Doll_DrawScene after the doll turns
 	//
 
 	if (Cape_Model(doll_cape) != "")
 	{
 		if (!doll.cape_vfx)
-		{
-			doll.cape_vfx = spawn();
-			doll.cape_vfx.owner = doll;
-			doll.cape_vfx.drawflags = 7; // override engine lighting
-			doll.cape_vfx.abslight = 500; // new lighting level
-		}
+			doll.cape_vfx = Doll_SpawnAttachment();
 		if (doll.cape_vfx.model != Cape_Model(doll_cape))
 			setmodel(doll.cape_vfx, Cape_Model(doll_cape));
 	}
@@ -352,47 +378,19 @@ void() Doll_ObjectDraw =
 	}
 };
 
-void(vector pos) Draw_3DPDoll =
+// Shared doll render: pos/size are the viewport rect in screen coordinates
+// (already transformed by the caller), turn_rate is degrees per second.
+void(vector pos, vector size, float turn_rate) Doll_DrawScene =
 {
-	vector size = [150, 250];
-	sui_transform_box(pos, size);
-
-	string gender = getstats(STAT_GENDER);
-
-    if (!doll) // Call this one time so we're not spawning infinite entities
-    {
- 		doll = spawn();
-
-        precache_model("models/player_m.glb");
-        precache_model("models/player_f.glb");
-
-		if (gender == "Male")
-		{
-			setmodel(doll, "models/player_m.glb");
-			modelindex_player_m = doll.modelindex;
-		}
-		else
-		{
-			setmodel(doll, "models/player_f.glb");
-			modelindex_player_f = doll.modelindex;
-		}
-
-		doll.drawflags = 7; // override engine lighting
-		doll.abslight = 500; // new lighting level
-
-        setorigin(doll, '0 0 0');
-		doll.angles_y -= 180;
-	}
+	float dblink;
 
 	Doll_ObjectDraw();
 
-	doll.angles_y += 50 * frametime;
-	if (gender == "Female")
+	doll.angles_y += turn_rate * frametime;
+	if (doll_gender == "Female")
 		doll.frame1time += frametime / 2;
 	else
 		doll.frame1time += frametime;
-
-	size = [UI(175), UI(275)];
 
 	// Draw equippables
 	clearscene();
@@ -410,12 +408,16 @@ void(vector pos) Draw_3DPDoll =
 	}
 
 	if (doll.armor_vfx)
-	if (Armor_Pose(doll.armor_vfx, doll, Armor_SkinnedModel(doll_armor, doll.modelindex)))
 	{
-		entdraw(doll.armor_vfx, pos, size, -245);
-		addentity(doll.armor_vfx);
+		if (Armor_Pose(doll.armor_vfx, doll, Armor_SkinnedModel(doll_armor, doll.modelindex)))
+		{
+			entdraw(doll.armor_vfx, pos, size, -245);
+			addentity(doll.armor_vfx);
+		}
+		else
+			setmodel(doll.armor_vfx, __NULL__);
 	}
-	
+
 	if (doll.helmet_vfx)
 	{
 		entdraw(doll.helmet_vfx, pos, size, -245);
@@ -423,44 +425,55 @@ void(vector pos) Draw_3DPDoll =
 	}
 
 	if (doll.greaves_vfx)
-	if (Armor_Pose(doll.greaves_vfx, doll, Greaves_SkinnedModel(doll_greaves, doll.modelindex)))
 	{
-		entdraw(doll.greaves_vfx, pos, size, -245);
-		addentity(doll.greaves_vfx);
+		if (Armor_Pose(doll.greaves_vfx, doll, Greaves_SkinnedModel(doll_greaves, doll.modelindex)))
+		{
+			entdraw(doll.greaves_vfx, pos, size, -245);
+			addentity(doll.greaves_vfx);
+		}
+		else
+			setmodel(doll.greaves_vfx, __NULL__);
 	}
 
 	if (doll.boots_vfx)
-	if (Armor_Pose(doll.boots_vfx, doll, Boots_SkinnedModel(doll_boots, doll.modelindex)))
 	{
-		entdraw(doll.boots_vfx, pos, size, -245);
-		addentity(doll.boots_vfx);
+		if (Armor_Pose(doll.boots_vfx, doll, Boots_SkinnedModel(doll_boots, doll.modelindex)))
+		{
+			entdraw(doll.boots_vfx, pos, size, -245);
+			addentity(doll.boots_vfx);
+		}
+		else
+			setmodel(doll.boots_vfx, __NULL__);
 	}
 
 	if (doll.shoulders_vfx)
-	if (Armor_Pose(doll.shoulders_vfx, doll, Shoulders_SkinnedModel(doll_shoulders, doll.modelindex)))
 	{
-		entdraw(doll.shoulders_vfx, pos, size, -245);
-		addentity(doll.shoulders_vfx);
+		if (Armor_Pose(doll.shoulders_vfx, doll, Shoulders_SkinnedModel(doll_shoulders, doll.modelindex)))
+		{
+			entdraw(doll.shoulders_vfx, pos, size, -245);
+			addentity(doll.shoulders_vfx);
+		}
+		else
+			setmodel(doll.shoulders_vfx, __NULL__);
 	}
 
 	if (doll.gloves_vfx)
-	if (Armor_Pose(doll.gloves_vfx, doll, Gloves_SkinnedModel(doll_gloves, doll.modelindex)))
 	{
-		entdraw(doll.gloves_vfx, pos, size, -245);
-		addentity(doll.gloves_vfx);
+		if (Armor_Pose(doll.gloves_vfx, doll, Gloves_SkinnedModel(doll_gloves, doll.modelindex)))
+		{
+			entdraw(doll.gloves_vfx, pos, size, -245);
+			addentity(doll.gloves_vfx);
+		}
+		else
+			setmodel(doll.gloves_vfx, __NULL__);
 	}
 
 	// blink (2026-12-08): eyelid patch, skinned like the armor (Blink_Stage, cl_customdefs.qc)
-	float dblink = Blink_Stage(doll);
+	dblink = Blink_Stage(doll);
 	if (dblink)
 	{
 		if (!doll.eyelid_vfx)
-		{
-			doll.eyelid_vfx = spawn();
-			doll.eyelid_vfx.owner = doll;
-			doll.eyelid_vfx.drawflags = 7; // override engine lighting
-			doll.eyelid_vfx.abslight = 500; // new lighting level
-		}
+			doll.eyelid_vfx = Doll_SpawnAttachment();
 		if (Armor_Pose(doll.eyelid_vfx, doll, Eyelids_Model(doll.modelindex, dblink)))
 		{
 			entdraw(doll.eyelid_vfx, pos, size, -245);
@@ -475,9 +488,105 @@ void(vector pos) Draw_3DPDoll =
 		entdraw(doll.cape_vfx, pos, size, -245);
 		addentity(doll.cape_vfx);
 	}
-	
+
 	entdraw(doll, pos, size, -245); // draw main character
 	addentity(doll);
 
 	renderscene();
+};
+
+// Point the doll at a gender + gear set, switching the body model (and its
+// skeleton) when the gender changes. The select screen flips between male
+// and female characters, which the old spawn-once doll could not do.
+void(string gender, string weapon, string offhand, string armor, string helmet, string greaves, string cape, string boots, string shoulders, string gloves, float helmet_visible) Doll_SetPreview =
+{
+	doll_weapon = weapon;
+	doll_offhand = offhand;
+	doll_armor = armor;
+	doll_helmet = helmet;
+	doll_greaves = greaves;
+	doll_cape = cape;
+	doll_boots = boots;
+	doll_shoulders = shoulders;
+	doll_gloves = gloves;
+	doll_helmet_visible = helmet_visible;
+
+	if (!doll) // Call this one time so we're not spawning infinite entities
+	{
+		doll = spawn();
+
+		precache_model("models/player_m.glb");
+		precache_model("models/player_f.glb");
+
+		doll.drawflags = 7; // override engine lighting
+		doll.abslight = 500; // new lighting level
+
+		setorigin(doll, '0 0 0');
+		doll.angles_y -= 180;
+		doll_gender = ""; // force the body setup below
+	}
+
+	if (doll_gender != gender)
+	{
+		if (gender == "Male")
+		{
+			setmodel(doll, "models/player_m.glb");
+			modelindex_player_m = doll.modelindex;
+		}
+		else
+		{
+			setmodel(doll, "models/player_f.glb");
+			modelindex_player_f = doll.modelindex;
+		}
+		doll_gender = gender;
+
+		// The skeleton belongs to the old body model: drop it and let
+		// Doll_ObjectDraw recreate it (with the Idle frame) for the new one.
+		if (doll.skeletonindex)
+		{
+			skel_delete(doll.skeletonindex);
+			doll.skeletonindex = 0;
+		}
+		doll.frame = 0;
+		doll.frame1time = 0;
+
+		// Attachment scales are per-body (female hood 0.935): reset them so
+		// nothing from the previous character sticks to this one. Models are
+		// re-picked from the gear names every frame in Doll_ObjectDraw, and
+		// skinned pieces re-pose against the new skeleton in Doll_DrawScene.
+		if (doll.helmet_vfx)
+			doll.helmet_vfx.scale = 1;
+		if (doll.weapon_vfx)
+			doll.weapon_vfx.scale = 1;
+		if (doll.offhand_vfx)
+			doll.offhand_vfx.scale = 1;
+	}
+};
+
+// Character select / create preview (cl_login.qc): pos/size are the viewport
+// rect in the caller's frame, turn_rate degrees per second (30 on select).
+void(vector pos, vector size, string gender, string weapon, string offhand, string armor, string helmet, string greaves, string cape, string boots, string shoulders, string gloves, float helmet_visible, float turn_rate) Draw_3DPDollPreview =
+{
+	sui_transform_box(pos, size);
+	Doll_SetPreview(gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible);
+	Doll_DrawScene(pos, size, turn_rate);
+};
+
+// Character screen paper doll: gear from the doll_* globals (Player_Think),
+// gender from the stat, helmet always shown as before, original viewport
+// size and turntable speed.
+void(vector pos) Draw_3DPDoll =
+{
+	vector size = [150, 250];
+	string gender;
+
+	sui_transform_box(pos, size);
+
+	if (getstats(STAT_GENDER) == "Male")
+		gender = "Male";
+	else
+		gender = "Female";
+
+	Doll_SetPreview(gender, doll_weapon, doll_offhand, doll_armor, doll_helmet, doll_greaves, doll_cape, doll_boots, doll_shoulders, doll_gloves, TRUE);
+	Doll_DrawScene(pos, [UI(175), UI(275)], 50);
 };

@@ -1569,10 +1569,17 @@ void(entity player, string type, string target, float amount) Quest_Event =
 // Quest_SavePlayer refuses while this is set, so a refused load can never be followed by a
 // save that overwrites the corrupt file with an empty quest list. Cleared by a later
 // successful load of the same name. Single slot: two players failing at once keeps only the
-// latest name (rare; both failures are logged). Note this also blocks a brand-new character
-// that reuses the name while both copies are still corrupt — the file is unrecoverable from
-// disk either way, so it stays blocked until an admin repairs it.
+// latest name (rare; both failures are logged). Character-select creation/deletion also
+// clears it (Quest_ClearLoadFailed): a deleted character's files are removed outright, and
+// a brand-new character reusing a name starts with a fresh empty .qst either way.
 string quest_load_failed_name;
+
+// Allow a fresh .qst save for this name (character created/deleted on the select screen)
+void(string pname) Quest_ClearLoadFailed =
+{
+	if (quest_load_failed_name == pname)
+		quest_load_failed_name = "";
+};
 
 void(entity player) Quest_SavePlayer =
 {

@@ -2244,12 +2244,19 @@ const float MENU_QUESTPREVIEW = 9; // for NPC interaction
 const float MENU_SOCIAL = 10; // user social screen: friends, guild, emotes (sv_social.qc)
 const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (sv_guildbank.qc)
 const float MENU_COOKING = 12; // recipe list while resting at a bonfire (sv_job_cooking.qc)
+const float MENU_CHARSELECT = 13; // character select / create / delete (account authed, not in world; sv_saveload.qc)
 
 .float button3_pressed;
 
 .string guid; // guid security
 .float loggedin; // user successfully logged in
 .string loginname; // enforce this on the player
+.string account_name; // account this session authenticated as (chr/<account>.acc), "" = not authenticated (2026-12-15 character select)
+.float account_authed; // TRUE once the account password/token verified; character select state, not in world
+.float auth_time; // server time of account auth / last select-screen action; idle at select > 600s is dropped
+.float account_action_next; // rate limit for EnterWorld / CreateCharacter / DeleteCharacter attempts
+.float lastplayed_day; // UTC day number this character last played, 0 = never recorded; saved in chr/<name>.chr as LASTPLAYED_DAY
+.float lastplayed_sec; // seconds since midnight UTC of the last play stamp; saved as LASTPLAYED_SEC
 .string password; // unused, the plaintext password is no longer kept
 .string password_hash; // EncodePassword() result, what's stored in the save
 .string token_hash; // SHA2-256 of the client's saved login token

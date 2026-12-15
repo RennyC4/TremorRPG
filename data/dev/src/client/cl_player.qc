@@ -1007,8 +1007,9 @@ void() sParms_Read =
 	float v = fopen("sparms", FILE_READ); // read sParms
 	if (v >= 0) // fopen returns -1 on failure
 	{
-		if ((line = fgets(v))) // skip first line
-		if ((line = fgets(v))) // skip second line
+		if ((line = fgets(v))) // skip account line
+		if ((line = fgets(v))) // skip character line
+		if ((line = fgets(v))) // skip token line
 		if ((line = fgets(v)))
 			sparm1 = line;
 		if ((line = fgets(v)))
@@ -1037,8 +1038,9 @@ void() sParms_Write =
 
     if (v >= 0) // fopen returns -1 on failure
     {
-        fputs(v, LOGIN_NAME, "\n");
-        fputs(v, LOGIN_TOKEN, "\n"); // login token for the map transfer, never the password
+        fputs(v, LOGIN_NAME, "\n"); // account name
+        fputs(v, LOGIN_CHARACTER, "\n"); // character being played
+        fputs(v, LOGIN_TOKEN, "\n"); // account login token for the map transfer, never the password
 
         fputs(v, sparm1, "\n");
         fputs(v, sparm2, "\n");
@@ -1247,8 +1249,8 @@ void() Player_Screen =
 	{
 		setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale")); // enable mouse cursor when menus are active
 
-		if (player_menu == MENU_LOGIN)
-			User_LoginScreen();
+		if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
+			User_LoginScreen(); // account panel / character select (cl_login.qc)
 		else
 		{
 			Player_DayNightHandler(); // keep the time-of-day tint under menus too, so it doesn't pop when one opens
@@ -1518,7 +1520,7 @@ void() Player_Screen =
 	// during gameplay, while idle, and above menu panels. Never on the login screen:
 	// STAT_HEALTH still holds the last character's value there, which left the whole
 	// buff/debuff column floating over the login panel.
-	if (getstatf(STAT_HEALTH) > 0 && player_menu != MENU_LOGIN)
+	if (getstatf(STAT_HEALTH) > 0 && player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT)
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		sui_push_frame([0, 0], [g_width, g_height]);
@@ -1937,7 +1939,7 @@ void() FootstepThink =
 
     if (!(self.flags & FL_ONGROUND))
         return;
-	if (player_menu == MENU_LOGIN)
+	if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
 		return;
 	if (self.anistate == ANISTATE_STEPCOUNTER || self.anistate == ANISTATE_DODGE)
 		return;

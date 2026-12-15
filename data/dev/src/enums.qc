@@ -417,7 +417,15 @@ string(string tname) GBank_CleanTabName =
 // The engine's say / say_team (messagemode, messagemode2) are retired: the server ignores them.
 //
 #define CSQC_CHAT 40 // byte type, string name, string text, [entity speaker for say / yell]
-#define CSQC_FOODBUFF 47 // byte food type, float duration in seconds. Next free CGAMEPACKET id: 48
+#define CSQC_FOODBUFF 47 // byte food type, float duration in seconds
+
+//
+// Character select (2026-12-15): account login -> character list -> enter world.
+// Shared between SSQC and CSQC; payloads must match sv_saveload.qc / cl_login.qc exactly.
+//
+#define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
+#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves)
+#define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message. Next free CGAMEPACKET id: 51
 
 //
 // Cooking and food buffs (sv_job_cooking.qc, sv_items.qc, cl_cooking.qc, cl_social.qc)

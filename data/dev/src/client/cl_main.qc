@@ -740,14 +740,17 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 		return TRUE;
 	if (GBank_EnterKey(evtype, scanx)) // same for the guild bank's tab name field (cl_guildbank.qc)
 		return TRUE;
+	// Enter on the account / character select screens (cl_login.qc): login, enter world, create
+	if (Login_EnterKey(evtype, scanx))
+		return TRUE;
 
 	// Send input to UI if a menu is active, or cursor mode is toggled on
-	// (the login screen sends input to the UI itself further down, don't send it twice)
-	if ((player_menu > 1 || cursor_mode) && player_menu != MENU_LOGIN)
+	// (the login/select screens send input to the UI themselves further down, don't send it twice)
+	if ((player_menu > 1 || cursor_mode) && player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT)
 		sui_input_event(evtype, scanx, chary, devid);
 
-	// Normal gameplay input handling
-	if (player_menu != MENU_LOGIN)
+	// Normal gameplay input handling (never on the account / character select screens)
+	if (player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT)
 	{
 		switch (evtype)
 		{
@@ -1204,6 +1207,15 @@ void() CSQC_Parse_Event =
 		string token = readstring();
 		User_ReceiveLoginToken(token_name, token);
 	}
+	// character select (cl_login.qc): list header, one entry per character,
+	// auth result for the panel status line. Routed explicitly like the
+	// social ranges above: an unrouted event desyncs the client.
+	if (event == CSQC_CHARLIST)
+		Login_ParseCharList();
+	if (event == CSQC_CHARENTRY)
+		Login_ParseCharEntry();
+	if (event == CSQC_AUTHRESULT)
+		Login_ParseAuthResult();
 	if (event == CSQC_WRITESPARM)
 		sParms_Write();
 	if (event == CSQC_READSPARM)

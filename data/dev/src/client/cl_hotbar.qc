@@ -195,7 +195,7 @@ void(float slot) Hotbar_Activate =
 {
 	float player_menu = getstatf(STAT_MENU);
 
-	if (!getstatf(STAT_LOGGEDIN) || player_menu == MENU_LOGIN)
+	if (!getstatf(STAT_LOGGEDIN) || player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
 		return;
 
 	// Choosing a slot for an item / spell: this is the slot

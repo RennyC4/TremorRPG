@@ -2243,7 +2243,7 @@ void(float player_menu) Social_BeginFrame =
 // End of the HUD frame: the windows that float over the game
 void(float player_menu) Social_DrawOverlays =
 {
-	if (player_menu == MENU_LOGIN)
+	if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
 		return;
 	if (!getstatf(STAT_LOGGEDIN))
 		return;

@@ -11,6 +11,11 @@ void(entity npc, entity player, float farewell) NPC_PlayVoice;
 
 void() CSEv_ShutDownMenus =
 {
+	// The login / character select screens are server-driven state, not closable menus:
+	// shutting them down from the client would strand the player with no screen.
+	if (self.menu == MENU_LOGIN || self.menu == MENU_CHARSELECT)
+		return;
+
 	Client_PlaySound(self, "menu/menu_close.wav");
 
 	// Leaving an NPC window: the NPC says goodbye (sv_npc.qc)
@@ -33,7 +38,7 @@ void() ClientKill = {};
 void() SetNewParms = {};
 void(float elapsedtime) SV_PausedTic = {};
 void() info_player_start = {};
-void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss;
+float(string charname) Character_LoadAndSpawn; // sv_saveload.qc: shared load+spawn core (caller verified ownership)
 
 #define player_dimension_hit 1
 #define player_dimension_solid 2
@@ -388,6 +393,8 @@ void() Player_RemoveCrouch =
 
 void() CSEv_PlayerJump =
 {
+    if (!self.loggedin)
+        return;
     if (self.bonfire)
         return;
     if (self.dodge_finished > time)
@@ -463,6 +470,8 @@ void() CSEv_PlayerJump =
 
 void(float whichdir) CSEv_PlayerDodge_f =
 {
+	if (!self.loggedin)
+		return;
 	if (self.bonfire)
 		return;
 	if (self.spellani_finished > time)
@@ -746,9 +755,9 @@ void() CSEv_PlayerShowQuestLog =
 };
 
 // called from CSQC button
-void() CSEv_PlayerShowBuySell = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BUYSELL;};
-void() CSEv_PlayerShowDialogue = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_DIALOGUE;};
-void() CSEv_PlayerShowBanking = {Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BANKING;};
+void() CSEv_PlayerShowBuySell = {if (!self.loggedin) return; Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BUYSELL;};
+void() CSEv_PlayerShowDialogue = {if (!self.loggedin) return; Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_DIALOGUE;};
+void() CSEv_PlayerShowBanking = {if (!self.loggedin) return; Client_PlaySound(self, "menu/menu_next.wav");self.menu = MENU_BANKING;};
 
 void() CSEv_CookingOpen =
 {
@@ -763,6 +772,8 @@ void() CSEv_CookingOpen =
 // called from CSQC (PVP button)
 void() CSEv_User_TogglePVP_ =
 {
+	if (!self.loggedin)
+		return;
 	if (self.deadflag != DEAD_NO)
 		return;
 	if (self.pvp_autoflagged)
@@ -1632,6 +1643,19 @@ void() PlayerPostThink =
 	if (cvar("developer") > 0)
 		return;
 
+	// Character select idle timeout (2026-12-15): an authenticated session sitting on
+	// the select screen holds the account's one login, so drop it after
+	// ACCOUNT_IDLE_TIMEOUT without a select action (auth_time refreshes on each one).
+	if (self.account_authed && !self.loggedin && self.auth_time > 0)
+	{
+		if (time - self.auth_time > ACCOUNT_IDLE_TIMEOUT)
+		{
+			sprint(self, PRINT_HIGH, "^1Disconnected for idling on the character select screen\n");
+			dropclient(self);
+			return;
+		}
+	}
+
 	PlayerPostThink_Game();
 
 	// Last, so the update sent for this tick includes what PostThink itself changed (animation state, landing,
@@ -2286,6 +2310,16 @@ void() PutClientInServer =
     if (cvar("developer") > 0)
         return;
 
+    // Character select (2026-12-15): a reused client slot must never inherit the
+    // previous occupant's authenticated account session. Cleared here and in
+    // ClientDisconnect; a map transfer re-authenticates from sparms in
+    // CSEv_ResumeCharacterMapTransfer_sss.
+    self.account_name = "";
+    self.account_authed = FALSE;
+    self.auth_time = 0;
+    self.account_action_next = 0;
+    self.loginname = "";
+
     player_chain_add(self);
 
     // IMPORTANT: Register sender first
@@ -2398,12 +2432,36 @@ void() ClientDisconnect =
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
 	Social_PlayerLeft(self); // friends / guild members see them go, social state cleared for the next client (sv_social.qc)
 
+	// A cast/combat state left running would carry over to whoever gets this slot next
+	// (and, since character select, to the next character entered after a logout).
+	self.cast_finished = 0;
+	self.cast_finished_spell = "";
+	self.melee_finished = 0;
+	self.dodge_finished = 0;
+	self.stagger_finished = 0;
+	self.anistate = ANISTATE_NONE;
+	self.healthpot_heal_remaining = 0;
+	self.manapot_heal_remaining = 0;
+	self.levitate_finished = 0;
+	self.godmode_finished = 0;
+	self.incombat = FALSE;
+	self.effects = 0;
+	self.alpha = 1;
+	self.colormod_x = self.colormod_y = self.colormod_z = 1;
+
 	player_chain_remove(self); // clean up removed player
 	setmodel (self, string_null);
 	self.modelindex = 0;
 	self.solid = SOLID_NOT;
 	self.classname = "notloggedin";
 	self.loggedin = FALSE;
+	// Character select (2026-12-15): the account session ends with the connection; the
+	// next occupant of this slot starts unauthenticated (also cleared in PutClientInServer).
+	self.account_name = "";
+	self.account_authed = FALSE;
+	self.auth_time = 0;
+	self.account_action_next = 0;
+	self.loginname = "";
 	WipeParms();
 	self.SendEntity = 0; // wipe this so CSQC can clean up player ents
 
@@ -2415,38 +2473,83 @@ void() ClientDisconnect =
 // Saving / Loading / Map Transfer / Character creation
 //
 
-void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_ss =
+// Map transfer resume (2026-12-15 character select): sparms now carry account +
+// character + account token. The token is verified against the account record and the
+// character must be on that account; selection is bypassed entirely and the character
+// loads directly, exactly like the old token resume. Any failure lands on the login
+// panel (auth failed) or the select screen (auth fine, character load failed) instead
+// of spawning.
+void(string account, string charname, string token) CSEv_ResumeCharacterMapTransfer_sss =
 {
+	float loaded;
+
 	if (cvar("developer") > 0)
 		return;
 
-	if (!LOGIN_NAME) // local user tampered with lastlogin
-	{
-		sprint(self, PRINT_HIGH, "Error: Last login is invalid\n");
-		dropclient(self);
-		return;
-	}
-
 	// Only valid while transferring between maps
-	if (self.classname == "player")
+	if (self.classname == "player" && self.loggedin)
 		return;
 
-	self.loginname = LOGIN_NAME;
-	self.netname = LOGIN_NAME;
-
-	// The client sends its saved login token here, never the password.
-	// CSEv_ResumeCharacter_ss also does the GUID lock check.
-	resume_by_token = TRUE;
-	resume_is_transfer = TRUE; // no "has come online" for friends (sv_social.qc)
-	CSEv_ResumeCharacter_ss(LOGIN_NAME, LOGIN_PASSWORD);
-	resume_by_token = FALSE;
-	resume_is_transfer = FALSE;
-
-	// Resuming failed (bad token / guid lock), send them back to the login screen instead of spawning them
-	if (!resume_ok)
+	if (account == "" || charname == "" || token == "" ||
+		strlen(account) > CHARNAME_MAX || strlen(charname) > CHARNAME_MAX ||
+		!CharName_IsSafe(account) || !CharName_IsSafe(charname))
 	{
 		self.loggedin = FALSE;
 		PlayerSpawn(0);
+		Account_AuthResult(self, 1, "Saved login is no longer valid, please log in with your password");
+		return;
+	}
+
+	if (Admin_IsBanned(account) || Admin_IsBanned(charname))
+	{
+		self.loggedin = FALSE;
+		PlayerSpawn(0);
+		Account_AuthResult(self, 1, "You are banned from this server");
+		return;
+	}
+
+	loaded = Account_Load(account);
+	if (loaded != 1 || acc_password_hash == "" || acc_token_hash == "" ||
+		digest_hex("SHA2-256", token) != acc_token_hash ||
+		Account_SlotOf(charname) < 0)
+	{
+		// Bad token, unknown account, or a character that isn't on the account (old
+		// sparms from before the update land here too): fail safe to the login panel.
+		Login_FailedAttempt(self);
+		self.account_name = "";
+		self.account_authed = FALSE;
+		self.loggedin = FALSE;
+		PlayerSpawn(0);
+		Account_AuthResult(self, 1, "Saved login is no longer valid, please log in with your password");
+		return;
+	}
+
+	if (Account_AlreadyOnline(self, acc_name))
+	{
+		self.loggedin = FALSE;
+		PlayerSpawn(0);
+		Account_AuthResult(self, 1, "Account already logged in");
+		return;
+	}
+
+	self.account_name = acc_name;
+	self.account_authed = TRUE;
+	self.auth_time = time;
+	self.loginname = charname;
+	self.netname = charname;
+
+	resume_is_transfer = TRUE; // no "has come online" for friends (sv_social.qc)
+	Character_LoadAndSpawn(charname);
+	resume_is_transfer = FALSE;
+
+	if (!resume_ok)
+	{
+		// Authenticated but the character wouldn't load (corrupt save, GUID lock):
+		// the select screen is the useful place to land, not the login panel.
+		self.loggedin = FALSE;
+		PlayerSpawn(0);
+		self.menu = MENU_CHARSELECT;
+		Account_SendCharList(self, -1);
 		return;
 	}
 	self.zonename = ""; // clear after load
@@ -2456,123 +2559,123 @@ void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_s
 
 	if (parm25)
 		self.effects |= EF_BRIGHTLIGHT;
+
+	// Preselect this character next login. acc_* still holds the account (the load core
+	// only clobbers the parser globals).
+	acc_lastchar = charname;
+	if (!Account_Save())
+		print(strcat("^1Account: couldn't save LASTCHAR for ", acc_name, "\n"));
+	self.auth_time = time;
+};
+
+// Retired pre-character-select handlers: defined, visible failure, nothing loaded.
+// No CSQC_AUTHRESULT here — an old client has no dispatch case for event 50 and the
+// unread payload would desync it.
+void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacterMapTransfer_ss =
+{
+	self.loggedin = FALSE;
+	PlayerSpawn(0);
+	sprint(self, PRINT_HIGH, "^1Please update your client\n");
+	centerprint(self, "^1Please update your client\n");
 };
 
 void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateNewCharacter_sss =
 {
-	if (strlen(LOGIN_NAME) < 1) // Validate the name BEFORE touching any player fields
-	{
-		sprint(self, PRINT_HIGH, "^1Please enter a character name\n");
+	sprint(self, PRINT_HIGH, "^1Please update your client\n");
+	centerprint(self, "^1Please update your client\n");
+};
+
+// Log out to the character select screen (2026-12-15): save and leave the world exactly
+// like a disconnect, but keep the account session authenticated and show the list with
+// the character just left preselected. Presence fires offline here and online again on
+// the next EnterWorld, so friends/guild never see a stale character.
+void() CSEv_LogoutToSelect =
+{
+	entity m; // monster being swept for this player's attacker entries (as ClientDisconnect)
+	float ai;
+	string oldname;
+	float slot;
+
+	if (cvar("developer") > 0)
 		return;
-	}
-	if (strlen(LOGIN_NAME) > CHARNAME_MAX)
-	{
-		sprint(self, PRINT_HIGH, strcat("^1Character name cannot be longer than ", ftos(CHARNAME_MAX), " characters\n"));
+	if (!self.loggedin || self.classname != "player")
 		return;
-	}
-	if (!CharName_IsSafe(LOGIN_NAME)) // name becomes part of a file path
-	{
-		sprint(self, PRINT_HIGH, "^1Character name contains invalid characters\n");
-		return;
-	}
-	if (LOGIN_PASSWORD == "")
-	{
-		sprint(self, PRINT_HIGH, "^1Please set a password\n");
-		return;
-	}
-	if (self.classname == "player") // already in the world
+	if (!self.account_authed || self.account_name == "")
 		return;
 
-	// Login throttle (audit L27, sv_saveload.qc): creating a character also costs 1001x
-	// SHA-256, so refuse before the hash runs when this client already failed too often.
-	if (!Login_ThrottleOk(self))
+	oldname = self.loginname;
+
+	CSEv_Player_SaveChar(self, 1); // same save a disconnect makes (stamps last played)
+	Fishing_ForceOff(self);
+
+	for (m = world; (m = find(m, classname, "monster")); )
 	{
-		sprint(self, PRINT_HIGH, "^1Too many failed login attempts, please wait a minute and try again\n");
-		return;
+		for (ai = 0; ai < 8; ai++)
+		{
+			if (m.attackers[ai] == self)
+			{
+				m.attackers[ai] = world;
+				m.attacker_damage[ai] = 0;
+			}
+		}
 	}
 
-	self.loginname = LOGIN_NAME; // Grab login name from CSQC
-	self.gender = LOGIN_GENDER; // Grab gender from CSQC
-	self.password_hash = EncodePassword(LOGIN_NAME, LOGIN_PASSWORD); // only the hash is kept
-	
-	string add_ext = strcat("chr/", self.loginname, ".chr");
-	float v = fopen(add_ext, FILE_READ);
-	if (v >= 0) // User exists
-	{
-		fclose(v);
-		sprint (self, PRINT_HIGH, "That characters name is already taken\n");
-		Login_FailedAttempt(self); // a wasted 1001-hash creation attempt counts against the throttle
-		return;
-	}
-	else
-	{
-		self.loggedin = TRUE;
-		self.menu = MENU_OFF; // turn off menu in CSQC
+	self.inv_save_pending = FALSE;
+	self.quest_save_pending = FALSE;
+	self.save_pending_time = 0;
+	self.menu_last_seen = 0;
+	self.food_buff_type = 0;
+	self.food_damage_bonus = 0;
+	self.food_buff_finished = 0;
+	self.food_buff_paused = 0;
+	self.food_buff_client_synced = FALSE;
+	self.cooking_cooldown_finished = 0;
+	Hotbar_Clear(self);
+	Social_PlayerLeft(self); // offline notices + social state cleared
 
-		// starting stats
-		self.health = self.max_health = 100;
-		self.mana = self.max_mana = 25;
-		self.level = 1;
-		self.exp = 0;
-		self.exp_next = 100;
-		self.stamina = 100;
-		self.skillpoints = 25; // 25 skill points new players can dump into stats
+	bprint(PRINT_HIGH, self.netname);
+	bprint(PRINT_HIGH, " has left the zone\n");
 
-		// default starters
-		self.attack_power_min = 2;
-		self.attack_power_max = 6;
-		self.attack_speed = 1.2;
-		self.attack_stamina = 25;
-		self.attack_type = 1; // slashing weapon
-		self.attack_length = 64; // weapon length
-		self.main_hand = "Broken Sword";
-		self.off_hand = "Broken Buckler";
-		self.blockvalue = 4;
-		self.gold = 0;
-		self.gold_bank = 0;
-		self.exp_oldnext = 0;
+	// Pre-login entity state, account session kept. PlayerSpawn(0) resets model,
+	// movement, menu and login music; the menu is then pointed at character select.
+	self.loginname = "";
+	self.netname = "";
+	self.displayname = "";
+	self.gender = "";
+	self.password_hash = "";
+	self.token_hash = "";
+	self.zonename = "";
+	self.guildname = "";
+	self.inv_count = 0;
+	self.spell_count = 0;
+	self.player_quest_count = 0;
+	self.deadflag = DEAD_NO;
+	// No combat state may leak into the next character entered on this entity: a cast
+	// left running would fire from the select screen's next EnterWorld.
+	self.cast_finished = 0;
+	self.cast_finished_spell = "";
+	self.melee_finished = 0;
+	self.dodge_finished = 0;
+	self.stagger_finished = 0;
+	self.anistate = ANISTATE_NONE;
+	self.healthpot_heal_remaining = 0;
+	self.manapot_heal_remaining = 0;
+	self.levitate_finished = 0;
+	self.godmode_finished = 0;
+	self.incombat = FALSE;
+	self.effects = 0;
+	self.alpha = 1;
+	self.colormod_x = self.colormod_y = self.colormod_z = 1;
+	WipeParms();
+	PlayerSpawn(0);
+	self.menu = MENU_CHARSELECT;
+	self.auth_time = time;
+	Player_SendFlags(TRUE); // other clients see the model/name go now, not next delta
 
-		// default armor
-		self.armorname = "Plain Clothes";
-		self.armorvalue = 0;
-		self.helmetname = "None";
-		self.helmetvalue = 0;
-		self.greavesname = "None";
-		self.greavesvalue = 0;
-		self.capename = "None";
-		self.capevalue = 0;
-		self.bootsname = "None";
-		self.bootsvalue = 0;
-		self.shouldersname = "None";
-		self.shouldersvalue = 0;
-		self.glovesname = "None";
-		self.glovesvalue = 0;
-		self.ring1name = "None";
-		self.ring1value = 0;
-		self.ring2name = "None";
-		self.ring2value = 0;
-		self.necklacename = "None";
-		self.necklacevalue = 0;
-		self.pvp = FALSE;
-
-		self.spell_equipped = "None";
-
-		// A reused client slot can still carry the previous occupant's marriage: clear it (and
-		// the last-login day) before the creation save, so the fresh .chr has no SPOUSE.
-		self.spouse = "";
-		self.lastlogin_days = 0;
-
-		Hotbar_Clear(self); // a new character starts with an empty hotbar
-
-		forceinfokey(self, "name", LOGIN_NAME);
-		self.displayname = self.loginname;
-		PlayerSpawn(1); // Put player in game
-		Social_NewCharacter(self); // empty friends list, no guild (sv_social.qc)
-		NPC_SendMarkers(self); // "!" over the starting quest givers
-		IssueLoginToken(self); // so "Use Last Login" works without storing the password
-		CSEv_Player_SaveChar(self, 0); // full save on creation
-		Login_ClearAttempts(self); // a successful creation ends any typo streak
-	}
+	slot = -1;
+	if (Account_Load(self.account_name) == 1)
+		slot = Account_SlotOf(oldname);
+	Account_SendCharList(self, slot);
 };
 
 //

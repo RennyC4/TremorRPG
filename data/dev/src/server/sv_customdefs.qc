@@ -312,7 +312,20 @@ void(entity p) Save_MarkHotbar =
 
 void(entity p, float fresh) Social_PlayerLoaded; // sv_social.qc: character loaded (fresh = login, FALSE = map change)
 void(entity p) Social_NewCharacter; // sv_social.qc: brand new character
+void(entity p) Social_PurgeNewCharacter; // sv_social.qc: name-reuse purge only, no online notices (character select creation)
 void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
+float(string a, string b) Social_SameName; // sv_social.qc: case-insensitive name compare
+entity(string pname) Social_FindPlayer; // sv_social.qc: player in world by character name, world if none
+void(string pname) Social_PurgeDeletedCharacter; // sv_social.qc: guild purge for a deleted character name
+void(string pname) Quest_ClearLoadFailed; // sv_quest.qc: allow saving a fresh .qst for a reused name
+void(entity p) Hotbar_Clear; // sv_hotbar.qc: empty hotbar (character creation on the select screen)
+void(entity p, float selected_slot) Account_SendCharList; // sv_saveload.qc: character list packet (-1 = default selection)
+void(entity p, float code, string msg) Account_AuthResult; // sv_saveload.qc: on-panel login/select feedback
+float(entity p, string account) Account_AlreadyOnline; // sv_saveload.qc: one login per account, this node
+float(string charname) Character_LoadAndSpawn; // sv_saveload.qc: shared load+spawn core (caller verified ownership)
+float(string name) Account_Load; // sv_saveload.qc: load chr/<name>.acc into acc_* globals (1 ok, 0 missing, -1 corrupt)
+float() Account_Save; // sv_saveload.qc: write acc_* globals back to chr/<acc_name>.acc
+float(string pname) Account_SlotOf; // sv_saveload.qc: slot of a character in the loaded account, -1 if none
 void(entity to, string text) Social_Notify; // sv_social.qc: a line in one player's chat box
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
 float(entity p) Marriage_SpouseNear; // sv_social.qc: TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
