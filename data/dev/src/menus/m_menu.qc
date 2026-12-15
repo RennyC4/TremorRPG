@@ -981,24 +981,30 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 	}
 };
 
-// Title logo intro (2026-12-15): the logo spins in place around its centre
-// while growing toward the screen from the background, slams into place just
-// as the splash fade clears, shakes the whole title screen and plays a smash
-// sound, then settles into the usual pulsing logo. Everything is keyed to
-// splash_time (set by m_init in m_main.qc): the flight runs for
-// LOGO_INTRO_FLIGHT seconds ending exactly at splash_time, the impact shake
-// and scale overshoot run for LOGO_INTRO_SHAKE seconds after it. Before the
-// flight the logo is not drawn at all (the splash covers the screen anyway);
-// after the shake the resting draw below is the original code with shake
-// offset [0,0] and overshoot 0, so there is no pop. Returning from
-// Settings/Help/Credits never replays it (splash_time is in the past); it
-// replays when m_init reruns the splash. Menu progs only (menu.dat).
-#define LOGO_INTRO_FLIGHT 0.6     // seconds of flight before impact
-#define LOGO_INTRO_SPIN 720       // total spin over the flight, degrees (sign flips direction)
+// Title logo intro (2026-12-15): SNES Mode 7 style fly-in. The logo lies
+// back like a ground plane (tilted heavily around its horizontal axis, top
+// edge far away), rotating around the vertical axis like a turntable while
+// flying toward the screen and tilting up to face the viewer, then slams
+// flat into place just as the splash fade clears, shakes the whole title
+// screen and plays a smash sound, and settles into the usual pulsing logo.
+// Everything is keyed to splash_time (set by m_init in m_main.qc): the
+// flight runs for LOGO_INTRO_FLIGHT seconds ending exactly at splash_time,
+// the impact shake and scale overshoot run for LOGO_INTRO_SHAKE seconds
+// after it. Before the flight the logo is not drawn at all (the splash
+// covers the screen anyway); after the shake the resting draw below is the
+// original code with shake offset [0,0] and overshoot 0, so there is no
+// pop. Returning from Settings/Help/Credits never replays it (splash_time
+// is in the past); it replays when m_init reruns the splash. Menu progs
+// only (menu.dat).
+#define LOGO_INTRO_FLIGHT 0.8       // seconds of flight before impact
+#define LOGO_INTRO_TILT 75          // start tilt back, degrees (0 = facing viewer)
+#define LOGO_INTRO_YAW 720          // total turntable yaw over the flight, degrees (sign flips direction)
 #define LOGO_INTRO_START_SCALE 0.18 // logo size at flight start, fraction of resting size
-#define LOGO_INTRO_SHAKE 0.4      // seconds of screen shake after impact
-#define LOGO_INTRO_SHAKE_AMP 12   // shake amplitude at impact, px (decays to 0)
-#define LOGO_INTRO_OVERSHOOT 0.03 // impact scale overshoot, fraction (decays to 0)
+#define LOGO_INTRO_STRIPS 96        // horizontal strips the flying logo is projected in
+#define LOGO_INTRO_FOCAL 1.3        // perspective focal length, multiple of screen height
+#define LOGO_INTRO_SHAKE 0.4        // seconds of screen shake after impact
+#define LOGO_INTRO_SHAKE_AMP 12     // shake amplitude at impact, px (decays to 0)
+#define LOGO_INTRO_OVERSHOOT 0.03   // impact scale overshoot, fraction (decays to 0)
 
 float logo_smash_played_for; // splash_time value the smash sound already played for
 vector logo_shake_ofs;       // this frame's shake offset, [0,0] when not shaking
@@ -1032,10 +1038,65 @@ void() LogoIntro_Update =
 	}
 };
 
-// Draws the title logo in all its states: hidden behind the splash, spinning
-// flight (drawrotpic, same raw coordinate space sui_pic draws in, so the
-// flight ends exactly on the resting rect), impact shake, and the resting
-// pulse. The red shadow copy follows the same transform throughout.
+// Draws the logo texture as a flat plane in perspective, Mode 7 style:
+// tilted back around its horizontal axis (top edge far away) and yawed
+// around the vertical axis like a turntable, rendered as horizontal strips
+// via drawsubpic in raw screen coordinates (the same space sui_pic draws
+// in). Tilt is applied first, then yaw around the screen-vertical axis, so
+// each strip stays horizontal: its screen y comes from projecting the
+// strip's top/bottom edges at the plane centre, its width from the
+// yaw-foreshortened plane width at the strip's depth, and its centre x is
+// sheared by the strip's depth under yaw (the turntable skew). The exact
+// trapezoid skew within a strip is approximated away; at tilt 0 / yaw 0
+// the strips tile exactly onto the resting rect. Strip heights overlap by
+// 1px to hide filtering seams.
+void(vector centre, float plane_w, float plane_h, float tilt_deg, float yaw_deg, float focal, vector colour) Logo_DrawPlane =
+{
+	float tilt = tilt_deg * (M_PI / 180);
+	float yaw = yaw_deg * (M_PI / 180);
+	float ct = cos(tilt);
+	float st = sin(tilt);
+	float cy = cos(yaw);
+	float sy = sin(yaw);
+	float acy = fabs(cy);
+	float strip_h = plane_h / LOGO_INTRO_STRIPS;
+	float dv = 1 / LOGO_INTRO_STRIPS;
+	float i;
+	float y_top;
+	float y_bot;
+	float y_mid;
+	float k_top;
+	float k_bot;
+	float k_mid;
+	float scr_top;
+	float scr_bot;
+	float scr_cx;
+	float scr_w;
+
+	for (i = 0; i < LOGO_INTRO_STRIPS; i++)
+	{
+		y_top = -plane_h * 0.5 + i * strip_h;
+		y_bot = y_top + strip_h;
+		y_mid = y_top + strip_h * 0.5;
+		// Perspective factor at the strip edges/centre (plane x = 0):
+		// depth z = -y*sin(tilt)*cos(yaw), so the top edge is far away
+		// when tilted back and the bottom edge is nearest the viewer.
+		k_top = focal / (focal - y_top * st * cy);
+		k_bot = focal / (focal - y_bot * st * cy);
+		k_mid = focal / (focal - y_mid * st * cy);
+		scr_top = centre_y + y_top * ct * k_top;
+		scr_bot = centre_y + y_bot * ct * k_bot;
+		scr_cx = centre_x - y_mid * st * sy * k_mid;
+		scr_w = plane_w * acy * k_mid;
+		if (scr_w > 0.01)
+			drawsubpic([scr_cx - scr_w * 0.5, scr_top], [scr_w, scr_bot - scr_top + 1], "textures/logo.png", [0, i * dv, 0], [1, dv, 0], colour, 1, 0);
+	}
+};
+
+// Draws the title logo in all its states: hidden behind the splash, the
+// Mode 7 flight (strip projection, ending exactly on the resting rect),
+// impact shake, and the resting pulse. The red shadow copy follows the
+// same transform throughout.
 void(vector realsize) Logo_Draw =
 {
 	float intro_t = time - splash_time;
@@ -1047,36 +1108,40 @@ void(vector realsize) Logo_Draw =
 	vector logo_pos;
 	float u;
 	float inv;
-	float e;
+	float tilt;
+	float yaw;
+	float focal;
 	vector frame_pos;
 	vector frame_size;
 	vector centre;
 	vector shadow_size;
 	vector shadow_centre;
-	float angle;
 
 	if (intro_t < -LOGO_INTRO_FLIGHT)
 		return; // still behind the splash, not flying yet
 
 	if (intro_t < 0)
 	{
-		// Flight: the logo spins in place around its resting centre while
-		// growing toward the screen. The spin eases out (fast in the
-		// background, decelerating to lock at angle exactly 0); the scale
-		// eases in (slow while far away, accelerating as it nears), so it
-		// arrives still moving and stops hard at impact.
+		// Flight: Mode 7 plane. Yaw eases out (fast in the background,
+		// decelerating to lock at exactly 0); scale eases in
+		// (accelerating approach, hard stop at impact); tilt stays
+		// laid back through most of the flight and flattens in the
+		// final stretch, so it tilts up to face the viewer as it
+		// arrives. At u = 1 tilt and yaw are 0 and the size is exactly
+		// the pulse size, so the strips land on the resting rect.
 		u = 1 + intro_t / LOGO_INTRO_FLIGHT; // 0 at flight start, 1 at impact
 		inv = 1 - u;
-		e = 1 - inv * inv * inv; // spin ease-out cubic
 		frame_pos = sui_current_frame_pos();
 		frame_size = sui_current_frame_size();
 		centre = [frame_pos_x + frame_size_x * 0.5, frame_pos_y + logo_size_y * 0.5, 0];
 		draw_size = logo_size * (LOGO_INTRO_START_SCALE + (1 - LOGO_INTRO_START_SCALE) * u * u);
-		angle = LOGO_INTRO_SPIN * (1 - e);
+		tilt = LOGO_INTRO_TILT * (1 - u * u);
+		yaw = LOGO_INTRO_YAW * inv * inv * inv;
+		focal = LOGO_INTRO_FOCAL * realsize_y;
 		shadow_size = draw_size + [5, 5, 0];
 		shadow_centre = centre + [0, 2.5, 0]; // resting shadow sits 2.5px lower (same top, 5px taller)
-		drawrotpic(shadow_centre, shadow_centre - shadow_size * 0.5, shadow_centre + shadow_size * 0.5, "textures/logo.png", colour, 1, angle);
-		drawrotpic(centre, centre - draw_size * 0.5, centre + draw_size * 0.5, "textures/logo.png", '1 1 1', 1, angle);
+		Logo_DrawPlane(shadow_centre, shadow_size_x, shadow_size_y, tilt, yaw, focal, colour);
+		Logo_DrawPlane(centre, draw_size_x, draw_size_y, tilt, yaw, focal, '1 1 1');
 		return;
 	}
 
@@ -1112,7 +1177,7 @@ void() main_menu =
 	sui_text([logo_shake_ofs_x, -10 + logo_shake_ofs_y], MENU_TEXT_SMALL, "TRPG Version Beta - Public\n", MENU_TEXT_1, 1, 0);
 	sui_text([logo_shake_ofs_x, logo_shake_ofs_y], MENU_TEXT_SMALL, "^5SUI^7 powered by ^5shpuld\n", MENU_TEXT_1, 1, 0);
 
-	// Draw logo (spinning intro, impact shake, then the resting pulse)
+	// Draw logo (Mode 7 intro, impact shake, then the resting pulse)
 	Logo_Draw(realsize);
 
 	//
