@@ -475,6 +475,17 @@ void(string itemname, float ftype) Food_Eat =
 	RemoveFromInventory(self, itemname, 1);
 };
 
+// Potions are allowed while fishing, but their drink animation must not replace the fishing clip:
+// the cast keeps running (the rod stays out, and the CSQC fishing line is only drawn in
+// ANISTATE_FISHCAST / ANISTATE_FISHIDLE, cl_misc.qc). Setting ANISTATE_DRINK made the rod idle and
+// the line vanish until the bite, so the potion looked like it had cancelled the cast.
+// self = the player; the heal, timers, sound and particles are unaffected.
+void() Potion_Anistate =
+{
+	if (!Player_IsFishing(self))
+		self.anistate = ANISTATE_DRINK;
+};
+
 void(float id, string itemname) Player_UseItem =
 {
 	if (id == 0) // health potion
@@ -491,7 +502,7 @@ void(float id, string itemname) Player_UseItem =
 			if (self.healthpot_finished < time)
 				self.healthpot_finished = time + 3; // delay before first tick (drink time)
 
-			self.anistate = ANISTATE_DRINK;
+			Potion_Anistate(); // drink clip, unless a fishing cast must keep its own animation
 			pointparticles(PART_HEALTHPOTION, self.origin);
 
 			Client_PlaySound(self, "drink.wav"); // sound
@@ -547,7 +558,7 @@ void(float id, string itemname) Player_UseItem =
 			if (self.manapot_finished < time)
 				self.manapot_finished = time + 3; // delay before first tick (drink time)
 
-			self.anistate = ANISTATE_DRINK;
+			Potion_Anistate(); // drink clip, unless a fishing cast must keep its own animation
 			pointparticles(PART_MANAPOTION, self.origin);
 
 			Client_PlaySound(self, "drink.wav"); // sound
