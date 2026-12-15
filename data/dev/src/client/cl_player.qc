@@ -1406,6 +1406,7 @@ void() Player_Screen =
 			Coords_Draw();
 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
 			Draw_HUDIcons(); // draw hud icons last!
+			Voice_DrawHUDMic(); // mic icon while transmitting (cl_voice.qc), end of the icon row
 			Hotbar_Draw(player_menu); // cl_hotbar.qc, before the casting text which sits above it
 			if (casting > time)
 				Draw_CastingStat();

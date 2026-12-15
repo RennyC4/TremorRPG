@@ -494,6 +494,10 @@ void(entity e) Draw_FloatingText =
     }
 };
 
+// Proximity voice chat (cl_voice.qc, compiled after this file): is this entity
+// transmitting right now? Used for the mic icon beside the name tag below.
+float(float entnum) Voice_EntSpeaking;
+
 // ----------------------
 // Draw all name tags + chat bubbles
 // ----------------------
@@ -530,6 +534,15 @@ void() Draw_NameTag_ChatBubble =
 				drawstring(pos,b.netname,scale,'.5 .5 1',1,0);
 			else
 				drawstring(pos,b.netname,scale,'1 .25 .25',1,0);
+
+			// Mic icon beside the name while they are transmitting (cl_voice.qc):
+			// left of the name on the name line, clear of the guild/spouse lines below.
+			if (Voice_EntSpeaking(b.entnum))
+			{
+				vector micpos = pos - [15, 1, 0];
+				drawpic(micpos + [1,1,0], "progs/mic.png", [12,12], '0 0 0', 0.6, 0); // shadow
+				drawpic(micpos, "progs/mic.png", [12,12], '0.55 1 0.55', 1, 0);
+			}
 
 			// Guild name under the name, like WoW (cl_social.qc)
 			float tag_y = -11; // next tag line below the name, in pixels

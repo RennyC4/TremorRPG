@@ -162,6 +162,7 @@ name_command bindlist[] =
 	{ "Open Chat", "chat_open" },
 	{ "Open Chat Command (/)", "chat_slash" },
 	{ "Reply to Whisper", "chat_reply" },
+	{ "Voice Chat", "+voip" },
 	{ "Hotbar Slot 1", "hotbar 1" },
 	{ "Hotbar Slot 2", "hotbar 2" },
 	{ "Hotbar Slot 3", "hotbar 3" },
@@ -287,6 +288,45 @@ void() settings_minimap =
 		localcmd ("minimap off\n");
 };
 
+// Voice Chat: tremor_voicechat 1 on (default) / 0 entirely off (hear no one, no one
+// hears you, no mic icons). The checkbox is in settings_menu; the in-game half is
+// cl_voice.qc, which reads the same cvars. Turning off silences both directions:
+// cl_voip_play 0 (received voice not played) and cl_voip_micamp 0 (nothing sent;
+// cl_voip_send cannot block push-to-talk, it is already 0 in tremor-player.cfg while
+// +voip transmits). The mic level is remembered in tremor_voicechat_micamp first and
+// restored on re-enable, so tr_lower / tr_boost preferences survive the toggle.
+// Saved with seta, so the choice persists; cl_voice.qc re-applies the off state in
+// game because tremor-player.cfg resets cl_voip_play / cl_voip_micamp on every launch.
+// The defaults here must match cl_voice.qc's, so the cvars are right before a game
+// has been started.
+var float autocvar_tremor_voicechat = 1;
+var float autocvar_tremor_voicechat_micamp = 1;
+float voice_toggle_finished; // click cooldown, like the Show Helmet checkbox (cl_hud.qc)
+
+void() settings_voicechat =
+{
+	float micamp;
+	if (autocvar_tremor_voicechat != 0)
+	{
+		micamp = cvar("cl_voip_micamp");
+		if (micamp > 0)
+			localcmd(sprintf("seta tremor_voicechat_micamp %.3f\n", micamp));
+		localcmd("seta tremor_voicechat 0\n");
+		localcmd("cl_voip_play 0\n");
+		localcmd("cl_voip_micamp 0\n");
+	}
+	else
+	{
+		micamp = autocvar_tremor_voicechat_micamp;
+		if (micamp <= 0)
+			micamp = 1;
+		localcmd("seta tremor_voicechat 1\n");
+		localcmd("cl_voip_play 1\n");
+		localcmd(sprintf("cl_voip_micamp %.3f\n", micamp));
+	}
+	localsound("menu/menu_next.wav");
+};
+
 float current_menu;
 const float MENU_MAIN = 1;
 const float MENU_SETTINGS = 2;
@@ -382,7 +422,27 @@ void() settings_menu =
 	ypos += 160 + 8;
 
 	cvar_slider([xpos, ypos], [width, 32], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
-	ypos += 38;
+	ypos += 38 + 8;
+
+	// Voice Chat on/off checkbox, modelled on the Show Helmet checkbox (cl_hud.qc):
+	// gold box when on, blue-grey when off. See settings_voicechat above.
+	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Voice", MENU_TEXT_1, 1, 0);
+	ypos += 16;
+	{
+		float voice_on = (autocvar_tremor_voicechat != 0);
+		float voice_hovered = sui_is_hovered("voice_chat");
+		vector voice_box_color = voice_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
+		sui_fill([xpos, ypos + 2], [9, 9], voice_box_color, voice_on ? 1 : 0.9, 0);
+		sui_border_box([xpos, ypos + 2], [9, 9], 1, voice_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Voice Chat", '1 1 1', 1, 0);
+		sui_action_element([xpos, ypos], [width, 13], "voice_chat", sui_noop);
+		if (sui_is_clicked("voice_chat") && voice_toggle_finished <= time)
+		{
+			voice_toggle_finished = time + 1;
+			settings_voicechat();
+		}
+		ypos += 16;
+	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	my_button("stg_back", [8, -8], [40, 20], "Back") ? current_menu = MENU_MAIN : 0;
