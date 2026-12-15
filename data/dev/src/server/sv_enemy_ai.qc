@@ -175,6 +175,16 @@ void() monster_ai_attack =
 		if (self.enemy)
 			self.enemy.incombat_finished = time + 15;
 
+		// The hit fires along self.angles (CSEv_DoAttack_Melee_v / _Arrow_v) at ai_doattack.
+		// Fast attacks land before the monster could finish turning (a dagger hits 0.04 s in),
+		// so face the target exactly as the swing starts. The facing gate in
+		// monster_ai_update_state keeps this snap under 30 degrees.
+		if (self.enemy)
+		{
+			if (self.enemy.health > 0)
+				self.angles_y = vectoyaw(self.enemy.origin - self.origin);
+		}
+
 		if (!self.attack_type)
 			self.anistate = ANISTATE_PUNCH;
 		else if (self.attack_type == 1)
@@ -369,8 +379,14 @@ float() monster_ai_move =
             self.stuck_time = time; // first stuck think: start the clock
         else if (time - self.stuck_time > 0.5) // stuck for >0.5s
         {
-            // Force a random turn to get unstuck
-            self.angles_y += random_range(-180, 180); // random() takes no range, random(-180, 180) only turned 0..1 degrees
+            // Force a random turn to get unstuck - unless what blocks it is the target it is facing
+            // at melee range (the player's body, not a wall). Spinning away there only turned the
+            // monster around right before its next swing, so it attacked in a random direction.
+            // In reach it just keeps facing the target (TurnToTarget in monster_ai_update_state).
+            if (!self.enemy)
+                self.angles_y = anglemod(self.angles_y + random_range(-180, 180)); // random() takes no range, random(-180, 180) only turned 0..1 degrees
+            else if (vlen(self.enemy.origin - self.origin) > max(self.attack_length, 64) || !infront(self.enemy))
+                self.angles_y = anglemod(self.angles_y + random_range(-180, 180));
             self.stuck_time = 0;
         }
     }
@@ -919,13 +935,29 @@ void() monster_ai_update_state =
 				// Melee attack
 				else if (dist <= self.attack_length)
 				{
-					if (!self.enemy.incombat)
-						Player_UpdateCombat(self.enemy);
+					// The swing lands along self.angles (CSEv_DoAttack_Melee_v), so only start
+					// it once the monster actually faces its target - the same 30 degree gate
+					// the guards use (sv_ally_ai.qc). The TurnToTarget above runs every think,
+					// so it squares up within a think or two; until then it stands still
+					// instead of walking into the player or swinging past them.
+					float face_diff = fabs(angle_diff(self.angles_y, vectoyaw(self.enemy.origin - self.origin)));
 
-					self.ai_attacktriggered = FALSE;
-					self.ai_mode = AI_ATTACK;
-					self.anistate = ANISTATE_NONE;
-					self.think = monster_ai_attack;
+					if (face_diff < 30)
+					{
+						if (!self.enemy.incombat)
+							Player_UpdateCombat(self.enemy);
+
+						self.ai_attacktriggered = FALSE;
+						self.ai_mode = AI_ATTACK;
+						self.anistate = ANISTATE_NONE;
+						self.think = monster_ai_attack;
+					}
+					else
+					{
+						self.ai_mode = AI_CHASE;
+						self.anistate = ANISTATE_NONE;
+						return; // in reach but not facing: stand and keep turning
+					}
 				}
 				else
 				{
