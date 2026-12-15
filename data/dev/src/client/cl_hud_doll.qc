@@ -1,8 +1,10 @@
 //
 // 3D Character portrait
 //
-// Draw_3DPDoll(pos) is the character screen paper doll (gear from the doll_*
-// globals, synced from the local player in Player_Think, cl_player.qc).
+// Draw_3DPDoll(pos, turn_rate) is the character screen paper doll (gear
+// from the doll_* globals, synced from the local player in Player_Think,
+// cl_player.qc). It is also shown by the inventory and magic screens via
+// UI_DrawPlayerSummary (cl_hud.qc).
 // Draw_3DPDollPreview(...) is the same doll parameterized for the character
 // select / create screens (cl_login.qc, 2026-12-15), where there is no local
 // player yet: gender and gear come from the character-list packet instead.
@@ -582,9 +584,11 @@ void(string gender, string weapon, string offhand, string armor, string helmet, 
 	}
 };
 
-// Preview turntable control for the login screens (cl_login.qc): reset to
-// facing the camera (the spawn angle), and drag-to-rotate yaw. The character
-// screen never calls these, so its doll behaviour is unchanged.
+// Turntable control shared by the login preview (cl_login.qc) and the
+// character screen doll (cl_hud.qc): reset to facing the camera (the spawn
+// angle), and drag-to-rotate yaw. Only one of those screens draws at a
+// time, and each resets this state on entry, so the shared drag state
+// cannot leak between them.
 void() Doll_ResetPreviewAngle =
 {
 	if (doll)
@@ -595,6 +599,64 @@ void(float deg) Doll_AddPreviewYaw =
 {
 	if (doll)
 		doll.angles_y += deg;
+};
+
+// Drag-to-rotate state: hold left mouse over the doll box and drag
+// horizontally. Auto-turntable pauses while dragging and for 3s after
+// release, then resumes from the dragged angle.
+float doll_dragging;
+float doll_drag_last_x;
+float doll_drag_time; // last drag activity (time), for the resume delay
+
+// Forget any drag in progress and let the turntable run straight away.
+// Callers pair this with Doll_ResetPreviewAngle on screen entry.
+void() Doll_DragResetState =
+{
+	doll_dragging = FALSE;
+	doll_drag_time = -10;
+};
+
+// Register the drag action element over pos/size (caller's frame, top-left
+// based) and return the turntable rate to draw with this frame: the given
+// rate normally, 0 while dragging or within 3s of release. Yaw follows
+// mouse X at 360 degrees per box-width drag; dragging right turns the
+// character's front right, like grabbing them. Mouse state is SUI's own
+// (_cursor_position / sui_is_held), the same input path every button uses.
+//
+// Ordering matters: SUI hit-tests front-to-back, so elements registered
+// AFTER this one are topmost. Callers register the drag element before
+// any control that overlaps the doll box (equipment slots, Show Helmet
+// toggle), and those controls keep their clicks and tooltips. When
+// enabled is FALSE (a modal dialog is up) no element is registered and
+// the turntable simply runs.
+float(vector pos, vector size, string id, float enabled, float turn_rate) Doll_DragUpdate =
+{
+	if (!enabled)
+	{
+		doll_dragging = FALSE;
+		return turn_rate;
+	}
+
+	// Mouse-only element: excluded from keyboard navigation so it can
+	// never steal kb focus from the screen's real controls.
+	sui_action_element(pos, size, id, sui_noop, TRUE);
+
+	if (sui_is_held(id))
+	{
+		if (doll_dragging)
+			Doll_AddPreviewYaw((_cursor_position_x - doll_drag_last_x) * 360 / size_x);
+		doll_dragging = TRUE;
+		doll_drag_last_x = _cursor_position_x;
+		doll_drag_time = time;
+	}
+	else
+		doll_dragging = FALSE;
+
+	if (doll_dragging)
+		return 0;
+	if (time - doll_drag_time < 3)
+		return 0;
+	return turn_rate;
 };
 
 // Character select / create preview (cl_login.qc): pos/size are the viewport
@@ -614,8 +676,9 @@ void(vector pos, vector size, string gender, string weapon, string offhand, stri
 
 // Character screen paper doll: gear from the doll_* globals (Player_Think),
 // gender from the stat, helmet always shown as before, original viewport
-// size and turntable speed.
-void(vector pos) Draw_3DPDoll =
+// size and camera. turn_rate is the caller's turntable speed (50deg/s, or
+// 0 while drag-to-rotate pauses it; see Doll_DragUpdate).
+void(vector pos, float turn_rate) Draw_3DPDoll =
 {
 	vector size = [150, 250];
 	string gender;
@@ -628,6 +691,6 @@ void(vector pos) Draw_3DPDoll =
 		gender = "Female";
 
 	Doll_SetPreview(gender, doll_weapon, doll_offhand, doll_armor, doll_helmet, doll_greaves, doll_cape, doll_boots, doll_shoulders, doll_gloves, TRUE);
-	// Original camera (-245, z 0), viewport and turntable speed: unchanged.
-	Doll_DrawScene(pos, [UI(175), UI(275)], 50, -245, 0);
+	// Original camera (-245, z 0) and viewport: unchanged.
+	Doll_DrawScene(pos, [UI(175), UI(275)], turn_rate, -245, 0);
 };

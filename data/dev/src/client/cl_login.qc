@@ -59,12 +59,9 @@ string charlist_gloves[CHARLIST_MAX];
 float charlist_last_click_slot;
 float charlist_last_click_time;
 
-// Drag-to-rotate the preview model (select + create screens): hold left
-// mouse over the preview box and drag horizontally. Auto-turntable pauses
-// while dragging and for 3s after release.
-float login_preview_dragging;
-float login_preview_drag_last_x;
-float login_preview_drag_time; // last drag activity (time), for resume delay
+// Drag-to-rotate the preview model (select + create screens) shares its
+// state and helper with the character screen doll: Doll_DragUpdate in
+// cl_hud_doll.qc.
 
 void() sParms_Write;
 void(string name, string token) WriteLastLogin;
@@ -429,8 +426,7 @@ void() Login_ParseCharList =
 	login_create_name = "";
 	login_status = "";
 	LOGIN_PASSWORD = "";
-	login_preview_dragging = FALSE;
-	login_preview_drag_time = -10; // turntable runs straight away
+	Doll_DragResetState(); // turntable runs straight away
 	Doll_ResetPreviewAngle(); // preview starts facing the camera
 	Login_ClearCharacterState();
 };
@@ -817,12 +813,9 @@ void(vector pos) Login_DrawLogo =
 // it in game), so the backdrop box is a deliberate near-opaque dark panel,
 // same look as the character screen model box.
 //
-// Drag-to-rotate: an SUI action element over the box (nothing clickable
-// lives underneath it, and the delete overlay suppresses it), yaw follows
-// mouse X at 360 degrees per box-width drag. The auto-turntable pauses
-// while dragging and resumes 3 seconds after release, from the dragged
-// angle. Mouse state is SUI's own (_cursor_position / sui_is_held), the
-// same input path every login button uses.
+// Drag-to-rotate: Doll_DragUpdate (cl_hud_doll.qc, shared with the
+// character screen doll) puts an SUI action element over the box; nothing
+// clickable lives underneath it, and the delete overlay suppresses it.
 void(float centre_x, float top_y, string gender, string weapon, string offhand, string armor, string helmet, string greaves, string cape, string boots, string shoulders, string gloves, float helmet_visible) Login_DrawPreview =
 {
 	vector size = [UI(240), UI(350)];
@@ -836,25 +829,7 @@ void(float centre_x, float top_y, string gender, string weapon, string offhand, 
 	sui_fill(pos, size, MENU_BG_DARK, 0.92, 0);
 	sui_border_box(pos, size, 2, MENU_BORDER, 0.85, 0);
 
-	if (!login_delete_open)
-		sui_action_element(pos, size, "login_preview_drag", sui_noop);
-
-	if (sui_is_held("login_preview_drag"))
-	{
-		if (login_preview_dragging)
-			Doll_AddPreviewYaw((_cursor_position_x - login_preview_drag_last_x) * 360 / size_x);
-		login_preview_dragging = TRUE;
-		login_preview_drag_last_x = _cursor_position_x;
-		login_preview_drag_time = time;
-	}
-	else
-		login_preview_dragging = FALSE;
-
-	turn_rate = 30;
-	if (login_preview_dragging)
-		turn_rate = 0;
-	else if (time - login_preview_drag_time < 3)
-		turn_rate = 0;
+	turn_rate = Doll_DragUpdate(pos, size, "login_preview_drag", !login_delete_open, 30);
 
 	Draw_3DPDollPreview(pos, size, gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible, turn_rate);
 };

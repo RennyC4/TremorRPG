@@ -3,13 +3,17 @@
 //
 
 float cl_helmet_toggle_finished;
+float doll_summary_seen_frame; // framecount UI_DrawPlayerSummary last drew (fresh-entry reset)
 
 vector inventory_scroll_offset;
 vector magic_scroll_offset;
 
 // Protos
 float(vector startpos, float max_width, string text) UI_DrawWrappedText;
-void(vector pos) Draw_3DPDoll;
+void(vector pos, float turn_rate) Draw_3DPDoll; // cl_hud_doll.qc
+float(vector pos, vector size, string id, float enabled, float turn_rate) Doll_DragUpdate; // cl_hud_doll.qc
+void() Doll_ResetPreviewAngle; // cl_hud_doll.qc
+void() Doll_DragResetState; // cl_hud_doll.qc
 string(string s) StripColors;
 float(float type, string name) Hotbar_IsPicking; // cl_hotbar.qc
 void(float type, string name) Hotbar_TogglePick; // cl_hotbar.qc
@@ -2499,8 +2503,25 @@ void(vector boxpos, vector boxsz) UI_DrawEquipSlots =
 	}
 };
 
-void() UI_DrawPlayerSummary =
+// Left column shared by the character (skills), inventory and magic
+// screens: header, paper doll with equipment slots, stats. The doll can
+// be drag-rotated (Doll_DragUpdate, cl_hud_doll.qc, same behaviour as the
+// login preview); doll_drag_enabled is FALSE while a modal dialog is up
+// over the window (the Renown confirm), so the model can't be spun
+// behind it.
+void(float doll_drag_enabled) UI_DrawPlayerSummary =
 {
+	// Fresh entry (summary not drawn last frame): doll starts facing the
+	// camera with the turntable running, like the login preview. Switching
+	// between the character/inventory/magic screens draws the summary on
+	// consecutive frames, so the angle is kept across those.
+	if (doll_summary_seen_frame < framecount - 1)
+	{
+		Doll_DragResetState();
+		Doll_ResetPreviewAngle();
+	}
+	doll_summary_seen_frame = framecount;
+
 	string name = LOGIN_NAME;
 	string gender = getstats(STAT_GENDER);
 
@@ -2621,7 +2642,17 @@ void() UI_DrawPlayerSummary =
 	sui_border_box(boxpos, boxsz, 2, MENU_BORDER, 0.3, 0);
 	sui_fill(boxpos, boxsz, MENU_BG_DARK, 0.75, 0);
 
-	Draw_3DPDoll(modelpos - [UI_Scale()*25, 0]);
+	// Drag-to-rotate over the visible doll box, 50deg/s turntable pausing
+	// while dragging and for 3s after release (login preview behaviour).
+	// Registered BEFORE the equipment slots and the Show Helmet toggle
+	// below: SUI hit-tests front-to-back, so those later elements are
+	// topmost where they overlap the box (the helmet toggle overlaps its
+	// bottom edge) and keep their clicks, hovers and tooltips. A press
+	// that starts on a slot, button or inventory item never holds this
+	// element, so item drag-and-drop onto the doll is unaffected.
+	float doll_turn_rate = Doll_DragUpdate(boxpos, boxsz, "character_doll_drag", doll_drag_enabled, 50);
+
+	Draw_3DPDoll(modelpos - [UI_Scale()*25, 0], doll_turn_rate);
 
 	// =================
 	// EQUIPMENT SLOTS (paper doll column, drag and drop)
@@ -2759,7 +2790,7 @@ void() User_SkillsScreen =
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
 
-	UI_DrawPlayerSummary();
+	UI_DrawPlayerSummary(!renown_confirm); // no doll drag behind the Renown confirm dialog
 
 	// =========================================================
 	// SKILLS PANEL
@@ -2986,7 +3017,7 @@ void() User_MagicScreen =
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
 
-	UI_DrawPlayerSummary();
+	UI_DrawPlayerSummary(TRUE);
 
 	// =========================================================
 	// MAGIC PANEL
@@ -3129,7 +3160,7 @@ void() User_InventoryScreen =
 
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
 
-	UI_DrawPlayerSummary();
+	UI_DrawPlayerSummary(TRUE);
 
 	// =========================================================
 	// INVENTORY PANEL
