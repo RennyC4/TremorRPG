@@ -201,6 +201,56 @@ void() monster_ai_attack =
 .vector last_origin;
 .float stuck_time; // time the monster first stopped moving (0 = moving); time-based, see monster_ai_move
 .vector stuck_origin; // stuck-detection baseline (NOT last_origin: that is the network dead-zone baseline)
+
+// Monsters move by teleporting (setorigin) from their think, so the engine's MOVETYPE_STEP physics only
+// applies gravity while FL_ONGROUND is clear (sv_phys.c WPhys_Physics_Step). Anything that leaves a
+// monster above the floor with that flag still set therefore hovers instead of falling, until a later
+// ground trace finds the floor and warps it down: the "monster standing in the air, then teleporting
+// down" bug. Two rules keep them on the floor - never step off a drop or into a hole, and settle
+// properly (drop or flag) whenever the AI places them.
+
+// Can the monster put its feet on 'pos'? TRUE when the floor is at most a small step down, FALSE for a
+// ledge, a hole in the heightmap and waist-deep water (the depth that already forces a run-back). Same
+// rule the guards walk by (sv_ally_ai.qc Guard_Step).
+float(entity e, vector pos) Monster_CanStepTo =
+{
+    if (pointcontents(pos + '0 0 24') == CONTENT_WATER)
+        return FALSE;
+
+    tracebox(pos + '0 0 18', e.mins, e.maxs, pos - '0 0 48', MOVE_NORMAL, e);
+    if (trace_startsolid)
+        return TRUE; // the box already touches the floor (uphill side of a slope)
+    return (trace_fraction < 1); // hit the floor instead of finding nothing below
+};
+
+// Settle the monster onto the floor under it (at most 128 units down) and make FL_ONGROUND / velocity_z
+// agree with where it is. With no floor within reach it clears FL_ONGROUND so the engine drops the
+// monster instead of leaving it hanging.
+void(entity e) Monster_SnapToGround =
+{
+    tracebox(e.origin + '0 0 16', e.mins, e.maxs, e.origin - '0 0 128', MOVE_NORMAL, e);
+
+    if (trace_startsolid)
+    {
+        // The trace starts inside the terrain: the uphill side of a slope under the 32x32 box. The
+        // fraction is 0 then, and assigning it lifted the monster 16 units every think (the old code
+        // did exactly that, so it climbed into the air on hills). It is on the floor already - keep it.
+        e.flags |= FL_ONGROUND;
+        e.velocity_z = 0;
+        return;
+    }
+
+    if (trace_fraction < 1)
+    {
+        setorigin(e, trace_endpos);
+        e.flags |= FL_ONGROUND;
+        e.velocity_z = 0;
+        return;
+    }
+
+    e.flags &= ~FL_ONGROUND; // nothing below: fall, don't hover
+};
+
 float() monster_ai_move =
 {
 	if (self.blocking)
@@ -234,15 +284,44 @@ float() monster_ai_move =
     }
 
     // --- Trace forward ---
+    // 'moved' = this step is accepted. A clear path is not enough: the spot it ends on must have floor
+    // under it (Monster_CanStepTo), or the monster would walk off into the air.
+    float moved = FALSE;
+
     tracebox(self.origin, self.mins, self.maxs, newpos, 0, self);
-    if (trace_fraction < 1)
+    if (trace_fraction == 1)
+        moved = TRUE;
+    if (moved)
+    {
+        if (!Monster_CanStepTo(self, newpos))
+            moved = FALSE;
+    }
+
+    if (moved)
+    {
+        // path clear, reset avoidance after time expires
+        if (time > self.avoid_time)
+        {
+            self.avoid_dir = 0;
+            self.avoid_time = 0;
+        }
+        self.origin = newpos;
+    }
+    else
     {
         // --- Try stepping up ---
         vector step_pos = self.origin + '0 0 18';
         tracebox(step_pos, self.mins, self.maxs, step_pos + dir * move_dist, 0, self);
         if (trace_fraction == 1)
-            self.origin = step_pos + dir * move_dist;
-        else
+        {
+            if (Monster_CanStepTo(self, step_pos + dir * move_dist))
+            {
+                self.origin = step_pos + dir * move_dist;
+                moved = TRUE;
+            }
+        }
+
+        if (!moved)
         {
             // --- Slide around obstacle using avoidance memory ---
             float turn_angle = 30 * self.avoid_dir;
@@ -253,31 +332,24 @@ float() monster_ai_move =
 
             if (trace_fraction == 1)
             {
-                self.angles_y += turn_angle;   // turn slightly
-                self.origin = slide_pos;
-                self.avoid_time = time + 0.5;  // remember for 0.5s
+                if (Monster_CanStepTo(self, slide_pos))
+                {
+                    self.angles_y += turn_angle;   // turn slightly
+                    self.origin = slide_pos;
+                    self.avoid_time = time + 0.5;  // remember for 0.5s
+                    moved = TRUE;
+                }
             }
-            else
+            if (!moved)
                 self.avoid_dir *= -1; // Reverse avoidance if blocked
         }
     }
-    else
-    {
-        // path clear, reset avoidance after time expires
-        if (time > self.avoid_time)
-        {
-            self.avoid_dir = 0;
-            self.avoid_time = 0;
-        }
-        self.origin = newpos;
-    }
 
     // --- Snap to ground ---
-    vector start = self.origin + '0 0 16';
-    vector end   = self.origin - '0 0 128';
-    tracebox(start, self.mins, self.maxs, end, 0, self);
-    if (trace_fraction < 1)
-        self.origin = start + (end - start) * trace_fraction;
+    // Never trust a bare fraction here: on a steep slope the trace can start inside the terrain, and the
+    // old assignment then lifted the monster 16 units per think. The helper also flags it airborne when
+    // there is no floor in reach, so the engine drops it instead of letting it hover.
+    Monster_SnapToGround(self);
 
     // --- Stuck detection ---
     // Own baseline (stuck_origin), NOT last_origin: that field is the network
@@ -678,7 +750,10 @@ void() monster_ai_update_state =
             self.alpha = 1;
             self.effects &= ~EF_ADDITIVE;
             self.velocity = '0 0 0';
-            movetofloor(self);
+            // Same box settle the AI uses: the spot is saveorigin (ground + 16), so the old movetofloor
+            // line trace could start inside a slope and leave it hovering. The helper drops it and sets
+            // FL_ONGROUND, or flags it airborne when the spawn spot is over a hole.
+            Monster_SnapToGround(self);
         }
 		return;
     }
@@ -937,6 +1012,11 @@ void() monster_ai_think =
 	// monster_death runs on the very next think.
 	if (self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
+
+	// Settle before the sleep check. An idle / sleeping monster never runs monster_ai_move, so one left
+	// above the floor (spawn, respawn, knockback) used to hover until it next decided to walk, then
+	// warp down. Doing it here fixes it on the next think, even for monsters that are about to sleep.
+	Monster_SnapToGround(self);
 
 	// Sleep while idle and nobody is around: no patrol movement and no updates to send.
 	// Wakes up within ~1.5s of a player coming into range, which is far outside sight_range.

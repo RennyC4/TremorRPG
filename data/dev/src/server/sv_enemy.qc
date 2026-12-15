@@ -314,9 +314,10 @@ void() monster_respawn =
 	// Safe to respawn now
 	setorigin(self, self.saveorigin);
 	// saveorigin is a few units above the ground (see set_monster). The respawned monster still has FL_ONGROUND
-	// set, so the engine applies no gravity: without this drop it would hover at saveorigin until its AI next
-	// moved it (monster_ai_move snaps to the ground) and then warp down.
-	movetofloor(self);
+	// set, so the engine applies no gravity. Settle it with the AI's box trace, which also drops it further when
+	// the ground moved and flags it airborne instead of leaving it hovering (movetofloor's line trace could start
+	// inside a slope and not move it at all).
+	Monster_SnapToGround(self);
 
 	self.solid = SOLID_SLIDEBOX;
 	self.deadflag = DEAD_NO;
@@ -400,7 +401,8 @@ void() set_monster =
 
 	self.flags |= FL_FINDABLE_NONSOLID;
 	
-	movetofloor(self); 
+	movetofloor(self); // big drop from the mapper's origin (can be anywhere above the terrain)
+	Monster_SnapToGround(self); // settle onto the floor and make FL_ONGROUND agree, so it can't spawn hovering
 
 	// Stash the spawn spot AFTER the drop, so it is on the ground and not wherever the mapper placed it (those
 	// were 4-60 units up). Run-back measures its arrival in 3D to this spot, so a spot more than ~75 up could
