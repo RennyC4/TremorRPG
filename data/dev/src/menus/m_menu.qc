@@ -292,16 +292,22 @@ void() settings_minimap =
 // hears you, no mic icons). The checkbox is in settings_menu; the in-game half is
 // cl_voice.qc, which reads the same cvars. Turning off silences both directions:
 // cl_voip_play 0 (received voice not played) and cl_voip_micamp 0 (nothing sent;
-// cl_voip_send cannot block push-to-talk, it is already 0 in tremor-player.cfg while
-// +voip transmits). The mic level is remembered in tremor_voicechat_micamp first and
+// cl_voip_send cannot block push-to-talk, so micamp is the lever that silences the
+// mic itself). The mic level is remembered in tremor_voicechat_micamp first and
 // restored on re-enable, so tr_lower / tr_boost preferences survive the toggle.
-// Saved with seta, so the choice persists; cl_voice.qc re-applies the off state in
-// game because tremor-player.cfg resets cl_voip_play / cl_voip_micamp on every launch.
-// The defaults here must match cl_voice.qc's, so the cvars are right before a game
-// has been started.
+// Mic Always On: tremor_mic_alwayson 1 = voice activation (cl_voip_send 1, engine
+// sends when the mic level passes its threshold; push-to-talk still works too),
+// 0 = push-to-talk only (cl_voip_send 0, the default). Only takes effect while Voice
+// Chat is on; while voice is off cl_voip_send is forced 0 and the checkbox state is
+// remembered for when voice comes back. Saved with seta, so the choices persist;
+// cl_voice.qc re-applies the saved state in game because tremor-player.cfg resets
+// cl_voip_play / cl_voip_micamp / cl_voip_send on every launch. The defaults here
+// must match cl_voice.qc's, so the cvars are right before a game has been started.
 var float autocvar_tremor_voicechat = 1;
 var float autocvar_tremor_voicechat_micamp = 1;
+var float autocvar_tremor_mic_alwayson = 0;
 float voice_toggle_finished; // click cooldown, like the Show Helmet checkbox (cl_hud.qc)
+float mic_toggle_finished;   // same, for the Mic Always On checkbox
 
 void() settings_voicechat =
 {
@@ -314,6 +320,7 @@ void() settings_voicechat =
 		localcmd("seta tremor_voicechat 0\n");
 		localcmd("cl_voip_play 0\n");
 		localcmd("cl_voip_micamp 0\n");
+		localcmd("cl_voip_send 0\n");
 	}
 	else
 	{
@@ -323,6 +330,32 @@ void() settings_voicechat =
 		localcmd("seta tremor_voicechat 1\n");
 		localcmd("cl_voip_play 1\n");
 		localcmd(sprintf("cl_voip_micamp %.3f\n", micamp));
+		// Send mode back to whatever Mic Always On asks for.
+		if (autocvar_tremor_mic_alwayson != 0)
+			localcmd("cl_voip_send 1\n");
+		else
+			localcmd("cl_voip_send 0\n");
+	}
+	localsound("menu/menu_next.wav");
+};
+
+// Mic Always On toggle: flip the saved choice and apply the send mode at once. While
+// Voice Chat is off the send mode stays 0 (fully silent); the choice takes effect
+// when voice is turned back on.
+void() settings_micalwayson =
+{
+	if (autocvar_tremor_mic_alwayson != 0)
+	{
+		localcmd("seta tremor_mic_alwayson 0\n");
+		localcmd("cl_voip_send 0\n");
+	}
+	else
+	{
+		localcmd("seta tremor_mic_alwayson 1\n");
+		if (autocvar_tremor_voicechat != 0)
+			localcmd("cl_voip_send 1\n");
+		else
+			localcmd("cl_voip_send 0\n");
 	}
 	localsound("menu/menu_next.wav");
 };
@@ -440,6 +473,23 @@ void() settings_menu =
 		{
 			voice_toggle_finished = time + 1;
 			settings_voicechat();
+		}
+		ypos += 16;
+	}
+	// Mic Always On checkbox, same look: voice activation instead of push-to-talk.
+	// See settings_micalwayson above.
+	{
+		float mic_on = (autocvar_tremor_mic_alwayson != 0);
+		float mic_hovered = sui_is_hovered("mic_always_on");
+		vector mic_box_color = mic_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
+		sui_fill([xpos, ypos + 2], [9, 9], mic_box_color, mic_on ? 1 : 0.9, 0);
+		sui_border_box([xpos, ypos + 2], [9, 9], 1, mic_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Mic Always On", '1 1 1', 1, 0);
+		sui_action_element([xpos, ypos], [width, 13], "mic_always_on", sui_noop);
+		if (sui_is_clicked("mic_always_on") && mic_toggle_finished <= time)
+		{
+			mic_toggle_finished = time + 1;
+			settings_micalwayson();
 		}
 		ypos += 16;
 	}
