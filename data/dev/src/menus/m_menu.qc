@@ -965,9 +965,12 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 
 		// Two sprite shapes for variety; the streak's long axis makes the
 		// spin visible, the round glow just tumbles in place. drawrotpic
-		// draws the pic rotated by ember_angle around its own centre, in
-		// raw screen coordinates (same space as the SUI frame here, which
-		// starts at 0,0 with START alignment). The sprites are RGBA with
+		// draws the pic rotated by ember_angle around its own centre.
+		// drawrotpic mins/maxs are relative to the pivot (m_defs.qc:
+		// "use mins+maxs of half the size with mins negated"), NOT
+		// absolute screen coords; passing centre+-half draws at double
+		// position (the bug that put the logo burst flash in the
+		// bottom-right corner). The sprites are RGBA with
 		// transparent corners and unique names, so no black box.
 		if (ember_tex[i] < 0.5)
 			pic = "textures/ember_glow.png";
@@ -977,7 +980,7 @@ void(vector screensize, vector shake_ofs) TitleEmbers_Draw =
 		// shake_ofs is the logo-intro screen shake offset ([0,0] at rest),
 		// applied to the draw position only, never to the ember's own motion.
 		centre = [ex + shake_ofs_x, ember_y[i] + shake_ofs_y];
-		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], pic, col, a, ember_angle[i]);
+		drawrotpic(centre, [-half, -half, 0], [half, half, 0], pic, col, a, ember_angle[i]);
 	}
 };
 
@@ -1153,11 +1156,11 @@ void() LogoBurst_Draw =
 		flash_env = flash_env * flash_env;
 		centre = burst_centre + logo_shake_ofs;
 		half = 0.575 * burst_screen_h;
-		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], "textures/ember_glow.png", [1, 0.75, 0.4], 0.55 * flash_env, 0);
+		drawrotpic(centre, [-half, -half, 0], [half, half, 0], "textures/ember_glow.png", [1, 0.75, 0.4], 0.55 * flash_env, 0);
 		half = 0.375 * burst_screen_h;
-		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], "textures/ember_glow.png", [1, 0.9, 0.65], 0.75 * flash_env, 0);
+		drawrotpic(centre, [-half, -half, 0], [half, half, 0], "textures/ember_glow.png", [1, 0.9, 0.65], 0.75 * flash_env, 0);
 		half = 0.21 * burst_screen_h;
-		drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], "textures/ember_glow.png", [1, 0.98, 0.92], 0.95 * flash_env, 0);
+		drawrotpic(centre, [-half, -half, 0], [half, half, 0], "textures/ember_glow.png", [1, 0.98, 0.92], 0.95 * flash_env, 0);
 	}
 
 	for (i = 0; i < LOGO_INTRO_BURST_COUNT; i++)
@@ -1184,7 +1187,7 @@ void() LogoBurst_Draw =
 			else
 				pic = "textures/ember_streak.png";
 			half = burst_size[i] * (1 - 0.55 * frac) * 0.5;
-			drawrotpic(centre, centre - [half, half, 0], centre + [half, half, 0], pic, col, a, burst_angle[i] + burst_spin[i] * t);
+			drawrotpic(centre, [-half, -half, 0], [half, half, 0], pic, col, a, burst_angle[i] + burst_spin[i] * t);
 		}
 	}
 };
