@@ -3262,6 +3262,7 @@ float party_reg_used[PARTY_REGISTRY_MAX];
 float party_reg_high;
 float party_rev; // REV= of the party file as last loaded (-1 = refused load)
 float party_nextid; // next party id number
+float party_next_revcheck; // next periodic REV check (Party_Think): one cheap check per node per second, not a full reload per member
 
 string pmem_name[PARTY_MEMBER_SLOTS]; // "" = free slot
 float pmem_party[PARTY_MEMBER_SLOTS]; // registry index
@@ -3526,6 +3527,26 @@ void() Party_Load =
 		party_rev = (live_rev < 0) ? 0 : live_rev;
 		// written back by the next Party_Save; frames work from memory now
 	}
+};
+
+// Periodic freshness check (Party_Think): reload only when the file's REV
+// moved. Cross-node changes already arrive via tr_psync, so this is the
+// fallback for a missed sync; a full Party_Load re-reads and re-checksums
+// the whole file, which every member was doing every second. A refused
+// load (party_rev -1) never matches, so recovery retries exactly as before.
+void() Party_LoadIfChanged =
+{
+	float rev = Party_ReadRev();
+	if (rev < 0)
+	{
+		// No file: nothing to load, unless a registry is in memory and
+		// the file vanished under it - then clear it like a full load did
+		if (party_reg_high > 0)
+			Party_Load();
+		return;
+	}
+	if (rev != party_rev)
+		Party_Load();
 };
 
 // Write the registry atomically with a REV check (same pattern as Guild_Save)
@@ -4316,12 +4337,22 @@ float(entity p, string text) Party_HandleChatCommand =
 	return TRUE;
 };
 
-// Heartbeat for other nodes' frames: name is the cluster "from"
+// Heartbeat for other nodes' frames: name is the cluster "from". Sent on
+// change, plus a 5s keepalive: the receiving node's prem_time is the
+// transfer-arrival evidence (Party_TransferCheck wants it under 10s old),
+// so an unchanged member still proves liveness, just not every second.
 void(entity p) Party_BroadcastState =
 {
+	string info;
 	if (p.party_id == "")
 		return;
-	clusterevent("", p.loginname, "tr_pstate", sprintf("%s:%g:%g:%g:%g:%g:%s", p.party_id, p.level, ceil(p.health), p.max_health, ceil(p.mana), p.max_mana, p.zonename));
+	info = sprintf("%s:%g:%g:%g:%g:%g:%s", p.party_id, p.level, ceil(p.health), p.max_health, ceil(p.mana), p.max_mana, p.zonename);
+	if (info == p.party_bcast_sig)
+		if (time - p.party_bcast_time < 5)
+			return;
+	p.party_bcast_sig = info;
+	p.party_bcast_time = time;
+	clusterevent("", p.loginname, "tr_pstate", info);
 };
 
 // Character loaded (Social_PlayerLoaded). fresh = a real login: a registry
@@ -4338,6 +4369,8 @@ void(entity p, float fresh) Party_PlayerLoaded =
 	p.pinvite_expire = 0;
 	p.pinvite_wait_name = "";
 	p.party_last_sig = "";
+	p.party_bcast_sig = ""; // force the arrival heartbeat below, whatever the slot held before
+	p.party_bcast_time = 0;
 	p.party_next_update = 0;
 	p.cluster_transferring = FALSE; // arrived (or fresh login): no transfer pending on this node
 
@@ -4470,6 +4503,8 @@ void(entity p) Party_PlayerLeft =
 	p.pinvite_expire = 0;
 	p.pinvite_wait_name = "";
 	p.party_last_sig = "";
+	p.party_bcast_sig = "";
+	p.party_bcast_time = 0;
 };
 
 // Name-reuse / deleted character: no party entry may carry over
@@ -4528,7 +4563,13 @@ void(entity p) Party_Think =
 		if (time > p.party_next_update)
 		{
 			p.party_next_update = time + 1;
-			Party_Load();
+			// One REV check per node per second, whoever gets here first;
+			// the full reload only happens when the registry actually moved
+			if (time >= party_next_revcheck)
+			{
+				party_next_revcheck = time + 1;
+				Party_LoadIfChanged();
+			}
 			Party_SendState(p, FALSE);
 			Party_BroadcastState(p);
 		}
@@ -4544,6 +4585,13 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 	string text;
 	float r;
 	float i;
+	float lvl;
+	float hp;
+	float maxhp;
+	float mana;
+	float maxmana;
+	string zone;
+	float changed;
 
 	// The registry changed on another node: reload + refresh local frames
 	if (cmd == "tr_psync")
@@ -4611,14 +4659,37 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 		}
 		if (r < 0)
 			return TRUE;
+		lvl = stof(Social_Part(info, 1));
+		hp = stof(Social_Part(info, 2));
+		maxhp = stof(Social_Part(info, 3));
+		mana = stof(Social_Part(info, 4));
+		maxmana = stof(Social_Part(info, 5));
+		zone = Social_Rest(info, 6);
+		changed = FALSE;
+		if (prem_name[r] == "")
+			changed = TRUE;
+		if (prem_level[r] != lvl)
+			changed = TRUE;
+		if (prem_hp[r] != hp)
+			changed = TRUE;
+		if (prem_maxhp[r] != maxhp)
+			changed = TRUE;
+		if (prem_mana[r] != mana)
+			changed = TRUE;
+		if (prem_maxmana[r] != maxmana)
+			changed = TRUE;
+		if (prem_zone[r] != zone)
+			changed = TRUE;
 		prem_name[r] = from;
-		prem_level[r] = stof(Social_Part(info, 1));
-		prem_hp[r] = stof(Social_Part(info, 2));
-		prem_maxhp[r] = stof(Social_Part(info, 3));
-		prem_mana[r] = stof(Social_Part(info, 4));
-		prem_maxmana[r] = stof(Social_Part(info, 5));
-		prem_zone[r] = Social_Rest(info, 6);
+		prem_level[r] = lvl;
+		prem_hp[r] = hp;
+		prem_maxhp[r] = maxhp;
+		prem_mana[r] = mana;
+		prem_maxmana[r] = maxmana;
+		prem_zone[r] = zone;
 		prem_time[r] = time; // arrival evidence for Party_TransferCheck
+		if (!changed)
+			return TRUE; // keepalive only: no reload, no frame refresh
 		// Refresh local members of that party (signature check drops no-ops)
 		pid = Social_Part(info, 0);
 		Party_Load();

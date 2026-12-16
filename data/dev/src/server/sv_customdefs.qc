@@ -321,6 +321,8 @@ void(entity p) Save_MarkHotbar =
 .float party_next_update; // next throttled party-frame state send (Social_Think)
 .float cluster_transferring; // deadline (server time) set by SetTransferParms, 0 = not transferring: this node's ClientDisconnect is a map transfer, not a logout (sv_player.qc ClientDisconnect, sv_social.qc Party_PlayerLeft)
 .string party_last_sig; // signature of the last party state sent, so unchanged frames aren't resent
+.string party_bcast_sig; // last tr_pstate heartbeat sent to other nodes, so unchanged state isn't rebroadcast every second
+.float party_bcast_time; // when that heartbeat went out (5s keepalive: transfer-arrival check reads its age)
 .float social_next_emote;
 .float social_refresh_time; // next online state refresh while the Social screen is open
 
