@@ -371,6 +371,12 @@ void() OtherPlayer_Anistate =
 		speed = 1.25;
 	}
 
+	else if (self.anistate == ANISTATE_BLOCK)
+		// Was missing here: watchers kept whatever clip was already playing (and
+		// wrapped it) for the 0.5s block window, while the blocker and monsters
+		// (cl_enemy.qc) showed the Block pose. Speed 1 matches the local path.
+		SetOtherPlayerAnim(frameforname(self.modelindex, "Block"), ANISTATE_BLOCK, ANIM_BLOCK);
+
 	else if (self.anistate == ANISTATE_JUMP && self.climbing)
 	{
 		// Jumped into the wall, then climbed: anistate can still read JUMP here (older
@@ -417,10 +423,17 @@ void() OtherPlayer_Anistate =
 
 	speed *= frametime;
 
-	// Jump is a one-shot: hold its final frame like the local path does, instead of
-	// letting frame1time run past the clip and the skeleton wrap it into a replay
-	// (long falls, and climbs before the branch above existed).
-	if (self.anistate == ANISTATE_JUMP && !self.climbing)
+	// One-shot clips hold their final frame like the local path (Player_Animate)
+	// does, instead of letting frame1time run past the clip and the skeleton wrap
+	// it into a replay while the server clear is still in flight. Jump on a long
+	// fall was the reported case; Dodge (0.755s of clip vs 0.85s state), Drink
+	// (2.98s vs 3s) and CastSelf (1.6s vs 2s) outlast their clips the same way.
+	// Loop clips keep wrapping: Sit, Casting while charging, FishingIdle, and
+	// Climb under a stale JUMP.
+	if (self.anistate == ANISTATE_SIT || self.anistate == ANISTATE_CASTING ||
+		self.anistate == ANISTATE_FISHIDLE || (self.anistate == ANISTATE_JUMP && self.climbing))
+		self.frame1time += speed;
+	else
 	{
 		f = frameduration(self.modelindex, self.frame);
 		if (self.frame1time >= f - 0.1)
@@ -428,8 +441,6 @@ void() OtherPlayer_Anistate =
 		else
 			self.frame1time += speed;
 	}
-	else
-		self.frame1time += speed;
 };
 
 //
