@@ -244,6 +244,7 @@ void() DoAttack_ShieldBash =
 // =======================================
 .float staminamessage_finished;
 .float inair_swing_sfx;
+.float inair_wall_sfx; // wall-hit FX already played this airtime (reset on landing, sv_player.qc)
 void(vector ang) CSEv_DoAttack_Melee_v =
 {
 	float blocked = FALSE;
@@ -394,15 +395,27 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 			return;
 	}
 
-	// Particle on object hit
-	if (!(trace_ent.takedamage))
+	// Particle on object hit. Only on an actual impact: the airborne-slash
+	// exemption above lets a swing that hit NOTHING (trace_fraction == 1,
+	// trace_ent == world, takedamage 0) reach here so the cleave can run,
+	// and this block then spawned wall-hit particles + a tink in thin air
+	// at the sword tip on every 100ms sweep. Trigger volumes (zone /
+	// changelevel) are invisible and are not something a blade strikes.
+	// An air swing also sweeps repeatedly, so its wall FX play once per
+	// airtime like the swing sound, not once per sweep.
+	if (trace_fraction < 1 && !(trace_ent.takedamage) && trace_ent.solid != SOLID_TRIGGER)
 	{
-		vector partorg = trace_endpos - v_forward * 4;
-		pointparticles(PART_MELEE_HITWALL, partorg);
-		if (self.attack_type != 3)
-			sound(self, CHAN_AUTO, "hitw_tink.wav", 1, ATTN_NORM);
-		else
-			sound(self, CHAN_AUTO, "hitw_bash.wav", 1, ATTN_NORM);
+		if (!(airmelee && self.inair_wall_sfx))
+		{
+			vector partorg = trace_endpos - v_forward * 4;
+			pointparticles(PART_MELEE_HITWALL, partorg);
+			if (self.attack_type != 3)
+				sound(self, CHAN_AUTO, "hitw_tink.wav", 1, ATTN_NORM);
+			else
+				sound(self, CHAN_AUTO, "hitw_bash.wav", 1, ATTN_NORM);
+		}
+		if (airmelee)
+			self.inair_wall_sfx = TRUE;
 	}
 
     // ===========================

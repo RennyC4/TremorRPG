@@ -1977,6 +1977,8 @@ void() PlayerPostThink_Game =
 	{
 		if (self.inair_swing_sfx)
 			self.inair_swing_sfx = FALSE;
+		if (self.inair_wall_sfx)
+			self.inair_wall_sfx = FALSE;
 		if (self.pressedJump)
 			self.pressedJump = FALSE;
 	}
