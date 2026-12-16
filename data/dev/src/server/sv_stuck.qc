@@ -84,6 +84,25 @@ float(string m) Stk_MapOk =
 	return TRUE;
 };
 
+// Cluster node names are the bare lowercase map name ("world", "mines") and the
+// engine matches them with an exact strcmp, forking a new node on any mismatch.
+// mapname may carry an extension ("world.hmp"), so normalize before storing,
+// comparing or transferring, or /stuck would ask for a node that doesn't exist.
+string(string m) Stk_NormMap =
+{
+	float n;
+
+	m = strtolower(m);
+	n = strlen(m);
+	if (n > 4)
+	{
+		string ext = substring(m, n - 4, 4);
+		if (ext == ".hmp" || ext == ".bsp")
+			m = substring(m, 0, n - 4);
+	}
+	return m;
+};
+
 // Seconds until /stuck can be used again, 0 = ready now. Same elapsed math and clock-jump guard as
 // Marriage_TeleportCooldownLeft (sv_social.qc): a clock that moved backwards doesn't lock it.
 float(entity p) Stk_CooldownLeft =
@@ -465,17 +484,18 @@ void(entity p) Stk_RecordBonfire =
 {
 	vector d;
 
-	if (!Stk_MapOk(mapname))
+	string here = Stk_NormMap(mapname);
+	if (!Stk_MapOk(here))
 		return;
 
-	if (p.stk_bmap == mapname)
+	if (p.stk_bmap == here)
 	{
 		d = p.stk_borg - p.origin;
 		if (d * d < 1)
 			return; // already recorded
 	}
 
-	p.stk_bmap = mapname;
+	p.stk_bmap = here;
 	p.stk_borg = p.origin;
 	p.stk_byaw = p.angles_y;
 	Stk_Save(p);
@@ -497,9 +517,9 @@ void(entity p) Stk_Arrive =
 
 	if (Stk_SinceUse(p) > STK_ARRIVE_WINDOW)
 		return;
-	if (want != mapname)
+	if (Stk_NormMap(want) != Stk_NormMap(mapname))
 		return;
-	if (p.stk_bmap != mapname)
+	if (Stk_NormMap(p.stk_bmap) != Stk_NormMap(mapname))
 		return;
 
 	if (!Stk_FindSpot(p, p.stk_borg, 64, 32))
@@ -642,13 +662,13 @@ void(entity p) Stuck_Command =
 	// 2. Nothing free nearby: the last bonfire. On another map that's a map transfer (Stk_Arrive finishes it there).
 	if (p.stk_bmap != "")
 	{
-		if (p.stk_bmap != mapname)
+		if (Stk_NormMap(p.stk_bmap) != Stk_NormMap(mapname))
 		{
-			p.stk_arrive = p.stk_bmap;
+			p.stk_arrive = Stk_NormMap(p.stk_bmap);
 			p.stk_xfer_deadline = time + STK_XFER_WAIT;
 			Stk_Stamp(p); // also writes ARRIVE: the new node reads it
 			Social_Notify(p, "^2Couldn't free you here. Sending you to the bonfire you last rested at ... ^7/stuck can be used again in 30 minutes.");
-			clustertransfer(p, strcat(":", p.stk_bmap));
+			clustertransfer(p, strcat(":", Stk_NormMap(p.stk_bmap)));
 			return;
 		}
 

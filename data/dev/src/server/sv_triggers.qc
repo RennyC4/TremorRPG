@@ -146,7 +146,7 @@ void() trigger_changelevel_touch =
 	// existing "world" node and every return trip spawns another copy of
 	// the overworld. Strip a trailing .hmp/.bsp so map entities can use
 	// either form and still land on the existing node.
-	string dest = self.map;
+	string dest = strtolower(self.map);
 	float dlen = strlen(dest);
 	if (dlen > 4)
 	{
