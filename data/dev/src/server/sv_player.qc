@@ -470,6 +470,20 @@ void() CSEv_PlayerJump =
     }
 };
 
+// Bump the transient-animation sequence for a dodge / step dodge / step counter clip.
+// anim_trigger_prev keeps the clip before this one: entity updates are unreliable, so two
+// bumps 0.5s apart (step dodge into its counter, repeated steps) can coalesce into a single
+// delivered update with anim_seq jumping by 2, and the client needs both clip names to
+// queue and play them instead of silently dropping the first (cl_playerani.qc).
+void(float trig) Anim_BumpTrigger =
+{
+	self.anim_trigger_prev = self.anim_trigger;
+	self.anim_trigger = trig;
+	self.anim_seq++;
+	if (self.anim_seq > 255)
+		self.anim_seq = 1;
+};
+
 void(float whichdir) CSEv_PlayerDodge_f =
 {
 	if (!self.loggedin)
@@ -523,26 +537,28 @@ void(float whichdir) CSEv_PlayerDodge_f =
 
 		self.stamina -= 25;
 		self.dodgedir = whichdir;
-		self.anim_seq++;
-		if (self.anim_seq > 255)
-			self.anim_seq = 1;
 		//print (ftos(self.dodgedir), "\n");
 
 		if (whichdir == 8)
 		{
 			self.godmode_finished = time + 0.35;
 			self.dodge_finished = time + 0.5;
+			// Counter window runs a full second past the END of the step dodge (it used to
+			// end 1s after the step started, so attacks were blocked for the first 0.5s of
+			// it and latency ate most of the rest: online the usable window was ~0.45s-RTT).
 			if (self.main_hand != "Fishing Rod")
-				self.stepdodge_counter = time + 1;
+				self.stepdodge_counter = self.dodge_finished + 1;
+			else
+				self.stepdodge_counter = time; // no counter with the rod out, clear any stale window
 			self.anistate = ANISTATE_STEPDODGE;
-			self.anim_trigger = ANISTATE_STEPDODGE;
+			Anim_BumpTrigger(ANISTATE_STEPDODGE);
 		}
 		else
 		{
 			self.godmode_finished = time + 0.2;
 			self.dodge_finished = time + 0.8;
 			self.anistate = ANISTATE_DODGE;
-			self.anim_trigger = ANISTATE_DODGE;
+			Anim_BumpTrigger(ANISTATE_DODGE);
 		}
 
 		self.velocitypush_finished = self.dodge_finished;
@@ -1180,10 +1196,7 @@ void() CSEv_User_StartAttack_ =
         {
             // Step counter interrupts normal attack
             self.anistate = ANISTATE_STEPCOUNTER;
-            self.anim_trigger = ANISTATE_STEPCOUNTER;
-            self.anim_seq++;
-            if (self.anim_seq > 255)
-                self.anim_seq = 1;
+            Anim_BumpTrigger(ANISTATE_STEPCOUNTER);
             self.melee_finished = time + 1.5;
             self.lockview_finished = time + 1.5;
             self.velocitypush_finished = time + 0.75;
@@ -1526,6 +1539,7 @@ void(float flIsNew) Player_SendFlags =
         if (self.anistate != self.last_anistate ||
             self.anim_seq != self.last_anim_seq ||
             self.anim_trigger != self.last_anim_trigger ||
+            self.anim_trigger_prev != self.last_anim_trigger_prev ||
             self.cast_finished != self.last_cast_finished ||
             self.attack_type != self.last_attack_type ||
             self.blocking != self.last_blocking)
@@ -1607,6 +1621,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_anistate = self.anistate;
         self.last_anim_seq = self.anim_seq;
         self.last_anim_trigger = self.anim_trigger;
+        self.last_anim_trigger_prev = self.anim_trigger_prev;
         self.last_cast_finished = self.cast_finished;
         self.last_attack_type = self.attack_type;
         self.last_blocking = self.blocking;
@@ -2311,6 +2326,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.anistate);
         WriteByte(MSG_ENTITY, self.anim_seq);
         WriteByte(MSG_ENTITY, self.anim_trigger); // last transient clip, for late play after packet loss
+        WriteByte(MSG_ENTITY, self.anim_trigger_prev); // clip before it, for coalesced double bumps
         WriteFloat(MSG_ENTITY, self.cast_finished);
         WriteByte(MSG_ENTITY, self.attack_type);
         WriteByte(MSG_ENTITY, self.blocking);

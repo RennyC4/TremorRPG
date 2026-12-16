@@ -78,6 +78,12 @@ float(entity e) Trail_Swinging =
 			if (e.attack_type >= 1 && e.attack_type <= 3)
 				return TRUE;
 
+	// A predicted or late-played step counter swings the weapon with anistate still NONE
+	if (e.pred_anim_state == ANISTATE_STEPCOUNTER && e.pred_anim_until > time)
+		return TRUE;
+	if (e.late_anim_state == ANISTATE_STEPCOUNTER && e.late_anim_until > time)
+		return TRUE;
+
 	return FALSE;
 };
 

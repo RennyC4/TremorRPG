@@ -482,6 +482,8 @@ void(float id, string itemname) Player_UseItem =
 	// Hotbar and inventory "Use" both end up here, so they are blocked in one place.
 	if (id == 0 || id == 2)
 	{
+		if (self.dodge_finished > time) // no drinking mid dodge (CSEv_UseItem_s refuses with a message)
+			return;
 		if (Player_IsFishing(self))
 		{
 			sprint(self, PRINT_HIGH, "You can't use potions while fishing\n");

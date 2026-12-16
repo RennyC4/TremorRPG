@@ -1617,12 +1617,25 @@ void(float flIsNew) CSQC_Ent_Update =
             self.anistate = readbyte();
             self.anim_seq = readbyte();
             self.anim_trigger = readbyte(); // last transient clip, for late play after packet loss
+            self.anim_trigger_prev = readbyte(); // clip before it, for coalesced double bumps
             self.cast_finished = readfloat();
             self.attack_type = readbyte();
             self.blocking = readbyte();
-            // First sight (spawn / back in range): the trigger already happened, don't late-play it
+            // First sight (spawn / back in range): the trigger already happened, don't late-play it,
+            // and drop any queue / prediction left over from before it left range
             if (flIsNew)
+            {
                 self.seen_anim_seq = self.anim_seq;
+                self.pending_anim1 = 0;
+                self.pending_anim2 = 0;
+                self.anim_restart_pending = FALSE;
+                self.late_anim_until = 0;
+                self.pred_anim_state = 0;
+                self.pred_anim_until = 0;
+                self.pred_anim_echo_until = 0;
+                self.attack_buffer_until = 0;
+                self.attack_buffer_counter = FALSE;
+            }
         }
         if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
         if (deltaFlags & ESF_SOCIAL) // guild + spouse names + admin flag, drawn under the name tag (cl_social.qc)

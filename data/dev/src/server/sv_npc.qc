@@ -927,6 +927,8 @@ float(entity ePVEnt, float flChanged) Bonfire_SendEntity =
 
 void() bonfire_use =
 {
+	if (self.user && self.user.dodge_finished > time)
+		return; // no sitting mid dodge / step dodge: SIT overwrote the dodge anistate; press use again
 	if (self.user && self.user.bonfire_finished < time)
 	{
 		if (self.user.bonfire == FALSE)

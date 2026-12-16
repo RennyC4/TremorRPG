@@ -3073,8 +3073,21 @@ float LockOn_CycleToggle; // same
 .float seen_anim_seq;
 .float anim_trigger; // last transient clip the server bumped anim_seq for; lets a client that missed the
                      // whole anistate window (packet loss) still play the clip late (cl_playerani.qc)
+.float anim_trigger_prev; // the transient clip before anim_trigger (ESF_ANIMATION): two bumps coalesced
+                     // into one delivered update (anim_seq jump of 2+) still name both clips
+.float pending_anim1; // queued transient clips (ANISTATE_DODGE / STEPDODGE / STEPCOUNTER) that were
+.float pending_anim2; // superseded or coalesced before they could play; late-played in order at NONE
+.float anim_restart_pending; // live clip must restart even though seen_anim_seq already advanced (jump 2+)
 .float late_anim_until; // client time the late-played trigger clip holds until
 .float late_anim_state; // ANISTATE_* of the late-played trigger clip
+.float pred_anim_state; // locally predicted dodge / step dodge / step counter clip (ANISTATE_*), 0 = none
+.float pred_anim_until; // client time the predicted clip holds until (server echo confirms it sooner)
+.float pred_anim_echo_until; // grace after the predicted clip for its echo: a queued trigger matching
+                     // the prediction inside it already played locally, so it is not late-played again
+.float attack_buffer_until; // buffered attack press expiry (cl_player.qc Player_DoAttack)
+.float attack_buffer_notbefore; // buffered press must not fire before this (predicted step still running)
+.float attack_buffer_counter; // buffered press was made in step-dodge / counter context (longer hold)
+.float attack_triggered; // ensures one attack event per animation (cl_playerani.qc)
 const float ANISTATE_NONE = 0;
 const float ANISTATE_SLASH = 1;
 const float ANISTATE_SIT = 2;

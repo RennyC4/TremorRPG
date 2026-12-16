@@ -630,6 +630,8 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 		return;
 	if (self.bonfire)
 		return;
+	if (self.dodge_finished > time) // no casting mid dodge / step dodge: it overwrote the dodge anistate
+		return;
 	if (self.cancast_finished > time) // for insta-cast spells
 		return;
 	if (self.stagger_finished > time)

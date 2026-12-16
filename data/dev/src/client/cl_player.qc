@@ -1798,80 +1798,209 @@ float() Attack_Confirmed =
 	return self.attack_confirmed;
 };
 
+// Start a dodge / step dodge / step counter clip locally on the press, before the server
+// echo (which used to be the first sign anything happened, so a silently rejected dodge
+// looked exactly like a missing animation). Movement stays authoritative: if the server
+// rejects it the clip simply finishes visually. The matching echo continues the clip
+// without restarting it (cl_playerani.qc branches); a lost echo is not late-played again
+// (pred_anim_echo_until grace, Anim_QueueCaptured). The predicted counter withholds its
+// hit event until the echo confirms it, so it can never double-hit.
+void(float trig) Player_PredictTransient =
+{
+	float duration;
+
+	if (trig == ANISTATE_DODGE)
+	{
+		self.frame = frameforname(self.modelindex, "Dodge");
+		self.anim_state = ANIM_DODGE;
+		duration = frameduration(self.modelindex, self.frame);
+		self.pred_anim_until = time + max(duration / 1.5, 0.85); // server dodge is 0.8s + anistate tail
+		sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+	}
+	else if (trig == ANISTATE_STEPDODGE)
+	{
+		self.frame = frameforname(self.modelindex, "StepDodge");
+		self.anim_state = ANIM_STEPDODGE;
+		duration = frameduration(self.modelindex, self.frame);
+		self.pred_anim_until = time + max(duration / 1.5, 0.55); // server step dodge is 0.5s + tail
+	}
+	else if (trig == ANISTATE_STEPCOUNTER)
+	{
+		self.frame = frameforname(self.modelindex, "StepCounter");
+		self.anim_state = ANIM_STEPCOUNTER;
+		duration = frameduration(self.modelindex, self.frame);
+		self.pred_anim_until = time + max(duration, 0.4);
+		self.attack_triggered = TRUE; // visual only until the server echo arms the hit
+	}
+	else
+		return;
+
+	self.pred_anim_state = trig;
+	self.pred_anim_echo_until = self.pred_anim_until + 2;
+	self.frame1time = 0;
+	self.anim_attacking = FALSE;
+};
+
 void() Player_DoAttack =
 {
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
-	if (!player_menu)
+	if (player_menu)
 	{
-		if (User_DoAttack) // attack button, or que'd up
+		self.attack_buffer_until = 0; // a press buffered before the menu opened must not fire after it
+		self.attack_buffer_counter = FALSE;
+		User_DoAttack = FALSE;
+		return;
+	}
+
+	float press = User_DoAttack;
+	User_DoAttack = FALSE;
+
+	if (press && self.health <= 0)
+	{
+		self.attack_buffer_until = 0;
+		self.attack_buffer_counter = FALSE;
+		if (self.attack_released)
 		{
-			if (self.health <= 0)
-			{
-				if (self.attack_released)
-				{
-					self.respawn_finished = time + 1; // prevent +attack on respawn
-					sendevent("User_StartAttack", "");
-				}
-				return;
-			}
-			else if (self.attack_released && !atbonfire && self.respawn_finished < time)
-			{
-				float stamina = getstatf(STAT_STAMINA);
-				float skill_endurance = getstatf(STAT_SKILL_ENDURANCE);
-				float attack_stamina = getstatf(STAT_ATTACKSTAM);
-				float attackspeed = getstatf(STAT_ATTACKSPEED);
-				float stamcalc = skill_endurance * 0.015; // calculation
-				float can_attack = FALSE; // stamina check with blocking exception
-
-				if (button4) // holding block
-				{
-					if (stamina >= 15)
-						can_attack = TRUE;
-				}
-				else if (stamina >= (attack_stamina - stamcalc))
-					can_attack = TRUE;
-				if (self.anistate == ANISTATE_DODGE || self.anistate == ANISTATE_STEPDODGE)
-					can_attack = FALSE;
-				if (self.attack_type == 4 && (!(self.flags & FL_ONGROUND))) // bow air check
-					can_attack = FALSE;
-
-				if (can_attack)
-				{
-					// Also wait for the server's own cooldown and states that block attacks there,
-					// otherwise the server rejects the attack and the swing plays with no hit
-					float server_ready = (self.melee_finished < time && getstatf(STAT_CASTING) < time &&
-						self.anistate != ANISTATE_IMPACT && self.anistate != ANISTATE_STUNNED && self.anistate != ANISTATE_DRINK);
-
-					if (self.attack_finished < time && server_ready)
-					{
-						sendevent("User_StartAttack", "");
-						if (self.health > 0 && !button4) // no attack animation if blocking
-						{
-							if (self.attack_type != 4 && self.stepdodge_counter < time)
-							{
-								self.anim_attacking = TRUE;
-								self.attack_confirmed = FALSE;
-								self.attack_confirm_base = self.melee_finished;
-								self.attack_confirm_until = time + Attack_ConfirmWindow();
-							}
-						}
-						self.attack_finished = time + attackspeed;
-					}
-				}
-				else
-				{
-					if (!(stamina >= (attack_stamina - stamcalc)))
-						cprint("^b^1Out of stamina ...\n");
-				}
-			}
-			self.attack_released = FALSE;
+			self.respawn_finished = time + 1; // prevent +attack on respawn
+			sendevent("User_StartAttack", "");
 		}
+		self.attack_released = FALSE;
+		return;
+	}
+
+	if (self.health <= 0 || atbonfire || self.respawn_finished >= time)
+	{
+		self.attack_buffer_until = 0;
+		self.attack_buffer_counter = FALSE;
+		if (press)
+			self.attack_released = FALSE;
 		else
 			self.attack_released = TRUE;
+		return;
+	}
 
-		User_DoAttack = FALSE;
+	float stamina = getstatf(STAT_STAMINA);
+	float skill_endurance = getstatf(STAT_SKILL_ENDURANCE);
+	float attack_stamina = getstatf(STAT_ATTACKSTAM);
+	float attackspeed = getstatf(STAT_ATTACKSPEED);
+	float stamcalc = skill_endurance * 0.015; // calculation
+	float stamina_ok = FALSE; // stamina check with blocking exception
+	if (button4) // holding block
+	{
+		if (stamina >= 15)
+			stamina_ok = TRUE;
+	}
+	else if (stamina >= (attack_stamina - stamcalc))
+		stamina_ok = TRUE;
+
+	// Step-dodge / counter context: the press means "counter as soon as the step ends".
+	// The counter window itself (stepdodge_counter) is already open during the step, but
+	// the server refuses attacks until dodge_finished, so these presses buffer until the
+	// step anistate clears / the predicted step runs out, however long that takes.
+	float counter_context = FALSE;
+	if (self.anistate == ANISTATE_STEPDODGE)
+		counter_context = TRUE; // also while blocking: the bash fires once the step ends
+	else if (self.pred_anim_state == ANISTATE_STEPDODGE && self.pred_anim_until > time)
+		counter_context = TRUE;
+	else if (self.main_hand != "Fishing Rod" && !button4 && self.stepdodge_counter >= time)
+		counter_context = TRUE;
+
+	// Also wait for the server's own cooldown and states that block attacks there,
+	// otherwise the server rejects the attack and the swing plays with no hit
+	float server_ready = (self.melee_finished < time && getstatf(STAT_CASTING) < time &&
+		self.anistate != ANISTATE_IMPACT && self.anistate != ANISTATE_STUNNED &&
+		self.anistate != ANISTATE_DRINK && self.anistate != ANISTATE_DODGE &&
+		self.anistate != ANISTATE_STEPDODGE && self.anistate != ANISTATE_STEPCOUNTER);
+	if (self.pred_anim_until > time)
+	{
+		if (self.pred_anim_state == ANISTATE_DODGE || self.pred_anim_state == ANISTATE_STEPDODGE ||
+			self.pred_anim_state == ANISTATE_STEPCOUNTER)
+			server_ready = FALSE; // predicted dodge / counter still running, server gate may still be shut
+	}
+	if (self.attack_type == 4 && (!(self.flags & FL_ONGROUND))) // bow air check
+		server_ready = FALSE;
+
+	float ready = (stamina_ok && self.attack_finished < time && server_ready);
+
+	// A buffered counter press stays alive while the step is still showing (a lost NONE
+	// update must not expire it), then has a short grace to fire once the step clears
+	if (self.attack_buffer_counter && self.attack_buffer_until > 0)
+	{
+		if (self.anistate == ANISTATE_STEPDODGE)
+			self.attack_buffer_until = max(self.attack_buffer_until, time + 0.35);
+		else if (self.pred_anim_state == ANISTATE_STEPDODGE && self.pred_anim_until > time)
+			self.attack_buffer_until = max(self.attack_buffer_until, self.pred_anim_until + 0.35);
+	}
+
+	float want_attack = FALSE;
+
+	if (press && self.attack_released)
+	{
+		if (ready)
+			want_attack = TRUE;
+		else if (counter_context)
+		{
+			// Buffer the counter press instead of eating it (the old behaviour discarded
+			// every press during the step, and the held-key latch ate the retry too)
+			self.attack_buffer_counter = TRUE;
+			self.attack_buffer_until = time + 0.75;
+			if (self.pred_anim_state == ANISTATE_STEPDODGE && self.pred_anim_until > time)
+				self.attack_buffer_notbefore = self.pred_anim_until;
+			else
+				self.attack_buffer_notbefore = 0;
+		}
+		else if (stamina_ok && !(self.attack_type == 4 && (!(self.flags & FL_ONGROUND))))
+		{
+			// Short general input buffer: a press just before a swing / cooldown ends
+			// fires when it opens instead of being eaten. 0.3s only, so a press during
+			// a long cast or stagger still expires harmlessly.
+			self.attack_buffer_counter = FALSE;
+			self.attack_buffer_until = time + 0.3;
+			self.attack_buffer_notbefore = 0;
+		}
+		else if (!stamina_ok)
+			cprint("^b^1Out of stamina ...\n");
+	}
+
+	if (press)
+		self.attack_released = FALSE;
+	else
+		self.attack_released = TRUE;
+
+	if (!want_attack && self.attack_buffer_until > 0)
+	{
+		if (time > self.attack_buffer_until)
+		{
+			// Expired un-fired: say so if stamina was the reason it never went off
+			if (!stamina_ok)
+				cprint("^b^1Out of stamina ...\n");
+			self.attack_buffer_until = 0;
+			self.attack_buffer_counter = FALSE;
+		}
+		else if (ready && time >= self.attack_buffer_notbefore)
+			want_attack = TRUE;
+	}
+
+	if (want_attack)
+	{
+		self.attack_buffer_until = 0;
+		self.attack_buffer_counter = FALSE;
+		sendevent("User_StartAttack", "");
+		if (self.health > 0 && !button4) // no attack animation if blocking
+		{
+			if (self.stepdodge_counter >= time && self.main_hand != "Fishing Rod")
+				Player_PredictTransient(ANISTATE_STEPCOUNTER); // echo arms the hit, no restart
+			else if (self.stepdodge_counter < time)
+			{
+				self.anim_attacking = TRUE;
+				self.attack_confirmed = FALSE;
+				self.attack_confirm_base = self.melee_finished;
+				self.attack_confirm_until = time + Attack_ConfirmWindow();
+			}
+		}
+		self.attack_finished = time + attackspeed;
 	}
 };
 
@@ -1891,6 +2020,38 @@ float() Player_WallAhead =
 	vector wall_src = vPlayerOrigin + '0 0 16';
 	traceline(wall_src, wall_src + [cos(wall_yaw), sin(wall_yaw), 0] * 24, MOVE_NOMONSTERS, self);
 	return (trace_fraction < 1);
+};
+
+// Predict the dodge / step dodge clip on the press when the server will plausibly accept
+// it (same gates CSEv_PlayerDodge_f checks that the client can see). When it is not
+// plausible nothing is predicted and the server echo, if any, plays the clip as before.
+void(float whichdir) Player_PredictDodge =
+{
+	if (self.health <= 0 || self.bonfire || getstatf(STAT_BONFIRE))
+		return;
+	if (getstatf(STAT_MENU))
+		return;
+	if (getstatf(STAT_STAMINA) < 25)
+		return;
+	if (!(self.flags & FL_ONGROUND))
+		return;
+	if (self.climbing)
+		return;
+	if (self.pred_anim_until > time)
+		return; // a predicted dodge / counter is already playing, the server would refuse another
+	if (self.anim_attacking)
+		return; // predicted swing in flight: the server's melee gate would refuse the dodge
+	if (self.anistate == ANISTATE_DODGE || self.anistate == ANISTATE_STEPDODGE ||
+		self.anistate == ANISTATE_STEPCOUNTER || self.anistate == ANISTATE_FISHCAST ||
+		self.anistate == ANISTATE_FISHIDLE || self.anistate == ANISTATE_CASTAOE ||
+		self.anistate == ANISTATE_CASTTARGET || self.anistate == ANISTATE_CASTSELF ||
+		self.anistate == ANISTATE_SIT)
+		return;
+
+	if (whichdir == 8)
+		Player_PredictTransient(ANISTATE_STEPDODGE);
+	else
+		Player_PredictTransient(ANISTATE_DODGE);
 };
 
 float JumpPress;
@@ -1921,7 +2082,7 @@ void() Player_DoJump =
 		if (!button_left && !button_right && !button_down && !button_up)
 		{
 			sendevent("PlayerDodge", "f", 8);
-			self.anim_state = ANIM_STEPDODGE;
+			Player_PredictDodge(8);
 			return;
 		}
 
@@ -1929,25 +2090,25 @@ void() Player_DoJump =
 		if (button_left && button_down)
 		{
 			sendevent("PlayerDodge", "f", 4);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(4);
 			return;
 		}
 		if (button_left && button_up)
 		{
 			sendevent("PlayerDodge", "f", 5);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(5);
 			return;
 		}
 		if (button_right && button_down)
 		{
 			sendevent("PlayerDodge", "f", 6);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(6);
 			return;
 		}
 		if (button_right && button_up)
 		{
 			sendevent("PlayerDodge", "f", 7);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(7);
 			return;
 		}
 
@@ -1955,17 +2116,17 @@ void() Player_DoJump =
 		if (button_left)
 		{
 			sendevent("PlayerDodge", "f", 1);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(1);
 		}
 		if (button_right)
 		{
 			sendevent("PlayerDodge", "f", 2);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(2);
 		}
 		if (button_down)
 		{
 			sendevent("PlayerDodge", "f", 3);
-			self.anim_state = ANIM_DODGE;
+			Player_PredictDodge(3);
 		}
 
 		// jump

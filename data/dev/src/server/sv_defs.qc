@@ -2440,6 +2440,9 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
                      // whole state window only sees anistate back at NONE with a new anim_seq; anim_trigger
                      // tells it which clip to play late instead of never (2026-12-15)
 .float last_anim_trigger;
+.float anim_trigger_prev; // transient clip before anim_trigger, sent with it (ESF_ANIMATION) so a client
+                     // that coalesces two bumps into one update can still queue both clips (2026-12-15)
+.float last_anim_trigger_prev;
 const float ANISTATE_NONE = 0;
 const float ANISTATE_SLASH = 1;
 const float ANISTATE_SIT = 2;

@@ -692,6 +692,17 @@ void(string itemname) CSEv_UseItem_s =
     if (itemname == "Lantern" && self.lantern_toggle_finished > time)
         return;
 
+    // No drinking mid dodge / step dodge: the DRINK anistate overwrote the dodge clip (and the
+    // dodge then cancelled the potion anyway). Refused before dispatch, so no quest credit either.
+    if (self.dodge_finished > time)
+    {
+        if (itemname == "Health Potion" || itemname == "Mana Potion")
+        {
+            sprint(self, PRINT_HIGH, "You can't drink while dodging\n");
+            return;
+        }
+    }
+
 	// IMPORTANT: Capital letters are considered in itemname string!
 
 	//
