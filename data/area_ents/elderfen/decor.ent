@@ -22,12 +22,3 @@ model "bsps/rocks1.bsp"
 origin "952 9746 0"
 angles "0 45 0"
 }
-{
-classname "set_chest"
-origin "-2858 -1825 90"
-angles "0 180 0"
-gold "50"
-gold_min "25"
-loottable "chest_elderfen"
-respawn_finished "300"
-}
