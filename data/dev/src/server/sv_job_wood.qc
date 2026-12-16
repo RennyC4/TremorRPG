@@ -158,7 +158,21 @@ void() tree_respawn =
 	ResNode_SetState(self, RN_STANDING); // clients: show it again (sv_misc.qc)
 };
 
-// Fade tree out on death
+// Hide a felled tree once the client-side fall/fade has played out
+void() tree_hide =
+{
+	setmodel(self, __NULL__); // don't draw tree
+	ResNode_SetState(self, RN_HIDDEN);
+	self.think = tree_respawn;
+	float respawn_time = 120 + random() * 480;  // 120-600 seconds
+	self.nextthink = time + respawn_time;
+};
+
+// Fade tree out on death. The fall/fade is client-side (RN_FALLING), so the
+// server only has to drop the loot, play the sound, send the state, and hide
+// the tree when the animation ends. That used to take 18 thinks at 0.1s
+// stepping .angles_x / .alpha (neither is sent) before hiding at +1.8s;
+// scheduling tree_hide directly at +1.8s lands at exactly the same moment.
 void() tree_remove =
 {
 	if (!self.cnt) // run once
@@ -171,23 +185,10 @@ void() tree_remove =
 		ResNode_SetState(self, RN_FALLING); // clients animate the fall and fade themselves (sv_misc.qc)
 	}
 
-	if (self.angles_x > -90)
-		self.angles_x -= 5;
-	else
-		self.angles_x = -90;
-
-	if (self.alpha > 0.1)
-		self.alpha -= 0.05;
-	else
-	{
-		setmodel(self, __NULL__); // don't draw tree
-		ResNode_SetState(self, RN_HIDDEN);
-		self.think = tree_respawn;
-		float respawn_time = 120 + random() * 480;  // 120–600 seconds
-		self.nextthink = time + respawn_time;
-		return;
-	}
-	self.nextthink = time + 0.1;
+	self.angles_x = -90; // end state the old stepping reached (server-side only)
+	self.alpha = 0.1;
+	self.think = tree_hide;
+	self.nextthink = time + 1.8;
 };
 
 //

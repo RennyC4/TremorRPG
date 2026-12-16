@@ -969,6 +969,16 @@ void(float view) CSEv_GBankView_f =
 				return;
 		}
 	}
+	// Already looking at it: the client has this view, and every change
+	// to it is pushed to viewers (GBank_RefreshViewers / tr_gbsync), so
+	// there is nothing to reload or resend
+	if (view == self.gbank_view)
+		return;
+	// A real switch reloads the guild file and the bank file (checksum
+	// included) and resends the view - the log alone is a packet a line -
+	// so flood-gate it like the other guild bank actions (0.25s)
+	if (!Social_FloodOk(self))
+		return;
 	if (!GBank_Access(self, TRUE))
 		return;
 	if (view < GBANK_TABS)

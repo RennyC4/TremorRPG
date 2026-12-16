@@ -163,6 +163,7 @@ void(string spellname) CSEv_EquipSpell_s =
 .float fireball_damage; // base damage (rolled power + Offensive Magic bonus, set at cast)
 .float fireball_born;   // time the projectile was spawned (lifetime check)
 .float fireball_cooldown_finished; // per-player Fireball cooldown (M-6): no re-cast until this time
+.float fireball_trail_finished; // next trail burst + homing scan (0.2s cadence, Fireball_Think)
 
 void(float damage, vector ang) Cast_Thorn =
 {
@@ -436,12 +437,26 @@ void() Fireball_Think =
 		return;
 	}
 
-	// Trail: a burst of flame at the fireball's position every think
+	// Trail + homing run at 0.2s instead of every 0.1s think (the lifetime
+	// check above stays at think rate). The trail burst is doubled so the
+	// flame density per second is unchanged.
+	if (self.fireball_trail_finished > time)
+	{
+		self.nextthink = time + 0.1;
+		return;
+	}
+	self.fireball_trail_finished = time + 0.2;
+
+	// Trail: a double burst of flame at the fireball's position
+	pointparticles(PART_FIREBALL, self.origin);
 	pointparticles(PART_FIREBALL, self.origin);
 
 	// Slight homing: steer toward the nearest valid enemy roughly in front of the
-	// fireball. The 10% blend per think is a gentle curve (about 6 degrees), and the
-	// forward-cone check means it can never turn around and come back.
+	// fireball. The blend is the old 10%-per-0.1s curve composed over two
+	// thinks: 0.9 * 0.9 = 0.81 of the old heading kept, 1 - 0.81 = 0.19
+	// toward the target, so the turn rate per second is the same gentle
+	// curve (about 6 degrees per 0.1s). The forward-cone check means it can
+	// never turn around and come back.
 	entity best = world;
 	float best_dist = FIREBALL_HOMING_RANGE;
 	for (entity targ = findradius(self.origin, FIREBALL_HOMING_RANGE); targ; targ = targ.chain)
@@ -466,7 +481,7 @@ void() Fireball_Think =
 	{
 		vector dir = normalize(best.origin + '0 0 24' - self.origin); // aim at the torso
 		float speed = vlen(self.velocity);
-		self.velocity = normalize(self.velocity * 0.9 + dir * speed * 0.1) * speed;
+		self.velocity = normalize(self.velocity * 0.81 + dir * speed * 0.19) * speed;
 		self.angles = vectoangles(self.velocity);
 	}
 

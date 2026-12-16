@@ -2936,7 +2936,7 @@ float quest_preview_reward_item_count;
 #define STAT_MINING 98
 #define STAT_FISHING 99
 #define STAT_WOODCUTTING 100
-#define STAT_COOKING 136 // 114 is STAT_WEATHER (enums.qc); 133-135 are wind / renown / on fire. Next free: 137
+#define STAT_COOKING 139 // 133-138 are wind / renown / on fire / healthpot / manapot / death gold (enums.qc); was 136, colliding with STAT_HEALTHPOT. Next free: 140
 #define STAT_PM_MAXSPEED 101 // player physics: current maxspeed for client prediction
 #define STAT_PM_ENABLED 102 // player physics settings (globalstats), see sh_physics.qc
 #define STAT_PM_MAXSLOPE 103

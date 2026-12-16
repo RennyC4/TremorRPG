@@ -2380,6 +2380,7 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float mana;
 .float max_mana;
 .float stamina;
+.float stamina_stat; // rint(stamina) mirror networked as STAT_STAMINA (sv_main.qc): the client only shows whole numbers / thresholds, so fractional attack costs don't resend the stat
 .string main_hand; // string for main hand
 .string off_hand; // string for off hand
 .float blocking; // Player can block with shield
@@ -2576,7 +2577,7 @@ const float ANISTATE_FISHIDLE = 25;
 #define STAT_MINING 98
 #define STAT_FISHING 99
 #define STAT_WOODCUTTING 100
-#define STAT_COOKING 136 // 114 is STAT_WEATHER (enums.qc); 133-135 are wind / renown / on fire. Next free: 137
+#define STAT_COOKING 139 // 133-138 are wind / renown / on fire / healthpot / manapot / death gold (enums.qc); was 136, colliding with STAT_HEALTHPOT. Next free: 140
 #define STAT_PM_MAXSPEED 101 // player physics: current maxspeed for client prediction
 #define STAT_PM_ENABLED 102 // player physics settings (globalstats), see sh_physics.qc
 #define STAT_PM_MAXSLOPE 103
@@ -2631,6 +2632,8 @@ var float PART_OREDIE;
 var float PART_MELEE_HITWALL;
 var float PART_ARROW_HITWALL;
 
+float developer_cached; // cvar("developer") refreshed once per frame in StartFrame (sv_main.qc), for the per-player-per-frame checks in sv_player.qc
+
 // Inventory
 #define MAX_INVENTORY 32 // how many slots allowed
 .float inv_count;
@@ -2639,7 +2642,7 @@ var float PART_ARROW_HITWALL;
 .string last_inventory[MAX_INVENTORY]; // last sent to CSQC (SendPlayerInventory, delta sends)
 .float last_inventory_count[MAX_INVENTORY];
 .float last_inv_count;
-.float inv_full_resend; // next inventory send is the full list (menu just opened)
+.float inv_full_resend; // next inventory send is the full list: the client has no valid delta baseline (login / transfer / character switch, sv_player.qc)
 .float read_inv_count; // used for reading how many items the player has on resuming character
 .float npc_vendor; // for csqc button drawing
 

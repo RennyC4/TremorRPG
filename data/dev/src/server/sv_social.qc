@@ -35,7 +35,7 @@
 
 #define GUILD_FILE "chr/guilds.gld"
 #define SOCIAL_INVITE_WAIT 3 // seconds to wait for another map node to answer a guild invitation
-#define SOCIAL_REFRESH_TIME 15 // seconds between online state refreshes while the Social screen is open
+#define SOCIAL_REFRESH_TIME 60 // seconds between online state refreshes while the Social screen is open (tr_online/tr_offline pushes cover logins/logouts in between; this only re-checks level/zone)
 #define GUILD_MAX 128 // guilds on the server
 #define GUILD_SLOTS 4096 // guild members on the server, all guilds together
 
@@ -61,7 +61,8 @@ string social_node_token; // marks this node's own broadcasts, so it doesn't act
 
 float(string a, string b) Social_SameName =
 {
-	return (strtolower(a) == strtolower(b));
+	// strcasecmp: 0 = equal ignoring case ("" == "" included), no tempstrings
+	return (strcasecmp(a, b) == 0);
 };
 
 // A player in the world on this map node, by character name (any case). world if there's none.
@@ -1701,9 +1702,25 @@ void(entity p) Marriage_DivorceOffline =
 float(entity p) Marriage_Repair =
 {
 	string old;
+	entity e;
 
 	if (p.spouse == "")
 		return FALSE;
+
+	// Spouse online on this node and still married to us in memory: the
+	// marriage is mutual, so reading and checksum-verifying their .chr
+	// every minute (Social_Think) would only confirm it. A spouse who
+	// divorced us has .spouse cleared, so that case still falls through
+	// to the file check below.
+	e = Social_FindPlayer(p.spouse);
+	if (e)
+	{
+		if (e != p)
+		{
+			if (Social_SameName(e.spouse, p.loginname))
+				return FALSE;
+		}
+	}
 
 	old = p.spouse;
 	if (!Marriage_LoadSpouseFile(p.spouse))
@@ -3614,6 +3631,40 @@ entity(string pname) Party_LocalMember =
 	return Social_FindPlayer(pname);
 };
 
+// TRUE only when every member of p's party in the registry is positively
+// found logged in on this node (and still in that party). Anything unknown
+// - no registry entry, a member not found here, a stale party_id - is
+// FALSE, so callers suppressing a cluster send on this fail safe towards
+// sending. A member who transferred away stays in the registry and is not
+// found here, so that reads FALSE too.
+float(entity p) Party_AllLocal =
+{
+	float idx;
+	float i;
+	float n = 0;
+	entity e;
+
+	if (p.party_id == "")
+		return FALSE;
+	idx = Party_Find(p.party_id);
+	if (idx < 0)
+		return FALSE;
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "")
+			continue;
+		if (pmem_party[i] != idx)
+			continue;
+		e = Social_FindPlayer(pmem_name[i]);
+		if (!e)
+			return FALSE;
+		if (e.party_id != p.party_id)
+			return FALSE;
+		n = n + 1;
+	}
+	return (n > 0);
+};
+
 float(string pname) Party_RemoteSlot =
 {
 	float i;
@@ -4293,7 +4344,13 @@ void(entity p, string text) Party_Chat =
 			continue;
 		Chat_Send(e, CHATTYPE_PARTY, p.loginname, text, world);
 	}
-	clusterevent("", p.loginname, "tr_pchat", strcat(p.party_id, ":", text));
+	// Whole party on this node: nobody on another node can receive it, so
+	// skip the cluster broadcast. The REV check first closes the window
+	// where a member joined on another node and tr_psync is still in
+	// flight (the file is written before the sync is sent).
+	Party_LoadIfChanged();
+	if (!Party_AllLocal(p))
+		clusterevent("", p.loginname, "tr_pchat", strcat(p.party_id, ":", text));
 	print(strcat("[Party] ", p.loginname, ": ", text, "\n"));
 };
 
@@ -4341,6 +4398,10 @@ float(entity p, string text) Party_HandleChatCommand =
 // change, plus a 5s keepalive: the receiving node's prem_time is the
 // transfer-arrival evidence (Party_TransferCheck wants it under 10s old),
 // so an unchanged member still proves liveness, just not every second.
+// When the whole party is on this node the change sends are suppressed
+// (no other node has a member whose frames could use them), but the 5s
+// keepalive still goes out: a node a member transferred from may be
+// running Party_TransferCheck and needs prem_time under 10s old.
 void(entity p) Party_BroadcastState =
 {
 	string info;
@@ -4350,6 +4411,21 @@ void(entity p) Party_BroadcastState =
 	if (info == p.party_bcast_sig)
 		if (time - p.party_bcast_time < 5)
 			return;
+	if (time - p.party_bcast_time < 5)
+	{
+		// A change inside the keepalive window: only other nodes care,
+		// and only if a member is actually on one. The registry is at
+		// most a second stale here (Party_Think's REV check runs just
+		// before this), and a member who left is still in it but not
+		// found locally, so Party_AllLocal fails safe towards sending.
+		// Remember the signature so the keepalive below sends the
+		// current state when it falls due, not a stale one.
+		if (Party_AllLocal(p))
+		{
+			p.party_bcast_sig = info;
+			return;
+		}
+	}
 	p.party_bcast_sig = info;
 	p.party_bcast_time = time;
 	clusterevent("", p.loginname, "tr_pstate", info);
@@ -4593,12 +4669,14 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 	string zone;
 	float changed;
 
-	// The registry changed on another node: reload + refresh local frames
+	// The registry changed on another node: reload + refresh local frames.
+	// LoadIfChanged: a duplicate sync (or one the periodic REV check already
+	// picked up) skips the full re-read + checksum; REV moved still reloads.
 	if (cmd == "tr_psync")
 	{
 		if (from == Social_NodeToken())
 			return TRUE;
-		Party_Load();
+		Party_LoadIfChanged();
 		Party_RefreshLocal();
 		return TRUE;
 	}
@@ -4690,9 +4768,11 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 		prem_time[r] = time; // arrival evidence for Party_TransferCheck
 		if (!changed)
 			return TRUE; // keepalive only: no reload, no frame refresh
-		// Refresh local members of that party (signature check drops no-ops)
+		// Refresh local members of that party (signature check drops no-ops).
+		// The heartbeat itself doesn't change the registry, so only reload
+		// it when its REV actually moved (a membership change we missed).
 		pid = Social_Part(info, 0);
-		Party_Load();
+		Party_LoadIfChanged();
 		for (e = world; (e = find(e, classname, "player")); )
 		{
 			if (!e.loggedin)
@@ -4868,6 +4948,10 @@ void(entity p) Social_RefreshPresence =
 	for (m = 0; m < gm_high; m++)
 	{
 		if (gm_name[m] == "")
+			continue;
+		// Guild match first: Social_FindPlayer scans every player, so only
+		// pay it for our own guild's roster, not every guild's
+		if (!Social_SameName(guild_name[gm_guild[m]], p.guildname))
 			continue;
 		e = Social_FindPlayer(gm_name[m]);
 		if (!e)

@@ -66,6 +66,8 @@ void(entity e) Combat_NextAttackId;
 .vector guard_trail[16];           // breadcrumbs dropped while chasing (GUARD_TRAIL_MAX), walked back afterwards
 .float guard_trail_count;
 .vector guard_trail_prev;          // where it was last think
+.entity guard_look_target;         // player a standing guard is looking at (rescanned at 2Hz, Guard_Stand)
+.float guard_look_finished;        // next Guard_Stand look scan
 
 void() ally_death =
 {
@@ -450,30 +452,50 @@ float(float dist) Guard_ChaseStep =
 	return FALSE;
 };
 
-// Standing about: look at a player close by, else face 'yaw'
+// Standing about: look at a player close by, else face 'yaw'.
+// The player scan (with a Guard_CanSee trace per close player) runs at 2Hz
+// instead of every 0.1s think; between scans the guard keeps turning toward
+// the cached player, so the look itself stays smooth. A player walking up
+// is noticed within half a second, and one who leaves / dies / logs out is
+// dropped on the next think by the cheap checks below.
 void(float yaw) Guard_Stand =
 {
 	entity p;
-	entity best = world;
+	entity best = self.guard_look_target;
 	float d;
 	float best_d = GUARD_LOOK_DIST;
 
 	self.ai_mode = AI_IDLE;
 	self.anistate = ANISTATE_NONE;
 
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	if (best)
 	{
-		if (!p.loggedin || p.deadflag != DEAD_NO || p.health <= 0)
-			continue;
-		d = vlen(p.origin - self.origin);
-		if (d > best_d)
-			continue;
-		if (!Guard_CanSee(p))
-			continue;
-		best = p;
-		best_d = d;
+		if (!best.loggedin || best.deadflag != DEAD_NO || best.health <= 0)
+			best = world;
+		else if (vlen(best.origin - self.origin) > GUARD_LOOK_DIST)
+			best = world;
 	}
 
+	if (self.guard_look_finished <= time)
+	{
+		self.guard_look_finished = time + 0.5;
+		best = world;
+
+		for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+		{
+			if (!p.loggedin || p.deadflag != DEAD_NO || p.health <= 0)
+				continue;
+			d = vlen(p.origin - self.origin);
+			if (d > best_d)
+				continue;
+			if (!Guard_CanSee(p))
+				continue;
+			best = p;
+			best_d = d;
+		}
+	}
+
+	self.guard_look_target = best;
 	self.idealangles_y = yaw;
 	self.goalentity = best; // TurnToTarget faces goalentity if set, else idealangles
 	TurnToTarget(self.turn_speed / 2);
@@ -503,7 +525,14 @@ float() Guard_TrailUpdate =
 
 	last = self.guard_trail[k];
 
-	if (vlen(self.origin - last) > 256 || !Guard_PathClear(last, self.origin, GUARD_MOVE_FREE))
+	// Nested, not ||: || doesn't short-circuit here (fteqcc.ini "flag lo
+	// false"), so Guard_PathClear's stepped traces ran every fighting think
+	// even when the distance alone already forced a crumb.
+	float need_crumb = (vlen(self.origin - last) > 256);
+	if (!need_crumb)
+		need_crumb = !Guard_PathClear(last, self.origin, GUARD_MOVE_FREE);
+
+	if (need_crumb)
 	{
 		if (n >= GUARD_TRAIL_MAX)
 			return FALSE;

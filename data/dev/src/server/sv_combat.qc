@@ -218,8 +218,7 @@ void() DoAttack_ShieldBash =
 		else // parry
 		{
 			float parry = TRUE;
-			string eventlog_print = (strcat("^2Successful parry!"));
-			EventLog(trace_ent, eventlog_print);
+			EventLogId(trace_ent, EVLOG_PARRY, 0);
 			trace_ent.anistate = ANISTATE_PARRY;
 			trace_ent.melee_finished = time + 0.5;
 
@@ -259,6 +258,15 @@ void() DoAttack_ShieldBash =
 // remains the anti-spam gate.
 .float airmelee_bonus;
 .float airmelee_until;
+// Set when a non-slash air swing's direct hit actually lands (DoDamage
+// below): the swing is spent, so later sweeps of the same swing early-out
+// instead of traceboxing every 100ms for a second target. Slash is exempt
+// (its cleave is meant to keep sweeping and catch more targets; it never
+// sets this). Cleared on the first sweep of each air swing --
+// attack_event_fired is still FALSE then (StartAttack reset it, the first
+// sweep sets it) -- so a stale flag from the previous swing can never eat
+// the next swing's opening sweep.
+.float airmelee_connected;
 void(vector ang) CSEv_DoAttack_Melee_v =
 {
 	float blocked = FALSE;
@@ -282,6 +290,10 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 		if (self.anistate == ANISTATE_AIRMELEE || (self.airmelee_bonus && self.airmelee_until > time && self.anistate == ANISTATE_NONE))
 		{
 			airmelee = TRUE;
+			if (!self.attack_event_fired)
+				self.airmelee_connected = FALSE; // first sweep of a new air swing
+			else if (self.airmelee_connected && self.attack_type != 1)
+				return; // direct hit already landed this swing; slash keeps sweeping
 			if (self.attack_event_next > time) return;
 			self.attack_event_next = time + 0.10; // 100ms sweeps through the jump arc
 		}
@@ -702,6 +714,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	}
 
     DoDamage(targ, self, damage, FALSE); // hit 'em
+    if (airmelee)
+        self.airmelee_connected = TRUE; // swing spent: later sweeps early-out (see airmelee_connected)
     if (jumpattack && !jump_bonus && self.classname == "player")
         EventLog(self, "^3Jump attack bonus on cooldown! (2s per target)");
 
@@ -910,10 +924,7 @@ void() arrow_touch =
 					if (other.stagger_finished < time)
 					{
 						if (other.classname == "player")
-						{
-							string eventlog_print = "^1You've been staggered!";
-							EventLog(other, eventlog_print);
-						}
+							EventLogId(other, EVLOG_STAGGERED, 0);
 
 						damage -= ceil(other.blockvalue / 2); // partial block
 						other.stamina = 0;
@@ -928,8 +939,7 @@ void() arrow_touch =
 				parry = TRUE;
 				sound(other, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
 
-				eventlog_print = "^2Successful parry!";
-				EventLog(other, eventlog_print);
+				EventLogId(other, EVLOG_PARRY, 0);
 				
 				other.melee_finished = time + 0.75;
 				other.anistate = ANISTATE_PARRY;
@@ -1526,13 +1536,21 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         if (!targ.takedamage || targ.health <= 0 || targ.deadflag != DEAD_NO)
             continue;
 
-		// Line of sight: a cleave is a physical swing, it cannot reach
-		// through walls. Trace attacker -> target, ignoring other entities
-		// (MOVE_NOMONSTERS, same pattern as visible() in sv_enemy_ai.qc);
-		// anything solid in between blocks the hit.
-		traceline(attacker.origin, targ.origin, MOVE_NOMONSTERS, attacker);
-		if (trace_fraction < 1)
-			continue;
+        // Cheap rejects first: duplicate, facing and PvP/party are all
+        // field reads, so run them before the LOS traceline below -- a
+        // target already hit this swing, behind the attacker, or not
+        // fightable (party member / PvP off, sparring aside) no longer
+        // costs a trace on every sweep. All three are read-only rejects:
+        // the dedupe stamp and the incombat flagging stay after the
+        // traceline, exactly where they were, so a wall-blocked or
+        // rejected target is stamped/flagged no differently than before.
+        // (One deliberate exception: a PvP/party-rejected target no
+        // longer consumes its dedupe stamp, since the stamp now sits
+        // after the reject. It still takes no damage; it is simply
+        // re-checked cheaply on later sweeps instead of being marked
+        // as if hit.)
+        if (targ.last_hit_attacker == attacker && targ.last_hit_attackid == attacker.attack_id)
+            continue; // already hit by this swing
 
 		// Facing: the cleave sphere is centred ahead of the attacker but
 		// extends behind them, so without this anything directly behind
@@ -1544,9 +1562,31 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		if (normalize(to_targ) * aim_forward <= 0)
 			continue;
 
-        // Prevent duplicate hits per swing
-        if (targ.last_hit_attacker == attacker && targ.last_hit_attackid == attacker.attack_id)
-            continue;
+        // PVP / party rejects (the incombat flagging for a fightable
+        // target stays below, after the traceline, as before)
+        if (attacker.classname == "player" && targ.classname == "player")
+        {
+            // Party friendly fire off (sparring your party member still works)
+            if (Party_SameParty(attacker, targ))
+            {
+                if (!Spar_CanFight(attacker, targ))
+                    continue;
+            }
+            // If either player has PVP disabled, skip damage — unless the two are sparring
+            if (attacker.pvp != 1 || targ.pvp != 1)
+            {
+                if (!Spar_CanFight(attacker, targ))
+                    continue;
+            }
+        }
+
+		// Line of sight: a cleave is a physical swing, it cannot reach
+		// through walls. Trace attacker -> target, ignoring other entities
+		// (MOVE_NOMONSTERS, same pattern as visible() in sv_enemy_ai.qc);
+		// anything solid in between blocks the hit.
+		traceline(attacker.origin, targ.origin, MOVE_NOMONSTERS, attacker);
+		if (trace_fraction < 1)
+			continue;
 
         targ.last_hit_attacker = attacker;
         targ.last_hit_attackid = attacker.attack_id;
@@ -1578,24 +1618,11 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 dmg = damage * dmg_floor;
         }
 
-        // -------------------------------
-        // PVP checks
-        // -------------------------------
+        // Fightable PvP target (rejects ran before the traceline above):
+        // flag both in combat, at the same point in the hit as before --
+        // only once the swing has actually reached the target.
         if (attacker.classname == "player" && targ.classname == "player")
         {
-            // Party friendly fire off (sparring your party member still works)
-            if (Party_SameParty(attacker, targ))
-            {
-                if (!Spar_CanFight(attacker, targ))
-                    continue;
-            }
-            // If either player has PVP disabled, skip damage — unless the two are sparring
-            if (attacker.pvp != 1 || targ.pvp != 1)
-            {
-                if (!Spar_CanFight(attacker, targ))
-                    continue;
-            }
-
             attacker.incombat = targ.incombat = TRUE;
             attacker.incombat_finished = targ.incombat_finished = time + 30;
         }

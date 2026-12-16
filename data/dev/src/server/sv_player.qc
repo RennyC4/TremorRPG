@@ -1426,8 +1426,8 @@ void() PlayerPreThink =
 		self.maxspeed = 1; // staggered speed
 	}
 
-	// removes console spam in developer mode
-	if (cvar("developer") == 0)
+	// removes console spam in developer mode (cached per frame in StartFrame, sv_main.qc)
+	if (developer_cached == 0)
 	{
 		if (self.loggedin) // enforce name
 		{
@@ -1445,7 +1445,9 @@ void() PlayerPreThink =
 		self.menu_last_seen = self.menu;
 		self.inv_dirty = TRUE;
 		self.spells_dirty = TRUE;
-		self.inv_full_resend = TRUE; // next inventory send is the full list (SendPlayerInventory)
+		// No full inventory resend on a menu change: the delta baseline (last_inventory) stays
+		// valid while connected, so SendPlayerInventory can delta against it. Full sends are
+		// only for login / transfer / character switch, where the client has no baseline.
 	}
 	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING) && self.inv_dirty)
 	{
@@ -1502,14 +1504,20 @@ float(entity p) Player_PitchQ =
 // Decides which parts of the player entity changed and need sending, then remembers the sent
 // values (last_*). This is the only place last_* is written: SendEntity is called once per client
 // (and again after packet loss), so it must only write data.
-// Angles, velocity and flags are compared in the form they're sent in, so changes that can't be
-// seen on the other end (pitch changes under 2 degrees, tiny velocity changes, FL_JUMPRELEASED etc) send nothing.
+// Angles, velocity and flags are compared in (about) the form they're sent in, so changes that can't be
+// seen on the other end (yaw under a tenth of a degree, pitch under 2 degrees, tiny velocity
+// changes, FL_JUMPRELEASED etc) send nothing. Yaw is compared in tenths but sent exact (hundredths).
 // PLAYER_ORG_SEND_EPSILON_SQ lives in sv_defs.qc now (shared with monsters / allies).
 
 void(float flIsNew) Player_SendFlags =
 {
     float flChanged = 0;
-    float yaw_q = Net_AngleQ(self.v_angle_y);
+    // Yaw compared in tenths of a degree (rint(yaw*10) bucket): sub-tenth jitter sends nothing,
+    // but when it does send, Player_SendEntity still writes the exact hundredths value.
+    float yaw_norm = anglemod(self.v_angle_y);
+    if (yaw_norm > 180)
+        yaw_norm -= 360;
+    float yaw_q = rint(yaw_norm * 10);
     float pitch_q = Player_PitchQ(self);
     vector vel_q = [rint(self.velocity_x), rint(self.velocity_y), rint(self.velocity_z)];
     float netflags = Player_NetFlags(self);
@@ -1703,7 +1711,7 @@ void(entity p) FoodBuff_Send =
 // Ran after physics
 void() PlayerPostThink =
 {
-	if (cvar("developer") > 0)
+	if (developer_cached > 0) // cached per frame in StartFrame (sv_main.qc)
 		return;
 
 	// Character select idle timeout (2026-12-15): an authenticated session sitting on
@@ -1720,6 +1728,9 @@ void() PlayerPostThink =
 	}
 
 	PlayerPostThink_Game();
+	// STAT_STAMINA mirror: whole numbers only (the client bar/thresholds are integer), so a
+	// fractional attack cost doesn't resend the stat every regen tick (sv_main.qc / sv_defs.qc)
+	self.stamina_stat = rint(self.stamina);
 
 	// Last, so the update sent for this tick includes what PostThink itself changed (animation state, landing,
 	// dodge pushes, stealth alpha, regen). It used to run first, so those went out one input packet later.
@@ -2278,6 +2289,11 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 	flChanged &= ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS | ESF_MODEL | ESF_NAME |
 		ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION | ESF_MISC | ESF_SOCIAL;
 
+	// The owner's own client already knows its view angles (it sent them), so ESF_ANGLES
+	// is never sent back to it. Demos (ePVEnt == world) and other clients/spectators keep it.
+	if (ePVEnt == self)
+		flChanged &= ~ESF_ANGLES;
+
     // Unique identifier for player entity
     WriteByte(MSG_ENTITY, ENT_PLAYER);
 	if (fullprec)
@@ -2417,6 +2433,10 @@ void() PutClientInServer =
 {
     if (cvar("developer") > 0)
         return;
+
+    // Fresh client (login or map-transfer arrival): it has no inventory delta baseline,
+    // so the first SendPlayerInventory must be the full list.
+    self.inv_full_resend = TRUE;
 
     // Character select (2026-12-15): a reused client slot must never inherit the
     // previous occupant's authenticated account session. Cleared here and in
@@ -2791,6 +2811,7 @@ void() ClientDisconnect =
 	self.quest_save_pending = FALSE;
 	self.save_pending_time = 0;
 	self.menu_last_seen = 0;
+	self.inv_full_resend = TRUE; // next character/client in this slot has no inventory delta baseline
 	// Food buff and cooking cooldown must not carry over to whoever gets this client slot next
 	self.food_buff_type = 0;
 	self.food_damage_bonus = 0;
@@ -3045,6 +3066,7 @@ void() CSEv_LogoutToSelect =
 	self.quest_save_pending = FALSE;
 	self.save_pending_time = 0;
 	self.menu_last_seen = 0;
+	self.inv_full_resend = TRUE; // next character/client in this slot has no inventory delta baseline
 	self.food_buff_type = 0;
 	self.food_damage_bonus = 0;
 	self.food_buff_finished = 0;

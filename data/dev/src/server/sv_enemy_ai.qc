@@ -23,9 +23,21 @@ const float AI_RETURN = 6; // dungeon only: walk back to spawn, vulnerable, no h
 // they keep chasing their target anywhere in the dungeon. When the target
 // is gone they walk home in AI_RETURN at half speed, health stays damaged,
 // and they can re-aggro on the way.
+// Cached on first use: the node map never changes under a running server
+// (one map per cluster node), so the substring test only has to run once.
+// -1 = not worked out yet. An empty world.model (before the map is up) is
+// not cached, so an early call can't poison the cache for the whole run.
+var float monster_in_dungeon = -1; // var: a plain initialized global is const in QC
+
 float() Monster_InDungeon =
 {
-	return (substring(world.model, -3, 3) != "hmp");
+	if (monster_in_dungeon < 0)
+	{
+		if (!world.model)
+			return TRUE; // same answer the substring test gave for ""
+		monster_in_dungeon = (substring(world.model, -3, 3) != "hmp");
+	}
+	return monster_in_dungeon;
 };
 
 .float ai_mode;
@@ -37,6 +49,9 @@ float() Monster_InDungeon =
 .float ai_doattack;
 .float ai_attacktriggered;
 .float ai_spot_finished; // can't notice players before this time (set on respawn and after a completed run-back)
+.float ai_sight_finished; // next idle/patrol/return sight scan (throttled to 0.25s, see monster_ai_update_state)
+.vector ai_snap_origin;   // origin Monster_SnapToGround last settled this monster at
+.float ai_snap_valid;     // ai_snap_origin holds a settled spot (skip the trace while still there)
 
 // Monster spellcasting (2026-12-15, Goblin Chief Thorn): opt-in per spawn via
 // map/.ent keys, unset = never casts, so bandits/regular goblins are unaffected.
@@ -289,6 +304,25 @@ float(entity e, vector pos) Monster_CanStepTo =
 // monster instead of leaving it hanging.
 void(entity e) Monster_SnapToGround =
 {
+    // Already settled exactly here: the trace below would only find the same
+    // floor again, so skip it. This is the common case - monster_ai_think
+    // calls this every 0.1s even for a monster standing still, and
+    // monster_ai_move calls it after a step that didn't move. Anything that
+    // unsettles the monster still gets the full trace: knockback clears
+    // FL_ONGROUND (sv_combat.qc), respawn / run-back arrival move the origin
+    // first, and a nonzero velocity_z means it is on its way somewhere.
+    if (e.ai_snap_valid)
+    {
+        if (e.flags & FL_ONGROUND)
+        {
+            if (e.velocity_z == 0)
+            {
+                if (e.origin_x == e.ai_snap_origin_x && e.origin_y == e.ai_snap_origin_y && e.origin_z == e.ai_snap_origin_z)
+                    return;
+            }
+        }
+    }
+
     tracebox(e.origin + '0 0 16', e.mins, e.maxs, e.origin - '0 0 128', MOVE_NORMAL, e);
 
     if (trace_startsolid)
@@ -298,6 +332,8 @@ void(entity e) Monster_SnapToGround =
         // did exactly that, so it climbed into the air on hills). It is on the floor already - keep it.
         e.flags |= FL_ONGROUND;
         e.velocity_z = 0;
+        e.ai_snap_origin = e.origin;
+        e.ai_snap_valid = TRUE;
         return;
     }
 
@@ -306,9 +342,12 @@ void(entity e) Monster_SnapToGround =
         setorigin(e, trace_endpos);
         e.flags |= FL_ONGROUND;
         e.velocity_z = 0;
+        e.ai_snap_origin = e.origin;
+        e.ai_snap_valid = TRUE;
         return;
     }
 
+    e.ai_snap_valid = FALSE; // airborne: settle properly once it lands
     e.flags &= ~FL_ONGROUND; // nothing below: fall, don't hover
 };
 
@@ -840,11 +879,27 @@ void() monster_ai_update_state =
 		// Being hit still makes it fight back, that goes through DoDamage.
 		// A returning dungeon monster re-aggros normally, except while it is
 		// still waist-deep in water (that would loop it straight back in).
+		// The findradius scan is throttled to every 0.25s (this block only
+		// runs while idle / patrolling / returning, never in combat): it was
+		// the one radius query every awake monster ran every 0.1s think.
+		// Monsters wake and respawn on staggered thinks, and the first scan
+		// after waking re-phases by a random slice of the interval, so a
+		// crowd doesn't all scan on the same think. Worst case a player
+		// stepping into sight is noticed one interval late.
 		entity spot_list = world;
 		if (self.ai_spot_finished < time)
 		{
 			if (self.waterlevel < 2)
-				spot_list = findradius(self.origin, self.sight_range);
+			{
+				if (self.ai_sight_finished <= time)
+				{
+					if (!self.ai_sight_finished)
+						self.ai_sight_finished = time + random() * 0.25; // first scan: pick a phase
+					else
+						self.ai_sight_finished = time + 0.25;
+					spot_list = findradius(self.origin, self.sight_range);
+				}
+			}
 		}
 		for (entity targ = spot_list; targ; targ = targ.chain)
 		{
@@ -1336,7 +1391,8 @@ float(float dist) AI_PlayerNearby =
 	return FALSE;
 };
 
-#define AI_WAKE_DIST 3000 // monsters / allies with no player this close sleep (no movement, no network updates)
+#define AI_WAKE_DIST 3000 // allies (guards) with no player this close sleep (no movement, no network updates)
+#define MONSTER_WAKE_DIST 1600 // monsters sleep sooner: still well outside sight_range, so nothing visibly changes
 
 void() monster_ai_think =
 {
@@ -1369,7 +1425,7 @@ void() monster_ai_think =
 	{
 		if (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL)
 		{
-			if (!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range + 500)))
+			if (!AI_PlayerNearby(max(MONSTER_WAKE_DIST, self.sight_range + 500)))
 			{
 				if (!Monster_InDungeon())
 					self.health = self.max_health; // what idle regeneration would get to anyway (overworld only; dungeon damage sticks)

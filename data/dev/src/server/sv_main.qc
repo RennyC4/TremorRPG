@@ -22,15 +22,16 @@ void() Weather_Init; // sv_weather.qc
 //called for each frame that QC runs
 void() StartFrame =
 {
+	developer_cached = cvar("developer"); // once per frame, not once per player per think (sv_player.qc)
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
 	SpinDown_Frame(); // slow the tick rate while nobody is connected (sv_spindown.qc)
 };
 
-// Send SSQC values to CSQC
+// Send SSQC values to CSQC. STAT_GUID / STAT_LEVITATE are no longer registered: no client code read
+// them (levitate_finished rides the player entity's ESF_MISC instead). The defines stay so the ids aren't reused.
 void() SSQC_SendValuesToCSQC =
 {
-	clientstat(STAT_GUID, EV_STRING, guid);
 	clientstat(STAT_LOGGEDIN, EV_FLOAT, loggedin);
 	// STAT_PLAYER_X/Y/Z are no longer sent: they changed every frame while moving.
 	// The client draws its coordinates from the predicted origin instead (cl_compass.qc).
@@ -42,7 +43,7 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_MAXHEALTH, EV_FLOAT, max_health);
 	clientstat(STAT_MANA, EV_FLOAT, mana);
 	clientstat(STAT_MAXMANA, EV_FLOAT, max_mana);
-	clientstat(STAT_STAMINA, EV_FLOAT, stamina);
+	clientstat(STAT_STAMINA, EV_FLOAT, stamina_stat); // rint mirror (sv_defs.qc), refreshed in PlayerPostThink
 	clientstat(STAT_MAINHAND, EV_STRING, main_hand);
 	clientstat(STAT_OFFHAND, EV_STRING, off_hand);
 	clientstat(STAT_LEVEL, EV_FLOAT, level);
@@ -91,7 +92,6 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_PROJ_MIN, EV_FLOAT, projectile_power_min);
 	clientstat(STAT_PROJ_MAX, EV_FLOAT, projectile_power_max);
 	clientstat(STAT_GOLD_BANK, EV_FLOAT, gold_bank);
-	clientstat(STAT_LEVITATE, EV_FLOAT, levitate_finished);
 	clientstat(STAT_ONFIRE, EV_FLOAT, onfire_finished); // "On Fire" burn end time (sv_magic.qc), debuff icon (cl_social.qc)
 	clientstat(STAT_HEALTHPOT, EV_FLOAT, healthpot_buff_finished); // health potion HoT end, buff icon (cl_social.qc)
 	clientstat(STAT_MANAPOT, EV_FLOAT, manapot_buff_finished); // mana potion HoT end, buff icon (cl_social.qc)
@@ -128,6 +128,7 @@ void() SSQC_SendValuesToCSQC =
 
 void() worldspawn =
 {
+	developer_cached = cvar("developer"); // before the first StartFrame / player think
 	//
 	// Setup Default Lightstyles
 	//

@@ -106,7 +106,24 @@ void() ore_respawn =
 };
 
 //
-// Fade ore out on death OR idle despawn
+// Hide a mined-out / despawned ore once the client-side fade has played out
+//
+void() ore_hide =
+{
+	float respawn_time = 120 + random() * 480;
+
+	setmodel(self, __NULL__);
+	ResNode_SetState(self, RN_HIDDEN);
+	self.think = ore_respawn;
+	self.nextthink = time + respawn_time;
+};
+
+//
+// Fade ore out on death OR idle despawn. The fade is client-side (RN_FADING),
+// so the server only has to drop the ore, play the sound, send the state, and
+// hide the node when the animation ends. That used to take 18 thinks at 0.1s
+// stepping .alpha (not sent) before hiding at +1.8s; scheduling ore_hide
+// directly at +1.8s lands at exactly the same moment.
 //
 void() ore_remove =
 {
@@ -124,19 +141,9 @@ void() ore_remove =
 		self.cnt = TRUE;
 	}
 
-	if (self.alpha > 0.1)
-	{
-		self.alpha -= 0.05;
-		self.nextthink = time + 0.1;
-		return;
-	}
-
-	float respawn_time = 120 + random() * 480;
-
-	setmodel(self, __NULL__);
-	ResNode_SetState(self, RN_HIDDEN);
-	self.think = ore_respawn;
-	self.nextthink = time + respawn_time;
+	self.alpha = 0.1; // end state the old stepping reached (server-side only)
+	self.think = ore_hide;
+	self.nextthink = time + 1.8;
 };
 
 //

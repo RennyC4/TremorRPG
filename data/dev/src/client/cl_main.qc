@@ -1452,12 +1452,8 @@ void() CSQC_Parse_Event =
 
 		quest_preview_reward_item = readstring();
 		quest_preview_reward_item_count = readfloat();
-	    //
-		// Request full description separately
-		//
-
-		quest_preview_description = "Loading...";
-		sendevent("QuestDescription", "s", quest_preview_id);
+		// The preview packet already carries the full description (Quest_SendPreview, sv_quest.qc),
+		// so no separate QuestDescription request is needed here.
 	}
 	if (event == CSQC_QUEST_OBJECTIVE_COMPLETE)
 	{

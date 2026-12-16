@@ -249,6 +249,8 @@ void() misc_barrel =
 	setsize(self, [-14, -14, 0], [14, 14, 28]);
 
 	droptofloor();
+
+	Net_CullByDistance(self); // scenery cull: not sent to clients past sv_netcull_scenery_dist
 };
 
 
@@ -292,6 +294,11 @@ void() misc_model =
 	self.solid = SOLID_NOT;
 	self.movetype = MOVETYPE_NONE;
 	self.worldlight = TRUE;
+
+	// Scenery cull: not sent to clients past sv_netcull_scenery_dist.
+	// (set_prop buildings are deliberately not culled this way - the
+	// engine's terrain culldistance handles those, sv_customdefs.qc.)
+	Net_CullByDistance(self);
 
     // Only animate if given a frame range
     if (!self.last_frame)

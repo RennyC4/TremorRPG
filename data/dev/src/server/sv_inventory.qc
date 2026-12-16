@@ -26,6 +26,24 @@ float(entity player, string itemname) GetItemCount =
 
     return 0;
 };
+
+// The hotbar only shows counts for bound items, so an inventory change only needs a
+// hotbar resend when the changed item is actually bound to a slot (sv_hotbar.qc).
+void(entity player, string itemname) Hotbar_MarkDirtyIfBound =
+{
+    float i;
+
+    if (player.classname != "player")
+        return;
+    for (i = 0; i < HOTBAR_SLOTS; i++)
+    {
+        if (player.hotbar_type[i] == HOTBAR_ITEM && player.hotbar_name[i] == itemname)
+        {
+            player.hotbar_dirty = TRUE;
+            return;
+        }
+    }
+};
 //
 
 // How many of an item one purchase gives (arrows come in bundles of 10)
@@ -169,7 +187,7 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
 
             self.inventory_count[i] += count;
 			self.inv_dirty = TRUE;
-			self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+			Hotbar_MarkDirtyIfBound(self, itemname); // only if bound (sv_hotbar.qc)
 			return;
         }
     }
@@ -208,7 +226,7 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
     self.inventory_count[self.inv_count] = count;
     self.inv_count++;
 	self.inv_dirty = TRUE;
-	self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+	Hotbar_MarkDirtyIfBound(self, itemname); // only if bound (sv_hotbar.qc)
 	
 	if (itemname == "Hatchet")
 		self.hatchet_durability = 100;
@@ -332,7 +350,7 @@ void(string itemname, float count) Shop_SellItems =
 		if (self.inventory[i] == itemname)
 		{
 			self.inv_dirty = TRUE;
-			self.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+			Hotbar_MarkDirtyIfBound(self, itemname); // only if bound (sv_hotbar.qc)
 			self.inventory_count[i] -= count;
 			if (self.inventory_count[i] <= 0)
 			{
@@ -471,7 +489,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 		{	
 			targ.inventory_count[i] += count;
 			targ.inv_dirty = TRUE;
-			targ.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+			Hotbar_MarkDirtyIfBound(targ, itemname); // only if bound (sv_hotbar.qc)
 			Quest_Event(targ, "collect", strtolower(itemname), count); // stacking onto an existing item counts as collecting too
 			return TRUE;
 		}
@@ -492,7 +510,7 @@ float(entity targ, string itemname, float count) AddToInventory =
 	targ.inventory_count[targ.inv_count] = count;
 	targ.inv_count++;
 	targ.inv_dirty = TRUE;
-	targ.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+	Hotbar_MarkDirtyIfBound(targ, itemname); // only if bound (sv_hotbar.qc)
 	return TRUE;
 };
 
@@ -506,7 +524,7 @@ void(entity player, string itemname, float count) RemoveFromInventory =
         if (player.inventory[i] == itemname)
         {
             player.inv_dirty = TRUE;
-            player.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
+            Hotbar_MarkDirtyIfBound(player, itemname); // only if bound (sv_hotbar.qc)
             player.inventory_count[i] -= count;
             if (player.inventory_count[i] <= 0)
             {
@@ -529,13 +547,13 @@ void(entity player) DeleteInventory =
 
 	for (i = 0; i < player.inv_count; i++)
 	{
+		Hotbar_MarkDirtyIfBound(player, player.inventory[i]); // bound counts drop to 0
 		player.inventory[i] = __NULL__;
 		player.inventory_count[i] = 0;
 	}
 
 	player.inv_count = 0; // Reset inventory count
 	player.inv_dirty = TRUE;
-	player.hotbar_dirty = TRUE; // bound item counts on the hotbar (sv_hotbar.qc)
 };
 
 // item check thinking
@@ -752,35 +770,49 @@ void(string itemname, float which) CSEv_User_EquipRing_sf =
 	equip_ring_choice = 0;
 };
 
-// called whenever we need to send player/client ONLY inventory data to CSQC
+// called whenever we need to send player/client ONLY inventory data to CSQC.
+// Full list (mode 0) only when the client has no valid delta baseline (login / transfer /
+// character switch sets inv_full_resend, sv_player.qc) or when the delta would not be
+// smaller than the full list. Otherwise a delta (mode 1) of the changed slots, including
+// when the item count changed: the client reader (cl_main.qc CSQC_INVENTORY) sets its
+// inv_count from the packet and applies each changed slot by index, so a shifted list
+// (item added/removed) syncs as long as every differing slot is in the delta. Slots at
+// or past the last sent count are always included: the client's stale tail contents
+// there are not part of the baseline.
 void(entity player) SendPlayerInventory =
 {
     float i;
     float nchanged = 0;
+    float delta_bytes = 0;
+    float full_bytes = 0;
 
-    // How many slots differ from what the client was last sent. A changed count means the list
-    // shifted (an item was added / removed), so the delta would be most of the list: send it whole.
     if (!player.inv_full_resend)
     {
-        if (player.inv_count != player.last_inv_count)
-            nchanged = 999;
-        else
+        for (i = 0; i < player.inv_count; i++)
         {
-            for (i = 0; i < player.inv_count; i++)
+            // string + NUL + float count, in both forms
+            full_bytes += strlen(player.inventory[i]) + 5;
+            if (i >= player.last_inv_count || player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
             {
-                if (player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
-                    nchanged++;
+                nchanged++;
+                delta_bytes += strlen(player.inventory[i]) + 6; // + slot index byte
             }
         }
+        // Packet headers: full = SVC + event + mode + count; delta adds the changed count.
+        full_bytes += 4;
+        delta_bytes += 5;
+
+        // Nothing changed since the last send (e.g. reopening the inventory menu):
+        // the client's copy is already exact, so send nothing at all.
+        if (nchanged == 0 && player.inv_count == player.last_inv_count)
+            return;
     }
 
 	msg_entity = player;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_INVENTORY);
 
-	// Full list: first send after a menu opens, or so many slots changed that a delta would be
-	// bigger than the list itself. Otherwise only the changed slots go out (mode 1).
-	if (player.inv_full_resend || nchanged > 12)
+	if (player.inv_full_resend || delta_bytes >= full_bytes)
 	{
 		WriteByte(MSG_MULTICAST, 0); // full list
 		WriteByte(MSG_MULTICAST, player.inv_count);
@@ -797,7 +829,7 @@ void(entity player) SendPlayerInventory =
 		WriteByte(MSG_MULTICAST, nchanged);
 		for (i = 0; i < player.inv_count; i++)
 		{
-			if (player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
+			if (i >= player.last_inv_count || player.inventory[i] != player.last_inventory[i] || player.inventory_count[i] != player.last_inventory_count[i])
 			{
 				WriteByte(MSG_MULTICAST, i);
 				WriteString(MSG_MULTICAST, player.inventory[i]);

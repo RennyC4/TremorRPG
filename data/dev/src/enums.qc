@@ -136,6 +136,7 @@ float() Net_ReadVelQ =
 #define STAT_HEALTHPOT 136 // health potion heal-over-time end time (sv_items.qc/sv_player.qc), buff icon (cl_social.qc)
 #define STAT_MANAPOT 137 // mana potion restore-over-time end time, buff icon (cl_social.qc)
 #define STAT_DEATH_GOLD 138 // gold lost on the current death (sv_player.qc), death screen (cl_hud.qc). Old client ignores it; new client on old server reads 0.
+// 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 140
 #define RENOWN_MIN_LEVEL 100 // minimum level to Renown (sv_expsys.qc, cl_hud.qc)
 
 //
