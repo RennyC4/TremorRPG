@@ -10980,7 +10980,7 @@
 // entity 51
 {
 "classname" "trigger_changelevel"
-"map" "world.hmp"
+"map" "world"
 "spawnloc" "1"
 // brush 0
 {

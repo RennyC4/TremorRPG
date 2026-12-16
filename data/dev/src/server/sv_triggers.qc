@@ -140,7 +140,21 @@ void() trigger_changelevel_touch =
 		return;
 
 	other.spawnloc = self.spawnloc;
-	string newmap = strcat(":", self.map);
+	// Cluster node names are the bare map name ("world", "mines"): the
+	// engine matches them with an exact strcmp and forks a NEW node on any
+	// mismatch, so a trigger asking for "world.hmp" never finds the
+	// existing "world" node and every return trip spawns another copy of
+	// the overworld. Strip a trailing .hmp/.bsp so map entities can use
+	// either form and still land on the existing node.
+	string dest = self.map;
+	float dlen = strlen(dest);
+	if (dlen > 4)
+	{
+		string ext = substring(dest, dlen - 4, 4);
+		if (ext == ".hmp" || ext == ".bsp")
+			dest = substring(dest, 0, dlen - 4);
+	}
+	string newmap = strcat(":", dest);
 	clustertransfer(other, newmap);
 };
 

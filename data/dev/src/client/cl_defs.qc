@@ -3011,6 +3011,8 @@ string motd;
 .string netname;
 .float climbing;
 .float health;
+.float mana; // other players: target frame (cl_social.qc), sent with ESF_HEALTH
+.float max_mana;
 .float loggedin;
 .float pvp;
 .float last_update;
@@ -3155,14 +3157,19 @@ const float ANISTATE_FISHIDLE = 25;
 // Chat setup
 // The chat box keeps the raw messages and wraps them by pixel width when it draws
 // (Chat_Rewrap, cl_hud.qc), so lines always fit the box at any resolution / UI scale.
-#define MAX_CHAT_LINES 8 // visible lines in the chat box
-#define MAX_CHAT_MSGS 8 // raw messages kept (each is at least one line)
+#define MAX_CHAT_LINES 256 // wrapped lines kept for scrollback (8 visible in the box)
+#define MAX_CHAT_MSGS 200 // raw messages kept (each is at least one line)
+#define CHAT_VISIBLE_LINES 8 // lines that fit in the box (7 while the input box covers the bottom)
 string chat_msgs[MAX_CHAT_MSGS]; // [0] = newest, strzoned
 float chat_msg_times[MAX_CHAT_MSGS];
 string chat_lines[MAX_CHAT_LINES]; // wrapped lines, [0] = newest, strzoned
 float chat_wrap_dirty; // a message was added since the last wrap
 float chat_wrap_width; // width the lines were wrapped to
 float chat_wrap_font; // drawfont the lines were measured with
+float chat_line_count; // wrapped lines currently stored (chat_lines[0] = newest)
+float chat_scroll; // lines scrolled up from the newest, 0 = pinned to the bottom
+float chat_scroll_unseen; // lines that arrived while scrolled up (the "N new" badge)
+float chat_wrap_newmsg; // the pending rewrap is because a message arrived (anchor the view)
 float chat_input_active; // the chat input box is open (cl_chat.qc): the chat box shows one line less above it
 
 .vector prev_angles;

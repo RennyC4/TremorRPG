@@ -154,6 +154,7 @@ void() tree_respawn =
 
     setmodel(self, self.mdl);
 	setsize(self, self.rn_mins, self.rn_maxs); // the size it spawned with
+	self.SendFlags |= RN_SEND_INIT; // refresh origin / yaw / scale client-side, like ore_respawn
 	ResNode_SetState(self, RN_STANDING); // clients: show it again (sv_misc.qc)
 };
 

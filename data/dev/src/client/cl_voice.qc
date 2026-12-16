@@ -45,16 +45,22 @@
 // Voice Chat is off, cl_voip_send is forced to 0 along with play/micamp, and turning
 // voice back on restores 1 if Mic Always On is still checked.
 //
-// Re-applying the saved state: tremor-player.cfg resets cl_voip_play / cl_voip_micamp /
-// cl_voip_send on every launch, so the saved state is pushed back onto the engine
-// cvars by Voice_Update (every frame in game: on the first frame after joining, on
-// toggle transitions, and as a pin, so changing a cvar in the console or exec'ing a
-// cfg cannot quietly diverge from the checkboxes). The settings checkboxes
-// (menus/m_menu.qc) apply the same levers immediately on click, so toggling at the
-// title screen or in a menu takes effect at once; the two paths are idempotent. While
-// voice is on, nothing here touches cl_voip_play / cl_voip_micamp, so console and
-// alias preferences rule; cl_voip_send is the Mic Always On checkbox itself, so it is
-// pinned to the checkbox state in both directions.
+// Applying the checkbox state, and why it goes through an alias: cl_voip_send /
+// cl_voip_play / cl_voip_micamp are CVAR_NOTFROMSERVER in the engine. CSQC localcmd
+// runs at the insecure level, so setting them from here is refused with "Server
+// tried setting cl_voip_send cvar" -- and the old every-frame pin turned that
+// refusal into console spam while never applying anything (menu localcmd direct
+// sets are no more reliable). Instead tremor-player.cfg (trusted, exec'd from
+// default.cfg) defines tr_voip_apply, an alias raised with aliaslevel to run at
+// the local user's level, which sets the three cvars from the checkbox cvars
+// themselves. This file and the menu only invoke that alias: on toggle, on the
+// first frame after joining (tremor-player.cfg resets send/play/micamp on launch),
+// and once per divergence episode if a console tweak or cfg exec moves a cvar away
+// from the checkbox state. Never per frame: if the alias is missing (old cfg), one
+// unknown-command line per episode is the worst case, not spam. While voice is on,
+// cl_voip_micamp is not pinned, so tr_lower / tr_boost preferences rule; invoking
+// the alias for a send-mode divergence does restore the remembered mic level as a
+// side effect, the checkbox state being the source of truth.
 //
 // Needs, compiled before it: cl_defs.qc (infokeys, getplayerkeyfloat, player_localnum,
 // maxclients), cl_hud.qc (UI(), g_height). Included after cl_hud.qc, before cl_main.qc,
@@ -75,11 +81,15 @@ var float autocvar_tremor_mic_alwayson = 0;    // Menu Settings "Mic Always On" 
 float voice_speaking_ents[VOICE_MAX_SPEAKING];
 float voice_speaking_count;
 
-// Last on/off state pushed onto the engine cvars, so Voice_Update only acts on changes
-// (plus the pin while off). voice_applied_set is FALSE until the first update after a
-// world load, which is what re-applies a saved off state when joining.
+// Last checkbox state the apply alias was invoked for, so Voice_Update only acts on
+// changes. voice_applied_set is FALSE until the first update after a world load,
+// which is what re-applies a saved off / Mic Always On state when joining.
+// voice_divergence_attempted guards the divergence re-apply to once per episode:
+// it clears when the engine cvars match the checkboxes again.
 float voice_applied;
+float voice_mic_applied;
 float voice_applied_set;
+float voice_divergence_attempted;
 
 float() Voice_Enabled =
 {
@@ -112,80 +122,77 @@ void() Voice_WorldLoaded =
 	voice_speaking_count = 0;
 };
 
-// Push the off state onto the engine: hear no one, send nothing. The mic level is
-// remembered first (only when it is actually up, so re-applying cannot overwrite the
-// remembered level with the zero it just set). cl_voip_send goes to 0 too, so voice
-// activation cannot transmit while voice is off.
-void() Voice_ApplyOff =
+// Invoke the trusted apply alias (tremor-player.cfg). Before turning voice off,
+// remember the mic level (only when it is actually up, so re-applying cannot
+// overwrite it with the zero the alias is about to set); before turning it on,
+// make sure the remembered level the alias restores is usable.
+void() Voice_RequestApply =
 {
-	float micamp = cvar("cl_voip_micamp");
-	if (micamp > 0)
-		localcmd(sprintf("seta tremor_voicechat_micamp %.3f\n", micamp));
-	localcmd("cl_voip_play 0\n");
-	localcmd("cl_voip_micamp 0\n");
-	localcmd("cl_voip_send 0\n");
+	if (!Voice_Enabled())
+	{
+		float micamp = cvar("cl_voip_micamp");
+		if (micamp > 0)
+			localcmd(sprintf("seta tremor_voicechat_micamp %.3f\n", micamp));
+	}
+	else if (autocvar_tremor_voicechat_micamp <= 0)
+		localcmd("seta tremor_voicechat_micamp 1\n");
+	localcmd("tr_voip_apply\n");
+	voice_divergence_attempted = TRUE;
 };
 
-// Push the on state back: hear everyone again, mic level back where the player left
-// it, and the send mode back to whatever Mic Always On asks for.
-void() Voice_ApplyOn =
+// Do the engine cvars disagree with the checkboxes? While voice is on only the
+// send mode is checked (mic level is the player's own preference); while off,
+// play, micamp and send must all be zero.
+float() Voice_Diverged =
 {
-	float micamp = autocvar_tremor_voicechat_micamp;
-	if (micamp <= 0)
-		micamp = 1;
-	localcmd("cl_voip_play 1\n");
-	localcmd(sprintf("cl_voip_micamp %.3f\n", micamp));
-	localcmd(sprintf("cl_voip_send %.0f\n", Voice_DesiredSend()));
+	if (Voice_Enabled())
+		return cvar("cl_voip_send") != Voice_DesiredSend();
+	if (cvar("cl_voip_play") != 0)
+		return TRUE;
+	if (cvar("cl_voip_micamp") != 0)
+		return TRUE;
+	if (cvar("cl_voip_send") != 0)
+		return TRUE;
+	return FALSE;
 };
 
-// Once per frame in game (CSQC_UpdateView, before the HUD draws): keep the engine cvars
-// matching the Voice Chat switch, and rebuild the speaking table for the name tags.
+// Once per frame in game (CSQC_UpdateView, before the HUD draws): keep the engine
+// cvars matching the checkboxes by invoking the apply alias on changes only, and
+// rebuild the speaking table for the name tags. No per-frame localcmd: the old pin
+// spammed "Server tried setting cl_voip_send cvar" because CSQC cannot set those
+// cvars at all (see the header).
 void() Voice_Update =
 {
 	float enabled = Voice_Enabled();
+	float mic_alwayson = (autocvar_tremor_mic_alwayson != 0);
 
 	if (!voice_applied_set)
 	{
-		// First frame after joining: only the off state needs pushing (the cfg already
-		// set play/micamp for the on state, and user preferences must not be stomped).
-		// The send-mode pin below covers joining with Mic Always On checked.
-		if (!enabled)
-			Voice_ApplyOff();
+		// First frame after joining: tremor-player.cfg reset send/play/micamp on
+		// launch, so a saved off or Mic Always On state shows up as divergence.
 		voice_applied = enabled;
+		voice_mic_applied = mic_alwayson;
 		voice_applied_set = TRUE;
+		voice_divergence_attempted = FALSE;
+		if (Voice_Diverged())
+			Voice_RequestApply();
 	}
-	else if (enabled && !voice_applied)
+	else if (enabled != voice_applied || mic_alwayson != voice_mic_applied)
 	{
-		Voice_ApplyOn();
-		voice_applied = TRUE;
+		voice_applied = enabled;
+		voice_mic_applied = mic_alwayson;
+		Voice_RequestApply();
 	}
-	else if (!enabled && voice_applied)
+	else if (Voice_Diverged())
 	{
-		Voice_ApplyOff();
-		voice_applied = FALSE;
+		// A console tweak or cfg exec moved a cvar away from the checkboxes.
+		// Re-apply once per episode; if the alias works the divergence clears
+		// next frame and the guard resets below.
+		if (!voice_divergence_attempted)
+			Voice_RequestApply();
 	}
-	else if (!enabled)
-	{
-		// Pin the off state: a console tweak or cfg exec must not quietly re-enable
-		// voice. A mic level raised while off becomes the level restored later.
-		if (cvar("cl_voip_play") != 0)
-			localcmd("cl_voip_play 0\n");
-		float micamp = cvar("cl_voip_micamp");
-		if (micamp != 0)
-		{
-			if (micamp > 0)
-				localcmd(sprintf("seta tremor_voicechat_micamp %.3f\n", micamp));
-			localcmd("cl_voip_micamp 0\n");
-		}
-	}
-
-	// Pin the send mode to the checkboxes every frame: tremor-player.cfg resets
-	// cl_voip_send 0 on launch (joining with Mic Always On must restore voice
-	// activation), and a console tweak or cfg exec must not silently diverge from
-	// the checkbox state in either direction.
-	float send_mode = Voice_DesiredSend();
-	if (cvar("cl_voip_send") != send_mode)
-		localcmd(sprintf("cl_voip_send %.0f\n", send_mode));
+	else
+		voice_divergence_attempted = FALSE;
 
 	// Who is transmitting, as entity numbers for the name tags. Float infokey reads
 	// only; spectators skipped (their viewentity is whoever they are watching).

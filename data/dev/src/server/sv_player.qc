@@ -130,6 +130,22 @@ void() SetChangeParms =
 	parm26 = self.camera_toggle;
 };
 
+// Cluster map transfer (FTE_SV_CLUSTER): the engine calls this instead of
+// SetChangeParms when clustertransfer() sends a player to another node, so
+// it must do everything SetChangeParms does (character save + sparms +
+// spawn parms). The flag is the point: the destination accepting the
+// player makes THIS node drop the client, so ClientDisconnect runs here
+// for a transfer exactly as for a logout. Party_PlayerLeft reads the flag
+// and keeps the party membership; without it every transfer removed the
+// member (a party of two disbanded). Cleared on arrival
+// (Party_PlayerLoaded), on abort (Party_Think, engine no longer
+// transferring), on logout-to-select, and after Party_PlayerLeft decides.
+void() SetTransferParms =
+{
+	self.cluster_transferring = time + 30; // deadline: Party_Think clears it after this if the transfer aborted
+	SetChangeParms();
+};
+
 void() SetCheckParms =
 {
 	// Parms are advisory, not authoritative: SetChangeParms saved the character right before
@@ -969,8 +985,8 @@ void() FallDamage_Update =
     // While airborne, keep the largest downward speed seen this airtime
     if (!grounded && !self.climbing)
     {
-		self.inair_count += 1;
-		if (self.inair_count >= 12 && !self.waterlevel && !self.climbing && self.levitate_finished < time)
+		self.inair_count += frametime; // seconds airborne (was a frame count: jump-attack timing depended on server ticrate)
+		if (self.inair_count >= 0.15 && !self.waterlevel && !self.climbing && self.levitate_finished < time)
 			self.lockview_finished = time + 0.1; // lock view when leaving ground, but not over small inclines (climbing is fine)
         float down = - self.velocity_z; // positive when falling
         if (down > self.fall_maxspeed)
@@ -1508,8 +1524,9 @@ void(float flIsNew) Player_SendFlags =
         if (self.effects != self.last_effects || alpha_q != self.last_alpha_q)
             flChanged |= ESF_EFFECTS;
 
-        // HEALTH
-        if (self.health != self.last_health || self.max_health != self.last_max_health)
+        // HEALTH (+ mana, whole units: the target frame's bars, cl_social.qc)
+        if (self.health != self.last_health || self.max_health != self.last_max_health ||
+            rint(self.mana) != self.last_mana || rint(self.max_mana) != self.last_max_mana)
             flChanged |= ESF_HEALTH;
 
         // LEVEL
@@ -1601,6 +1618,8 @@ void(float flIsNew) Player_SendFlags =
     {
         self.last_health = self.health;
         self.last_max_health = self.max_health;
+        self.last_mana = rint(self.mana);
+        self.last_max_mana = rint(self.max_mana);
     }
     if (flChanged & ESF_LEVEL)        self.last_level = self.level;
     if (flChanged & ESF_PVP)          self.last_pvp = self.pvp;
@@ -2290,11 +2309,13 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     if (flChanged & ESF_MODEL) WriteShort(MSG_ENTITY, self.modelindex);
     if (flChanged & ESF_NAME)  WriteString(MSG_ENTITY, self.netname);
 
-    // --- HEALTH ---
+    // --- HEALTH + MANA --- (mana rides this flag: no send-flag bit was free)
     if (flChanged & ESF_HEALTH)
     {
         WriteShort(MSG_ENTITY, self.health);
         WriteShort(MSG_ENTITY, self.max_health);
+        WriteShort(MSG_ENTITY, rint(self.mana));
+        WriteShort(MSG_ENTITY, rint(self.max_mana));
     }
 
     // --- LEVEL & PVP ---
@@ -2968,6 +2989,7 @@ void() CSEv_LogoutToSelect =
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
 	Hotbar_Clear(self);
+	self.cluster_transferring = FALSE; // logout-to-select leaves for good, even mid-transfer
 	Social_PlayerLeft(self); // offline notices + social state cleared
 
 	bprint(PRINT_HIGH, self.netname);

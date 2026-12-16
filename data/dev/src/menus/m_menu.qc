@@ -299,10 +299,17 @@ void() settings_minimap =
 // sends when the mic level passes its threshold; push-to-talk still works too),
 // 0 = push-to-talk only (cl_voip_send 0, the default). Only takes effect while Voice
 // Chat is on; while voice is off cl_voip_send is forced 0 and the checkbox state is
-// remembered for when voice comes back. Saved with seta, so the choices persist;
-// cl_voice.qc re-applies the saved state in game because tremor-player.cfg resets
-// cl_voip_play / cl_voip_micamp / cl_voip_send on every launch. The defaults here
-// must match cl_voice.qc's, so the cvars are right before a game has been started.
+// remembered for when voice comes back. Saved with seta, so the choices persist.
+//
+// The cl_voip_* cvars are CVAR_NOTFROMSERVER: gamecode localcmd setting them is
+// refused ("Server tried setting cl_voip_send cvar"), which is why Mic Always On
+// spammed the console and never worked. The toggles therefore only flip the saved
+// checkbox cvars and invoke tr_voip_apply, the trusted alias from
+// tremor-player.cfg (aliaslevel-raised to run at the local user's level), which
+// sets cl_voip_play / cl_voip_micamp / cl_voip_send from the checkbox state.
+// cl_voice.qc invokes the same alias on join and on divergence, because
+// tremor-player.cfg resets those cvars on every launch. The defaults here must
+// match cl_voice.qc's, so the cvars are right before a game has been started.
 var float autocvar_tremor_voicechat = 1;
 var float autocvar_tremor_voicechat_micamp = 1;
 var float autocvar_tremor_mic_alwayson = 0;
@@ -318,45 +325,27 @@ void() settings_voicechat =
 		if (micamp > 0)
 			localcmd(sprintf("seta tremor_voicechat_micamp %.3f\n", micamp));
 		localcmd("seta tremor_voicechat 0\n");
-		localcmd("cl_voip_play 0\n");
-		localcmd("cl_voip_micamp 0\n");
-		localcmd("cl_voip_send 0\n");
 	}
 	else
 	{
-		micamp = autocvar_tremor_voicechat_micamp;
-		if (micamp <= 0)
-			micamp = 1;
+		if (autocvar_tremor_voicechat_micamp <= 0)
+			localcmd("seta tremor_voicechat_micamp 1\n");
 		localcmd("seta tremor_voicechat 1\n");
-		localcmd("cl_voip_play 1\n");
-		localcmd(sprintf("cl_voip_micamp %.3f\n", micamp));
-		// Send mode back to whatever Mic Always On asks for.
-		if (autocvar_tremor_mic_alwayson != 0)
-			localcmd("cl_voip_send 1\n");
-		else
-			localcmd("cl_voip_send 0\n");
 	}
+	localcmd("tr_voip_apply\n");
 	localsound("menu/menu_next.wav");
 };
 
-// Mic Always On toggle: flip the saved choice and apply the send mode at once. While
-// Voice Chat is off the send mode stays 0 (fully silent); the choice takes effect
-// when voice is turned back on.
+// Mic Always On toggle: flip the saved choice and apply it at once through the
+// trusted alias. While Voice Chat is off the alias keeps the send mode at 0
+// (fully silent); the choice takes effect when voice is turned back on.
 void() settings_micalwayson =
 {
 	if (autocvar_tremor_mic_alwayson != 0)
-	{
 		localcmd("seta tremor_mic_alwayson 0\n");
-		localcmd("cl_voip_send 0\n");
-	}
 	else
-	{
 		localcmd("seta tremor_mic_alwayson 1\n");
-		if (autocvar_tremor_voicechat != 0)
-			localcmd("cl_voip_send 1\n");
-		else
-			localcmd("cl_voip_send 0\n");
-	}
+	localcmd("tr_voip_apply\n");
 	localsound("menu/menu_next.wav");
 };
 

@@ -715,6 +715,14 @@ float(string strCommand) CSQC_ConsoleCommand =
 
 float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 {
+	// Chat scrollback (cl_chat.qc): the wheel over the chat box, or anywhere while typing
+	if (Chat_ScrollInput(evtype, scanx))
+	{
+		last_input_time = time;
+		player_idle = FALSE;
+		return TRUE;
+	}
+
 	// Typing in the chat input box (cl_chat.qc): keys type instead of running their binds.
 	// Before the developer check, so the box can be closed in developer mode too.
 	if (ChatInput_InputEvent(evtype, scanx, chary))
@@ -901,6 +909,7 @@ void(string msg) CSQC_AddChatMessage =
     chat_msgs[0] = strzone(msg);
     chat_msg_times[0] = time;
     chat_wrap_dirty = TRUE;
+    chat_wrap_newmsg = TRUE; // anchor a scrolled-up view in Chat_Rewrap (cl_hud.qc)
 };
 
 string(string s) StripColors =
@@ -1594,7 +1603,8 @@ void(float flIsNew) CSQC_Ent_Update =
         }
         if (deltaFlags & ESF_MODEL) self.modelindex = readshort();
         if (deltaFlags & ESF_NAME) self.netname = readstring();
-        if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); }
+        // ESF_HEALTH carries mana too (target frame, cl_social.qc): no send-flag bit was free
+        if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); self.mana = readshort(); self.max_mana = readshort(); }
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
         // EQUIPMENT: a mask first, then only the changed slots (sv_player.qc, 2026-12-08).
@@ -2082,8 +2092,28 @@ void(float flIsNew) CSQC_Ent_Update =
 
 		if (rn_flags & RN_SEND_STATE)
 		{
+			float rn_model;
 			self.rn_state = readbyte();
-			self.modelindex = readshort();
+			rn_model = readshort();
+			if (rn_model != self.modelindex)
+			{
+				// Go through setmodel, not a bare modelindex assignment: hiding a felled
+				// tree (modelindex 0) and restoring it on respawn left the entity's model
+				// state stale, and respawned trees stopped swaying in the wind (the foliage
+				// shader is keyed by model path, scripts/tremor_foliage.shader). setmodel
+				// reinitialises model / bounds / skeleton like a fresh spawn.
+				if (rn_model)
+					setmodel(self, modelnameforindex(rn_model));
+				else
+					setmodel(self, __NULL__);
+				self.frame = 0;
+				self.frame1time = 0;
+				self.frame2 = 0;
+				self.frame2time = 0;
+				self.lerpfrac = 0;
+				self.angles_x = 0; // a respawned tree stands upright, not at the fall pitch
+				self.alpha = 1;
+			}
 			self.rn_time0 = time - readbyte() / 10; // how far into this state the server already was
 		}
 

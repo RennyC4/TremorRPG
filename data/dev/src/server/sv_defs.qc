@@ -2725,6 +2725,8 @@ const float TIME_NIGHT = 3;
 .string last_netname;
 .float last_health;
 .float last_max_health;
+.float last_mana; // whole units, sent with ESF_HEALTH for the target frame
+.float last_max_mana;
 .float last_level;
 .float last_pvp;
 .string last_main_hand;

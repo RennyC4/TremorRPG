@@ -3227,7 +3227,12 @@ void(float id) CSEv_SocialEmote_f =
 // leadership live in the file, not on one node. Parties are session-only
 // in effect: disconnect / logout-to-select removes you (leader passes,
 // a party of one disbands), and a fresh login removes a stale entry left
-// by a crash, so the file never accumulates ghosts.
+// by a crash, so the file never accumulates ghosts. A map transfer is NOT
+// a disconnect for this purpose, even though the old node drops the
+// client (ClientDisconnect) once the new node accepts them: the
+// cluster_transferring flag (SetTransferParms, sv_player.qc) exempts the
+// removal, and a deferred check reaps the entry only if the player never
+// actually arrives on the other node (Party_TransferCheck).
 //
 //   REV=12
 //   NEXTID=34
@@ -3270,6 +3275,7 @@ float prem_hp[PARTY_REMOTE_MAX];
 float prem_maxhp[PARTY_REMOTE_MAX];
 float prem_mana[PARTY_REMOTE_MAX];
 float prem_maxmana[PARTY_REMOTE_MAX];
+float prem_time[PARTY_REMOTE_MAX]; // this node's time the heartbeat was received (transfer-arrival check)
 
 float(entity a, entity b) Party_SameParty =
 {
@@ -4333,6 +4339,7 @@ void(entity p, float fresh) Party_PlayerLoaded =
 	p.pinvite_wait_name = "";
 	p.party_last_sig = "";
 	p.party_next_update = 0;
+	p.cluster_transferring = FALSE; // arrived (or fresh login): no transfer pending on this node
 
 	Party_Load();
 	slot = Party_MemberSlot(p.loginname);
@@ -4351,14 +4358,82 @@ void(entity p, float fresh) Party_PlayerLoaded =
 	Party_RefreshLocal();
 };
 
-// Leaving for good: disconnect or logout-to-select (Social_PlayerLeft).
-// Map transfers never reach here, so the party survives them.
+// Deferred arrival check for a member who left this node by map transfer.
+// The membership is kept (below), so if the transfer never completes -
+// client quit/crashed mid-transfer, destination died - the entry would be
+// a ghost. This thinker fires once, PARTY_TRANSFER_GRACE after the old
+// node dropped them: a member who arrived is heartbeating tr_pstate from
+// the new node (or is back on this node), anything else is removed like a
+// disconnect. self.netname = character, self.party_id = party at leaving.
+#define PARTY_TRANSFER_GRACE 30 // seconds to arrive + load on the new node
+void() Party_TransferCheck =
+{
+	float slot;
+	float idx;
+	float r;
+	string roster;
+	entity e;
+
+	Party_Load();
+	slot = Party_MemberSlot(self.netname);
+	if (slot >= 0)
+	{
+		idx = pmem_party[slot];
+		if (party_reg_id[idx] == self.party_id)
+		{
+			e = Social_FindPlayer(self.netname);
+			if (e)
+			{
+				if (e.party_id == self.party_id)
+				{
+					remove(self); // back on this node, still in the party
+					return;
+				}
+			}
+			r = Party_RemoteSlot(self.netname);
+			if (r >= 0)
+			{
+				if (time - prem_time[r] < 10)
+				{
+					remove(self); // heartbeating from another node: arrived
+					return;
+				}
+			}
+			roster = Party_RosterNames(idx);
+			Party_RemoveName(self.netname);
+			if (Party_Commit())
+				Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", self.netname));
+		}
+	}
+	remove(self);
+};
+
+// Leaving this node (Social_PlayerLeft): disconnect, logout-to-select, or
+// a cluster map transfer. A transfer DOES reach here - the engine drops
+// the client on the old node once the new node accepts them, running
+// ClientDisconnect - so it must be told apart from leaving for good, or
+// every transfer removes the member and a party of two disbands. The
+// cluster_transferring flag is set by SetTransferParms before the player
+// leaves; the clustertransfer() query is the belt to its braces (it
+// returns the destination while a transfer is in flight, null otherwise).
+// A transferring member keeps their membership and leadership; the
+// deferred check above reaps it only if they never arrive.
 void(entity p) Party_PlayerLeft =
 {
 	float slot;
 	float idx;
 	string roster;
 	string pname = p.loginname;
+	float transferring = p.cluster_transferring;
+	string dest;
+
+	if (!transferring)
+	{
+		dest = clustertransfer(p);
+		if (dest != __NULL__)
+			if (dest != "")
+				transferring = TRUE;
+	}
 
 	if (pname != "")
 	{
@@ -4369,12 +4444,25 @@ void(entity p) Party_PlayerLeft =
 		if (slot >= 0)
 		{
 			idx = pmem_party[slot];
-			roster = Party_RosterNames(idx);
-			Party_RemoveName(pname);
-			if (Party_Commit())
-				Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", pname));
+			if (transferring)
+			{
+				entity check = spawn();
+				check.classname = "party_transfer_check";
+				check.netname = pname;
+				check.party_id = party_reg_id[idx];
+				check.think = Party_TransferCheck;
+				check.nextthink = time + PARTY_TRANSFER_GRACE;
+			}
+			else
+			{
+				roster = Party_RosterNames(idx);
+				Party_RemoveName(pname);
+				if (Party_Commit())
+					Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", pname));
+			}
 		}
 	}
+	p.cluster_transferring = FALSE; // decided: the next occupant of this slot starts clean
 	p.party_id = "";
 	p.party_leader = FALSE;
 	p.pinvite_from = "";
@@ -4398,6 +4486,26 @@ void(string pname) Party_PurgeName =
 // Every frame for logged in players (Social_Think)
 void(entity p) Party_Think =
 {
+	// A transfer that aborted (destination refused / same node) leaves the
+	// player here with the flag set; once its deadline passes and the
+	// engine says no transfer is in flight, clear it so a later genuine
+	// disconnect still removes them from the party instead of being
+	// mistaken for a transfer. (The deadline, not the query alone, so a
+	// query that only reports the destination once accepted can never
+	// clear the flag mid-transfer.)
+	if (p.cluster_transferring)
+	{
+		if (time > p.cluster_transferring)
+		{
+			string dest = clustertransfer(p);
+			float inflight = FALSE;
+			if (dest != __NULL__)
+				if (dest != "")
+					inflight = TRUE;
+			if (!inflight)
+				p.cluster_transferring = FALSE;
+		}
+	}
 	if (p.pinvite_wait_name != "")
 	{
 		if (time > p.pinvite_wait_time)
@@ -4510,6 +4618,7 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 		prem_mana[r] = stof(Social_Part(info, 4));
 		prem_maxmana[r] = stof(Social_Part(info, 5));
 		prem_zone[r] = Social_Rest(info, 6);
+		prem_time[r] = time; // arrival evidence for Party_TransferCheck
 		// Refresh local members of that party (signature check drops no-ops)
 		pid = Social_Part(info, 0);
 		Party_Load();
@@ -5005,7 +5114,7 @@ void(entity p) Social_PlayerLeft =
 	// saves (and folds) in SetChangeParms before the client leaves this node — the disconnect
 	// save above folds the seconds since then, so nothing is lost. The new node restarts the
 	// clock in Social_PlayerLoaded.
-	Party_PlayerLeft(p); // disconnect / logout removes you; transfers never reach here
+	Party_PlayerLeft(p); // disconnect / logout removes you; a map transfer keeps the party (see Party_PlayerLeft)
 	Chat_PlayerLeft(p); // sv_chat.qc
 };
 

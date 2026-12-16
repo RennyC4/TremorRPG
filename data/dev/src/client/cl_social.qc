@@ -7,6 +7,14 @@
 //
 // - "Social" HUD button / "show_social" (key O) opens the screen, like the Quest Log.
 // - In cursor mode (no menu open), right-click a player: Inspect, Add / Remove Friend, Invite to Guild.
+// - Left-click a friend on the Friends tab: a small menu with Invite to Party (online friends;
+//   greyed with the reason when offline / already in the party / party full / not the leader),
+//   Whisper, Invite to Guild and Remove Friend. The party invite itself is the same
+//   CSEv_PartyInvite_s the right-click menu uses, so it works cross-map and the server validates.
+// - Left-click a player in cursor mode: their target frame (name / level / health / mana, like a
+//   party frame) shows top-centre. Click empty ground, right-click empty ground, or Escape clears it.
+// - Right-click a party frame (top-left): the leader gets Promote to Leader / Remove from Party
+//   (works for members on other maps too), anyone gets Inspect for a same-map member.
 // - Guild names are drawn under player names as <Guild Name> (Draw_NameTag_ChatBubble, cl_hud.qc).
 // - While a text field of the Social screen has the keyboard, keys type into it instead of running their
 //   binds (Social_KeyDown), and Enter submits it (Social_EnterKey).
@@ -37,6 +45,9 @@ float social_friend_level[SOCIAL_MAX_FRIENDS];
 string social_friend_zone[SOCIAL_MAX_FRIENDS];
 float social_friend_order[SOCIAL_MAX_FRIENDS]; // display order, online first
 string social_friend_sel; // selected friend's name
+float social_friend_menu_open; // left-click friend menu (Invite to Party / Whisper / ...)
+string social_friend_menu_name;
+vector social_friend_menu_pos; // anchor, relative to the Social screen frame
 
 // ---- Guild (CSQC_SOCIAL_GUILD / CSQC_SOCIAL_GMEMBER)
 string social_guild; // "" = not in a guild
@@ -95,6 +106,19 @@ string party_invite_from; // "" = no invitation pending
 float party_invite_time;
 string party_target_name; // left-clicked party frame (selected member)
 
+// Party frame geometry (top-left), shared by Social_DrawPartyFrames and the
+// right-click hit test in Social_PartyFrameRightClick. Raw UI units.
+#define PARTY_FRAME_X 8
+#define PARTY_FRAME_Y 8
+#define PARTY_FRAME_W 150
+#define PARTY_FRAME_H 34
+#define PARTY_FRAME_GAP 4
+
+// ---- Target frame (left-click a player in cursor mode)
+string target_frame_name; // "" = no target frame
+#define TARGET_FRAME_W 170
+#define TARGET_FRAME_H 34
+
 // ---- Inspect window (CSQC_SOCIAL_INSPECT)
 float social_inspect_open;
 string si_name, si_guild, si_gender;
@@ -111,6 +135,7 @@ float si_skill[SOCIAL_SKILLS];
 
 // ---- Right-click player menu
 float social_ctx_open;
+float social_ctx_party_frame; // menu was opened from a party frame: party rows (+ same-map Inspect) only
 string social_ctx_name;
 string social_ctx_guild;
 float social_ctx_level;
@@ -157,6 +182,33 @@ float(string pname) Party_MemberIndex =
 			return i;
 	}
 	return -1;
+};
+
+// The local player's character name, "" if the local player entity isn't here yet
+string() Social_LocalName =
+{
+	entity e;
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.entnum == player_localentnum)
+			return e.netname;
+	}
+	return "";
+};
+
+// TRUE when we lead the party (client-side gate for the rows; the server
+// enforces it again in CSEv_PartyKick_s / CSEv_PartyPromote_s)
+float() Party_LocalIsLeader =
+{
+	string lname;
+
+	if (party_count <= 0)
+		return FALSE;
+	lname = Social_LocalName();
+	if (lname == "")
+		return FALSE;
+	return Social_SameName(lname, party_leader_name);
 };
 
 float() Party_InvitePending =
@@ -250,6 +302,19 @@ float(string id, vector pos, vector size, float selected) Social_Row =
 	sui_pop_frame();
 
 	return sui_is_clicked(id);
+};
+
+// Same look as my_button, but dimmed and not clickable (like HUD_DisabledButton)
+void(vector pos, vector size, string text) Social_DisabledButton =
+{
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BUTTON, 0.3, 0);
+	sui_border_box([0, 0], size, 1, MENU_TEXT_2, 0.25, 0);
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_text([0, 0], MENU_TEXT_SMALL, text, MENU_TEXT_2, 0.6, 0);
+	sui_pop_frame();
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
 // Call right after a text field's text_input_control: remembers that it has the keyboard
@@ -607,6 +672,8 @@ void(float ev) Social_Parse =
 		}
 		if (party_count == 0)
 			party_target_name = "";
+		// Empty state = disbanded / left / kicked: party chat falls back to Say (cl_chat.qc)
+		ChatInput_PartyState(party_count > 0);
 		return;
 	}
 
@@ -787,6 +854,133 @@ void() Social_DoConfirm =
 	social_confirm_name = "";
 };
 
+// Left-click friend menu, drawn over the Friends tab (last, so it is topmost there).
+// Invite to Party is greyed with the reason in the header when it can't be sent; whether
+// the friend is in someone else's party is only known server-side, which notifies us.
+void(vector wsize) Social_DrawFriendMenu =
+{
+	float fi;
+	float rows;
+	float row_h = UI(16);
+	float pad = UI(4);
+	float header_h = UI(26);
+	float y;
+	vector msize;
+	vector mpos;
+	vector bsize;
+	string sub;
+	float can_party = FALSE;
+	float can_whisper = FALSE;
+	float can_guild = FALSE;
+
+	if (!social_friend_menu_open)
+		return;
+	fi = Social_FriendIndex(social_friend_menu_name);
+	if (fi < 0)
+	{
+		social_friend_menu_open = FALSE; // removed meanwhile
+		return;
+	}
+
+	// Header sub-line doubles as the reason Invite to Party is greyed
+	if (!social_friend_online[fi])
+		sub = "^8Offline";
+	else if (Party_MemberIndex(social_friend_menu_name) >= 0)
+		sub = "^8Already in your party";
+	else if (party_count >= PARTY_MAX)
+		sub = "^8Your party is full";
+	else if (party_count > 0 && !Party_LocalIsLeader())
+		sub = "^8Only the party leader can invite";
+	else
+	{
+		can_party = TRUE;
+		sub = social_friend_zone[fi];
+		if (sub == "")
+			sub = "Online";
+		sub = strcat("^2", sub);
+		if (social_friend_level[fi] > 0)
+			sub = sprintf("%s ^3Lv %g", sub, social_friend_level[fi]);
+	}
+	if (social_friend_online[fi])
+		can_whisper = TRUE;
+	if (Social_CanInvite())
+		can_guild = TRUE;
+
+	rows = 4; // Invite to Party, Whisper, Remove Friend, Cancel
+	if (can_guild)
+		rows = rows + 1;
+	msize = [UI(170), header_h + rows * (row_h + UI(2)) + pad];
+	bsize = [msize_x - pad * 2, row_h];
+
+	// keep it inside the Social screen
+	mpos = social_friend_menu_pos;
+	if (mpos_x + msize_x > wsize_x - UI(8))
+		mpos_x = wsize_x - UI(8) - msize_x;
+	if (mpos_y + msize_y > wsize_y - UI(8))
+		mpos_y = wsize_y - UI(8) - msize_y;
+	if (mpos_x < UI(8))
+		mpos_x = UI(8);
+	if (mpos_y < UI(8))
+		mpos_y = UI(8);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(mpos, msize);
+	sui_fill([0, 0], msize, MENU_BG_DARK, 0.95, 0);
+	sui_border_box([0, 0], msize, 1, MENU_BUTTON_BORDER, 0.6, 0);
+
+	Social_Text([pad, pad], Social_Fit(strcat("^5", social_friend_menu_name), msize_x - pad * 2));
+	Social_Text([pad, pad + UI(11)], Social_Fit(sub, msize_x - pad * 2));
+
+	y = header_h;
+	if (can_party)
+	{
+		if (my_button("soc_frmenu_party", [pad, y], bsize, "Invite to Party", ""))
+		{
+			sendevent("PartyInvite", "s", social_friend_menu_name);
+			social_friend_menu_open = FALSE;
+		}
+	}
+	else
+		Social_DisabledButton([pad, y], bsize, "Invite to Party");
+	y += row_h + UI(2);
+
+	if (can_whisper)
+	{
+		if (my_button("soc_frmenu_whisper", [pad, y], bsize, "Whisper", ""))
+		{
+			// The chat box lives on the game view, like the right-click menu's Whisper
+			sendevent("ShutDownMenus", "");
+			ChatInput_Open(CHATTYPE_WHISPER, social_friend_menu_name, "");
+			social_friend_menu_open = FALSE;
+		}
+	}
+	else
+		Social_DisabledButton([pad, y], bsize, "Whisper");
+	y += row_h + UI(2);
+
+	if (can_guild)
+	{
+		if (my_button("soc_frmenu_guild", [pad, y], bsize, "Invite to Guild", ""))
+		{
+			sendevent("SocialGuildInvite", "s", social_friend_menu_name);
+			social_friend_menu_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+
+	if (my_button("soc_frmenu_remove", [pad, y], bsize, "^1Remove Friend", ""))
+	{
+		Social_AskConfirm(SOCIAL_CONFIRM_UNFRIEND, social_friend_menu_name);
+		social_friend_menu_open = FALSE;
+	}
+	y += row_h + UI(2);
+
+	if (my_button("soc_frmenu_cancel", [pad, y], bsize, "Cancel", ""))
+		social_friend_menu_open = FALSE;
+
+	sui_pop_frame();
+};
+
 // =========================================================
 // SOCIAL SCREEN: FRIENDS TAB
 // =========================================================
@@ -829,6 +1023,16 @@ void(vector wsize) Social_DrawFriendsTab =
 		if (Social_Row(strcat("soc_fr_", ftos(list_index)), row, row_size, sel))
 		{
 			social_friend_sel = social_friend_name[i];
+			// Left-click opens the friend menu (Invite to Party / Whisper / ...);
+			// clicking the same friend again closes it
+			if (social_friend_menu_open && Social_SameName(social_friend_menu_name, social_friend_name[i]))
+				social_friend_menu_open = FALSE;
+			else
+			{
+				social_friend_menu_open = TRUE;
+				social_friend_menu_name = social_friend_name[i];
+				social_friend_menu_pos = row + [UI(140), UI(14)];
+			}
 			localsound("menu/menu_next.wav");
 		}
 
@@ -885,7 +1089,10 @@ void(vector wsize) Social_DrawFriendsTab =
 	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Social_Text([UI(12), UI(292)], "^8Tip: in cursor mode, right-click a player to inspect them, add them or invite them.");
+	Social_Text([UI(12), UI(292)], "^8Tip: left-click a friend to invite them to your party or whisper them.");
+
+	// Over everything else on the tab
+	Social_DrawFriendMenu(wsize);
 };
 
 // =========================================================
@@ -1711,6 +1918,7 @@ void() User_SocialScreen =
 			{
 				social_tab = t;
 				social_confirm = 0;
+				social_friend_menu_open = FALSE;
 				localsound("menu/menu_next.wav");
 			}
 		}
@@ -1876,6 +2084,76 @@ void(float player_menu) Social_HoverUpdate =
 	hover_player = Social_PlayerUnderCursor();
 };
 
+// Right-click on a party frame (top-left). TRUE if the cursor was on a frame
+// (the click is used up either way, so it never falls through to picking a
+// player standing behind the frames). The leader gets Promote / Remove for
+// any other member, including members on other maps (the registry is
+// cross-map and the server validates leadership); a non-leader gets Inspect
+// for a same-map member only. Right-clicking your own frame, or another
+// member's frame as a non-leader when they are on another map, just closes
+// any open menu.
+float() Social_PartyFrameRightClick =
+{
+	float i;
+	vector pos;
+	vector size;
+	string lname;
+	float leader;
+	entity e;
+
+	if (party_count <= 0)
+		return FALSE;
+
+	size = [UI(PARTY_FRAME_W), UI(PARTY_FRAME_H)];
+	for (i = 0; i < party_count; i++)
+	{
+		pos = [UI(PARTY_FRAME_X), UI(PARTY_FRAME_Y) + i * (size_y + UI(PARTY_FRAME_GAP))];
+		if (cursor_pos_x < pos_x || cursor_pos_x > pos_x + size_x)
+			continue;
+		if (cursor_pos_y < pos_y || cursor_pos_y > pos_y + size_y)
+			continue;
+
+		lname = Social_LocalName();
+		leader = Party_LocalIsLeader();
+		if (Social_SameName(party_member_name[i], lname))
+		{
+			social_ctx_open = FALSE;
+			return TRUE;
+		}
+		if (!leader)
+		{
+			if (!party_member_samemap[i])
+			{
+				social_ctx_open = FALSE;
+				return TRUE;
+			}
+		}
+
+		party_target_name = party_member_name[i];
+		social_ctx_open = TRUE;
+		social_ctx_party_frame = TRUE;
+		social_ctx_name = party_member_name[i];
+		social_ctx_level = party_member_level[i];
+		social_ctx_guild = "";
+		if (party_member_samemap[i])
+		{
+			// Guild tag for the menu header, when their entity is on this map
+			for (e = world; (e = find(e, classname, "player")); )
+			{
+				if (Social_SameName(e.netname, social_ctx_name))
+				{
+					social_ctx_guild = e.guildname;
+					break;
+				}
+			}
+		}
+		social_ctx_pos = [cursor_pos_x + 4, cursor_pos_y + 4];
+		localsound("menu/menu_next.wav");
+		return TRUE;
+	}
+	return FALSE;
+};
+
 // Right mouse button pressed. TRUE if it opened / closed the player menu (the click is used up).
 float(float player_menu) Social_RightClick =
 {
@@ -1888,6 +2166,10 @@ float(float player_menu) Social_RightClick =
 	if (!getstatf(STAT_LOGGEDIN))
 		return FALSE;
 
+	// Party frames sit over the game view: they win over 3D player picking
+	if (Social_PartyFrameRightClick())
+		return TRUE;
+
 	b = Social_PlayerUnderCursor();
 	if (!b)
 	{
@@ -1896,10 +2178,17 @@ float(float player_menu) Social_RightClick =
 			social_ctx_open = FALSE;
 			return TRUE;
 		}
+		if (target_frame_name != "")
+		{
+			target_frame_name = "";
+			return TRUE;
+		}
 		return FALSE;
 	}
 
+	target_frame_name = b.netname; // right-clicking them targets them too
 	social_ctx_open = TRUE;
+	social_ctx_party_frame = FALSE;
 	social_ctx_name = b.netname;
 	social_ctx_guild = b.guildname;
 	social_ctx_level = b.level;
@@ -1908,14 +2197,49 @@ float(float player_menu) Social_RightClick =
 	return TRUE;
 };
 
+// Left mouse button pressed in cursor mode: target the player under the cursor
+// (their frame shows top-centre, Social_DrawTargetFrame), or clear the target
+// on empty ground. TRUE if the click is used up. Clicks on UI elements (party
+// frames, HUD buttons, the context menu) belong to the UI and never reach the
+// picking: the hover list from the last drawn frame says the cursor is on one.
+float(float player_menu) Social_LeftClick =
+{
+	entity b;
+
+	if (player_menu != MENU_OFF)
+		return FALSE;
+	if (!cursor_mode)
+		return FALSE;
+	if (!getstatf(STAT_LOGGEDIN))
+		return FALSE;
+	if (_hover_action_count > 0)
+		return FALSE; // party frame / HUD button / menu row: the UI's click
+
+	b = Social_PlayerUnderCursor();
+	if (b)
+	{
+		target_frame_name = b.netname;
+		localsound("menu/menu_next.wav");
+		return TRUE;
+	}
+	if (target_frame_name != "")
+	{
+		target_frame_name = "";
+		return TRUE;
+	}
+	return FALSE;
+};
+
 // The right-click menu cannot inspect another player's private inventory.
 // Show the proposal action while unmarried; the server validates both players' bands.
 void() Social_DrawContextMenu =
 {
-	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
+	float rows; // counted below, per menu flavour
 	float can_invite = FALSE;
 	float can_propose = FALSE;
 	float party_row = 0; // 1 = Invite to Party, 2 = Promote + Remove (leader, member target)
+	float party_idx = Party_MemberIndex(social_ctx_name);
+	float party_samemap = FALSE;
 	float in_spar = (spar_opponent != "");
 	float row_h = UI(16);
 	float pad = UI(4);
@@ -1924,63 +2248,89 @@ void() Social_DrawContextMenu =
 	vector bsize;
 	float isfriend = (Social_FriendIndex(social_ctx_name) >= 0);
 
-	if (Social_CanInvite())
+	if (party_idx >= 0)
+		party_samemap = party_member_samemap[party_idx];
+
+	if (social_ctx_party_frame)
 	{
-		if (social_ctx_guild == "")
+		// Party-frame menu: Promote / Remove for the leader, Inspect for a
+		// same-map member, Cancel. Nothing else (no guild / marriage / spar
+		// rows: the target may be on another map).
+		if (party_idx < 0)
 		{
-			can_invite = TRUE;
+			// They left / were removed / the party disbanded under the open menu
+			social_ctx_open = FALSE;
+			return;
+		}
+		if (!Party_LocalIsLeader())
+		{
+			if (!party_samemap)
+			{
+				// Inspect-only menu and they are no longer on this map
+				social_ctx_open = FALSE;
+				return;
+			}
+		}
+		rows = 1; // Cancel
+		if (party_samemap)
+			rows = rows + 1; // Inspect
+	}
+	else
+	{
+		rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
+		if (Social_CanInvite())
+		{
+			if (social_ctx_guild == "")
+			{
+				can_invite = TRUE;
+				rows = rows + 1;
+			}
+		}
+
+		// Inventory is not replicated to the client, so don't gate this on our own band.
+		// The server checks that both players have a Wedding Band before creating the proposal.
+		if (social_spouse == "")
+		{
+			can_propose = TRUE;
 			rows = rows + 1;
 		}
 	}
 
-	// Inventory is not replicated to the client, so don't gate this on our own band.
-	// The server checks that both players have a Wedding Band before creating the proposal.
-	if (social_spouse == "")
-	{
-		can_propose = TRUE;
-		rows = rows + 1;
-	}
-
 	// Party rows: invite when solo or leader with room; leader managing a member
-	if (Party_MemberIndex(social_ctx_name) >= 0)
+	if (party_idx >= 0)
 	{
-		// Target is in our party: leader gets Promote + Remove rows
-		entity le;
-		for (le = world; (le = find(le, classname, "player")); )
+		// Target is in our party: leader gets Promote + Remove rows (never for ourself)
+		if (Party_LocalIsLeader())
 		{
-			if (le.entnum == player_localentnum)
-			{
-				if (Social_SameName(le.netname, party_leader_name))
-					party_row = 2;
-				break;
-			}
+			if (!Social_SameName(social_ctx_name, Social_LocalName()))
+				party_row = 2;
 		}
 		if (party_row == 2)
 			rows = rows + 2;
 	}
-	else if (party_count == 0)
+	else if (!social_ctx_party_frame)
 	{
-		party_row = 1;
-		rows = rows + 1;
-	}
-	else if (party_count < PARTY_MAX)
-	{
-		for (le = world; (le = find(le, classname, "player")); )
+		if (party_count == 0)
 		{
-			if (le.entnum == player_localentnum)
+			party_row = 1;
+			rows = rows + 1;
+		}
+		else if (party_count < PARTY_MAX)
+		{
+			if (Party_LocalIsLeader())
 			{
-				if (Social_SameName(le.netname, party_leader_name))
-					party_row = 1;
-				break;
+				party_row = 1;
+				rows = rows + 1;
 			}
 		}
-		if (party_row == 1)
-			rows = rows + 1;
 	}
 
-	// One spar row always shows: "Challenge to Spar" when you are not in a spar,
-	// "Forfeit Spar" while you are in one (countdown or active)
-	rows = rows + 1;
+	if (!social_ctx_party_frame)
+	{
+		// One spar row always shows: "Challenge to Spar" when you are not in a spar,
+		// "Forfeit Spar" while you are in one (countdown or active)
+		rows = rows + 1;
+	}
 
 	social_ctx_size = [UI(130), header_h + rows * (row_h + UI(2)) + pad];
 	bsize = [social_ctx_size_x - pad * 2, row_h];
@@ -2008,38 +2358,46 @@ void() Social_DrawContextMenu =
 
 	y = header_h;
 
-	if (my_button("soc_ctx_inspect", [pad, y], bsize, "Inspect", ""))
+	// Inspect needs them on this map (the server also checks distance);
+	// a party-frame menu for an other-map member skips it
+	if (!social_ctx_party_frame || party_samemap)
 	{
-		sendevent("SocialInspect", "s", social_ctx_name);
-		social_ctx_open = FALSE;
-	}
-	y += row_h + UI(2);
-
-	// Opens the chat input box as a "Tell" box for them (cl_chat.qc)
-	if (my_button("soc_ctx_whisper", [pad, y], bsize, "Whisper", ""))
-	{
-		ChatInput_Open(CHATTYPE_WHISPER, social_ctx_name, "");
-		social_ctx_open = FALSE;
-	}
-	y += row_h + UI(2);
-
-	if (isfriend)
-	{
-		if (my_button("soc_ctx_friend", [pad, y], bsize, "Remove Friend", ""))
+		if (my_button("soc_ctx_inspect", [pad, y], bsize, "Inspect", ""))
 		{
-			sendevent("SocialRemoveFriend", "s", social_ctx_name);
+			sendevent("SocialInspect", "s", social_ctx_name);
 			social_ctx_open = FALSE;
 		}
+		y += row_h + UI(2);
 	}
-	else
+
+	if (!social_ctx_party_frame)
 	{
-		if (my_button("soc_ctx_friend", [pad, y], bsize, "Add Friend", ""))
+		// Opens the chat input box as a "Tell" box for them (cl_chat.qc)
+		if (my_button("soc_ctx_whisper", [pad, y], bsize, "Whisper", ""))
 		{
-			sendevent("SocialAddFriend", "s", social_ctx_name);
+			ChatInput_Open(CHATTYPE_WHISPER, social_ctx_name, "");
 			social_ctx_open = FALSE;
 		}
+		y += row_h + UI(2);
+
+		if (isfriend)
+		{
+			if (my_button("soc_ctx_friend", [pad, y], bsize, "Remove Friend", ""))
+			{
+				sendevent("SocialRemoveFriend", "s", social_ctx_name);
+				social_ctx_open = FALSE;
+			}
+		}
+		else
+		{
+			if (my_button("soc_ctx_friend", [pad, y], bsize, "Add Friend", ""))
+			{
+				sendevent("SocialAddFriend", "s", social_ctx_name);
+				social_ctx_open = FALSE;
+			}
+		}
+		y += row_h + UI(2);
 	}
-	y += row_h + UI(2);
 
 	if (can_invite)
 	{
@@ -2061,23 +2419,26 @@ void() Social_DrawContextMenu =
 		y += row_h + UI(2);
 	}
 
-	if (in_spar)
+	if (!social_ctx_party_frame)
 	{
-		if (my_button("soc_ctx_forfeit", [pad, y], bsize, "Forfeit Spar", ""))
+		if (in_spar)
 		{
-			sendevent("SocialSparForfeit", "");
-			social_ctx_open = FALSE;
+			if (my_button("soc_ctx_forfeit", [pad, y], bsize, "Forfeit Spar", ""))
+			{
+				sendevent("SocialSparForfeit", "");
+				social_ctx_open = FALSE;
+			}
+			y += row_h + UI(2);
 		}
-		y += row_h + UI(2);
-	}
-	else
-	{
-		if (my_button("soc_ctx_spar", [pad, y], bsize, "Challenge to Spar", ""))
+		else
 		{
-			sendevent("SocialSparChallenge", "s", social_ctx_name);
-			social_ctx_open = FALSE;
+			if (my_button("soc_ctx_spar", [pad, y], bsize, "Challenge to Spar", ""))
+			{
+				sendevent("SocialSparChallenge", "s", social_ctx_name);
+				social_ctx_open = FALSE;
+			}
+			y += row_h + UI(2);
 		}
-		y += row_h + UI(2);
 	}
 
 	if (party_row == 1)
@@ -2111,16 +2472,67 @@ void() Social_DrawContextMenu =
 	sui_pop_frame();
 };
 
+// One unit frame: label, health bar, mana bar. Shared by the party frames
+// (top-left) and the target frame (top-centre) so they always match. The
+// action element makes clicks on the frame belong to the UI (party frames
+// select/inspect; the target frame just absorbs the click).
+void(vector fpos, vector fsize, string label, float hp, float maxhp, float mana, float maxmana, float grey, float selected, string action_id) Social_DrawUnitFrame =
+{
+	float frac;
+	vector barcol;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(fpos, fsize);
+	sui_fill([0, 0], fsize, MENU_BG_DARK, grey ? 0.55 : 0.85, 0);
+	if (selected)
+		sui_border_box([0, 0], fsize, 1, MENU_HIGHLIGHT, 0.9, 0);
+	else
+		sui_border_box([0, 0], fsize, 1, MENU_BUTTON_BORDER, grey ? 0.25 : 0.6, 0);
+
+	Social_Text([UI(4), UI(2)], Social_Fit(label, fsize_x - UI(8)));
+
+	// Health bar
+	sui_fill([UI(4), UI(14)], [fsize_x - UI(8), UI(7)], '0.08 0.08 0.08', 0.9, 0);
+	if (maxhp > 0 && hp > 0)
+	{
+		frac = hp / maxhp;
+		if (frac > 1)
+			frac = 1;
+		barcol = '0.15 0.75 0.2';
+		if (frac < 0.5)
+			barcol = '0.85 0.7 0.1';
+		if (frac < 0.25)
+			barcol = '0.85 0.15 0.1';
+		if (grey)
+			barcol = barcol * 0.45;
+		sui_fill([UI(4), UI(14)], [(fsize_x - UI(8)) * frac, UI(7)], barcol, 0.95, 0);
+	}
+	// Mana bar
+	sui_fill([UI(4), UI(23)], [fsize_x - UI(8), UI(5)], '0.08 0.08 0.08', 0.9, 0);
+	if (maxmana > 0 && mana > 0)
+	{
+		frac = mana / maxmana;
+		if (frac > 1)
+			frac = 1;
+		barcol = '0.15 0.35 0.9';
+		if (grey)
+			barcol = barcol * 0.45;
+		sui_fill([UI(4), UI(23)], [(fsize_x - UI(8)) * frac, UI(5)], barcol, 0.95, 0);
+	}
+
+	sui_action_element([0, 0], fsize, action_id, sui_noop);
+	sui_pop_frame();
+};
+
 // Party frames, top-left: name, level, health + mana bars, leader marked,
 // other-map / out-of-range members greyed with their zone. Left-click a
 // frame to select that member (and inspect them when on this map).
+// Right-click a frame for the party menu (Social_PartyFrameRightClick).
 void() Social_DrawPartyFrames =
 {
 	float i;
 	vector pos;
 	vector size;
-	float frac;
-	vector barcol;
 	float grey;
 	string label;
 	entity e;
@@ -2128,8 +2540,8 @@ void() Social_DrawPartyFrames =
 	if (party_count <= 0)
 		return;
 
-	size = [UI(150), UI(34)];
-	pos = [UI(8), UI(8)];
+	size = [UI(PARTY_FRAME_W), UI(PARTY_FRAME_H)];
+	pos = [UI(PARTY_FRAME_X), UI(PARTY_FRAME_Y)];
 
 	for (i = 0; i < party_count; i++)
 	{
@@ -2138,14 +2550,6 @@ void() Social_DrawPartyFrames =
 			grey = TRUE;
 		else if (!party_member_inrange[i])
 			grey = TRUE;
-
-		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-		sui_push_frame(pos, size);
-		sui_fill([0, 0], size, MENU_BG_DARK, grey ? 0.55 : 0.85, 0);
-		if (Social_SameName(party_member_name[i], party_target_name))
-			sui_border_box([0, 0], size, 1, MENU_HIGHLIGHT, 0.9, 0);
-		else
-			sui_border_box([0, 0], size, 1, MENU_BUTTON_BORDER, grey ? 0.25 : 0.6, 0);
 
 		label = sprintf("^5%s ^3Lv %g", party_member_name[i], party_member_level[i]);
 		if (party_member_leader[i])
@@ -2157,39 +2561,9 @@ void() Social_DrawPartyFrames =
 			else
 				label = strcat(label, " ^8away");
 		}
-		Social_Text([UI(4), UI(2)], Social_Fit(label, size_x - UI(8)));
-
-		// Health bar
-		sui_fill([UI(4), UI(14)], [size_x - UI(8), UI(7)], '0.08 0.08 0.08', 0.9, 0);
-		if (party_member_maxhp[i] > 0 && party_member_hp[i] > 0)
-		{
-			frac = party_member_hp[i] / party_member_maxhp[i];
-			if (frac > 1)
-				frac = 1;
-			barcol = '0.15 0.75 0.2';
-			if (frac < 0.5)
-				barcol = '0.85 0.7 0.1';
-			if (frac < 0.25)
-				barcol = '0.85 0.15 0.1';
-			if (grey)
-				barcol = barcol * 0.45;
-			sui_fill([UI(4), UI(14)], [(size_x - UI(8)) * frac, UI(7)], barcol, 0.95, 0);
-		}
-		// Mana bar
-		sui_fill([UI(4), UI(23)], [size_x - UI(8), UI(5)], '0.08 0.08 0.08', 0.9, 0);
-		if (party_member_maxmana[i] > 0 && party_member_mana[i] > 0)
-		{
-			frac = party_member_mana[i] / party_member_maxmana[i];
-			if (frac > 1)
-				frac = 1;
-			barcol = '0.15 0.35 0.9';
-			if (grey)
-				barcol = barcol * 0.45;
-			sui_fill([UI(4), UI(23)], [(size_x - UI(8)) * frac, UI(5)], barcol, 0.95, 0);
-		}
-
-		sui_action_element([0, 0], size, sprintf("party_frame_%g", i), sui_noop);
-		sui_pop_frame();
+		Social_DrawUnitFrame(pos, size, label, party_member_hp[i], party_member_maxhp[i],
+			party_member_mana[i], party_member_maxmana[i], grey,
+			Social_SameName(party_member_name[i], party_target_name), sprintf("party_frame_%g", i));
 
 		if (sui_is_clicked(sprintf("party_frame_%g", i)))
 		{
@@ -2213,25 +2587,77 @@ void() Social_DrawPartyFrames =
 				}
 			}
 		}
-		pos_y = pos_y + size_y + UI(4);
+		pos_y = pos_y + size_y + UI(PARTY_FRAME_GAP);
 	}
 
 	// Leave / disband under the frames
 	if (my_button("party_leave", pos, [UI(72), UI(15)], "Leave Party", ""))
 		sendevent("PartyLeave", "");
 	// Leader is us when the leader name is the local player's (server enforces too)
+	if (Party_LocalIsLeader())
+	{
+		if (my_button("party_disband", pos + [UI(76), 0], [UI(74), UI(15)], "Disband", ""))
+			sendevent("PartyDisband", "");
+	}
+};
+
+// Target frame, top-centre: the player left-clicked in cursor mode, drawn
+// like a party frame from their replicated entity (health / mana / level
+// ride the player entity update, sv_player.qc). Clears itself when they
+// leave the map / replication range (entity gone) or start sneaking; greyed
+// past name-tag range while still replicated, and marked Dead at 0 health
+// until they respawn or are cleared. Below the spar banner while sparring.
+void() Social_DrawTargetFrame =
+{
+	entity e;
+	entity target = world;
+	vector size;
+	vector pos;
+	string label;
+	float grey;
+
+	if (target_frame_name == "")
+		return;
+
 	for (e = world; (e = find(e, classname, "player")); )
 	{
 		if (e.entnum == player_localentnum)
+			continue;
+		if (Social_SameName(e.netname, target_frame_name))
 		{
-			if (Social_SameName(e.netname, party_leader_name))
-			{
-				if (my_button("party_disband", pos + [UI(76), 0], [UI(74), UI(15)], "Disband", ""))
-					sendevent("PartyDisband", "");
-			}
+			target = e;
 			break;
 		}
 	}
+	if (!target)
+	{
+		target_frame_name = ""; // left the map / out of replication range
+		return;
+	}
+	if (target.alpha > 0)
+	{
+		if (target.alpha < 0.35)
+		{
+			target_frame_name = ""; // sneaking: don't keep tracking them
+			return;
+		}
+	}
+
+	grey = (vlen(target.origin - vPlayerOrigin) > SOCIAL_PICK_DIST);
+	label = sprintf("^5%s ^3Lv %g", target.netname, target.level);
+	if (target.guildname != "")
+		label = strcat(label, " ^2<", target.guildname, ">");
+	if (target.health <= 0)
+		label = strcat(label, " ^1Dead");
+	else if (grey)
+		label = strcat(label, " ^8away");
+
+	size = [UI(TARGET_FRAME_W), UI(TARGET_FRAME_H)];
+	pos = [(g_width - size_x) * 0.5, UI(8)];
+	if (spar_opponent != "")
+		pos_y = pos_y + UI(28); // under the spar banner
+	Social_DrawUnitFrame(pos, size, label, target.health, target.max_health,
+		target.mana, target.max_mana, grey, TRUE, "target_frame");
 };
 
 // Party invitation dialog: same shape as the guild invite dialog, stacked
@@ -2616,6 +3042,7 @@ void(float player_menu) Social_BeginFrame =
 		{
 			social_confirm = 0;
 			social_motd_editing = FALSE;
+			social_friend_menu_open = FALSE;
 		}
 		social_last_menu = player_menu;
 	}
@@ -2629,18 +3056,23 @@ void(float player_menu) Social_DrawOverlays =
 	if (!getstatf(STAT_LOGGEDIN))
 		return;
 	Social_DrawPartyFrames(); // top-left, also while dead: watch the party finish
+	Social_DrawTargetFrame(); // top-centre, left-clicked player
 	if (Party_InvitePending())
 		Social_DrawPartyDialog(player_menu);
-	if (getstatf(STAT_HEALTH) <= 0)
-		return;
-
 	if (player_menu == MENU_OFF)
 	{
-		if (social_inspect_open)
-			Social_DrawInspect();
+		// The context menu also draws while dead: party frames do, and a dead
+		// leader can still promote / remove from them (server allows it)
 		if (social_ctx_open)
 			Social_DrawContextMenu();
+		if (getstatf(STAT_HEALTH) > 0)
+		{
+			if (social_inspect_open)
+				Social_DrawInspect();
+		}
 	}
+	if (getstatf(STAT_HEALTH) <= 0)
+		return;
 
 	if (player_menu != MENU_SOCIAL)
 	{
@@ -2710,7 +3142,8 @@ float(float player_menu, float scanx, string bind) Social_KeyDown =
 			return TRUE;
 	}
 
-	// A left click outside the player menu closes it (and still does what it does)
+	// A left click outside the player menu closes it (and still does what it
+	// does: target the player under the cursor, or clear on empty ground)
 	if (scanx == K_MOUSE1)
 	{
 		if (social_ctx_open)
@@ -2719,6 +3152,8 @@ float(float player_menu, float scanx, string bind) Social_KeyDown =
 				|| cursor_pos_x > social_ctx_pos_x + social_ctx_size_x || cursor_pos_y > social_ctx_pos_y + social_ctx_size_y)
 				social_ctx_open = FALSE;
 		}
+		if (Social_LeftClick(player_menu))
+			return TRUE;
 	}
 
 	// Escape closes the player menu / inspect window before anything else
@@ -2739,9 +3174,23 @@ float(float player_menu, float scanx, string bind) Social_KeyDown =
 		}
 		if (player_menu == MENU_SOCIAL)
 		{
+			if (social_friend_menu_open)
+			{
+				social_friend_menu_open = FALSE;
+				return TRUE;
+			}
 			if (social_confirm)
 			{
 				social_confirm = 0;
+				return TRUE;
+			}
+		}
+		// Escape clears the target frame before it opens the menu
+		if (player_menu == MENU_OFF)
+		{
+			if (target_frame_name != "")
+			{
+				target_frame_name = "";
 				return TRUE;
 			}
 		}

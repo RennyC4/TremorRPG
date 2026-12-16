@@ -12,6 +12,7 @@
 //     /y /yell /sh        yell (CHAT_YELL_DIST)
 //     /e /em /me /emote   emote: "Name text"
 //     /g /guild           guild chat          /o /officer   officer chat
+//     /p                  party chat (falls back to Say when the party ends: disband / leave / kick)
 //     /1 /zone /general   everyone on this map (the old zone chat)
 //     /w /whisper /t /tell /msg <name> <text>, /r /reply <text>
 //     /wave, /bow ...     the Social screen emotes (Emote_Name, enums.qc)
@@ -25,6 +26,7 @@
 //
 
 void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
+float(float evtype, float scanx) Chat_ScrollInput; // below, called from CSQC_InputEvent (cl_main.qc)
 void(entity speaker, string msg) FloatingText_Add; // cl_main.qc
 
 #define CHAT_INPUT_MAX 255 // characters that can be typed in the box
@@ -39,6 +41,7 @@ float chat_input_opened; // time the box opened (see ChatInput_InputEvent)
 
 float chat_sticky_type; // channel the box opens on, 0 = Say
 string chat_sticky_target; // strzoned
+float chat_party_active; // in a party (CSQC_PARTY, cl_social.qc): party chat is available
 string chat_last_tell; // last player who whispered you, for /r, strzoned
 
 float chat_hist_type[CHAT_HISTORY]; // [0] = newest
@@ -235,6 +238,8 @@ void(float ctype, string target, string t) ChatInput_Open =
 
 void() ChatInput_Close =
 {
+	chat_scroll = 0; // sending / closing snaps back to the newest line
+	chat_scroll_unseen = 0;
 	chat_input_active = FALSE;
 	chat_hist_pos = -1;
 	ChatInput_SetText("");
@@ -295,6 +300,17 @@ void(float pos) ChatInput_LoadHistory =
 		ChatInput_SetType(ChatInput_StickyType(), chat_sticky_target);
 		ChatInput_SetText("");
 		return;
+	}
+	// A recalled party line comes back as Say once the party is gone, so Up + Enter
+	// can't quietly re-stick party chat after a disband
+	if (chat_hist_type[pos] == CHATTYPE_PARTY)
+	{
+		if (!chat_party_active)
+		{
+			ChatInput_SetType(CHATTYPE_SAY, "");
+			ChatInput_SetText(chat_hist_text[pos]);
+			return;
+		}
 	}
 	ChatInput_SetType(chat_hist_type[pos], chat_hist_target[pos]);
 	ChatInput_SetText(chat_hist_text[pos]);
@@ -360,6 +376,7 @@ void() ChatInput_Help =
 	}
 
 	Chat_System("Chat: Enter talks on the last channel used, Up / Down bring back earlier lines.");
+	Chat_System("Mouse wheel over the chat box (or PgUp / PgDn while typing) scrolls past messages.");
 	Chat_System("/s say, /y yell, /e emote, /1 zone (everyone on this map)");
 	Chat_System("/g guild, /o officer, /p party");
 	Chat_System("/party invite|kick|promote <name>, /party leave, /party disband");
@@ -381,6 +398,25 @@ void(float ctype, string target) ChatInput_MakeSticky =
 		chat_sticky_target = Chat_SetStr(chat_sticky_target, target);
 	else
 		chat_sticky_target = Chat_SetStr(chat_sticky_target, "");
+};
+
+// Party membership changed (CSQC_PARTY, cl_social.qc). Leaving, being kicked, or the party
+// disbanding (an empty party state covers all three) drops a party chat back to Say, so the
+// next line doesn't go to a party that no longer exists. Only party is touched: a guild or
+// whisper channel the player chose stays chosen, in the open box and as the sticky channel.
+void(float inparty) ChatInput_PartyState =
+{
+	chat_party_active = inparty;
+	if (inparty)
+		return;
+
+	if (chat_sticky_type == CHATTYPE_PARTY)
+		ChatInput_MakeSticky(CHATTYPE_SAY, "");
+	if (chat_input_active)
+	{
+		if (chat_input_type == CHATTYPE_PARTY)
+			ChatInput_SetType(CHATTYPE_SAY, ""); // the typed text is kept, only the channel changes
+	}
 };
 
 // Send a message to a channel (sv_chat.qc checks everything again)
@@ -777,6 +813,18 @@ float(float evtype, float scanx, float chary) ChatInput_InputEvent =
 			ChatInput_LoadHistory(chat_hist_pos - 1);
 		return TRUE;
 	}
+	if (scanx == K_PGUP)
+	{
+		chat_scroll += CHAT_VISIBLE_LINES - 1; // a page of history (clamped when drawn)
+		return TRUE;
+	}
+	if (scanx == K_PGDN)
+	{
+		chat_scroll -= CHAT_VISIBLE_LINES - 1;
+		if (chat_scroll < 0)
+			chat_scroll = 0;
+		return TRUE;
+	}
 
 	// Printable characters (plain ASCII, like the other text fields)
 	if (chary >= 32)
@@ -916,4 +964,55 @@ void() Chat_MigrateBinds =
 				localcmd("bind \"/\" \"chat_slash\"\n");
 		}
 	}
+};
+
+// =========================================================
+// SCROLLBACK (mouse wheel, called from CSQC_InputEvent in cl_main.qc)
+// =========================================================
+
+// TRUE = the wheel scrolled the chat history and is used up. It scrolls while the input
+// box is open (anywhere), or with the cursor over the chat box in cursor mode. Menus keep
+// the wheel for their own scroll views. Three lines a notch, like a desktop chat.
+float(float evtype, float scanx) Chat_ScrollInput =
+{
+	vector pos;
+	vector size;
+
+	if (evtype != IE_KEYDOWN)
+		return FALSE;
+	if (scanx != K_MWHEELUP)
+	{
+		if (scanx != K_MWHEELDOWN)
+			return FALSE;
+	}
+	if (!getstatf(STAT_LOGGEDIN))
+		return FALSE;
+	if (getstatf(STAT_MENU) != MENU_OFF)
+		return FALSE;
+
+	if (!chat_input_active)
+	{
+		if (!cursor_mode)
+			return FALSE;
+		pos = ChatBox_Pos();
+		size = ChatBox_Size();
+		if (cursor_pos_x < pos_x)
+			return FALSE;
+		if (cursor_pos_x > pos_x + size_x)
+			return FALSE;
+		if (cursor_pos_y < pos_y)
+			return FALSE;
+		if (cursor_pos_y > pos_y + size_y)
+			return FALSE;
+	}
+
+	if (scanx == K_MWHEELUP)
+		chat_scroll += 3; // clamped to the history when drawn (Draw_ChatLog)
+	else
+	{
+		chat_scroll -= 3;
+		if (chat_scroll < 0)
+			chat_scroll = 0;
+	}
+	return TRUE;
 };

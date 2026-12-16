@@ -1163,6 +1163,7 @@ void(string msg, float maxw, vector fsize) Chat_WrapMessage =
 void(float maxw, vector fsize) Chat_Rewrap =
 {
 	float i;
+	float old_count = chat_line_count;
 
 	for (i = 0; i < MAX_CHAT_LINES; i++)
 	{
@@ -1176,6 +1177,30 @@ void(float maxw, vector fsize) Chat_Rewrap =
 		if (chat_msgs[i] != "")
 			Chat_WrapMessage(chat_msgs[i], maxw, fsize);
 	}
+
+	chat_line_count = 0;
+	for (i = 0; i < MAX_CHAT_LINES; i++)
+	{
+		if (chat_lines[i] != "")
+			chat_line_count += 1;
+	}
+
+	// A message arrived while the player is reading scrollback: shift the view by the
+	// new lines so the same text stays on screen instead of yanking to the bottom.
+	// (A rewrap for a resize / font change doesn't move the view.)
+	if (chat_wrap_newmsg)
+	{
+		if (chat_scroll > 0)
+		{
+			float added = chat_line_count - old_count;
+			if (added > 0)
+			{
+				chat_scroll += added;
+				chat_scroll_unseen += added;
+			}
+		}
+	}
+	chat_wrap_newmsg = FALSE;
 
 	chat_wrap_width = maxw;
 	chat_wrap_font = drawfont;
@@ -1235,19 +1260,58 @@ void() Draw_ChatLog =
 
 	float line_step = UI(12);
 
-	// The chat input box (cl_chat.qc) covers the bottom of the box: the oldest line makes room for it
-	float first_line = MAX_CHAT_LINES - 1;
+	// The chat input box (cl_chat.qc) covers the bottom of the box: one line less above it
+	float visible = CHAT_VISIBLE_LINES;
 	if (chat_input_active)
-		first_line = MAX_CHAT_LINES - 2;
+		visible = CHAT_VISIBLE_LINES - 1;
 
-	for (i = first_line; i >= 0; i--)
+	// Scrollback window: chat_scroll lines up from the newest, clamped to the history
+	float max_scroll = chat_line_count - visible;
+	if (max_scroll < 0)
+		max_scroll = 0;
+	if (chat_scroll > max_scroll)
+		chat_scroll = max_scroll;
+	if (chat_scroll < 0)
+		chat_scroll = 0;
+	if (chat_scroll == 0)
+		chat_scroll_unseen = 0;
+
+	for (i = chat_scroll + visible - 1; i >= chat_scroll; i--)
 	{
+		if (i >= MAX_CHAT_LINES)
+			continue;
 		if (chat_lines[i] == "")
 			continue;
 
 		sui_text([text_x, y], MENU_TEXT_SMALL, chat_lines[i], '1 1 1', 1, 0);
 
 		y += line_step;
+	}
+
+	// Scrollbar on the right edge, once there is more history than fits
+	if (chat_line_count > visible)
+	{
+		float track_h = size_y - UI(4);
+		float thumb_h = track_h * visible / chat_line_count;
+		if (thumb_h < UI(8))
+			thumb_h = UI(8);
+		// thumb at the bottom = newest; scrolled up moves it up
+		float thumb_y = UI(2) + (track_h - thumb_h) * (1 - chat_scroll / max_scroll);
+		vector bar_rgb = '0.45 0.45 0.45';
+		if (chat_scroll > 0)
+			bar_rgb = '1 0.8 0.3'; // reading history: make it obvious
+
+		sui_fill([size_x - UI(4), UI(2)], [UI(3), track_h], '0 0 0', 0.4, 0);
+		sui_fill([size_x - UI(4), thumb_y], [UI(3), thumb_h], bar_rgb, 0.9, 0);
+	}
+
+	// Lines arrived below while reading history
+	if (chat_scroll_unseen > 0)
+	{
+		string badge = strcat(FloatToIntString(chat_scroll_unseen), " new below - scroll down");
+		float bw = stringwidth(badge, TRUE, MENU_TEXT_SMALL);
+		sui_fill([size_x - bw - UI(10), UI(2)], [bw + UI(6), UI(13)], '0 0 0', 0.75, 0);
+		sui_text([size_x - bw - UI(7), UI(3)], MENU_TEXT_SMALL, strcat("^xFF0", badge), '1 1 1', 1, 0);
 	}
 
 	sui_pop_frame();

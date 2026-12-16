@@ -554,7 +554,7 @@ void() Player_Animate =
 		if (self.frame != frameforname(self.modelindex, "AirMelee"))
 		{
 			self.attack_triggered = FALSE;
-			self.next_attack_time = 0.15;
+			self.next_attack_time = 0.05; // first sweep soon after the echo: airtime is only ~0.7-1.0s
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "AirMelee");
 			self.anim_state = ANIM_AIRMELEE;
@@ -564,7 +564,7 @@ void() Player_Animate =
 		speed *= frametime;
 
 
-		float frame_interval = 10 / 60; // 0.16s (60fps)
+		float frame_interval = 0.10; // sweep every 100ms while airborne; server dedupes to one hit per swing
 
 		if (self.frame1time >= self.next_attack_time)
 		{
@@ -575,8 +575,19 @@ void() Player_Animate =
 				else
 					sendevent("DoAttack_Melee", "v", [0,0,0]);
 
-				//print(sprintf("Air melee triggered at %.2f sec\n", self.frame1time));
+				self.attack_triggered = FALSE; // a landing sweep is still owed
 				self.next_attack_time += frame_interval; // schedule next attack
+			}
+			else if (!self.attack_triggered)
+			{
+				// One final sweep on landing: a late press (or a slow echo) used to
+				// lose every tick to touchdown, so the swing visually connected
+				// and never tested. Server dedupe keeps it to one hit per swing.
+				if (lock_on_active)
+					sendevent("DoAttack_Melee", "v", lockon_angles);
+				else
+					sendevent("DoAttack_Melee", "v", [0,0,0]);
+				self.attack_triggered = TRUE;
 			}
 		}
 

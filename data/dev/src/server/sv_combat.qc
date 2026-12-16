@@ -247,6 +247,7 @@ void() DoAttack_ShieldBash =
 void(vector ang) CSEv_DoAttack_Melee_v =
 {
 	float blocked = FALSE;
+	float airmelee = FALSE;
 	if (self.classname == "player")
 	{
 		if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || self.stagger_finished > time)
@@ -258,8 +259,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 			return;
 		if (self.anistate == ANISTATE_AIRMELEE)
 		{
+			airmelee = TRUE;
 			if (self.attack_event_next > time) return;
-			self.attack_event_next = time + 0.15;
+			self.attack_event_next = time + 0.10; // 100ms sweeps through the jump arc
 		}
 		else
 		{
@@ -293,10 +295,20 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // -------------------------------
     // Increment attack_id safely
     // -------------------------------
-    if (!self.attack_id)
-        self.attack_id = 1;
-    else
-        self.attack_id = (self.attack_id + 1) % 100000; // wrap after 100k
+    // An air swing sweeps repeatedly (every 100ms + one landing sweep) but is
+    // ONE swing: keep its attack_id across sweeps so the cleave/direct dedupe
+    // below lands it at most once per target. It used to mint a fresh id per
+    // sweep, so a connecting jump attack could hit again on the next sweep
+    // until the jump-hit immunity happened to arm.
+    if (!(airmelee && self.attack_event_fired))
+    {
+        if (!self.attack_id)
+            self.attack_id = 1;
+        else
+            self.attack_id = (self.attack_id + 1) % 100000; // wrap after 100k
+    }
+    if (airmelee)
+        self.attack_event_fired = TRUE;
 
     if (self.flags & FL_ONGROUND)
         self.velocity = [0, 0];
@@ -342,7 +354,16 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         makevectors(self.angles);
 
     vector source = self.origin + '0 0 32';
-    traceline(source, source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
+    if (airmelee && self.attack_type != 1)
+        // Direct air attacks (dagger/club/unarmed) swept a hair-thin ray from
+        // feet+32: at jump apex (~46u base, up to ~110u with Acrobatics) a
+        // level-aimed ray passes clean over a 56u-tall target, and 16u of
+        // lateral offset missed entirely. Sweep a box instead: +-14u lateral,
+        // +-28u vertical, so a level swing connects through the whole arc
+        // while still needing to be aimed at the target.
+        tracebox(source, [-14, -14, -28], [14, 14, 28], source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
+    else
+        traceline(source, source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
 
     // Play swing SFX (only once per air-swing)
     if (!self.inair_swing_sfx)
@@ -360,7 +381,18 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         self.inair_swing_sfx = TRUE;
 
 	if (trace_fraction == 1.0) // hit nothing
-		return;
+	{
+		// Airborne slash is exempt from this gate: the cleave sphere below
+		// (front half-plane, LOS
+		// checked per target) is the real hit test, but it only ran when this
+		// thin centre ray happened to touch something within attack_length.
+		// Mid-jump the ray sails over the target's head (source is feet+32,
+		// target is 56u tall, so any apex above 24u misses level aim) and the
+		// cleave never tested at all -- the swing looked like it connected
+		// and whiffed. Ground slash keeps the old gate.
+		if (!(airmelee && self.attack_type == 1))
+			return;
+	}
 
 	// Particle on object hit
 	if (!(trace_ent.takedamage))
@@ -378,8 +410,16 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // ===========================
     if (self.attack_type == 1)
     {
-        // Radius cleave attack handles jump, parry, FX, and attack_id internally
-        DoRadiusDamage(self, self.origin + v_forward * 42, self.attack_length * 1.4, damage, TRUE, FALSE);
+        // Radius cleave attack handles jump, parry, FX, and attack_id internally.
+        // Airborne, use a tighter sphere than the ground cleave (centre 34u
+        // ahead, radius attack_length+8: a 64u sword reaches ~89u origin-to-
+        // origin at base jump apex, ~55u lateral) -- the ground sphere
+        // (42u / 1.4x) ungated would catch targets ~119u ahead at apex,
+        // nearly double the weapon's reach.
+        if (airmelee)
+            DoRadiusDamage(self, self.origin + v_forward * 34, self.attack_length + 8, damage, TRUE, FALSE);
+        else
+            DoRadiusDamage(self, self.origin + v_forward * 42, self.attack_length * 1.4, damage, TRUE, FALSE);
         return; // skip the rest of the function
     }
 
@@ -392,9 +432,11 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     if ((self.flags & FL_MONSTER) && (targ.flags & FL_MONSTER))
         return; // monsters cannot hit each other
 
-    // Prevent repeat hits from jump attacks
-    if (targ.jumpattack_hit_finished > time || targ.godmode_finished > time)
-        return;
+	if (targ.godmode_finished > time)
+		return;
+	// One hit per air swing, however many sweeps it takes to connect
+	if (airmelee && targ.last_hit_attacker == self && targ.last_hit_attackid == self.attack_id)
+		return;
 
     // -------------------------------
     // PVP checks
@@ -416,12 +458,27 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         self.incombat_finished = targ.incombat_finished = time + 30;
     }
 
+    if (airmelee)
+    {
+        targ.last_hit_attacker = self;
+        targ.last_hit_attackid = self.attack_id;
+    }
+
     // -------------------------------
     // Jump attack logic
     // -------------------------------
+    // inair_count is seconds airborne now; 0.25s of commitment earns the
+    // bonus (the old 15/20-frame thresholds meant 0.75-1.0s at a 20Hz tic --
+    // longer than a whole base jump -- or ~0.25s at 72Hz, ticrate-dependent).
     float jumpattack = FALSE;
-    if (!(self.flags & FL_ONGROUND) && self.inair_count >= 20)
+    if (!(self.flags & FL_ONGROUND) && self.inair_count >= 0.25)
         jumpattack = TRUE;
+    // The 2s jump-hit immunity only withholds the 1.75x bonus now. It used to
+    // return above, silently eating ALL melee (ground follow-ups included)
+    // against that target for 2s after a jump hit.
+    float jump_bonus = jumpattack;
+    if (targ.jumpattack_hit_finished > time)
+        jump_bonus = FALSE;
 
     // -------------------------------
     // Backstab check
@@ -546,7 +603,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // -------------------------------
     // Final damage application
     // -------------------------------
-    if (jumpattack)
+    if (jump_bonus)
     {
         damage *= 1.75;
         targ.jumpattack_hit_finished = time + 2;
@@ -1374,8 +1431,20 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
     // Determine jump attack
     float jumpattack = FALSE;
-    if (!(attacker.flags & FL_ONGROUND) && attacker.inair_count >= 15)
+    if (!(attacker.flags & FL_ONGROUND) && attacker.inair_count >= 0.25)
         jumpattack = TRUE;
+
+    // Facing uses the aim direction the cleave centre was placed with
+    // (v_forward at call time: lock-on / look yaw for players), not body yaw,
+    // which can lag the aim mid-jump and reject targets the swing covers.
+    vector aim_forward = v_forward;
+    aim_forward_z = 0;
+    if (aim_forward == '0 0 0')
+    {
+        makevectors([0, attacker.angles_y, 0]);
+        aim_forward = v_forward;
+    }
+    aim_forward = normalize(aim_forward);
 
     // Ensure attack ID exists
     if (!attacker.attack_id)
@@ -1401,8 +1470,6 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             continue;
         if (!targ.takedamage || targ.health <= 0 || targ.deadflag != DEAD_NO)
             continue;
-		if (targ.jumpattack_hit_finished > time)
-			continue;
 
 		// Line of sight: a cleave is a physical swing, it cannot reach
 		// through walls. Trace attacker -> target, ignoring other entities
@@ -1417,10 +1484,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		// the attacker gets hit. Generous front half-plane (yaw only, so
 		// height and look pitch don't matter) — side targets at the edge
 		// of the swing still get hit. Same yaw-only pattern as check_block.
-		makevectors([0, attacker.angles_y, 0]);
 		vector to_targ = targ.origin - attacker.origin;
 		to_targ_z = 0;
-		if (normalize(to_targ) * v_forward <= 0)
+		if (normalize(to_targ) * aim_forward <= 0)
 			continue;
 
         // Prevent duplicate hits per swing
@@ -1463,11 +1529,14 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             attacker.incombat_finished = targ.incombat_finished = time + 30;
         }
 
-        // Apply jump attack bonus
+        // Apply jump attack bonus (immunity withholds the bonus, not the hit)
         if (jumpattack)
         {
-            dmg *= 1.75;
-            targ.jumpattack_hit_finished = time + 2;
+            if (targ.jumpattack_hit_finished <= time)
+            {
+                dmg *= 1.75;
+                targ.jumpattack_hit_finished = time + 2;
+            }
         }
 
 		// Step-Dodge counter attack damage addition (E33: the attacker's state, not
