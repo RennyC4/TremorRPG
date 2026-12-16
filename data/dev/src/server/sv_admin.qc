@@ -180,7 +180,8 @@ void(entity admin, string target, string reason, float banned) Admin_DropPlayer 
 			Social_Notify(admin, sprintf("^3%s %s.", verbing, e.loginname));
 		print(sprintf("[%s] %s %s %s\n", verbing, admin.loginname, verb, e.loginname)); // server console
 		e.combatlog_exempt = TRUE; // kicked/banned, not combat-logging
-		dropclient(e);
+		stuffcmd(e, "set tremor_no_autoreconnect 1\n"); // kicked/banned: no auto-reconnect
+	dropclient(e);
 		return;
 	}
 
@@ -232,6 +233,7 @@ float(string from, string cmd, string info) Admin_ClusterEvent =
 		print(strcat("[Kicked] ", from, " kicked ", e.loginname, "\n")); // server console
 	}
 	e.combatlog_exempt = TRUE; // kicked/banned, not combat-logging
+	stuffcmd(e, "set tremor_no_autoreconnect 1\n"); // kicked/banned: no auto-reconnect
 	dropclient(e);
 	return TRUE;
 };

@@ -929,6 +929,16 @@ void() bonfire_use =
 {
 	if (self.user && self.user.dodge_finished > time)
 		return; // no sitting mid dodge / step dodge: SIT overwrote the dodge anistate; press use again
+	// no resting mid-air: jumping, falling, climbing or levitating into the
+	// use trace used to sit the player at the bonfire from the air (sliding
+	// down a slope counts as grounded, same as fall damage)
+	if (self.user && self.user.bonfire == FALSE)
+	{
+		if (!((self.user.flags & FL_ONGROUND) || self.user.pm_sliding))
+			return;
+		if (self.user.climbing || self.user.levitate_finished > time)
+			return;
+	}
 	if (self.user && self.user.bonfire_finished < time)
 	{
 		if (self.user.bonfire == FALSE)

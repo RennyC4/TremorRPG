@@ -977,7 +977,7 @@ void() Login_AccountPanel =
 	// Disconnect bottom-right, MOTD bottom-centre (as before)
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
 	sui_fill([UI(-10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
-	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("set tremor_no_autoreconnect 1\ndisconnect\n") : 0;
 
 	if (motd != "")
 	{
@@ -1198,7 +1198,7 @@ void() Login_SelectScreen =
 	// Disconnect bottom-left
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
-	my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("set tremor_no_autoreconnect 1\ndisconnect\n") : 0;
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1290,7 +1290,7 @@ void() Login_CreatePanel =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
-	my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("disconnect\n") : 0;
+	my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("set tremor_no_autoreconnect 1\ndisconnect\n") : 0;
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1381,6 +1381,16 @@ void() User_LoginScreen =
 		ReadLastLogin();
 		did_autofill = TRUE;
 	}
+
+	// Auto-reconnect (m_menu.qc) landed us back here: one-shot Use Last
+	// Login to character select. Cleared first, so a bad token shows the
+	// error on the panel instead of looping.
+	if (menu == MENU_LOGIN)
+		if (cvar("tremor_autoreconnect_login") != 0)
+		{
+			localcmd("set tremor_autoreconnect_login 0\n");
+			User_AccountLogin(TRUE);
+		}
 
 	// Enter key action for the current screen (flag set in CSQC_InputEvent)
 	if (login_enter_pressed)

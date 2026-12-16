@@ -32,9 +32,11 @@ void(vector screensize) m_draw =
 	
 	if (target_conauto != cvar("vid_conautoscale")) localcmd(sprintf("vid_conautoscale %f\n", target_conauto));
 	
+	AutoReconnect_Update();
 	sui_begin(screensize_x, screensize_y);
 	if (menu_active)
 		root_menu(screensize);
+	AutoReconnect_Draw(screensize);
 
 	if (time < splash_time)
 	{

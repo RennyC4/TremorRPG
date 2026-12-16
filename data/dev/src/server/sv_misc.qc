@@ -515,14 +515,49 @@ float(entity chest, entity player) Chest_Collect =
 
 void() chest_think;
 
+// Player_Use dispatches th_use by overwriting .think/.nextthink, so every
+// chest_use must restore the state timer it clobbered: a second F press while
+// the lid was opening used to replace chest_think with chest_use, the OPENING
+// state then never completed and no loot was ever granted (same for the
+// respawn timer when collecting from an open chest).
+void() Chest_RestoreThink =
+{
+	if (self.chest_state == CHEST_OPENING)
+	{
+		self.think = chest_think;
+		self.nextthink = self.chest_state_time + 0.9; // lid clip length
+	}
+	else if (self.chest_state == CHEST_OPEN)
+	{
+		self.think = chest_think;
+		self.nextthink = self.chest_state_time + self.respawn_finished;
+	}
+	else if (self.chest_state == CHEST_CLOSING)
+	{
+		self.think = chest_think;
+		self.nextthink = self.chest_state_time + 0.7; // Close clip length
+	}
+	else
+	{
+		self.think = __NULL__;
+		self.nextthink = 0;
+	}
+};
+
 void() chest_use =
 {
 	entity player = self.user;
 
 	if (player.classname != "player" || !player.loggedin || player.health <= 0)
+	{
+		Chest_RestoreThink();
 		return;
+	}
 	if (vlen(player.origin - self.origin) > 160)
+	{
+		Chest_RestoreThink();
 		return;
+	}
 
 	if (self.chest_state == CHEST_CLOSED)
 	{
@@ -531,13 +566,25 @@ void() chest_use =
 		Loot_FillChest(self, self.loottable);
 		Chest_SetState(self, CHEST_OPENING);
 		sound(self, CHAN_AUTO, "item/chest_open.wav", 1, ATTN_NORM);
-		self.think = chest_think;
-		self.nextthink = time + 0.9; // lid clip length
 	}
 	else if (self.chest_state == CHEST_OPEN)
 	{
-		Chest_Collect(self, player);
+		// say so when there is nothing left, instead of a silent no-op F press
+		float has_loot = !self.chest_gold_given && self.gold > 0;
+		entity e = find(world, classname, "chestloot");
+		while (e && !has_loot)
+		{
+			if (e.owner == self)
+				has_loot = TRUE;
+			e = find(e, classname, "chestloot");
+		}
+		if (has_loot)
+			Chest_Collect(self, player);
+		else
+			sprint(player, PRINT_HIGH, "The chest is empty.\n");
 	}
+
+	Chest_RestoreThink();
 };
 
 void() chest_think =
@@ -595,6 +642,12 @@ void() set_chest =
 	setsize(self, [-22, -16, 0], [22, 16, 32]);
 	self.solid = SOLID_SLIDEBOX;
 	self.movetype = MOVETYPE_NONE;
+	// model origin is floor centre and the bbox starts at z 0, so drop onto
+	// the terrain/floor like bonfires and barrels: placement z is only a
+	// starting height (the Elderfen chest copied the bonfire's z 90, but the
+	// bonfire drops to the ground and the chest floated). A chest placed
+	// exactly on a dungeon floor stays put.
+	droptofloor();
 	self.worldlight = TRUE;
 	self.th_use = chest_use;
 

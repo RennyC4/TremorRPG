@@ -186,11 +186,13 @@ float(void) Bonfire_PreDraw =
 	self.style = 6;
 	self.view_ofs = [0, 0, 46];
 
-    // Only for local player
+    // Only for local player, and only while grounded: the server refuses
+    // bonfire use mid-air (bonfire_use, sv_npc.qc), so don't prompt for it
     for (entity e = world; (e = find(e, classname,"player")); )
 	{
 		float dist = vlen(e.origin - self.origin);
-		if (dist <= (USEDISTANCE * 1.13) && e.entnum == player_localentnum && visible_ofs(e) && is_facing(e, self))
+		float grounded = ((e.flags & FL_ONGROUND) || e.pm_sliding) && !e.climbing && e.levitate_finished <= time;
+		if (grounded && dist <= (USEDISTANCE * 1.13) && e.entnum == player_localentnum && visible_ofs(e) && is_facing(e, self))
 			Draw_BonfireUse = TRUE;
 	}
 

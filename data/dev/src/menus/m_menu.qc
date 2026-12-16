@@ -356,6 +356,176 @@ const float MENU_HELP = 3;
 const float MENU_CREDITS = 4;
 const float MENU_MULTIPLAYER = 5;
 
+// Auto-reconnect after a server restart / dropped connection. FTEQW has a
+// reconnect command (reuses the last server address, gateway included) and
+// retries the connect packet every 5s once issued, but no cl_autoreconnect
+// cvar and nothing issues reconnect by itself: the client just lands on the
+// menu. Menu QC runs every frame connected or not, so it watches constate:
+// active -> disconnected on a remote server schedules a reconnect with
+// backoff, a Cancel overlay, and a one-shot Use Last Login on arrival
+// (cl_login.qc). Intentional disconnects set tremor_no_autoreconnect first
+// (login-screen Disconnect buttons, Quit, Single Player, admin kick/ban via
+// stuffcmd in sv_admin.qc); logout-to-select never disconnects, so it is
+// unaffected. Cluster transfers pass through "connecting", never
+// "disconnected", so they do not trigger this.
+var float autocvar_tremor_autoreconnect = 1;
+float ar_state; // 0 idle, 1 waiting to retry, 2 reconnect issued
+float ar_was_active;
+float ar_attempt;
+float ar_next_time;
+string ar_server;
+float ar_toggle_finished;
+
+float() AutoReconnect_TerminalReason =
+{
+	string reason = strtolower(cvar_string("_cl_disconnectreason"));
+	if (strstrofs(reason, "kick", 0) >= 0)
+		return TRUE;
+	if (strstrofs(reason, "ban", 0) >= 0)
+		return TRUE;
+	if (strstrofs(reason, "full", 0) >= 0)
+		return TRUE;
+	if (strstrofs(reason, "password", 0) >= 0)
+		return TRUE;
+	if (strstrofs(reason, "protocol", 0) >= 0)
+		return TRUE;
+	if (strstrofs(reason, "version", 0) >= 0)
+		return TRUE;
+	if (strstrofs(reason, "reject", 0) >= 0)
+		return TRUE;
+	return FALSE;
+};
+
+void() AutoReconnect_Cancel =
+{
+	ar_state = 0;
+	ar_attempt = 0;
+	localcmd("set tremor_no_autoreconnect 1\n");
+	localcmd("set tremor_autoreconnect_login 0\n");
+	localcmd("disconnect\n");
+	localsound("menu/menu_next.wav");
+};
+
+void() AutoReconnect_Schedule =
+{
+	float delay;
+	ar_attempt = ar_attempt + 1;
+	if (ar_attempt > 8)
+	{
+		ar_state = 0;
+		print("^1Auto-reconnect: giving up after 8 attempts.\n");
+		return;
+	}
+	delay = 3;
+	if (ar_attempt == 2)
+		delay = 5;
+	if (ar_attempt == 3)
+		delay = 10;
+	if (ar_attempt == 4)
+		delay = 20;
+	if (ar_attempt >= 5)
+		delay = 30;
+	ar_state = 1;
+	ar_next_time = time + delay;
+	current_menu = MENU_MAIN;
+	m_toggle(1); // make sure the Cancel overlay is reachable
+	print(sprintf("^3Connection lost. Reconnecting to %s in %g seconds (attempt %g)...\n", ar_server, delay, ar_attempt));
+};
+
+void() AutoReconnect_Update =
+{
+	string constate = serverkey("constate");
+	string servername = serverkey("servername");
+
+	if (constate == "active")
+	{
+		if (servername != "")
+			if (servername != "internalserver")
+				if (!isserver())
+				{
+					ar_was_active = TRUE;
+					ar_server = strcat(servername, "");
+				}
+		ar_state = 0;
+		ar_attempt = 0;
+		return;
+	}
+
+	if (constate == "connecting")
+		return; // initial connect, cluster transfer, or engine retrying
+
+	// disconnected
+	if (ar_state == 1)
+	{
+		if (time >= ar_next_time)
+		{
+			ar_state = 2;
+			localcmd("set tremor_autoreconnect_login 1\n");
+			localcmd("reconnect\n");
+			m_toggle(0);
+		}
+		return;
+	}
+	if (ar_state == 2)
+	{
+		// The issued reconnect aborted (server rejected / bad address).
+		// A server that is simply still down never lands here: the engine
+		// keeps retrying the connect packet while "connecting".
+		ar_state = 0;
+		if (AutoReconnect_TerminalReason())
+			return;
+		if (autocvar_tremor_autoreconnect == 0)
+			return;
+		AutoReconnect_Schedule();
+		return;
+	}
+
+	if (!ar_was_active)
+		return;
+	ar_was_active = FALSE;
+	if (cvar("tremor_no_autoreconnect") != 0)
+	{
+		localcmd("set tremor_no_autoreconnect 0\n");
+		return;
+	}
+	if (autocvar_tremor_autoreconnect == 0)
+		return;
+	if (AutoReconnect_TerminalReason())
+		return;
+	ar_attempt = 0;
+	AutoReconnect_Schedule();
+};
+
+void(vector screensize) AutoReconnect_Draw =
+{
+	string msg;
+	if (ar_state == 0)
+		return;
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_push_frame([0, 60], [300, 74]);
+	sui_fill([0, 0], [300, 74], MENU_BG, 0.92, 0);
+	sui_border_box([0, 0], [300, 74], 2, MENU_BORDER, 0.9, 0);
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	if (ar_state == 1)
+		msg = sprintf("Connection lost. Reconnecting in %g...", ceil(ar_next_time - time));
+	else
+		msg = "Reconnecting...";
+	sui_text([0, 8], MENU_TEXT_SMALL, msg, MENU_TEXT_1, 1, 0);
+	sui_text([0, 22], MENU_TEXT_SMALL, ar_server, MENU_TEXT_2, 1, 0);
+	if (my_button("ar_cancel", [0, 42], [110, 20], "Cancel"))
+		AutoReconnect_Cancel();
+	sui_pop_frame();
+};
+
+void() settings_autoreconnect =
+{
+	if (autocvar_tremor_autoreconnect != 0)
+		localcmd("seta tremor_autoreconnect 0\n");
+	else
+		localcmd("seta tremor_autoreconnect 1\n");
+	localsound("menu/menu_next.wav");
+};
+
 vector binds_scroll;
 void() settings_menu =
 {
@@ -482,6 +652,25 @@ void() settings_menu =
 		}
 		ypos += 16;
 	}
+	// Auto-Reconnect checkbox: reconnect after a server restart / dropped
+	// connection (AutoReconnect_Update above). Default on.
+	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Connection", MENU_TEXT_1, 1, 0);
+	ypos += 16;
+	{
+		float ar_on = (autocvar_tremor_autoreconnect != 0);
+		float ar_hovered = sui_is_hovered("auto_reconnect");
+		vector ar_box_color = ar_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
+		sui_fill([xpos, ypos + 2], [9, 9], ar_box_color, ar_on ? 1 : 0.9, 0);
+		sui_border_box([xpos, ypos + 2], [9, 9], 1, ar_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Auto-Reconnect", '1 1 1', 1, 0);
+		sui_action_element([xpos, ypos], [width, 13], "auto_reconnect", sui_noop);
+		if (sui_is_clicked("auto_reconnect") && ar_toggle_finished <= time)
+		{
+			ar_toggle_finished = time + 1;
+			settings_autoreconnect();
+		}
+		ypos += 16;
+	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	my_button("stg_back", [8, -8], [40, 20], "Back") ? current_menu = MENU_MAIN : 0;
@@ -589,6 +778,8 @@ void() connect_mainserver =
 			print ("^1Empty File:^7 data/server.txt\n");
 			return;
 		}
+		ar_state = 0;
+		localcmd("set tremor_no_autoreconnect 0\nset tremor_autoreconnect_login 0\n");
 		localcmd(sprintf("connect %s\n", server_ip));
 		connect_text = TRUE; // flash connect message on screen
 		m_toggle(0); // close menu
@@ -721,6 +912,8 @@ void() connect_customserver =
 	}
 
 	srv_error = "";
+	ar_state = 0;
+	localcmd("set tremor_no_autoreconnect 0\nset tremor_autoreconnect_login 0\n");
 	localcmd(sprintf("connect %s\n", addr));
 	connect_text = TRUE; // flash connect message on screen
 	m_toggle(0); // close menu
@@ -823,7 +1016,7 @@ void() singleplayer_button =
 {
 	connect_text = FALSE;
 	m_toggle(0); // close menu
-	localcmd("ssv * quit;mapcluster world\n");
+	localcmd("set tremor_no_autoreconnect 1\nssv * quit;mapcluster world\n");
 };
 
 // Title screen fire embers (2026-12-08): glowing embers that rise and swirl
@@ -1385,7 +1578,7 @@ void() main_menu =
 	my_button("mm_help", [0, 8 + 72], [size_x - 16, 20], "Help") ? current_menu = MENU_HELP : 0;
 	my_button("mm_credits", [0, 8 + 96], [size_x - 16, 20], "Credits") ? current_menu = MENU_CREDITS : 0;
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_END]);
-	my_button("mm_quit", [0, -8], [size_x - 16, 20], "Quit") ? localcmd("cfg_save;disconnect;quit\n") : 0;
+	my_button("mm_quit", [0, -8], [size_x - 16, 20], "Quit") ? localcmd("set tremor_no_autoreconnect 1\ncfg_save;disconnect;quit\n") : 0;
 
 	sui_pop_frame();	
 
