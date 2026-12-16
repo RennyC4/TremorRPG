@@ -137,7 +137,10 @@ void() SetChangeParms =
 // player makes THIS node drop the client, so ClientDisconnect runs here
 // for a transfer exactly as for a logout. Party_PlayerLeft reads the flag
 // and keeps the party membership; without it every transfer removed the
-// member (a party of two disbanded). Cleared on arrival
+// member (a party of two disbanded). ClientDisconnect reads it too and
+// skips the combat-log death and the disconnect save (the save above
+// already wrote the character; a second one from this stale entity could
+// clobber the destination node's state). Cleared on arrival
 // (Party_PlayerLoaded), on abort (Party_Think, engine no longer
 // transferring), on logout-to-select, and after Party_PlayerLeft decides.
 void() SetTransferParms =
@@ -2512,8 +2515,10 @@ void() PutClientInServer =
 //    NOT the shared incombat timer, so monster hits refreshing incombat cannot
 //    keep a stale PvP hit alive, and a stale attacker cannot kill. Monster-only
 //    overworld fights never stamp a player attacker, so they stay safe.
-// Exempt both scopes: map transfer (never reaches here - SetChangeParms saves,
-// ClientDisconnect is not the transfer path), login/select screen (not a
+// Exempt both scopes: map transfer (ClientDisconnect DOES run on the old
+// node once the destination accepts the player - the cluster_transferring
+// flag set by SetTransferParms is what keeps it from reaching here, see
+// ClientDisconnect), login/select screen (not a
 // logged-in player), already dead, sparring (logout is already a forfeit),
 // sitting at a bonfire, godmode, admin kick/ban (combatlog_exempt, sv_admin.qc),
 // and overworld safe zones (pvp 0). A connection drop / crash in a fight takes
@@ -2720,12 +2725,42 @@ void() ClientDisconnect =
 	entity m; // E30: monster being swept for this player's attacker entries
 	float ai; // E30: attacker slot index
 	float combatlog_died;
+	float transferring;
+	string dest;
 
-	// Combat-log death first, so the save below writes the dead/respawned
-	// penalty state, not a free escape. Dungeon saves preserve the last
-	// overworld origin (sv_saveload.qc), so reconnect wakes on Elderfen.
-	combatlog_died = CombatLog_ApplyDeath();
-	CSEv_Player_SaveChar(self, combatlog_died ? 0 : 1); // save character on disconnect, do not update X/Y position unless combat-log respawn
+	// A cluster map transfer reaches here too: the destination accepting
+	// the player makes this node drop the client, exactly like a logout
+	// (sv_social.qc Party_PlayerLeft). It must not combat-log-die for
+	// leaving through a portal mid-fight - transfers are exempt - and it
+	// must not save again: SetTransferParms already saved before the
+	// player left, and this entity is now a stale snapshot that could
+	// overwrite whatever the destination node has since loaded or saved.
+	// Detection mirrors Party_PlayerLeft (flag, with the clustertransfer()
+	// query as belt to its braces) and must be read here, before
+	// Social_PlayerLeft -> Party_PlayerLeft clears the flag. An aborted
+	// transfer leaves the flag set until its deadline (Party_Think clears
+	// it), so a genuine disconnect inside that window is mistaken for a
+	// transfer - the same bounded hole Party_PlayerLeft already accepts;
+	// the SetTransferParms save stands, so at most seconds of progress
+	// and the combat-log penalty are lost. Logout-to-select never comes
+	// through here and clears the flag itself, so it stays punished.
+	transferring = self.cluster_transferring;
+	if (!transferring)
+	{
+		dest = clustertransfer(self);
+		if (dest != __NULL__)
+			if (dest != "")
+				transferring = TRUE;
+	}
+
+	if (!transferring)
+	{
+		// Combat-log death first, so the save below writes the dead/respawned
+		// penalty state, not a free escape. Dungeon saves preserve the last
+		// overworld origin (sv_saveload.qc), so reconnect wakes on Elderfen.
+		combatlog_died = CombatLog_ApplyDeath();
+		CSEv_Player_SaveChar(self, combatlog_died ? 0 : 1); // save character on disconnect, do not update X/Y position unless combat-log respawn
+	}
 	CombatLog_ClearAttackers(self); // next client in this slot inherits no fight
 
 	// A cast left running (fishcast_finished = time + 9999) would carry over to whoever gets this client slot

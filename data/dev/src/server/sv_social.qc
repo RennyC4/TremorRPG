@@ -5111,9 +5111,10 @@ void(entity p) Social_PlayerLeft =
 	p.playtime_session_total = 0; // next fresh login starts at zero; transfer state was saved before leaving.
 	// Safe on both paths out:
 	// logout saves (and folds) in ClientDisconnect before calling here, and a map transfer
-	// saves (and folds) in SetChangeParms before the client leaves this node — the disconnect
-	// save above folds the seconds since then, so nothing is lost. The new node restarts the
-	// clock in Social_PlayerLoaded.
+	// saves (and folds) in SetChangeParms before the client leaves this node; ClientDisconnect
+	// deliberately does not save again on a transfer (stale snapshot), so the seconds between
+	// that save and arrival are not counted. The new node restarts the clock in
+	// Social_PlayerLoaded.
 	Party_PlayerLeft(p); // disconnect / logout removes you; a map transfer keeps the party (see Party_PlayerLeft)
 	Chat_PlayerLeft(p); // sv_chat.qc
 };

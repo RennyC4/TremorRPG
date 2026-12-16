@@ -319,7 +319,7 @@ void(entity p) Save_MarkHotbar =
 .float pinvite_wait_time; // invited someone on another map node: says "not online" if no node answers
 .string pinvite_wait_name;
 .float party_next_update; // next throttled party-frame state send (Social_Think)
-.float cluster_transferring; // deadline (server time) set by SetTransferParms, 0 = not transferring: this node's ClientDisconnect is a map transfer, not a logout (sv_social.qc Party_PlayerLeft)
+.float cluster_transferring; // deadline (server time) set by SetTransferParms, 0 = not transferring: this node's ClientDisconnect is a map transfer, not a logout (sv_player.qc ClientDisconnect, sv_social.qc Party_PlayerLeft)
 .string party_last_sig; // signature of the last party state sent, so unchanged frames aren't resent
 .float social_next_emote;
 .float social_refresh_time; // next online state refresh while the Social screen is open

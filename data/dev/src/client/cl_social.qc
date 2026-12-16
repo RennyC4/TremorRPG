@@ -12,7 +12,8 @@
 //   Whisper, Invite to Guild and Remove Friend. The party invite itself is the same
 //   CSEv_PartyInvite_s the right-click menu uses, so it works cross-map and the server validates.
 // - Left-click a player in cursor mode: their target frame (name / level / health / mana, like a
-//   party frame) shows top-centre. Click empty ground, right-click empty ground, or Escape clears it.
+//   party frame) shows top-left, under the party frames. Click empty ground, right-click empty
+//   ground, or Escape clears it.
 // - Right-click a party frame (top-left): the leader gets Promote to Leader / Remove from Party
 //   (works for members on other maps too), anyone gets Inspect for a same-map member.
 // - Guild names are drawn under player names as <Guild Name> (Draw_NameTag_ChatBubble, cl_hud.qc).
@@ -119,6 +120,12 @@ string party_target_name; // left-clicked party frame (selected member)
 string target_frame_name; // "" = no target frame
 #define TARGET_FRAME_W 170
 #define TARGET_FRAME_H 34
+// Top-left, in the party-frame column: solo it takes the party frames' own
+// anchor (PARTY_FRAME_X/Y); in a party it stacks below the member frames
+// and their Leave/Disband button row, so it never covers them. The buff
+// column is middle-left and chat/event log bottom-left, well clear of the
+// stack except that a full party already reaches the buff column's top
+// when many buffs are up (pre-existing, party frames included).
 
 // ---- Inspect window (CSQC_SOCIAL_INSPECT)
 float social_inspect_open;
@@ -2211,7 +2218,7 @@ float(float player_menu) Social_RightClick =
 };
 
 // Left mouse button pressed in cursor mode: target the player under the cursor
-// (their frame shows top-centre, Social_DrawTargetFrame), or clear the target
+// (their frame shows top-left, Social_DrawTargetFrame), or clear the target
 // on empty ground. TRUE if the click is used up. Clicks on UI elements (party
 // frames, HUD buttons, the context menu) belong to the UI and never reach the
 // picking: the hover list from the last drawn frame says the cursor is on one.
@@ -2486,7 +2493,7 @@ void() Social_DrawContextMenu =
 };
 
 // One unit frame: label, health bar, mana bar. Shared by the party frames
-// (top-left) and the target frame (top-centre) so they always match. The
+// and the target frame (both top-left) so they always match. The
 // action element makes clicks on the frame belong to the UI (party frames
 // select/inspect; the target frame just absorbs the click).
 void(vector fpos, vector fsize, string label, float hp, float maxhp, float mana, float maxmana, float grey, float selected, string action_id) Social_DrawUnitFrame =
@@ -2614,12 +2621,15 @@ void() Social_DrawPartyFrames =
 	}
 };
 
-// Target frame, top-centre: the player left-clicked in cursor mode, drawn
+// Target frame, top-left: the player left-clicked in cursor mode, drawn
 // like a party frame from their replicated entity (health / mana / level
 // ride the player entity update, sv_player.qc). Clears itself when they
 // leave the map / replication range (entity gone) or start sneaking; greyed
 // past name-tag range while still replicated, and marked Dead at 0 health
-// until they respawn or are cleared. Below the spar banner while sparring.
+// until they respawn or are cleared. Stacks under the party frames and
+// their Leave/Disband row (Social_DrawPartyFrames geometry); solo it sits
+// at the party anchor. The centred spar banner never reaches x UI(178)
+// even at the narrowest virtual width (800: banner starts at UI(260)).
 void() Social_DrawTargetFrame =
 {
 	entity e;
@@ -2666,9 +2676,16 @@ void() Social_DrawTargetFrame =
 		label = strcat(label, " ^8away");
 
 	size = [UI(TARGET_FRAME_W), UI(TARGET_FRAME_H)];
-	pos = [(g_width - size_x) * 0.5, UI(8)];
-	if (spar_opponent != "")
-		pos_y = pos_y + UI(28); // under the spar banner
+	pos = [UI(PARTY_FRAME_X), UI(PARTY_FRAME_Y)];
+	if (party_count > 0)
+	{
+		// Below the member frames plus the Leave/Disband row under them
+		// (UI(15) tall), with the usual frame gap. party_count is the
+		// drawn count (capped at PARTY_MAX when parsed), matching
+		// Social_DrawPartyFrames exactly.
+		pos_y = pos_y + party_count * (UI(PARTY_FRAME_H) + UI(PARTY_FRAME_GAP))
+			+ UI(15) + UI(PARTY_FRAME_GAP);
+	}
 	Social_DrawUnitFrame(pos, size, label, target.health, target.max_health,
 		target.mana, target.max_mana, grey, TRUE, "target_frame");
 };
@@ -3069,7 +3086,7 @@ void(float player_menu) Social_DrawOverlays =
 	if (!getstatf(STAT_LOGGEDIN))
 		return;
 	Social_DrawPartyFrames(); // top-left, also while dead: watch the party finish
-	Social_DrawTargetFrame(); // top-centre, left-clicked player
+	Social_DrawTargetFrame(); // top-left, under the party frames
 	if (Party_InvitePending())
 		Social_DrawPartyDialog(player_menu);
 	if (player_menu == MENU_OFF)
