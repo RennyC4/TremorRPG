@@ -258,15 +258,28 @@ void() monster_ai_attack =
 // Can the monster put its feet on 'pos'? TRUE when the floor is at most a small step down, FALSE for a
 // ledge, a hole in the heightmap and waist-deep water (the depth that already forces a run-back). Same
 // rule the guards walk by (sv_ally_ai.qc Guard_Step).
+// The water test must use the DESTINATION floor, not pos itself: pos keeps the
+// monster's current height, so stepping down from a bank (pool bank -128) into
+// waist-deep water (basin floor -168, water -140) tested a point 24 above the
+// BANK, found air, and let the monster drop in - then the basin rim (top -144,
+// 24 above the basin floor) is higher than the 18-unit step-up, so it was
+// trapped in the pool in AI_RETURN forever. A monster already waist-deep is
+// exempt: it is walking ashore (AI_RETURN), and refusing every step whose
+// destination floor is still deep would freeze it mid-pool.
 float(entity e, vector pos) Monster_CanStepTo =
 {
-    if (pointcontents(pos + '0 0 24') == CONTENT_WATER)
-        return FALSE;
-
     tracebox(pos + '0 0 18', e.mins, e.maxs, pos - '0 0 48', MOVE_NORMAL, e);
     if (trace_startsolid)
         return TRUE; // the box already touches the floor (uphill side of a slope)
-    return (trace_fraction < 1); // hit the floor instead of finding nothing below
+    if (trace_fraction >= 1)
+        return FALSE; // no floor in reach: ledge / hole
+    if (e.waterlevel < 2)
+    {
+        vector floor_pos = [pos_x, pos_y, trace_endpos_z];
+        if (pointcontents(floor_pos + '0 0 24') == CONTENT_WATER)
+            return FALSE; // destination floor is waist-deep or deeper
+    }
+    return TRUE;
 };
 
 // Settle the monster onto the floor under it (at most 128 units down) and make FL_ONGROUND / velocity_z
@@ -358,7 +371,12 @@ float() monster_ai_move =
     else
     {
         // --- Try stepping up ---
-        vector step_pos = self.origin + '0 0 18';
+        // Waist-deep in water the step-up is taller: pool rims/banks can sit
+        // 24 above the basin floor (mines pool rim -144 over floor -168),
+        // more than the normal 18 step, which trapped returning monsters in
+        // the basin. Only while already deep, so dry-land climbing is unchanged.
+        float step_up = (self.waterlevel >= 2) ? 32 : 18;
+        vector step_pos = self.origin + [0, 0, step_up];
         tracebox(step_pos, self.mins, self.maxs, step_pos + dir * move_dist, 0, self);
         if (trace_fraction == 1)
         {
@@ -730,7 +748,13 @@ void() monster_ai_update_state =
     {
         if (Monster_InDungeon())
         {
-            if (self.ai_mode != AI_RETURN)
+            // Also when already returning but holding an enemy: DoDamage sets
+            // enemy on every hit, and the AI_RETURN block below converts a
+            // returning monster with an enemy straight back to AI_CHASE, so
+            // shooting a goblin wading home let it fight (and the Chief start
+            // a cast) waist-deep for a think before the next give-up. Giving
+            // up again here clears that enemy before combat can run.
+            if (self.ai_mode != AI_RETURN || self.enemy)
                 Monster_GiveUpTarget();
         }
         else if (self.ai_mode != AI_RUNBACK)

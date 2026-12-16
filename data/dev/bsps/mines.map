@@ -10969,6 +10969,16 @@
 }
 // entity 50
 {
+"classname" "set_chest"
+"origin" "768 1152 -128"
+"angles" "0 90 0"
+"gold" "150"
+"gold_min" "75"
+"loottable" "chest_mines"
+"respawn_finished" "900"
+}
+// entity 51
+{
 "classname" "trigger_changelevel"
 "map" "world.hmp"
 "spawnloc" "1"
@@ -10982,7 +10992,7 @@
 ( 64 3520 116 ) ( 128 3776 116 ) ( 128 3520 116 ) trigger [ 1 0 0 0 ] [ 0 1 0 0 ] 0 1 1
 }
 }
-// entity 51
+// entity 52
 {
 "classname" "trigger_zone"
 "zonename" "Elderfen Mines"

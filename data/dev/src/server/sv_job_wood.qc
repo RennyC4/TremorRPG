@@ -215,8 +215,7 @@ void() Hatchet_CheckBreak =
 			string eventlog_print = strcat("^1Your hatchet broke!\n");
 			EventLog(self, eventlog_print);
 
-			CSEv_User_UnequipMainhand_();			
-            RemoveFromInventory(self, "Hatchet", 1);
+			Player_BreakMainhand(); // force: normal unequip is refused mid-attack			
             self.hatchet_durability = 0;
         }
     }
@@ -228,6 +227,12 @@ void() Hatchet_CheckBreak =
 
 void() DoJob_Hatchet =
 {
+    if (self.main_hand != "Hatchet" || self.hatchet_durability <= 0)
+    {
+        if (self.main_hand == "Hatchet")
+            Player_BreakMainhand(); // already-broken tool from before the fix: no skill/resource
+        return;
+    }
     vector source, end;
     float dmg = 1 + floor(self.skill_woodcutting / 20); // scaling
 

@@ -2079,6 +2079,43 @@ void(float flIsNew) CSQC_Ent_Update =
 	}
 
 	//
+	// Treasure chest: must match Chest_SendEntity (sv_misc.qc)
+	//
+	if (flEntType == ENT_CHEST)
+	{
+		float chest_flags = readbyte();
+
+		if (flIsNew)
+		{
+			self.classname = "treasure_chest";
+			self.solid = SOLID_SLIDEBOX;
+			self.movetype = MOVETYPE_NONE;
+			self.predraw = Chest_PreDraw;
+			self.drawmask = MASK_ENGINE;
+			self.worldlight = TRUE;
+			if (timeofday_received)
+				DayNight_ApplyLight(self);
+		}
+
+		if (chest_flags & CHEST_SEND_INIT)
+		{
+			self.origin_x = readcoord();
+			self.origin_y = readcoord();
+			self.origin_z = readcoord();
+			self.angles_y = readshort() / 100;
+			self.scale = readfloat();
+			self.modelindex = readshort();
+			setorigin(self, self.origin);
+		}
+
+		if (chest_flags & CHEST_SEND_STATE)
+		{
+			self.chest_state = readbyte();
+			self.chest_time0 = time - readbyte() / 10;
+		}
+	}
+
+	//
 	// Fishing bobber: must match Bobber_SendEntity (sv_job_fishing.qc)
 	//
 	if (flEntType == ENT_BOBBER)

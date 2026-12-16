@@ -653,6 +653,28 @@ void() CSEv_User_UnequipMainhand_ =
     sprint(self, PRINT_HIGH, "Main hand unequipped\n");
 };
 
+// Tool broke mid-swing (hatchet / mining pick): destroy the equipped tool outright.
+// The normal unequip above is refused mid-attack by Player_WeaponChangeBlocked, and
+// breakage happens during the swing, so routing through it left the broken tool
+// equipped and gathering forever. This bypasses the guard, does not return the
+// tool to inventory, and clears the attack state so a replacement can be equipped
+// immediately. Caller prints the "broke" message and zeroes durability.
+void() Player_BreakMainhand =
+{
+    self.attack_power_min = 1;
+    self.attack_power_max = 1;
+    self.attack_speed = 3 - (self.skill_unarmed * 0.0145);
+    if (self.attack_speed < 0.1)
+        self.attack_speed = 0.1;
+    self.attack_stamina = 5;
+    self.attack_type = 0;
+    self.attack_length = 32;
+    self.main_hand = "Unarmed";
+    self.melee_finished = time;
+    self.lockview_finished = time;
+    self.anistate = ANISTATE_NONE;
+};
+
 void() CSEv_User_UnequipOffhand_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from

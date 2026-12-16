@@ -1103,6 +1103,13 @@ SPAWNS = [
         "spell_cast_time": "1.6", "spell_power_min": "16", "spell_power_max": "24",
     }),
 ]
+CHESTS = [
+    # loot nook south end (floor -128), facing north toward the approach
+    ("set_chest", (768, 1152, -128), {
+        "angles": "0 90 0", "loottable": "chest_mines",
+        "respawn_finished": "900", "gold": "150", "gold_min": "75",
+    }),
+]
 LIGHTS = [
     ((-160, 3648, 32), 150, 2, 1, "1 0.42 0.16"),   # exit tunnel, dimming
     ((-480, 3648, -64), 70, 2, 1, "1 0.42 0.16"),   # exit tunnel far end
@@ -1158,7 +1165,7 @@ def build_entities():
         if color:
             keys.append(("color", color))
         ents.append(Entity(keys))
-    for (classname, org, keys) in SPAWNS:
+    for (classname, org, keys) in SPAWNS + CHESTS:
         ek = [("classname", classname),
               ("origin", "%d %d %d" % org)]
         ek.extend(sorted(keys.items()))

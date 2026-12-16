@@ -1521,6 +1521,35 @@ void() Player_Screen =
 
 			Draw_NPCUse = FALSE;
 		}
+
+		if (Draw_ChestUse)
+		{
+			keyName = Player_UseKeyName();
+
+			preText  = "Press ";
+			keyText  = strcat("<", keyName, ">");
+			postText = " to open the treasure chest ...";
+
+			twTotal = stringwidth(strcat(preText, keyText, postText), 0, [12,12]);
+			twPre   = stringwidth(preText, 0, [12,12]);
+			twKey   = stringwidth(keyText, 0, [14,14]);
+			twPost  = stringwidth(postText, 0, [12,12]);
+
+			txtpos = [(g_width * 0.5) - (twTotal / 2), g_height * 0.65];
+
+			pulse = 0.5 + 0.5 * sin(time * 3);
+			keyColour = [1, 1, 0] * pulse;
+
+			drawstring(txtpos + [1,1], preText, [12,12], '0 0 0', 1, 0);
+			drawstring(txtpos + [1 + twPre, -1], keyText, [14,14], '0 0 0', 1, 0);
+			drawstring(txtpos + [1 + twPre + twKey,1], postText, [12,12], '0 0 0', 1, 0);
+
+			drawstring(txtpos, preText, [12,12], [1,1,1], 1, 0);
+			drawstring(txtpos + [twPre, -2], keyText, [14,14], keyColour, 1, 0);
+			drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
+
+			Draw_ChestUse = FALSE;
+		}
 			
 		// player_idle is computed at the top of Player_Screen (see there).
 

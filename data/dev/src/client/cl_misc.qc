@@ -649,3 +649,50 @@ void() FishingLines_Draw =
 		}
 	}
 };
+
+//
+// Treasure chest (ENT_CHEST, sv_misc.qc Chest_SendEntity). The lid is a
+// skeletal clip in the model (Closed / Open / Close); the server sends the
+// state and how long ago it started, the clip plays here.
+//
+
+.float chest_state; // CHEST_* (enums.qc)
+.float chest_time0;
+
+float(void) Chest_PreDraw =
+{
+	float elapsed = time - self.chest_time0;
+	if (elapsed < 0)
+		elapsed = 0;
+
+	if (self.chest_state == CHEST_OPENING || self.chest_state == CHEST_OPEN)
+	{
+		self.frame = frameforname(self.modelindex, "Open");
+		self.frame1time = min(elapsed, 0.9); // hold the open pose
+	}
+	else if (self.chest_state == CHEST_CLOSING)
+	{
+		self.frame = frameforname(self.modelindex, "Close");
+		self.frame1time = min(elapsed, 0.7);
+	}
+	else
+	{
+		self.frame = frameforname(self.modelindex, "Closed");
+		self.frame1time = 0;
+	}
+	self.lerpfrac = 0;
+
+	// "Press F" prompt for the local player, like bonfires / NPCs
+	if (self.chest_state == CHEST_CLOSED || self.chest_state == CHEST_OPEN)
+	{
+		for (entity e = world; (e = find(e, classname, "player")); )
+		{
+			float dist = vlen(e.origin - self.origin);
+			if (dist <= (USEDISTANCE * 1.13) && e.entnum == player_localentnum && visible_ofs(e) && is_facing(e, self))
+				Draw_ChestUse = TRUE;
+		}
+	}
+
+	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY));
+	return PREDRAW_NEXT;
+};

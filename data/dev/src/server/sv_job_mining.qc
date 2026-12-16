@@ -165,8 +165,7 @@ void() Pick_CheckBreak =
 			string eventlog_print = strcat("^1Your mining pick broke!\n");
 			EventLog(self, eventlog_print);
 
-			CSEv_User_UnequipMainhand_();			
-			RemoveFromInventory(self, "Mining Pick", 1);
+			Player_BreakMainhand(); // force: normal unequip is refused mid-attack			
 			self.pick_durability = 0;
 		}
 	}
@@ -177,6 +176,12 @@ void() Pick_CheckBreak =
 //
 void() DoJob_Pick =
 {
+	if (self.main_hand != "Mining Pick" || self.pick_durability <= 0)
+	{
+		if (self.main_hand == "Mining Pick")
+			Player_BreakMainhand();
+		return;
+	}
 	vector source, end, particle_org;
 	float dmg = 1 + floor(self.skill_mining / 20);
 

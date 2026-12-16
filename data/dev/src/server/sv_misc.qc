@@ -381,3 +381,224 @@ void(entity e, float state) ResNode_Init =
 	e.SendEntity = ResNode_SendEntity;
 	e.SendFlags |= RN_SEND_INIT | RN_SEND_STATE;
 };
+
+//
+// Treasure chest (set_chest): placed in a .map / .ent, opened with the use
+// key (F), lid clip animated client-side (ENT_CHEST, cl_misc.qc).
+// Keys: loottable (ltb/<name>.ltb), respawn_finished (seconds until it
+// closes and refills, default 900), gold / gold_min (coin range, default
+// none), model (default models/treasure_chest.glb), angles (yaw = facing).
+// First opener loots; anything they cannot carry stays inside and anyone
+// can collect it with F until the respawn timer closes the chest.
+// Respawn state is in-memory only: a server restart resets every chest.
+//
+
+.float chest_state; // CHEST_* (enums.qc)
+.float chest_state_time;
+.float chest_gold_given;
+.entity chest_opener;
+
+float(entity targ, string itemname, float count) AddToInventory; // sv_inventory.qc, compiled after this file
+float(entity player, string itemname) GetItemCount;
+
+float(entity ePVEnt, float flChanged) Chest_SendEntity =
+{
+	if (!Net_InRangeScenery(ePVEnt))
+		return FALSE;
+
+	WriteByte(MSG_ENTITY, ENT_CHEST);
+	WriteByte(MSG_ENTITY, flChanged & (CHEST_SEND_INIT | CHEST_SEND_STATE));
+
+	if (flChanged & CHEST_SEND_INIT)
+	{
+		WriteCoord(MSG_ENTITY, self.origin_x);
+		WriteCoord(MSG_ENTITY, self.origin_y);
+		WriteCoord(MSG_ENTITY, self.origin_z);
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+		WriteFloat(MSG_ENTITY, self.scale);
+		WriteShort(MSG_ENTITY, self.modelindex);
+	}
+
+	if (flChanged & CHEST_SEND_STATE)
+	{
+		float elapsed = rint((time - self.chest_state_time) * 10);
+		if (elapsed > 255)
+			elapsed = 255;
+		if (elapsed < 0)
+			elapsed = 0;
+		WriteByte(MSG_ENTITY, self.chest_state);
+		WriteByte(MSG_ENTITY, elapsed);
+	}
+
+	return TRUE;
+};
+
+void(entity e, float state) Chest_SetState =
+{
+	e.chest_state = state;
+	e.chest_state_time = time;
+	e.SendFlags |= CHEST_SEND_STATE;
+};
+
+// Hand the chest's contents (chestloot entities from Loot_FillChest, plus
+// the coin range) to a player. Returns TRUE when nothing is left inside.
+float(entity chest, entity player) Chest_Collect =
+{
+	entity e;
+	entity e_next;
+	float all_collected;
+	float inventory_full;
+
+	all_collected = TRUE;
+	inventory_full = FALSE;
+
+	if (!chest.chest_gold_given)
+	{
+		chest.chest_gold_given = TRUE;
+		if (chest.gold > 0)
+		{
+			float coins = floor(random_range(chest.gold_min, chest.gold + 1));
+			if (coins > 0)
+			{
+				player.gold += coins;
+				EventLog(player, strcat("Acquired ", ftos(coins), " gold\n"));
+				sound(player, CHAN_AUTO, "item/chest_coins.wav", 1, ATTN_NORM);
+			}
+		}
+	}
+
+	e = find(world, classname, "chestloot");
+	while (e)
+	{
+		e_next = find(e, classname, "chestloot");
+		if (e.owner == chest)
+		{
+			float amount = e.loot_amount;
+			float can_take = TRUE;
+			if (amount <= 0)
+				amount = 1;
+			// same 2-potion carry cap as monster loot chests (Item_Touch)
+			if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
+			{
+				if (GetItemCount(player, e.netname) + amount > 2)
+					can_take = FALSE;
+			}
+			if (can_take)
+			{
+				if (AddToInventory(player, e.netname, amount))
+				{
+					EventLog(player, strcat("Acquired ", ftos(amount), " ", e.netname, "\n"));
+					sound(player, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
+					Save_MarkInventory(player);
+					remove(e);
+				}
+				else
+				{
+					inventory_full = TRUE;
+					all_collected = FALSE;
+				}
+			}
+			else
+			{
+				sprint(player, PRINT_HIGH, "Can only hold 2 ", e.netname, "s\n");
+				all_collected = FALSE;
+			}
+		}
+		e = e_next;
+	}
+
+	if (inventory_full)
+		sprint(player, PRINT_HIGH, "Your inventory is full. The rest stays in the chest.\n");
+
+	return all_collected;
+};
+
+void() chest_think;
+
+void() chest_use =
+{
+	entity player = self.user;
+
+	if (player.classname != "player" || !player.loggedin || player.health <= 0)
+		return;
+	if (vlen(player.origin - self.origin) > 160)
+		return;
+
+	if (self.chest_state == CHEST_CLOSED)
+	{
+		self.chest_opener = player;
+		self.chest_gold_given = FALSE;
+		Loot_FillChest(self, self.loottable);
+		Chest_SetState(self, CHEST_OPENING);
+		sound(self, CHAN_AUTO, "item/chest_open.wav", 1, ATTN_NORM);
+		self.think = chest_think;
+		self.nextthink = time + 0.9; // lid clip length
+	}
+	else if (self.chest_state == CHEST_OPEN)
+	{
+		Chest_Collect(self, player);
+	}
+};
+
+void() chest_think =
+{
+	if (self.chest_state == CHEST_OPENING)
+	{
+		Chest_SetState(self, CHEST_OPEN);
+		// loot goes to the opener if they are still here to take it;
+		// otherwise it waits inside for whoever presses F next
+		if (self.chest_opener && self.chest_opener.loggedin && self.chest_opener.health > 0)
+		{
+			if (vlen(self.chest_opener.origin - self.origin) <= 200)
+				Chest_Collect(self, self.chest_opener);
+		}
+		self.chest_opener = world;
+		self.think = chest_think;
+		self.nextthink = time + self.respawn_finished;
+	}
+	else if (self.chest_state == CHEST_OPEN)
+	{
+		// respawn: clear anything left inside and close the lid
+		entity e = find(world, classname, "chestloot");
+		entity e_next;
+		while (e)
+		{
+			e_next = find(e, classname, "chestloot");
+			if (e.owner == self)
+				remove(e);
+			e = e_next;
+		}
+		Chest_SetState(self, CHEST_CLOSING);
+		self.think = chest_think;
+		self.nextthink = time + 0.7; // Close clip length
+	}
+	else if (self.chest_state == CHEST_CLOSING)
+	{
+		Chest_SetState(self, CHEST_CLOSED);
+		self.think = __NULL__;
+	}
+};
+
+void() set_chest =
+{
+	if (self.model == "")
+		self.model = "models/treasure_chest.glb";
+	if (self.loottable == "")
+		self.loottable = "chest_mines";
+	if (self.respawn_finished <= 0)
+		self.respawn_finished = 900;
+	if (self.scale <= 0)
+		self.scale = 1;
+
+	precache_model(self.model);
+	setmodel(self, self.model);
+	setsize(self, [-22, -16, 0], [22, 16, 32]);
+	self.solid = SOLID_SLIDEBOX;
+	self.movetype = MOVETYPE_NONE;
+	self.worldlight = TRUE;
+	self.th_use = chest_use;
+
+	Chest_SetState(self, CHEST_CLOSED);
+	self.SendEntity = Chest_SendEntity;
+	self.SendFlags |= CHEST_SEND_INIT | CHEST_SEND_STATE;
+};

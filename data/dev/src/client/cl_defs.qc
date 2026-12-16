@@ -2805,6 +2805,7 @@ float User_DoAttack;
 float User_DoJump;
 float Draw_BonfireUse;
 float Draw_NPCUse;
+float Draw_ChestUse;
 
 // buttons
 float button4;
