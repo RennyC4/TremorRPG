@@ -425,7 +425,16 @@ string(string tname) GBank_CleanTabName =
 //
 #define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
 #define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves)
-#define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message. Next free CGAMEPACKET id: 51
+#define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message
+#define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone (count 0 = no party)
+#define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting. Next free CGAMEPACKET id: 53
+
+// Party (2026-12-15): WoW-style groups. See sv_social.qc / cl_social.qc.
+#define PARTY_MAX 5 // members, leader included (Jeremy)
+#define PARTY_INVITE_TIME 60 // seconds a party invitation stays open
+#define PARTY_SHARE_DIST 2000 // units: XP/gold split + quest credit range (marriage bonus precedent)
+#define PARTY_BONUS_PER_MEMBER 0.05 // +5% XP/gold per extra party member in range...
+#define PARTY_BONUS_MAX 0.20 // ...capped at +20% (full party of 5)
 
 //
 // Cooking and food buffs (sv_job_cooking.qc, sv_items.qc, cl_cooking.qc, cl_social.qc)
@@ -523,6 +532,7 @@ string(string itemname) Item_RenamedName =
 #define CHATTYPE_WHISPER 6 // to one player, any map node. Received: name = who whispered you
 #define CHATTYPE_WHISPER_TO 7 // only received: your own whisper went through, name = who it went to
 #define CHATTYPE_ZONE 8 // everyone on this map node (the old zone chat)
+#define CHATTYPE_PARTY 9 // /p: your party, all map nodes
 
 #define CHAT_MAX_CHARS 255 // one chat message
 #define CHAT_SAY_DIST 1250 // the old nearby chat range, chat bubbles are drawn this far too

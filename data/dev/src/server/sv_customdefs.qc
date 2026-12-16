@@ -307,6 +307,19 @@ void(entity p) Save_MarkHotbar =
 .entity spar_with; // spar opponent once a challenge is accepted, world = none
 .float spar_start; // time the match becomes active (time + SPAR_COUNTDOWN at accept); spar_with set and spar_start > time = countdown, <= time = active
 .float social_next_action; // flood limit for the Social events
+
+// Party (2026-12-15): WoW-style groups. Session-only, never saved to .chr;
+// the shared registry is chr/parties.pty (sv_social.qc), so a party
+// survives map transfers between cluster nodes.
+.string party_id; // party registry id, "" = not in a party
+.float party_leader; // TRUE when this player leads their party
+.string pinvite_from; // pending party invitation from this character, "" = none
+.string pinvite_party; // party id invited to, "" = a new party with pinvite_from as leader
+.float pinvite_expire;
+.float pinvite_wait_time; // invited someone on another map node: says "not online" if no node answers
+.string pinvite_wait_name;
+.float party_next_update; // next throttled party-frame state send (Social_Think)
+.string party_last_sig; // signature of the last party state sent, so unchanged frames aren't resent
 .float social_next_emote;
 .float social_refresh_time; // next online state refresh while the Social screen is open
 
@@ -348,6 +361,11 @@ float(entity p) Marriage_TeleportCooldownLeft; // sv_social.qc: seconds until th
 void(entity p) Chat_Think; // sv_chat.qc: every frame, from Social_Think
 float(string from, string cmd, string info) Chat_ClusterEvent; // sv_chat.qc: TRUE = it was a chat event
 void(entity p) Chat_PlayerLeft; // sv_chat.qc: from Social_PlayerLeft
+float(entity a, entity b) Party_SameParty; // sv_social.qc: both in the same party (friendly fire / sharing)
+void(entity to, float ctype, string cname, string ctext, entity speaker) Chat_Send; // sv_chat.qc: one chat line for one player
+entity() get_spawn_point; // sv_player.qc: info_player_start for self.spawnloc
+void(entity p, string text) Party_Chat; // sv_social.qc: party chat line from p, all map nodes
+float(entity p, string text) Party_HandleChatCommand; // sv_social.qc: /party ... commands, TRUE = handled
 
 //
 // Guild Bank (2026-12-06): see sv_guildbank.qc and enums.qc

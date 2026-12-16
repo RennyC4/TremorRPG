@@ -78,6 +78,23 @@ float spar_challenge_time;
 float spar_start; // time the spar becomes active (countdown ends)
 float marriage_divorce_time;
 
+// ---- Party (CSQC_PARTY / CSQC_PARTY_INVITE)
+float party_count; // 0 = not in a party
+string party_leader_name;
+string party_member_name[PARTY_MAX];
+float party_member_leader[PARTY_MAX];
+float party_member_samemap[PARTY_MAX];
+float party_member_inrange[PARTY_MAX];
+float party_member_level[PARTY_MAX];
+float party_member_hp[PARTY_MAX];
+float party_member_maxhp[PARTY_MAX];
+float party_member_mana[PARTY_MAX];
+float party_member_maxmana[PARTY_MAX];
+string party_member_zone[PARTY_MAX];
+string party_invite_from; // "" = no invitation pending
+float party_invite_time;
+string party_target_name; // left-clicked party frame (selected member)
+
 // ---- Inspect window (CSQC_SOCIAL_INSPECT)
 float social_inspect_open;
 string si_name, si_guild, si_gender;
@@ -129,6 +146,30 @@ float social_cursor_key_next;
 float(string a, string b) Social_SameName =
 {
 	return (strtolower(a) == strtolower(b));
+};
+
+float(string pname) Party_MemberIndex =
+{
+	float i;
+	for (i = 0; i < party_count; i++)
+	{
+		if (Social_SameName(party_member_name[i], pname))
+			return i;
+	}
+	return -1;
+};
+
+float() Party_InvitePending =
+{
+	if (party_invite_from == "")
+		return FALSE;
+	return (time < party_invite_time + PARTY_INVITE_TIME);
+};
+
+void(float accept) Social_AnswerParty =
+{
+	sendevent("PartyAnswer", "f", accept);
+	party_invite_from = "";
 };
 
 float(string pname) Social_FriendIndex =
@@ -526,6 +567,53 @@ void(float ev) Social_Parse =
 		// Payload order (sv_social.qc Spar_SendState): opponent ("" = no spar), start time
 		spar_opponent = readstring();
 		spar_start = readfloat();
+		return;
+	}
+
+	if (ev == CSQC_PARTY)
+	{
+		// Payload order (sv_social.qc Party_SendState): count, leader, then
+		// per member name, leader, same_map, in_range, level, hp, maxhp,
+		// mana, maxmana, zone. Read every entry even past PARTY_MAX.
+		n = readbyte();
+		party_leader_name = readstring();
+		party_count = 0;
+		for (i = 0; i < n; i++)
+		{
+			string mname = readstring();
+			float mleader = readbyte();
+			float msame = readbyte();
+			float mrange = readbyte();
+			float mlevel = readshort();
+			float mhp = readfloat();
+			float mmaxhp = readfloat();
+			float mmana = readfloat();
+			float mmaxmana = readfloat();
+			string mzone = readstring();
+			if (party_count < PARTY_MAX)
+			{
+				party_member_name[party_count] = mname;
+				party_member_leader[party_count] = mleader;
+				party_member_samemap[party_count] = msame;
+				party_member_inrange[party_count] = mrange;
+				party_member_level[party_count] = mlevel;
+				party_member_hp[party_count] = mhp;
+				party_member_maxhp[party_count] = mmaxhp;
+				party_member_mana[party_count] = mmana;
+				party_member_maxmana[party_count] = mmaxmana;
+				party_member_zone[party_count] = mzone;
+				party_count = party_count + 1;
+			}
+		}
+		if (party_count == 0)
+			party_target_name = "";
+		return;
+	}
+
+	if (ev == CSQC_PARTY_INVITE)
+	{
+		party_invite_from = readstring();
+		party_invite_time = time;
 		return;
 	}
 
@@ -1759,6 +1847,7 @@ void() Social_DrawContextMenu =
 	float rows = 4; // Inspect, Whisper, Add / Remove Friend, Cancel
 	float can_invite = FALSE;
 	float can_propose = FALSE;
+	float party_row = 0; // 1 = Invite to Party, 2 = Promote + Remove (leader, member target)
 	float in_spar = (spar_opponent != "");
 	float row_h = UI(16);
 	float pad = UI(4);
@@ -1782,6 +1871,43 @@ void() Social_DrawContextMenu =
 	{
 		can_propose = TRUE;
 		rows = rows + 1;
+	}
+
+	// Party rows: invite when solo or leader with room; leader managing a member
+	if (Party_MemberIndex(social_ctx_name) >= 0)
+	{
+		// Target is in our party: leader gets Promote + Remove rows
+		entity le;
+		for (le = world; (le = find(le, classname, "player")); )
+		{
+			if (le.entnum == player_localentnum)
+			{
+				if (Social_SameName(le.netname, party_leader_name))
+					party_row = 2;
+				break;
+			}
+		}
+		if (party_row == 2)
+			rows = rows + 2;
+	}
+	else if (party_count == 0)
+	{
+		party_row = 1;
+		rows = rows + 1;
+	}
+	else if (party_count < PARTY_MAX)
+	{
+		for (le = world; (le = find(le, classname, "player")); )
+		{
+			if (le.entnum == player_localentnum)
+			{
+				if (Social_SameName(le.netname, party_leader_name))
+					party_row = 1;
+				break;
+			}
+		}
+		if (party_row == 1)
+			rows = rows + 1;
 	}
 
 	// One spar row always shows: "Challenge to Spar" when you are not in a spar,
@@ -1886,9 +2012,196 @@ void() Social_DrawContextMenu =
 		y += row_h + UI(2);
 	}
 
+	if (party_row == 1)
+	{
+		if (my_button("soc_ctx_party_invite", [pad, y], bsize, "Invite to Party", ""))
+		{
+			sendevent("PartyInvite", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+	else if (party_row == 2)
+	{
+		if (my_button("soc_ctx_party_promote", [pad, y], bsize, "Promote to Leader", ""))
+		{
+			sendevent("PartyPromote", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+		if (my_button("soc_ctx_party_kick", [pad, y], bsize, "Remove from Party", ""))
+		{
+			sendevent("PartyKick", "s", social_ctx_name);
+			social_ctx_open = FALSE;
+		}
+		y += row_h + UI(2);
+	}
+
 	if (my_button("soc_ctx_cancel", [pad, y], bsize, "Cancel", ""))
 		social_ctx_open = FALSE;
 
+	sui_pop_frame();
+};
+
+// Party frames, top-left: name, level, health + mana bars, leader marked,
+// other-map / out-of-range members greyed with their zone. Left-click a
+// frame to select that member (and inspect them when on this map).
+void() Social_DrawPartyFrames =
+{
+	float i;
+	vector pos;
+	vector size;
+	float frac;
+	vector barcol;
+	float grey;
+	string label;
+	entity e;
+
+	if (party_count <= 0)
+		return;
+
+	size = [UI(150), UI(34)];
+	pos = [UI(8), UI(8)];
+
+	for (i = 0; i < party_count; i++)
+	{
+		grey = FALSE;
+		if (!party_member_samemap[i])
+			grey = TRUE;
+		else if (!party_member_inrange[i])
+			grey = TRUE;
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_push_frame(pos, size);
+		sui_fill([0, 0], size, MENU_BG_DARK, grey ? 0.55 : 0.85, 0);
+		if (Social_SameName(party_member_name[i], party_target_name))
+			sui_border_box([0, 0], size, 1, MENU_HIGHLIGHT, 0.9, 0);
+		else
+			sui_border_box([0, 0], size, 1, MENU_BUTTON_BORDER, grey ? 0.25 : 0.6, 0);
+
+		label = sprintf("^5%s ^3Lv %g", party_member_name[i], party_member_level[i]);
+		if (party_member_leader[i])
+			label = strcat(label, " ^3(Leader)");
+		if (grey)
+		{
+			if (party_member_zone[i] != "")
+				label = strcat(label, " ^8", party_member_zone[i]);
+			else
+				label = strcat(label, " ^8away");
+		}
+		Social_Text([UI(4), UI(2)], Social_Fit(label, size_x - UI(8)));
+
+		// Health bar
+		sui_fill([UI(4), UI(14)], [size_x - UI(8), UI(7)], '0.08 0.08 0.08', 0.9, 0);
+		if (party_member_maxhp[i] > 0 && party_member_hp[i] > 0)
+		{
+			frac = party_member_hp[i] / party_member_maxhp[i];
+			if (frac > 1)
+				frac = 1;
+			barcol = '0.15 0.75 0.2';
+			if (frac < 0.5)
+				barcol = '0.85 0.7 0.1';
+			if (frac < 0.25)
+				barcol = '0.85 0.15 0.1';
+			if (grey)
+				barcol = barcol * 0.45;
+			sui_fill([UI(4), UI(14)], [(size_x - UI(8)) * frac, UI(7)], barcol, 0.95, 0);
+		}
+		// Mana bar
+		sui_fill([UI(4), UI(23)], [size_x - UI(8), UI(5)], '0.08 0.08 0.08', 0.9, 0);
+		if (party_member_maxmana[i] > 0 && party_member_mana[i] > 0)
+		{
+			frac = party_member_mana[i] / party_member_maxmana[i];
+			if (frac > 1)
+				frac = 1;
+			barcol = '0.15 0.35 0.9';
+			if (grey)
+				barcol = barcol * 0.45;
+			sui_fill([UI(4), UI(23)], [(size_x - UI(8)) * frac, UI(5)], barcol, 0.95, 0);
+		}
+
+		sui_action_element([0, 0], size, sprintf("party_frame_%g", i), sui_noop);
+		sui_pop_frame();
+
+		if (sui_is_clicked(sprintf("party_frame_%g", i)))
+		{
+			party_target_name = party_member_name[i];
+			if (party_member_samemap[i])
+			{
+				// Select them as the current target entity (not weapon lock-on:
+				// friendly fire is off) and open inspect, the existing target UI
+				for (e = world; (e = find(e, classname, "player")); )
+				{
+					if (e.netname == party_member_name[i])
+					{
+						if (e.entnum != player_localentnum)
+						{
+							lock_on_target = e;
+							lock_on_active = FALSE;
+							sendevent("SocialInspect", "s", party_member_name[i]);
+						}
+						break;
+					}
+				}
+			}
+		}
+		pos_y = pos_y + size_y + UI(4);
+	}
+
+	// Leave / disband under the frames
+	if (my_button("party_leave", pos, [UI(72), UI(15)], "Leave Party", ""))
+		sendevent("PartyLeave", "");
+	// Leader is us when the leader name is the local player's (server enforces too)
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.entnum == player_localentnum)
+		{
+			if (Social_SameName(e.netname, party_leader_name))
+			{
+				if (my_button("party_disband", pos + [UI(76), 0], [UI(74), UI(15)], "Disband", ""))
+					sendevent("PartyDisband", "");
+			}
+			break;
+		}
+	}
+};
+
+// Party invitation dialog: same shape as the guild invite dialog, stacked
+// below any other pending dialogs
+void(float player_menu) Social_DrawPartyDialog =
+{
+	vector wsz = [UI(280), UI(62)];
+	vector pos;
+	string key;
+
+	pos = [(g_width - wsz_x) * 0.5, UI(70)];
+	if (Social_InvitePending())
+		pos_y = pos_y + UI(70);
+	if (Social_MarriagePending())
+		pos_y = pos_y + UI(70);
+	if (Social_DivorcePending())
+		pos_y = pos_y + UI(70);
+	if (Social_SparPending())
+		pos_y = pos_y + UI(70);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_push_frame(pos, wsz);
+	sui_fill([0, 0], wsz, MENU_BG_DARK, 0.9, 0);
+	sui_border_box([0, 0], wsz, 1, MENU_BUTTON_BORDER, 0.6, 0);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Social_Text([UI(8), UI(7)], Social_Fit(sprintf("^5%s ^7invites you to join their party.", party_invite_from), wsz_x - UI(16)));
+	if (!cursor_mode)
+	{
+		key = Social_CursorKeyName();
+		if (key == "")
+			Social_Text([UI(8), UI(22)], "^8Turn on the mouse cursor to answer.");
+		else
+			Social_Text([UI(8), UI(22)], sprintf("^8Press %s for the mouse cursor to answer.", key));
+	}
+	if (my_button("party_dlg_accept", [UI(8), UI(38)], [UI(80), UI(16)], "^2Accept", ""))
+		Social_AnswerParty(TRUE);
+	if (my_button("party_dlg_decline", [UI(95), UI(38)], [UI(80), UI(16)], "^1Decline", ""))
+		Social_AnswerParty(FALSE);
 	sui_pop_frame();
 };
 
@@ -2247,6 +2560,9 @@ void(float player_menu) Social_DrawOverlays =
 		return;
 	if (!getstatf(STAT_LOGGEDIN))
 		return;
+	Social_DrawPartyFrames(); // top-left, also while dead: watch the party finish
+	if (Party_InvitePending())
+		Social_DrawPartyDialog(player_menu);
 	if (getstatf(STAT_HEALTH) <= 0)
 		return;
 

@@ -139,7 +139,11 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
     EventLog(targ, eventlog_print);
 };
 
-// MonsterReward, Only reward players who did ≥10% of total damage
+// MonsterReward: reward players who did >=10% of total damage, plus party
+// members of a qualifier who are alive and within PARTY_SHARE_DIST of the
+// kill (2026-12-15, Jeremy: party split in range, small bonus). The party
+// pool gets +5% XP/gold per extra party member in the split, capped +20%.
+// Solo / non-party sharing is the old >=10% damage split, unchanged.
 void(entity ent, entity killer) MonsterReward =
 {
     float total_xp   = ceil(random_range(ent.exp_min, ent.exp));
@@ -168,7 +172,7 @@ void(entity ent, entity killer) MonsterReward =
     // Collect attackers who did at least 10% of total damage, skipping anyone who
     // is no longer a living, logged-in player (E30: a corpse gets no reward).
     // Also remember the top-damage qualifier for the remainder split below.
-    entity sharelist[16];
+    entity sharelist[24];
     float count = 0;
     entity top_ent = world;
     float top_dmg = 0;
@@ -210,6 +214,46 @@ void(entity ent, entity killer) MonsterReward =
         }
     }
 
+    // Party expansion: alive party members of a qualifier, in range of the
+    // kill, join the split whether or not they dealt damage (healer counts).
+    // Dead members get no XP/gold (E30 corpse rule stands; quest credit is
+    // the generous one). Each player joins at most once.
+    {
+        entity e;
+        float qi;
+        float si;
+        float already;
+        float qcount = count;
+        for (qi = 0; qi < qcount; qi++)
+        {
+            if (sharelist[qi].party_id == "")
+                continue;
+            for (e = world; (e = find(e, classname, "player")); )
+            {
+                if (!e.loggedin)
+                    continue;
+                if (e.health <= 0 || e.deadflag != DEAD_NO)
+                    continue;
+                if (e.party_id != sharelist[qi].party_id)
+                    continue;
+                if (vlen(e.origin - ent.origin) > PARTY_SHARE_DIST)
+                    continue;
+                already = FALSE;
+                for (si = 0; si < count; si++)
+                {
+                    if (sharelist[si] == e)
+                        already = TRUE;
+                }
+                if (already)
+                    continue;
+                if (count >= 24)
+                    continue;
+                sharelist[count] = e;
+                count += 1;
+            }
+        }
+    }
+
     // Wipe attacker tracking now, before any early return: the monster is dead and
     // the tracking is spent, so a death with no qualifying attacker must not leave
     // stale damage behind for the monster's next life. sharelist already holds the
@@ -228,6 +272,37 @@ void(entity ent, entity killer) MonsterReward =
 
     if (count <= 0)
         return;
+
+    // Small group bonus: +5% per extra party member in the split (members
+    // beyond the first of each party), capped at +20%. Applied to the pool
+    // before splitting, so a full party of 5 splits 120% five ways.
+    {
+        float extra = 0;
+        float bi;
+        float bj;
+        float seen;
+        for (bi = 0; bi < count; bi++)
+        {
+            if (sharelist[bi].party_id == "")
+                continue;
+            seen = FALSE;
+            for (bj = 0; bj < bi; bj++)
+            {
+                if (sharelist[bj].party_id == sharelist[bi].party_id)
+                    seen = TRUE;
+            }
+            if (seen)
+                extra += 1;
+        }
+        float bonus = extra * PARTY_BONUS_PER_MEMBER;
+        if (bonus > PARTY_BONUS_MAX)
+            bonus = PARTY_BONUS_MAX;
+        if (bonus > 0)
+        {
+            total_xp = ceil(total_xp * (1 + bonus));
+            total_gold = ceil(total_gold * (1 + bonus));
+        }
+    }
 
     // Split XP/Gold without minting (E31): floor the per-player share and give the
     // remainder (at most count-1) to the top-damage attacker, so the total paid out

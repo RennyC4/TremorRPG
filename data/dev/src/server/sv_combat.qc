@@ -133,6 +133,11 @@ void() DoAttack_ShieldBash =
 		// PVP
 		if (self.classname == "player" && trace_ent.classname == "player")
 		{
+			if (Party_SameParty(self, trace_ent))
+			{
+				if (!Spar_CanFight(self, trace_ent))
+					return;
+			}
 			if (self.pvp != 1 || trace_ent.pvp != 1)
 			{
 				if (!Spar_CanFight(self, trace_ent))
@@ -396,6 +401,11 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // -------------------------------
     if (self.classname == "player" && targ.classname == "player")
     {
+        if (Party_SameParty(self, targ))
+        {
+            if (!Spar_CanFight(self, targ))
+                return;
+        }
         if (self.pvp != 1 || targ.pvp != 1)
         {
             if (!Spar_CanFight(self, targ))
@@ -720,6 +730,14 @@ void() arrow_touch =
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")
 		{
+			if (Party_SameParty(self.owner, other))
+			{
+				if (!Spar_CanFight(self.owner, other))
+				{
+					remove(self); // party friendly fire off: arrow glances away
+					return;
+				}
+			}
 			if (self.owner.pvp != 1 || other.pvp != 1)
 			{
 				if (!Spar_CanFight(self.owner, other))
@@ -1066,8 +1084,7 @@ entity(entity targ, float total_dmg) Combat_TopLivingAttacker =
 	return world;
 };
 
-// Shared quest kill credit (2026-12-15, interim until a party system exists;
-// Jeremy chose shared damage credit, no party system for now): EVERY player
+// Shared quest kill credit (2026-12-15): EVERY player
 // who dealt any recorded damage to targ this life gets the quest kill, not
 // just the killer/top-damage player. Yes, it is damage-based, with no
 // threshold: one recorded hit counts, so a support-ish hitter or a
@@ -1076,17 +1093,23 @@ entity(entity targ, float total_dmg) Combat_TopLivingAttacker =
 // tracking only holds players who hit it on this node), must still be
 // logged in, and the recorded attacker_name must match so a reused client
 // slot cannot inherit credit. Dead-but-present counts: dying during the
-// fight does not lose the quest. A healer who dealt no damage gets nothing
-// until parties exist. Attacker slots are unique per player
+// fight does not lose the quest. Party (2026-12-15): party members of a
+// credited attacker who are on this map within PARTY_SHARE_DIST of the
+// kill also get credit, damage or not, so a healer counts. Attacker slots are unique per player
 // (RegisterAttacker), so each player is credited exactly once per kill.
 // Must run BEFORE MonsterReward, which wipes the attacker tracking.
 // XP/gold sharing is unchanged (>=10% rule in MonsterReward, sv_expsys.qc).
 void(entity targ, float total_dmg) Combat_QuestKillCredit =
 {
 	entity cp;
+	entity e;
 	float dmg;
 	string aname;
 	float i;
+	float j;
+	float ncredited = 0;
+	string credited[32];
+	float already;
 
 	if (total_dmg <= 0)
 		return;
@@ -1117,6 +1140,40 @@ void(entity targ, float total_dmg) Combat_QuestKillCredit =
 			if (!Social_SameName(cp.loginname, aname))
 				continue;
 		Quest_Event(cp, "kill", strtolower(targ.monster_id), 1);
+		if (ncredited < 32)
+		{
+			credited[ncredited] = cp.loginname;
+			ncredited = ncredited + 1;
+		}
+		// Party members on this map in range share the credit, healer included
+		if (cp.party_id != "")
+		{
+			for (e = world; (e = find(e, classname, "player")); )
+			{
+				if (e == cp)
+					continue;
+				if (!e.loggedin)
+					continue;
+				if (e.party_id != cp.party_id)
+					continue;
+				if (vlen(e.origin - targ.origin) > PARTY_SHARE_DIST)
+					continue;
+				already = FALSE;
+				for (j = 0; j < ncredited; j++)
+				{
+					if (Social_SameName(credited[j], e.loginname))
+						already = TRUE;
+				}
+				if (already)
+					continue;
+				Quest_Event(e, "kill", strtolower(targ.monster_id), 1);
+				if (ncredited < 32)
+				{
+					credited[ncredited] = e.loginname;
+					ncredited = ncredited + 1;
+				}
+			}
+		}
 	}
 };
 
@@ -1187,6 +1244,13 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		return;
 	if (targ.godmode_finished > time)
 		return;
+	// Party friendly fire is OFF (Jeremy, 2026-12-15), even PvP-flagged.
+	// Sparring your party member still works: the spar bypass is pairwise.
+	if (Party_SameParty(attacker, targ))
+	{
+		if (!Spar_CanFight(attacker, targ))
+			return;
+	}
 
 	if (damage <= 0)
 		damage = 1;
@@ -1380,6 +1444,12 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         // -------------------------------
         if (attacker.classname == "player" && targ.classname == "player")
         {
+            // Party friendly fire off (sparring your party member still works)
+            if (Party_SameParty(attacker, targ))
+            {
+                if (!Spar_CanFight(attacker, targ))
+                    continue;
+            }
             // If either player has PVP disabled, skip damage — unless the two are sparring
             if (attacker.pvp != 1 || targ.pvp != 1)
             {

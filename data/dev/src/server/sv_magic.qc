@@ -203,6 +203,11 @@ void(float damage, vector ang) Cast_Thorn =
 	{
 		if (self.classname == "player" && trace_ent.classname == "player") // PVP checks
 		{
+			if (Party_SameParty(self, trace_ent))
+			{
+				if (!Spar_CanFight(self, trace_ent))
+					return; // party friendly fire off
+			}
 			if (self.pvp != 1 || trace_ent.pvp != 1)
 			{
 				if (!Spar_CanFight(self, trace_ent))
@@ -331,6 +336,12 @@ float(entity targ, entity owner) Fireball_ValidTarget =
 	{
 		if (targ.classname == "player")
 		{
+			// Party friendly fire off: no homing, no blast (spar still works)
+			if (Party_SameParty(owner, targ))
+			{
+				if (!Spar_CanFight(owner, targ))
+					return FALSE;
+			}
 			// PvP: both must have it on, or the blast doesn't touch them — unless
 			// the two are sparring, in which case the spar bypass applies
 			if (owner.pvp != 1 || targ.pvp != 1)

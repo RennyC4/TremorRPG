@@ -2447,11 +2447,12 @@ void() PutClientInServer =
 // The death is applied to the saved state, exactly once, before the disconnect
 // save: normal death penalties (PvP steal + reaper marks, then the 25% gold
 // tax, mirroring DoDeath -> PlayerDeath order), food buff paused, lantern out,
-// and the character saved respawned at get_spawn_point() - the spawnloc
-// info_player_start PlayerSpawn(3) respawns a normal death at, dungeon and
-// overworld alike - at full health/mana. Returns TRUE if the character died;
-// the caller must then save with type 0 so the respawn origin is written
-// (type 1 would preserve the pre-fight saved position).
+// and the character saved respawned at full health/mana. The penalty state
+// is saved, but the saved ORIGIN is not the dungeon respawn point: dungeon
+// saves preserve the last overworld position (sv_saveload.qc spawn fix,
+// 2026-12-15), so a dungeon combat-log death wakes on Elderfen at the last
+// overworld spot, not at the dungeon entrance. Overworld PvP death saves
+// the respawn origin as before. Returns TRUE if the character died.
 #define COMBATLOG_PVP_WINDOW 30 // seconds, matching the PvP incombat lock
 float combatlog_gold_lost;
 float combatlog_pvp; // TRUE when the death was the overworld PvP rule (message wording)
@@ -2636,8 +2637,9 @@ void() ClientDisconnect =
 	float ai; // E30: attacker slot index
 	float combatlog_died;
 
-	// Combat-log death first, so the save below writes the dead/respawned state
-	// (type 0: respawn origin), not a free escape at the pre-fight position.
+	// Combat-log death first, so the save below writes the dead/respawned
+	// penalty state, not a free escape. Dungeon saves preserve the last
+	// overworld origin (sv_saveload.qc), so reconnect wakes on Elderfen.
 	combatlog_died = CombatLog_ApplyDeath();
 	CSEv_Player_SaveChar(self, combatlog_died ? 0 : 1); // save character on disconnect, do not update X/Y position unless combat-log respawn
 	CombatLog_ClearAttackers(self); // next client in this slot inherits no fight
@@ -2933,7 +2935,7 @@ void() CSEv_LogoutToSelect =
 	if (combatlog_died && combatlog_pvp)
 		Account_AuthResult(self, 1, strcat("You died combat-logging from PvP and lost ", ftos(combatlog_gold_lost), " gold"));
 	else if (combatlog_died)
-		Account_AuthResult(self, 1, strcat("You died combat-logging in the dungeon and lost ", ftos(combatlog_gold_lost), " gold"));
+		Account_AuthResult(self, 1, strcat("You died combat-logging in the dungeon and lost ", ftos(combatlog_gold_lost), " gold. You wake on Elderfen."));
 };
 
 //

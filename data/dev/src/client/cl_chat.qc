@@ -81,6 +81,7 @@ string(float ctype) ChatType_Color =
 		case CHATTYPE_WHISPER: return "^xF8F";
 		case CHATTYPE_WHISPER_TO: return "^xF8F";
 		case CHATTYPE_ZONE: return "^xFCB";
+		case CHATTYPE_PARTY: return "^xAAF"; // WoW party blue
 	}
 	return "^xFFF";
 };
@@ -97,6 +98,7 @@ vector(float ctype) ChatType_RGB =
 		case CHATTYPE_WHISPER: return '1 0.53 1';
 		case CHATTYPE_WHISPER_TO: return '1 0.53 1';
 		case CHATTYPE_ZONE: return '1 0.8 0.73';
+		case CHATTYPE_PARTY: return '0.67 0.65 1';
 	}
 	return '1 1 1';
 };
@@ -119,6 +121,7 @@ string(float ctype, string cname, string ctext) Chat_FormatLine =
 		case CHATTYPE_WHISPER: return strcat(c, n, " whispers: ", ctext);
 		case CHATTYPE_WHISPER_TO: return strcat(c, "To ", n, ": ", ctext);
 		case CHATTYPE_ZONE: return strcat(c, "[1. Zone] ", n, ": ", ctext);
+		case CHATTYPE_PARTY: return strcat(c, "[Party] ", n, ": ", ctext);
 	}
 	return strcat(c, n, ": ", ctext);
 };
@@ -316,6 +319,8 @@ float(string ccmd) ChatInput_ChannelCmd =
 		return CHATTYPE_OFFICER;
 	if (ccmd == "/1" || ccmd == "/zone" || ccmd == "/general")
 		return CHATTYPE_ZONE;
+	if (ccmd == "/p")
+		return CHATTYPE_PARTY;
 	return 0;
 };
 
@@ -356,7 +361,8 @@ void() ChatInput_Help =
 
 	Chat_System("Chat: Enter talks on the last channel used, Up / Down bring back earlier lines.");
 	Chat_System("/s say, /y yell, /e emote, /1 zone (everyone on this map)");
-	Chat_System("/g guild, /o officer");
+	Chat_System("/g guild, /o officer, /p party");
+	Chat_System("/party invite|kick|promote <name>, /party leave, /party disband");
 	Chat_System("/w <name> <message> whisper, /r <message> reply");
 	Chat_System("/played total and session play time");
 	Chat_System("/stuck free yourself if you can't move (once every 30 minutes, not in combat)");
@@ -524,6 +530,13 @@ void() ChatInput_Submit =
 	// /played: ask the server for the play-time report. Sent as a plain say line —
 	// the server intercepts it before any channel dispatch — and never through
 	// ChatInput_SendTo, so it doesn't change the sticky channel. Arguments ignored.
+	if (lcmd == "/party")
+	{
+		sendevent("Chat", "fs", CHATTYPE_SAY, line);
+		ChatInput_Close();
+		return;
+	}
+
 	if (lcmd == "/played")
 	{
 		sendevent("Chat", "fs", CHATTYPE_SAY, "/played");
@@ -789,6 +802,7 @@ string() ChatInput_Header =
 		case CHATTYPE_OFFICER: return "Officer: ";
 		case CHATTYPE_WHISPER: return strcat("Tell ", Chat_Escape(chat_input_target), ": ");
 		case CHATTYPE_ZONE: return "1. Zone: ";
+		case CHATTYPE_PARTY: return "Party: ";
 	}
 	return "Say: ";
 };

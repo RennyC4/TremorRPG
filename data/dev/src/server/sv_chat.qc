@@ -175,9 +175,22 @@ void(float ctype, string text) CSEv_Chat_fs =
 	if (Admin_HandleChat(self, text))
 		return;
 
-	if (ctype != CHATTYPE_SAY && ctype != CHATTYPE_YELL && ctype != CHATTYPE_EMOTE
-		&& ctype != CHATTYPE_GUILD && ctype != CHATTYPE_OFFICER && ctype != CHATTYPE_ZONE)
+	// Party commands (sv_social.qc): /party invite|kick|promote|leave|disband
+	if (Party_HandleChatCommand(self, text))
 		return;
+
+	if (ctype != CHATTYPE_SAY && ctype != CHATTYPE_YELL && ctype != CHATTYPE_EMOTE
+		&& ctype != CHATTYPE_GUILD && ctype != CHATTYPE_OFFICER && ctype != CHATTYPE_ZONE
+		&& ctype != CHATTYPE_PARTY)
+		return;
+
+	if (ctype == CHATTYPE_PARTY)
+	{
+		if (!Chat_CanTalk(self))
+			return;
+		Party_Chat(self, text);
+		return;
+	}
 
 	if (ctype == CHATTYPE_GUILD || ctype == CHATTYPE_OFFICER)
 	{

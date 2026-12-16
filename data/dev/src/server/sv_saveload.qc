@@ -1927,14 +1927,28 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	string old_angle_x;
 	string old_angle_y;
 	string old_angle_z;
+	string old_zone;
+	// Spawn bug (2026-12-15, Jeremy): the save stores ORIGIN but no MAP, so a
+	// type-0 save in a dungeon (death respawn, combat-log death, level-up,
+	// quest turn-in) wrote dungeon coordinates that the next Elderfen login
+	// applied blindly, spawning the player over water. Simpler route Jeremy
+	// chose: on a non-overworld map (world.model is not the .hmp terrain)
+	// EVERY save preserves the last overworld position, exactly like a
+	// type-1 save. ZONE is preserved with it, so the saved position and zone
+	// stay a matching overworld anchor (the login guard below uses a foreign
+	// ZONE to heal saves poisoned before this fix). In-session dungeon death
+	// respawn is unchanged; only what the save remembers changes.
+	float preserve_origin = type;
+	if (substring(world.model, -3, 3) != "hmp")
+		preserve_origin = TRUE;
 
 	filename = strcat("chr/", targ.loginname, ".chr");
 
 	// ========================================================
-	// Preserve old position when type == 1
+	// Preserve old position when type == 1, or on a dungeon map
 	// ========================================================
 
-	if (type)
+	if (preserve_origin)
 	{
 		if (LoadCharacterFile(filename))
 		{
@@ -1945,6 +1959,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			old_angle_x = ReadSaveString("ANGLE_X");
 			old_angle_y = ReadSaveString("ANGLE_Y");
 			old_angle_z = ReadSaveString("ANGLE_Z");
+			old_zone = ReadSaveString("ZONE");
 
 			if (old_origin_x != "" && old_origin_y != "" && old_origin_z != "")
 				have_old_origin = TRUE;
@@ -1974,6 +1989,19 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			// location. If the map has no spawn point at all the keys stay empty, so the
 			// login path uses its (0,0,0) default rather than stale coordinates.
 			spawn_spot = world;
+			if (substring(world.model, -3, 3) != "hmp")
+			{
+				// Dungeon save with no preserved overworld position: leave the
+				// keys empty (login uses its default) rather than writing this
+				// dungeon's spawn point as if it were an overworld position.
+				old_origin_x = "";
+				old_origin_y = "";
+				old_origin_z = "";
+				old_angle_x = "";
+				old_angle_y = "";
+				old_angle_z = "";
+				old_zone = "";
+			}
 			for (spawn_spot = world; (spawn_spot = find(spawn_spot, classname, "info_player_start")); )
 			{
 				if (spawn_spot.spawnloc == targ.spawnloc)
@@ -1982,7 +2010,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			if (!spawn_spot)
 				spawn_spot = find(world, classname, "info_player_start");
 
-			if (spawn_spot)
+			if (spawn_spot && substring(world.model, -3, 3) == "hmp")
 			{
 				old_origin_x = ftos(spawn_spot.origin_x);
 				old_origin_y = ftos(spawn_spot.origin_y);
@@ -1992,7 +2020,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 				old_angle_y = ftos(spawn_spot.angles_y);
 				old_angle_z = ftos(spawn_spot.angles_z);
 			}
-			else
+			else if (substring(world.model, -3, 3) == "hmp")
 			{
 				old_origin_x = "";
 				old_origin_y = "";
@@ -2029,7 +2057,10 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "MARRY_TP_SEC", targ.marry_tp_sec); // marriage tab: seconds since midnight UTC of the last teleport to the spouse
 
 	SaveFloat(f, "MUSIC", targ.music);
-	SaveString(f, "ZONE", targ.zonename);
+	if (preserve_origin && old_zone != "")
+		SaveString(f, "ZONE", old_zone); // dungeon save: keep the overworld anchor zone
+	else
+		SaveString(f, "ZONE", targ.zonename);
 
 	// Lantern / camera / spawn location (E7): these used to travel by map-transfer parms
 	// only, so a plain logout lost them. Saved here so a login restores them; the parms
@@ -2042,7 +2073,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	// POSITION
 	// ========================================================
 
-	if (!type)
+	if (!preserve_origin)
 	{
 		SaveFloat(f, "ORIGIN_X", targ.origin_x);
 		SaveFloat(f, "ORIGIN_Y", targ.origin_y);
@@ -3464,6 +3495,35 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	// ========================================================
 	// FINALIZE
 	// ========================================================
+
+	// Spawn guard (2026-12-15): heal saves poisoned before dungeon saves
+	// preserved the overworld position. On the overworld, a saved ZONE that
+	// no trigger_zone on this map carries (e.g. "Elderfen Mines") means the
+	// saved ORIGIN belongs to that other map: ignore it and spawn at
+	// get_spawn_point() instead of blindly applying foreign coordinates.
+	if (!resume_is_transfer && self.zonename != "")
+	{
+		if (substring(world.model, -3, 3) == "hmp")
+		{
+			entity zn;
+			float zone_here = FALSE;
+			for (zn = world; (zn = find(zn, classname, "trigger_zone")); )
+			{
+				if (zn.zonename == self.zonename)
+					zone_here = TRUE;
+			}
+			if (!zone_here)
+			{
+				entity spawn_spot = get_spawn_point();
+				if (spawn_spot)
+				{
+					self.origin = spawn_spot.origin + '0 0 1';
+					self.angles = spawn_spot.angles;
+				}
+				self.zonename = "";
+			}
+		}
+	}
 
 	setorigin(self,self.origin);
 	self.fixangle = TRUE;

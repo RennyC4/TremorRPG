@@ -1176,6 +1176,13 @@ void() CSQC_Parse_Event =
 			Social_Parse(event);
 	}
 
+	// party frames + invitation (cl_social.qc)
+	if (event >= CSQC_PARTY)
+	{
+		if (event <= CSQC_PARTY_INVITE)
+			Social_Parse(event);
+	}
+
 	// guild bank (cl_guildbank.qc)
 	if (event >= CSQC_GBANK_INFO)
 	{

@@ -3216,6 +3216,1351 @@ void(float id) CSEv_SocialEmote_f =
 };
 
 // =========================================================
+// PARTY (2026-12-15): WoW-style groups of up to PARTY_MAX
+// =========================================================
+//
+// The registry is chr/parties.pty, shared by every map node of the cluster
+// like the guild file: every change reloads it, changes it and writes it
+// back in the same frame (REV-checked, atomic), then broadcasts "tr_psync"
+// so the other nodes reload and resend their players' party frames. That
+// is what lets a party survive map transfers and span maps: membership and
+// leadership live in the file, not on one node. Parties are session-only
+// in effect: disconnect / logout-to-select removes you (leader passes,
+// a party of one disbands), and a fresh login removes a stale entry left
+// by a crash, so the file never accumulates ghosts.
+//
+//   REV=12
+//   NEXTID=34
+//   [PARTY]
+//   ID=p33
+//   LEADER=RenegadeC
+//   MEMBER=RenegadeC
+//   MEMBER=...
+//
+// Frames: Party_SendState sends CSQC_PARTY (throttled to 1s, only when the
+// signature changed). Same-map members carry live health/mana; members on
+// other nodes are greyed with their zone, from the "tr_pstate" cluster
+// heartbeat each party member broadcasts every second. Sharing rules:
+// quest kill credit for party members on the same map (sv_combat.qc),
+// XP/gold split among party members within PARTY_SHARE_DIST of the kill
+// with a small group bonus (sv_expsys.qc), friendly fire off (DoDamage).
+// Loot is free-for-all, unchanged.
+
+#define PARTY_FILE "chr/parties.pty"
+#define PARTY_REGISTRY_MAX 64 // parties on the server at once
+#define PARTY_MEMBER_SLOTS 320 // PARTY_REGISTRY_MAX * PARTY_MAX
+#define PARTY_REMOTE_MAX 64 // cached other-node member states for frames
+
+string party_reg_id[PARTY_REGISTRY_MAX]; // "" = free slot
+string party_reg_leader[PARTY_REGISTRY_MAX];
+float party_reg_used[PARTY_REGISTRY_MAX];
+float party_reg_high;
+float party_rev; // REV= of the party file as last loaded (-1 = refused load)
+float party_nextid; // next party id number
+
+string pmem_name[PARTY_MEMBER_SLOTS]; // "" = free slot
+float pmem_party[PARTY_MEMBER_SLOTS]; // registry index
+float pmem_high;
+
+// Other-node member state cache (tr_pstate heartbeat), for greyed frames
+string prem_name[PARTY_REMOTE_MAX];
+string prem_zone[PARTY_REMOTE_MAX];
+float prem_level[PARTY_REMOTE_MAX];
+float prem_hp[PARTY_REMOTE_MAX];
+float prem_maxhp[PARTY_REMOTE_MAX];
+float prem_mana[PARTY_REMOTE_MAX];
+float prem_maxmana[PARTY_REMOTE_MAX];
+
+float(entity a, entity b) Party_SameParty =
+{
+	if (!a || !b)
+		return FALSE;
+	if (a.classname != "player" || b.classname != "player")
+		return FALSE;
+	if (a.party_id == "" || b.party_id == "")
+		return FALSE;
+	return (a.party_id == b.party_id);
+};
+
+void() Party_ClearRegistry =
+{
+	float i;
+	for (i = 0; i < PARTY_REGISTRY_MAX; i++)
+	{
+		party_reg_id[i] = "";
+		party_reg_leader[i] = "";
+		party_reg_used[i] = FALSE;
+	}
+	for (i = 0; i < PARTY_MEMBER_SLOTS; i++)
+	{
+		pmem_name[i] = "";
+		pmem_party[i] = -1;
+	}
+	party_reg_high = 0;
+	pmem_high = 0;
+	party_rev = 0;
+	party_nextid = 1;
+};
+
+float(string pid) Party_Find =
+{
+	float i;
+	if (pid == "")
+		return -1;
+	for (i = 0; i < party_reg_high; i++)
+	{
+		if (!party_reg_used[i])
+			continue;
+		if (party_reg_id[i] == pid)
+			return i;
+	}
+	return -1;
+};
+
+// Registry slot of a character's membership, -1 = not in a party
+float(string pname) Party_MemberSlot =
+{
+	float i;
+	if (pname == "")
+		return -1;
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "")
+			continue;
+		if (Social_SameName(pmem_name[i], pname))
+			return i;
+	}
+	return -1;
+};
+
+float(float idx) Party_Count =
+{
+	float i;
+	float n = 0;
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "")
+			continue;
+		if (pmem_party[i] == idx)
+			n = n + 1;
+	}
+	return n;
+};
+
+float() Party_ReadRev =
+{
+	float f;
+	string line;
+	f = fopen(PARTY_FILE, FILE_READ);
+	if (f < 0)
+		return -1;
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		if (substring(line, 0, 4) == "REV=")
+		{
+			fclose(f);
+			return stof(substring(line, 4, 999));
+		}
+		if (line == "[PARTY]")
+		{
+			fclose(f);
+			return 0;
+		}
+	}
+	fclose(f);
+	return 0;
+};
+
+// Read the registry file into memory (the file is the master copy)
+void() Party_Load =
+{
+	float f;
+	string line;
+	float g = -1;
+	float sep;
+	string key;
+	string value;
+	string loadfile = PARTY_FILE;
+	float from_backup = FALSE;
+
+	Party_ClearRegistry();
+
+	float live = fopen(PARTY_FILE, FILE_READ);
+	if (live >= 0)
+	{
+		fclose(live);
+		if (!SaveFile_VerifyFileChecksum(PARTY_FILE))
+		{
+			if (SaveFile_VerifyFileChecksum(strcat(PARTY_FILE, ".bak")))
+			{
+				loadfile = strcat(PARTY_FILE, ".bak");
+				from_backup = TRUE;
+				print("^3Social: party file failed its checksum, loading the backup\n");
+			}
+			else
+			{
+				print("^1Social: party file and its backup failed their checksums, refusing to load\n");
+				party_rev = -1; // Party_Save refuses to overwrite it
+				return;
+			}
+		}
+	}
+	else
+	{
+		float bak = fopen(strcat(PARTY_FILE, ".bak"), FILE_READ);
+		if (bak < 0)
+			return; // no parties yet
+		fclose(bak);
+		if (SaveFile_VerifyFileChecksum(strcat(PARTY_FILE, ".bak")))
+		{
+			loadfile = strcat(PARTY_FILE, ".bak");
+			from_backup = TRUE;
+		}
+		else
+		{
+			print("^1Social: no live party file and its backup failed its checksum, refusing to load\n");
+			party_rev = -1;
+			return;
+		}
+	}
+
+	f = fopen(loadfile, FILE_READ);
+	if (f < 0)
+		return;
+
+	while ((line = fgets(f)))
+	{
+		line = Social_StripCR(line);
+		if (line == "")
+			continue;
+		if (substring(line, 0, 4) == "REV=")
+		{
+			party_rev = stof(substring(line, 4, 999));
+			continue;
+		}
+		if (substring(line, 0, 7) == "NEXTID=")
+		{
+			party_nextid = stof(substring(line, 7, 999));
+			if (party_nextid < 1)
+				party_nextid = 1;
+			continue;
+		}
+		if (line == "[PARTY]")
+		{
+			g = -1;
+			if (party_reg_high < PARTY_REGISTRY_MAX)
+			{
+				g = party_reg_high;
+				party_reg_high = party_reg_high + 1;
+				party_reg_used[g] = TRUE;
+			}
+			continue;
+		}
+		if (g < 0)
+			continue;
+		sep = strstrofs(line, "=", 0);
+		if (sep < 0)
+			continue;
+		key = substring(line, 0, sep);
+		value = substring(line, sep + 1, strlen(line) - sep - 1);
+		if (key == "ID")
+			party_reg_id[g] = value;
+		else if (key == "LEADER")
+			party_reg_leader[g] = value;
+		else if (key == "MEMBER")
+		{
+			if (value == "")
+				continue;
+			if (Party_MemberSlot(value) >= 0)
+				continue; // a character is in at most one party: keep the first
+			if (Party_Count(g) >= PARTY_MAX)
+				continue;
+			if (pmem_high >= PARTY_MEMBER_SLOTS)
+				continue;
+			pmem_name[pmem_high] = value;
+			pmem_party[pmem_high] = g;
+			pmem_high = pmem_high + 1;
+		}
+	}
+	fclose(f);
+
+	// Drop parties with no id, no leader or fewer than two members: a party
+	// of one is not a party (it disbands when it shrinks to one)
+	float i;
+	float m;
+	for (i = 0; i < party_reg_high; i++)
+	{
+		if (!party_reg_used[i])
+			continue;
+		if (party_reg_id[i] != "")
+		{
+			if (party_reg_leader[i] != "")
+			{
+				if (Party_Count(i) >= 2)
+					continue;
+			}
+		}
+		party_reg_used[i] = FALSE;
+		party_reg_id[i] = "";
+		party_reg_leader[i] = "";
+		for (m = 0; m < pmem_high; m++)
+		{
+			if (pmem_party[m] == i)
+			{
+				pmem_name[m] = "";
+				pmem_party[m] = -1;
+			}
+		}
+	}
+
+	if (from_backup)
+	{
+		float live_rev = Party_ReadRev();
+		party_rev = (live_rev < 0) ? 0 : live_rev;
+		// written back by the next Party_Save; frames work from memory now
+	}
+};
+
+// Write the registry atomically with a REV check (same pattern as Guild_Save)
+float() Party_Save =
+{
+	float f;
+	float i;
+	float m;
+	float newrev = party_rev + 1;
+	string tmp = SaveFile_TempName(PARTY_FILE);
+
+	if (party_rev < 0)
+		return FALSE; // refused load: never overwrite the corrupt file
+
+	f = fopen(tmp, FILE_WRITE);
+	if (f < 0)
+	{
+		print("^1Social: can't write ", PARTY_FILE, "\n");
+		return FALSE;
+	}
+	fputs(f, sprintf("REV=%g\n", newrev));
+	fputs(f, sprintf("NEXTID=%g\n", party_nextid));
+	for (i = 0; i < party_reg_high; i++)
+	{
+		if (!party_reg_used[i])
+			continue;
+		fputs(f, "[PARTY]\n");
+		fputs(f, "ID=", party_reg_id[i], "\n");
+		fputs(f, "LEADER=", party_reg_leader[i], "\n");
+		for (m = 0; m < pmem_high; m++)
+		{
+			if (pmem_name[m] == "")
+				continue;
+			if (pmem_party[m] != i)
+				continue;
+			fputs(f, "MEMBER=", pmem_name[m], "\n");
+		}
+		fputs(f, "\n");
+	}
+	fclose(f);
+
+	float rev = Party_ReadRev();
+	if (rev >= 0)
+	{
+		if (rev != party_rev)
+		{
+			fremove(tmp);
+			print("^1Social: party file changed on another node, not overwriting\n");
+			return FALSE;
+		}
+	}
+	if (!SaveFile_CommitFile(PARTY_FILE))
+	{
+		fremove(tmp);
+		print("^1Social: can't write ", PARTY_FILE, "\n");
+		return FALSE;
+	}
+	party_rev = newrev;
+	return TRUE;
+};
+
+// One member's frame data: local entity if on this node, else the remote cache
+entity(string pname) Party_LocalMember =
+{
+	return Social_FindPlayer(pname);
+};
+
+float(string pname) Party_RemoteSlot =
+{
+	float i;
+	for (i = 0; i < PARTY_REMOTE_MAX; i++)
+	{
+		if (prem_name[i] == "")
+			continue;
+		if (Social_SameName(prem_name[i], pname))
+			return i;
+	}
+	return -1;
+};
+
+// Send one player their party frames (CSQC_PARTY). Throttled by the caller;
+// unchanged state is not resent unless force.
+void(entity p, float force) Party_SendState =
+{
+	float slot;
+	float idx;
+	float i;
+	float n;
+	entity e;
+	string sig;
+	string leader;
+
+	if (!Net_IsClient(p))
+		return;
+
+	slot = Party_MemberSlot(p.loginname);
+	if (slot < 0)
+	{
+		if (!force && p.party_last_sig == "none")
+			return;
+		p.party_last_sig = "none";
+		p.party_id = "";
+		p.party_leader = FALSE;
+		msg_entity = p;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_PARTY);
+		WriteByte(MSG_MULTICAST, 0);
+		WriteString(MSG_MULTICAST, "");
+		multicast('0 0 0', MULTICAST_ONE_R);
+		return;
+	}
+
+	idx = pmem_party[slot];
+	leader = party_reg_leader[idx];
+	p.party_id = party_reg_id[idx];
+	p.party_leader = Social_SameName(leader, p.loginname);
+
+	// Signature first, so unchanged frames cost no packet
+	sig = strcat(party_reg_id[idx], ":", leader);
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "")
+			continue;
+		if (pmem_party[i] != idx)
+			continue;
+		e = Party_LocalMember(pmem_name[i]);
+		if (e)
+		{
+			sig = strcat(sig, sprintf(":%s,%g,%g,%g,%g,%g,", pmem_name[i], e.level, ceil(e.health), e.max_health, ceil(e.mana), e.max_mana));
+			sig = strcat(sig, e.zonename, ",", ftos(vlen(e.origin - p.origin) <= PARTY_SHARE_DIST));
+		}
+		else
+		{
+			float r = Party_RemoteSlot(pmem_name[i]);
+			if (r >= 0)
+			{
+				sig = strcat(sig, sprintf(":%s,r,%g,%g,%g,%g,%g,", pmem_name[i], prem_level[r], prem_hp[r], prem_maxhp[r], prem_mana[r], prem_maxmana[r]));
+				sig = strcat(sig, prem_zone[r]);
+			}
+			else
+				sig = strcat(sig, ":", pmem_name[i], ",?");
+		}
+	}
+	if (!force && sig == p.party_last_sig)
+		return;
+	p.party_last_sig = sig;
+
+	n = Party_Count(idx);
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_PARTY);
+	WriteByte(MSG_MULTICAST, n);
+	WriteString(MSG_MULTICAST, leader);
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "")
+			continue;
+		if (pmem_party[i] != idx)
+			continue;
+		e = Party_LocalMember(pmem_name[i]);
+		WriteString(MSG_MULTICAST, pmem_name[i]);
+		WriteByte(MSG_MULTICAST, Social_SameName(leader, pmem_name[i]));
+		if (e)
+		{
+			WriteByte(MSG_MULTICAST, TRUE); // same map
+			WriteByte(MSG_MULTICAST, vlen(e.origin - p.origin) <= PARTY_SHARE_DIST);
+			WriteShort(MSG_MULTICAST, e.level);
+			WriteFloat(MSG_MULTICAST, ceil(e.health));
+			WriteFloat(MSG_MULTICAST, e.max_health);
+			WriteFloat(MSG_MULTICAST, ceil(e.mana));
+			WriteFloat(MSG_MULTICAST, e.max_mana);
+			WriteString(MSG_MULTICAST, e.zonename);
+		}
+		else
+		{
+			float r = Party_RemoteSlot(pmem_name[i]);
+			WriteByte(MSG_MULTICAST, FALSE); // other map: greyed, zone shown
+			WriteByte(MSG_MULTICAST, FALSE);
+			if (r >= 0)
+			{
+				WriteShort(MSG_MULTICAST, prem_level[r]);
+				WriteFloat(MSG_MULTICAST, prem_hp[r]);
+				WriteFloat(MSG_MULTICAST, prem_maxhp[r]);
+				WriteFloat(MSG_MULTICAST, prem_mana[r]);
+				WriteFloat(MSG_MULTICAST, prem_maxmana[r]);
+				WriteString(MSG_MULTICAST, prem_zone[r]);
+			}
+			else
+			{
+				WriteShort(MSG_MULTICAST, 0);
+				WriteFloat(MSG_MULTICAST, -1);
+				WriteFloat(MSG_MULTICAST, 0);
+				WriteFloat(MSG_MULTICAST, -1);
+				WriteFloat(MSG_MULTICAST, 0);
+				WriteString(MSG_MULTICAST, "");
+			}
+		}
+	}
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Refresh every local player's party fields + frames from the registry in memory
+void() Party_RefreshLocal =
+{
+	entity e;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.loggedin)
+			continue;
+		Party_SendState(e, FALSE);
+	}
+};
+
+// Save + tell the other nodes + refresh local frames. FALSE = lost a race,
+// registry reloaded; the caller tells the player to try again.
+float() Party_Commit =
+{
+	if (!Party_Save())
+	{
+		Party_Load();
+		Party_RefreshLocal();
+		return FALSE;
+	}
+	clusterevent("", Social_NodeToken(), "tr_psync", "");
+	Party_RefreshLocal();
+	return TRUE;
+};
+
+// A line for every member of a party, all map nodes (local now, cluster for the rest)
+void(string pid, string text) Party_NotifyMembers =
+{
+	entity e;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.loggedin)
+			continue;
+		if (e.party_id != pid)
+			continue;
+		Social_Notify(e, text);
+	}
+	clusterevent("", Social_NodeToken(), "tr_pnote", strcat(pid, ":", text));
+};
+
+void(entity p, string inviter) Party_SendInvite =
+{
+	if (!Net_IsClient(p))
+		return;
+	msg_entity = p;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_PARTY_INVITE);
+	WriteString(MSG_MULTICAST, inviter);
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+void(entity p) Party_ClearInvite =
+{
+	p.pinvite_from = "";
+	p.pinvite_party = "";
+	p.pinvite_expire = 0;
+	Party_SendInvite(p, "");
+};
+
+// Remove a character from their party in the loaded registry. Leadership
+// passes to the next member; a party left with one member disbands.
+// Returns the party id they were in ("" = they were not in one). The caller
+// commits and notifies. member_names_out is not a thing in QC, so callers
+// that must message the old roster capture it before calling this.
+string(string pname) Party_RemoveName =
+{
+	float slot = Party_MemberSlot(pname);
+	float idx;
+	string pid;
+	float i;
+
+	if (slot < 0)
+		return "";
+	idx = pmem_party[slot];
+	pid = party_reg_id[idx];
+	pmem_name[slot] = "";
+	pmem_party[slot] = -1;
+
+	if (Party_Count(idx) <= 1)
+	{
+		// Disband: free the last member too
+		for (i = 0; i < pmem_high; i++)
+		{
+			if (pmem_party[i] == idx)
+			{
+				pmem_name[i] = "";
+				pmem_party[i] = -1;
+			}
+		}
+		party_reg_used[idx] = FALSE;
+		party_reg_id[idx] = "";
+		party_reg_leader[idx] = "";
+		return pid;
+	}
+
+	if (Social_SameName(party_reg_leader[idx], pname))
+	{
+		// Leadership passes to the next member in join order
+		for (i = 0; i < pmem_high; i++)
+		{
+			if (pmem_name[i] == "")
+				continue;
+			if (pmem_party[i] != idx)
+				continue;
+			party_reg_leader[idx] = pmem_name[i];
+			break;
+		}
+	}
+	return pid;
+};
+
+// Names of a party's members in the loaded registry, ":" joined (for notices
+// after a removal/disband, when the roster is already gone from memory)
+string(float idx) Party_RosterNames =
+{
+	string out = "";
+	float i;
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "")
+			continue;
+		if (pmem_party[i] != idx)
+			continue;
+		if (out == "")
+			out = pmem_name[i];
+		else
+			out = strcat(out, ":", pmem_name[i]);
+	}
+	return out;
+};
+
+void(string names, string text) Party_NotifyNames =
+{
+	float i;
+	float n = tokenizebyseparator(names, ":");
+	string list[PARTY_MAX];
+	if (n > PARTY_MAX)
+		n = PARTY_MAX;
+	for (i = 0; i < n; i++)
+		list[i] = argv(i);
+	for (i = 0; i < n; i++)
+		Social_NotifyName(list[i], text);
+};
+
+// Create a party led by leadername in the loaded registry. Registry index or -1.
+float(string leadername) Party_Create =
+{
+	float idx = -1;
+	float i;
+	for (i = 0; i < party_reg_high; i++)
+	{
+		if (!party_reg_used[i])
+		{
+			idx = i;
+			break;
+		}
+	}
+	if (idx < 0)
+	{
+		if (party_reg_high >= PARTY_REGISTRY_MAX)
+			return -1;
+		idx = party_reg_high;
+		party_reg_high = party_reg_high + 1;
+	}
+	if (pmem_high >= PARTY_MEMBER_SLOTS)
+		return -1;
+	party_reg_used[idx] = TRUE;
+	party_reg_id[idx] = sprintf("p%g", party_nextid);
+	party_nextid = party_nextid + 1;
+	party_reg_leader[idx] = leadername;
+	pmem_name[pmem_high] = leadername;
+	pmem_party[pmem_high] = idx;
+	pmem_high = pmem_high + 1;
+	return idx;
+};
+
+float(float idx, string pname) Party_AddMember =
+{
+	if (Party_Count(idx) >= PARTY_MAX)
+		return FALSE;
+	if (pmem_high >= PARTY_MEMBER_SLOTS)
+		return FALSE;
+	pmem_name[pmem_high] = pname;
+	pmem_party[pmem_high] = idx;
+	pmem_high = pmem_high + 1;
+	return TRUE;
+};
+
+// The invitation lands on the invitee (this node). TRUE = shown.
+float(entity target, string inviter, string pid) Party_ReceiveInvite =
+{
+	if (target.pinvite_from != "")
+	{
+		if (target.pinvite_expire >= time)
+			return FALSE;
+	}
+	target.pinvite_from = inviter;
+	target.pinvite_party = pid;
+	target.pinvite_expire = time + PARTY_INVITE_TIME;
+	Party_SendInvite(target, inviter);
+	Social_Notify(target, sprintf("^5%s ^7invites you to join their party.", inviter));
+	return TRUE;
+};
+
+void(string who) CSEv_PartyInvite_s =
+{
+	entity e;
+	float slot;
+	float idx;
+	string pid = "";
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+	who = strtrim(who);
+	if (who == "" || strlen(who) > CHARNAME_MAX || !CharName_IsSafe(who))
+		return;
+	if (Social_SameName(who, self.loginname))
+	{
+		Social_Notify(self, "^1You can't invite yourself to a party.");
+		return;
+	}
+
+	Party_Load();
+	slot = Party_MemberSlot(self.loginname);
+	if (slot >= 0)
+	{
+		idx = pmem_party[slot];
+		if (!Social_SameName(party_reg_leader[idx], self.loginname))
+		{
+			Social_Notify(self, "^3Only the party leader can invite players.");
+			return;
+		}
+		if (Party_Count(idx) >= PARTY_MAX)
+		{
+			Social_Notify(self, "^3Your party is full.");
+			return;
+		}
+		pid = party_reg_id[idx];
+	}
+	if (Party_MemberSlot(who) >= 0)
+	{
+		Social_Notify(self, sprintf("^3%s is already in a party.", who));
+		return;
+	}
+
+	e = Social_FindPlayer(who);
+	if (e)
+	{
+		if (!Party_ReceiveInvite(e, self.loginname, pid))
+		{
+			Social_Notify(self, sprintf("^3%s already has a party invitation pending.", e.loginname));
+			return;
+		}
+		Social_Notify(self, sprintf("^7Party invitation sent to ^5%s^7.", e.loginname));
+		return;
+	}
+
+	// Maybe on another map node: that node answers with "tr_pinvres"
+	self.pinvite_wait_name = who;
+	self.pinvite_wait_time = time + SOCIAL_INVITE_WAIT;
+	clusterevent("", self.loginname, "tr_pinvite", strcat(who, ":", pid));
+};
+
+void(float accept) CSEv_PartyAnswer_f =
+{
+	string inviter;
+	string pid;
+	float idx;
+	float slot;
+	string roster;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	inviter = self.pinvite_from;
+	pid = self.pinvite_party;
+	if (inviter == "" || self.pinvite_expire < time)
+	{
+		Party_ClearInvite(self);
+		return;
+	}
+	Party_ClearInvite(self);
+
+	if (!accept)
+	{
+		Social_Notify(self, sprintf("^7You declined ^5%s^7's party invitation.", inviter));
+		Social_NotifyName(inviter, sprintf("^5%s ^7declines your party invitation.", self.loginname));
+		return;
+	}
+
+	Party_Load();
+	if (Party_MemberSlot(self.loginname) >= 0)
+	{
+		Social_Notify(self, "^3You are already in a party.");
+		Social_NotifyName(inviter, sprintf("^3%s could not join your party.", self.loginname));
+		return;
+	}
+
+	if (pid != "")
+	{
+		idx = Party_Find(pid);
+		if (idx < 0)
+		{
+			Social_Notify(self, "^3That party no longer exists.");
+			return;
+		}
+		if (!Social_SameName(party_reg_leader[idx], inviter))
+		{
+			Social_Notify(self, "^3That party's leader has changed.");
+			return;
+		}
+	}
+	else
+	{
+		// A new party with the inviter as leader, unless they formed one since
+		slot = Party_MemberSlot(inviter);
+		if (slot >= 0)
+		{
+			idx = pmem_party[slot];
+			if (!Social_SameName(party_reg_leader[idx], inviter))
+			{
+				Social_Notify(self, sprintf("^3%s is no longer a party leader.", inviter));
+				return;
+			}
+		}
+		else
+		{
+			idx = Party_Create(inviter);
+			if (idx < 0)
+			{
+				Social_Notify(self, "^3The party could not be formed. Try again.");
+				return;
+			}
+		}
+	}
+
+	if (Party_Count(idx) >= PARTY_MAX)
+	{
+		Social_Notify(self, "^3That party is full.");
+		Social_NotifyName(inviter, sprintf("^3%s could not join your party, it is full.", self.loginname));
+		return;
+	}
+	if (!Party_AddMember(idx, self.loginname))
+	{
+		Social_Notify(self, "^3The party could not be formed. Try again.");
+		return;
+	}
+	roster = Party_RosterNames(idx);
+	if (!Party_Commit())
+	{
+		Social_Notify(self, "^3The party changed on another map. Try again.");
+		return;
+	}
+	Party_NotifyNames(roster, sprintf("^5%s ^7has joined the party.", self.loginname));
+};
+
+void() CSEv_PartyLeave =
+{
+	float slot;
+	float idx;
+	string roster;
+	string pid;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	Party_Load();
+	slot = Party_MemberSlot(self.loginname);
+	if (slot < 0)
+	{
+		Social_Notify(self, "^3You are not in a party.");
+		return;
+	}
+	idx = pmem_party[slot];
+	roster = Party_RosterNames(idx);
+	pid = Party_RemoveName(self.loginname);
+	if (!Party_Commit())
+	{
+		Social_Notify(self, "^3The party changed on another map. Try again.");
+		return;
+	}
+	Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", self.loginname));
+};
+
+void(string who) CSEv_PartyKick_s =
+{
+	float slot;
+	float idx;
+	string roster;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+	who = strtrim(who);
+	if (who == "" || strlen(who) > CHARNAME_MAX || !CharName_IsSafe(who))
+		return;
+	if (Social_SameName(who, self.loginname))
+	{
+		Social_Notify(self, "^3Use Leave Party to leave your own party.");
+		return;
+	}
+
+	Party_Load();
+	slot = Party_MemberSlot(self.loginname);
+	if (slot < 0)
+	{
+		Social_Notify(self, "^3You are not in a party.");
+		return;
+	}
+	idx = pmem_party[slot];
+	if (!Social_SameName(party_reg_leader[idx], self.loginname))
+	{
+		Social_Notify(self, "^3Only the party leader can remove players.");
+		return;
+	}
+	slot = Party_MemberSlot(who);
+	if (slot < 0 || pmem_party[slot] != idx)
+	{
+		Social_Notify(self, sprintf("^3%s is not in your party.", who));
+		return;
+	}
+	roster = Party_RosterNames(idx);
+	Party_RemoveName(who);
+	if (!Party_Commit())
+	{
+		Social_Notify(self, "^3The party changed on another map. Try again.");
+		return;
+	}
+	Party_NotifyNames(roster, sprintf("^5%s ^7has been removed from the party.", who));
+};
+
+void(string who) CSEv_PartyPromote_s =
+{
+	float slot;
+	float idx;
+	string roster;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+	who = strtrim(who);
+	if (who == "" || strlen(who) > CHARNAME_MAX || !CharName_IsSafe(who))
+		return;
+
+	Party_Load();
+	slot = Party_MemberSlot(self.loginname);
+	if (slot < 0)
+	{
+		Social_Notify(self, "^3You are not in a party.");
+		return;
+	}
+	idx = pmem_party[slot];
+	if (!Social_SameName(party_reg_leader[idx], self.loginname))
+	{
+		Social_Notify(self, "^3Only the party leader can promote a new leader.");
+		return;
+	}
+	slot = Party_MemberSlot(who);
+	if (slot < 0 || pmem_party[slot] != idx)
+	{
+		Social_Notify(self, sprintf("^3%s is not in your party.", who));
+		return;
+	}
+	party_reg_leader[idx] = pmem_name[slot];
+	roster = Party_RosterNames(idx);
+	if (!Party_Commit())
+	{
+		Social_Notify(self, "^3The party changed on another map. Try again.");
+		return;
+	}
+	Party_NotifyNames(roster, sprintf("^5%s ^7is now the party leader.", who));
+};
+
+void() CSEv_PartyDisband =
+{
+	float slot;
+	float idx;
+	string roster;
+	float i;
+
+	if (!Social_CanAct(self))
+		return;
+	if (!Social_FloodOk(self))
+		return;
+
+	Party_Load();
+	slot = Party_MemberSlot(self.loginname);
+	if (slot < 0)
+	{
+		Social_Notify(self, "^3You are not in a party.");
+		return;
+	}
+	idx = pmem_party[slot];
+	if (!Social_SameName(party_reg_leader[idx], self.loginname))
+	{
+		Social_Notify(self, "^3Only the party leader can disband the party.");
+		return;
+	}
+	roster = Party_RosterNames(idx);
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_party[i] == idx)
+		{
+			pmem_name[i] = "";
+			pmem_party[i] = -1;
+		}
+	}
+	party_reg_used[idx] = FALSE;
+	party_reg_id[idx] = "";
+	party_reg_leader[idx] = "";
+	if (!Party_Commit())
+	{
+		Social_Notify(self, "^3The party changed on another map. Try again.");
+		return;
+	}
+	Party_NotifyNames(roster, "^3Your party has been disbanded.");
+};
+
+// Party chat: local members now, other nodes through the cluster
+void(entity p, string text) Party_Chat =
+{
+	entity e;
+	if (p.party_id == "")
+	{
+		Social_Notify(p, "^xFF0You are not in a party.");
+		return;
+	}
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.loggedin)
+			continue;
+		if (e.party_id != p.party_id)
+			continue;
+		Chat_Send(e, CHATTYPE_PARTY, p.loginname, text, world);
+	}
+	clusterevent("", p.loginname, "tr_pchat", strcat(p.party_id, ":", text));
+	print(strcat("[Party] ", p.loginname, ": ", text, "\n"));
+};
+
+// "/party ..." typed in chat (sv_chat.qc intercepts before channel dispatch)
+float(entity p, string text) Party_HandleChatCommand =
+{
+	string low = strtolower(text);
+	string rest;
+	float sp;
+
+	if (low != "/party")
+	{
+		if (substring(low, 0, 7) != "/party ")
+			return FALSE;
+	}
+	rest = strtrim(substring(text, 6, strlen(text) - 6));
+	low = strtolower(rest);
+	sp = strstrofs(low, " ", 0);
+
+	// Run the handler as the player: the CSEv handlers read self
+	entity oldself = self;
+	self = p;
+	if (low == "" || low == "help")
+	{
+		Social_Notify(p, "^xFF0Party: /party invite <name>, /party kick <name>, /party promote <name>");
+		Social_Notify(p, "^xFF0/party leave, /party disband. Chat with /p <message>.");
+	}
+	else if (low == "leave")
+		CSEv_PartyLeave();
+	else if (low == "disband")
+		CSEv_PartyDisband();
+	else if (substring(low, 0, 7) == "invite ")
+		CSEv_PartyInvite_s(strtrim(substring(rest, 7, strlen(rest) - 7)));
+	else if (substring(low, 0, 5) == "kick ")
+		CSEv_PartyKick_s(strtrim(substring(rest, 5, strlen(rest) - 5)));
+	else if (substring(low, 0, 8) == "promote ")
+		CSEv_PartyPromote_s(strtrim(substring(rest, 8, strlen(rest) - 8)));
+	else
+		Social_Notify(p, "^xFF0Usage: /party invite|kick|promote <name>, /party leave, /party disband");
+	self = oldself;
+	return TRUE;
+};
+
+// Heartbeat for other nodes' frames: name is the cluster "from"
+void(entity p) Party_BroadcastState =
+{
+	if (p.party_id == "")
+		return;
+	clusterevent("", p.loginname, "tr_pstate", sprintf("%s:%g:%g:%g:%g:%g:%s", p.party_id, p.level, ceil(p.health), p.max_health, ceil(p.mana), p.max_mana, p.zonename));
+};
+
+// Character loaded (Social_PlayerLoaded). fresh = a real login: a registry
+// entry for this character is stale (disconnect removes you), so drop it.
+// A map transfer (fresh FALSE) keeps the party, which is the point.
+void(entity p, float fresh) Party_PlayerLoaded =
+{
+	float slot;
+	float idx;
+	string roster;
+
+	p.pinvite_from = "";
+	p.pinvite_party = "";
+	p.pinvite_expire = 0;
+	p.pinvite_wait_name = "";
+	p.party_last_sig = "";
+	p.party_next_update = 0;
+
+	Party_Load();
+	slot = Party_MemberSlot(p.loginname);
+	if (slot >= 0 && fresh)
+	{
+		idx = pmem_party[slot];
+		roster = Party_RosterNames(idx);
+		Party_RemoveName(p.loginname);
+		if (Party_Commit())
+			Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", p.loginname));
+		Party_Load();
+	}
+	Party_SendState(p, TRUE);
+	Party_BroadcastState(p);
+	// Other local members' frames now show this player same-map again
+	Party_RefreshLocal();
+};
+
+// Leaving for good: disconnect or logout-to-select (Social_PlayerLeft).
+// Map transfers never reach here, so the party survives them.
+void(entity p) Party_PlayerLeft =
+{
+	float slot;
+	float idx;
+	string roster;
+	string pname = p.loginname;
+
+	if (pname != "")
+	{
+		if (p.pinvite_from != "")
+			Social_NotifyName(p.pinvite_from, sprintf("^3Your party invitation to ^5%s ^7was withdrawn.", pname));
+		Party_Load();
+		slot = Party_MemberSlot(pname);
+		if (slot >= 0)
+		{
+			idx = pmem_party[slot];
+			roster = Party_RosterNames(idx);
+			Party_RemoveName(pname);
+			if (Party_Commit())
+				Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", pname));
+		}
+	}
+	p.party_id = "";
+	p.party_leader = FALSE;
+	p.pinvite_from = "";
+	p.pinvite_party = "";
+	p.pinvite_expire = 0;
+	p.pinvite_wait_name = "";
+	p.party_last_sig = "";
+};
+
+// Name-reuse / deleted character: no party entry may carry over
+void(string pname) Party_PurgeName =
+{
+	Party_Load();
+	if (Party_MemberSlot(pname) >= 0)
+	{
+		Party_RemoveName(pname);
+		Party_Commit();
+	}
+};
+
+// Every frame for logged in players (Social_Think)
+void(entity p) Party_Think =
+{
+	if (p.pinvite_wait_name != "")
+	{
+		if (time > p.pinvite_wait_time)
+		{
+			Social_Notify(p, sprintf("^3%s is not online.", p.pinvite_wait_name));
+			p.pinvite_wait_name = "";
+		}
+	}
+	if (p.pinvite_from != "")
+	{
+		if (time > p.pinvite_expire)
+		{
+			Social_Notify(p, sprintf("^3The party invitation from ^5%s ^7has expired.", p.pinvite_from));
+			Social_NotifyName(p.pinvite_from, sprintf("^3Your party invitation to ^5%s ^7has expired.", p.loginname));
+			Party_ClearInvite(p);
+		}
+	}
+	if (p.party_id != "")
+	{
+		if (time > p.party_next_update)
+		{
+			p.party_next_update = time + 1;
+			Party_Load();
+			Party_SendState(p, FALSE);
+			Party_BroadcastState(p);
+		}
+	}
+};
+
+// Party cluster events (SV_ParseClusterEvent). TRUE = it was one of them.
+float(string from, string cmd, string info) Party_ClusterEvent =
+{
+	entity e;
+	string who;
+	string pid;
+	string text;
+	float r;
+	float i;
+
+	// The registry changed on another node: reload + refresh local frames
+	if (cmd == "tr_psync")
+	{
+		if (from == Social_NodeToken())
+			return TRUE;
+		Party_Load();
+		Party_RefreshLocal();
+		return TRUE;
+	}
+
+	// A line for every member of a party. info = partyid:text
+	if (cmd == "tr_pnote")
+	{
+		if (from == Social_NodeToken())
+			return TRUE;
+		pid = Social_Part(info, 0);
+		text = Social_Rest(info, 1);
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			if (e.party_id != pid)
+				continue;
+			Social_Notify(e, text);
+		}
+		return TRUE;
+	}
+
+	// Party chat from another node. from = sender, info = partyid:text
+	if (cmd == "tr_pchat")
+	{
+		if (Social_FindPlayer(from))
+			return TRUE; // sent from this node: its members got it directly
+		pid = Social_Part(info, 0);
+		text = Social_Rest(info, 1);
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			if (e.party_id != pid)
+				continue;
+			Chat_Send(e, CHATTYPE_PARTY, from, text, world);
+		}
+		return TRUE;
+	}
+
+	// Member heartbeat from another node. from = member,
+	// info = partyid:level:hp:maxhp:mana:maxmana:zone
+	if (cmd == "tr_pstate")
+	{
+		if (Social_FindPlayer(from))
+			return TRUE; // local member: frames read the entity directly
+		r = Party_RemoteSlot(from);
+		if (r < 0)
+		{
+			for (i = 0; i < PARTY_REMOTE_MAX; i++)
+			{
+				if (prem_name[i] == "")
+				{
+					r = i;
+					break;
+				}
+			}
+		}
+		if (r < 0)
+			return TRUE;
+		prem_name[r] = from;
+		prem_level[r] = stof(Social_Part(info, 1));
+		prem_hp[r] = stof(Social_Part(info, 2));
+		prem_maxhp[r] = stof(Social_Part(info, 3));
+		prem_mana[r] = stof(Social_Part(info, 4));
+		prem_maxmana[r] = stof(Social_Part(info, 5));
+		prem_zone[r] = Social_Rest(info, 6);
+		// Refresh local members of that party (signature check drops no-ops)
+		pid = Social_Part(info, 0);
+		Party_Load();
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!e.loggedin)
+				continue;
+			if (e.party_id != pid)
+				continue;
+			Party_SendState(e, FALSE);
+		}
+		return TRUE;
+	}
+
+	// from invites a player of another node. info = invitee:partyid
+	if (cmd == "tr_pinvite")
+	{
+		who = Social_Part(info, 0);
+		pid = Social_Rest(info, 1);
+		e = Social_FindPlayer(who);
+		if (!e)
+			return TRUE;
+		if (Social_FindPlayer(from))
+			return TRUE; // the inviter is here too, handled directly
+		Party_Load();
+		if (Party_MemberSlot(who) >= 0)
+			text = sprintf("^3%s is already in a party.", e.loginname);
+		else if (!Party_ReceiveInvite(e, from, pid))
+			text = sprintf("^3%s already has a party invitation pending.", e.loginname);
+		else
+			text = sprintf("^7Party invitation sent to ^5%s^7.", e.loginname);
+		clusterevent("", e.loginname, "tr_pinvres", strcat(from, ":", text));
+		return TRUE;
+	}
+
+	// Answer to tr_pinvite. info = inviter:text
+	if (cmd == "tr_pinvres")
+	{
+		e = Social_FindPlayer(Social_Part(info, 0));
+		if (!e)
+			return TRUE;
+		if (Social_SameName(e.pinvite_wait_name, from))
+			e.pinvite_wait_name = "";
+		Social_Notify(e, Social_Rest(info, 1));
+		return TRUE;
+	}
+
+	return FALSE;
+};
+
+// =========================================================
 // SOCIAL SCREEN
 // =========================================================
 
@@ -3268,6 +4613,13 @@ void(entity p) Social_SendAll =
 	}
 
 	Marriage_SendState(p);
+	Party_Load();
+	Party_SendState(p, TRUE);
+	if (p.pinvite_from != "")
+	{
+		if (p.pinvite_expire >= time)
+			Party_SendInvite(p, p.pinvite_from);
+	}
 };
 
 // called from CSQC ("show_social" console command + button)
@@ -3456,6 +4808,7 @@ void(entity p, float fresh) Social_PlayerLoaded =
 		Marriage_ClearDivorce(p);
 	}
 
+	Party_PlayerLoaded(p, fresh); // party frames; fresh login drops a stale entry, transfer keeps it
 	Guild_SendInfo(p, FALSE); // the client needs its own guild and rank (right-click menu)
 	Marriage_Repair(p); // a spouse who divorced us (or whose character is gone) while we were away
 	Marriage_SendState(p); // the client needs its own spouse (right-click menu, Social screen)
@@ -3487,6 +4840,7 @@ void(entity p, float fresh) Social_PlayerLoaded =
 void(entity p) Social_PurgeNewCharacter =
 {
 	string gname = "";
+	Party_PurgeName(p.loginname); // no party entry may carry over to a reused name
 	float m;
 
 	// Nothing may carry over from a deleted character with the same name — including a marriage
@@ -3542,6 +4896,7 @@ void(string pname) Social_PurgeDeletedCharacter =
 	string gname = "";
 	float m;
 
+	Party_PurgeName(pname);
 	Guild_Load();
 	m = Guild_MemberSlot(pname);
 	if (m >= 0)
@@ -3650,6 +5005,7 @@ void(entity p) Social_PlayerLeft =
 	// saves (and folds) in SetChangeParms before the client leaves this node — the disconnect
 	// save above folds the seconds since then, so nothing is lost. The new node restarts the
 	// clock in Social_PlayerLoaded.
+	Party_PlayerLeft(p); // disconnect / logout removes you; transfers never reach here
 	Chat_PlayerLeft(p); // sv_chat.qc
 };
 
@@ -3659,6 +5015,7 @@ void(entity p) Social_Think =
 	entity opp;
 
 	Chat_Think(p); // whisper to another map node that nobody answered (sv_chat.qc)
+	Party_Think(p); // invite expiry + throttled party frame state
 
 	if (p.ginvite_wait_name != "")
 	{
@@ -3803,6 +5160,10 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 
 	// Whispers and guild / officer chat (sv_chat.qc)
 	if (Chat_ClusterEvent(from, cmd, info))
+		return;
+
+	// Party registry / frames / chat (above)
+	if (Party_ClusterEvent(from, cmd, info))
 		return;
 
 	// Admin kicks from another map node (sv_admin.qc)
