@@ -93,6 +93,8 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_GOLD_BANK, EV_FLOAT, gold_bank);
 	clientstat(STAT_LEVITATE, EV_FLOAT, levitate_finished);
 	clientstat(STAT_ONFIRE, EV_FLOAT, onfire_finished); // "On Fire" burn end time (sv_magic.qc), debuff icon (cl_social.qc)
+	clientstat(STAT_HEALTHPOT, EV_FLOAT, healthpot_buff_finished); // health potion HoT end, buff icon (cl_social.qc)
+	clientstat(STAT_MANAPOT, EV_FLOAT, manapot_buff_finished); // mana potion HoT end, buff icon (cl_social.qc)
 
 	clientstat(STAT_HELMETNAME, EV_STRING, helmetname);
 	clientstat(STAT_HELMETVALUE, EV_FLOAT, helmetvalue);

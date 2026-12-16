@@ -2331,12 +2331,14 @@ string motd; // server motd text
 .float healthpot_heal_remaining;  // how much left to heal from this use
 .float healthpot_heal_rate;       // how much per tick
 .float healthpot_finished;
+.float healthpot_buff_finished; // when the heal-over-time ends, networked as STAT_HEALTHPOT for the buff icon
 // health potion
 
 // mana potion
 .float manapot_heal_remaining;  // how much left to heal from this use
 .float manapot_heal_rate;       // how much per tick
 .float manapot_finished;
+.float manapot_buff_finished; // when the restore-over-time ends, networked as STAT_MANAPOT for the buff icon
 // mana potion
 .float potion_use_finished;
 

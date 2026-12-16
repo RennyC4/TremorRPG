@@ -995,6 +995,26 @@ float() Social_OnFireRemaining =
 	return 0;
 };
 
+// Remaining potion heal/restore-over-time in seconds, 0 when not active. The
+// server networks the pool end times as STAT_HEALTHPOT / STAT_MANAPOT
+// (sv_main.qc), set on drink and cleared when the pool is spent, full,
+// cancelled (jump/dodge/damage during the drink), or on death/logout.
+float() Social_HealthPotRemaining =
+{
+	float remain = getstatf(STAT_HEALTHPOT) - time;
+	if (remain > 0)
+		return remain;
+	return 0;
+};
+
+float() Social_ManaPotRemaining =
+{
+	float remain = getstatf(STAT_MANAPOT) - time;
+	if (remain > 0)
+		return remain;
+	return 0;
+};
+
 // The server sends this directly when food is eaten, when it expires, and once
 // after login. Duration is relative, so client and server clocks need not match.
 void(float buff_type, float duration) Social_FoodBuffUpdate =
@@ -1039,6 +1059,8 @@ void() Social_DrawBuffs =
 	float rain = (getstatf(STAT_WEATHER) > 0); // the server gives the +5% fishing bonus while this is set
 	float lev = Social_LevitateRemaining();
 	float fire = Social_OnFireRemaining();
+	float hpot = Social_HealthPotRemaining();
+	float mpot = Social_ManaPotRemaining();
 	float food_type = food_icon_type;
 	float food;
 	float food_bonus = 0;
@@ -1065,6 +1087,10 @@ void() Social_DrawBuffs =
 		n = n + 1;
 	if (food_active)
 		n = n + 1;
+	if (hpot > 0)
+		n = n + 1;
+	if (mpot > 0)
+		n = n + 1;
 	if (n == 0)
 		return;
 
@@ -1079,6 +1105,10 @@ void() Social_DrawBuffs =
 		total = total + UI(12); // duration line under the On Fire icon
 	if (food_active)
 		total = total + UI(12); // duration line under the food buff icon
+	if (hpot > 0)
+		total = total + UI(12); // duration line under the health potion icon
+	if (mpot > 0)
+		total = total + UI(12); // duration line under the mana potion icon
 	pos = [UI(8), (g_height - total) * 0.5];
 
 	y = pos_y;
@@ -1117,6 +1147,44 @@ void() Social_DrawBuffs =
 		fooddpos = [foodpos_x + (size_x - foodw) * 0.5, foodpos_y + size_y + UI(1)];
 		drawstring(fooddpos + [UI(1), UI(1)], fooddur, MENU_TEXT_SMALL, '0 0 0', 1, 0);
 		drawstring(fooddpos, fooddur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
+	if (hpot > 0)
+	{
+		vector hpos;
+		string hdur;
+		float hw;
+		vector hdpos;
+
+		hpos = [pos_x, y];
+		hdur = ftos(ceil(hpot));
+		Social_DrawBuffIcon(hpos, size, Icon_ItemPic("healthpotion"), "buff_healthpot",
+			strcat("^2Health Potion\n",
+				"^7Restoring 25% of your health over time.\n",
+				"^7", hdur, " seconds remaining"));
+		hw = stringwidth(hdur, FALSE, MENU_TEXT_SMALL);
+		hdpos = [hpos_x + (size_x - hw) * 0.5, hpos_y + size_y + UI(1)];
+		drawstring(hdpos + [UI(1), UI(1)], hdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+		drawstring(hdpos, hdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
+	if (mpot > 0)
+	{
+		vector mpos;
+		string mdur;
+		float mw;
+		vector mdpos;
+
+		mpos = [pos_x, y];
+		mdur = ftos(ceil(mpot));
+		Social_DrawBuffIcon(mpos, size, Icon_ItemPic("manapotion"), "buff_manapot",
+			strcat("^4Mana Potion\n",
+				"^7Restoring 50% of your mana over time.\n",
+				"^7", mdur, " seconds remaining"));
+		mw = stringwidth(mdur, FALSE, MENU_TEXT_SMALL);
+		mdpos = [mpos_x + (size_x - mw) * 0.5, mpos_y + size_y + UI(1)];
+		drawstring(mdpos + [UI(1), UI(1)], mdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+		drawstring(mdpos, mdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
 		y = y + size_y + UI(12) + gap;
 	}
 	if (lev > 0)

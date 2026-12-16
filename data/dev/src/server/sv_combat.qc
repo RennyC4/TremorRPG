@@ -1317,8 +1317,10 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		targ.healthpot_heal_rate = targ.healthpot_heal_remaining = 0;
 		targ.healthpot_finished = time;
+		targ.healthpot_buff_finished = time;
 		targ.manapot_heal_rate = targ.manapot_heal_remaining = 0;
 		targ.manapot_finished = time;
+		targ.manapot_buff_finished = time;
 		targ.potion_use_finished = time;
 
 		EventLog(targ, "^1You drop your potion!");

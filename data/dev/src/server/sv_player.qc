@@ -452,8 +452,10 @@ void() CSEv_PlayerJump =
 		{
 			self.healthpot_heal_rate = self.healthpot_heal_remaining = 0;
 			self.healthpot_finished = time;
+			self.healthpot_buff_finished = time;
 			self.manapot_heal_rate = self.manapot_heal_remaining = 0;
 			self.manapot_finished = time;
+			self.manapot_buff_finished = time;
 			self.potion_use_finished = time;
 		}
 
@@ -512,8 +514,10 @@ void(float whichdir) CSEv_PlayerDodge_f =
 		{
 			self.healthpot_heal_rate = self.healthpot_heal_remaining = 0;
 			self.healthpot_finished = time;
+			self.healthpot_buff_finished = time;
 			self.manapot_heal_rate = self.manapot_heal_remaining = 0;
 			self.manapot_finished = time;
+			self.manapot_buff_finished = time;
 			self.potion_use_finished = time;
 		}
 
@@ -1766,24 +1770,34 @@ void() PlayerPostThink_Game =
 	if (self.healthpot_heal_remaining > 0 && time > self.healthpot_finished) // health potion - apply ongoing healing
 	{
 		if (self.health >= self.max_health)
+		{
 			self.healthpot_heal_remaining = 0;
+			self.healthpot_buff_finished = time; // buff icon off: nothing left to heal
+		}
 
 		float tick_heal = self.healthpot_heal_rate * 2.5;
 		self.health = min(self.max_health, self.health + tick_heal);
 		self.healthpot_heal_remaining -= tick_heal;
 		self.healthpot_finished = time + 0.25; // how fast to tick
+		if (self.healthpot_heal_remaining <= 0)
+			self.healthpot_buff_finished = time; // pool spent, buff icon off
 	}
 
 	// Mana potion: same 0.25 s tick as the health potion above.
 	if (self.manapot_heal_remaining > 0 && time > self.manapot_finished) // mana potion - apply ongoing increase
 	{
 		if (self.mana >= self.max_mana)
+		{
 			self.manapot_heal_remaining = 0;
+			self.manapot_buff_finished = time; // buff icon off: nothing left to restore
+		}
 
 		tick_heal = self.manapot_heal_rate * 2.5;
 		self.mana = min(self.max_mana, self.mana + tick_heal);
 		self.manapot_heal_remaining -= tick_heal;
 		self.manapot_finished = time + 0.25; // how fast to tick
+		if (self.manapot_heal_remaining <= 0)
+			self.manapot_buff_finished = time; // pool spent, buff icon off
 	}
 
 	// not in combat
@@ -1993,6 +2007,11 @@ void() PlayerDeath =
 	self.healthpot_heal_remaining = 0;
 	self.healthpot_heal_rate = 0;
 	self.healthpot_finished = time;
+	self.healthpot_buff_finished = time;
+	self.manapot_heal_remaining = 0;
+	self.manapot_heal_rate = 0;
+	self.manapot_finished = time;
+	self.manapot_buff_finished = time;
 	self.lantern = FALSE;
 
 	// E17: dying also cancels fishing (DoDamage already does, but a death that doesn't go
@@ -2691,7 +2710,9 @@ void() ClientDisconnect =
 	self.stagger_finished = 0;
 	self.anistate = ANISTATE_NONE;
 	self.healthpot_heal_remaining = 0;
+	self.healthpot_buff_finished = 0;
 	self.manapot_heal_remaining = 0;
+	self.manapot_buff_finished = 0;
 	self.levitate_finished = 0;
 	self.godmode_finished = 0;
 	self.incombat = FALSE;
@@ -2959,7 +2980,9 @@ void() CSEv_LogoutToSelect =
 	self.stagger_finished = 0;
 	self.anistate = ANISTATE_NONE;
 	self.healthpot_heal_remaining = 0;
+	self.healthpot_buff_finished = 0;
 	self.manapot_heal_remaining = 0;
+	self.manapot_buff_finished = 0;
 	self.levitate_finished = 0;
 	self.godmode_finished = 0;
 	self.incombat = FALSE;

@@ -502,6 +502,8 @@ void(float id, string itemname) Player_UseItem =
 			self.potion_use_finished = time + 3; // slow player movement
 			if (self.healthpot_finished < time)
 				self.healthpot_finished = time + 3; // delay before first tick (drink time)
+			// Buff icon end: drink delay + 0.25s ticks of 2.5% max health until the pool runs out
+			self.healthpot_buff_finished = max(self.healthpot_finished, time) + ceil(self.healthpot_heal_remaining / (self.healthpot_heal_rate * 2.5)) * 0.25;
 
 			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_HEALTHPOTION, self.origin);
@@ -558,6 +560,8 @@ void(float id, string itemname) Player_UseItem =
 			self.potion_use_finished = time + 3; // slow player movement
 			if (self.manapot_finished < time)
 				self.manapot_finished = time + 3; // delay before first tick (drink time)
+			// Buff icon end: drink delay + 0.25s ticks of 2.5% max mana until the pool runs out
+			self.manapot_buff_finished = max(self.manapot_finished, time) + ceil(self.manapot_heal_remaining / (self.manapot_heal_rate * 2.5)) * 0.25;
 
 			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_MANAPOTION, self.origin);

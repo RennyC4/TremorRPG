@@ -124,6 +124,8 @@ float() Net_ReadVelQ =
                       // adds to the rain and storm wind, so a windy thunderstorm sways the trees and grass most.
 #define STAT_RENOWN 134 // Renown count (sv_expsys.qc): how many times the player renown'd, shown on the character screen (cl_hud.qc)
 #define STAT_ONFIRE 135 // "On Fire" burn end time (sv_magic.qc): when the Fireball burn ends; the client shows the debuff icon while it is in the future (cl_social.qc). Not a protocol break — an old client ignores the extra stat, a new client on an old server reads 0.
+#define STAT_HEALTHPOT 136 // health potion heal-over-time end time (sv_items.qc/sv_player.qc), buff icon (cl_social.qc)
+#define STAT_MANAPOT 137 // mana potion restore-over-time end time, buff icon (cl_social.qc)
 #define RENOWN_MIN_LEVEL 100 // minimum level to Renown (sv_expsys.qc, cl_hud.qc)
 
 //
