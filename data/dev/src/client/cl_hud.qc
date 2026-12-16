@@ -639,6 +639,27 @@ void() Draw_PlayerAlerts =
 
 	float duration = 3;
 
+	// Each warning is an icon (24 tall, 28 above the text) over 16 tall
+	// text. The old fixed offsets (health text cy-20, mana text cy) put
+	// the mana icon right on top of the health text when both showed.
+	// Single warnings keep their original position; when both are active
+	// they stack with a 52 pitch (health above mana) so the blocks,
+	// including shake, never overlap at any resolution.
+	float health_y = cy - 20;
+	float mana_y = cy;
+	if (time < lowhealth_display_until && time < lowmana_display_until)
+	{
+		health_y = cy - 46;
+		mana_y = cy + 6;
+	}
+	// Keep the top icon on screen at very low resolutions.
+	if (health_y - 28 < 2)
+	{
+		float shift = 2 - (health_y - 28);
+		health_y += shift;
+		mana_y += shift;
+	}
+
 	// =========================================================
 	// LOW HEALTH
 	// =========================================================
@@ -657,7 +678,7 @@ void() Draw_PlayerAlerts =
 
 		vector pos;
 		pos_x = floor(cx - text_width * 0.5);
-		pos_y = floor(cy - 20);
+		pos_y = floor(health_y);
 
 		pos_x += sin(time * 25) * shake;
 		pos_y += cos(time * 20) * shake;
@@ -666,7 +687,7 @@ void() Draw_PlayerAlerts =
 		// ICON (above text)
 		// -------------------------
 		vector icon_pos;
-		icon_pos_x = pos_x + (text_width * 0.5) - 8; // center icon
+		icon_pos_x = pos_x + (text_width * 0.5) - 12; // center 24 wide icon
 		icon_pos_y = pos_y - 28;
 
 		drawpic(icon_pos, "progs/lowhealth.png", '24 24 0', '1 1 1', fade, 0);
@@ -698,7 +719,7 @@ void() Draw_PlayerAlerts =
 		text_width = stringwidth(msg, 0, size);
 
 		pos_x = floor(cx - text_width * 0.5);
-		pos_y = floor(cy);
+		pos_y = floor(mana_y);
 
 		pos_x += sin(time * 22) * shake;
 		pos_y += cos(time * 18) * shake;
@@ -706,7 +727,7 @@ void() Draw_PlayerAlerts =
 		// -------------------------
 		// ICON (above text)
 		// -------------------------
-		icon_pos_x = pos_x + (text_width * 0.5) - 8;
+		icon_pos_x = pos_x + (text_width * 0.5) - 12; // 24 wide icon
 		icon_pos_y = pos_y - 28;
 
 		drawpic(icon_pos, "progs/lowmana.png", '24 24 0', '1 1 1', fade, 0);
