@@ -1589,6 +1589,7 @@ void() Player_Screen =
 	Draw_QuestComplete();
 	Draw_QuestObjectiveComplete();
 
+	Draw_DeathScreen(); // bloody YOU ARE DEAD overlay while dead (cl_hud.qc), under party frames
 	Social_DrawOverlays(player_menu); // right-click player menu, inspect window, guild invitation (cl_social.qc)
 };
 

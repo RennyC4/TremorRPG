@@ -2367,6 +2367,7 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float exp_next; // player, needed exp for next level
 .float gold_bank; // player, gold in bank
 .float gold; // player, for monsters (max amount of gold to give)
+.float death_gold_lost; // player: gold taken by the current death, networked as STAT_DEATH_GOLD
 .float gold_min; // for monsters (minimum amount of gold to give)
 .float attack_power_min; // player + monster damage
 .float attack_power_max; // player + monster damage

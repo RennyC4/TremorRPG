@@ -742,6 +742,113 @@ void() Draw_PlayerAlerts =
 	}
 };
 
+// =========================================================
+// DEATH SCREEN (2026-12-16): RE2-original style. The world darkens under a
+// blood-splatter vignette, YOU ARE DEAD (gfx/death_title.png, procedural
+// blood serif with drips) fades in left-to-right in staggered strips, then
+// the gold loss and respawn prompt fade in below. Camera stays visible.
+// Gold amount arrives as STAT_DEATH_GOLD (sv_player.qc PlayerDeath); the
+// old server centerprint is gone. Respawn input is unchanged (attack press,
+// cl_player.qc Player_DoAttack).
+// =========================================================
+float death_screen_start; // time health first read <= 0 this death, 0 = alive
+float death_screen_precached;
+
+void() Draw_DeathScreen =
+{
+	float health = getstatf(STAT_HEALTH);
+	float menu = getstatf(STAT_MENU);
+	float t, dark, blood_a, i, strip_a, title_w, title_h, title_x, title_y;
+	float gold_a, prompt_a, pulse, tw;
+	string msg;
+	vector size;
+
+	if (!getstatf(STAT_LOGGEDIN))
+	{
+		death_screen_start = 0;
+		return;
+	}
+	if (menu == MENU_LOGIN)
+	{
+		death_screen_start = 0;
+		return;
+	}
+	if (menu == MENU_CHARSELECT)
+	{
+		death_screen_start = 0;
+		return;
+	}
+	if (health > 0)
+	{
+		death_screen_start = 0;
+		return;
+	}
+	if (!death_screen_start)
+		death_screen_start = time;
+	if (!death_screen_precached)
+	{
+		precache_pic("gfx/death_blood.png");
+		precache_pic("gfx/death_title.png");
+		death_screen_precached = TRUE;
+	}
+	t = time - death_screen_start;
+	if (t < 0)
+		t = 0;
+
+	// World darkens to near-black red over 1.4s, camera still visible under it
+	dark = bound(0, t / 1.4, 1);
+	dark = dark * dark * (3 - 2 * dark); // smoothstep
+	drawfill([0, 0], [g_width, g_height], '0.05 0.005 0.01', dark * 0.78, 0);
+
+	// Blood splatter / vignette / top drips
+	blood_a = bound(0, (t - 0.25) / 1.3, 1);
+	if (blood_a > 0)
+		drawpic([0, 0], "gfx/death_blood.png", [g_width, g_height], '1 1 1', blood_a, 0);
+
+	// YOU ARE DEAD: 24 vertical strips, each fades in 70ms after the last,
+	// so the letters materialise left to right; gentle pulse once settled
+	title_w = g_width * 0.78;
+	if (title_w > 1500)
+		title_w = 1500;
+	title_h = title_w * 0.25;
+	title_x = (g_width - title_w) * 0.5;
+	title_y = g_height * 0.30;
+	pulse = 1;
+	if (t > 3)
+		pulse = 0.92 + 0.08 * sin(time * 1.6);
+	for (i = 0; i < 24; i++)
+	{
+		strip_a = bound(0, (t - 0.6 - i * 0.07) / 0.8, 1);
+		if (strip_a > 0)
+			drawsubpic([title_x + title_w * i / 24, title_y],
+				[title_w / 24 + 1, title_h], "gfx/death_title.png",
+				[i / 24, 0], [1 / 24, 1], '1 1 1', strip_a * pulse, 0);
+	}
+
+	// Gold loss, fading in after the title
+	gold_a = bound(0, (t - 2.4) / 0.9, 1);
+	if (gold_a > 0)
+	{
+		msg = strcat("You've lost ^3", ftos(getstatf(STAT_DEATH_GOLD)), "^7 gold!");
+		size = [18, 18];
+		tw = stringwidth(msg, 1, size);
+		drawstring([(g_width - tw) * 0.5 + 1, g_height * 0.66 + 1], msg, size, '0 0 0', gold_a, 0);
+		drawstring([(g_width - tw) * 0.5, g_height * 0.66], msg, size, '0.88 0.80 0.70', gold_a, 0);
+	}
+
+	// Respawn prompt last, slow pulse
+	prompt_a = bound(0, (t - 3.1) / 0.9, 1);
+	if (prompt_a > 0)
+	{
+		msg = "Press Attack to respawn";
+		size = [15, 15];
+		tw = stringwidth(msg, 1, size);
+		pulse = 0.65 + 0.35 * sin(time * 2.2);
+		drawstring([(g_width - tw) * 0.5 + 1, g_height * 0.73 + 1], msg, size, '0 0 0', prompt_a, 0);
+		drawstring([(g_width - tw) * 0.5, g_height * 0.73], msg, size, '0.75 0.68 0.65', prompt_a * pulse, 0);
+	}
+};
+
 void() Draw_CastingStat =
 {
 	float casting = getstatf(STAT_CASTING);

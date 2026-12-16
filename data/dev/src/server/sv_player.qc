@@ -2020,9 +2020,12 @@ void() PlayerDeath =
 	CombatLog_ClearAttackers(self); // the fight that killed them is over
 
 	float g = ceil(self.gold * 0.25);
+	self.death_gold_lost = 0;
 	if (self.gold > 1)
+	{
 		self.gold -= g; // drop some gold
-	string h = ftos(g);
+		self.death_gold_lost = g; // shown on the client death screen (STAT_DEATH_GOLD)
+	}
 
 	string eventlog_print = "^1You're dead!\n";
 	EventLog(self, eventlog_print);
@@ -2062,7 +2065,8 @@ void() PlayerDeath =
 		self.food_buff_finished = 0;
 	}
 
-	centerprint (self, "/P^1You're Dead!\n^7--------\n\nYou've lost ^3" , h, " ^7gold!" , "\n\n^b^5Press Attack to respawn\n");
+	// No centerprint: the client draws the RE2-style death screen itself
+	// (Draw_DeathScreen, cl_hud.qc) from STAT_HEALTH + STAT_DEATH_GOLD.
 };
 
 void(float type) PlayerSpawn =

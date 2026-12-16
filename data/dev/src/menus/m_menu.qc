@@ -349,6 +349,242 @@ void() settings_micalwayson =
 	localsound("menu/menu_next.wav");
 };
 
+// Audio device selection (Speakers / Microphone dropdowns in settings_menu).
+// FTEQW enumerates devices for gamecode: _s_device_opts (output) and
+// _cl_voip_capturedevice_opts (capture) hold "value" "description" pairs
+// (engine/client/snd_dma.c S_EnumerateDevices, run at sound init and on
+// snd_restart, which is what the Refresh button issues after plugging in a
+// headset). The choices live in the engine's own archived cvars, s_device
+// (alias snd_device, defaulted to dsound in default.cfg under lockdefaults,
+// so a saved choice wins) and cl_voip_capturedevice; neither is
+// CVAR_NOTFROMSERVER, so the menu can seta them directly, unlike cl_voip_*.
+// Applying speakers needs snd_restart (output devices are only opened in
+// S_Startup). Applying a microphone needs the capture context torn down: the
+// engine only reads cl_voip_capturedevice when capture (re)initialises, so
+// tr_micdevice_apply (tremor-player.cfg) drops cl_voip_play for two frames
+// and re-applies the Voice Chat checkboxes, which forces that re-init with
+// the new device on the next transmission. No client restart either way.
+#define AUDIO_MAX_DEVICES 64
+string audio_spk_values[AUDIO_MAX_DEVICES];
+string audio_spk_descs[AUDIO_MAX_DEVICES];
+string audio_mic_values[AUDIO_MAX_DEVICES];
+string audio_mic_descs[AUDIO_MAX_DEVICES];
+float audio_spk_count;
+float audio_mic_count;
+string audio_spk_opts; // last parsed _s_device_opts, reparse only on change
+string audio_mic_opts;
+float audio_open; // 0 = no dropdown open, 1 = speakers, 2 = microphone
+float audio_click_finished;
+vector audio_spk_scroll;
+vector audio_mic_scroll;
+
+void(float which) audio_parse =
+{
+	string opts;
+	float tokens;
+	float count;
+	float i;
+	if (which == 1)
+	{
+		opts = cvar_string("_s_device_opts");
+		if (opts == audio_spk_opts)
+			return;
+		audio_spk_opts = opts;
+	}
+	else
+	{
+		opts = cvar_string("_cl_voip_capturedevice_opts");
+		if (opts == audio_mic_opts)
+			return;
+		audio_mic_opts = opts;
+	}
+	tokens = tokenize_console(opts);
+	count = floor(tokens / 2);
+	if (count > AUDIO_MAX_DEVICES)
+		count = AUDIO_MAX_DEVICES;
+	for (i = 0; i < count; i++)
+	{
+		if (which == 1)
+		{
+			audio_spk_values[i] = argv(i * 2);
+			audio_spk_descs[i] = argv(i * 2 + 1);
+		}
+		else
+		{
+			audio_mic_values[i] = argv(i * 2);
+			audio_mic_descs[i] = argv(i * 2 + 1);
+		}
+	}
+	if (which == 1)
+		audio_spk_count = count;
+	else
+		audio_mic_count = count;
+};
+
+string(float which, float index) audio_value =
+{
+	if (which == 1)
+		return audio_spk_values[index];
+	return audio_mic_values[index];
+};
+
+string(float which, float index) audio_desc =
+{
+	if (which == 1)
+		return audio_spk_descs[index];
+	return audio_mic_descs[index];
+};
+
+float(float which) audio_count =
+{
+	if (which == 1)
+		return audio_spk_count;
+	return audio_mic_count;
+};
+
+// Description for the current cvar value. default.cfg's bare "dsound" has no
+// exact enumerated entry (that is "dsound:" / "dsound:<device>"), so fall
+// back to the driver-default entry, then to the raw value.
+string(float which) audio_current_desc =
+{
+	string current;
+	float count;
+	float i;
+	if (which == 1)
+		current = cvar_string("s_device");
+	else
+		current = cvar_string("cl_voip_capturedevice");
+	count = audio_count(which);
+	for (i = 0; i < count; i++)
+		if (audio_value(which, i) == current)
+			return audio_desc(which, i);
+	for (i = 0; i < count; i++)
+		if (audio_value(which, i) == strcat(current, ":"))
+			return audio_desc(which, i);
+	if (current != "")
+		return current;
+	return "Default";
+};
+
+string(string text, float maxwidth) audio_truncate =
+{
+	while (stringwidth(text, 1, MENU_TEXT_SMALL) > maxwidth)
+	{
+		if (strlen(text) <= 4)
+			break;
+		text = strcat(substring(text, 0, strlen(text) - 4), "...");
+	}
+	return text;
+};
+
+void(float which, string value, string desc) audio_apply =
+{
+	string quoted;
+	if (value == "")
+		quoted = "\"\"";
+	else
+		quoted = argescape(value);
+	if (which == 1)
+	{
+		localcmd(sprintf("seta s_device %s\nsnd_restart\n", quoted));
+		print(sprintf("^3Speakers: %s\n", desc));
+	}
+	else
+	{
+		localcmd(sprintf("seta cl_voip_capturedevice %s\ntr_micdevice_apply\n", quoted));
+		print(sprintf("^3Microphone: %s\n", desc));
+	}
+	audio_open = 0;
+	audio_click_finished = time + 0.3;
+};
+
+// One labelled dropdown row; the list opens upward over the settings panel
+// (the rows sit at the bottom) and is drawn after the other controls, so
+// its action elements are topmost.
+void(float which, vector pos, float width, string label) audio_dropdown =
+{
+	string id;
+	string current;
+	vector fieldpos;
+	float fieldwidth;
+	float count;
+	float rows;
+	float listheight;
+	vector listpos;
+	float index;
+	vector itempos = '0 0 0';
+
+	audio_parse(which);
+	id = (which == 1) ? "audio_spk" : "audio_mic";
+	current = audio_current_desc(which);
+	fieldpos = [pos_x + 72, pos_y];
+	fieldwidth = width - 72;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_text([pos_x, pos_y + 6], MENU_TEXT_SMALL, label, MENU_TEXT_1, 1, 0);
+	sui_fill(fieldpos, [fieldwidth, 20], MENU_BUTTON, 0.6, 0);
+	sui_border_box(fieldpos, [fieldwidth, 20], 1,
+		sui_is_hovered(id) ? '0.45 0.85 1.00' : MENU_BUTTON_BORDER, 0.6, 0);
+	sui_text([fieldpos_x + 6, pos_y + 6], MENU_TEXT_SMALL,
+		audio_truncate(current, fieldwidth - 24), MENU_TEXT_1, 1, 0);
+	sui_text([fieldpos_x + fieldwidth - 14, pos_y + 6], MENU_TEXT_SMALL,
+		(audio_open == which) ? "^" : "v", MENU_TEXT_2, 1, 0);
+	sui_action_element(fieldpos, [fieldwidth, 20], id, sui_noop);
+	if (sui_is_clicked(id))
+		if (audio_click_finished <= time)
+		{
+			audio_click_finished = time + 0.3;
+			audio_open = (audio_open == which) ? 0 : which;
+			localsound("menu/menu_next.wav");
+		}
+
+	if (audio_open != which)
+		return;
+	count = audio_count(which);
+	rows = count;
+	if (rows > 8)
+		rows = 8;
+	if (rows < 1)
+		rows = 1;
+	listheight = rows * 16 + 4;
+	listpos = [fieldpos_x, pos_y - listheight - 2];
+	sui_fill(listpos, [fieldwidth, listheight], MENU_BG_DARK, 0.97, 0);
+	sui_border_box(listpos, [fieldwidth, listheight], 1, MENU_BUTTON_BORDER, 0.8, 0);
+	if (count == 0)
+	{
+		sui_text([listpos_x + 6, listpos_y + 6], MENU_TEXT_SMALL,
+			"No devices reported - try Refresh", MENU_TEXT_2, 1, 0);
+		return;
+	}
+	if (which == 1)
+		sui_list_view_begin("audio_spk_list", [listpos_x + 2, listpos_y + 2],
+			[fieldwidth - 4, listheight - 4], [fieldwidth - 10, 16],
+			count, audio_spk_scroll, [0, 6]);
+	else
+		sui_list_view_begin("audio_mic_list", [listpos_x + 2, listpos_y + 2],
+			[fieldwidth - 4, listheight - 4], [fieldwidth - 10, 16],
+			count, audio_mic_scroll, [0, 6]);
+	for (index = sui_list_item(itempos); index > -1; index = sui_list_item(itempos))
+	{
+		string itemid = sprintf("%s_%g", id, index);
+		string desc = audio_desc(which, index);
+		sui_push_frame(itempos, [fieldwidth - 10, 16]);
+		if (sui_is_hovered(itemid))
+			sui_fill([0, 0], [fieldwidth - 10, 16], MENU_HIGHLIGHT, 0.25, 0);
+		if (desc == current)
+			sui_text([2, 4], MENU_TEXT_SMALL, "*", '1.00 0.78 0.18', 1, 0);
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_text([12, 4], MENU_TEXT_SMALL,
+			audio_truncate(desc, fieldwidth - 28), MENU_TEXT_1, 1, 0);
+		sui_action_element([0, 0], [fieldwidth - 10, 16], itemid, sui_noop);
+		sui_pop_frame();
+		if (sui_is_clicked(itemid))
+			if (audio_click_finished <= time)
+				audio_apply(which, audio_value(which, index), desc);
+	}
+	sui_list_view_end();
+};
+
 float current_menu;
 const float MENU_MAIN = 1;
 const float MENU_SETTINGS = 2;
@@ -536,7 +772,7 @@ void() settings_menu =
 	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
 
 	vector pos = [0, 0];
-	vector size = [360, 380];	// 100 taller than the other menus, for the Water Detail, Grass Distance and Framerate rows
+	vector size = [360, 448];	// taller than the other menus, for the Water Detail, Grass Distance, Framerate and Audio Devices rows
 
 	sui_push_frame(pos, size);
 
@@ -672,13 +908,36 @@ void() settings_menu =
 		ypos += 16;
 	}
 
+	// Audio Devices: full-width Speakers / Microphone dropdowns under both
+	// columns (audio_dropdown above). Refresh re-enumerates via snd_restart
+	// for headsets plugged in after launch; it briefly restarts audio.
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_text([8, 348], MENU_TEXT_SMALL, "Audio Devices", MENU_TEXT_1, 1, 0);
+	if (my_button("audio_refresh", [268, 344], [84, 18], "Refresh"))
+	{
+		audio_open = 0;
+		localcmd("snd_restart\n");
+	}
+	audio_dropdown(1, [8, 366], 344, "Speakers");
+	audio_dropdown(2, [8, 390], 344, "Microphone");
+	sui_text([56, 414], MENU_TEXT_SMALL,
+		"Changes apply immediately. Refresh after plugging in a headset.",
+		MENU_TEXT_2, 0.9, 0);
+
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
-	my_button("stg_back", [8, -8], [40, 20], "Back") ? current_menu = MENU_MAIN : 0;
+	if (my_button("stg_back", [8, -8], [40, 20], "Back"))
+	{
+		audio_open = 0;
+		current_menu = MENU_MAIN;
+	}
 
 	sui_set_default_kb_focus("volume");
 
 	if (sui_listen_back())
+	{
+		audio_open = 0;
 		current_menu = MENU_MAIN;
+	}
 
 	sui_pop_frame();
 };
