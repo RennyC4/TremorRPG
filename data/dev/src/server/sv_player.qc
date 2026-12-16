@@ -350,6 +350,12 @@ void() PlayerClimb =
 			self.inair_count = 0; // reset inair counter on climbing
 			self.fall_maxspeed = 0;
 			self.climbing = TRUE;
+			// Jumping into a wall then climbing used to leave ANISTATE_JUMP set for the
+			// whole climb (it only clears on landing): the climber's own client ignored
+			// it and played Climb, but watchers route any nonzero anistate through
+			// OtherPlayer_Anistate and saw the Jump clip replay up the wall.
+			if (self.anistate == ANISTATE_JUMP)
+				self.anistate = ANISTATE_NONE;
 			self.velocity = [0, 0];
 			self.velocity_z += climbcalc;
 			self.flags &= ~FL_ONGROUND;

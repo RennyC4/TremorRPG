@@ -7,7 +7,7 @@
 //
 // - "Social" HUD button / "show_social" (key O) opens the screen, like the Quest Log.
 // - In cursor mode (no menu open), right-click a player: Inspect, Add / Remove Friend, Invite to Guild.
-// - Left-click a friend on the Friends tab: a small menu with Invite to Party (online friends;
+// - Right-click a friend on the Friends tab (left-click just selects): a small menu with Invite to Party (online friends;
 //   greyed with the reason when offline / already in the party / party full / not the leader),
 //   Whisper, Invite to Guild and Remove Friend. The party invite itself is the same
 //   CSEv_PartyInvite_s the right-click menu uses, so it works cross-map and the server validates.
@@ -45,9 +45,10 @@ float social_friend_level[SOCIAL_MAX_FRIENDS];
 string social_friend_zone[SOCIAL_MAX_FRIENDS];
 float social_friend_order[SOCIAL_MAX_FRIENDS]; // display order, online first
 string social_friend_sel; // selected friend's name
-float social_friend_menu_open; // left-click friend menu (Invite to Party / Whisper / ...)
+float social_friend_menu_open; // right-click friend menu (Invite to Party / Whisper / ...)
 string social_friend_menu_name;
 vector social_friend_menu_pos; // anchor, relative to the Social screen frame
+float social_friend_rclick; // right-click pending, consumed by the Friends tab draw (hovered row)
 
 // ---- Guild (CSQC_SOCIAL_GUILD / CSQC_SOCIAL_GMEMBER)
 string social_guild; // "" = not in a guild
@@ -854,7 +855,7 @@ void() Social_DoConfirm =
 	social_confirm_name = "";
 };
 
-// Left-click friend menu, drawn over the Friends tab (last, so it is topmost there).
+// Right-click friend menu, drawn over the Friends tab (last, so it is topmost there).
 // Invite to Party is greyed with the reason in the header when it can't be sent; whether
 // the friend is in someone else's party is only known server-side, which notifies us.
 void(vector wsize) Social_DrawFriendMenu =
@@ -1020,11 +1021,14 @@ void(vector wsize) Social_DrawFriendsTab =
 		i = social_friend_order[list_index];
 		sel = Social_SameName(social_friend_sel, social_friend_name[i]);
 
-		if (Social_Row(strcat("soc_fr_", ftos(list_index)), row, row_size, sel))
+		// Right-click selects and opens the friend menu (Invite to Party /
+		// Whisper / ...); right-clicking the same friend again closes it.
+		// The click arrives via Social_KeyDown as a pending flag; the hovered
+		// row here is the one under the cursor.
+		if (social_friend_rclick && sui_is_hovered(strcat("soc_fr_", ftos(list_index))))
 		{
+			social_friend_rclick = FALSE;
 			social_friend_sel = social_friend_name[i];
-			// Left-click opens the friend menu (Invite to Party / Whisper / ...);
-			// clicking the same friend again closes it
 			if (social_friend_menu_open && Social_SameName(social_friend_menu_name, social_friend_name[i]))
 				social_friend_menu_open = FALSE;
 			else
@@ -1033,6 +1037,13 @@ void(vector wsize) Social_DrawFriendsTab =
 				social_friend_menu_name = social_friend_name[i];
 				social_friend_menu_pos = row + [UI(140), UI(14)];
 			}
+			localsound("menu/menu_next.wav");
+		}
+		// Left-click just selects (and closes any open friend menu)
+		if (Social_Row(strcat("soc_fr_", ftos(list_index)), row, row_size, sel))
+		{
+			social_friend_sel = social_friend_name[i];
+			social_friend_menu_open = FALSE;
 			localsound("menu/menu_next.wav");
 		}
 
@@ -1089,7 +1100,9 @@ void(vector wsize) Social_DrawFriendsTab =
 	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Social_Text([UI(12), UI(292)], "^8Tip: left-click a friend to invite them to your party or whisper them.");
+	Social_Text([UI(12), UI(292)], "^8Tip: right-click a friend to invite them to your party or whisper them.");
+
+	social_friend_rclick = FALSE; // right-click that hit no row is dropped
 
 	// Over everything else on the tab
 	Social_DrawFriendMenu(wsize);
@@ -3138,6 +3151,15 @@ float(float player_menu, float scanx, string bind) Social_KeyDown =
 
 	if (scanx == K_MOUSE2)
 	{
+		if (player_menu == MENU_SOCIAL)
+		{
+			if (social_tab == SOCIAL_TAB_FRIENDS)
+			{
+				social_friend_rclick = TRUE;
+				return TRUE;
+			}
+			return FALSE;
+		}
 		if (Social_RightClick(player_menu))
 			return TRUE;
 	}

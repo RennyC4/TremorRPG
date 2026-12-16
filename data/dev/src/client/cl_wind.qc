@@ -62,6 +62,7 @@ float wind_dry_set;         // a direction has been picked for this spell
 entity wind_snd_ent;
 var float wind_snd_vol = -1; // volume last given to the wind sound, -1 = not playing
 float wind_snd_kick;        // next time sound() is issued again (NOREPLACE: restarts it only if it stopped)
+float wind_snd_seq;         // tremor_snd_restart_seq last seen
 
 void() Wind_Init =
 {
@@ -92,6 +93,13 @@ void() Wind_Init =
 
 void(float vol) Wind_Sound =
 {
+	// snd_restart killed the loop; re-kick now instead of up to 2 s later
+	if (autocvar_tremor_snd_restart_seq != wind_snd_seq)
+	{
+		wind_snd_seq = autocvar_tremor_snd_restart_seq;
+		wind_snd_kick = 0;
+	}
+
 	if (vol <= 0.005)
 	{
 		if (wind_snd_vol >= 0)

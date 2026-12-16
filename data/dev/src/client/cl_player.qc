@@ -2270,9 +2270,18 @@ void() Player_Alerts =
 float underwater_started;      // when the loop was last (re)started, 0 = not playing
 float underwater_out_since;    // when the head came up, 0 = still under
 float underwater_alt;          // which of the two channels the next copy goes on
+float underwater_snd_seq;      // tremor_snd_restart_seq last seen
 
 void() Player_UnderwaterSound =
 {
+	// snd_restart killed the playing copy; restart now instead of
+	// waiting out the 9.9 s loop interval in silence
+	if (autocvar_tremor_snd_restart_seq != underwater_snd_seq)
+	{
+		underwater_snd_seq = autocvar_tremor_snd_restart_seq;
+		underwater_started = 0;
+	}
+
 	if (self.waterlevel >= 3 && self.health > 0)
 	{
 		underwater_out_since = 0;

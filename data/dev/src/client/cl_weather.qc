@@ -128,6 +128,7 @@ entity rain_tracer;         // passed to traceline: its hitcontentsmaski makes t
 entity rain_snd_ent;
 var float rain_snd_vol = -1; // volume last given to the rain sound, -1 = not playing
 float rain_snd_kick;        // next time sound() is issued again (NOREPLACE: restarts it only if it stopped)
+float rain_snd_seq;         // tremor_snd_restart_seq last seen
 
 // building stand-ins
 .float rain_srcnum;         // engine entity number it copies
@@ -399,6 +400,13 @@ void(float camcx, float camcy, float camz) Rain_TraceCells =
 
 void(float vol) Rain_Sound =
 {
+	// snd_restart killed the loop; re-kick now instead of up to 2 s later
+	if (autocvar_tremor_snd_restart_seq != rain_snd_seq)
+	{
+		rain_snd_seq = autocvar_tremor_snd_restart_seq;
+		rain_snd_kick = 0;
+	}
+
 	if (vol <= 0.005)
 	{
 		if (rain_snd_vol >= 0)

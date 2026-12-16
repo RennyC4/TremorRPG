@@ -3,6 +3,7 @@
 //
 
 .float cnt;
+.float fountain_snd_seq; // tremor_snd_restart_seq last seen (fountain sound)
 
 // check if player is looking at target | direction from viewer → target
 float(entity viewer, entity target) is_facing =
@@ -73,6 +74,14 @@ float(void) Fountain_PreDraw =
 					pointparticles(PART_FOUNTAIN, self.origin, '0 0 0', lod);
 			}
 
+			// snd_restart killed the playing copy; don't wait out the
+			// 9.8 s re-issue timer in silence
+			if (self.fountain_snd_seq != autocvar_tremor_snd_restart_seq)
+			{
+				self.fountain_snd_seq = autocvar_tremor_snd_restart_seq;
+				if (self.cnt > time)
+					self.cnt = time;
+			}
 			if (self.cnt < time)
 			{
 				sound(self, CHAN_VOICE, "ambience/fountain.wav", 1, ATTN_IDLE);
@@ -352,10 +361,22 @@ float(void) FishNode_PreDraw =
 #define MAX_BONFIRE_AMBIENT 64
 vector bonfire_ambient_org[MAX_BONFIRE_AMBIENT];
 float bonfire_ambient_count;
+float bonfire_ambient_snd_seq; // tremor_snd_restart_seq last seen
 
 void(vector org) Bonfire_AmbientSound =
 {
 	float i;
+
+	// snd_restart (audio device Refresh / speaker change) kills the static
+	// channels these loops live on, same as it killed the music channels
+	// (Music_SndRestartCheck, cl_music.qc). Forget every registered
+	// position so each bonfire starts its loop again the next time it is
+	// seen; without this the dedupe below kept them silent for good.
+	if (autocvar_tremor_snd_restart_seq != bonfire_ambient_snd_seq)
+	{
+		bonfire_ambient_snd_seq = autocvar_tremor_snd_restart_seq;
+		bonfire_ambient_count = 0;
+	}
 
 	for (i = 0; i < bonfire_ambient_count; i++)
 	{

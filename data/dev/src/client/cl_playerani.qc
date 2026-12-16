@@ -371,6 +371,18 @@ void() OtherPlayer_Anistate =
 		speed = 1.25;
 	}
 
+	else if (self.anistate == ANISTATE_JUMP && self.climbing)
+	{
+		// Jumped into the wall, then climbed: anistate can still read JUMP here (older
+		// server, or the climbing flag arriving ahead of the anistate clear), and this
+		// path has no other climb branch, so watchers saw Jump replay up the wall.
+		// The climber's own client plays Climb from .climbing alone; match it. Loop
+		// rate from climb velocity (50 + skill * 0.35 server-side, local clip rate
+		// 1 + skill * 0.005, so ~0.016 per unit of upward speed).
+		SetOtherPlayerAnim(frameforname(self.modelindex, "Climb"), ANISTATE_JUMP, ANIM_CLIMB);
+		speed = bound(0.75, self.velocity_z * 0.016, 2.5);
+	}
+
 	else if (self.anistate == ANISTATE_JUMP)
 	{
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Jump"), ANISTATE_JUMP, ANIM_JUMP);
@@ -405,8 +417,19 @@ void() OtherPlayer_Anistate =
 
 	speed *= frametime;
 
-
-	self.frame1time += speed;
+	// Jump is a one-shot: hold its final frame like the local path does, instead of
+	// letting frame1time run past the clip and the skeleton wrap it into a replay
+	// (long falls, and climbs before the branch above existed).
+	if (self.anistate == ANISTATE_JUMP && !self.climbing)
+	{
+		f = frameduration(self.modelindex, self.frame);
+		if (self.frame1time >= f - 0.1)
+			self.frame1time = f - 0.1;
+		else
+			self.frame1time += speed;
+	}
+	else
+		self.frame1time += speed;
 };
 
 //
