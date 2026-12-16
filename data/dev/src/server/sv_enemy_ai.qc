@@ -8,6 +8,23 @@ const float AI_ATTACK = 2;
 const float AI_RUNBACK = 3;
 const float AI_PATROL = 4;
 const float AI_DODGE = 5;
+const float AI_RETURN = 6; // dungeon only: walk back to spawn, vulnerable, no heal/reset (never AI_RUNBACK)
+
+// Dungeons are .bsp Quake maps loaded as the node map; the overworld is
+// .hmp terrain (Jeremy, 2026-12-15). world.model is the node map itself,
+// so this distinguishes a dungeon node (world.model maps/mines.bsp) from
+// prop .bsps placed on the Elderfen heightmap (town/mill/house/bridge are
+// set_prop entities there, world.model stays .hmp) - a bandit near town
+// still run-backs. Same split the combat-log/spawn checks make with
+// not-.hmp.
+// Monsters in dungeons never execute run-back: no leash, no heal/reset,
+// they keep chasing their target anywhere in the dungeon. When the target
+// is gone they walk home in AI_RETURN at half speed, health stays damaged,
+// and they can re-aggro on the way.
+float() Monster_InDungeon =
+{
+	return (substring(world.model, -3, 3) == "bsp");
+};
 
 .float ai_mode;
 .float ai_patrolidle;
@@ -298,6 +315,8 @@ float() monster_ai_move =
     float move_dist = self.speed;
     if (self.ai_mode == AI_PATROL)
         move_dist *= 0.25;
+    else if (self.ai_mode == AI_RETURN)
+        move_dist *= 0.5; // dungeon walk home: slower than a chase, still purposeful
     else if (self.ai_mode == AI_DODGE)
         move_dist *= 0.3; // dodge roll: 0.3 * speed per 0.1s think, ~60 units over the 0.8s dodge.
         // Was 0.75 (~19 units per think, ~150-170 total): the roll carried the monster
@@ -500,6 +519,24 @@ void(float cooldown) Monster_CancelCast =
 	self.spell_cast_finished = 0;
 };
 
+// Drop the current target and head home. Overworld: classic run-back
+// (noclip, invulnerable, full heal). Dungeon (.bsp): AI_RETURN walk home,
+// vulnerable, health stays damaged, re-aggro possible on the way.
+void() Monster_GiveUpTarget =
+{
+	Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
+	self.angles_x = 0;
+	self.oldenemy = self.enemy;
+	self.enemy = world;
+	if (Monster_InDungeon())
+		self.ai_mode = AI_RETURN;
+	else
+		self.ai_mode = AI_RUNBACK;
+	self.avoid_dir = 0;
+	self.avoid_time = 0;
+	self.anistate = ANISTATE_RUN;
+};
+
 // Try to start a cast at the current enemy. Returns TRUE when the cast started
 // (caller skips melee/chase this think). All anti-spam gates live here: spell
 // set, player target, cooldown ready, range band, line of sight, facing.
@@ -684,18 +721,23 @@ void() monster_ai_update_state =
     if (cont_head == CONTENT_WATER) self.waterlevel = 3;
 
     // ---------------------------
-    // Force run-back if water above waist
+    // Force run-back if water above waist (overworld only). In a dungeon
+    // waist-deep water cancels any cast and drops the target, then the
+    // monster walks home in AI_RETURN - no run-back, no heal. It does not
+    // return early: the return movement below has to run to get it ashore.
     // ---------------------------
-    if (self.waterlevel >= 2 && self.ai_mode != AI_RUNBACK)
+    if (self.waterlevel >= 2)
     {
-        Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
-        self.enemy = world;
-        self.ai_mode = AI_RUNBACK;
-		self.avoid_dir = 0;
-		self.avoid_time = 0;
-        self.anistate = ANISTATE_RUN;
-
-        return;
+        if (Monster_InDungeon())
+        {
+            if (self.ai_mode != AI_RETURN)
+                Monster_GiveUpTarget();
+        }
+        else if (self.ai_mode != AI_RUNBACK)
+        {
+            Monster_GiveUpTarget();
+            return;
+        }
     }
 
     // ---------------------------
@@ -719,16 +761,23 @@ void() monster_ai_update_state =
     // ---------------------------
     // Idle / Patrol behavior
     // ---------------------------
-    if (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL)
+    if (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL || self.ai_mode == AI_RETURN)
     {
+        // Idle regeneration is overworld-only: a damaged dungeon monster
+        // stays damaged until it dies and respawns (no run-back reset).
         if (!self.enemy)
         {
-            if (self.health < self.max_health)
-                self.health++;
-            else
-                self.health = self.max_health;
+            if (!Monster_InDungeon())
+            {
+                if (self.health < self.max_health)
+                    self.health++;
+                else
+                    self.health = self.max_health;
+            }
         }
 
+        if (self.ai_mode != AI_RETURN)
+        {
         if (self.ai_patrolidle < time)
         {
             if (self.ai_move_dist != 1)
@@ -759,12 +808,18 @@ void() monster_ai_update_state =
                 self.anistate = ANISTATE_RUN;
             }
         }
+        } // ai_mode != AI_RETURN (patrol wander only; return movement is below)
 
 		// Detect nearby players (not for a few seconds after a respawn / finished run-back: ai_spot_finished).
 		// Being hit still makes it fight back, that goes through DoDamage.
+		// A returning dungeon monster re-aggros normally, except while it is
+		// still waist-deep in water (that would loop it straight back in).
 		entity spot_list = world;
 		if (self.ai_spot_finished < time)
-			spot_list = findradius(self.origin, self.sight_range);
+		{
+			if (self.waterlevel < 2)
+				spot_list = findradius(self.origin, self.sight_range);
+		}
 		for (entity targ = spot_list; targ; targ = targ.chain)
 		{
 			if (targ.classname != "player")
@@ -838,15 +893,20 @@ void() monster_ai_update_state =
 		ai_move_dist_check *= 2; // double leash range when in combat
 	}
 
-    if (self.ai_mode != AI_RUNBACK && b >= ai_move_dist_check)
+    // Dungeon monsters have no combat leash at all: pulled any distance
+    // from spawn, they keep chasing. Only a targetless one that has
+    // wandered past its patrol bound walks home (AI_RETURN, no heal).
+    if (Monster_InDungeon())
     {
-        Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
-        self.enemy = world;
-
-        self.ai_mode = AI_RUNBACK;
-		self.avoid_dir = 0;
-		self.avoid_time = 0;
-        self.anistate = ANISTATE_RUN;
+        if (!self.enemy)
+        {
+            if (self.ai_mode != AI_RETURN && b >= ai_move_dist_check)
+                Monster_GiveUpTarget();
+        }
+    }
+    else if (self.ai_mode != AI_RUNBACK && b >= ai_move_dist_check)
+    {
+        Monster_GiveUpTarget();
     }
 
     // ---------------------------
@@ -939,6 +999,61 @@ void() monster_ai_update_state =
         }
 		return;
     }
+
+    // ---------------------------
+    // Dungeon return-home (AI_RETURN): walk back to spawn at half speed,
+    // vulnerable, health stays damaged, no alpha/noclip/invulnerability.
+    // A new target (spotted above, or damage via DoDamage) drops straight
+    // back into combat below.
+    // ---------------------------
+    if (self.ai_mode == AI_RETURN)
+    {
+        if (self.enemy)
+        {
+            self.ai_mode = AI_CHASE;
+        }
+        else
+        {
+            vector home = self.saveorigin;
+            float home_dist = vlen([home_x - self.origin_x, home_y - self.origin_y, 0]);
+
+            if (home_dist <= 40)
+            {
+                self.enemy = world;
+                self.ai_standstill = time + 4 + random()*4;
+                self.ai_mode = AI_IDLE;
+                self.anistate = ANISTATE_NONE;
+                self.velocity = '0 0 0';
+                Monster_SnapToGround(self);
+            }
+            else
+            {
+                self.angles_y = vectoyaw([home_x - self.origin_x, home_y - self.origin_y, 0]);
+                self.anistate = ANISTATE_RUN;
+                monster_ai_move(); // half speed in AI_RETURN, normal collision/avoidance
+            }
+            return;
+        }
+    }
+
+	// ---------------------------
+	// Lost target: dead, sitting at a bonfire, or logged out / left the map
+	// (player entity no longer logged in). Dungeon monsters walk home
+	// damaged; overworld monsters run back as before.
+	// ---------------------------
+	if (self.enemy)
+	{
+		float target_gone = FALSE;
+		if (self.enemy.health <= 0 || self.enemy.bonfire == TRUE)
+			target_gone = TRUE;
+		if (self.enemy.classname == "player")
+		{
+			if (!self.enemy.loggedin)
+				target_gone = TRUE;
+		}
+		if (target_gone)
+			Monster_GiveUpTarget();
+	}
 
 	// ---------------------------
 	// Combat & Defensive Behavior
@@ -1176,19 +1291,10 @@ void() monster_ai_update_state =
 	}
 
     // ---------------------------
-    // Handle dead target / bonfire
+    // Handle dead target / bonfire (target may have died during combat above)
     // ---------------------------
     if (self.enemy && (self.enemy.health <= 0 || self.enemy.bonfire == TRUE))
-    {
-        self.angles_x = 0;
-        self.oldenemy = self.enemy;
-
-        self.enemy = world;
-        self.ai_mode = AI_RUNBACK;
-		self.avoid_dir = 0;
-		self.avoid_time = 0;
-        self.anistate = ANISTATE_RUN;
-    }
+        Monster_GiveUpTarget();
 };
 
 // Is any logged in player within 'dist' of self?
@@ -1239,7 +1345,8 @@ void() monster_ai_think =
 		{
 			if (!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range + 500)))
 			{
-				self.health = self.max_health; // what idle regeneration would get to anyway
+				if (!Monster_InDungeon())
+					self.health = self.max_health; // what idle regeneration would get to anyway (overworld only; dungeon damage sticks)
 				self.ai_mode = AI_IDLE;
 				self.anistate = ANISTATE_NONE;
 				Monster_SendFlags(FALSE);

@@ -13,10 +13,16 @@ void() trigger_zone_touch =
 	// Spawnflag 1 (ZONE_NOMONSTERS) still keeps them out of a zone, the old way.
 	if (other.flags & FL_MONSTER)
 	{
-		if ((self.spawnflags & ZONE_NOMONSTERS) && other.ai_mode != AI_RUNBACK)
+		if ((self.spawnflags & ZONE_NOMONSTERS) && other.ai_mode != AI_RUNBACK && other.ai_mode != AI_RETURN)
 		{
 			other.enemy = world;
-			other.ai_mode = AI_RUNBACK;
+			// Dungeon node (.bsp world.model): never run back, walk home
+			// damaged instead. Prop .bsps on Elderfen don't count - there
+			// world.model is the .hmp heightmap, so bandits still run back.
+			if (substring(world.model, -3, 3) == "bsp")
+				other.ai_mode = AI_RETURN;
+			else
+				other.ai_mode = AI_RUNBACK;
 			other.anistate = ANISTATE_RUN;
 
 			// clear movement states
