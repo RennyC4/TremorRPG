@@ -306,7 +306,10 @@ void() settings_minimap =
 // spammed the console and never worked. The toggles therefore only flip the saved
 // checkbox cvars and invoke tr_voip_apply, the trusted alias from
 // tremor-player.cfg (aliaslevel-raised to run at the local user's level), which
-// sets cl_voip_play / cl_voip_micamp / cl_voip_send from the checkbox state.
+// sets cl_voip_play / cl_voip_micamp / cl_voip_send from the checkbox state,
+// plus the ducking pair: cl_voip_ducking / cl_voip_capturingvol 0.5 in
+// push-to-talk, both 1 in Mic Always On (continuous capture would otherwise
+// keep game volume lowered the whole time that mode is selected).
 // cl_voice.qc invokes the same alias on join and on divergence, because
 // tremor-player.cfg resets those cvars on every launch. The defaults here must
 // match cl_voice.qc's, so the cvars are right before a game has been started.

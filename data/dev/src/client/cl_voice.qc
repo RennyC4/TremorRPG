@@ -53,8 +53,13 @@
 // sets are no more reliable). Instead tremor-player.cfg (trusted, exec'd from
 // default.cfg) defines tr_voip_apply, an alias raised with aliaslevel to run at
 // the local user's level, which sets the three cvars from the checkbox cvars
-// themselves. This file and the menu only invoke that alias: on toggle, on the
-// first frame after joining (tremor-player.cfg resets send/play/micamp on launch),
+// themselves. The alias also owns the ducking pair: cl_voip_ducking /
+// cl_voip_capturingvol stay 0.5 in push-to-talk (game audio halves while you
+// capture or someone talks), but Mic Always On raises both to 1 -- voice
+// activation captures continuously, so capturingvol would otherwise keep the
+// game volume lowered the whole time the mode is selected. This file and the
+// menu only invoke that alias: on toggle, on the first frame after joining
+// (tremor-player.cfg resets send/play/micamp on launch),
 // and once per divergence episode if a console tweak or cfg exec moves a cvar away
 // from the checkbox state. Never per frame: if the alias is missing (old cfg), one
 // unknown-command line per episode is the worst case, not spam. While voice is on,
