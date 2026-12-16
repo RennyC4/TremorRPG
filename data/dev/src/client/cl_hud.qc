@@ -1280,18 +1280,6 @@ void() Draw_HUDIcons =
 
 	my_button_gfx("button_pvp", pos, size, "progs/pvp.png", "PvP Toggle") ? sendevent("User_TogglePVP", "") : 0;
 
-	// Log Out to character select (2026-12-15), under the System/PvP icons.
-	// The character is saved server-side; Disconnect (full) stays in the
-	// System menu and on the select screen.
-	if (getstatf(STAT_LOGGEDIN))
-	{
-		if (my_button("button_logout", [UI(-8), UI(202)], [UI(72), UI(16)], "Log Out", "Back to character select"))
-		{
-			LOGIN_PASSWORD = "";
-			sendevent("LogoutToSelect", "");
-			localsound("menu/btn_login.wav");
-		}
-	}
 };
 
 void() Draw_EventLog =
@@ -2915,6 +2903,21 @@ void() User_SkillsScreen =
 	{
 		renown_confirm = FALSE; // don't reopen the dialog if the screen is opened again
 		sendevent("ShutDownMenus", "");
+	}
+
+	// Log Out to character select, under the character window (moved off the
+	// HUD 2026-12-15 at Jeremy's request; no hover text). The character is
+	// saved server-side; Disconnect (full) stays in the System menu and on
+	// the select screen.
+	if (!renown_confirm && getstatf(STAT_LOGGEDIN))
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		if (my_button("button_logout", [UI(180), UI(333)], [UI(90), UI(16)], "Log Out", ""))
+		{
+			LOGIN_PASSWORD = "";
+			sendevent("LogoutToSelect", "");
+			localsound("menu/btn_login.wav");
+		}
 	}
 
 	// =========================================================
