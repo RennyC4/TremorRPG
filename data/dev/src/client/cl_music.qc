@@ -173,6 +173,7 @@ void() Music_LogoutStop =
 float() Music_Volume =
 {
 	float volume;
+	float ducking;
 
 	volume = cvar("musicvolume");
 
@@ -181,6 +182,24 @@ float() Music_Volume =
 
 	if (volume > 1)
 		volume = 1;
+
+	// Mic Always On captures continuously, and the engine scales every
+	// non-voice channel (these music channels included: volscale is
+	// volume * voicevolumemod in SND_Spatialize, voicevolumemod capped at
+	// cl_voip_capturingvol while capturing) by the ducking pair.
+	// tr_voip_apply raises the pair to 1 in that mode, so normally there is
+	// nothing to compensate; dividing by the actual capturingvol here means
+	// the music is not lowered even while the pair is still at the
+	// push-to-talk 0.5 (stale alias, cfg exec, reset cvars), and it is a
+	// no-op once the pair reaches 1. Push-to-talk is not compensated:
+	// ducking there is brief and wanted. The factor is clamped so a manual
+	// capturingvol tweak cannot blow the music up (the pair only ever
+	// takes 0.5 or 1 from the alias).
+	if (autocvar_tremor_voicechat != 0 && autocvar_tremor_mic_alwayson != 0)
+	{
+		ducking = bound(0.5, cvar("cl_voip_capturingvol"), 1);
+		volume = volume / ducking;
+	}
 
 	return volume;
 };

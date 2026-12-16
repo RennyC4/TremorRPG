@@ -145,13 +145,28 @@ void() Voice_RequestApply =
 	voice_divergence_attempted = TRUE;
 };
 
-// Do the engine cvars disagree with the checkboxes? While voice is on only the
-// send mode is checked (mic level is the player's own preference); while off,
-// play, micamp and send must all be zero.
+// Do the engine cvars disagree with the checkboxes? While voice is on the send
+// mode and the ducking pair are checked (mic level is the player's own
+// preference); while off, play, micamp and send must all be zero. The pair is
+// checked because anything that resets it alone (a cfg exec, an archived-value
+// reload) would otherwise leave Mic Always On capturing continuously at
+// capturingvol 0.5, game and music volume lowered, with the send mode still
+// matching so nothing ever re-applied the alias.
 float() Voice_Diverged =
 {
+	float ducking;
+
 	if (Voice_Enabled())
-		return cvar("cl_voip_send") != Voice_DesiredSend();
+	{
+		if (cvar("cl_voip_send") != Voice_DesiredSend())
+			return TRUE;
+		ducking = (autocvar_tremor_mic_alwayson != 0) ? 1 : 0.5;
+		if (cvar("cl_voip_ducking") != ducking)
+			return TRUE;
+		if (cvar("cl_voip_capturingvol") != ducking)
+			return TRUE;
+		return FALSE;
+	}
 	if (cvar("cl_voip_play") != 0)
 		return TRUE;
 	if (cvar("cl_voip_micamp") != 0)
