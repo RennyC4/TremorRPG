@@ -140,20 +140,26 @@ void() trigger_changelevel_touch =
 		return;
 
 	other.spawnloc = self.spawnloc;
-	// Cluster node names are the bare map name ("world", "mines"): the
-	// engine matches them with an exact strcmp and forks a NEW node on any
-	// mismatch, so a trigger asking for "world.hmp" never finds the
-	// existing "world" node and every return trip spawns another copy of
-	// the overworld. Strip a trailing .hmp/.bsp so map entities can use
-	// either form and still land on the existing node.
+	// Cluster node names are the loaded map's svs.name, and the engine
+	// matches them with an exact strcmp, forking a NEW node on any
+	// mismatch. A .bsp map announces its bare name ("mines"), but the
+	// heightmap announces its filename ("world.hmp"): the leaf sends
+	// svs.name in ccmd_serveraddress and the master overwrites the node
+	// name with it, whatever mapcluster/transfer string started the node.
+	// So the overworld destination is ":world.hmp", NOT ":world" --
+	// asking for ":world" found nothing and forked a duplicate overworld
+	// node on every return trip (the node 3 bug, 2026-12-16). Normalize:
+	// lowercase, strip a trailing .bsp, keep .hmp, and map a bare "world"
+	// (mines.map) to "world.hmp" so map entities can use either form.
 	string dest = strtolower(self.map);
 	float dlen = strlen(dest);
 	if (dlen > 4)
 	{
-		string ext = substring(dest, dlen - 4, 4);
-		if (ext == ".hmp" || ext == ".bsp")
+		if (substring(dest, dlen - 4, 4) == ".bsp")
 			dest = substring(dest, 0, dlen - 4);
 	}
+	if (dest == "world")
+		dest = "world.hmp";
 	string newmap = strcat(":", dest);
 	clustertransfer(other, newmap);
 };

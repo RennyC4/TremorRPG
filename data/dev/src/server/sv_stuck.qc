@@ -60,7 +60,7 @@ vector stk_dest; // result of Stk_TrySpot / Stk_FindSpot
 // HELPERS
 // =========================================================
 
-// A map short name as used by the cluster ("town1", "mines", ...): letters, digits, _ and - only.
+// A cluster node name ("mines", "world.hmp", ...): letters, digits, _, - and . only.
 // Anything else (a damaged or edited file) is refused, it would end up in clustertransfer.
 float(string m) Stk_MapOk =
 {
@@ -78,16 +78,20 @@ float(string m) Stk_MapOk =
 	for (i = 0; i < n; i++)
 	{
 		c = substring(m, i, 1);
-		if (strstrofs("abcdefghijklmnopqrstuvwxyz0123456789_-", c, 0) < 0)
+		if (strstrofs("abcdefghijklmnopqrstuvwxyz0123456789_.-", c, 0) < 0)
 			return FALSE;
 	}
 	return TRUE;
 };
 
-// Cluster node names are the bare lowercase map name ("world", "mines") and the
-// engine matches them with an exact strcmp, forking a new node on any mismatch.
-// mapname may carry an extension ("world.hmp"), so normalize before storing,
-// comparing or transferring, or /stuck would ask for a node that doesn't exist.
+// Cluster node names are the loaded map's svs.name and the engine matches
+// them with an exact strcmp, forking a new node on any mismatch. A .bsp map
+// announces its bare name ("mines"), the heightmap announces its filename
+// ("world.hmp") -- the leaf's ccmd_serveraddress overwrites the node name
+// with svs.name after load. So normalize to the NODE name before storing,
+// comparing or transferring: lowercase, strip a trailing .bsp, keep .hmp,
+// and map a bare "world" (old .stk saves) to "world.hmp". Asking the
+// cluster for ":world" forks a duplicate overworld node (node 3 bug).
 string(string m) Stk_NormMap =
 {
 	float n;
@@ -96,10 +100,11 @@ string(string m) Stk_NormMap =
 	n = strlen(m);
 	if (n > 4)
 	{
-		string ext = substring(m, n - 4, 4);
-		if (ext == ".hmp" || ext == ".bsp")
+		if (substring(m, n - 4, 4) == ".bsp")
 			m = substring(m, 0, n - 4);
 	}
+	if (m == "world")
+		m = "world.hmp";
 	return m;
 };
 

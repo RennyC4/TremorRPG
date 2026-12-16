@@ -8,7 +8,7 @@ Compile: qbsp -leaktest -wrbrushes -noallowupgrade -wadpath <repo>/data/dev/bsps
 
 Contract preserved exactly:
   info_player_start origin 208 3680 -24, angle 0, no spawnloc
-  trigger_changelevel map world spawnloc 1, brush 64..128/3520..3776/-48..116
+  trigger_changelevel map world.hmp spawnloc 1, brush 64..128/3520..3776/-48..116
   trigger_zone Elderfen Mines / music 4 / pvp 2 (brush enlarged to dungeon)
 
 V3 audits (fail loudly, Jeremy v2 feedback):
@@ -1171,7 +1171,7 @@ def build_entities():
         ek.extend(sorted(keys.items()))
         ents.append(Entity(ek))
     ents.append(Entity(
-        [("classname", "trigger_changelevel"), ("map", "world"),
+        [("classname", "trigger_changelevel"), ("map", "world.hmp"),
          ("spawnloc", "1")],
         [box(64, 3520, -48, 128, 3776, 116, TRIG)]))
     ents.append(Entity(

@@ -1313,7 +1313,9 @@ void() singleplayer_button =
 	connect_text = FALSE;
 	m_toggle(0); // close menu
 	cvar_set("tremor_no_autoreconnect", "1");
-	localcmd("ssv * quit;mapcluster world\n");
+	// mapcluster arg must be the node name after load ("world.hmp", see sv_triggers.qc):
+	// the login redirect looks up ":" + this string with an exact strcmp.
+	localcmd("ssv * quit;mapcluster world.hmp\n");
 };
 
 // Title screen fire embers (2026-12-08): glowing embers that rise and swirl

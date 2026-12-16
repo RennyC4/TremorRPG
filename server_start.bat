@@ -1,1 +1,1 @@
-tremorrpg.exe +set vid_fullscreen 0 -dedicated +sv_serverip 127.0.0.1 +mapcluster world +sv_pure 1
+tremorrpg.exe +set vid_fullscreen 0 -dedicated +sv_serverip 127.0.0.1 +mapcluster world.hmp +sv_pure 1
