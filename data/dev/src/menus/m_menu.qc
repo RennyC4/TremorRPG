@@ -921,12 +921,17 @@ void() settings_menu =
 	}
 	audio_dropdown(1, [8, 294], 168, "Speakers");
 	audio_dropdown(2, [184, 294], 168, "Microphone");
-	sui_text([56, 334], MENU_TEXT_SMALL,
+	// Bottom row, below the dropdown fields (which end at y328): Back at
+	// [8,332,40x18] and the note at x56 share the row with an 8px gap, and
+	// both end inside the 352-tall panel (Back y350, note text y344). Back
+	// must not be bottom-anchored with a negative offset here: [8,-8] with
+	// SUI_ALIGN_END put it at y324, overlapping the Speakers field.
+	sui_text([56, 336], MENU_TEXT_SMALL,
 		"Changes apply immediately. Refresh after plugging in a headset.",
 		MENU_TEXT_2, 0.9, 0);
 
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
-	if (my_button("stg_back", [8, -8], [40, 20], "Back"))
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	if (my_button("stg_back", [8, 332], [40, 18], "Back"))
 	{
 		audio_open = 0;
 		current_menu = MENU_MAIN;
