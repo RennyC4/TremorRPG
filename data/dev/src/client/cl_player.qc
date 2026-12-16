@@ -1530,7 +1530,8 @@ void() Player_Screen =
 
 	// Keep the manual cooking control in a stable screen-space position. The
 	// explicit full-screen frame avoids inheriting alignment from other HUDs.
-	if (atbonfire && player_menu == MENU_OFF)
+	// Hidden while AFK/idle with the rest of the HUD (Jeremy, 2026-12-15).
+	if (atbonfire && player_menu == MENU_OFF && !player_idle)
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		sui_push_frame([0, 0], [g_width, g_height]);
