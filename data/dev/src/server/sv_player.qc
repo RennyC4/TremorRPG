@@ -2840,6 +2840,42 @@ void(string LOGIN_NAME, string LOGIN_GENDER, string LOGIN_PASSWORD) CSEv_CreateN
 // like a disconnect, but keep the account session authenticated and show the list with
 // the character just left preselected. Presence fires offline here and online again on
 // the next EnterWorld, so friends/guild never see a stale character.
+
+// Logout safeguard (2026-12-15): the Log Out button refuses while in a fight.
+// In combat = live incombat flag, a living monster hunting the player, recent
+// PvP damage (30s attacker stamps), or an active spar. Bonfires are always
+// safe (Jeremy's rule): sitting at one allows logout even if the flag lingers.
+// Full disconnect in combat still combat-log dies (CombatLog_ApplyDeath);
+// this only stops the button being an escape.
+float() Logout_InCombat =
+{
+	entity m;
+	float i;
+	float hit_time;
+
+	if (self.bonfire)
+		return FALSE;
+	if (self.spar_with != world)
+		return TRUE;
+	if (self.incombat && self.incombat_finished > time)
+		return TRUE;
+	for (m = world; (m = find(m, classname, "monster")); )
+	{
+		if (m.enemy == self && m.health > 0 && m.deadflag == DEAD_NO)
+			return TRUE;
+	}
+	for (i = 0; i < 16; i++)
+	{
+		if (i < 8)
+			hit_time = self.attacker_time[i];
+		else
+			hit_time = self.overflow_time[i - 8];
+		if (hit_time > 0 && hit_time + COMBATLOG_PVP_WINDOW > time)
+			return TRUE;
+	}
+	return FALSE;
+};
+
 void() CSEv_LogoutToSelect =
 {
 	entity m; // monster being swept for this player's attacker entries (as ClientDisconnect)
@@ -2854,6 +2890,14 @@ void() CSEv_LogoutToSelect =
 		return;
 	if (!self.account_authed || self.account_name == "")
 		return;
+	if (time < self.logout_next) // spam guard: one attempt per 2s
+		return;
+	self.logout_next = time + 2;
+	if (Logout_InCombat())
+	{
+		sprint(self, PRINT_HIGH, "^1You can't log out while in combat!\n");
+		return;
+	}
 
 	oldname = self.loginname;
 

@@ -146,6 +146,17 @@ void() Music_Stop =
 	cl_music_wanted = FALSE;
 };
 
+// Logout to character select: fade in-game music out and forget the mode, so
+// re-entering the world re-selects (and restarts) the right pool even if
+// STAT_MUSIC is unchanged. Music_FadeUpdate must keep running on the
+// login/select screens or the channels freeze at full volume (the bug).
+void() Music_LogoutStop =
+{
+	Music_Stop();
+	cl_last_music_mode = -1;
+	cl_mus_resume_track = "";
+};
+
 //
 // Volume
 //

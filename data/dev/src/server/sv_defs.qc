@@ -2255,6 +2255,7 @@ const float MENU_CHARSELECT = 13; // character select / create / delete (account
 .float account_authed; // TRUE once the account password/token verified; character select state, not in world
 .float auth_time; // server time of account auth / last select-screen action; idle at select > 600s is dropped
 .float account_action_next; // rate limit for EnterWorld / CreateCharacter / DeleteCharacter attempts
+.float logout_next; // spam guard for LogoutToSelect attempts
 .float lastplayed_day; // UTC day number this character last played, 0 = never recorded; saved in chr/<name>.chr as LASTPLAYED_DAY
 .float lastplayed_sec; // seconds since midnight UTC of the last play stamp; saved as LASTPLAYED_SEC
 .string password; // unused, the plaintext password is no longer kept

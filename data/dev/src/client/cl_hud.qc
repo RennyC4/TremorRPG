@@ -2731,6 +2731,7 @@ void(float doll_drag_enabled) UI_DrawPlayerSummary =
 
 // Renown confirm dialog (User_SkillsScreen): TRUE while the "are you sure?" box is open
 float renown_confirm;
+float logout_clicked_time; // Log Out debounce: button disabled 2s after a click (spam guard)
 
 // Same look as my_button, but dimmed and not clickable (like the guild bank / NPC versions)
 void(vector pos, vector size, string text) HUD_DisabledButton =
@@ -2954,9 +2955,14 @@ void() User_SkillsScreen =
 	if (!renown_confirm && getstatf(STAT_LOGGEDIN))
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-		if (my_button("button_logout", [UI(180), UI(378)], [UI(90), UI(16)], "Log Out", ""))
+		// Combat safeguard + spam guard, mirrored server-side: greyed while
+		// in combat (bonfire always safe) and for 2s after a click.
+		if ((getstatf(STAT_INCOMBAT) && !atbonfire) || time < logout_clicked_time + 2)
+			HUD_DisabledButton([UI(180), UI(378)], [UI(90), UI(16)], "Log Out");
+		else if (my_button("button_logout", [UI(180), UI(378)], [UI(90), UI(16)], "Log Out", ""))
 		{
 			LOGIN_PASSWORD = "";
+			logout_clicked_time = time;
 			sendevent("LogoutToSelect", "");
 			localsound("menu/btn_login.wav");
 		}

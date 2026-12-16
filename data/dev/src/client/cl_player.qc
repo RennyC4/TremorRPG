@@ -1230,6 +1230,15 @@ void() Player_Screen =
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
+	// Login / character select: in-game music fades out (server plays the
+	// login track). Player_Think's music update only runs while logged in,
+	// so without this the channels kept playing over the select screen.
+	if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
+	{
+		Music_LogoutStop();
+		Music_FadeUpdate();
+	}
+
 	// AFK/idle, computed once at the top of the frame from the last input time so
 	// every HUD element (main HUD block below, bonfire Cooking button) hides on
 	// exactly the same frame. Previously player_idle was only set TRUE late in
