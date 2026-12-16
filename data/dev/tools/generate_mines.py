@@ -1033,7 +1033,7 @@ def goblin(level, weapon, org, yaw, patrol, leash=320):
         "exp": str(exp), "exp_min": str(expmin),
         "gold": str(gold), "gold_min": str(goldmin),
         "attack_power_min": str(amin), "attack_power_max": str(amax),
-        "respawn_finished": "720", "speed": "25",
+        "respawn_finished": "720", "speed": "18", # 18/think = 180 u/s, player 225 (was 25 = 250, faster than player; Jeremy 2026-12-15)
         "noise": "monsters/goblin_sight1.wav", "noise1": "monsters/goblin_attack1.wav",
         "noise2": "monsters/goblin_pain1.wav", "noise3": "monsters/goblin_death1.wav",
         "attack_speed": aspd, "attack_length": alen, "turn_speed": "30",
@@ -1089,7 +1089,7 @@ SPAWNS = [
         "max_health": "240", "level": "16",
         "exp": "320", "exp_min": "220", "gold": "140", "gold_min": "90",
         "attack_power_min": "48", "attack_power_max": "64",
-        "respawn_finished": "3600", "speed": "25",
+        "respawn_finished": "3600", "speed": "17", # chief 170 u/s, slightly slower than regular goblins
         "noise": "monsters/goblin_chief_sight1.wav", "noise1": "monsters/goblin_chief_attack1.wav",
         "noise2": "monsters/goblin_chief_pain1.wav", "noise3": "monsters/goblin_chief_death1.wav",
         "attack_speed": "1.4", "attack_length": "64", "turn_speed": "30",

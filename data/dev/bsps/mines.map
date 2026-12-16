@@ -10182,7 +10182,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 28
@@ -10217,7 +10217,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 29
@@ -10252,7 +10252,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 30
@@ -10287,7 +10287,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 31
@@ -10322,7 +10322,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 32
@@ -10357,7 +10357,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 33
@@ -10393,7 +10393,7 @@
 "off_hand" "Short Bow"
 "respawn_finished" "720"
 "sight_range" "1380"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 34
@@ -10428,7 +10428,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 35
@@ -10463,7 +10463,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 36
@@ -10498,7 +10498,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 37
@@ -10533,7 +10533,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 38
@@ -10569,7 +10569,7 @@
 "off_hand" "Short Bow"
 "respawn_finished" "720"
 "sight_range" "1380"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 39
@@ -10604,7 +10604,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 40
@@ -10639,7 +10639,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 41
@@ -10674,7 +10674,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 42
@@ -10709,7 +10709,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 43
@@ -10744,7 +10744,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 44
@@ -10779,7 +10779,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 45
@@ -10814,7 +10814,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 46
@@ -10849,7 +10849,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 47
@@ -10884,7 +10884,7 @@
 "noise3" "monsters/goblin_death1.wav"
 "respawn_finished" "720"
 "sight_range" "1020"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 48
@@ -10920,7 +10920,7 @@
 "off_hand" "Short Bow"
 "respawn_finished" "720"
 "sight_range" "1380"
-"speed" "25"
+"speed" "18"
 "turn_speed" "30"
 }
 // entity 49
@@ -10958,7 +10958,7 @@
 "off_hand" "Broken Buckler"
 "respawn_finished" "3600"
 "sight_range" "1020"
-"speed" "25"
+"speed" "17"
 "spell_cast_time" "1.6"
 "spell_cooldown" "10"
 "spell_name" "thorn"

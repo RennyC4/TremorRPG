@@ -16,10 +16,10 @@ void() trigger_zone_touch =
 		if ((self.spawnflags & ZONE_NOMONSTERS) && other.ai_mode != AI_RUNBACK && other.ai_mode != AI_RETURN)
 		{
 			other.enemy = world;
-			// Dungeon node (.bsp world.model): never run back, walk home
-			// damaged instead. Prop .bsps on Elderfen don't count - there
-			// world.model is the .hmp heightmap, so bandits still run back.
-			if (substring(world.model, -3, 3) == "bsp")
+			// Dungeon node: never run back, walk home damaged instead.
+			// Prop .bsps on Elderfen don't count - there world.model is
+			// the .hmp heightmap, so bandits still run back.
+			if (Monster_InDungeon())
 				other.ai_mode = AI_RETURN;
 			else
 				other.ai_mode = AI_RUNBACK;

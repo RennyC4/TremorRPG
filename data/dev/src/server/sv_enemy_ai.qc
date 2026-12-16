@@ -12,18 +12,20 @@ const float AI_RETURN = 6; // dungeon only: walk back to spawn, vulnerable, no h
 
 // Dungeons are .bsp Quake maps loaded as the node map; the overworld is
 // .hmp terrain (Jeremy, 2026-12-15). world.model is the node map itself,
-// so this distinguishes a dungeon node (world.model maps/mines.bsp) from
-// prop .bsps placed on the Elderfen heightmap (town/mill/house/bridge are
-// set_prop entities there, world.model stays .hmp) - a bandit near town
-// still run-backs. Same split the combat-log/spawn checks make with
-// not-.hmp.
+// so this distinguishes a dungeon node from prop .bsps placed on the
+// Elderfen heightmap (town/mill/house/bridge are set_prop entities there,
+// world.model stays .hmp) - a bandit near town still run-backs.
+// Test is NOT-.hmp, same as combat-log/spawn/weather: the original
+// == "bsp" version never fired in the mines (goblins still leashed at
+// ai_leash_dist*2 = 640 and ran back, Jeremy 2026-12-15), so the cluster
+// node evidently does not report world.model with a .bsp suffix.
 // Monsters in dungeons never execute run-back: no leash, no heal/reset,
 // they keep chasing their target anywhere in the dungeon. When the target
 // is gone they walk home in AI_RETURN at half speed, health stays damaged,
 // and they can re-aggro on the way.
 float() Monster_InDungeon =
 {
-	return (substring(world.model, -3, 3) == "bsp");
+	return (substring(world.model, -3, 3) != "hmp");
 };
 
 .float ai_mode;
