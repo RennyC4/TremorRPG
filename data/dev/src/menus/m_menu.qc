@@ -621,12 +621,19 @@ const float MENU_MULTIPLAYER = 5;
 // menu. Menu QC runs every frame connected or not, so it watches constate:
 // active -> disconnected on a remote server schedules a reconnect with
 // backoff, a Cancel overlay, and a one-shot Use Last Login on arrival
-// (cl_login.qc). Intentional disconnects set tremor_no_autoreconnect first
-// (login-screen Disconnect buttons, Quit, Single Player, admin kick/ban via
-// stuffcmd in sv_admin.qc); logout-to-select never disconnects, so it is
-// unaffected. Cluster transfers pass through "connecting", never
-// "disconnected", so they do not trigger this.
+// (cl_login.qc). Auto-reconnect is ONLY for the server going down, never
+// when the player wants to disconnect. Intentional paths set
+// tremor_no_autoreconnect first via cvar_set (login/charselect/create
+// Disconnect buttons in cl_login.qc, Quit, Single Player, Cancel overlay;
+// admin kick/ban stuffcmd in sv_admin.qc, also covered by the terminal
+// reason check). Console "disconnect" cannot set the flag, so it is caught
+// by the empty _cl_disconnectreason gate in AutoReconnect_Update: a local
+// disconnect leaves the reason empty, a server shutdown/timeout fills it
+// ("server shutdown" from SV_Quit_f). Logout-to-select never disconnects.
+// Cluster transfers pass through "connecting", never "disconnected".
 var float autocvar_tremor_autoreconnect = 1;
+var float autocvar_tremor_no_autoreconnect = 0; // one-shot suppress, set by intentional disconnects
+var float autocvar_tremor_autoreconnect_login = 0; // one-shot Use Last Login after reconnect
 float ar_state; // 0 idle, 1 waiting to retry, 2 reconnect issued
 float ar_was_active;
 float ar_attempt;
@@ -658,8 +665,8 @@ void() AutoReconnect_Cancel =
 {
 	ar_state = 0;
 	ar_attempt = 0;
-	localcmd("set tremor_no_autoreconnect 1\n");
-	localcmd("set tremor_autoreconnect_login 0\n");
+	cvar_set("tremor_no_autoreconnect", "1");
+	cvar_set("tremor_autoreconnect_login", "0");
 	localcmd("disconnect\n");
 	localsound("menu/menu_next.wav");
 };
@@ -718,7 +725,7 @@ void() AutoReconnect_Update =
 		if (time >= ar_next_time)
 		{
 			ar_state = 2;
-			localcmd("set tremor_autoreconnect_login 1\n");
+			cvar_set("tremor_autoreconnect_login", "1");
 			localcmd("reconnect\n");
 			m_toggle(0);
 		}
@@ -741,15 +748,17 @@ void() AutoReconnect_Update =
 	if (!ar_was_active)
 		return;
 	ar_was_active = FALSE;
-	if (cvar("tremor_no_autoreconnect") != 0)
+	if (autocvar_tremor_no_autoreconnect != 0)
 	{
-		localcmd("set tremor_no_autoreconnect 0\n");
+		cvar_set("tremor_no_autoreconnect", "0");
 		return;
 	}
 	if (autocvar_tremor_autoreconnect == 0)
 		return;
 	if (AutoReconnect_TerminalReason())
 		return;
+	if (cvar_string("_cl_disconnectreason") == "")
+		return; // local/intentional disconnect (incl. console "disconnect")
 	ar_attempt = 0;
 	AutoReconnect_Schedule();
 };
@@ -1064,7 +1073,8 @@ void() connect_mainserver =
 			return;
 		}
 		ar_state = 0;
-		localcmd("set tremor_no_autoreconnect 0\nset tremor_autoreconnect_login 0\n");
+		cvar_set("tremor_no_autoreconnect", "0");
+		cvar_set("tremor_autoreconnect_login", "0");
 		localcmd(sprintf("connect %s\n", server_ip));
 		connect_text = TRUE; // flash connect message on screen
 		m_toggle(0); // close menu
@@ -1198,7 +1208,8 @@ void() connect_customserver =
 
 	srv_error = "";
 	ar_state = 0;
-	localcmd("set tremor_no_autoreconnect 0\nset tremor_autoreconnect_login 0\n");
+	cvar_set("tremor_no_autoreconnect", "0");
+	cvar_set("tremor_autoreconnect_login", "0");
 	localcmd(sprintf("connect %s\n", addr));
 	connect_text = TRUE; // flash connect message on screen
 	m_toggle(0); // close menu
@@ -1301,7 +1312,8 @@ void() singleplayer_button =
 {
 	connect_text = FALSE;
 	m_toggle(0); // close menu
-	localcmd("set tremor_no_autoreconnect 1\nssv * quit;mapcluster world\n");
+	cvar_set("tremor_no_autoreconnect", "1");
+	localcmd("ssv * quit;mapcluster world\n");
 };
 
 // Title screen fire embers (2026-12-08): glowing embers that rise and swirl
@@ -1863,7 +1875,11 @@ void() main_menu =
 	my_button("mm_help", [0, 8 + 72], [size_x - 16, 20], "Help") ? current_menu = MENU_HELP : 0;
 	my_button("mm_credits", [0, 8 + 96], [size_x - 16, 20], "Credits") ? current_menu = MENU_CREDITS : 0;
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_END]);
-	my_button("mm_quit", [0, -8], [size_x - 16, 20], "Quit") ? localcmd("set tremor_no_autoreconnect 1\ncfg_save;disconnect;quit\n") : 0;
+	if (my_button("mm_quit", [0, -8], [size_x - 16, 20], "Quit"))
+	{
+		cvar_set("tremor_no_autoreconnect", "1");
+		localcmd("cfg_save;disconnect;quit\n");
+	}
 
 	sui_pop_frame();	
 

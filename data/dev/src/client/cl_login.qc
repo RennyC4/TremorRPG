@@ -338,6 +338,18 @@ void(int what) SetGender =
 // the next one: inventory, spells, hotbar, social, quests, chat, doll gear.
 // Safe to run on first login too (it is all empty then anyway).
 // ============================================================
+
+// Intentional disconnect (login / character select / create screens): suppress
+// auto-reconnect (m_menu.qc) BEFORE disconnecting. cvar_set directly, not
+// localcmd("set ..."): CSQC localcmd runs at the insecure level and the set
+// did not reliably take, so auto-reconnect kicked in after Disconnect.
+void() Login_Disconnect =
+{
+	cvar_set("tremor_no_autoreconnect", "1");
+	cvar_set("tremor_autoreconnect_login", "0");
+	localcmd("disconnect\n");
+};
+
 void() Login_ClearCharacterState =
 {
 	float i;
@@ -977,7 +989,8 @@ void() Login_AccountPanel =
 	// Disconnect bottom-right, MOTD bottom-centre (as before)
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
 	sui_fill([UI(-10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
-	my_button("login_quit", [UI(-10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("set tremor_no_autoreconnect 1\ndisconnect\n") : 0;
+	if (my_button("login_quit", [UI(-10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", ""))
+		Login_Disconnect();
 
 	if (motd != "")
 	{
@@ -1198,7 +1211,8 @@ void() Login_SelectScreen =
 	// Disconnect bottom-left
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
-	my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("set tremor_no_autoreconnect 1\ndisconnect\n") : 0;
+	if (my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", ""))
+		Login_Disconnect();
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1290,7 +1304,8 @@ void() Login_CreatePanel =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
-	my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", "") ? localcmd("set tremor_no_autoreconnect 1\ndisconnect\n") : 0;
+	if (my_button("create_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", ""))
+		Login_Disconnect();
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1386,9 +1401,9 @@ void() User_LoginScreen =
 	// Login to character select. Cleared first, so a bad token shows the
 	// error on the panel instead of looping.
 	if (menu == MENU_LOGIN)
-		if (cvar("tremor_autoreconnect_login") != 0)
+		if (stof(cvar_string("tremor_autoreconnect_login")) != 0)
 		{
-			localcmd("set tremor_autoreconnect_login 0\n");
+			cvar_set("tremor_autoreconnect_login", "0");
 			User_AccountLogin(TRUE);
 		}
 
