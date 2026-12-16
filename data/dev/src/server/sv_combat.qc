@@ -1542,13 +1542,17 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             attacker.incombat_finished = targ.incombat_finished = time + 30;
         }
 
-        // Apply jump attack bonus (immunity withholds the bonus, not the hit)
+        // Apply jump attack bonus (immunity withholds the bonus, not the hit).
+        // The immunity itself is only armed after the parry check below: a
+        // parried jump slash deals no damage and must not burn the target's
+        // 2s window (the direct-melee path already returns before arming it).
+        float jump_bonus = FALSE;
         if (jumpattack)
         {
             if (targ.jumpattack_hit_finished <= time)
             {
                 dmg *= 1.75;
-                targ.jumpattack_hit_finished = time + 2;
+                jump_bonus = TRUE;
             }
         }
 
@@ -1669,6 +1673,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
         if (parry)
             continue;
+
+        if (jump_bonus)
+            targ.jumpattack_hit_finished = time + 2;
 
         // -------------------------------
         // Final damage application
