@@ -517,17 +517,19 @@ void(float which, vector pos, float width, string label) audio_dropdown =
 	audio_parse(which);
 	id = (which == 1) ? "audio_spk" : "audio_mic";
 	current = audio_current_desc(which);
-	fieldpos = [pos_x + 72, pos_y];
-	fieldwidth = width - 72;
+	// Label above the field (not beside it) so Speakers and Microphone can
+	// sit side by side in half-width columns; see settings_menu layout note.
+	fieldpos = [pos_x, pos_y + 14];
+	fieldwidth = width;
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([pos_x, pos_y + 6], MENU_TEXT_SMALL, label, MENU_TEXT_1, 1, 0);
+	sui_text([pos_x, pos_y], MENU_TEXT_SMALL, label, MENU_TEXT_1, 1, 0);
 	sui_fill(fieldpos, [fieldwidth, 20], MENU_BUTTON, 0.6, 0);
 	sui_border_box(fieldpos, [fieldwidth, 20], 1,
 		sui_is_hovered(id) ? '0.45 0.85 1.00' : MENU_BUTTON_BORDER, 0.6, 0);
-	sui_text([fieldpos_x + 6, pos_y + 6], MENU_TEXT_SMALL,
+	sui_text([fieldpos_x + 6, fieldpos_y + 6], MENU_TEXT_SMALL,
 		audio_truncate(current, fieldwidth - 24), MENU_TEXT_1, 1, 0);
-	sui_text([fieldpos_x + fieldwidth - 14, pos_y + 6], MENU_TEXT_SMALL,
+	sui_text([fieldpos_x + fieldwidth - 14, fieldpos_y + 6], MENU_TEXT_SMALL,
 		(audio_open == which) ? "^" : "v", MENU_TEXT_2, 1, 0);
 	sui_action_element(fieldpos, [fieldwidth, 20], id, sui_noop);
 	if (sui_is_clicked(id))
@@ -772,7 +774,7 @@ void() settings_menu =
 	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
 
 	vector pos = [0, 0];
-	vector size = [360, 448];	// taller than the other menus, for the Water Detail, Grass Distance, Framerate and Audio Devices rows
+	vector size = [360, 352];	// must fit the 360-tall virtual screen (720p/1440p at vid_conautoscale): a taller panel centres and clips its bottom rows off-screen, which hid Audio Devices
 
 	sui_push_frame(pos, size);
 
@@ -785,31 +787,29 @@ void() settings_menu =
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
 	float xpos = 8;
-	float ypos = 32;
+	float ypos = 24;
 	float width = size_x * 0.5 - 8 * 2;
 
-	cvar_slider([xpos, ypos], [width, 32], [0, 1], "volume", "Volume", "%.2f");
-	ypos += 32 + 4;
-	cvar_slider([xpos, ypos], [width, 32], [0, 1], "musicvolume", "Music Volume", "%.2f");
-	ypos += 32 + 4 + 8;
+	cvar_slider([xpos, ypos], [width, 28], [0, 1], "volume", "Volume", "%.2f");
+	ypos += 30;
+	cvar_slider([xpos, ypos], [width, 28], [0, 1], "musicvolume", "Music Volume", "%.2f");
+	ypos += 30;
 
 	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Video", MENU_TEXT_1, 1, 0);
-	ypos += 16;
-	my_button("fs_btn", [xpos, ypos], [width, 20], "Fullscreen") ? localcmd("vid_fullscreen 2; vid_restart\n") : 0;
-	ypos += 24;
-	my_button("wn_btn", [xpos, ypos], [width, 20], "Windowed") ? localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n") : 0;
-	ypos += 24;
-	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Window can be resized.", MENU_TEXT_1, 0.8, 0);
-	ypos += 8;
-	my_button("tf_btn", [xpos, ypos], [width / 2, 20], "Texture Filtering") ? settings_texturefilter() : 0;
+	ypos += 14;
+	my_button("fs_btn", [xpos, ypos], [width, 18], "Fullscreen") ? localcmd("vid_fullscreen 2; vid_restart\n") : 0;
+	ypos += 20;
+	my_button("wn_btn", [xpos, ypos], [width, 18], "Windowed (resizable)") ? localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n") : 0;
+	ypos += 20;
+	my_button("tf_btn", [xpos, ypos], [width / 2, 18], "Texture Filtering") ? settings_texturefilter() : 0;
 
 	if (autocvar_gl_texturemode == "nll")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "On", MENU_TEXT_1, 1, 0);
 
-	ypos += 22;
-	my_button("mm_btn", [xpos, ypos], [width / 2, 20], "Mini-Map") ? settings_minimap() : 0;
+	ypos += 20;
+	my_button("mm_btn", [xpos, ypos], [width / 2, 18], "Mini-Map") ? settings_minimap() : 0;
 
 	if (autocvar_minimap == "off" || autocvar_minimap == "")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
@@ -818,15 +818,15 @@ void() settings_menu =
 	if (autocvar_minimap == "full")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
 
-	ypos += 22;
-	my_button("tl_btn", [xpos, ypos], [width / 2, 20], "Lighting") ? settings_lighting() : 0;
+	ypos += 20;
+	my_button("tl_btn", [xpos, ypos], [width / 2, 18], "Lighting") ? settings_lighting() : 0;
 	if (autocvar_tremor_lighting == "simple" || autocvar_tremor_lighting == "")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Simple", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
 
-	ypos += 22;
-	my_button("wd_btn", [xpos, ypos], [width / 2, 20], "Water Detail") ? settings_waterdetail() : 0;
+	ypos += 20;
+	my_button("wd_btn", [xpos, ypos], [width / 2, 18], "Water Detail") ? settings_waterdetail() : 0;
 	float water_detail = settings_waterdetail_level();
 	if (water_detail == 0)
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Low", MENU_TEXT_1, 1, 0);
@@ -835,22 +835,22 @@ void() settings_menu =
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "High", MENU_TEXT_1, 1, 0);
 
-	ypos += 24;
-	settings_grassdistance([xpos, ypos], [width, 32]);
+	ypos += 22;
+	settings_grassdistance([xpos, ypos], [width, 28]);
 
-	ypos += 36;
-	settings_framerate([xpos, ypos], [width, 32]);
+	ypos += 30;
+	settings_framerate([xpos, ypos], [width, 28]);
 
-	ypos = 32;
+	ypos = 24;
 	xpos = 8 + width + 8 + 8;
 
 	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Controls", MENU_TEXT_1, 1, 0);
-	ypos += 16;
-	bind_list("bindlist", [xpos, ypos], [width, 160], binds_scroll);
-	ypos += 160 + 8;
+	ypos += 14;
+	bind_list("bindlist", [xpos, ypos], [width, 96], binds_scroll);
+	ypos += 96 + 6;
 
-	cvar_slider([xpos, ypos], [width, 32], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
-	ypos += 38 + 8;
+	cvar_slider([xpos, ypos], [width, 28], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
+	ypos += 32;
 
 	// Voice Chat on/off checkbox, modelled on the Show Helmet checkbox (cl_hud.qc):
 	// gold box when on, blue-grey when off. See settings_voicechat above.
@@ -908,19 +908,20 @@ void() settings_menu =
 		ypos += 16;
 	}
 
-	// Audio Devices: full-width Speakers / Microphone dropdowns under both
-	// columns (audio_dropdown above). Refresh re-enumerates via snd_restart
-	// for headsets plugged in after launch; it briefly restarts audio.
+	// Audio Devices: Speakers / Microphone dropdowns side by side under both
+	// columns (audio_dropdown above), inside the 352-tall panel so they are
+	// on-screen at every virtual resolution. Refresh re-enumerates via
+	// snd_restart for headsets plugged in after launch; it briefly restarts audio.
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([8, 348], MENU_TEXT_SMALL, "Audio Devices", MENU_TEXT_1, 1, 0);
-	if (my_button("audio_refresh", [268, 344], [84, 18], "Refresh"))
+	sui_text([8, 278], MENU_TEXT_SMALL, "Audio Devices", MENU_TEXT_1, 1, 0);
+	if (my_button("audio_refresh", [268, 274], [84, 18], "Refresh"))
 	{
 		audio_open = 0;
 		localcmd("snd_restart\n");
 	}
-	audio_dropdown(1, [8, 366], 344, "Speakers");
-	audio_dropdown(2, [8, 390], 344, "Microphone");
-	sui_text([56, 414], MENU_TEXT_SMALL,
+	audio_dropdown(1, [8, 294], 168, "Speakers");
+	audio_dropdown(2, [184, 294], 168, "Microphone");
+	sui_text([56, 334], MENU_TEXT_SMALL,
 		"Changes apply immediately. Refresh after plugging in a headset.",
 		MENU_TEXT_2, 0.9, 0);
 
