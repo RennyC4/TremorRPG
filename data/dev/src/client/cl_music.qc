@@ -27,6 +27,15 @@ float cl_music_ready;     // state set up
 float cl_music_slot;      // 0 = MUSIC_CHANNEL_A, 1 = MUSIC_CHANNEL_B: the channel that should be heard
 float cl_music_wanted;    // FALSE after Music_Stop: everything fades out
 float cl_last_music_mode; // STAT_MUSIC last seen
+float cl_mus_snd_seq;     // tremor_snd_restart_seq last seen
+
+// Menu -> CSQC signal: snd_restart (audio device Refresh / speaker change)
+// kills every sound channel, music included, but the state above still says
+// the track is playing and Player_Music early-outs while STAT_MUSIC is
+// unchanged, so music stayed silent until a zone change. The menu bumps
+// this cvar after each snd_restart; Music_SndRestartCheck spots the change
+// and restarts the channels where they were.
+var float autocvar_tremor_snd_restart_seq = 0;
 
 // per channel (index = slot)
 string cl_mus_track[2];   // "" = nothing playing on it
@@ -226,6 +235,46 @@ void(string track, float pool, float index, float offset) Music_PlayAt =
 void(string track, float pool, float index) Music_Play =
 {
 	Music_PlayAt(track, pool, index, 0);
+};
+
+//
+// snd_restart recovery (see tremor_snd_restart_seq above): restart each
+// channel's track at the position it had reached, at its current fade
+// level, so a cross-fade in progress carries on as if nothing happened.
+// On the login / character-select screens the music is the engine track
+// the server started, so re-issue that instead. Called every frame from
+// Player_Screen, dead or alive, or the death screen would stay silent.
+//
+
+void() Music_SndRestartCheck =
+{
+	float i, pos, v;
+	float menu;
+
+	if (autocvar_tremor_snd_restart_seq == cl_mus_snd_seq)
+		return;
+	cl_mus_snd_seq = autocvar_tremor_snd_restart_seq;
+
+	menu = getstatf(STAT_MENU);
+	if (menu == MENU_LOGIN || menu == MENU_CHARSELECT)
+	{
+		localcmd("music sound/music/login.ogg\n");
+		return;
+	}
+
+	for (i = 0; i < 2; i++)
+	{
+		if (cl_mus_track[i] == "")
+			continue;
+		pos = time - cl_mus_start[i];
+		if (pos < 0)
+			pos = 0;
+		if (cl_mus_length[i] > 0 && pos >= cl_mus_length[i])
+			pos = cl_mus_length[i] - 0.25; // Music_Update picks the next track right after
+		v = cl_mus_level[i] * Music_Volume();
+		sound(self, Music_Channel(i), cl_mus_track[i], v, 0, 100, 0, pos);
+		cl_mus_sent[i] = v;
+	}
 };
 
 //

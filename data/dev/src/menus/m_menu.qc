@@ -477,6 +477,22 @@ string(string text, float maxwidth) audio_truncate =
 	return text;
 };
 
+// snd_restart kills every sound channel, music included, and nothing
+// restarts it: zone music stayed silent until a zone change flipped
+// STAT_MUSIC. Bump tremor_snd_restart_seq after the restart so CSQC
+// (Music_SndRestartCheck in cl_music.qc) restarts its music channels
+// where they were; on the title screen (not connected) the music is the
+// engine track from m_init, so re-issue that here. Login / character
+// select is connected, so CSQC re-issues the login track instead.
+void() audio_snd_restart =
+{
+	localcmd("snd_restart\n");
+	localcmd(sprintf("tremor_snd_restart_seq %g\n",
+		cvar("tremor_snd_restart_seq") + 1));
+	if (serverkey("constate") != "active")
+		localcmd("music sound/music/title.ogg\n");
+};
+
 void(float which, string value, string desc) audio_apply =
 {
 	string quoted;
@@ -486,7 +502,8 @@ void(float which, string value, string desc) audio_apply =
 		quoted = argescape(value);
 	if (which == 1)
 	{
-		localcmd(sprintf("seta s_device %s\nsnd_restart\n", quoted));
+		localcmd(sprintf("seta s_device %s\n", quoted));
+		audio_snd_restart();
 		print(sprintf("^3Speakers: %s\n", desc));
 	}
 	else
@@ -917,7 +934,7 @@ void() settings_menu =
 	if (my_button("audio_refresh", [268, 274], [84, 18], "Refresh"))
 	{
 		audio_open = 0;
-		localcmd("snd_restart\n");
+		audio_snd_restart();
 	}
 	audio_dropdown(1, [8, 294], 168, "Speakers");
 	audio_dropdown(2, [184, 294], 168, "Microphone");

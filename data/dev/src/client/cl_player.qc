@@ -1230,6 +1230,12 @@ void() Player_Screen =
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
+	// Audio device Refresh / speaker change (snd_restart) kills the music
+	// channels; restart them here, every frame, so it also works while
+	// dead or on the login screens where Player_Think's music update
+	// doesn't run.
+	Music_SndRestartCheck();
+
 	// Login / character select: in-game music fades out (server plays the
 	// login track). Player_Think's music update only runs while logged in,
 	// so without this the channels kept playing over the select screen.
