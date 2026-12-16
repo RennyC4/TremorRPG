@@ -1169,6 +1169,7 @@ void() CSEv_User_StartAttack_ =
     // Blocking with shield
     if (self.blocking && self.blockvalue > 0)
     {
+        self.airmelee_bonus = FALSE;
         self.anistate = ANISTATE_BASH;
         DoAttack_ShieldBash();
         return;
@@ -1189,12 +1190,22 @@ void() CSEv_User_StartAttack_ =
         self.stamina -= requiredStamina;
         self.attack_event_fired = FALSE;
         self.attack_event_next = time;
+        self.airmelee_bonus = FALSE; // re-latched below only for a real air-melee swing
 
 		// Air melee attack priority with ground distance check
 		if (!(self.flags & FL_ONGROUND) && self.attack_type != 4 && self.pressedJump)
 		{
 			if (self.main_hand != "Fishing Rod")
 			{
+				// Latch jump-attack eligibility NOW, at swing start: this
+				// branch already requires airborne + pressedJump (a real
+				// jump, not a ledge fall or levitate). The bonus then
+				// applies whenever a sweep connects, including the
+				// landing sweep after FL_ONGROUND/inair_count reset.
+				// The window covers the rest of the jump arc plus the
+				// landing sweep's trip back from the client.
+				self.airmelee_bonus = TRUE;
+				self.airmelee_until = time + max(self.attack_speed, 1.25);
 				self.anistate = ANISTATE_AIRMELEE;
 				self.melee_finished = time + self.attack_speed;
 				self.velocitypush_finished = time + (self.attack_speed / 4);
@@ -1283,6 +1294,11 @@ void() CSEv_User_StartAttack_ =
 
 void() Anistate_Handler =
 {
+	// Expire the jump-attack latch (sv_combat.qc airmelee_bonus). It outlives
+	// ANISTATE_AIRMELEE on purpose so the landing sweep still counts.
+	if (self.airmelee_bonus && self.airmelee_until <= time)
+		self.airmelee_bonus = FALSE;
+
 	// Tied to stagger_finished
 	if (self.anistate == ANISTATE_STUNNED || self.anistate == ANISTATE_IMPACT)
 	{

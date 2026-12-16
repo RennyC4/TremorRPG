@@ -245,6 +245,20 @@ void() DoAttack_ShieldBash =
 .float staminamessage_finished;
 .float inair_swing_sfx;
 .float inair_wall_sfx; // wall-hit FX already played this airtime (reset on landing, sv_player.qc)
+// Jump-attack bonus latch: set when an air-melee swing STARTS (sv_player.qc
+// CSEv_User_StartAttack_, which already requires a real jump: pressedJump).
+// Eligibility used to be re-tested at the moment a sweep connected
+// (!FL_ONGROUND && inair_count >= 0.25), so an early sweep, a sweep that
+// arrived after touchdown, and the client's landing sweep all connected
+// UNBONUSED and the per-swing dedupe then ate the swing -- the same jump
+// attack hit for 22 one time and 9 the next. The latch makes the rule
+// simply: a swing started airborne after a jump is a jump attack whenever
+// it connects, landing sweep included. airmelee_until bounds the latch
+// (and lets the landing sweep in even if Anistate_Handler already cleared
+// ANISTATE_AIRMELEE for a fast weapon); the 2s per-target immunity below
+// remains the anti-spam gate.
+.float airmelee_bonus;
+.float airmelee_until;
 void(vector ang) CSEv_DoAttack_Melee_v =
 {
 	float blocked = FALSE;
@@ -257,8 +271,15 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 			self.anistate != ANISTATE_STAB && self.anistate != ANISTATE_SMASH &&
 			self.anistate != ANISTATE_AIRMELEE && self.anistate != ANISTATE_STEPCOUNTER &&
 			self.anistate != ANISTATE_FISHCAST)
-			return;
-		if (self.anistate == ANISTATE_AIRMELEE)
+		{
+			// Landing sweep of a latched air swing whose anistate already
+			// cleared (fast weapon: melee_finished passed before touchdown,
+			// Anistate_Handler drops AIRMELEE on landing). The swing was
+			// started airborne; its final sweep is still owed.
+			if (!(self.airmelee_bonus && self.airmelee_until > time))
+				return;
+		}
+		if (self.anistate == ANISTATE_AIRMELEE || (self.airmelee_bonus && self.airmelee_until > time && self.anistate == ANISTATE_NONE))
 		{
 			airmelee = TRUE;
 			if (self.attack_event_next > time) return;
@@ -480,11 +501,18 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // -------------------------------
     // Jump attack logic
     // -------------------------------
-    // inair_count is seconds airborne now; 0.25s of commitment earns the
-    // bonus (the old 15/20-frame thresholds meant 0.75-1.0s at a 20Hz tic --
-    // longer than a whole base jump -- or ~0.25s at 72Hz, ticrate-dependent).
+    // Latched at swing start (see airmelee_bonus above): an air-melee swing
+    // is a jump attack whenever it connects -- early sweep, late sweep
+    // arriving after touchdown, and the landing sweep included. The old
+    // connect-time test (!FL_ONGROUND && inair_count >= 0.25) cancelled the
+    // bonus exactly when the player landed with the animation still going:
+    // FL_ONGROUND set, inair_count reset to 0, sweep connects unbonused.
+    // Non-air-melee swings (falling slash off a ledge) keep the old
+    // 0.25s-airborne test.
     float jumpattack = FALSE;
-    if (!(self.flags & FL_ONGROUND) && self.inair_count >= 0.25)
+    if (airmelee && self.airmelee_bonus)
+        jumpattack = TRUE;
+    else if (!(self.flags & FL_ONGROUND) && self.inair_count >= 0.25)
         jumpattack = TRUE;
     // The 2s jump-hit immunity only withholds the 1.75x bonus now. It used to
     // return above, silently eating ALL melee (ground follow-ups included)
@@ -498,7 +526,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // -------------------------------
     float backstab = FALSE;
     float bs_damage = 0;
-    if (check_backstab(self, targ) && !jumpattack)
+    if (check_backstab(self, targ) && !jump_bonus) // suppressed only when the bonus actually applies; an immunity-withheld jump hit from behind still backstabs
     {
         bs_damage = Skill_DamageBonus(self.skill_backstab);
         if (self.attack_type == 2)
@@ -527,6 +555,13 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     }
 
     // -------------------------------
+    // Jump bonus multiplies BEFORE block, matching the cleave path (direct
+    // used to multiply after block subtraction, so a blocked jump hit lost
+    // far more than a blocked jump slash). Immunity is armed after the
+    // parry check below, so a parried jump hit does not burn the window.
+    if (jump_bonus)
+        damage *= 1.75;
+
     // Block / Parry logic
     // -------------------------------
     float parry = FALSE;
@@ -617,10 +652,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // Final damage application
     // -------------------------------
     if (jump_bonus)
-    {
-        damage *= 1.75;
         targ.jumpattack_hit_finished = time + 2;
-    }
 
 	// Step-Dodge counter attack damage addition (E33: ==, not >= — IMPACT/JUMP/
 	// FISHCAST sit above ANISTATE_STEPCOUNTER and must not get the 1.5x)
@@ -670,6 +702,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	}
 
     DoDamage(targ, self, damage, FALSE); // hit 'em
+    if (jumpattack && !jump_bonus && self.classname == "player")
+        EventLog(self, "^3Jump attack bonus on cooldown! (2s per target)");
 
     // FX and hit sounds
     vector mid = targ.origin;
@@ -1442,10 +1476,18 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
     float did_damage = FALSE;
     float blocked = FALSE;
 
-    // Determine jump attack
+    // Determine jump attack: latched at swing start for air melee (see
+    // airmelee_bonus), so the landing sweep and sweeps arriving after
+    // touchdown still count. Falling non-air-melee slashes keep the old
+    // 0.25s-airborne test.
     float jumpattack = FALSE;
-    if (!(attacker.flags & FL_ONGROUND) && attacker.inair_count >= 0.25)
+    if (attacker.anistate == ANISTATE_AIRMELEE && attacker.airmelee_bonus)
         jumpattack = TRUE;
+    else if (attacker.airmelee_bonus && attacker.airmelee_until > time && attacker.anistate == ANISTATE_NONE)
+        jumpattack = TRUE; // landing sweep after the anistate cleared
+    else if (!(attacker.flags & FL_ONGROUND) && attacker.inair_count >= 0.25)
+        jumpattack = TRUE;
+    float jump_cooldown_told = FALSE;
 
     // Facing uses the aim direction the cleave centre was placed with
     // (v_forward at call time: lock-on / look yaw for players), not body yaw,
@@ -1513,11 +1555,27 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         float dmg = damage;
         if (diminish)
         {
-            float distance_length = vlen(rdist);
+            // Jump cleave falloff ignores VERTICAL separation and floors at
+            // 75%: the sphere centre rides at the attacker's feet, so at
+            // jump apex (~46u up) the height alone put a perfectly placed
+            // target 46u from the centre (factor ~0.48), and jumping right
+            // onto a target put it ~57u away (factor ~0.30, the floor) --
+            // the better the jump, the worse the hit, a ~3x swing on top
+            // of the bonus. Ground cleave falloff is unchanged.
+            float distance_length;
+            if (jumpattack)
+            {
+                vector rdist_h = rdist;
+                rdist_h_z = 0;
+                distance_length = vlen(rdist_h);
+            }
+            else
+                distance_length = vlen(rdist);
             float distance_factor = 1 - pow(distance_length / radius, 1.5); // gentler falloff
             dmg = damage * distance_factor;
-            if (dmg < damage * 0.3) // minimum 30% damage
-                dmg = damage * 0.3;
+            float dmg_floor = jumpattack ? 0.75 : 0.3;
+            if (dmg < damage * dmg_floor)
+                dmg = damage * dmg_floor;
         }
 
         // -------------------------------
@@ -1566,7 +1624,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		// -------------------------------
 		float backstab = FALSE;
 		float bs_damage = 0;
-		if (check_backstab(attacker, targ) && !jumpattack)
+		if (check_backstab(attacker, targ) && !jump_bonus) // see direct melee: immunity-withheld jump hit can still backstab
 		{
 			bs_damage = Skill_DamageBonus(attacker.skill_backstab);
 			if (attacker.attack_type == 2)
@@ -1705,6 +1763,11 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 				targ.melee_finished = time;
 		}
 		DoDamage(targ, attacker, dmg, silent); // hit 'em
+        if (jumpattack && !jump_bonus && attacker.classname == "player" && !jump_cooldown_told)
+        {
+            EventLog(attacker, "^3Jump attack bonus on cooldown! (2s per target)");
+            jump_cooldown_told = TRUE;
+        }
 
         did_damage = TRUE;
 
