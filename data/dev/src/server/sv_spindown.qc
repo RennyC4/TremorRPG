@@ -10,8 +10,11 @@
 //
 // Server cvars:
 //   sv_spindown        1 = on (default), 0 = off (setting it to 0 also wakes a spun-down server)
-//   sv_spindown_delay  seconds with nobody connected before spinning down (default 60, at least 5)
-//   sv_spindown_tic    seconds between physics ticks while spun down (default 0.25 = 4 ticks a second, 0.05 .. 1).
+//   sv_spindown_delay  seconds with nobody connected before spinning down (default 30, at least 5)
+//   sv_spindown_tic    seconds between physics ticks while spun down (default 1 = 1 tick a second, 0.05 .. 2).
+//                      1s is plenty for an empty map: respawn/chest/day-night timers all run on server
+//                      time and nobody is there to see coarser steps. Wake-up can lag by up to one
+//                      spun-down tick, so values above 1 trade a slower first response for less CPU.
 //                      A change takes effect the next time the server spins down.
 //
 // Internal, don't set these by hand: sv_spindown_saved_mintic / sv_spindown_saved_maxtic hold the values to put back,
@@ -40,7 +43,7 @@ float() SpinDown_IsDown =
 
 float() SpinDown_Tic =
 {
-	return bound(0.05, cvar("sv_spindown_tic"), 1);
+	return bound(0.05, cvar("sv_spindown_tic"), 2);
 };
 
 float() SpinDown_Delay =
@@ -139,8 +142,8 @@ void() SpinDown_Down =
 void() SpinDown_Init =
 {
 	SpinDown_EnsureCvar("sv_spindown", "1");
-	SpinDown_EnsureCvar("sv_spindown_delay", "60");
-	SpinDown_EnsureCvar("sv_spindown_tic", "0.25");
+	SpinDown_EnsureCvar("sv_spindown_delay", "30");
+	SpinDown_EnsureCvar("sv_spindown_tic", "1");
 	registercvar("sv_spindown_saved_mintic", ""); // empty = awake
 	registercvar("sv_spindown_saved_maxtic", "");
 
