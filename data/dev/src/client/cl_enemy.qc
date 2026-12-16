@@ -99,6 +99,18 @@ void() Monster_Animate =
 		return;
 	}
 
+	if (self.anistate == ANISTATE_CASTTARGET)
+	{
+		// Monster spellcast telegraph (Goblin Chief Thorn). Models with a real
+		// CastTarget clip use it; the goblin has none transplanted, so it raises
+		// the club with the Smash clip stretched over the attack cycle instead.
+		if (frameforname(self.modelindex, "CastTarget") >= 0)
+			Monster_PlayAttack("CastTarget");
+		else
+			Monster_PlayAttack("Smash");
+		return;
+	}
+
 	if (self.anistate == ANISTATE_IMPACT)
 	{
 		Anim_SetClip("Impact");

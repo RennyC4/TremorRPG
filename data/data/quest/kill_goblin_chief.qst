@@ -1,0 +1,23 @@
+id=kill_goblin_chief
+name=Shadow in the Dark
+
+description=Something in the dark is keeping the miners out of the Elderfen Mines, and now I know what it is. The Goblin Chief holds the deepest chamber, and Halvar wants him dead before his goblins spill out into the wilderness.
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen mines
+
+objective=kill,goblin_chief,1,Kill the Goblin Chief
+
+repeatable=0
+level=8
+
+requires=investigate_mines
+
+reward_exp=1500
+reward_gold=500
+reward_item=Health Potion
+reward_item_count=2
+
+next=

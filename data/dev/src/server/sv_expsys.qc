@@ -7,6 +7,8 @@
 // because attackers[8] / attacker_damage[8] are fixed in sv_defs.qc.
 .entity overflow_attackers[8];
 .float overflow_damage[8];
+.float overflow_time[8]; // last-hit time, as attacker_time (sv_defs.qc)
+.string overflow_name[8]; // attacker loginname at hit time, as attacker_name (sv_defs.qc)
 
 // =======================================
 // Player Level-Up System
@@ -216,8 +218,12 @@ void(entity ent, entity killer) MonsterReward =
     {
         ent.attackers[i] = world;
         ent.attacker_damage[i] = 0;
+        ent.attacker_time[i] = 0;
+        ent.attacker_name[i] = "";
         ent.overflow_attackers[i] = world;
         ent.overflow_damage[i] = 0;
+        ent.overflow_time[i] = 0;
+        ent.overflow_name[i] = "";
     }
 
     if (count <= 0)

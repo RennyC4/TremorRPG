@@ -179,6 +179,7 @@ void(entity admin, string target, string reason, float banned) Admin_DropPlayer 
 		else
 			Social_Notify(admin, sprintf("^3%s %s.", verbing, e.loginname));
 		print(sprintf("[%s] %s %s %s\n", verbing, admin.loginname, verb, e.loginname)); // server console
+		e.combatlog_exempt = TRUE; // kicked/banned, not combat-logging
 		dropclient(e);
 		return;
 	}
@@ -230,6 +231,7 @@ float(string from, string cmd, string info) Admin_ClusterEvent =
 			Social_Notify(e, sprintf("^1You have been kicked by %s.", from));
 		print(strcat("[Kicked] ", from, " kicked ", e.loginname, "\n")); // server console
 	}
+	e.combatlog_exempt = TRUE; // kicked/banned, not combat-logging
 	dropclient(e);
 	return TRUE;
 };

@@ -92,3 +92,23 @@ void() LoadArea_Elderfen =
 	LoadEntityFile("area_ents/elderfen/decor.ent"); // world decor
 	LoadEntityFile("area_ents/elderfen/bonfires.ent"); // bonfires
 };
+
+// Dungeons are self-contained Quake maps: all their entities live inside the
+// .map, no external entity loading. The Elderfen .ent files are overworld-only
+// and must never load in a dungeon (they used to load on every map, spawning
+// overworld trees / nodes / bonfires / bandits at void coordinates inside the
+// mines). The mines map (data/maps/mines.bsp, cluster name "mines" - see
+// sv_stuck.qc) loads no external spawns at all; every other map (the
+// overworld is world.hmp) keeps the Elderfen behaviour unchanged. Future
+// dungeon maps need adding to this gate (or invert it once the overworld
+// mapname is confirmed in game via the dprint below).
+void() LoadArea_ForMap =
+{
+	if (strstrofs(strtolower(mapname), "mines", 0) >= 0)
+		dprint(strcat("LoadArea: dungeon map, no external spawns for ", mapname, "\n"));
+	else
+	{
+		dprint(strcat("LoadArea: elderfen spawns for map ", mapname, "\n"));
+		LoadArea_Elderfen();
+	}
+};

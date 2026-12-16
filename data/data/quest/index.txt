@@ -5,3 +5,5 @@ halvar1
 keldran1
 keldran2
 chadvar1
+investigate_mines
+kill_goblin_chief

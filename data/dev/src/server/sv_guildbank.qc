@@ -278,7 +278,7 @@ void(string gname) GBank_Load =
 			// uses: GBANK_GOLD_MAX (the GOLD bound and the SetLimit cap).
 			if (v > GBANK_GOLD_MAX)
 				v = GBANK_GOLD_MAX;
-			itemname = Social_Rest(value, 3);
+			itemname = Item_RenamedName(Social_Rest(value, 3));
 			if (itemname == "")
 				continue;
 			if (gb_item[t * GBANK_SLOTS + s] != "")

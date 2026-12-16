@@ -43,6 +43,61 @@ float LerpYaw(float current, float target, float smoothness, float dt)
     return current + delta * alpha;
 }
 
+// Short-entity lock-on exception (2026-12-15, Jeremy): normal-height
+// entities (players/bandits, 56-unit hull) use the original lock-on
+// behaviour untouched. Only entities shorter than that -- goblins --
+// aim at 55% of model height from eye height, because origin-to-origin
+// pitch sent swings over their heads. Height by model name (32 units
+// per metre, measured .glb bounds); unknown models are normal height.
+// Add future short monsters here.
+float(entity e) LockOn_ShortHeight =
+{
+	string mdl = modelnameforindex(e.modelindex);
+	if (strstrofs(mdl, "goblin_chief", 0) >= 0)
+		return 48; // 1.485m, under the 56 normal height
+	if (strstrofs(mdl, "goblin", 0) >= 0)
+		return 35; // 1.10m
+	return 0; // normal height: original behaviour
+};
+
+float(entity e) LockOn_IsShort =
+{
+	float h = LockOn_ShortHeight(e);
+	return h > 0 && h < 56;
+};
+
+// Focus point: short entities aim mid-body; normal entities keep the
+// original origin + view_ofs exactly.
+vector(entity e) LockOn_FocusPoint =
+{
+	if (LockOn_IsShort(e))
+		return e.origin + [0, 0, LockOn_ShortHeight(e) * 0.55];
+	return e.origin + e.view_ofs;
+};
+
+// Aim origin: eye height for short entities, original vPlayerOrigin
+// for normal entities.
+vector(entity e) LockOn_AimOrigin =
+{
+	if (LockOn_IsShort(e))
+	{
+		float vh = getstatf(STAT_VIEWHEIGHT);
+		if (vh < 8 || vh > 64)
+			vh = 48;
+		return vPlayerOrigin + [0, 0, vh];
+	}
+	return vPlayerOrigin;
+};
+
+// Pitch target: mid-body for short entities, original target origin
+// (feet) for normal entities.
+vector(entity e) LockOn_PitchPoint =
+{
+	if (LockOn_IsShort(e))
+		return e.origin + [0, 0, LockOn_ShortHeight(e) * 0.55];
+	return e.origin;
+};
+
 // =======================================
 // LOCKON FOCUS FOLLOW ENTITY
 // =======================================
@@ -54,7 +109,7 @@ void() CSQC_LockOn_Focus_Update =
 	if (!lockon_focus)
 		lockon_focus = spawn();
 
-	vector desired_pos = lock_on_target.origin + lock_on_target.view_ofs;
+	vector desired_pos = LockOn_FocusPoint(lock_on_target);
 	vector current_pos = lockon_focus.origin;
 
 	// smooth positional lerp for focus
@@ -96,11 +151,11 @@ void() CSQC_LockOn_Update =
 
         // --- Normal lock-on aim update ---
         if (lockon_focus) // use smoothed focus entity, not target directly
-            vector dir = normalize(lockon_focus.origin - vPlayerOrigin);
+            vector dir = normalize(lockon_focus.origin - LockOn_AimOrigin(lock_on_target));
         else
-            dir = normalize(lock_on_target.origin - vPlayerOrigin);
+            dir = normalize(LockOn_PitchPoint(lock_on_target) - LockOn_AimOrigin(lock_on_target));
 
-        vector dir2 = normalize(lock_on_target.origin - vPlayerOrigin);
+        vector dir2 = normalize(LockOn_PitchPoint(lock_on_target) - LockOn_AimOrigin(lock_on_target));
 
         vector target_ang = vectoangles(dir);
         vector target_angx = vectoangles(dir2);
@@ -213,10 +268,10 @@ void() CSQC_LockOn_Toggle =
 		// spawn focus entity
 		if (!lockon_focus)
 			lockon_focus = spawn();
-		lockon_focus.origin = lock_on_target.origin + lock_on_target.view_ofs;
+		lockon_focus.origin = LockOn_FocusPoint(lock_on_target);
 
 		// set initial direction
-		vector dir = normalize(lockon_focus.origin - vPlayerOrigin);
+		vector dir = normalize(lockon_focus.origin - LockOn_AimOrigin(lock_on_target));
 		lockon_angles = vectoangles(dir);
 
 		sendevent("PitchUpdate", "v", lockon_angles);
@@ -279,7 +334,7 @@ void() CSQC_LockOn_Cycle =
 	{
 		lock_on_target = best;
 		if (lockon_focus)
-			lockon_focus.origin = lock_on_target.origin + lock_on_target.view_ofs;
+			lockon_focus.origin = LockOn_FocusPoint(lock_on_target);
 	}
 	sendevent("PitchUpdate", "v", lockon_angles);
 };

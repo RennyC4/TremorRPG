@@ -1763,7 +1763,7 @@ void(entity targ) Hotbar_ReadEntries =
 		targ.hotbar_name[i] = "";
 
 		value = ReadSaveString(strcat("HOTBAR_", ftos(i + 1)));
-		name = strtrim(substring(value, 2, 999));
+		name = Item_RenamedName(strtrim(substring(value, 2, 999)));
 
 		if (name == "")
 			continue;
@@ -3403,7 +3403,7 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 			if (split < 0)
 				continue;
 
-			item = substring(save_lines[i], 0, split);
+			item = Item_RenamedName(substring(save_lines[i], 0, split));
 
 			qty = stof(substring(save_lines[i], split + 1, 999));
 

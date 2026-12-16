@@ -236,6 +236,12 @@ float(entity player, string list, float turnins) NPC_CollectQuests =
 		if (!q)
 			continue;
 
+		// Offers are only listed once the player meets the quest's level
+		// (Quest_Accept refuses below it anyway). The grey "soon" marker
+		// still teases quests within NPC_MARKER_SOON_LEVELS levels.
+		if (!turnins && q.quest_level > player.level)
+			continue;
+
 		npc_send_id[count] = q.quest_id;
 		npc_send_name[count] = q.quest_name;
 		count++;

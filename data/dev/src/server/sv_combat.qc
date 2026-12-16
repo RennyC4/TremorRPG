@@ -5,7 +5,7 @@
 void(entity targ, entity attacker, float damage, float silent) DoDamage;
 float(entity attacker, vector org, float radius, float damage, float diminish, float silent) DoRadiusDamage;
 
-// Food buff (Grilled Fish, Hearty Stew): +N% of the attacker's base damage. The bonus is worked
+// Food buff (Grilled Fish, Fish Stew): +N% of the attacker's base damage. The bonus is worked
 // out on the raw damage, before armor, and its fraction is rounded up or down at random so the
 // average gain is exactly N%. Rounding it up every time would turn +2.5% into a flat +1 at low
 // damage. The base keeps its own fraction, so the buff can never make a hit weaker.
@@ -41,6 +41,8 @@ void(entity e) Fishing_ForceOff;
 // .vector last_origin (sv_enemy_ai.qc + sv_defs.qc).
 .entity overflow_attackers[8];
 .float overflow_damage[8];
+.float overflow_time[8]; // last-hit time, as attacker_time (sv_defs.qc)
+.string overflow_name[8]; // attacker loginname at hit time, as attacker_name (sv_defs.qc)
 
 // A new swing: DoRadiusDamage only hits each target once per attack_id. Town guards call this (sv_ally_ai.qc),
 // players and monsters bump it in CSEv_DoAttack_Melee_v.
@@ -1064,55 +1066,77 @@ entity(entity targ, float total_dmg) Combat_TopLivingAttacker =
 	return world;
 };
 
+// Shared quest kill credit (2026-12-15, interim until a party system exists;
+// Jeremy chose shared damage credit, no party system for now): EVERY player
+// who dealt any recorded damage to targ this life gets the quest kill, not
+// just the killer/top-damage player. Yes, it is damage-based, with no
+// threshold: one recorded hit counts, so a support-ish hitter or a
+// lower-level helper who only landed a few blows still completes e.g. Kill
+// the Goblin Chief alongside the group. Same map is implicit (attacker
+// tracking only holds players who hit it on this node), must still be
+// logged in, and the recorded attacker_name must match so a reused client
+// slot cannot inherit credit. Dead-but-present counts: dying during the
+// fight does not lose the quest. A healer who dealt no damage gets nothing
+// until parties exist. Attacker slots are unique per player
+// (RegisterAttacker), so each player is credited exactly once per kill.
+// Must run BEFORE MonsterReward, which wipes the attacker tracking.
+// XP/gold sharing is unchanged (>=10% rule in MonsterReward, sv_expsys.qc).
+void(entity targ, float total_dmg) Combat_QuestKillCredit =
+{
+	entity cp;
+	float dmg;
+	string aname;
+	float i;
+
+	if (total_dmg <= 0)
+		return;
+
+	for (i = 0; i < 16; i++)
+	{
+		if (i < 8)
+		{
+			cp = targ.attackers[i];
+			dmg = targ.attacker_damage[i];
+			aname = targ.attacker_name[i];
+		}
+		else
+		{
+			cp = targ.overflow_attackers[i - 8];
+			dmg = targ.overflow_damage[i - 8];
+			aname = targ.overflow_name[i - 8];
+		}
+		if (!cp)
+			continue;
+		if (cp.classname != "player")
+			continue;
+		if (!cp.loggedin)
+			continue;
+		if (dmg <= 0)
+			continue;
+		if (aname != "")
+			if (!Social_SameName(cp.loginname, aname))
+				continue;
+		Quest_Event(cp, "kill", strtolower(targ.monster_id), 1);
+	}
+};
+
 void(entity targ, entity attacker) DoDeath =
 {
     // MONSTER DEATH (shared rewards)
     if (targ.flags & FL_MONSTER)
     {
-		// E23: kill credit is no longer killing-blow only. Whoever landed the last
-		// hit, the top-damage living player who meets the >=10% damage rule gets
-		// the reward and the quest kill — including when the killing blow came
-		// from a guard, an ally, or the environment.
+		// E23: kill credit is no longer killing-blow only, and quest credit
+		// is now shared (Combat_QuestKillCredit above): every player who
+		// dealt any recorded damage gets the quest kill, including when
+		// the killing blow came from a guard, an ally, or the environment.
+		// MonsterReward then
+		// splits XP/gold among the >=10% attackers and wipes the tracking;
+		// it runs unconditionally so a death with no qualifier cannot leave
+		// stale damage behind for the monster's next life.
 		float total_dmg = Combat_TotalDamage(targ);
-		entity credit;
 
-		if (attacker.classname == "player")
-		{
-			if (attacker.health > 0 && attacker.deadflag == DEAD_NO)
-			{
-				// Living killer: quest kill credit follows the same >=10% damage rule
-				// as MonsterReward (sv_expsys.qc): the killer's share must be computed
-				// BEFORE MonsterReward wipes the attacker tracking below.
-				float killer_dmg = Combat_AttackerDamage(targ, attacker);
-
-				MonsterReward(targ, attacker);
-				if (total_dmg > 0 && killer_dmg >= total_dmg * 0.10)
-					Quest_Event(attacker, "kill", strtolower(targ.monster_id), 1); // quest system update
-			}
-			else
-			{
-				// E30: a dead killer gets no reward and no quest credit; both fall
-				// to the top-damage living attacker instead.
-				credit = Combat_TopLivingAttacker(targ, total_dmg);
-				if (credit)
-				{
-					MonsterReward(targ, credit);
-					Quest_Event(credit, "kill", strtolower(targ.monster_id), 1); // quest system update
-				}
-			}
-		}
-		else
-		{
-			// A town guard finished it off, or it died to the environment / any
-			// other non-player cause: the players who fought it still get their
-			// rewards, and the one who did the most damage gets the quest kill.
-			credit = Combat_TopLivingAttacker(targ, total_dmg);
-			if (credit)
-			{
-				MonsterReward(targ, credit);
-				Quest_Event(credit, "kill", strtolower(targ.monster_id), 1); // quest system update
-			}
-		}
+		Combat_QuestKillCredit(targ, total_dmg);
+		MonsterReward(targ, attacker);
     }
 
     // PVP KILL
@@ -1551,6 +1575,17 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
 {
     if (!attacker || attacker.classname != "player")
         return;
+    if (attacker == targ)
+        return; // self damage (own fireball blast) is not an attacker
+
+    // Last-hit stamp for the combat-log PvP window (CombatLog_ApplyDeath,
+    // sv_player.qc): attackers[] alone never expires, so without this a hit from
+    // hours ago would still count. Sparring hits stamp 0 instead - a spar is
+    // penalty-free, so it must never arm combat-log death, and a spar hit also
+    // clears any window an earlier real hit from the same player opened.
+    float hit_time = time;
+    if (targ.classname == "player" && Spar_CanFight(attacker, targ))
+        hit_time = 0;
 
     for (float i = 0; i < 8; i++)
     {
@@ -1558,6 +1593,8 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
         if (targ.attackers[i] == attacker)
         {
             targ.attacker_damage[i] += damage;
+            targ.attacker_time[i] = hit_time;
+            targ.attacker_name[i] = attacker.loginname;
             return;
         }
 
@@ -1566,6 +1603,8 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
         {
             targ.attackers[i] = attacker;
             targ.attacker_damage[i] = damage;
+            targ.attacker_time[i] = hit_time;
+            targ.attacker_name[i] = attacker.loginname;
             return;
         }
     }
@@ -1577,6 +1616,8 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
         if (targ.overflow_attackers[i] == attacker)
         {
             targ.overflow_damage[i] += damage;
+            targ.overflow_time[i] = hit_time;
+            targ.overflow_name[i] = attacker.loginname;
             return;
         }
 
@@ -1585,6 +1626,8 @@ void(entity targ, entity attacker, float damage) RegisterAttacker =
         {
             targ.overflow_attackers[i] = attacker;
             targ.overflow_damage[i] = damage;
+            targ.overflow_time[i] = hit_time;
+            targ.overflow_name[i] = attacker.loginname;
             return;
         }
     }

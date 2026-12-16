@@ -1,0 +1,21 @@
+id=investigate_mines
+name=Investigate the Mines
+
+description=Halvar has asked me to investigate the Elderfen Mines. The miners won't go into the mines anymore and he wants to know what's taken up residence down there. I just need to get inside and report back to him
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen mines
+
+objective=visit,elderfen mines,1,Enter the Elderfen Mines
+
+repeatable=0
+level=8
+
+reward_exp=400
+reward_gold=150
+reward_item=
+reward_item_count=0
+
+next=kill_goblin_chief

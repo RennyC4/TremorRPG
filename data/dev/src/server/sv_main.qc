@@ -297,7 +297,7 @@ void() worldspawn =
 		print ("Optional: motd not set\n");
 	}
 	
-	LoadArea_Elderfen();
+	LoadArea_ForMap(); // elderfen spawns, or mines goblin spawns on the mines map (sv_areaload.qc)
 
 };
 

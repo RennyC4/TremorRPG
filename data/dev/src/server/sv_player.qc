@@ -1946,9 +1946,30 @@ void() PlayerPostThink_Game =
 	Player_CastMagic();
 };
 
+// Wipe a player's attacker tracking (both arrays). Called on death, disconnect
+// and logout-to-select: attackers[] otherwise never expires, so a respawned
+// player could combat-log-die to a hit from before their death, and the next
+// character / client to reuse this entity would inherit someone else's fight.
+void(entity p) CombatLog_ClearAttackers =
+{
+	float i;
+	for (i = 0; i < 8; i++)
+	{
+		p.attackers[i] = world;
+		p.attacker_damage[i] = 0;
+		p.attacker_time[i] = 0;
+		p.attacker_name[i] = "";
+		p.overflow_attackers[i] = world;
+		p.overflow_damage[i] = 0;
+		p.overflow_time[i] = 0;
+		p.overflow_name[i] = "";
+	}
+};
+
 void() PlayerDeath =
 {
 	self.respawn_finished = time + 5;
+	CombatLog_ClearAttackers(self); // the fight that killed them is over
 
 	float g = ceil(self.gold * 0.25);
 	if (self.gold > 1)
@@ -2387,12 +2408,239 @@ void() PutClientInServer =
 	self.worldlight = TRUE;
 };
 
+
+// Combat-log death (Jeremy, 2026-12-15): logging out / disconnecting while in a
+// fight kills the character, so disconnect/reconnect is not a free escape.
+// Two scopes:
+//  - Dungeon (any non-overworld map; world.model is not the .hmp terrain, same
+//    check trigger_zone / PlayerSpawn use): "in a fight" = the incombat flag is
+//    live (monster aggro refreshes it for 15 s, PvP damage for 30 s) OR a living
+//    monster currently has this player as its enemy. Monster or PvP, unchanged.
+//  - Overworld PvP (Jeremy, same day: PvP combat-logging is cheap too): the
+//    player took damage from another player within COMBATLOG_PVP_WINDOW and is
+//    still PvP-flagged at logout (self.pvp != 0). pvp 1 = flag on, pvp 2 =
+//    PvP-capable zone with the flag disabled, pvp 0 = safe zone/town (exempt).
+//    Counting pvp 2 is deliberate: every player-damage path requires both
+//    players at pvp 1 (sparring aside, and spar hits stamp no window - see
+//    RegisterAttacker), so a recent player hit at pvp 2 means they were flagged
+//    when hit and toggled the flag off mid-fight; that must not launder the
+//    logout. "Recently" is the attacker's own last-hit stamp (attacker_time[]),
+//    NOT the shared incombat timer, so monster hits refreshing incombat cannot
+//    keep a stale PvP hit alive, and a stale attacker cannot kill. Monster-only
+//    overworld fights never stamp a player attacker, so they stay safe.
+// Exempt both scopes: map transfer (never reaches here - SetChangeParms saves,
+// ClientDisconnect is not the transfer path), login/select screen (not a
+// logged-in player), already dead, sparring (logout is already a forfeit),
+// sitting at a bonfire, godmode, admin kick/ban (combatlog_exempt, sv_admin.qc),
+// and overworld safe zones (pvp 0). A connection drop / crash in a fight takes
+// the same path and also dies - the server cannot tell it from a quit.
+//
+// Attacker credit, mirroring DoDeath: the top-damage player attacker (overworld:
+// top among those whose last hit is inside the window) gets reaper marks and
+// steals a quarter of the gold, but only if still living and online at the
+// logout, and still the same character who landed the hits (attacker_name[] -
+// a reused client slot inherits nothing). If the attacker already logged off
+// or died, the death still applies - logging off first must not grant the
+// victim a free escape either - but nobody is credited; only the death tax is
+// lost. The window is 30 s, so waiting it out is always an option.
+//
+// The death is applied to the saved state, exactly once, before the disconnect
+// save: normal death penalties (PvP steal + reaper marks, then the 25% gold
+// tax, mirroring DoDeath -> PlayerDeath order), food buff paused, lantern out,
+// and the character saved respawned at get_spawn_point() - the spawnloc
+// info_player_start PlayerSpawn(3) respawns a normal death at, dungeon and
+// overworld alike - at full health/mana. Returns TRUE if the character died;
+// the caller must then save with type 0 so the respawn origin is written
+// (type 1 would preserve the pre-fight saved position).
+#define COMBATLOG_PVP_WINDOW 30 // seconds, matching the PvP incombat lock
+float combatlog_gold_lost;
+float combatlog_pvp; // TRUE when the death was the overworld PvP rule (message wording)
+float() CombatLog_ApplyDeath =
+{
+	entity m;
+	entity attacker;
+	entity spawn_spot;
+	float i;
+	float dmg;
+	float hit_time;
+	string hit_name;
+	float best_dmg;
+	float steal;
+	float tax;
+	float in_dungeon;
+	float pvp_recent;
+
+	combatlog_gold_lost = 0;
+	combatlog_pvp = FALSE;
+
+	if (self.classname != "player" || !self.loggedin)
+		return FALSE;
+	if (self.health <= 0 || self.deadflag != DEAD_NO)
+		return FALSE;
+	if (self.combatlog_exempt || self.bonfire || self.spar_with != world)
+		return FALSE;
+	if ((self.flags & FL_GODMODE) || self.godmode_finished > time)
+		return FALSE;
+
+	in_dungeon = (substring(world.model, -3, 3) != "hmp");
+
+	if (in_dungeon)
+	{
+		if (!(self.incombat && self.incombat_finished > time))
+		{
+			// Flag lapsed but a monster is still actively hunting them: still a fight.
+			for (m = world; (m = find(m, classname, "monster")); )
+			{
+				if (m.enemy == self && m.health > 0 && m.deadflag == DEAD_NO)
+					break;
+			}
+			if (!m)
+				return FALSE;
+		}
+	}
+	else
+	{
+		// Overworld: PvP only. Safe zone/town (pvp 0) is exempt even with a
+		// live window - reaching town is reaching safety. The trigger scan
+		// deliberately does not require the attacker to still be online/alive
+		// (see credit note above); the stamp, damage and name are the record
+		// of the hit. Sparring hits stamp 0 and never count.
+		if (!self.pvp)
+			return FALSE;
+		pvp_recent = FALSE;
+		for (i = 0; i < 16; i++)
+		{
+			if (i < 8)
+			{
+				m = self.attackers[i];
+				dmg = self.attacker_damage[i];
+				hit_time = self.attacker_time[i];
+				hit_name = self.attacker_name[i];
+			}
+			else
+			{
+				m = self.overflow_attackers[i - 8];
+				dmg = self.overflow_damage[i - 8];
+				hit_time = self.overflow_time[i - 8];
+				hit_name = self.overflow_name[i - 8];
+			}
+			if (!m || m == self || dmg <= 0 || hit_name == "" || hit_name == self.loginname)
+				continue;
+			if (hit_time > 0 && hit_time + COMBATLOG_PVP_WINDOW > time)
+			{
+				pvp_recent = TRUE;
+				break;
+			}
+		}
+		if (!pvp_recent)
+			return FALSE;
+		combatlog_pvp = TRUE;
+	}
+
+	// PvP credit, mirroring DoDeath: top living online player who damaged them
+	// gets reaper marks and steals a quarter of their gold. Overworld, only
+	// attackers inside the window compete, so a stale attacker's accumulated
+	// damage cannot steal credit from the player actually being logged from.
+	attacker = world;
+	best_dmg = 0;
+	for (i = 0; i < 16; i++)
+	{
+		if (i < 8)
+		{
+			m = self.attackers[i];
+			dmg = self.attacker_damage[i];
+			hit_time = self.attacker_time[i];
+			hit_name = self.attacker_name[i];
+		}
+		else
+		{
+			m = self.overflow_attackers[i - 8];
+			dmg = self.overflow_damage[i - 8];
+			hit_time = self.overflow_time[i - 8];
+			hit_name = self.overflow_name[i - 8];
+		}
+		if (!m || m == self || m.classname != "player" || !m.loggedin)
+			continue;
+		if (m.health <= 0 || m.deadflag != DEAD_NO)
+			continue;
+		if (hit_name != m.loginname)
+			continue; // client slot reused by another character since the hits
+		if (combatlog_pvp && !(hit_time > 0 && hit_time + COMBATLOG_PVP_WINDOW > time))
+			continue;
+		if (dmg > best_dmg)
+		{
+			best_dmg = dmg;
+			attacker = m;
+		}
+	}
+	if (attacker)
+	{
+		attacker.reaper_marks += self.level;
+		if (self.gold > 1)
+		{
+			steal = ceil(self.gold / 4);
+			if (steal > self.gold)
+				steal = self.gold;
+			self.gold -= steal;
+			attacker.gold += steal;
+			combatlog_gold_lost += steal;
+			EventLog(attacker, strcat("^3", ftos(steal), "^7 gold stolen!\n"));
+		}
+	}
+
+	// Death tax, mirroring PlayerDeath: 25% of remaining gold.
+	tax = ceil(self.gold * 0.25);
+	if (self.gold > 1)
+	{
+		self.gold -= tax;
+		combatlog_gold_lost += tax;
+	}
+
+	// Respawned state, as PlayerSpawn(3) leaves it.
+	if (!self.food_buff_paused)
+	{
+		if (self.food_buff_finished > time)
+			self.food_buff_paused = self.food_buff_finished - time;
+		self.food_buff_finished = 0;
+	}
+	self.health = self.max_health;
+	self.mana = self.max_mana;
+	self.stamina = 100;
+	self.pvp = 0;
+	self.pvp_autoflagged = FALSE;
+	self.incombat = FALSE;
+	self.incombat_finished = time;
+	self.lantern = FALSE;
+	self.deadflag = DEAD_NO;
+	self.velocity = '0 0 0';
+	spawn_spot = get_spawn_point();
+	if (spawn_spot)
+	{
+		setorigin(self, spawn_spot.origin + '0 0 1');
+		self.angles = spawn_spot.angles;
+	}
+
+	CombatLog_ClearAttackers(self); // spent: the respawned character starts clean
+
+	bprint(PRINT_HIGH, self.netname);
+	if (combatlog_pvp)
+		bprint(PRINT_HIGH, " died combat-logging from PvP\n");
+	else
+		bprint(PRINT_HIGH, " died combat-logging in the dungeon\n");
+	return TRUE;
+};
+
 void() ClientDisconnect =
 {
 	entity m; // E30: monster being swept for this player's attacker entries
 	float ai; // E30: attacker slot index
+	float combatlog_died;
 
-	CSEv_Player_SaveChar(self, 1); // save character on disconnect, do not update X/Y position
+	// Combat-log death first, so the save below writes the dead/respawned state
+	// (type 0: respawn origin), not a free escape at the pre-fight position.
+	combatlog_died = CombatLog_ApplyDeath();
+	CSEv_Player_SaveChar(self, combatlog_died ? 0 : 1); // save character on disconnect, do not update X/Y position unless combat-log respawn
+	CombatLog_ClearAttackers(self); // next client in this slot inherits no fight
 
 	// A cast left running (fishcast_finished = time + 9999) would carry over to whoever gets this client slot
 	// next: frozen movement and, since 2026-12-08, locked weapons. Also makes the bobber remove itself.
@@ -2445,6 +2693,7 @@ void() ClientDisconnect =
 	self.levitate_finished = 0;
 	self.godmode_finished = 0;
 	self.incombat = FALSE;
+	self.combatlog_exempt = FALSE;
 	self.effects = 0;
 	self.alpha = 1;
 	self.colormod_x = self.colormod_y = self.colormod_z = 1;
@@ -2595,6 +2844,7 @@ void() CSEv_LogoutToSelect =
 	float ai;
 	string oldname;
 	float slot;
+	float combatlog_died;
 
 	if (cvar("developer") > 0)
 		return;
@@ -2605,7 +2855,11 @@ void() CSEv_LogoutToSelect =
 
 	oldname = self.loginname;
 
-	CSEv_Player_SaveChar(self, 1); // same save a disconnect makes (stamps last played)
+	// Combat-log death applies to logout-to-select too (see CombatLog_ApplyDeath);
+	// the player is told on the select screen below.
+	combatlog_died = CombatLog_ApplyDeath();
+	CSEv_Player_SaveChar(self, combatlog_died ? 0 : 1); // same save a disconnect makes (stamps last played)
+	CombatLog_ClearAttackers(self); // next character entered inherits no fight
 	Fishing_ForceOff(self);
 
 	for (m = world; (m = find(m, classname, "monster")); )
@@ -2676,6 +2930,10 @@ void() CSEv_LogoutToSelect =
 	if (Account_Load(self.account_name) == 1)
 		slot = Account_SlotOf(oldname);
 	Account_SendCharList(self, slot);
+	if (combatlog_died && combatlog_pvp)
+		Account_AuthResult(self, 1, strcat("You died combat-logging from PvP and lost ", ftos(combatlog_gold_lost), " gold"));
+	else if (combatlog_died)
+		Account_AuthResult(self, 1, strcat("You died combat-logging in the dungeon and lost ", ftos(combatlog_gold_lost), " gold"));
 };
 
 //

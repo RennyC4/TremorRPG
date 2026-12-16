@@ -1,2 +1,6 @@
 offer=halvar1
+offer=investigate_mines
+offer=kill_goblin_chief
 turnin=halvar1
+turnin=investigate_mines
+turnin=kill_goblin_chief

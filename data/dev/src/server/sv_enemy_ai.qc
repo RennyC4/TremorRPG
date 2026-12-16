@@ -14,9 +14,26 @@ const float AI_DODGE = 5;
 .float ai_standstill;
 .float ai_backup_finished;
 .float ai_move_dist;
+.float ai_leash_dist; // optional .ent field: combat leash base when set, so a small patrol radius (ai_move_dist) doesn't mean a tiny chase leash. Unset = ai_move_dist, as before
 .float ai_doattack;
 .float ai_attacktriggered;
 .float ai_spot_finished; // can't notice players before this time (set on respawn and after a completed run-back)
+
+// Monster spellcasting (2026-12-15, Goblin Chief Thorn): opt-in per spawn via
+// map/.ent keys, unset = never casts, so bandits/regular goblins are unaffected.
+//   "spell_name" "thorn"            which spell (only thorn so far)
+//   "spell_cooldown" "10"      seconds between casts (0/unset = 10)
+//   "spell_range" "460"        max cast distance (0/unset = 460, Thorn trace is 500)
+//   "spell_cast_time" "1.6"    telegraphed cast time (0/unset = 1.6)
+//   "spell_power_min" "8"      damage roll (existing fields, 0/unset = 8)
+//   "spell_power_max" "14"     damage roll (0/unset = 14)
+// No mana: the long cooldown + cast time + range band are the anti-spam.
+.string spell_name; // "spell" is the player spell array field (sv_defs.qc)
+.float spell_cooldown;
+.float spell_range;
+.float spell_cast_time;
+.float spell_cast_finished;    // runtime: > time while a cast is in progress
+.float spell_cooldown_finished; // runtime: next cast may start at this time (0 = never cast this life)
 
 void(float flIsNew) Monster_SendFlags;
 void() monster_ai_think;
@@ -26,6 +43,7 @@ void(vector ang) CSEv_DoAttack_Arrow_v;
 void(entity e) NPC_CommitState;
 void(string lootfile, vector pos) Spawn_LootChest;
 void(entity ent) Fireball_OnFireTick; // "On Fire" DoT tick (sv_magic.qc, included after this file)
+void(float damage, vector ang) Cast_Thorn; // player Thorn (sv_magic.qc, included after this file); reused for monster casts
 
 // range values
 float	RANGE_CLOSE				= 0;
@@ -56,6 +74,7 @@ void() monster_death =
 	self.takedamage = DAMAGE_NO;
 	self.radius_candamage = FALSE;
 	self.anistate = ANISTATE_DEATH;
+	self.spell_cast_finished = 0; // a cast never outlives the caster
 
 	self.think = monster_respawn;
 	self.nextthink = time + self.respawn_finished;
@@ -443,6 +462,142 @@ float(float yaw) monster_dodge_clear =
 	return TRUE;
 };
 
+// ---- Monster spellcasting helpers ----
+// Defaults live here so a spawn only needs "spell_name" "thorn" to work; the chief
+// sets every key explicitly in the map so tuning is visible in the generator.
+#define MONSTER_SPELL_MIN_RANGE 96  // closer than this it melees instead of casting (was 160: a player closing to melee before the warmup ended meant no cast all fight, Jeremy 2026-12-15)
+#define MONSTER_SPELL_WARMUP 1      // grace after first entering the cast band (was 3: fight was in melee before it expired, chief never cast)
+#define MONSTER_SPELL_INTERRUPT_COOLDOWN 5 // stagger/guard-break interrupt reward
+#define MONSTER_SPELL_FIZZLE_COOLDOWN 3    // lost LOS / outran the range at fire time
+
+float() Monster_SpellCooldown =
+{
+	if (self.spell_cooldown > 0)
+		return self.spell_cooldown;
+	return 10;
+};
+
+float() Monster_SpellRange =
+{
+	if (self.spell_range > 0)
+		return self.spell_range;
+	return 460;
+};
+
+float() Monster_SpellCastTime =
+{
+	if (self.spell_cast_time > 0)
+		return self.spell_cast_time;
+	return 1.6;
+};
+
+// Cancel an in-progress cast (interrupt, run-back, lost target). The cooldown
+// still applies so interrupting is a reward, not a permanent lockout.
+void(float cooldown) Monster_CancelCast =
+{
+	if (self.spell_cast_finished > time)
+		self.spell_cooldown_finished = time + cooldown;
+	self.spell_cast_finished = 0;
+};
+
+// Try to start a cast at the current enemy. Returns TRUE when the cast started
+// (caller skips melee/chase this think). All anti-spam gates live here: spell
+// set, player target, cooldown ready, range band, line of sight, facing.
+float(float dist) Monster_TryStartCast =
+{
+	if (self.spell_name != "thorn")
+		return FALSE;
+	if (!self.enemy)
+		return FALSE;
+	if (self.enemy.classname != "player")
+		return FALSE;
+	if (self.blocking)
+		return FALSE;
+	if (dist < MONSTER_SPELL_MIN_RANGE || dist > Monster_SpellRange())
+		return FALSE;
+	if (!visible(self.enemy))
+		return FALSE;
+	if (fabs(angle_diff(self.angles_y, vectoyaw(self.enemy.origin - self.origin))) >= 45)
+		return FALSE;
+
+	// First time in the band this life: arm the warmup instead of opening with
+	// a cast the moment the player steps into range.
+	if (!self.spell_cooldown_finished)
+	{
+		self.spell_cooldown_finished = time + MONSTER_SPELL_WARMUP;
+		return FALSE;
+	}
+	if (self.spell_cooldown_finished > time)
+		return FALSE;
+
+	self.spell_cast_finished = time + Monster_SpellCastTime();
+	self.anistate = ANISTATE_CASTTARGET;
+	self.attack_seq = (self.attack_seq + 1) % 256; // restart the cast gesture client-side
+	self.ai_attacktriggered = TRUE; // no stale melee hit may fire out of the cast
+	self.ai_doattack = time;
+	self.ai_mode = AI_ATTACK;
+	Player_UpdateCombat(self.enemy);
+
+	// Telegraph: charging sound + particles, same language as player casts.
+	sound(self, CHAN_VOICE, "magic/casting.wav", 1, ATTN_NORM);
+	pointparticles(PART_MAGIC_CASTING, self.origin + '0 0 32');
+	return TRUE;
+};
+
+// Advance an in-progress cast. Returns TRUE while casting (caller returns:
+// rooted, no dodge/block/melee until it fires or is interrupted). Stagger
+// interrupts before this runs (see monster_ai_update_state stagger branch).
+float() Monster_UpdateCast =
+{
+	// 0 = no cast in progress. (Was `<= time`, which made the fire code below
+	// unreachable: while casting, time < finished returned TRUE, and the think
+	// the cast completed returned FALSE here, so Thorn never fired.)
+	if (!self.spell_cast_finished)
+		return FALSE;
+
+	// Target gone mid-cast: fizzle on the short cooldown.
+	if (!self.enemy || self.enemy.health <= 0 || self.enemy.deadflag == DEAD_DEAD || self.enemy.bonfire == TRUE)
+	{
+		Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
+		self.anistate = ANISTATE_NONE;
+		return TRUE;
+	}
+
+	self.anistate = ANISTATE_CASTTARGET;
+	TurnToTarget(self.turn_speed / 2); // track slowly, sidestepping still breaks the shot
+
+	if (time < self.spell_cast_finished)
+		return TRUE;
+
+	// Fire time. Re-check range/LOS: breaking line of sight or outrunning the
+	// range during the telegraph fizzles the cast (short cooldown).
+	float dist = vlen(self.enemy.origin - self.origin);
+	self.spell_cast_finished = 0;
+	if (dist > Monster_SpellRange() + 60 || !visible(self.enemy))
+	{
+		self.spell_cooldown_finished = time + MONSTER_SPELL_FIZZLE_COOLDOWN;
+		self.anistate = ANISTATE_NONE;
+		return TRUE;
+	}
+
+	// Aim exactly at the target's mid-body from the Thorn source height, then
+	// reuse the player spell: same trace, armor/spell-resist/block/parry
+	// handling, sounds and particles. Monster skill_offensivemagic is 0, so
+	// the damage is the spawn's spell_power roll, nothing added.
+	vector source = self.origin + '0 0 32';
+	self.angles = vectoangles((self.enemy.origin + '0 0 28') - source);
+	float dmg_min = self.spell_power_min > 0 ? self.spell_power_min : 8;
+	float dmg_max = self.spell_power_max > 0 ? self.spell_power_max : 14;
+	Cast_Thorn(ceil(random_range(dmg_min, dmg_max)), '0 0 0');
+
+	self.spell_cooldown_finished = time + Monster_SpellCooldown();
+	self.melee_finished = time + 0.6; // recovery root, cast gesture holds
+	self.ai_attacktriggered = TRUE;
+	self.ai_doattack = time;
+	Player_UpdateCombat(self.enemy);
+	return TRUE;
+};
+
 void() monster_ai_update_state =
 {
 	// A monster killed mid-think must never run AI: route it to its death routine
@@ -533,6 +688,7 @@ void() monster_ai_update_state =
     // ---------------------------
     if (self.waterlevel >= 2 && self.ai_mode != AI_RUNBACK)
     {
+        Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
         self.enemy = world;
         self.ai_mode = AI_RUNBACK;
 		self.avoid_dir = 0;
@@ -547,6 +703,7 @@ void() monster_ai_update_state =
     // ---------------------------
     if (self.stagger_finished > time)
     {
+        Monster_CancelCast(MONSTER_SPELL_INTERRUPT_COOLDOWN); // stagger/guard-break interrupts a cast
         self.ai_attacktriggered = TRUE;
         self.ai_doattack = time;
 
@@ -668,13 +825,22 @@ void() monster_ai_update_state =
     // Distance from spawn handling
     // ---------------------------
     float b = vlen(self.origin - self.saveorigin);
+    // Patrol / idle wander is bounded by ai_move_dist. In combat the leash is
+    // ai_leash_dist when the spawn sets one (dungeon goblins patrol a few
+    // steps but still chase across their room), else ai_move_dist as before -
+    // so elderfen spawns without the field behave exactly as they did.
     float ai_move_dist_check = (self.ai_move_dist <= 1) ? 2000 : self.ai_move_dist;
 
 	if (self.enemy && self.enemy != world)
+	{
+		if (self.ai_leash_dist > 0)
+			ai_move_dist_check = self.ai_leash_dist;
 		ai_move_dist_check *= 2; // double leash range when in combat
+	}
 
     if (self.ai_mode != AI_RUNBACK && b >= ai_move_dist_check)
     {
+        Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
         self.enemy = world;
 
         self.ai_mode = AI_RUNBACK;
@@ -802,6 +968,13 @@ void() monster_ai_update_state =
 		}
 
 		// ---------------------------
+		// Spellcasting: rooted and committed while a cast is in progress
+		// (no dodge/block/melee/movement until it fires or is interrupted)
+		// ---------------------------
+		if (Monster_UpdateCast())
+			return;
+
+		// ---------------------------
 		// Turn to target if not staggered
 		// ---------------------------
 		if (self.stagger_finished < time)
@@ -911,6 +1084,12 @@ void() monster_ai_update_state =
 			// ---------------------------
 			if (self.melee_finished < time && self.stagger_finished < time)
 			{
+				// Spellcast (opt-in per spawn, e.g. Goblin Chief Thorn): only in
+				// the range band with LOS, on its long cooldown; melee stays
+				// primary up close and it chases while the spell recharges.
+				if (Monster_TryStartCast(dist))
+					return;
+
 				// Ranged attack
 				if (self.attack_type == 4)
 				{

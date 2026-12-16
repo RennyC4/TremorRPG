@@ -1230,6 +1230,15 @@ void() Player_Screen =
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
+	// AFK/idle, computed once at the top of the frame from the last input time so
+	// every HUD element (main HUD block below, bonfire Cooking button) hides on
+	// exactly the same frame. Previously player_idle was only set TRUE late in
+	// the regular-gameplay branch, after the HUD block had already drawn.
+	if (player_menu == MENU_OFF && !chat_input_active && (time - last_input_time > idle_threshold))
+		player_idle = TRUE; // turn on camera orbit, hide HUD
+	else if (time - last_input_time <= idle_threshold)
+		player_idle = FALSE;
+
 	// Mouse cursor follows the real menu state: on when a menu opens (keys, HUD icons, NPCs, login),
 	// stays on while switching between menus, off when every menu is closed (Escape, X, death...)
 	if (player_menu != cl_last_menu)
@@ -1504,11 +1513,7 @@ void() Player_Screen =
 			Draw_NPCUse = FALSE;
 		}
 			
-		if (time - last_input_time > idle_threshold)
-		{
-			if (!chat_input_active) // not while the chat input box is open (cl_chat.qc)
-				player_idle = TRUE; // turn on camera orbit
-		}
+		// player_idle is computed at the top of Player_Screen (see there).
 
 		if (!cursor_mode)
 			setcursormode(FALSE,"", 0, 0);
@@ -1531,7 +1536,9 @@ void() Player_Screen =
 	// Keep the manual cooking control in a stable screen-space position. The
 	// explicit full-screen frame avoids inheriting alignment from other HUDs.
 	// Hidden while AFK/idle with the rest of the HUD (Jeremy, 2026-12-15).
-	if (atbonfire && player_menu == MENU_OFF && !player_idle)
+	// Belt and braces: check the idle timer directly as well as the flag, so
+	// the button can never outlive the HUD it belongs to.
+	if (atbonfire && player_menu == MENU_OFF && !player_idle && (time - last_input_time <= idle_threshold))
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		sui_push_frame([0, 0], [g_width, g_height]);

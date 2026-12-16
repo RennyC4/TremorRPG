@@ -708,7 +708,7 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(4, itemname);
 	if (itemname == "Grilled Fish")
 		Player_UseItem(5, itemname);
-	if (itemname == "Hearty Stew")
+	if (itemname == "Fish Stew")
 		Player_UseItem(6, itemname);
 
 	// Magic spells

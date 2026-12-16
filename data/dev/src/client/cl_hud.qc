@@ -2905,21 +2905,6 @@ void() User_SkillsScreen =
 		sendevent("ShutDownMenus", "");
 	}
 
-	// Log Out to character select, under the character window (moved off the
-	// HUD 2026-12-15 at Jeremy's request; no hover text). The character is
-	// saved server-side; Disconnect (full) stays in the System menu and on
-	// the select screen.
-	if (!renown_confirm && getstatf(STAT_LOGGEDIN))
-	{
-		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-		if (my_button("button_logout", [UI(180), UI(333)], [UI(90), UI(16)], "Log Out", ""))
-		{
-			LOGIN_PASSWORD = "";
-			sendevent("LogoutToSelect", "");
-			localsound("menu/btn_login.wav");
-		}
-	}
-
 	// =========================================================
 	// RENOWN CONFIRM DIALOG (over the whole character window)
 	// =========================================================
@@ -2955,6 +2940,28 @@ void() User_SkillsScreen =
 	}
 
 	sui_frame_9slice([0, 0], size, UI(36));
+
+	// Log Out to character select, under the character window (moved off the
+	// HUD 2026-12-15 at Jeremy's request; no hover text). The character is
+	// saved server-side; Disconnect (full) stays in the System menu and on
+	// the select screen.
+	// Drawn AFTER the ornate frame and below it: the frame art extends
+	// ~UI(47) past the window's bottom edge (to ~UI(372) in window
+	// coords), so a button at UI(333) drawn before the frame was buried
+	// under the bottom chevron. UI(378) clears the frame and still sits
+	// above the hotbar at base 800x600 (button ends UI(394) of the
+	// window, hotbar panel top is ~UI(412) in the same coords).
+	if (!renown_confirm && getstatf(STAT_LOGGEDIN))
+	{
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		if (my_button("button_logout", [UI(180), UI(378)], [UI(90), UI(16)], "Log Out", ""))
+		{
+			LOGIN_PASSWORD = "";
+			sendevent("LogoutToSelect", "");
+			localsound("menu/btn_login.wav");
+		}
+	}
+
 	sui_pop_frame();
 
 	invdrag_enabled = FALSE; // drags only live while one of the three screens is drawing

@@ -2285,6 +2285,7 @@ const float MENU_CHARSELECT = 13; // character select / create / delete (account
 .entity oldenemy;
 .float incombat; // player is in combat
 .float incombat_finished; // timer to disable in combat flag
+.float combatlog_exempt; // admin kick/ban drop: disconnect must not trigger combat-log death
 .float healthregen_finished;
 .float manaregen_finished;
 .float staminaregen_finished;
@@ -2297,7 +2298,7 @@ const float MENU_CHARSELECT = 13; // character select / create / delete (account
 .float bonfire_finished; // prevent spam
 .float food_damage_bonus; // percentage bonus from the active food buff
 .float food_buff_finished;
-.float food_buff_type; // 1 = Grilled Fish, 2 = Hearty Stew
+.float food_buff_type; // 1 = Grilled Fish, 2 = Fish Stew
 .float food_buff_paused; // seconds left in the food buff while dead: death pauses the timer (sv_player.qc)
 .float food_buff_client_synced;
 .float cooking_cooldown_finished; // shared one-second cooldown between successful cooking actions
@@ -2661,6 +2662,8 @@ const float TIME_NIGHT = 3;
 // max 8 attackers for monster rewards
 .entity attackers[8];
 .float attacker_damage[8];
+.float attacker_time[8]; // time of that attacker's last hit (0 = sparring hit / none); combat-log PvP window, sv_player.qc
+.string attacker_name[8]; // that attacker's loginname at hit time: a reused client slot must not inherit credit
 
 // Chat setup
 .float chat_last_time;

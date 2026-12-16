@@ -11,5 +11,5 @@ Mana Potion
 30
 Recipe - Grilled Fish
 75
-Recipe - Hearty Stew
+Recipe - Fish Stew
 125

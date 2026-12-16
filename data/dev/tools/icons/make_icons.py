@@ -242,8 +242,8 @@ def grilled_fish(path):
     finish(drop_shadow(img), path)
 
 
-def hearty_stew(path):
-    """A hearty bowl of stew with visible fish, roots, and steam."""
+def fish_stew(path):
+    """A bowl of fish stew with visible fish, roots, and steam."""
     img = new()
     d = ImageDraw.Draw(img)
     # Steam
@@ -1046,9 +1046,9 @@ def main():
     old_boot(p("item_oldboot"))
     small_fish(p("item_smallfish"))
     grilled_fish(p("item_grilledfish"))
-    hearty_stew(p("item_heartystew"))
+    fish_stew(p("item_fishstew"))
     recipe_card(p("item_recipe-grilledfish"), "fish")
-    recipe_card(p("item_recipe-heartystew"), "stew")
+    recipe_card(p("item_recipe-fishstew"), "stew")
     tunic((190, 170, 130, 255), p("item_plainclothes"))
     tunic((150, 110, 70, 255), p("item_paddedarmor"), padded=True)
     greaves(p("item_paddedgreaves"))

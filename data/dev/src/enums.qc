@@ -434,7 +434,7 @@ string(string tname) GBank_CleanTabName =
 //
 #define FOOD_NONE 0
 #define FOOD_GRILLED_FISH 1
-#define FOOD_HEARTY_STEW 2
+#define FOOD_FISH_STEW 2
 #define COOKING_RECIPES 2
 #define COOKING_INGREDIENT "Small Fish"
 #define COOKING_SKILL_GAIN 0.1 // per cook, until the recipe's skill cap
@@ -445,7 +445,7 @@ float(float ftype) Food_Bonus = // percent melee and ranged damage
 {
 	if (ftype == FOOD_GRILLED_FISH)
 		return 2.5;
-	if (ftype == FOOD_HEARTY_STEW)
+	if (ftype == FOOD_FISH_STEW)
 		return 5;
 	return 0;
 };
@@ -454,8 +454,8 @@ string(float ftype) Food_Name = // inventory item name of the cooked food
 {
 	if (ftype == FOOD_GRILLED_FISH)
 		return "Grilled Fish";
-	if (ftype == FOOD_HEARTY_STEW)
-		return "Hearty Stew";
+	if (ftype == FOOD_FISH_STEW)
+		return "Fish Stew";
 	return "";
 };
 
@@ -463,8 +463,8 @@ string(float ftype) Food_IconKey = // gfx/icons/item_<key>.png
 {
 	if (ftype == FOOD_GRILLED_FISH)
 		return "grilledfish";
-	if (ftype == FOOD_HEARTY_STEW)
-		return "heartystew";
+	if (ftype == FOOD_FISH_STEW)
+		return "fishstew";
 	return "";
 };
 
@@ -472,8 +472,8 @@ string(float recipe) Cooking_CardName = // recipe card item that has to be carri
 {
 	if (recipe == FOOD_GRILLED_FISH)
 		return "Recipe - Grilled Fish";
-	if (recipe == FOOD_HEARTY_STEW)
-		return "Recipe - Hearty Stew";
+	if (recipe == FOOD_FISH_STEW)
+		return "Recipe - Fish Stew";
 	return "";
 };
 
@@ -481,8 +481,8 @@ string(float recipe) Cooking_CardIconKey =
 {
 	if (recipe == FOOD_GRILLED_FISH)
 		return "recipe-grilledfish";
-	if (recipe == FOOD_HEARTY_STEW)
-		return "recipe-heartystew";
+	if (recipe == FOOD_FISH_STEW)
+		return "recipe-fishstew";
 	return "";
 };
 
@@ -490,7 +490,7 @@ float(float recipe) Cooking_FishNeeded =
 {
 	if (recipe == FOOD_GRILLED_FISH)
 		return 1;
-	if (recipe == FOOD_HEARTY_STEW)
+	if (recipe == FOOD_FISH_STEW)
 		return 2;
 	return 0;
 };
@@ -499,9 +499,20 @@ float(float recipe) Cooking_SkillCap = // the recipe stops raising Cooking at th
 {
 	if (recipe == FOOD_GRILLED_FISH)
 		return 10;
-	if (recipe == FOOD_HEARTY_STEW)
+	if (recipe == FOOD_FISH_STEW)
 		return 25;
 	return 0;
+};
+
+// Renamed items (2026-12-15): old save/bank names resolve to the current name on load,
+// so existing inventories keep the item instead of dropping it as unknown.
+string(string itemname) Item_RenamedName =
+{
+	if (itemname == "Hearty Stew")
+		return "Fish Stew";
+	if (itemname == "Recipe - Hearty Stew")
+		return "Recipe - Fish Stew";
+	return itemname;
 };
 
 #define CHATTYPE_SAY 1 // players within CHAT_SAY_DIST
