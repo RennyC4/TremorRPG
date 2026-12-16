@@ -2969,8 +2969,14 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	if (cvar("developer") > 0)
 		return FALSE;
 
-	// Already in the world, don't load another character over the live one
-	if (self.classname == "player" || self.loggedin)
+	// Already in the world, don't load another character over the live one.
+	// A map transfer is exempt from the loggedin half: PutClientInServer sets
+	// loggedin from parm1 to mark the transfer before any character is loaded,
+	// so without the exemption every transfer was refused here and landed on
+	// character select instead of spawning.
+	if (self.classname == "player")
+		return FALSE;
+	if (self.loggedin && !resume_is_transfer)
 		return FALSE;
 
 	if (!CharName_IsSafe(LOGIN_NAME))
