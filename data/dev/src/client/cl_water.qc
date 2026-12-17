@@ -34,15 +34,24 @@ float water_snap;           // jump straight to the targets (map load)
 float water_next_write;
 float water_phase;          // wave scroll phase, seconds (tremor_water_phase: see Water_Update)
 
-// Player wake ripples (High water detail only): a ring buffer of ripple emitters fed to the
-// shader through cvars, tremor_water_rip0..23 = "x y birth" (birth on the tremor_water_time
-// clock, cltime modulo an hour). CSQC drops an emitter every WATER_WAKE_STEP units a player
+// Player wake ripples (High water detail only, all water: terrain plane, town fountain,
+// mines pool): a ring buffer of ripple emitters fed to the shader through cvars,
+// tremor_water_rip0..23 = "x y birth" (birth on the tremor_water_time clock, cltime modulo
+// an hour) plus tremor_water_ripz0..23 = estimated surface height there, which height-gates
+// each ring to its own surface. CSQC drops an emitter every WATER_WAKE_STEP units a player
 // travels through the water (local and remote players alike: classname "player" entities,
 // waterlevel is networked), plus one on entry and a slow one while treading water. The shader
 // expands each into a fading ring; a faster swimmer leaves a denser trail, which is how speed
 // reads without a per-emitter strength. On Low/Medium the shader is compiled without the wake
 // code (r_tremor_water_detail is compile-time) and Water_WakeUpdate returns immediately, so
 // there is no cost at all below High.
+//
+// BSP edge foam/shallows/soft edge (High): the baked shore texture is Elderfen terrain only,
+// so for the two known rectangular BSP surfaces this instead feeds the shader their rect +
+// surface height (tremor_water_rect*): town fountain (town1.bsp prop at -2194 -2046 60, water
+// brush local x -336..-112, y 48..272, top z 40) and mines pool (mines.map water brush
+// x 1536..2112, y 1984..2432, top z -156). If those maps/props move, update Water_RectUpdate.
+// Unknown BSP water still gets waves/fresnel/glint/rain/wakes, just no edge foam.
 #define WATER_WAKE_COUNT 24
 #define WATER_WAKE_STEP 18      // units travelled in water between emitters
 #define WATER_WAKE_RANGE 2000   // only spawn for players this close to the local player
@@ -67,8 +76,14 @@ void() Water_Init =
 	{
 		float i;
 		for (i = 0; i < WATER_WAKE_COUNT; i++)
+		{
 			registercvar(sprintf("tremor_water_rip%g", i), "0 0 -100");
+			registercvar(sprintf("tremor_water_ripz%g", i), "4");
+		}
 	}
+	registercvar("tremor_water_rect", "0 0 0");
+	registercvar("tremor_water_rectmaxx", "0");
+	registercvar("tremor_water_rectz", "0");
 	water_wake_next = 0;
 
 	water_snap = TRUE;
@@ -116,25 +131,54 @@ void(vector centre) Water_DrawPlane =
 	}
 };
 
-// Drop one wake emitter at xy into the ring buffer (see the WATER_WAKE_* note above).
-static void(vector org, float now) Water_WakeSpawn =
+// Feed the shader the known BSP water rect for this map (see the note above). Cheap string
+// compares, only writes cvars when the map actually changes.
+string water_rect_model;
+static void() Water_RectUpdate =
+{
+	if (world.model == water_rect_model)
+		return;
+	water_rect_model = world.model;
+	if (substring(world.model, -3, 3) == "hmp")
+	{	// town fountain surface (world coords)
+		cvar_set("tremor_water_rect", "-2530 -1998 -1774");
+		cvar_set("tremor_water_rectmaxx", "-2306");
+		cvar_set("tremor_water_rectz", "100");
+	}
+	else if (strstrofs(world.model, "mines", 0) >= 0)
+	{	// mines pool surface
+		cvar_set("tremor_water_rect", "1536 1984 2432");
+		cvar_set("tremor_water_rectmaxx", "2112");
+		cvar_set("tremor_water_rectz", "-156");
+	}
+	else
+	{
+		cvar_set("tremor_water_rect", "0 0 0");
+		cvar_set("tremor_water_rectmaxx", "0");
+		cvar_set("tremor_water_rectz", "0");
+	}
+};
+
+// Drop one wake emitter at xy (surface height surfz) into the ring buffer.
+static void(vector org, float surfz, float now) Water_WakeSpawn =
 {
 	cvar_set(sprintf("tremor_water_rip%g", water_wake_next),
 		sprintf("%.1f %.1f %.3f", org_x, org_y, now));
+	cvar_set(sprintf("tremor_water_ripz%g", water_wake_next), sprintf("%.1f", surfz));
 	water_wake_next += 1;
 	if (water_wake_next >= WATER_WAKE_COUNT)
 		water_wake_next = 0;
 };
 
-// Every frame from Water_Update. High detail + terrain water only.
+// Every frame from Water_Update. High detail only, all water.
 static void() Water_WakeUpdate =
 {
 	string ds = cvar_string("r_tremor_water_detail");
 	float detail = (ds == "") ? 2 : stof(ds); // unset = the shader's High default
 	if (detail < 2)
 		return;
-	if (substring(world.model, -3, 3) != "hmp")
-		return; // BSP water (fountain, mines pool) has no wake: the plane is the terrain's
+	Water_RectUpdate();
+	float ishmp = (substring(world.model, -3, 3) == "hmp");
 
 	float now = cltime - floor(cltime / 3600) * 3600;
 	cvar_set("tremor_water_time", sprintf("%.3f", now));
@@ -159,9 +203,30 @@ static void() Water_WakeUpdate =
 		}
 		e.wake_last = e.origin;
 
-		// In the surface layer: waterlevel is networked for every player; the z window keeps
-		// deep divers (and anyone levitating just above the surface) from rippling it.
-		float inwater = (e.waterlevel >= 1 && e.origin_z < WATER_PLANE_Z + 24 && e.origin_z > WATER_PLANE_Z - 52);
+		// In the surface layer: waterlevel is networked for every player. On the terrain
+		// plane the z window keeps deep divers (and anyone levitating just above the
+		// surface) from rippling it. On BSP water the surface height is not known here, so
+		// estimate it from the waterlevel (hull is 56 tall: feet wet = surface within
+		// ~14 of the feet, waist = ~40, head under = at least ~56) and let the shader's
+		// height gate fade rings whose estimate is far from the actual surface (deep
+		// divers estimate well below it, so their rings fade out).
+		float surfz;
+		float inwater;
+		if (ishmp)
+		{
+			surfz = WATER_PLANE_Z;
+			inwater = (e.waterlevel >= 1 && e.origin_z < WATER_PLANE_Z + 24 && e.origin_z > WATER_PLANE_Z - 52);
+		}
+		else
+		{
+			inwater = (e.waterlevel >= 1);
+			if (e.waterlevel >= 3)
+				surfz = e.origin_z + 56;
+			else if (e.waterlevel == 2)
+				surfz = e.origin_z + 40;
+			else
+				surfz = e.origin_z + 14;
+		}
 		if (!inwater)
 		{
 			e.wake_state = 1;
@@ -175,7 +240,7 @@ static void() Water_WakeUpdate =
 		}
 		if (e.wake_state != 2)
 		{	// just got in: an entry ring right away, then the trail takes over
-			Water_WakeSpawn(e.origin, now);
+			Water_WakeSpawn(e.origin, surfz, now);
 			spawns += 1;
 			e.wake_acc = 0;
 			e.wake_next_time = cltime + 0.9;
@@ -184,14 +249,14 @@ static void() Water_WakeUpdate =
 		e.wake_acc += moved;
 		if (e.wake_acc >= WATER_WAKE_STEP)
 		{
-			Water_WakeSpawn(e.origin, now);
+			Water_WakeSpawn(e.origin, surfz, now);
 			spawns += 1;
 			e.wake_acc = 0;
 			e.wake_next_time = cltime + 0.9;
 		}
 		else if (cltime >= e.wake_next_time)
 		{	// treading water: a slow ring so a still swimmer still disturbs the surface
-			Water_WakeSpawn(e.origin, now);
+			Water_WakeSpawn(e.origin, surfz, now);
 			spawns += 1;
 			e.wake_next_time = cltime + 0.9;
 		}
