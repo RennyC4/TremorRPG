@@ -1037,7 +1037,7 @@ void() credits_menu =
         "^1shpuld^7 - SUI base",
         "^1Ilya.Anchouz.Danilov^7 - Female player model",
         "^1MMC Works^7 - Low poly trees, flowers and grass pack",
-        "^1WispCorp^7 - Play testing & bug reports",
+        "^1WisCorp^7 - Play testing & bug reports",
         "^1terra_32^7 - Play testing & suggestions",
 		"^1Titanas YT^7 - School of fish"
     };
