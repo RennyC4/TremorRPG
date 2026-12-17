@@ -265,7 +265,8 @@ void(float down) Voice_PTTKey =
 };
 
 // HUD mic icon: above the Skills icon (bottom-left row starts UI(8), icons UI(32)
-// at g_height-UI(145); mic UI(28) centred over Skills, one row up).
+// bottom-aligned at g_height-UI(145), so their top is g_height-UI(177); mic
+// UI(28) centred over Skills with its bottom UI(4) above that top).
 // States (Jeremy, 2026-12-17): dark grey idle, yellow mic open but quiet
 // (push-to-talk held, or Mic Always On armed), green actually talking
 // (transmitting with loudness), alpha following loudness.
@@ -274,7 +275,7 @@ void() Voice_DrawHUDMic =
 	if (!Voice_Enabled())
 		return;
 
-	vector pos = [UI(10), g_height - UI(183)];
+	vector pos = [UI(10), g_height - UI(209)];
 	vector size = [UI(28), UI(28)];
 	vector colour = VOICE_MIC_IDLE_COLOUR;
 	float alpha = 0.6;
