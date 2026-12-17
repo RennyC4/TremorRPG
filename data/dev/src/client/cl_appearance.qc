@@ -66,7 +66,8 @@ void(vector pos, vector size, float female, float skin, float hair) Appearance_D
 	app_prev.glowmod = Appearance_Glowmod(skin, hair);
 
 	// Camera: measured from the posed skeleton, so it doesn't depend on the model scale. The head bone's height is
-	// the reference; the window shows 0.30 of it (head, neck and shoulders). VF_AFOV is the vertical field of view
+	// the reference; the window shows 0.24 of it, centred just above the head bone (face and hair, shoulders at
+	// the bottom edge). VF_AFOV is the vertical field of view
 	// for a portrait box (scr_fov_mode 0), so the picture is 2 * d * tan(12.5 deg) = 0.4434 * d units tall.
 	float headz = 48;
 	float tag = gettagindex(app_prev, "mixamorig:Head");
@@ -81,8 +82,8 @@ void(vector pos, vector size, float female, float skin, float hair) Appearance_D
 	float zoom = cvar("tremor_appearance_zoom");
 	if (zoom <= 0)
 		zoom = 1;
-	float dist = 0.30 * headz / 0.4434 * zoom;
-	float centrez = headz * (0.985 + cvar("tremor_appearance_lift"));
+	float dist = 0.24 * headz / 0.4434 * zoom;
+	float centrez = headz * (1.035 + cvar("tremor_appearance_lift"));
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	vector sp = pos;

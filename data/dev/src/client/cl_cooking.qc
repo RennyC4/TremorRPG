@@ -136,8 +136,10 @@ void() User_CookingScreen =
 	}
 	sui_pop_frame(); // details pane; keep the close button inside the main window
 	sui_frame_9slice([0, 0], size, UI(36));
-	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
-	if (my_button("cook_close", [-UI(32), -UI(39)], [UI(60), UI(24)], "Close", ""))
+	// Same Y and height as Craft (details pane at UI(60) + button at UI(196), UI(27) tall),
+	// so the two buttons sit on one baseline; drawn after the frame so it stays on top.
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	if (my_button("cook_close", [UI(378), UI(256)], [UI(60), UI(27)], "Close", ""))
 		sendevent("ShutDownMenus", "");
 	sui_pop_frame();
 };
