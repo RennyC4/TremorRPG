@@ -2187,6 +2187,52 @@ float() GearScore =
 	return floor(max(0, EqCmp_TotalArmor()) + 0.5 * block + max(0, weapon_dps) + 0.5);
 };
 
+// Per-item Gear Score (Jeremy, 2026-12-17, WoW GearScore addon style): the item's own
+// contribution to the character score above, from its parsed file stats (EqCmp_Parse).
+// Armor piece = its armor, off hand = half its block, main hand = raw DPS (arrows and
+// bow split the projectile DPS between them, so the pair sums to the character total).
+// Display rounds each item, the character score rounds the unrounded sum, so a set of
+// displayed item scores can differ from the total by a point. Broken Sword 3 + Broken
+// Buckler 2 + Plain Clothes 0 = starter 5. "" for things you can't equip.
+string(string itemkey) ItemGearScore_Text =
+{
+	float raw = 0;
+	float spd;
+
+	if (itemkey == "")
+		return "";
+
+	EqCmp_Parse(itemkey);
+	if (ecmp_slot == EQUIP_NONE)
+		return "";
+
+	if (ecmp_slot == EQUIP_MAINHAND)
+	{
+		if (ecmp_atype >= 1)
+		{
+			if (ecmp_atype <= 3)
+			{
+				spd = ecmp_speed;
+				if (spd <= 0)
+					spd = 1;
+				raw = (ecmp_min + ecmp_max) * 0.5 / spd;
+			}
+			else if (ecmp_atype == 4)
+				raw = (ecmp_min + ecmp_max) * 0.5 / 2; // arrows: server swing speed is 2s
+		}
+	}
+	else if (ecmp_slot == EQUIP_OFFHAND)
+	{
+		raw = 0.5 * max(0, ecmp_block);
+		if (EqCmp_IsBow(ecmp_name))
+			raw += (ecmp_projmin + ecmp_projmax) * 0.5 / 2;
+	}
+	else
+		raw = max(0, ecmp_armor);
+
+	return strcat("^5Gear Score: ^7", ftos(floor(max(0, raw) + 0.5)), "\n");
+};
+
 string(float atype) EqCmp_TypeName =
 {
 	if (!atype) return "Unarmed";
@@ -2265,7 +2311,8 @@ string(string itemkey) EquipCompare_Text =
 	cur = EqSlot_Item(slot);
 	plevel = getstatf(STAT_LEVEL);
 
-	t = "\n^3If equipped:\n";
+	// per-item Gear Score above the comparison (also shown when already equipped)
+	t = strcat("\n", ItemGearScore_Text(itemkey), "\n^3If equipped:\n");
 
 	if (cur == ecmp_name)
 		return strcat(t, "^8You already have this equipped\n");
@@ -2701,6 +2748,7 @@ void(vector boxpos, vector boxsz) UI_DrawEquipSlots =
 					tt_cache = Tooltip_ItemText(string_remove_spaces(item));
 					if (tt_cache == "")
 						tt_cache = strcat("^2", item, "\n");
+					tt_cache = strcat(tt_cache, "\n", ItemGearScore_Text(string_remove_spaces(item)));
 					if (EqSlot_CanUnequip(slot))
 						tt_cache = strcat(tt_cache, "\n^8Click or drag to your inventory to unequip\n");
 				}

@@ -543,6 +543,7 @@ void(float i, float binding_screen) Hotbar_DrawTooltip =
 	string line1;
 	string line2 = "";
 	string line3 = "";
+	string line_gs = "";
 	vector size = MENU_TEXT_SMALL;
 	float type = hotbar_type[i];
 
@@ -572,13 +573,17 @@ void(float i, float binding_screen) Hotbar_DrawTooltip =
 				line2 = "^1None left";
 			else
 				line2 = sprintf("^7In inventory: %g", hotbar_count[i]);
+			// per-item Gear Score for equippable items ("" otherwise), minus its trailing newline
+			line_gs = ItemGearScore_Text(string_remove_spaces(hotbar_name[i]));
+			if (line_gs != "")
+				line_gs = substring(line_gs, 0, strlen(line_gs) - 1);
 		}
 		if (binding_screen)
 			line3 = "^8Right-click to clear";
 	}
 
-	float w = max(stringwidth(line1, TRUE, size), max(stringwidth(line2, TRUE, size), stringwidth(line3, TRUE, size)));
-	float lines = 1 + (line2 != "") + (line3 != "");
+	float w = max(stringwidth(line1, TRUE, size), max(stringwidth(line2, TRUE, size), max(stringwidth(line3, TRUE, size), stringwidth(line_gs, TRUE, size))));
+	float lines = 1 + (line2 != "") + (line3 != "") + (line_gs != "");
 	float line_h = size_y + 2;
 	vector box = [w + 8, lines * line_h + 4];
 
@@ -601,6 +606,11 @@ void(float i, float binding_screen) Hotbar_DrawTooltip =
 	{
 		tpos_y += line_h;
 		drawstring(tpos, line3, size, '1 1 1', 1, 0);
+	}
+	if (line_gs != "")
+	{
+		tpos_y += line_h;
+		drawstring(tpos, line_gs, size, '1 1 1', 1, 0);
 	}
 };
 
