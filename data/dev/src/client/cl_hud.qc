@@ -2147,12 +2147,12 @@ float(float atype, float amin, float amax, float spd, float pmin, float pmax, fl
 };
 
 // Gear Score (Jeremy, 2026-12-17): one number for equipped gear strength, empty slots 0.
-// 10 x (Total Armor + half Block + raw weapon DPS). 1 armor point prevents ~1 damage
+// Total Armor + half Block + raw weapon DPS, rounded. 1 armor point prevents ~1 damage
 // per incoming hit, about the same as dealing 1 DPS; Block is the same reduction but
 // only while blocking, so half. Raw DPS only, no skill bonuses: training never moves
 // the score, only gear does. Type 0 (unarmed/Fishing Rod) and arrows without a bow
-// score 0 (skill-derived speed, or can't shoot). Plain Clothes/Broken gear ~53,
-// full padded + Short Sword ~235.
+// score 0 (skill-derived speed, or can't shoot). Naked 0, Plain Clothes/Broken gear 5
+// (0 armor + 2 half-block + 3.33 DPS), full padded + Short Sword ~24.
 float() GearScore =
 {
 	float weapon_dps = 0;
@@ -2184,7 +2184,7 @@ float() GearScore =
 	if (EqSlot_Item(EQUIP_OFFHAND) != "")
 		block = max(0, getstatf(STAT_BLOCKVALUE));
 
-	return floor(10 * (max(0, EqCmp_TotalArmor()) + 0.5 * block + max(0, weapon_dps)) + 0.5);
+	return floor(max(0, EqCmp_TotalArmor()) + 0.5 * block + max(0, weapon_dps) + 0.5);
 };
 
 string(float atype) EqCmp_TypeName =

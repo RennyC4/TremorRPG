@@ -518,6 +518,13 @@ void() Player_Animate =
 	if (!player_loggedin)
 		return;
 
+	// Login / character-select entity (modelindex 0, parked at the spawn spot,
+	// MOVETYPE_NONE): never animate it. It is never FL_ONGROUND, so the air-walk
+	// grace below expired into the Jump clip + jump.wav on bystanders' clients
+	// ~1s after every connect / logout-to-select.
+	if (!self.modelindex)
+		return;
+
     float speed = 1;
     float duration = frameduration(self.modelindex, self.frame);
 
@@ -1154,7 +1161,10 @@ void() Player_Animate =
                 self.frame1time = 0;
                 self.anim_state = ANIM_JUMP;
                 self.anim_attacking = FALSE;
-				sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+				// Sound only for an actual upward jump, not air-walk grace expiry
+				// (falls / airborne spawn drops play the clip silently).
+				if (self.velocity_z >= 200 || self.anistate == ANISTATE_JUMP)
+					sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
             }
         }
 
