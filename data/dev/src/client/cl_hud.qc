@@ -147,6 +147,19 @@ float(float entnum) NPC_MarkerType =
 	return 0;
 };
 
+// 1 gold "!", 2 gold "?", 3 grey "?" (in progress), 4 grey "!" (unlocks soon),
+// 5 light blue "!" (repeatable only), 6 light blue "?" (repeatable only).
+// Shared by the over-head markers and the minimap markers so they always agree.
+string(float m) NPC_MarkerSymbol =
+{
+	return (m == 2 || m == 3 || m == 6) ? "?" : "!";
+};
+
+vector(float m) NPC_MarkerColour =
+{
+	return (m == 5 || m == 6) ? '0.45 0.75 1' : ((m >= 3) ? '0.6 0.6 0.6' : '1 0.82 0.1');
+};
+
 void() CSQC_DrawNPCMarkers =
 {
 	entity npc;
@@ -184,10 +197,8 @@ void() CSQC_DrawNPCMarkers =
 
 		s = bound(14, 32 * (300 / max(dist, 1)), 32) * UI_Scale(); // bigger up close
 		sz = [s, s];
-		// 1 gold "!", 2 gold "?", 3 grey "?" (in progress), 4 grey "!" (unlocks soon),
-		// 5 light blue "!" (repeatable only), 6 light blue "?" (repeatable only)
-		mark = (m == 2 || m == 3 || m == 6) ? "?" : "!";
-		vector colour = (m == 5 || m == 6) ? '0.45 0.75 1' : ((m >= 3) ? '0.6 0.6 0.6' : '1 0.82 0.1');
+		mark = NPC_MarkerSymbol(m);
+		vector colour = NPC_MarkerColour(m);
 
 		scr_x -= stringwidth(mark, FALSE, sz) * 0.5;
 		scr_y -= s;
@@ -903,6 +914,7 @@ void() Draw_CastingStat =
 // every frame was the framerate cost.
 // "minimap full" also shows buildings (.bsp props), and draws monsters, NPCs, allies and other players as dots. It used to render their
 // models again, which ran every entity's predraw (animation and movement prediction) twice a frame.
+// Quest NPCs show their "!" / "?" marker on the minimap in both modes (WorldMap_DrawQuestMarkers).
 // "minimap_cache 0" renders the terrain every frame instead, in case render targets misbehave.
 
 #define MINIMAP_HEIGHT 1500       // camera height above the player
@@ -974,20 +986,70 @@ void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_bui
 		cvar_set("r_drawparticles", particles_was);
 };
 
-// A dot for an entity, placed and rotated the same way as the map
-void(vector worldpos, vector colour, vector center, float scale, float half_px) WorldMap_Dot =
+// World position -> minimap position, rotated the same way as the map
+vector(vector worldpos, vector center, float scale) WorldMap_Project =
 {
 	float yaw = view_angles_y * 0.0174533;
 	vector d = worldpos - vPlayerOrigin;
 	float fwd = d_x * cos(yaw) + d_y * sin(yaw);
 	float right = d_x * sin(yaw) - d_y * cos(yaw);
-	vector p = center + [right * scale, -fwd * scale];
+	return center + [right * scale, -fwd * scale];
+};
+
+// A dot for an entity, placed and rotated the same way as the map
+void(vector worldpos, vector colour, vector center, float scale, float half_px) WorldMap_Dot =
+{
+	vector p = WorldMap_Project(worldpos, center, scale);
 
 	if (fabs(p_x - center_x) > half_px - 2 || fabs(p_y - center_y) > half_px - 2)
 		return; // off the map
 
 	drawfill(p - '1.5 1.5', '3 3', '0 0 0', 0.8, 0);
 	drawfill(p - '1 1', '2 2', colour, 1, 0);
+};
+
+// Quest "!" / "?" over quest NPCs on the minimap, like WoW: same symbol and colour as the
+// over-head marker (NPC_MarkerSymbol/Colour). Drawn in both "on" and "full" minimap modes
+// (the dots are "full" only). NPCs are networked well past the minimap's edge, so the map
+// square itself is the range limit: a marker at the edge is clipped by it, not hidden early.
+void(vector center, float scale, float half_px) WorldMap_DrawQuestMarkers =
+{
+	entity e;
+	float m;
+	float s;
+	vector p;
+	vector sz;
+	string mark;
+
+	if (!npc_marker_count)
+		return;
+
+	s = half_px * 2 / 112.5 * 14; // 14px at the minimap's base size, scaled with it
+	sz = [s, s];
+
+	drawsetcliparea(center_x - half_px, center_y - half_px, half_px * 2, half_px * 2);
+	for (e = world; (e = find(e, classname, "npc")); )
+	{
+		m = NPC_MarkerType(e.entnum);
+		if (!m)
+			continue;
+
+		p = WorldMap_Project(e.origin, center, scale);
+		if (fabs(p_x - center_x) > half_px + s * 0.5 || fabs(p_y - center_y) > half_px + s * 0.5)
+			continue; // off the map (the clip area handles the partially-visible edge case)
+
+		mark = NPC_MarkerSymbol(m);
+		p_x -= stringwidth(mark, FALSE, sz) * 0.5;
+		p_y -= s * 0.5;
+
+		// dark outline, then the marker colour, as over the NPC's head
+		drawstring(p + [-1, 0], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(p + [1, 0], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(p + [0, -1], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(p + [0, 1], mark, sz, '0 0 0', 0.8, 0);
+		drawstring(p, mark, sz, NPC_MarkerColour(m), 1, 0);
+	}
+	drawresetcliparea();
 };
 
 void(vector center, float scale, float half_px) WorldMap_DrawDots =
@@ -1000,7 +1062,10 @@ void(vector center, float scale, float half_px) WorldMap_DrawDots =
 			WorldMap_Dot(e.origin, '1 0.25 0.2', center, scale, half_px);
 	}
 	for (e = world; (e = find(e, classname, "npc")); )
-		WorldMap_Dot(e.origin, '1 0.85 0.2', center, scale, half_px);
+	{
+		if (!NPC_MarkerType(e.entnum)) // quest NPCs get their "!" / "?" instead of a dot
+			WorldMap_Dot(e.origin, '1 0.85 0.2', center, scale, half_px);
+	}
 	for (e = world; (e = find(e, classname, "ally")); )
 		WorldMap_Dot(e.origin, '0.4 1 0.4', center, scale, half_px);
 	for (e = world; (e = find(e, classname, "player")); )
@@ -1116,6 +1181,8 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 
 	if (autocvar_minimap == "full")
 		WorldMap_DrawDots(center, scale, half_px);
+
+	WorldMap_DrawQuestMarkers(center, scale, half_px); // "!" / "?" over quest NPCs, both minimap modes
 
 	// player marker in the middle, sized with the minimap (it was a fixed screen position before)
 	float marker_scale = canvas_size_x / 112.5;
