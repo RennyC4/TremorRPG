@@ -5,6 +5,8 @@
 
 #define CHARNAME_MAX 12 // max characters in a character name (shared by client text field and server check)
 #define USEDISTANCE 72 // Use button distance, used for flavour text and actual distance to trigger NPC
+#define CHEST_USE_RANGE 110 // treasure chests only: origin-to-origin F range (prompt + server fallback, 2026-12-17). The generic 72u eye trace sails over the 32u-tall chest at level aim, so chests get a wider, pitch-free check; NPCs/bonfires unchanged.
+#define CHEST_USE_DOT 0.5 // chest facing cone, horizontal dot (~60 degrees either side of centre)
 #define printf(x, ...) print(sprintf(x, __VA_ARGS__))
 
 void(float speed) TurnToTarget =

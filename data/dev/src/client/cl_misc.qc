@@ -6,20 +6,27 @@
 .float fountain_snd_seq; // tremor_snd_restart_seq last seen (fountain sound)
 
 // check if player is looking at target | direction from viewer → target
-float(entity viewer, entity target) is_facing =
+float(entity viewer, entity target, float dot_min) is_facing_dot =
 {
     vector dir = target.origin - viewer.origin;
     dir_z = 0; // ignore vertical difference
+    if (vlen(dir) < 1)
+        return TRUE; // standing on top of it
     dir = normalize(dir);
 
     makevectors([0, viewer.angles_y, 0]); // yaw only
 
     float dot = dir * v_forward;
 
-    if (dot > 0.925) // strict small cone
+    if (dot > dot_min)
         return TRUE;
 
     return FALSE;
+};
+
+float(entity viewer, entity target) is_facing =
+{
+    return is_facing_dot(viewer, target, 0.925); // strict small cone
 };
 
 //
@@ -716,14 +723,29 @@ float(void) Chest_PreDraw =
 	}
 	self.lerpfrac = 0;
 
-	// "Press F" prompt for the local player, like bonfires / NPCs
+	// "Press F" prompt for the local player. Range/cone match the server's
+	// chest fallback (Player_FindChestUse, sv_player.qc): CHEST_USE_RANGE
+	// origin-to-origin and the wide CHEST_USE_DOT horizontal cone, pitch
+	// free, so the prompt never promises an F press the server will refuse
+	// (the old 81u/22-degree prompt vs 72u eye-ray collect did exactly that).
 	if (self.chest_state == CHEST_CLOSED || self.chest_state == CHEST_OPEN)
 	{
 		for (entity e = world; (e = find(e, classname, "player")); )
 		{
 			float dist = vlen(e.origin - self.origin);
-			if (dist <= (USEDISTANCE * 1.13) && e.entnum == player_localentnum && visible_ofs(e) && is_facing(e, self))
-				Draw_ChestUse = TRUE;
+			if (dist <= CHEST_USE_RANGE)
+			{
+				if (e.entnum == player_localentnum)
+				{
+					if (is_facing_dot(e, self, CHEST_USE_DOT))
+					{
+						// same world-only LOS as the server: eye to chest middle
+						traceline(e.origin + e.view_ofs, self.origin + [0, 0, 16], TRUE, e);
+						if (trace_fraction >= 1)
+							Draw_ChestUse = TRUE;
+					}
+				}
+			}
 		}
 	}
 

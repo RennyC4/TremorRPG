@@ -885,6 +885,55 @@ entity() get_spawn_point =
 // Use button
 //
 
+// Treasure-chest fallback for Player_Use (2026-12-17): the generic use
+// trace is a zero-width 72u ray from eye height (origin+48), but the chest
+// bbox is only 44x32x32, so a level-aim F press sails over the lid and the
+// player had to pitch down and stand close. Chests instead get a pitch-free
+// proximity check: within CHEST_USE_RANGE origin-to-origin, roughly facing
+// it horizontally (CHEST_USE_DOT), with world line of sight to its middle.
+// Only used when the normal trace found nothing usable, so NPC/bonfire
+// priority and ranges are unchanged. The client prompt (Chest_PreDraw)
+// uses the same range/cone so prompt and collect agree.
+entity() Player_FindChestUse =
+{
+	entity chest;
+	entity best;
+	vector dir;
+	float dist;
+	float best_dist;
+	float facing;
+
+	best = world;
+	best_dist = CHEST_USE_RANGE + 1;
+	makevectors([0, self.angles_y, 0]); // yaw only: pitch must not matter for a floor chest
+	for (chest = world; (chest = find(chest, classname, "set_chest"));)
+	{
+		dist = vlen(chest.origin - self.origin);
+		if (dist <= CHEST_USE_RANGE)
+		{
+			if (dist < best_dist)
+			{
+				dir = chest.origin - self.origin;
+				dir_z = 0;
+				facing = TRUE; // standing on top of it counts as facing it
+				if (vlen(dir) >= 1)
+					facing = (normalize(dir) * v_forward) > CHEST_USE_DOT;
+				if (facing)
+				{
+					// world-only LOS to the chest middle: walls block, players/monsters don't
+					traceline(self.origin + self.view_ofs, chest.origin + [0, 0, 16], TRUE, self);
+					if (trace_fraction >= 1)
+					{
+						best = chest;
+						best_dist = dist;
+					}
+				}
+			}
+		}
+	}
+	return best;
+};
+
 void() Player_Use =
 {
 	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
@@ -923,7 +972,17 @@ void() Player_Use =
 		trace_ent.nextthink = time + 0.1;
 	}
 	else
-		sprint(self, PRINT_HIGH, "There's nothing there ...\n");
+	{
+		entity chest = Player_FindChestUse();
+		if (chest)
+		{
+			chest.user = self;
+			chest.think = chest.th_use;
+			chest.nextthink = time + 0.1;
+		}
+		else
+			sprint(self, PRINT_HIGH, "There's nothing there ...\n");
+	}
 
 	self.button3_pressed = TRUE;
 };
