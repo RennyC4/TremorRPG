@@ -1079,6 +1079,7 @@ void() CSQC_Parse_Event =
 		{
 			npc_available_id[b] = readstring();
 			npc_available_name[b] = readstring();
+			npc_available_repeatable[b] = readbyte();
 		}
 
 		//
@@ -1089,6 +1090,7 @@ void() CSQC_Parse_Event =
 		{
 			npc_available_id[b] = "";
 			npc_available_name[b] = "";
+			npc_available_repeatable[b] = FALSE;
 		}
 
 		//
@@ -1103,6 +1105,7 @@ void() CSQC_Parse_Event =
 		{
 			npc_turnin_id[b] = readstring();
 			npc_turnin_name[b] = readstring();
+			npc_turnin_repeatable[b] = readbyte();
 		}
 
 		//
@@ -1113,6 +1116,7 @@ void() CSQC_Parse_Event =
 		{
 			npc_turnin_id[b] = "";
 			npc_turnin_name[b] = "";
+			npc_turnin_repeatable[b] = FALSE;
 		}
 
 		//

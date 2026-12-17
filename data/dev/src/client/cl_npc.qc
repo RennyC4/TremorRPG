@@ -426,7 +426,8 @@ void() User_NPCDialogue =
 
 			if (i < npc_available_count)
 			{
-				if (my_button(strcat("npc_offer_", ftos(i)), item_pos, [UI(180), UI(22.5)], strcat("^2! ^7", npc_available_name[i]), ""))
+				// Repeatable offers get a blue "!", matching the world marker (5)
+				if (my_button(strcat("npc_offer_", ftos(i)), item_pos, [UI(180), UI(22.5)], strcat(npc_available_repeatable[i] ? "^5! ^7" : "^2! ^7", npc_available_name[i]), ""))
 				{
 					localsound("menu/menu_next.wav");
 					sendevent("QuestPreview", "s", npc_available_id[i]);
@@ -442,7 +443,8 @@ void() User_NPCDialogue =
 				float turn_index;
 				turn_index = i - npc_available_count;
 
-				if (my_button(strcat("npc_turnin_", ftos(turn_index)), item_pos, [UI(180), UI(22.5)], strcat("^3?^7 ", npc_turnin_name[turn_index]), ""))
+				// Repeatable turn-ins get a blue "?", matching the world marker (6); normal stays gold
+				if (my_button(strcat("npc_turnin_", ftos(turn_index)), item_pos, [UI(180), UI(22.5)], strcat(npc_turnin_repeatable[turn_index] ? "^5?^7 " : "^3?^7 ", npc_turnin_name[turn_index]), ""))
 				{
 					localsound("q_acpt.wav");
 					sendevent("QuestTurnIn", "s", npc_turnin_id[turn_index]);

@@ -2977,9 +2977,11 @@ float npc_turnin_count;
 
 string npc_available_id[32];
 string npc_available_name[32];
+float npc_available_repeatable[32]; // blue "!" in dialogue, like the world marker
 
 string npc_turnin_id[32];
 string npc_turnin_name[32];
+float npc_turnin_repeatable[32]; // blue "?" in dialogue, like the world marker
 
 // Repeatable quests on cooldown, shown greyed out with a timer
 float npc_cooldown_count;

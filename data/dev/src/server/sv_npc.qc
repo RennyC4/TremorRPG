@@ -206,6 +206,7 @@ void(entity npc) NPC_LoadDialogue =
 
 string npc_send_id[NPC_MAX_LISTED_QUESTS];
 string npc_send_name[NPC_MAX_LISTED_QUESTS];
+float npc_send_repeatable[NPC_MAX_LISTED_QUESTS]; // dialogue marker colour: repeatable = blue, else green "!" / gold "?"
 float npc_send_left[NPC_MAX_LISTED_QUESTS]; // NPC_CollectCooldowns: seconds until the quest can be taken again
 
 // One pass over a newline separated quest list: keep the quests this player can be offered
@@ -244,6 +245,7 @@ float(entity player, string list, float turnins) NPC_CollectQuests =
 
 		npc_send_id[count] = q.quest_id;
 		npc_send_name[count] = q.quest_name;
+		npc_send_repeatable[count] = q.quest_repeatable ? TRUE : FALSE;
 		count++;
 	}
 
@@ -329,6 +331,7 @@ void(entity npc, entity player) NPC_SendDialogue =
 	{
 		WriteString(MSG_MULTICAST, npc_send_id[i]);
 		WriteString(MSG_MULTICAST, npc_send_name[i]);
+		WriteByte(MSG_MULTICAST, npc_send_repeatable[i]);
 	}
 
 	count = NPC_CollectQuests(player, npc.npc_turnins, TRUE); // ready to turn in
@@ -337,6 +340,7 @@ void(entity npc, entity player) NPC_SendDialogue =
 	{
 		WriteString(MSG_MULTICAST, npc_send_id[i]);
 		WriteString(MSG_MULTICAST, npc_send_name[i]);
+		WriteByte(MSG_MULTICAST, npc_send_repeatable[i]);
 	}
 
 	count = NPC_CollectCooldowns(player, npc.npc_quests); // repeatable, on cooldown (shown greyed out)
