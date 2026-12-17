@@ -2146,6 +2146,47 @@ float(float atype, float amin, float amax, float spd, float pmin, float pmax, fl
 	return dps;
 };
 
+// Gear Score (Jeremy, 2026-12-17): one number for equipped gear strength, empty slots 0.
+// 10 x (Total Armor + half Block + raw weapon DPS). 1 armor point prevents ~1 damage
+// per incoming hit, about the same as dealing 1 DPS; Block is the same reduction but
+// only while blocking, so half. Raw DPS only, no skill bonuses: training never moves
+// the score, only gear does. Type 0 (unarmed/Fishing Rod) and arrows without a bow
+// score 0 (skill-derived speed, or can't shoot). Plain Clothes/Broken gear ~53,
+// full padded + Short Sword ~235.
+float() GearScore =
+{
+	float weapon_dps = 0;
+	float block = 0;
+	float atype = getstatf(STAT_ATTACKTYPE);
+	float atspd = getstatf(STAT_ATTACKSPEED);
+
+	// Gate on the item name: an empty main hand still reports 1-1 unarmed damage
+	if (EqSlot_Item(EQUIP_MAINHAND) != "")
+	{
+		if (atype >= 1)
+		{
+			if (atype <= 4)
+			{
+				if (atspd <= 0)
+					atspd = 1;
+				weapon_dps = (getstatf(STAT_ATTACKMIN) + getstatf(STAT_ATTACKMAX)) * 0.5;
+				if (atype == 4)
+				{
+					if (EqCmp_IsBow(getstats(STAT_OFFHAND)))
+						weapon_dps += (getstatf(STAT_PROJ_MIN) + getstatf(STAT_PROJ_MAX)) * 0.5;
+					else
+						weapon_dps = 0;
+				}
+				weapon_dps = weapon_dps / atspd;
+			}
+		}
+	}
+	if (EqSlot_Item(EQUIP_OFFHAND) != "")
+		block = max(0, getstatf(STAT_BLOCKVALUE));
+
+	return floor(10 * (max(0, EqCmp_TotalArmor()) + 0.5 * block + max(0, weapon_dps)) + 0.5);
+};
+
 string(float atype) EqCmp_TypeName =
 {
 	if (!atype) return "Unarmed";
@@ -2901,12 +2942,13 @@ void(float doll_drag_enabled) UI_DrawPlayerSummary =
 	LINE(strcat("^5Off Hand: ^7", offhand, " (^2+", ftos(blocking), "^7)"))
 	LINE("");
 	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval + glovesval + jewelryval)))
+	LINE(strcat("^5Gear Score: ^7", ftos(GearScore())))
 	line_h = 10;
 
-	// 1 unit gaps instead of 5: keeps Reaper Marks inside the window
+	// 1 unit gaps instead of 5: keeps Reaper Marks inside the window (Gear Score
+	// line above took the old blank line's place here)
 	info_y += UI_Scale()*1;
 
-	LINE("");
 	LINE(strcat("^5Magic Spell: ^7", spell_selected, " (^8", ftos(spmin), "-", ftos(spmax), "^7)"))
 
 	info_y += UI_Scale()*1;

@@ -230,6 +230,7 @@ void() worldspawn =
 	precache_sound ("item/chest_open.wav");
 	precache_sound ("item/chest_coins.wav");
 	precache_sound ("eat.wav");
+	precache_sound ("cooking.wav");
 
 	precache_sound ("magic/thorn_hit.wav");
 	precache_sound ("magic/thorn_misc.wav");

@@ -212,10 +212,14 @@ void() Skeleton_ObjectDraw =
 	if (self.classname == "player")
 	{
 		Anim_PosePlayer(self); // legs and upper body can play separate clips
+		Anim_Orthonormalize(self); // undo matrix-lerp axis shrink before turn/lean/IK/tags
 		Anim_TurnInPlace(self); // standing: legs stay planted and shuffle round when turning
 	}
 	else
+	{
 		Anim_Pose(self);
+		Anim_Orthonormalize(self);
+	}
 	Skeleton_Animate();  // dodge rotation on top
 	if (self.classname == "player")
 	{
@@ -1579,10 +1583,13 @@ void() Player_Screen =
 	}
 
 	// Draw buff icons once in a fresh screen-space frame so the effects stay visible
-	// during gameplay, while idle, and above menu panels. Never on the login screen:
-	// STAT_HEALTH still holds the last character's value there, which left the whole
-	// buff/debuff column floating over the login panel.
-	if (getstatf(STAT_HEALTH) > 0 && player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT)
+	// during gameplay and above menu panels, but not while AFK/idle in the orbit
+	// camera (Jeremy, 2026-12-17): the rest of the HUD hides then, buffs too.
+	// Never on the login screen: STAT_HEALTH still holds the last character's
+	// value there, which left the whole buff/debuff column floating over the
+	// login panel. (player_menu check: opening a menu while idle keeps buffs.)
+	if (getstatf(STAT_HEALTH) > 0 && player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT
+		&& !(player_idle && player_menu == MENU_OFF))
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		sui_push_frame([0, 0], [g_width, g_height]);

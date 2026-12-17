@@ -248,6 +248,45 @@ float(entity e) Anim_OutWeight =
 	return 0;
 };
 
+// skel_build blends bone matrices element-wise (no slerp), so a fade between poses
+// whose bones differ by theta shrinks each bone's axes to cos(theta/2) at mid-fade,
+// compounding down the hierarchy: the model visibly squashes, worst on quick turns
+// (large theta per blend, also within a clip between 30fps keys). Joint scales are
+// unit in all our models and local translations are clip-constant (except Hips), so
+// re-orthonormalizing each bone's axes restores segment lengths exactly; positions
+// are untouched. Call after building a skeleton, before anything reads bone
+// positions. Simulated on player_m/f.glb: worst world segment 0.41 -> 1.000.
+void(entity e) Anim_Orthonormalize =
+{
+	float s = e.skeletonindex;
+	float b, n, rsgn;
+	vector org, f, r, u;
+
+	if (!s)
+		return;
+	n = skel_get_numbones(s);
+	for (b = 1; b <= n; b++)
+	{
+		org = skel_get_bonerel(s, b); // v_forward / v_right / v_up = bone axes rel. parent
+		f = v_forward;
+		r = v_right;
+		u = v_up;
+		if (vlen(f) < 0.0001)
+			continue; // degenerate: leave as-is
+		f = normalize(f);
+		u = u - f * dotproduct(f, u);
+		if (vlen(u) < 0.0001)
+			continue;
+		u = normalize(u);
+		// "right" is -Y (Quake convention): keep whichever handedness this bone had
+		rsgn = -1;
+		if (dotproduct(r, crossproduct(u, f)) > 0)
+			rsgn = 1;
+		r = crossproduct(u, f) * rsgn;
+		skel_set_bone(s, b, org, f, r, u);
+	}
+};
+
 // Blend e's pose (its current clip plus the outgoing ones) into bones firstbone..lastbone of a skeleton
 // object (0, 0 = all bones). The bones already there keep `retain` of their weight and e's pose is added
 // with `scale`: (0, 1) replaces them, (1 - w, w) mixes w of e's pose in.

@@ -60,6 +60,9 @@ void(entity p, float recipe) Cooking_Craft =
 	}
 
 	p.cooking_cooldown_finished = time + COOKING_COOLDOWN;
+	// Sizzle on a successful cook only (cooldown above gates spam to 1/second);
+	// positional so nearby players at the bonfire hear it too.
+	sound(p, CHAN_BODY, "cooking.wav", 1, ATTN_NORM);
 	RemoveFromInventory(p, COOKING_INGREDIENT, fish);
 	AddToInventory(p, Food_Name(recipe), 1); // fits: checked above
 	Cooking_GrantSkill(p, recipe);

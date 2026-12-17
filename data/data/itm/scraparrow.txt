@@ -13,5 +13,4 @@ description=^5Type:^7 Projectile
 description=^5Power:^7 4 - 7
 description=^5Stamina Use:^7 25
 description=
-description=^6Item Level:^7 1
 description=^6Required Level:^7 1

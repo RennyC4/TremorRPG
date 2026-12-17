@@ -12,5 +12,4 @@ description=^5Speed:^7 1 shot per 2s
 description=^5Stamina Use:^7 25
 description=^5Range:^7 Short
 description=
-description=^6Item Level:^7 1
 description=^6Required Level:^7 1

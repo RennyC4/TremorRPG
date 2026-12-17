@@ -7,5 +7,4 @@ description=
 description=^5A simple gold band, exchanged in marriage.^7
 description=^5Both partners must carry one to marry.^7
 description=
-description=^6Item Level:^7 1
 description=^6Required Level:^7 1

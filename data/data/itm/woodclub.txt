@@ -15,5 +15,4 @@ description=^5Speed:^7 1.5s per swing
 description=^5Stamina Use:^7 40
 description=^5Length:^7 95
 description=
-description=^6Item Level:^7 1
 description=^6Required Level:^7 0

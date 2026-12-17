@@ -819,6 +819,8 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 						return TRUE; // block movement
 				}
 
+				if (bind == "+voip")
+					Voice_PTTKey(TRUE); // mic-open yellow state (cl_voice.qc)
 				if (bind == "+moveleft")
 					button_left = TRUE;
 				if (bind == "+moveright")
@@ -847,6 +849,8 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 
 				bind = getkeybind(scanx);
 
+				if (bind == "+voip")
+					Voice_PTTKey(FALSE);
 				if (bind == "+moveleft")
 					button_left = FALSE;
 				if (bind == "+moveright")

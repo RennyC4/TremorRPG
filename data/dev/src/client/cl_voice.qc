@@ -10,8 +10,8 @@
 // player's mic level is "voiploudness" (0..1, local only).
 //
 // What this file does:
-//   - HUD mic icon: dark grey while idle, bright green while the local player is
-//     transmitting (Voice_DrawHUDMic).
+//   - HUD mic icon above Skills: dark grey idle, yellow mic open but quiet
+//     (PTT held / Mic Always On), green actually talking (Voice_DrawHUDMic).
 //   - Speaking table for the name tags: which entity numbers are transmitting right now
 //     (Voice_EntSpeaking, drawn beside the name in Draw_NameTag_ChatBubble, cl_hud.qc).
 //   - The Voice Chat on/off switch from Menu Settings (tremor_voicechat, default on):
@@ -79,7 +79,10 @@ var float autocvar_tremor_mic_alwayson = 0;    // Menu Settings "Mic Always On" 
 
 #define VOICE_MIC_PIC "progs/mic.png"
 #define VOICE_MIC_COLOUR '0.55 1 0.55'      // talking green; the glyph is white, tinted by drawpic
+#define VOICE_MIC_OPEN_COLOUR '1 0.85 0.2'  // mic open but quiet yellow (PTT held / Mic Always On)
 #define VOICE_MIC_IDLE_COLOUR '0.4 0.4 0.4' // dark grey while not transmitting
+#define VOICE_TALK_LOUDNESS 0.03             // voiploudness above this = actually talking (green)
+float voice_ptt_held; // +voip key held (cl_main.qc input events feed Voice_PTTKey)
 #define VOICE_MAX_SPEAKING 32          // speaking entities tracked at once (plenty for proximity chat)
 
 // Entity numbers currently transmitting, rebuilt by Voice_Update each frame.
@@ -124,6 +127,7 @@ void() Voice_Precache =
 void() Voice_WorldLoaded =
 {
 	voice_applied_set = FALSE;
+	voice_ptt_held = FALSE;
 	voice_speaking_count = 0;
 };
 
@@ -252,25 +256,40 @@ float(float entnum) Voice_EntSpeaking =
 	return FALSE;
 };
 
-// HUD mic icon while the local player is transmitting: end of the bottom-left HUD icon
-// row (after the combat/PvP icon at UI(195), clear of the event log below it and the
-// centred hotbar), brightening a little with mic loudness.
+// +voip key state from CSQC_InputEvent (cl_main.qc): the engine sends voice while
+// held, but voipspeaking alone can't tell "held and quiet" from idle before the
+// first packet, so track the key for the yellow mic-open state.
+void(float down) Voice_PTTKey =
+{
+	voice_ptt_held = down;
+};
+
+// HUD mic icon: above the Skills icon (bottom-left row starts UI(8), icons UI(32)
+// at g_height-UI(145); mic UI(28) centred over Skills, one row up).
+// States (Jeremy, 2026-12-17): dark grey idle, yellow mic open but quiet
+// (push-to-talk held, or Mic Always On armed), green actually talking
+// (transmitting with loudness), alpha following loudness.
 void() Voice_DrawHUDMic =
 {
 	if (!Voice_Enabled())
 		return;
 
-	vector pos = [UI(236), g_height - UI(175)];
+	vector pos = [UI(10), g_height - UI(183)];
 	vector size = [UI(28), UI(28)];
 	vector colour = VOICE_MIC_IDLE_COLOUR;
 	float alpha = 0.6;
-	float loudness;
+	float loudness = bound(0, getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPLOUDNESS), 1);
+	float transmitting = (getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPSPEAKING) != 0);
 
-	if (getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPSPEAKING) != 0)
+	if (transmitting && loudness > VOICE_TALK_LOUDNESS)
 	{
-		loudness = bound(0, getplayerkeyfloat(player_localnum, INFOKEY_P_VOIPLOUDNESS), 1);
 		colour = VOICE_MIC_COLOUR;
 		alpha = 0.75 + 0.25 * loudness;
+	}
+	else if (voice_ptt_held || transmitting || autocvar_tremor_mic_alwayson != 0)
+	{
+		colour = VOICE_MIC_OPEN_COLOUR;
+		alpha = 0.9;
 	}
 
 	drawpic(pos + [UI(1), UI(1)], VOICE_MIC_PIC, size, '0 0 0', alpha * 0.6, 0); // shadow

@@ -8,6 +8,8 @@
 //   * later: a barber NPC (map key "type" "3") has a Barber button in its dialogue, which opens this window (MENU_BARBER).
 //     The server (sv_appearance.qc) checks everything and takes the gold.
 
+void(entity e) Anim_Orthonormalize; // cl_anim.qc: undo matrix-lerp axis shrink
+
 float appearance_skin; // what the picker currently shows (creation screen and barber window)
 float appearance_hair;
 float barber_price; // gold, from CSQC_BARBER_INFO when the window opens
@@ -54,7 +56,10 @@ void(vector pos, vector size, float female, float skin, float hair) Appearance_D
 	// can be judged from the sides too
 	app_prev.frame1time += frametime;
 	if (app_prev.skeletonindex)
+	{
 		skel_build(app_prev.skeletonindex, app_prev, app_prev.modelindex, 0, 0, 0, 1);
+		Anim_Orthonormalize(app_prev);
+	}
 
 	setorigin(app_prev, '0 0 0');
 	app_prev.angles = [0, 180 + 30 * sin(time * 0.8), 0]; // models face +X, the camera looks along +X from the front: 180 faces it

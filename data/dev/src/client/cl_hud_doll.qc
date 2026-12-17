@@ -12,6 +12,8 @@
 // Player_Think re-syncs the doll_* globals once back in the world.
 //
 
+void(entity e) Anim_Orthonormalize; // cl_anim.qc: undo matrix-lerp axis shrink
+
 void(entity ent, vector pos, vector canvas_size, float zoom, float cam_z) entdraw =
 {
     vector pad = [UI(4), UI(4)];
@@ -107,6 +109,7 @@ void() Doll_ObjectDraw =
 		doll.frame = frameforname(doll.modelindex, "Idle");
 	}
 	skel_build(doll.skeletonindex, doll, doll.modelindex, 0, 0, 0, 1);
+	Anim_Orthonormalize(doll);
 
 	//
 	// draw weapon
