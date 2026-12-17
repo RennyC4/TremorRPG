@@ -388,13 +388,20 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         makevectors(self.angles);
 
     vector source = self.origin + '0 0 32';
-    if (airmelee && self.attack_type != 1)
+    if ((airmelee && self.attack_type != 1) || self.attack_type == 1)
         // Direct air attacks (dagger/club/unarmed) swept a hair-thin ray from
         // feet+32: at jump apex (~46u base, up to ~110u with Acrobatics) a
         // level-aimed ray passes clean over a 56u-tall target, and 16u of
         // lateral offset missed entirely. Sweep a box instead: +-14u lateral,
         // +-28u vertical, so a level swing connects through the whole arc
         // while still needing to be aimed at the target.
+        // Ground slash gets the same box as its cleave gate (2026-12-17):
+        // the thin ray was the only thing deciding whether the cleave sphere
+        // (centre 42u, radius 1.4x reach, front half-plane + LOS per target)
+        // ran at all, so a goblin 17u off centreline, or below/above the
+        // feet+32 ray on a slope or step, whiffed a swing that visually
+        // connected. The box only opens the gate; the cleave still decides
+        // who is hit, so reach/facing/LOS rules are unchanged.
         tracebox(source, [-14, -14, -28], [14, 14, 28], source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
     else
         traceline(source, source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
@@ -1581,10 +1588,14 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         }
 
 		// Line of sight: a cleave is a physical swing, it cannot reach
-		// through walls. Trace attacker -> target, ignoring other entities
-		// (MOVE_NOMONSTERS, same pattern as visible() in sv_enemy_ai.qc);
-		// anything solid in between blocks the hit.
-		traceline(attacker.origin, targ.origin, MOVE_NOMONSTERS, attacker);
+		// through walls. Trace attacker -> target at torso height
+		// (origin+32 both ends, same height the swing itself traces from),
+		// ignoring other entities (MOVE_NOMONSTERS, same pattern as
+		// visible() in sv_enemy_ai.qc); anything solid in between blocks
+		// the hit. Feet-to-feet (origin -> origin) grazed the floor, so
+		// any step, slope break or pool rim between two combatants in
+		// the mines silently ate the hit (2026-12-17).
+		traceline(attacker.origin + '0 0 32', targ.origin + '0 0 32', MOVE_NOMONSTERS, attacker);
 		if (trace_fraction < 1)
 			continue;
 
