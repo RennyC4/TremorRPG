@@ -286,6 +286,13 @@ void(entity p) Save_MarkHotbar =
 .float is_admin; // admin / GM (sv_admin.qc, admins.txt): gold name tag, can kick / ban; set at login in Social_PlayerLoaded, networked with ESF_SOCIAL
 .float last_admin; // last sent (Player_SendFlags)
 .float helmet_visible; // character preference: TRUE = render the equipped helmet
+.float skintone; // appearance (sv_appearance.qc): index into the skin palette (enums.qc), 0 = natural; saved in the .chr, networked with ESF_SOCIAL
+.float haircolor; // same for the hair palette
+.float last_skintone; // last sent (Player_SendFlags)
+.float last_haircolor;
+.float barber_next; // flood limit for the barber events
+.float barber_ui_next; // flood limit for opening/backing out of the barber window
+.float barber_quoted; // price quoted when the barber window opened (charged at apply, even if the cvar changes)
 .float last_helmet_visible; // last sent (Player_SendFlags)
 .float lastlogin_days; // day number (days since 1970-01-01) this character last logged in, 0 = never recorded; saved in chr/<name>.chr
 .float marry_day; // marriage tab: day number (days since 1970-01-01) this character married, 0 = never recorded; saved in chr/<name>.chr

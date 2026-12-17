@@ -42,6 +42,8 @@ string doll_shoulders;
 string doll_gloves;
 string doll_gender; // "Male" / "Female" body currently on the doll, "" before first draw
 float doll_helmet_visible; // preview honours the character's Show Helmet preference
+float doll_skin; // skin / hair palette indexes (enums.qc) the doll is drawn with: set by whoever draws it
+float doll_hair; // (character screen: the local player, select / create screens: the character shown)
 
 // Empty-slot sentinels are inconsistent in the save data ("" / "None" /
 // "Empty" / "Unarmed" / "Plain Clothes" depending on slot), so every slot
@@ -391,6 +393,8 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 
 	Doll_ObjectDraw();
 
+	doll.glowmod = Appearance_Glowmod(doll_skin, doll_hair); // the body shader recolours skin and hair from this (glsl/tremor_body.glsl)
+
 	doll.angles_y += turn_rate * frametime;
 	// Idle at full rate for both genders, matching in-world Player_Animate /
 	// Anim_LegsUpdate (speed/rate 1). The female doll used to advance at
@@ -480,6 +484,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 	{
 		if (!doll.eyelid_vfx)
 			doll.eyelid_vfx = Doll_SpawnAttachment();
+		doll.eyelid_vfx.glowmod = doll.glowmod; // the lids are skin: same recolour as the face they cover
 		if (Armor_Pose(doll.eyelid_vfx, doll, Eyelids_Model(doll.modelindex, dblink)))
 		{
 			entdraw(doll.eyelid_vfx, pos, size, cam_x, cam_z);
@@ -690,6 +695,16 @@ void(vector pos, float turn_rate) Draw_3DPDoll =
 	else
 		gender = "Female";
 
+	if (localplayer)
+	{
+		doll_skin = localplayer.skintone;
+		doll_hair = localplayer.haircolor;
+	}
+	else
+	{
+		doll_skin = 0;
+		doll_hair = 0;
+	}
 	Doll_SetPreview(gender, doll_weapon, doll_offhand, doll_armor, doll_helmet, doll_greaves, doll_cape, doll_boots, doll_shoulders, doll_gloves, TRUE);
 	// Original camera (-245, z 0) and viewport: unchanged.
 	Doll_DrawScene(pos, [UI(175), UI(275)], turn_rate, -245, 0);

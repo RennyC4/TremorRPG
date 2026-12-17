@@ -336,6 +336,12 @@ void() User_NPCDialogue =
 		if (my_button("npc_wood", [UI(-2.5), UI(-2.5)], btn_large, "Sell Lumber", ""))
 			sendevent("PlayerSellLumber", "");
 	}
+	else if (buysell == 4)
+	{
+		if (my_button("npc_barber", [UI(-2.5), UI(-2.5)], btn_large, "Barber", ""))
+			barber_price_seen = FALSE; // until CSQC_BARBER_INFO quotes the price
+			sendevent("PlayerShowBarber", "");
+	}
 
 	//
 	// DIALOGUE PANEL

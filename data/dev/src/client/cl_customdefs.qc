@@ -335,3 +335,5 @@ float(entity e) Blink_Stage =
 .float is_admin;
 // Whether this player wants their equipped helmet rendered (ESF_SOCIAL).
 .float helmet_visible;
+.float skintone; // appearance palette indexes (enums.qc), from ESF_SOCIAL; Skeleton_ObjectDraw puts them in .glowmod for the shader
+.float haircolor;

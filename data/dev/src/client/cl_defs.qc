@@ -2829,6 +2829,7 @@ const float MENU_SOCIAL = 10; // user social screen: friends, guild, emotes (cl_
 const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (cl_guildbank.qc)
 const float MENU_COOKING = 12; // bonfire cooking screen (cl_cooking.qc)
 const float MENU_CHARSELECT = 13; // character select / create / delete (cl_login.qc, account authed)
+const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (cl_appearance.qc)
 
 //
 // Quest notification

@@ -957,6 +957,8 @@ float sum_renown;
 string sum_zone;
 float sum_lastplayed; // elapsed seconds, -1 = unknown
 float sum_helmet_visible;
+float sum_skin; // appearance palette indexes of the character, for the select-screen preview
+float sum_hair;
 string sum_gear[9]; // main, off, armor, helmet, greaves, cape, boots, shoulders, gloves
 
 // Read one character's select-screen summary from its .chr (live, else .bak, verified
@@ -975,6 +977,8 @@ void(string charname) Account_LoadCharSummary =
 	sum_zone = "";
 	sum_lastplayed = -1;
 	sum_helmet_visible = 1;
+	sum_skin = 0;
+	sum_hair = 0;
 	for (i = 0; i < 9; i++)
 		sum_gear[i] = "";
 
@@ -995,6 +999,12 @@ void(string charname) Account_LoadCharSummary =
 		sum_renown = 255; // sent as a byte
 	sum_zone = ReadSaveString("ZONE");
 	sum_helmet_visible = ReadSaveFloat("HELMET_VISIBLE", 1);
+	sum_skin = ReadSaveFloat("SKIN_TONE", 0);
+	sum_hair = ReadSaveFloat("HAIR_COLOR", 0);
+	if (!Appearance_Valid(sum_skin, 0))
+		sum_skin = 0;
+	if (!Appearance_Valid(0, sum_hair))
+		sum_hair = 0;
 	if (sum_helmet_visible != 0)
 		sum_helmet_visible = 1;
 	sum_gear[0] = ReadSaveString("MAIN_HAND");
@@ -1105,6 +1115,8 @@ void(entity p, float selected_slot) Account_SendCharList =
 		WriteString(MSG_MULTICAST, sum_gear[6]);
 		WriteString(MSG_MULTICAST, sum_gear[7]);
 		WriteString(MSG_MULTICAST, sum_gear[8]);
+		WriteByte(MSG_MULTICAST, sum_skin);
+		WriteByte(MSG_MULTICAST, sum_hair);
 		multicast(p.origin, MULTICAST_ONE_R);
 	}
 };
@@ -1425,7 +1437,7 @@ void(float slot) CSEv_EnterWorld_f =
 // it selected (WoW style; entering the world is a separate EnterWorld). The character
 // is initialised on this entity and written through the normal save path, then the
 // entity is put back into select-screen state — it never spawns.
-void(string charname, string gender_in) CSEv_CreateCharacter_ss =
+void(string charname, string gender_in, float skin_in, float hair_in) CSEv_CreateCharacter_ssff =
 {
 	float slot;
 	float i;
@@ -1436,6 +1448,11 @@ void(string charname, string gender_in) CSEv_CreateCharacter_ss =
 		return;
 	if (!Account_ActionOk(self))
 		return;
+	if (!Appearance_Valid(skin_in, hair_in)) // a client can send anything: only palette entries (enums.qc)
+	{
+		Account_AuthResult(self, 1, "Invalid appearance");
+		return;
+	}
 
 	if (gender_in != "Male" && gender_in != "Female")
 	{
@@ -1616,6 +1633,9 @@ void(string charname, string gender_in) CSEv_CreateCharacter_ss =
 	fremove(strcat("chr/", charname, ".stk.bak"));
 	Social_PurgeNewCharacter(self);
 
+	self.skintone = skin_in; // chosen on the create screen (cl_appearance.qc); validated at the top of this event
+	self.haircolor = hair_in;
+
 	self.classname = "player";
 	self.loggedin = TRUE;
 	save_silent = TRUE;
@@ -1627,6 +1647,8 @@ void(string charname, string gender_in) CSEv_CreateCharacter_ss =
 	// Back to select-screen state, whatever the save did.
 	self.loginname = "";
 	self.gender = "";
+	self.skintone = 0;
+	self.haircolor = 0;
 	self.spouse = "";
 	self.guildname = "";
 	self.inv_count = 0;
@@ -2156,6 +2178,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveString(f, "HELMET", targ.helmetname);
 	SaveFloat(f, "HELMET_VALUE", targ.helmetvalue);
 	SaveFloat(f, "HELMET_VISIBLE", targ.helmet_visible);
+	SaveFloat(f, "SKIN_TONE", targ.skintone); // appearance palette indexes (enums.qc); old saves have neither line = natural
+	SaveFloat(f, "HAIR_COLOR", targ.haircolor);
 
 	SaveString(f, "GREAVES", targ.greavesname);
 	SaveFloat(f, "GREAVES_VALUE", targ.greavesvalue);
@@ -3230,6 +3254,12 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 
 	// Older characters have no preference saved yet; keep helmets visible by default.
 	self.helmet_visible = ReadSaveFloat("HELMET_VISIBLE", 1);
+	self.skintone = ReadSaveFloat("SKIN_TONE", 0);
+	self.haircolor = ReadSaveFloat("HAIR_COLOR", 0);
+	if (!Appearance_Valid(self.skintone, 0)) // hand edited / palette shrunk: fall back per field
+		self.skintone = 0;
+	if (!Appearance_Valid(0, self.haircolor))
+		self.haircolor = 0;
 
 	// Greaves (2026-12-07): characters saved before the slot existed have no GREAVES line
 	self.greavesname =
@@ -3583,6 +3613,13 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 // event 50, so the payload would be left unread and desync it. sprint + centerprint is a
 // defined, visible failure on every client version.
 void(string LOGIN_NAME, string LOGIN_PASSWORD) CSEv_ResumeCharacter_ss =
+{
+	sprint(self, PRINT_HIGH, "^1Please update your client\n");
+	centerprint(self, "^1Please update your client\n");
+};
+
+// Pre-appearance clients send CreateCharacter "ss"; fail visibly instead of silently.
+void(string charname, string gender_in) CSEv_CreateCharacter_ss =
 {
 	sprint(self, PRINT_HIGH, "^1Please update your client\n");
 	centerprint(self, "^1Please update your client\n");

@@ -37,5 +37,6 @@ server/sv_job_cooking.qc
 server/sv_social.qc
 server/sv_admin.qc
 server/sv_chat.qc
+server/sv_appearance.qc
 server/sv_guildbank.qc
 server/sv_stuck.qc

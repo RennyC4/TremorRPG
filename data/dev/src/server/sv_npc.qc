@@ -603,6 +603,8 @@ void() npc_use =
 		self.user.npc_vendor = 2; // Banking button
 	else if (self.type == 2)
 		self.user.npc_vendor = 3; // Sell wood button
+	else if (self.type == 3)
+		self.user.npc_vendor = 4; // Barber button (skin / hair colour, sv_appearance.qc)
 
 	Quest_Event(self.user, "talk", strtolower(self.netname), 1); // quest update tracking
 	NPC_NotifyCooldowns(self, self.user);

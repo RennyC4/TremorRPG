@@ -19,7 +19,7 @@ void() CSEv_ShutDownMenus =
 	Client_PlaySound(self, "menu/menu_close.wav");
 
 	// Leaving an NPC window: the NPC says goodbye (sv_npc.qc)
-	if (self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_QUESTPREVIEW || self.menu == MENU_GUILDBANK)
+	if (self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_QUESTPREVIEW || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
 	{
 		if (NPC_PlayerNear(self))
 			NPC_PlayVoice(self.npc_last_talk, self, TRUE);
@@ -443,7 +443,7 @@ void() CSEv_PlayerJump =
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
-        || self.menu == MENU_GUILDBANK)
+        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
         return;
 
     // Skill-based calculations
@@ -535,7 +535,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
 		return;
 
 	if (self.stamina >= 25)
@@ -1399,7 +1399,7 @@ void() PlayerPreThink =
 	if (self.stagger_finished < time)
 	{
 		// attack / dodge / magic commitment / npc interaction menus
-		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_COOKING
 			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
 			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
 			self.maxspeed = 1;
@@ -1622,6 +1622,8 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_SOCIAL;
         if (self.helmet_visible != self.last_helmet_visible)
             flChanged |= ESF_SOCIAL;
+        if (self.skintone != self.last_skintone || self.haircolor != self.last_haircolor)
+            flChanged |= ESF_SOCIAL;
     }
 
     // --- Remember what is being sent ---
@@ -1646,6 +1648,8 @@ void(float flIsNew) Player_SendFlags =
         self.last_spouse = self.spouse;
         self.last_admin = self.is_admin;
         self.last_helmet_visible = self.helmet_visible;
+        self.last_skintone = self.skintone;
+        self.last_haircolor = self.haircolor;
     }
     if (flChanged & ESF_HEALTH)
     {
@@ -2424,6 +2428,8 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         else
             WriteString(MSG_ENTITY, "");
         WriteByte(MSG_ENTITY, self.helmet_visible);
+        WriteByte(MSG_ENTITY, self.skintone); // appearance palette indexes (enums.qc), the shader recolours with them
+        WriteByte(MSG_ENTITY, self.haircolor);
     }
 
     return TRUE;
@@ -2447,6 +2453,7 @@ void() PutClientInServer =
     self.auth_time = 0;
     self.account_action_next = 0;
     self.loginname = "";
+    self.skintone = self.haircolor = self.last_skintone = self.last_haircolor = self.barber_next = 0;
 
     player_chain_add(self);
 
@@ -2855,6 +2862,7 @@ void() ClientDisconnect =
 	self.auth_time = 0;
 	self.account_action_next = 0;
 	self.loginname = "";
+	self.skintone = self.haircolor = self.last_skintone = self.last_haircolor = self.barber_next = 0;
 	WipeParms();
 	self.SendEntity = 0; // wipe this so CSQC can clean up player ents
 

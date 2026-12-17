@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Writes glsl/tremor_body.glsl and glsl/tremor_body_rtlight.glsl from FTE's own defaultskin.glsl / rtlight.glsl
+(engine/shaders/glsl in the FTE source; tremor_foliage*.glsl are the same files plus wind).
+
+Usage: python3 make_body_shaders.py <fte engine/shaders/glsl dir> <data/glsl out dir>
+
+The only changes to FTE's files are:
+  * a BODYTINT permutation with one extra texture (bmask, pass 1 of the script shader = textures/tremor_body_mask_*.png:
+    R = skin, G = hair) and the recolour code right after the diffuse texture is read;
+  * the palette (BODY_SKIN / BODY_HAIR below), which MUST match Appearance_SkinRGB / Appearance_HairRGB in enums.qc
+    (dev/tools/appearance/check_palette.py compares the two);
+  * FEMALE selects the reference colours of the female body texture.
+Which colours a player uses arrives in e_glowmod (.glowmod of the entity): x = skin index + 1, y = hair index + 1.
+An entity without .glowmod has (1,1,1) = skin 0, hair 0 = the original look, so every other model is untouched.
+"""
+import sys, os, re
+
+# index 0 is "natural" (the texture as painted) and has no entry here
+SKIN = [  # name, r, g, b  (average colour of the skin; the painted detail is kept around it)
+    ("Porcelain", .93, .80, .72), ("Fair", .88, .70, .60), ("Light", .82, .63, .51), ("Golden", .79, .58, .40),
+    ("Tan", .70, .49, .35), ("Olive", .62, .47, .31), ("Bronze", .57, .38, .26), ("Copper", .50, .32, .22),
+    ("Brown", .40, .26, .18), ("Dark", .30, .19, .14), ("Ebony", .22, .14, .11)]
+HAIR = [
+    ("Black", .050, .045, .045), ("Dark Brown", .16, .10, .07), ("Brown", .28, .17, .10), ("Chestnut", .38, .21, .11),
+    ("Auburn", .45, .18, .10), ("Ginger", .62, .27, .10), ("Strawberry", .72, .40, .24), ("Golden Brown", .50, .36, .18),
+    ("Dark Blond", .60, .46, .24), ("Blond", .80, .67, .38), ("Platinum", .92, .87, .74), ("Grey", .55, .55, .56),
+    ("White", .90, .90, .92), ("Midnight Blue", .12, .17, .38), ("Crimson", .55, .08, .10)]
+# measured by body_mask_bake.py on the shipped player_m / player_f textures (only the masked texels)
+SKINREF = {'m': (0.7710, 0.5372, 0.4431), 'f': (0.5887, 0.4478, 0.3658)}
+HAIRLUM = {'m': 0.0479, 'f': 0.5047}
+
+def chain(fn, table):
+    out = ["vec3 %s(float i)\n{" % fn]
+    for k, (n, r, g, b) in enumerate(table):
+        out.append("\tif (i < %.1f) return vec3(%.3f, %.3f, %.3f);\t// %d %s" % (k + 1.5, r, g, b, k + 1, n))
+    n, r, g, b = table[-1]
+    out.append("\treturn vec3(%.3f, %.3f, %.3f);\n}" % (r, g, b))
+    return "\n".join(out)
+
+CODE = """
+// ---- Tremor RPG skin / hair colour (scripts/tremor_body.shader) --------------------------------------
+// e_glowmod.x = skin index + 1, .y = hair index + 1 (QC: Appearance_Glowmod). 1 = natural = unchanged.
+// bmask (script pass 1) is R = skin, G = hair, baked by dev/tools/appearance/body_mask_bake.py.
+// Skin keeps the painted detail by scaling the target colour with texel / average skin colour, hair with
+// its brightness relative to the average hair brightness.
+#ifdef FEMALE
+#define BODY_SKINREF vec3(%(sf)s)
+#define BODY_HAIRLUM %(hf)s
+#else
+#define BODY_SKINREF vec3(%(sm)s)
+#define BODY_HAIRLUM %(hm)s
+#endif
+%(skin)s
+
+%(hair)s
+
+vec3 body_recolour(vec3 c, vec2 uv)
+{
+	vec3 m = texture2D(s_bmask, uv).rgb;
+	// Steepen the soft mask ramp (boundary stays at 0.5): edge texels fully recolour, clothes/eyes protected.
+	m.r = smoothstep(0.25, 0.75, m.r);
+	m.g = smoothstep(0.25, 0.75, m.g);
+	// v2: exclusive weights, and both colours from the original texel (hair luminance used to
+	// read the already skin-recoloured colour, tinting hair edges with the skin colour).
+	float tot = m.r + m.g;
+	if (tot > 1.0) { m.r /= tot; m.g /= tot; }
+	vec3 orig = c;
+	float si = floor(e_glowmod.x + 0.5) - 1.0;
+	float hi = floor(e_glowmod.y + 0.5) - 1.0;
+	if (si > 0.5 && m.r > 0.0)
+	{
+		vec3 k = clamp(pow(orig / BODY_SKINREF, vec3(0.5)), 0.55, 1.3);   // v2: compressed detail gain; painted chest is ~1.4x face brightness and clipped pale tones to white
+		c = mix(c, min(body_skin(si) * k, vec3(1.0)), m.r);
+	}
+	if (hi > 0.5 && m.g > 0.0)
+	{
+		float l = dot(orig, vec3(0.2126, 0.7152, 0.0722));
+		float k = clamp(pow(max(l, 0.004) / BODY_HAIRLUM, 0.45), 0.4, 1.6);   // v2: gentler hair detail (male near-black hair hit both clamps)
+		c = mix(c, min(body_hair(hi) * k, vec3(1.0)), m.g);
+	}
+	return c;
+}
+// ----------------------------------------------------------------------------------------------------
+"""
+
+def fmt(v): return "%.4f, %.4f, %.4f" % v
+
+def build(src, kind):
+    s = open(src, 'rb').read().decode('utf-8').replace('\r\n', '\n')
+    code = CODE % dict(sf=fmt(SKINREF['f']), sm=fmt(SKINREF['m']), hf="%.4f" % HAIRLUM['f'], hm="%.4f" % HAIRLUM['m'],
+                       skin=chain("body_skin", SKIN), hair=chain("body_hair", HAIR))
+    # 1. the extra texture: pass 1 of the script shader
+    marker = "!!samps =USE_VOLUME" if kind == 'defaultskin.glsl' else "!!samps =CUBE projectionmap"
+    i = s.index(marker); j = s.index("\n", i) + 1
+    s = s[:j] + "!!samps bmask=1\n" + s[j:]
+    # 2. banner
+    s = s.replace("#include \"sys/defs.h\"", "// Tremor RPG: FTE's %s with the skin / hair recolour (BODYTINT) added. Used by scripts/tremor_body.shader.\n// Everything outside the marked BODYTINT / Tremor RPG parts is FTE's file unchanged.\n\n#include \"sys/defs.h\"" % kind, 1)
+    # 3. palette + function before the fragment main()
+    fi = s.index("#ifdef FRAGMENT_SHADER")
+    mi = s.index("void main ()", fi)
+    s = s[:mi] + "#ifdef BODYTINT" + code + "#endif\n\n" + s[mi:]
+    # 4. use it right after the diffuse texture is read
+    if kind == 'defaultskin.glsl':
+        old = "\tcol = texture2D(s_diffuse, tc);\n"
+        assert s.count(old) == 1
+        s = s.replace(old, old + "#ifdef BODYTINT\n\tcol.rgb = body_recolour(col.rgb, tc);\t// Tremor RPG\n#endif\n")
+    else:
+        old = "\tvec4 bases = texture2D(s_diffuse, tcbase);\n"
+        assert s.count(old) == 1
+        s = s.replace(old, old + "#ifdef BODYTINT\n\tbases.rgb = body_recolour(bases.rgb, tcbase);\t// Tremor RPG\n#endif\n")
+    return s
+
+if __name__ == '__main__':
+    eng, out = sys.argv[1], sys.argv[2]
+    for src, dst, kind in (('defaultskin.glsl', 'tremor_body.glsl', 'defaultskin.glsl'), ('rtlight.glsl', 'tremor_body_rtlight.glsl', 'rtlight.glsl')):
+        open(os.path.join(out, dst), 'w', newline='\n').write(build(os.path.join(eng, src), kind))
+        print('wrote', dst)

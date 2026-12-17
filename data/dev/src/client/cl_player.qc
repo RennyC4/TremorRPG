@@ -193,6 +193,13 @@ void() Skeleton_ObjectDraw =
 {
 	string gender = getstats(STAT_GENDER); // TODO? send .gender from SSQC, this is shared with monsters that use player bones
 
+	// skin / hair colour: the body shader reads the palette indexes from .glowmod (glsl/tremor_body.glsl).
+	// Nothing else uses glowmod on a player (the body has no emissive texture); monsters keep the default 1 1 1.
+	if (self.classname == "player")
+		self.glowmod = Appearance_Glowmod(self.skintone, self.haircolor);
+	else
+		self.glowmod = '1 1 1'; // reused slot / NPC on a player body: never inherit a player's tint
+
 	// First time (or new model): start from Idle. Anim_Pose() then creates the skeleton object.
 	if (self.modelindex && self.ablend_model != self.modelindex)
 	{
@@ -775,6 +782,7 @@ void() Skeleton_ObjectDraw =
 			self.eyelid_vfx.drawmask = MASK_ENGINE;
 		}
 
+		self.eyelid_vfx.glowmod = self.glowmod; // the lids are skin: same recolour as the face they cover
 		if (!Armor_Pose(self.eyelid_vfx, self, eyelids))
 			self.eyelid_vfx.drawmask = 0; // no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
@@ -1365,6 +1373,11 @@ void() Player_Screen =
 		if (player_menu == MENU_COOKING)
 		{
 			User_CookingScreen(); // cl_cooking.qc
+		}
+		if (player_menu == MENU_BARBER)
+		{
+			Draw_EventLog();
+			User_BarberScreen(); // cl_appearance.qc
 		}
 		if (player_menu == MENU_SOCIAL)
 		{

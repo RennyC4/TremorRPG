@@ -1232,6 +1232,20 @@ void() CSQC_Parse_Event =
 		Login_ParseCharEntry();
 	if (event == CSQC_AUTHRESULT)
 		Login_ParseAuthResult();
+	// price of a change at the barber (cl_appearance.qc)
+	if (event == CSQC_BARBER_INFO)
+	{
+		barber_price = readfloat();
+		barber_price_seen = TRUE;
+		// sent once per window open: start the picker from the current look (deterministic,
+		// unlike a time-gap check, which breaks when map time resets on transfer)
+		if (localplayer)
+		{
+			appearance_skin = localplayer.skintone;
+			appearance_hair = localplayer.haircolor;
+		}
+		barber_seen = time;
+	}
 	if (event == CSQC_WRITESPARM)
 		sParms_Write();
 	if (event == CSQC_READSPARM)
@@ -1650,6 +1664,8 @@ void(float flIsNew) CSQC_Ent_Update =
             self.spouse = readstring();
             self.is_admin = (readstring() == "1");
             self.helmet_visible = readbyte();
+            self.skintone = readbyte();
+            self.haircolor = readbyte();
         }
 
         // Keep the prediction bounding box in sync with the server's crouch state,

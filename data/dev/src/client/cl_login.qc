@@ -14,6 +14,7 @@
 #define LOGIN_STATE_CREATE 2
 
 float login_state;
+float login_create_page; // create screen tab: 0 = Details (name, gender), 1 = Appearance (skin / hair colour)
 string login_status; // last CSQC_AUTHRESULT message, shown on the panel
 float login_status_error; // TRUE = red, FALSE = green
 float login_enter_pressed; // Enter key, set from CSQC_InputEvent (cl_main.qc)
@@ -45,6 +46,8 @@ float charlist_renown[CHARLIST_MAX];
 string charlist_zone[CHARLIST_MAX];
 float charlist_lastplayed[CHARLIST_MAX]; // elapsed seconds, -1 = unknown
 float charlist_helmetvis[CHARLIST_MAX];
+float charlist_skin[CHARLIST_MAX]; // appearance palette indexes (enums.qc)
+float charlist_hair[CHARLIST_MAX];
 string charlist_weapon[CHARLIST_MAX];
 string charlist_offhand[CHARLIST_MAX];
 string charlist_armor[CHARLIST_MAX];
@@ -270,11 +273,13 @@ void() User_CreateCharacter =
 	if (login_create_name == "")
 	{
 		Login_SetError("Please enter a character name");
+		login_create_page = 0; // the name field is on the Details tab
 		return;
 	}
 	if (strlen(login_create_name) > 12) // keep in sync with CHARNAME_MAX on the server
 	{
 		Login_SetError("Character name cannot be longer than 12 characters");
+		login_create_page = 0;
 		return;
 	}
 	if (LOGIN_GENDER != "Male")
@@ -282,6 +287,7 @@ void() User_CreateCharacter =
 		if (LOGIN_GENDER != "Female")
 		{
 			Login_SetError("Please select Male or Female");
+			login_create_page = 0;
 			return;
 		}
 	}
@@ -289,7 +295,7 @@ void() User_CreateCharacter =
 	// No password: creation happens inside the authed account session.
 	// Success comes back as a fresh character list (WoW style: back to
 	// select with the new character selected, not straight into the world).
-	sendevent("CreateCharacter", "ss", login_create_name, LOGIN_GENDER);
+	sendevent("CreateCharacter", "ssff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair); // look from the Appearance tab (cl_appearance.qc)
 	localsound("menu/btn_login.wav");
 };
 
@@ -462,6 +468,8 @@ void() Login_ParseCharEntry =
 	string cboots;
 	string cshoulders;
 	string cgloves;
+	float cskin;
+	float chair;
 
 	// Read the whole entry into locals first (contract order), then store
 	// it if the slot fits; entries past CHARLIST_MAX are read and dropped.
@@ -482,6 +490,8 @@ void() Login_ParseCharEntry =
 	cboots = readstring();
 	cshoulders = readstring();
 	cgloves = readstring();
+	cskin = readbyte();
+	chair = readbyte();
 
 	if (slot < 0)
 		return;
@@ -505,6 +515,8 @@ void() Login_ParseCharEntry =
 	charlist_boots[slot] = cboots;
 	charlist_shoulders[slot] = cshoulders;
 	charlist_gloves[slot] = cgloves;
+	charlist_skin[slot] = cskin;
+	charlist_hair[slot] = chair;
 };
 
 void() Login_ParseAuthResult =
@@ -864,6 +876,8 @@ void(float centre_x, float top_y) Login_DrawSelectedPreview =
 	else
 		gender = "Male";
 
+	doll_skin = charlist_skin[slot]; // the shared doll recolours skin / hair from these (cl_hud_doll.qc)
+	doll_hair = charlist_hair[slot];
 	Login_DrawPreview(centre_x, top_y, gender,
 		charlist_weapon[slot], charlist_offhand[slot], charlist_armor[slot],
 		charlist_helmet[slot], charlist_greaves[slot], charlist_cape[slot],
@@ -1139,6 +1153,8 @@ void() Login_SelectScreen =
 				if (charlist_count < charlist_max)
 				{
 					login_state = LOGIN_STATE_CREATE;
+					Appearance_ResetCreate(); // fresh picker, Details tab
+					login_create_page = 0;
 					login_status = "";
 					if (LOGIN_GENDER == "")
 						LOGIN_GENDER = "Male";
@@ -1162,6 +1178,8 @@ void() Login_SelectScreen =
 		if (my_button("charsel_create", [UI(14), y], [list_w - UI(28), btn_h], "Create Character", "") && !login_delete_open)
 		{
 			login_state = LOGIN_STATE_CREATE;
+			Appearance_ResetCreate(); // fresh picker, Details tab
+			login_create_page = 0;
 			login_status = "";
 			if (LOGIN_GENDER == "")
 				LOGIN_GENDER = "Male";
@@ -1226,7 +1244,7 @@ void() Login_CreatePanel =
 	// Tightened panel (was 380x270, mostly empty middle): content-sized,
 	// frame-safe inset like the account panel (frame extends ~UI(53)
 	// past the panel, header at UI(28) clears the top ornament).
-	vector size = [UI(340), UI(280)];
+	vector size = [UI(340), UI(292)];
 	float margin = UI(58);
 	vector pos;
 	float y;
@@ -1252,6 +1270,8 @@ void() Login_CreatePanel =
 	// Live preview with starting gear
 	if (LOGIN_GENDER == "")
 		LOGIN_GENDER = "Male";
+	doll_skin = appearance_skin; // the shared doll recolours skin / hair from these (cl_hud_doll.qc)
+	doll_hair = appearance_hair;
 	Login_DrawPreview(centre_x, UI(105), LOGIN_GENDER,
 		"Broken Sword", "Broken Buckler", "Plain Clothes",
 		"None", "None", "None", "None", "None", "None", TRUE);
@@ -1264,26 +1284,45 @@ void() Login_CreatePanel =
 
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_MEDIUM, "Create Character", '0 1 1', 1, 0);
-	y += UI(38);
-
-	// ---- NAME (label above the full-width field) ----
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(16), y], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
-	y += UI(18);
-	sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
-	text_input_control("create_name_entry", [UI(16), y], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
-	sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
-	y += UI(40);
-
-	// ---- GENDER ----
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	sui_text([0, y], MENU_TEXT_SMALL, "Gender", '0 1 1', 1, 0);
 	y += UI(24);
 
+	// ---- TABS: Details (name, gender) | Appearance (skin / hair colour, cl_appearance.qc) ----
+	// The preview on the right shows the result of both. (Two grids of swatches don't fit under the name and gender
+	// fields: the panel can't grow without its frame running into the logo.)
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Login_GenderButton("create_male", [start_x, y], [btn_w, UI(32)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
-	Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(32)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
-	y += UI(44);
+	if (Login_GenderButton("create_tab_details", [start_x, y], [btn_w, UI(24)], "Details", login_create_page == 0))
+		login_create_page = 0;
+	if (Login_GenderButton("create_tab_look", [start_x + btn_w + gap, y], [btn_w, UI(24)], "Appearance", login_create_page == 1))
+		login_create_page = 1;
+	y += UI(32);
+
+	if (login_create_page == 0)
+	{
+		// ---- NAME (label above the full-width field) ----
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_text([UI(16), y], MENU_TEXT_SMALL, "Name", MENU_TEXT_MEDIUM, 1, 0);
+		y += UI(18);
+		sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
+		text_input_control("create_name_entry", [UI(16), y], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
+		sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
+		y += UI(40);
+
+		// ---- GENDER ----
+		sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+		sui_text([0, y], MENU_TEXT_SMALL, "Gender", '0 1 1', 1, 0);
+		y += UI(24);
+
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		Login_GenderButton("create_male", [start_x, y], [btn_w, UI(32)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
+		Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(32)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
+		y += UI(44);
+	}
+	else
+	{
+		// ---- SKIN / HAIR ----
+		Appearance_DrawSwatches([start_x, y], LOGIN_GENDER == "Female", "create");
+		y += UI(126);
+	}
 
 	// ---- STATUS / ERROR ----
 	Login_StatusLine(y);
