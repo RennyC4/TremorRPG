@@ -1,0 +1,23 @@
+# Tremor RPG FTEQW server — template captured from the live unit 2026-12-17.
+# Replace <SERVER_IP> with the box's public IP before installing.
+# CRITICAL: +mapcluster world.hmp, never +map world — see SERVER-DEPLOY.md.
+# Plain +map makes the root run the overworld, registers it as "main world",
+# and the mines exit then forks a second overworld as node 3.
+
+[Unit]
+Description=Tremor RPG FTEQW Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tremor
+Group=tremor
+WorkingDirectory=/opt/tremor/server
+ExecStart=/opt/tremor/server/fteqw-sv -basedir /opt/tremor/server -dedicated +mapcluster world.hmp +sv_serverip <SERVER_IP>
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
