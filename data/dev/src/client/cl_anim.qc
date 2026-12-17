@@ -252,14 +252,16 @@ float(entity e) Anim_OutWeight =
 // whose bones differ by theta shrinks each bone's axes to cos(theta/2) at mid-fade,
 // compounding down the hierarchy: the model visibly squashes, worst on quick turns
 // (large theta per blend, also within a clip between 30fps keys). Joint scales are
-// unit in all our models and local translations are clip-constant (except Hips), so
-// re-orthonormalizing each bone's axes restores segment lengths exactly; positions
-// are untouched. Call after building a skeleton, before anything reads bone
-// positions. Simulated on player_m/f.glb: worst world segment 0.41 -> 1.000.
+// unit in all our models EXCEPT the root Armature node (0.0054 male / 0.01 female,
+// the cm->m conversion), whose axes must keep their length or the model blows up
+// ~100-185x. So: orthonormalize directions, restore unit length only for bones
+// whose axes are near unit (the shrink case); far-from-unit axes keep their
+// original lengths (intentional scale, e.g. the root). Positions are untouched.
+// Call after building a skeleton, before anything reads bone positions.
 void(entity e) Anim_Orthonormalize =
 {
 	float s = e.skeletonindex;
-	float b, n, rsgn;
+	float b, n, rsgn, lf, lr, lu;
 	vector org, f, r, u;
 
 	if (!s)
@@ -267,11 +269,16 @@ void(entity e) Anim_Orthonormalize =
 	n = skel_get_numbones(s);
 	for (b = 1; b <= n; b++)
 	{
+		if (!skel_get_boneparent(s, b))
+			continue; // root Armature: carries the rig's scale, never touch it
 		org = skel_get_bonerel(s, b); // v_forward / v_right / v_up = bone axes rel. parent
 		f = v_forward;
 		r = v_right;
 		u = v_up;
-		if (vlen(f) < 0.0001)
+		lf = vlen(f);
+		lr = vlen(r);
+		lu = vlen(u);
+		if (lf < 0.0001 || lu < 0.0001)
 			continue; // degenerate: leave as-is
 		f = normalize(f);
 		u = u - f * dotproduct(f, u);
@@ -283,6 +290,14 @@ void(entity e) Anim_Orthonormalize =
 		if (dotproduct(r, crossproduct(u, f)) > 0)
 			rsgn = 1;
 		r = crossproduct(u, f) * rsgn;
+		// Near-unit axes: matrix-lerp shrink, restore unit length. Far from unit:
+		// intentional scale (root Armature), keep the original lengths.
+		if (lf < 0.25 || lf > 4)
+			f = f * lf;
+		if (lr < 0.25 || lr > 4)
+			r = r * lr;
+		if (lu < 0.25 || lu > 4)
+			u = u * lu;
 		skel_set_bone(s, b, org, f, r, u);
 	}
 };
