@@ -2297,7 +2297,7 @@ string(string itemkey) ItemGearScore_Text =
 	else
 		raw = max(0, ecmp_armor);
 
-	return strcat("^5Gear Score: ^7", ftos(floor(max(0, raw) + 0.5)), "\n");
+	return strcat("^6Gear Score: ^xFAB", ftos(floor(max(0, raw) + 0.5)), "\n"); // purple label, pink value (Jeremy emphasis)
 };
 
 string(float atype) EqCmp_TypeName =
@@ -3057,7 +3057,7 @@ void(float doll_drag_enabled) UI_DrawPlayerSummary =
 	LINE(strcat("^5Off Hand: ^7", offhand, " (^2+", ftos(blocking), "^7)"))
 	LINE("");
 	LINE(strcat("^5Total Armor: ^7", ftos(armorval + helmetval + greavesval + capeval + bootsval + shouldersval + glovesval + jewelryval)))
-	LINE(strcat("^5Gear Score: ^7", ftos(GearScore())))
+	LINE(strcat("^6Gear Score: ^xFAB", ftos(GearScore()))) // purple label, pink value, matches item tooltips
 	line_h = 10;
 
 	// 1 unit gaps instead of 5: keeps Reaper Marks inside the window (Gear Score
