@@ -33,6 +33,24 @@ float water_rough_w;
 float water_snap;           // jump straight to the targets (map load)
 float water_next_write;
 float water_phase;          // wave scroll phase, seconds (tremor_water_phase: see Water_Update)
+
+// Player wake ripples (High water detail only): a ring buffer of ripple emitters fed to the
+// shader through cvars, tremor_water_rip0..23 = "x y birth" (birth on the tremor_water_time
+// clock, cltime modulo an hour). CSQC drops an emitter every WATER_WAKE_STEP units a player
+// travels through the water (local and remote players alike: classname "player" entities,
+// waterlevel is networked), plus one on entry and a slow one while treading water. The shader
+// expands each into a fading ring; a faster swimmer leaves a denser trail, which is how speed
+// reads without a per-emitter strength. On Low/Medium the shader is compiled without the wake
+// code (r_tremor_water_detail is compile-time) and Water_WakeUpdate returns immediately, so
+// there is no cost at all below High.
+#define WATER_WAKE_COUNT 24
+#define WATER_WAKE_STEP 18      // units travelled in water between emitters
+#define WATER_WAKE_RANGE 2000   // only spawn for players this close to the local player
+float water_wake_next;          // next ring-buffer slot
+.vector wake_last;              // last tracked origin (per player entity)
+.float wake_acc;                // units travelled in water since the last emitter
+.float wake_next_time;          // earliest cltime for the treading-water emitter
+.float wake_state;              // 0 untracked, 1 tracked dry, 2 tracked in water
 float water_foamphase;      // foam-line phase, seconds (tremor_water_foamphase: see Water_Update)
 
 void() Water_Init =
@@ -45,6 +63,13 @@ void() Water_Init =
 	registercvar("tremor_water_alpha", "0.6");
 	registercvar("tremor_water_phase", "0");
 	registercvar("tremor_water_foamphase", "0");
+	registercvar("tremor_water_time", "0");
+	{
+		float i;
+		for (i = 0; i < WATER_WAKE_COUNT; i++)
+			registercvar(sprintf("tremor_water_rip%g", i), "0 0 -100");
+	}
+	water_wake_next = 0;
 
 	water_snap = TRUE;
 	water_next_write = 0;
@@ -91,6 +116,88 @@ void(vector centre) Water_DrawPlane =
 	}
 };
 
+// Drop one wake emitter at xy into the ring buffer (see the WATER_WAKE_* note above).
+static void(vector org, float now) Water_WakeSpawn =
+{
+	cvar_set(sprintf("tremor_water_rip%g", water_wake_next),
+		sprintf("%.1f %.1f %.3f", org_x, org_y, now));
+	water_wake_next += 1;
+	if (water_wake_next >= WATER_WAKE_COUNT)
+		water_wake_next = 0;
+};
+
+// Every frame from Water_Update. High detail + terrain water only.
+static void() Water_WakeUpdate =
+{
+	string ds = cvar_string("r_tremor_water_detail");
+	float detail = (ds == "") ? 2 : stof(ds); // unset = the shader's High default
+	if (detail < 2)
+		return;
+	if (substring(world.model, -3, 3) != "hmp")
+		return; // BSP water (fountain, mines pool) has no wake: the plane is the terrain's
+
+	float now = cltime - floor(cltime / 3600) * 3600;
+	cvar_set("tremor_water_time", sprintf("%.3f", now));
+
+	entity e;
+	float spawns = 0;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.modelindex || e.health <= 0)
+		{	// login/select ghost or dead: forget it, so respawn doesn't streak a trail
+			e.wake_state = 0;
+			continue;
+		}
+		vector d = e.origin - e.wake_last;
+		float moved = sqrt(d_x * d_x + d_y * d_y);
+		if (!e.wake_state || moved > 300)
+		{	// first sighting or a teleport/transfer: start tracking from here
+			e.wake_last = e.origin;
+			e.wake_acc = 0;
+			e.wake_state = 1;
+			continue;
+		}
+		e.wake_last = e.origin;
+
+		// In the surface layer: waterlevel is networked for every player; the z window keeps
+		// deep divers (and anyone levitating just above the surface) from rippling it.
+		float inwater = (e.waterlevel >= 1 && e.origin_z < WATER_PLANE_Z + 24 && e.origin_z > WATER_PLANE_Z - 52);
+		if (!inwater)
+		{
+			e.wake_state = 1;
+			e.wake_acc = 0;
+			continue;
+		}
+		if (vlen(e.origin - vPlayerOrigin) > WATER_WAKE_RANGE || spawns >= 4)
+		{
+			e.wake_state = 2;
+			continue;
+		}
+		if (e.wake_state != 2)
+		{	// just got in: an entry ring right away, then the trail takes over
+			Water_WakeSpawn(e.origin, now);
+			spawns += 1;
+			e.wake_acc = 0;
+			e.wake_next_time = cltime + 0.9;
+		}
+		e.wake_state = 2;
+		e.wake_acc += moved;
+		if (e.wake_acc >= WATER_WAKE_STEP)
+		{
+			Water_WakeSpawn(e.origin, now);
+			spawns += 1;
+			e.wake_acc = 0;
+			e.wake_next_time = cltime + 0.9;
+		}
+		else if (cltime >= e.wake_next_time)
+		{	// treading water: a slow ring so a still swimmer still disturbs the surface
+			Water_WakeSpawn(e.origin, now);
+			spawns += 1;
+			e.wake_next_time = cltime + 0.9;
+		}
+	}
+};
+
 // Every frame, from CSQC_UpdateView (after Weather_Update, which sets weather_level)
 void() Water_Update =
 {
@@ -120,6 +227,7 @@ void() Water_Update =
 	water_foamphase += pdt * (0.28 + 0.14 * rough_now);
 	cvar_set("tremor_water_phase", sprintf("%.3f", water_phase));
 	cvar_set("tremor_water_foamphase", sprintf("%.3f", water_foamphase));
+	Water_WakeUpdate(); // player wake emitters (High only; returns at once below that)
 
 	if (autocvar_tremor_water_auto <= 0)
 		return;

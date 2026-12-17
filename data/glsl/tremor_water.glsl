@@ -8,6 +8,31 @@
 !!cvarf tremor_water_alpha=0.6
 !!cvarf tremor_water_phase=0
 !!cvarf tremor_water_foamphase=0
+!!cvarf tremor_water_time=0
+!!cvar3f tremor_water_rip0=0 0 -100
+!!cvar3f tremor_water_rip1=0 0 -100
+!!cvar3f tremor_water_rip2=0 0 -100
+!!cvar3f tremor_water_rip3=0 0 -100
+!!cvar3f tremor_water_rip4=0 0 -100
+!!cvar3f tremor_water_rip5=0 0 -100
+!!cvar3f tremor_water_rip6=0 0 -100
+!!cvar3f tremor_water_rip7=0 0 -100
+!!cvar3f tremor_water_rip8=0 0 -100
+!!cvar3f tremor_water_rip9=0 0 -100
+!!cvar3f tremor_water_rip10=0 0 -100
+!!cvar3f tremor_water_rip11=0 0 -100
+!!cvar3f tremor_water_rip12=0 0 -100
+!!cvar3f tremor_water_rip13=0 0 -100
+!!cvar3f tremor_water_rip14=0 0 -100
+!!cvar3f tremor_water_rip15=0 0 -100
+!!cvar3f tremor_water_rip16=0 0 -100
+!!cvar3f tremor_water_rip17=0 0 -100
+!!cvar3f tremor_water_rip18=0 0 -100
+!!cvar3f tremor_water_rip19=0 0 -100
+!!cvar3f tremor_water_rip20=0 0 -100
+!!cvar3f tremor_water_rip21=0 0 -100
+!!cvar3f tremor_water_rip22=0 0 -100
+!!cvar3f tremor_water_rip23=0 0 -100
 !!cvardf r_tremor_water_detail=2
 
 // Tremor RPG water (scripts/tremor_water.shader).
@@ -26,8 +51,16 @@
 //   1 = Medium  two wave layers + near-camera detail (the default)                  ~4 texture reads
 //   2 = High    Medium + a third fine wave layer near the camera, rain ripples when it rains,
 //               and on the terrain water plane (program tremor_water#SHORE): shore foam, foam lines
-//               rolling in to the beach, lighter and clearer shallows, and a soft edge where the
-//               water meets the ground                                              ~14 reads
+//               rolling in to the beach, lighter and clearer shallows, a soft edge where the
+//               water meets the ground, and player wake ripples (below)            ~14 reads
+//
+// Player wakes (High, terrain plane only): cl_water.qc drops ripple emitters where players move
+// through the water (every 18 units travelled, on entry, and slowly while treading water) into
+// 24 cvars, tremor_water_rip0..23 = "x y birth" on the tremor_water_time clock (cltime modulo an
+// hour). Each expands here into a fading ring that bends the normal and adds a little foam on
+// its front, so a swimmer leaves a V-less trail of overlapping rings behind them. Below High
+// the code is compiled out and CSQC stops feeding the cvars: zero cost. BSP water (fountain,
+// mines pool) gets no wake, its surface is not the terrain plane.
 //
 // The wave scroll and the foam lines run off two phase cvars (tremor_water_phase,
 // tremor_water_foamphase) that cl_water.qc accumulates every frame, instead of e_time times a
@@ -55,11 +88,66 @@ uniform float cvar_tremor_water_rough;	// 0 calm .. 1 storm (rain)
 uniform float cvar_tremor_water_alpha;	// opacity when looking straight down
 uniform float cvar_tremor_water_phase;	// wave scroll phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_foamphase;	// foam-line phase, seconds, accumulated by cl_water.qc
+uniform float cvar_tremor_water_time;	// wake clock, cltime modulo an hour (cl_water.qc)
+uniform vec3 cvar_tremor_water_rip0;
+uniform vec3 cvar_tremor_water_rip1;
+uniform vec3 cvar_tremor_water_rip2;
+uniform vec3 cvar_tremor_water_rip3;
+uniform vec3 cvar_tremor_water_rip4;
+uniform vec3 cvar_tremor_water_rip5;
+uniform vec3 cvar_tremor_water_rip6;
+uniform vec3 cvar_tremor_water_rip7;
+uniform vec3 cvar_tremor_water_rip8;
+uniform vec3 cvar_tremor_water_rip9;
+uniform vec3 cvar_tremor_water_rip10;
+uniform vec3 cvar_tremor_water_rip11;
+uniform vec3 cvar_tremor_water_rip12;
+uniform vec3 cvar_tremor_water_rip13;
+uniform vec3 cvar_tremor_water_rip14;
+uniform vec3 cvar_tremor_water_rip15;
+uniform vec3 cvar_tremor_water_rip16;
+uniform vec3 cvar_tremor_water_rip17;
+uniform vec3 cvar_tremor_water_rip18;
+uniform vec3 cvar_tremor_water_rip19;
+uniform vec3 cvar_tremor_water_rip20;
+uniform vec3 cvar_tremor_water_rip21;
+uniform vec3 cvar_tremor_water_rip22;
+uniform vec3 cvar_tremor_water_rip23;
 
 varying vec3 wpos;	// world-space position
 varying vec2 tc;
 
 #ifdef VERTEX_SHADER
+#ifdef HQ_SHORE
+// ---- player wake ripples (High, terrain plane): see the header note ----
+// One emitter: rip.xy = where the player disturbed the surface, rip.z = birth on the
+// tremor_water_time clock. Returns vec3(slope.xy, foam): an expanding ring, ~52 units/s,
+// 1.8 s life, a couple of oscillations around the front like the rain rings but bigger.
+vec3 water_wake(vec2 p, vec3 rip, float now)
+{
+	float age = now - rip.z;
+	if (age < 0.0)
+		age += 3600.0;	// the clock wraps hourly
+	if (age > 1.8)
+		return vec3(0.0);
+	vec2 dv = p - rip.xy;
+	float r = 6.0 + age * 52.0;
+	float reach = r + 36.0;
+	float d2 = dot(dv, dv);
+	if (d2 > reach * reach)
+		return vec3(0.0);
+	float dist = sqrt(d2);
+	float dd = dist - r;
+	float fade = 1.0 - age / 1.8;
+	fade *= fade * smoothstep(0.0, 0.08, age);	// no pop as the ring is born
+	float prof = sin(dd * 0.45) * exp(-dd * dd * 0.004) * fade;
+	float foam = exp(-dd * dd * 0.010) * fade;
+	if (dist < 0.001)
+		return vec3(0.0, 0.0, foam);
+	return vec3(dv / dist * prof * 1.4, foam);
+}
+#endif
+
 void main ()
 {
 	// terrain water is in world space already; set_prop BSP water is moved by its entity
@@ -204,6 +292,36 @@ float water_ground(vec2 w)
 }
 #endif
 
+#ifdef HQ_SHORE
+// ---- player wake ripples (High, terrain plane): see the header note ----
+// One emitter: rip.xy = where the player disturbed the surface, rip.z = birth on the
+// tremor_water_time clock. Returns vec3(slope.xy, foam): an expanding ring, ~52 units/s,
+// 1.8 s life, a couple of oscillations around the front like the rain rings but bigger.
+vec3 water_wake(vec2 p, vec3 rip, float now)
+{
+	float age = now - rip.z;
+	if (age < 0.0)
+		age += 3600.0;	// the clock wraps hourly
+	if (age > 1.8)
+		return vec3(0.0);
+	vec2 dv = p - rip.xy;
+	float r = 6.0 + age * 52.0;
+	float reach = r + 36.0;
+	float d2 = dot(dv, dv);
+	if (d2 > reach * reach)
+		return vec3(0.0);
+	float dist = sqrt(d2);
+	float dd = dist - r;
+	float fade = 1.0 - age / 1.8;
+	fade *= fade * smoothstep(0.0, 0.08, age);	// no pop as the ring is born
+	float prof = sin(dd * 0.45) * exp(-dd * dd * 0.004) * fade;
+	float foam = exp(-dd * dd * 0.010) * fade;
+	if (dist < 0.001)
+		return vec3(0.0, 0.0, foam);
+	return vec3(dv / dist * prof * 1.4, foam);
+}
+#endif
+
 void main ()
 {
 	vec3 eye = v_eyepos - wpos;
@@ -262,6 +380,43 @@ void main ()
 		rip += water_ripple_cell(p, cell + vec2( 0.0,  1.0), t);
 		rip += water_ripple_cell(p, cell + vec2( 1.0,  1.0), t);
 		slope += rip * (rough * near3 * 0.6);
+	}
+#endif
+#ifdef HQ_SHORE
+	// Player wakes: 24 emitter rings, only evaluated within 1700 units of the camera (the
+	// branch is coherent across the water on screen, and far water is flat anyway). The slope
+	// bends the normal like the rain rings; the foam rides the ring fronts (used below).
+	float wake_foam = 0.0;
+	if (dist < 1700.0)
+	{
+		vec3 wake = vec3(0.0);
+		wake += water_wake(p, cvar_tremor_water_rip0, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip1, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip2, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip3, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip4, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip5, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip6, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip7, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip8, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip9, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip10, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip11, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip12, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip13, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip14, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip15, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip16, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip17, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip18, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip19, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip20, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip21, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip22, cvar_tremor_water_time);
+		wake += water_wake(p, cvar_tremor_water_rip23, cvar_tremor_water_time);
+		float wake_fade = 1.0 - smoothstep(900.0, 1700.0, dist);
+		slope += wake.xy * wake_fade;
+		wake_foam = clamp(wake.z, 0.0, 1.0) * wake_fade;
 	}
 #endif
 	// Mipmapping averages the normals of a pixel's footprint, so they get shorter where there is more
@@ -364,6 +519,7 @@ void main ()
 		lines *= 0.85 * (1.0 - smoothstep(1500.0, 3000.0, dist));	// thinner than a pixel further out
 
 		float foam = max(band, lines) * mix(0.55, 1.0, nearf);
+		foam = max(foam, wake_foam * 0.55);	// wake ring fronts foam a little
 		foam = clamp(foam * (1.0 + 0.3 * rough), 0.0, 1.0);
 
 		// soft edge where the water meets the ground, instead of a hard line (the foam runs closer in)
