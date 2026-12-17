@@ -3,6 +3,7 @@
 //
 
 float(entity targ, string itemname, float count) AddToInventory;
+float(entity player, string itemname) GetItemCount; // sv_inventory.qc
 void(entity targ, float type) CSEv_Player_SaveChar; // sv_saveload.qc, compiled after this file
 void(entity player, entity q) Quest_SendDescription;
 string(string filename) SaveFile_TempName; // sv_saveload.qc, compiled after this file
@@ -1264,6 +1265,20 @@ void(entity player, string id) Quest_TurnIn =
 	{
 		if (q.reward_item_count > 0)
 		{
+			// Same 2-potion carry cap as buying/looting (sv_inventory.qc):
+			// Shadow in the Dark rewards 2 Health Potions, which used to
+			// stack straight past the cap (2 carried + 2 reward = 4).
+			// Refuse the turn-in like the inventory-full case below, so
+			// the quest stays COMPLETE and no reward is lost; existing
+			// over-cap stacks are never touched.
+			if (q.reward_item == "Health Potion" || q.reward_item == "Mana Potion")
+			{
+				if (GetItemCount(player, q.reward_item) + q.reward_item_count > 2)
+				{
+					sprint(player, PRINT_HIGH, "Can only hold 2 ", q.reward_item, "s! Use or store some, then turn in the quest again.\n");
+					return;
+				}
+			}
 			if (!AddToInventory(player, q.reward_item, q.reward_item_count))
 			{
 				sprint(player, PRINT_HIGH, "Your inventory is full! Free up some space, then turn in the quest again.\n");
