@@ -61,6 +61,11 @@ OLD_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
     exit 1
 }
 
+[[ -f "$REPO/data/csprogs.dat" ]] || {
+    log "ERROR: csprogs.dat is missing."
+    exit 1
+}
+
 [[ -f "$REPO/default.fmf" ]] || {
     log "ERROR: default.fmf is missing."
     exit 1
@@ -72,20 +77,30 @@ runuser -u ubuntu -- git -C "$REPO" merge --ff-only "origin/$BRANCH"
 NEW_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
 COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse --short=12 HEAD)
 
-# Only qwprogs.dat changes require a server restart.
+# qwprogs.dat or csprogs.dat changes require a server restart.
+# csprogs.dat is copied by the rsync below either way, but a running
+# server may keep serving its cached/pure copy to connecting clients,
+# and a protocol change needs both progs live together.
 CHANGED_FILES=$(runuser -u ubuntu -- git -C "$REPO" diff \
-    --name-only "$OLD_COMMIT" "$NEW_COMMIT" -- data/qwprogs.dat)
+    --name-only "$OLD_COMMIT" "$NEW_COMMIT" -- data/qwprogs.dat data/csprogs.dat)
 
 RESTART_REQUIRED=0
 
-if [[ "$CHANGED_FILES" == "data/qwprogs.dat" ]]; then
+if grep -qx 'data/qwprogs.dat' <<<"$CHANGED_FILES"; then
     RESTART_REQUIRED=1
     log "qwprogs.dat changed. Server restart required."
-else
-    log "qwprogs.dat unchanged. Deploying without restarting."
 fi
 
-# Restart only when game logic has changed.
+if grep -qx 'data/csprogs.dat' <<<"$CHANGED_FILES"; then
+    RESTART_REQUIRED=1
+    log "csprogs.dat changed. Server restart required."
+fi
+
+if [[ "$RESTART_REQUIRED" -eq 0 ]]; then
+    log "qwprogs.dat and csprogs.dat unchanged. Deploying without restarting."
+fi
+
+# Restart only when game logic or client progs have changed.
 STOPPED=0
 
 restart_on_exit() {
