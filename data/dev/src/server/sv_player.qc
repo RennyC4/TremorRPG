@@ -2866,6 +2866,8 @@ void() ClientDisconnect =
 	WipeParms();
 	self.SendEntity = 0; // wipe this so CSQC can clean up player ents
 
+	Dungeon_ResetIfEmpty(self); // last player out of a dungeon: alive monsters warp home
+
 	bprint(PRINT_HIGH, self.netname);
 	bprint(PRINT_HIGH, " has left the zone\n");
 };
@@ -3122,6 +3124,7 @@ void() CSEv_LogoutToSelect =
 	self.colormod_x = self.colormod_y = self.colormod_z = 1;
 	WipeParms();
 	PlayerSpawn(0);
+	Dungeon_ResetIfEmpty(self); // logout-to-select also empties the dungeon
 	self.menu = MENU_CHARSELECT;
 	self.auth_time = time;
 	Player_SendFlags(TRUE); // other clients see the model/name go now, not next delta

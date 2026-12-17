@@ -2753,6 +2753,7 @@ var float PART_TREEHIT;
 var float PART_TREEFALL;
 var float PART_WIZARD_F;
 var float PART_MELEE_HITWALL;
+var float PART_ARROW;
 var float PART_ARROW_HITWALL;
 
 // RennyC String Parms

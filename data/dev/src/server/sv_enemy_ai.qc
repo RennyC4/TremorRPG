@@ -596,6 +596,78 @@ void() Monster_GiveUpTarget =
 	self.anistate = ANISTATE_RUN;
 };
 
+// Dungeon empty-reset (Jeremy, 2026-12-17): when the last logged-in
+// player leaves a dungeon node (exit portal transfer, disconnect, or
+// logout-to-select - all reach here via ClientDisconnect /
+// CSEv_LogoutToSelect in sv_player.qc), warp every ALIVE monster back
+// to its spawn spot instead of leaving it wherever the fight dragged
+// it (AI_RETURN walking home, stuck on geometry, camped at the exit).
+// Dead monsters are untouched: corpses and respawn timers run as
+// normal, nothing resurrects. Health is preserved - this is a warp,
+// not a heal/reset - so a half-killed Chief is still half-killed when
+// the next player comes in, just back at his post. Aggro and combat
+// state are cleared so nothing re-chases a stale target on re-entry.
+void(entity leaving) Dungeon_ResetIfEmpty =
+{
+	entity p;
+	entity m;
+	entity oldself;
+
+	if (!Monster_InDungeon())
+		return;
+
+	// Anyone else still in here? The leaving player is excluded by
+	// identity, so callers may invoke this before or after clearing
+	// their loggedin/classname.
+	for (p = world; (p = find(p, classname, "player")); )
+	{
+		if (p != leaving)
+		{
+			if (p.loggedin)
+				return; // dungeon not empty
+		}
+	}
+
+	oldself = self;
+	for (m = world; (m = find(m, classname, "monster")); )
+	{
+		if (m.health <= 0)
+			continue; // dead stay dead, respawn timer untouched
+		if (m.deadflag != DEAD_NO)
+			continue;
+
+		self = m;
+		Monster_CancelCast(0);
+		setorigin(m, m.saveorigin);
+		m.angles = m.saveangles;
+		m.idealangles_y = m.saveangles_y;
+		m.velocity = '0 0 0';
+		m.enemy = world;
+		m.oldenemy = world;
+		m.ai_mode = AI_IDLE;
+		m.anistate = ANISTATE_NONE;
+		m.blocking = FALSE;
+		m.stagger_finished = 0;
+		m.melee_finished = 0;
+		m.ai_doattack = 0;
+		m.ai_attacktriggered = FALSE;
+		m.ai_dodge = FALSE;
+		m.dodge_finished = 0;
+		m.avoid_dir = 0;
+		m.avoid_time = 0;
+		m.alpha = 1;
+		m.effects &= ~EF_ADDITIVE;
+		m.solid = SOLID_SLIDEBOX;
+		m.takedamage = DAMAGE_AIM;
+		m.ai_standstill = time + 4 + random()*4;
+		m.ai_snap_valid = FALSE; // origin moved: settle from saveorigin
+		Monster_SnapToGround(m);
+		Monster_SendFlags(FALSE);
+		NPC_CommitState(m);
+	}
+	self = oldself;
+};
+
 // Try to start a cast at the current enemy. Returns TRUE when the cast started
 // (caller skips melee/chase this think). All anti-spam gates live here: spell
 // set, player target, cooldown ready, range band, line of sight, facing.

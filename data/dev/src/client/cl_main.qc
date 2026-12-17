@@ -336,6 +336,7 @@ noref void() CSQC_WorldLoaded =
 	PART_TREEFALL = particleeffectnum("treefall");
 	PART_WIZARD_F = particleeffectnum("wizard_f");
 	PART_MELEE_HITWALL = particleeffectnum("melee_wallhit");
+	PART_ARROW = particleeffectnum("arrow"); // haze.cfg r_part arrow trail
 	PART_ARROW_HITWALL = particleeffectnum("arrow_wallhit");
 	PART_LANTERN = particleeffectnum("lantern"); // declared in cl_player.qc
 
@@ -2079,6 +2080,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		self.arrow_time0 = time;
 
 		self.origin = self.arrow_org0;
+		self.arrow_prev = self.origin; // resync: no trail streak across the jump
 		setorigin(self, self.origin);
 	}
 

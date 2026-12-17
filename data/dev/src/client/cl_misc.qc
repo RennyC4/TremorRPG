@@ -400,6 +400,7 @@ void(vector org) Bonfire_AmbientSound =
 .vector arrow_org0;
 .vector arrow_vel0;
 .float arrow_time0;
+.vector arrow_prev; // last frame origin, for the haze trail
 
 float(void) Arrow_PreDraw =
 {
@@ -422,6 +423,16 @@ float(void) Arrow_PreDraw =
 	}
 	else
 		self.origin = self.arrow_org0; // stuck / stopped: angles as sent by the server
+
+	// Trail: r_trail in haze.cfg only fires for engine-networked entities, and arrows are
+	// CSQC-simulated here, so emit the same "arrow" effect along this frame's segment.
+	if (self.arrow_vel0 != '0 0 0' && self.arrow_prev != '0 0 0')
+	{
+		float seg = vlen(self.origin - self.arrow_prev);
+		if (seg > 0.5 && seg < 200) // cap: a resync/teleport shouldn't streak
+			trailparticles(PART_ARROW, self, self.arrow_prev, self.origin);
+	}
+	self.arrow_prev = self.origin;
 
 	setorigin(self, self.origin);
 	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_DYNAMIC)); // fade near the network culling edge

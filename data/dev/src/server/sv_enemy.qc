@@ -413,6 +413,7 @@ void() set_monster =
 	// and the respawn / run-back "is the spot free" tracebox would report startsolid forever.
 	// monster_respawn and the run-back arrival drop the monster back onto the floor from here.
 	self.saveorigin = self.origin + '0 0 16';
+	self.saveangles = self.angles; // spawn facing for dungeon empty-reset
 	
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1 + random()*1; // stagger start think

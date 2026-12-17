@@ -426,8 +426,8 @@ void() User_NPCDialogue =
 
 			if (i < npc_available_count)
 			{
-				// Repeatable offers get a blue "!", matching the world marker (5)
-				if (my_button(strcat("npc_offer_", ftos(i)), item_pos, [UI(180), UI(22.5)], strcat(npc_available_repeatable[i] ? "^5! ^7" : "^2! ^7", npc_available_name[i]), ""))
+				// Repeatable offers get a blue "!", matching the world marker (5); normal stays gold
+				if (my_button(strcat("npc_offer_", ftos(i)), item_pos, [UI(180), UI(22.5)], strcat(npc_available_repeatable[i] ? "^5! ^7" : "^3! ^7", npc_available_name[i]), ""))
 				{
 					localsound("menu/menu_next.wav");
 					sendevent("QuestPreview", "s", npc_available_id[i]);

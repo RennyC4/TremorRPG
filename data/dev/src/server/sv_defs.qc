@@ -2268,6 +2268,7 @@ const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_
 .float menu; // menu float, send to CSQC
 .float radius_candamage; // TRUE, entity can be damaged by radius attacks
 .vector saveorigin; // used for monsters / allies to save their inital spawn location and patrol near it
+.vector saveangles; // monster spawn facing, restored by dungeon empty-reset (sv_enemy_ai.qc)
 .vector idealangles;
 .float turn_speed; // how fast monsters/npcs can turn
 .float music; // what track to play for the client
