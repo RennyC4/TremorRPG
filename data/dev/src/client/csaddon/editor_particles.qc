@@ -88,6 +88,7 @@ const textfield_linedesc_t fields[100] =
 	{__NULL__}
 };
 
+
 strip static textfield_t tf_particle;
 
 #define MAXPARTICLETYPES 512	//haze.cfg alone has 275 effects; 200 overflowed pdesc[]
@@ -100,16 +101,50 @@ typedef struct
 strip particledesc_t pdesc[MAXPARTICLETYPES];
 int numptypes;
 string particlesfile;
-float editor_particles_dirty;	//unsaved particle edits (synced in overlay from curmodified/textfield)
+float editor_particles_dirty;	//unsaved particle edits (synced in overlay)
 static float particles_loaded_ok;	//FALSE if set file missing/unread: save is blocked, never truncate
 static float particles_overflow;	//effects beyond MAXPARTICLETYPES (indexed list truncated, file text intact)
-static string particles_loaded_path;
-static string particles_attempted;	//last set auto-loaded by overlay (avoid per-frame reload spam)	//resolved path of loaded set, for UI/backup
+static float particles_dupes;		//duplicate r_part names in the loaded set
+static string particles_loaded_path;	//gamedir-relative path of loaded set, e.g. haze.cfg
+static string particles_loaded_set;	//set name that particlesfile actually came from
+static string particles_status;
+static float particles_status_kind;	//0 info, 1 ok, 2 warn/error
+static float particles_list_scroll;
+static string particles_search_seen;
+static float particles_set_focus_seen;
+static float particles_init_done;
+static string particles_insert_keys[5] = {"rgb 255 255 255", "scale 8", "die 1", "alpha 1", "blend add"};
+//search slots: ents uses 0/1, particles uses 2 (effect filter) and 3 (set name)
+#define CA_SLOT_PARTICLE_SEARCH 2
+#define CA_SLOT_PARTICLE_SET 3
 
-//set name -> file path. "weapons" -> particles/weapons.cfg (legacy).
-//"haze" -> haze.cfg (gamedir root, where Tremor keeps it). Any name containing
-//"/" or ending ".cfg" is used as a path as-is (".cfg" appended if missing),
-//e.g. "haze.cfg", "particles/weapons.cfg", "foo/bar".
+static void(string msg, float kind) particles_set_status =
+{
+	particles_status = msg;
+	particles_status_kind = kind;
+	print(msg, "\n");
+};
+
+//TRUE while the effect body textfield has an active cursor (shell typing gate)
+float() editor_particles_editing =
+{
+	return tf_particle.cursorline >= 0;
+};
+
+//set name -> gamedir-relative file path. "weapons" -> particles/weapons.cfg
+//(legacy). "haze" -> haze.cfg (gamedir root, where Tremor keeps it: repo
+//data/haze.cfg, exec'd by cl_main). Any name containing "/" or ending ".cfg"
+//is used as a path as-is (".cfg" appended if missing).
+//
+//FOPEN SANDBOX (verified against FTE QC_FixFileName + repo layout):
+//gamedir is data/ (default.fmf basegame). QC fopen always prefixes "data/",
+//so fopen WRITE "haze.cfg" lands in data/data/haze.cfg, NOT the data/haze.cfg
+//the engine execs, and fopen READ "haze.cfg" only finds that data/data shadow
+//(root .cfg files get no read fallback, anti-password rule). That was the
+//data/data bug. Load therefore prefers search_fopen, which opens the real
+//gamedir file (data/haze.cfg) directly; save still cannot escape the sandbox,
+//so it writes data/data/<path> (+ .bak there) and says so exactly - copy it
+//over data/<path> to ship. Same convention explains data/data/{itm,npc,chr}.
 static string(string descname) particle_set_path =
 {
 	if (descname == "haze")
@@ -122,10 +157,21 @@ static string(string descname) particle_set_path =
 	}
 	return strcat("particles/", descname, ".cfg");
 };
+//where a QC fopen WRITE of this path actually lands on disk (repo-relative)
+static string(string path) particle_disk_write_path =
+{
+	return strcat("data/data/", path);
+};
+//where the engine reads it from (repo-relative)
+static string(string path) particle_disk_read_path =
+{
+	return strcat("data/", path);
+};
 
 static entity ptrailent;
 
 static float(string descname) saveparticle;
+static void() applyparticles;
 
 static void(float newef) selecteffect =
 {
@@ -138,42 +184,49 @@ static void(float newef) selecteffect =
 		newef = numptypes - 1;
 	if (newef < 0)
 		newef = 0;
+	newef = floor(newef);
 	if (newef == cureffect)
 		return;
 
+	//never silently discard an unsaved edit: apply + save to the set it
+	//came from (particles_loaded_set, never the possibly-changed cvar).
+	//Unedited effects do not autosave.
+	if (tf_particle.dirty)
+		applyparticles();
 	if (curmodified)
 	{
-		if (!saveparticle(cvar_string("ca_particleset")))
-			return;	//save blocked/failed: stay on this effect, keep the edit
+		if (!saveparticle(particles_loaded_set))
+		{
+			particles_set_status("Switch blocked: unsaved edit could not be saved (see above)", 2);
+			return;	//stay on this effect, keep the edit
+		}
 	}
 	curmodified = FALSE;
+	editor_particles_dirty = FALSE;
 
-	cureffect = floor(newef);
-	if (cureffect < 0)
-		cureffect = 0;
-
+	cureffect = (int)newef;
 	textfield_fill(&tf_particle, substring(particlesfile, pdesc[cureffect].start, pdesc[cureffect].end - pdesc[cureffect].start));
+	if (tf_particle.truncated)
+		particles_set_status(sprintf("WARNING: %s body exceeds 200 lines - save blocked to avoid losing lines", pdesc[cureffect].efname), 2);
 
 	if (ptrailent)
 		remove(ptrailent);
 	ptrailent = world;
 };
 
-
-
 static int(string src, int *start) skipblock =
 {
 	string line;
-	int ls = *start, le;
-	int level = 0;
+	int ls, le;
+	int level;
+	ls = *start;
+	level = 0;
 	/*parse a string from the start of one { to its closing }*/
-
 	while(1)
 	{
 		le = strstrofs(particlesfile, "\n", ls);
 		if (le < 0)
 			break;
-
 		line = substring(particlesfile, ls, le - ls);
 		tokenize_console(line);
 		line = argv(0);
@@ -181,43 +234,43 @@ static int(string src, int *start) skipblock =
 		{
 			if (!level)
 				*start = le+1;
-			level+=1;
+			level += 1;
 		}
 		else if (line == "}")
 		{
 			if (level == 1)
 				return ls;
-			--level;
+			if (level > 0)
+				level -= 1;
 		}
 		else if (!level)
-				return le+1;
-
+			return le+1;
 		ls = le+1;
 	}
-	
 	return ls;
 };
 
 static void() updateloadedparticles =
 {
 	string line;
-	int ls, le;
-	int ce = cureffect;
-	while(numptypes>0)
+	int ls, le, ce, i, j;
+	ce = cureffect;
+	while(numptypes > 0)
 	{
-		--numptypes;
+		numptypes -= 1;
 		strunzone(pdesc[numptypes].efname);
+		pdesc[numptypes].efname = __NULL__;
 	}
-
 	particles_overflow = 0;
+	particles_dupes = 0;
 	ls = 0;
 	while(1)
 	{
 		le = strstrofs(particlesfile, "\n", ls);
 		if (le < 0)
 			break;
-//		print("line: ", substring(particlesfile, ls, le - ls), "\n");
 		if (le - ls > 7)
+		{
 			if (substring(particlesfile, ls, 6) == "r_part")
 			{
 				line = substring(particlesfile, ls, le - ls);
@@ -236,55 +289,140 @@ static void() updateloadedparticles =
 						pdesc[numptypes].start = le+1;
 						le = skipblock(particlesfile, &pdesc[numptypes].start);
 						pdesc[numptypes].end = le;
-						numptypes+=1;
+						numptypes += 1;
 					}
 				}
 			}
+		}
 		ls = le+1;
 	}
-	
+	//duplicate r_part names: later definitions override earlier ones in the
+	//engine, so editing an earlier duplicate may not take effect - warn.
+	for (i = 0; i < numptypes; i++)
+	{
+		for (j = i + 1; j < numptypes; j++)
+		{
+			if (pdesc[i].efname == pdesc[j].efname)
+				particles_dupes += 1;
+		}
+	}
 	cureffect = -1;
 	selecteffect(ce);
+};
+static float(int ef) particle_is_dupe =
+{
+	local int i;
+	if (ef < 0 || ef >= numptypes)
+		return FALSE;
+	for (i = 0; i < numptypes; i++)
+	{
+		if (i != ef)
+		{
+			if (pdesc[i].efname == pdesc[ef].efname)
+				return TRUE;
+		}
+	}
+	return FALSE;
+};
+
+//read a whole gamedir file via search_fopen (bypasses the fopen data/
+//sandbox + root-.cfg fallback ban, so data/haze.cfg itself is readable).
+//Returns "" if not found. fgets on a search handle is line-based.
+static string(string path) particle_read_gamedir =
+{
+	local searchhandle h;
+	local filestream f;
+	local string out, line;
+	local float guard;
+	out = "";
+	h = search_begin(path, 0, TRUE);
+	if (h < 0)
+		return "";
+	if (search_getsize(h) <= 0)
+	{
+		search_end(h);
+		return "";
+	}
+	f = search_fopen(h, 0);
+	search_end(h);
+	if (f < 0)
+		return "";
+	guard = 0;
+	for (;;)
+	{
+		line = fgets(f);
+		if (!line)
+			break;
+		out = strcat(out, line, "\n");
+		guard += 1;
+		if (guard > 40000)
+			break;
+	}
+	fclose(f);
+	return out;
 };
 
 static void(string descname) loadparticles =
 {
 	filestream f;
 	string path;
+	string content;
+	string source;
 
 	/*kill old string*/
 	if notnull(particlesfile)
 		strunzone(particlesfile);
 	particlesfile = strzone("");
 	cureffect = -1;
+	numptypes = 0;
 	particles_loaded_ok = FALSE;
 	curmodified = FALSE;
 	editor_particles_dirty = FALSE;
-	if notnull(particles_loaded_path)
-		strunzone(particles_loaded_path);
 	particles_loaded_path = __NULL__;
+	particles_loaded_set = descname;
+	textfield_clean(&tf_particle);
 
-/*load new string*/
 	if (descname != "")
 	{
 		path = particle_set_path(descname);
 		particles_loaded_path = strzone(path);
-		f = fopen(path, FILE_READNL);
-		if (f >= 0)
+		content = particle_read_gamedir(path);
+		source = particle_disk_read_path(path);
+		if (content == "")
+		{
+			//fall back to QC fopen (finds data/data/<path> shadow, and
+			//particles/*.cfg via the engine read fallback)
+			f = fopen(path, FILE_READNL);
+			if (f >= 0)
+			{
+				content = fgets(f);
+				fclose(f);
+				source = particle_disk_write_path(path);
+			}
+		}
+		if (content != "")
 		{
 			strunzone(particlesfile);
-			particlesfile = strzone(fgets(f));
-			fclose(f);
+			particlesfile = strzone(content);
 			particles_loaded_ok = TRUE;
+			particles_set_status(strcat("Loaded ", source), 1);
+			if (fexists(path))
+			{
+				if (source == particle_disk_read_path(path))
+					print("Note: sandbox shadow ", particle_disk_write_path(path),
+						" also exists; loaded the real ", source, " instead.\n");
+			}
 		}
 		else
-			print("Particle set not found: ", path, " (save blocked)\n");
+			particles_set_status(strcat("Particle set not found: ", particle_disk_read_path(path), " (save blocked)"), 2);
 	}
 
 	/*and find out where the particles are*/
 	updateloadedparticles();
 	if (particles_overflow)
 		print(sprintf("WARNING: %g effects beyond %g cap not indexed (file itself intact)\n", particles_overflow, (float)MAXPARTICLETYPES));
+	if (particles_dupes)
+		print(sprintf("WARNING: %g duplicate r_part name(s) in set - later definitions override earlier ones\n", particles_dupes));
 
 	if (particles_loaded_ok)
 	{
@@ -295,44 +433,56 @@ static void(string descname) loadparticles =
 
 //Save splices ONLY the edited effect body back into the loaded file text, so
 //comments, unknown keys and all other effects are preserved verbatim.
-//Before overwriting, the current on-disk file is copied to <path>.bak; if the
-//backup cannot be made, the save is aborted rather than risk the original.
+//Cross-file guard: descname must be the set particlesfile was loaded from;
+//a changed ca_particleset can never receive the old set's splice. Before
+//overwriting, the pre-edit loaded text is written to <path>.bak (sandbox
+//data/data/<path>.bak); if the backup cannot be made, save is aborted.
+//Splice write itself is non-atomic (fopen truncates on fclose in FTE, the
+//buffer is written in one go) - the .bak is the recovery path, kept as-is.
 static float(string descname) saveparticle =
 {
 	filestream f;
 	string newfile;
 	string path;
-	string oldfile;
 
-	/*only do this if there's something to save*/
 	if (cureffect < 0 || cureffect >= numptypes)
+	{
+		particles_set_status("Particle save blocked: no effect selected.", 2);
 		return FALSE;
+	}
 	if (!particles_loaded_ok || descname == "")
 	{
-		print("Particle save blocked: set was not loaded from disk.\n");
+		particles_set_status("Particle save blocked: set was not loaded from disk.", 2);
+		return FALSE;
+	}
+	if (descname != particles_loaded_set)
+	{
+		particles_set_status(strcat("Particle save BLOCKED: edit belongs to set '",
+			particles_loaded_set, "', refusing to write it over '", descname, "'."), 2);
+		return FALSE;
+	}
+	if (tf_particle.truncated)
+	{
+		particles_set_status("Particle save blocked: effect body exceeds 200-line textfield cap.", 2);
 		return FALSE;
 	}
 	path = particle_set_path(descname);
-
-	/*backup current on-disk file first*/
-	f = fopen(path, FILE_READNL);
-	if (f < 0)
+	if (path != particles_loaded_path)
 	{
-		print("Particle save aborted: cannot re-read ", path, " for backup.\n");
+		particles_set_status("Particle save BLOCKED: loaded path mismatch.", 2);
 		return FALSE;
 	}
-	oldfile = strzone(fgets(f));
-	fclose(f);
+
+	/*backup the pre-edit loaded text first*/
 	f = fopen(strcat(path, ".bak"), FILE_WRITE);
 	if (f < 0)
 	{
-		print("Particle save aborted: cannot write ", path, ".bak\n");
-		strunzone(oldfile);
+		particles_set_status(strcat("Particle save aborted: cannot write backup ",
+			particle_disk_write_path(strcat(path, ".bak"))), 2);
 		return FALSE;
 	}
-	fputs(f, oldfile);
+	fputs(f, particlesfile);
 	fclose(f);
-	strunzone(oldfile);
 
 	newfile = textfield_strcat(&tf_particle);
 	newfile = strcat(substring(particlesfile, 0, pdesc[cureffect].start), newfile, substring(particlesfile, pdesc[cureffect].end, -1));
@@ -340,7 +490,9 @@ static float(string descname) saveparticle =
 	f = fopen(path, FILE_WRITE);
 	if (f < 0)
 	{
-		print("Particle save failed: cannot write ", path, " (backup at ", path, ".bak)\n");
+		particles_set_status(strcat("Particle save FAILED: cannot write ",
+			particle_disk_write_path(path), " (backup at ",
+			particle_disk_write_path(strcat(path, ".bak")), ")"), 2);
 		return FALSE;
 	}
 	fputs(f, newfile);
@@ -350,7 +502,10 @@ static float(string descname) saveparticle =
 	particlesfile = strzone(newfile);
 	curmodified = FALSE;
 	editor_particles_dirty = FALSE;
-	print("Saved ", path, " (backup: ", path, ".bak)\n");
+	tf_particle.dirty = FALSE;
+	particles_set_status(strcat("Saved ", particle_disk_write_path(path),
+		" (backup ", particle_disk_write_path(strcat(path, ".bak")),
+		") - copy over ", particle_disk_read_path(path), " to ship"), 1);
 
 	/*and recalculate where the particles are*/
 	updateloadedparticles();
@@ -359,183 +514,394 @@ static float(string descname) saveparticle =
 
 static void() applyparticles =
 {
-	if (tf_particle.dirty)
+	string sln;
+	int i;
+	if (!tf_particle.dirty)
+		return;
+	if (cureffect < 0 || cureffect >= numptypes)
+		return;
+	if (tf_particle.truncated)
 	{
-		string sln;
-		int i;
-		if (cureffect >= numptypes)
-			return;
-
-		localcmd("r_part \"");
-		localcmd(pdesc[cureffect].efname);
-		localcmd("\"\n{\n");
-		textfield_localcmd(&tf_particle);
-		localcmd("}\n");
-
-		sln = strcat("+", pdesc[cureffect].efname);
-		for (i = cureffect + 1; i < numptypes; i+=1)
-		{
-			if (pdesc[i].efname == sln)
-			{
-				localcmd("r_part \"");
-				localcmd(pdesc[i].efname);
-				localcmd("\"\n{\n");
-				localcmd(substring(particlesfile, pdesc[i].start, pdesc[i].end - pdesc[i].start));
-				localcmd("}\n");
-			}
-		}
-
-		tf_particle.dirty = FALSE;
-
-		curmodified = TRUE;
-		editor_particles_dirty = TRUE;
+		particles_set_status("Apply blocked: effect body exceeds 200-line cap.", 2);
+		return;
 	}
+	localcmd("r_part \"");
+	localcmd(pdesc[cureffect].efname);
+	localcmd("\"\n{\n");
+	textfield_localcmd(&tf_particle);
+	localcmd("}\n");
+
+	sln = strcat("+", pdesc[cureffect].efname);
+	for (i = cureffect + 1; i < numptypes; i+=1)
+	{
+		if (pdesc[i].efname == sln)
+		{
+			localcmd("r_part \"");
+			localcmd(pdesc[i].efname);
+			localcmd("\"\n{\n");
+			localcmd(substring(particlesfile, pdesc[i].start, pdesc[i].end - pdesc[i].start));
+			localcmd("}\n");
+		}
+	}
+	tf_particle.dirty = FALSE;
+	curmodified = TRUE;
+	editor_particles_dirty = TRUE;
+};
+
+//explicit Save button / set switch: apply pending text, then splice-save.
+//Failure is surfaced in the status line and the edit is kept.
+static float() particles_save_now =
+{
+	if (tf_particle.dirty)
+		applyparticles();
+	if (!curmodified)
+	{
+		particles_set_status("Nothing to save (no unsaved edit)", 0);
+		return TRUE;
+	}
+	return saveparticle(particles_loaded_set);
+};
+
+//load a (possibly different) set, saving any unsaved edit to its own set
+//first; if that save fails the switch is refused and the cvar restored.
+static void(string newset) particles_switch_set =
+{
+	if (newset == particles_loaded_set)
+	{
+		if (particles_loaded_ok)
+			return;
+	}
+	if (tf_particle.dirty)
+		applyparticles();
+	if (curmodified)
+	{
+		if (!saveparticle(particles_loaded_set))
+		{
+			cvar_set("ca_particleset", particles_loaded_set);
+			ca_search_text[CA_SLOT_PARTICLE_SET] = particles_loaded_set;
+			particles_set_status("Set switch refused: unsaved edit could not be saved", 2);
+			return;
+		}
+	}
+	cvar_set("ca_particleset", newset);
+	ca_search_text[CA_SLOT_PARTICLE_SET] = newset;
+	particles_list_scroll = 0;
+	if (newset == "")
+		particles_set_status("Particle set unloaded (empty name)", 0);
+	loadparticles(newset);
+};
+
+static float(string name, string filter) particle_match =
+{
+	if (filter == "")
+		return TRUE;
+	if (strstrofs(strtolower(name), strtolower(filter)) >= 0)
+		return TRUE;
+	return FALSE;
 };
 
 float(float keyc, float unic, vector m) editor_particles_key =
 {
-	if (m_y > 16 && m_y < 24 && m_x < 128)
+	//middle mouse: test-spawn trail at cursor. Always consumed here so it
+	//can never fall through to a game target bind (shell also consumes
+	//unclaimed MMB + its keyup; mousedown=3 is cleared by the shell).
+	if (keyc == K_MOUSE3)
 	{
-		string oval = strcat(cvar_string("ca_particleset"));
-		if (keyc == 127)
-			cvar_set("ca_particleset", substring(oval, 0, -2));
-		else if (unic)
-			cvar_set("ca_particleset", strcat(oval, chr2str(unic)));
-		else
-			return FALSE;
-
-		applyparticles();
-		if (curmodified)
-			saveparticle(oval);
-		curmodified = FALSE;
-
-		oval = cvar_string("ca_particleset");
-		loadparticles(oval);
-		return TRUE;
-	}
-
-	if (m_y < 32)
-		return FALSE;
-
-	/*middle mouse*/
-	if (keyc == 514)
-	{
-		mousedown = 3;
-
-		applyparticles();
-	}
-	else if (m_x < 128)
-	{
-		if (keyc == 512)
+		if (!ca_over_panel(m))
 		{
-			float ef, y;
-			ef = cureffect - 10;
-			if (ef < 0)
-				ef = 0;
-			y = 32;
-
-			selecteffect(ef + (m_y - y)/8);
+			mousedown = 3;
+			applyparticles();
 		}
 		return TRUE;
 	}
-	else
+	if (keyc == K_MOUSE1)
+		return FALSE;	//panel clicks consumed by ca_ui widgets in overlay;
+				//world clicks are the shell's (look/place), not ours
+	//typing into the effect body: route by active cursor, not mouse hover,
+	//so moving the mouse away mid-edit does not leak keys to binds.
+	//(Set/search fields are ca_search slots; the shell routes those first.)
+	if (tf_particle.cursorline >= 0)
 	{
-		return textfield_key(&tf_particle, keyc, unic, m - '128 32 0');
+		if (textfield_key(&tf_particle, keyc, unic, m))
+			return TRUE;
 	}
+	if (keyc == K_ESCAPE)
+		return FALSE;	//shell closes the editor
 	return FALSE;
 };
 
 void(vector mousepos) editor_particles_overlay =
 {
-	string n;
-	float ef;
-	vector y;
-	vector col;
-	string setname = cvar_string("ca_particleset");
-	float maxrows;
-	float rows;
+	local float s, rowh, btnh, x, y, w, h, i, ef, shown, total, content_h;
+	local float list_y, list_h, firstrow, rx, rw;
+	local vector pos, size, t, o, tfpos, scol;
+	local string setname, filter;
+	local float ry, bw, gap, k;
+	s = ca_scale_f;
+	rowh = ca_row_h();
+	btnh = ca_btn_h();
 
-	if (!numptypes)
+	//first open: default to haze (275 effects) if no set was chosen
+	if (!particles_init_done)
 	{
-		if (particles_attempted != setname)
+		particles_init_done = TRUE;
+		if (cvar_string("ca_particleset") == "")
+			cvar_set("ca_particleset", "haze");
+		ca_search_text[CA_SLOT_PARTICLE_SET] = cvar_string("ca_particleset");
+		ca_search_cursor[CA_SLOT_PARTICLE_SET] = strlen(ca_search_text[CA_SLOT_PARTICLE_SET]);
+		particles_loaded_set = "";
+	}
+	setname = cvar_string("ca_particleset");
+
+	//set-name field commit: ca_ui unfocuses on Enter/Esc/click-away and the
+	//frozen API cannot tell them apart, so focus-loss with changed text is
+	//the commit (Enter-to-load, never per-keystroke). Load button also works.
+	if (particles_set_focus_seen)
+	{
+		if (ca_search_focus != CA_SLOT_PARTICLE_SET)
 		{
-			if notnull(particles_attempted)
-				strunzone(particles_attempted);
-			particles_attempted = strzone(setname);
-			loadparticles(setname);
+			particles_set_focus_seen = FALSE;
+			if (ca_search_text[CA_SLOT_PARTICLE_SET] != particles_loaded_set)
+				particles_switch_set(ca_search_text[CA_SLOT_PARTICLE_SET]);
+			setname = cvar_string("ca_particleset");
 		}
+	}
+	if (ca_search_focus == CA_SLOT_PARTICLE_SET)
+		particles_set_focus_seen = TRUE;
+
+	//console changed ca_particleset while a set is loaded: reload the new
+	//set (saving/refusing per particles_switch_set), never splice old->new
+	if (setname != particles_loaded_set)
+	{
+		if (ca_search_focus != CA_SLOT_PARTICLE_SET)
+			particles_switch_set(setname);
 	}
 	if (curmodified || tf_particle.dirty)
 		editor_particles_dirty = TRUE;
 	else
 		editor_particles_dirty = FALSE;
-	if (editor_particles_dirty)
-		drawrawstring('0 8 0', "* UNSAVED *", '8 8 0', '1 0 0', 1);
-	if notnull(particles_loaded_path)
-		drawrawstring('128 8 0', sprintf("%s  (%g effects)", particles_loaded_path, (float)numptypes), '8 8 0', '1 1 1', 1);
-	if (!particles_loaded_ok && setname != "")
-		drawrawstring('128 16 0', "SET NOT LOADED - save blocked (type haze for haze.cfg, or a path/name.cfg)", '8 8 0', '1 0 0', 1);
-	else if (particles_overflow)
-		drawrawstring('128 16 0', sprintf("WARNING: %g effects past cap not shown; save preserves file + writes .bak", particles_overflow), '8 8 0', '1 0 0', 1);
-	else if (particles_loaded_ok)
-	{
-		if (particles_loaded_path == "haze.cfg")
-			drawrawstring('128 16 0', "Editing haze.cfg: save splices edited effect only, writes haze.cfg.bak first", '8 8 0', '1 1 0', 1);
-	}
 
+	//--- left panel: set field + Load, search, effect list ---
+	x = 8 * s;
+	y = ca_top_h() + 8 * s;
+	w = 300 * s;
+	h = vidsize_y - ca_top_h() - ca_bottom_h() - 16 * s;
+	pos = [x, y, 0];
+	size = [w, h, 0];
+	ca_panel(pos, size, sprintf("Particles (%i)", numptypes));
+	y += rowh + 6 * s;
+	x += 8 * s;
+	w -= 16 * s;
+	ca_search_field(CA_SLOT_PARTICLE_SET, [x, y, 0], [w - 76 * s, btnh, 0],
+		"set: haze / weapons / path.cfg");
+	if (ca_hovered([x, y, 0], [w - 76 * s, btnh, 0]))
+		ca_tooltip("Particle set name - Enter or Load to switch (no per-keystroke reload)");
+	if (ca_button([x + w - 68 * s, y, 0], [68 * s, btnh, 0], "Load", FALSE, FALSE))
+	{
+		ca_search_focus = -1;
+		particles_set_focus_seen = FALSE;
+		particles_switch_set(ca_search_text[CA_SLOT_PARTICLE_SET]);
+	}
+	y += btnh + 4 * s;
+	if notnull(particles_loaded_path)
+		ca_text([x, y, 0], rowh, ca_clip(strcat(particle_disk_read_path(particles_loaded_path),
+			sprintf("  (%i effects)", numptypes)), w), CA_TEXT_2);
+	else
+		ca_text([x, y, 0], rowh, "No set loaded", CA_WARN);
+	y += rowh;
+	if (!particles_loaded_ok)
+	{
+		if (setname != "")
+			ca_text([x, y, 0], rowh, "SET NOT LOADED - save blocked", CA_DANGER);
+		y += rowh;
+	}
+	else if (particles_overflow)
+	{
+		ca_text([x, y, 0], rowh, sprintf("WARNING: %g effects past cap not shown", particles_overflow), CA_DANGER);
+		y += rowh;
+	}
+	else if (particles_dupes)
+	{
+		ca_text([x, y, 0], rowh, sprintf("WARNING: %g duplicate effect name(s)", particles_dupes), CA_WARN);
+		y += rowh;
+	}
+	ca_search_field(CA_SLOT_PARTICLE_SEARCH, [x, y, 0], [w, btnh, 0],
+		"Search effects...");
+	y += btnh + 4 * s;
+	filter = ca_search_text[CA_SLOT_PARTICLE_SEARCH];
+	if (filter != particles_search_seen)
+	{
+		particles_search_seen = filter;
+		particles_list_scroll = 0;
+	}
+	total = 0;
+	for (i = 0; i < numptypes; i++)
+	{
+		if (particle_match(pdesc[(int)i].efname, filter))
+			total += 1;
+	}
+	list_y = y;
+	list_h = pos_y + size_y - y - 8 * s;
+	if (list_h < rowh * 3)
+		list_h = rowh * 3;
+	content_h = total * rowh;
+	ca_list_begin("pt_effects", [x, list_y, 0], [w, list_h, 0], content_h, particles_list_scroll);
+	firstrow = floor(particles_list_scroll / rowh);
+	shown = 0;
+	ef = 0;
+	for (i = 0; i < numptypes; i++)
+	{
+		if (!particle_match(pdesc[(int)i].efname, filter))
+			continue;
+		if (ef >= firstrow)
+		{
+			ry = list_y + ef * rowh - particles_list_scroll;
+			if (ry < list_y + list_h)
+			{
+				if (ry + rowh > list_y)
+				{
+					if (ca_row([x, ry, 0], [w - 12 * s, rowh, 0],
+						pdesc[(int)i].efname, i == cureffect))
+						selecteffect(i);
+					shown += 1;
+				}
+			}
+		}
+		ef += 1;
+	}
+	if (total == 0)
+		ca_text([x, list_y, 0], rowh, "No effects match", CA_TEXT_2);
+	ca_list_end([x, list_y, 0], [w, list_h, 0], content_h, particles_list_scroll);
+
+	//--- right panel: grouped inspector + body textfield + Test/Save ---
+	rx = 316 * s;
+	rw = 560 * s;
+	if (rx + rw > vidsize_x - 8 * s)
+		rw = vidsize_x - 8 * s - rx;
+	if (rw < 320 * s)
+		rw = 320 * s;
+	pos = [rx, ca_top_h() + 8 * s, 0];
+	size = [rw, h, 0];
+	if (cureffect >= 0 && cureffect < numptypes)
+		ca_panel(pos, size, sprintf("Effect: %s", pdesc[cureffect].efname));
+	else
+		ca_panel(pos, size, "Effect: none");
+	x = rx + 8 * s;
+	w = rw - 16 * s;
+	y = pos_y + rowh + 6 * s;
+	//group: identity
+	if (cureffect >= 0 && cureffect < numptypes)
+	{
+		ca_text([x, y, 0], rowh, sprintf("#%i of %i%s%s", (int)cureffect + 1i, numptypes,
+			particle_is_dupe(cureffect) ? "  DUPLICATE NAME" : "",
+			(curmodified || tf_particle.dirty) ? "  *UNSAVED*" : ""),
+			particle_is_dupe(cureffect) ? CA_WARN : CA_TEXT_1);
+	}
+	else
+		ca_text([x, y, 0], rowh, "Click an effect in the list", CA_TEXT_2);
+	y += rowh;
+	ca_text([x, y, 0], rowh, "Body (r_part keys - click to edit, MMB previews):", CA_TEXT_2);
+	y += rowh;
+	//body textfield; panel click places the cursor via the recorded click
+	{
+		tfpos = [x, y, 0];
+		if (ca_click_pending)
+		{
+			if (ca_in_rect(tfpos, [w, h * 0.55, 0], ca_click_pos))
+			{
+				if (ca_search_focus < 0)
+				{
+					textfield_key(&tf_particle, K_MOUSE1, 0, ca_click_pos - tfpos);
+					ca_click_pending = FALSE;
+				}
+			}
+		}
+		textfield_draw(tfpos, &tf_particle, &fields[0]);
+		y += h * 0.55;
+	}
+	//group: quick-insert common keys
+	ca_text([x, y, 0], rowh, "Insert key:", CA_TEXT_2);
+	y += rowh;
+	{
+		gap = 4 * s;
+		bw = (w - gap * 4) / 5;
+		for (k = 0; k < 5; k++)
+		{
+			if (ca_button([x + k * (bw + gap), y, 0], [bw, btnh, 0],
+				ca_clip(particles_insert_keys[(int)k], bw - 8 * s), FALSE, FALSE))
+			{
+				if (cureffect >= 0 && cureffect < numptypes)
+				{
+					if (tf_particle.linecount < TEXTFIELD_LINES)
+					{
+						tf_particle.lines[tf_particle.linecount] = strzone(particles_insert_keys[(int)k]);
+						tf_particle.linecount += 1;
+						tf_particle.cursorline = tf_particle.linecount - 1;
+						tf_particle.cursorcol = strlen(particles_insert_keys[(int)k]);
+						tf_particle.dirty = TRUE;
+					}
+					else
+						particles_set_status("Insert blocked: 200-line cap", 2);
+				}
+			}
+		}
+		y += btnh + 6 * s;
+		//group: test / save (big Test button)
+		if (ca_button([x, y, 0], [w * 0.58, btnh * 1.8, 0], "TEST EFFECT (MMB trail)", FALSE, FALSE))
+		{
+			if (cureffect >= 0 && cureffect < numptypes)
+			{
+				applyparticles();
+				t = unproject((vidsize * 0.5) + '0 0 8192');
+				o = unproject(vidsize * 0.5);
+				traceline(o, t, TRUE, world);
+				pointparticles(particleeffectnum(pdesc[cureffect].efname),
+					trace_endpos + trace_plane_normal * 4, '0 0 -1', 1);
+				particles_set_status(strcat("Tested ", pdesc[cureffect].efname), 0);
+			}
+		}
+		if (ca_button([x + w * 0.58 + gap, y, 0], [w * 0.42 - gap, btnh * 1.8, 0],
+			"SAVE SET", editor_particles_dirty, FALSE))
+			particles_save_now();
+		if (ca_hovered([x + w * 0.58 + gap, y, 0], [w * 0.42 - gap, btnh * 1.8, 0]))
+		{
+			if notnull(particles_loaded_path)
+				ca_tooltip(strcat("Splice-save to ", particle_disk_write_path(particles_loaded_path),
+					" (+.bak); copy over ", particle_disk_read_path(particles_loaded_path)));
+		}
+		y += btnh * 1.8 + 6 * s;
+	}
+	if (particles_status != "")
+	{
+		scol = CA_TEXT_1;
+		if (particles_status_kind == 1)
+			scol = CA_OK;
+		if (particles_status_kind == 2)
+			scol = CA_DANGER;
+		ca_text([x, y, 0], rowh, ca_clip(particles_status, w), scol);
+		y += rowh;
+	}
+	ca_text([x, y, 0], rowh, "Switching effect auto-saves an unsaved edit; unedited = no save.", CA_TEXT_2);
+
+	//MMB test-spawn trail (mousedown=3 claimed in editor_particles_key)
 	if (mousedown == 3 && cureffect >= 0 && cureffect < numptypes)
 	{
-		vector t = unproject(mousepos + '0 0 8192');
-		vector o = unproject(mousepos);
+		t = unproject(mousepos + '0 0 8192');
+		o = unproject(mousepos);
 		traceline(o, t, TRUE, world);
-
 		trace_endpos += trace_plane_normal * 4;
 		if (!ptrailent)
 		{
 			ptrailent = spawn();
 			ptrailent.origin = trace_endpos;
-
 			pointparticles(particleeffectnum(pdesc[cureffect].efname), trace_endpos, '0 0 -1', 1);
 		}
-		
-		//fixme: should ONLY be done if we started dragging.
 		trailparticles(particleeffectnum(pdesc[cureffect].efname), ptrailent, ptrailent.origin, trace_endpos);
 		ptrailent.origin = trace_endpos;
 	}
-	else	if (ptrailent)
+	else if (ptrailent)
 	{
 		remove(ptrailent);
 		ptrailent = world;
 	}
-
-	if (mousepos_y > 16 && mousepos_y < 24 && mousepos_x < 128)
-		drawstring('0 16 0', strcat(setname, ((time*4)&1)?"^1\x0b":""), '8 8 0', '1 1 1', 1, 0);
-	else
-		drawstring('0 16 0', ((setname=="")?"NO SET LOADED":setname), '8 8 0', '1 1 1', 1, 0);
-
-	ef = cureffect - 10;
-	if (ef < 0)
-		ef = 0;
-	maxrows = floor((vidsize_y - 40) / 8);
-	if (maxrows < 10)
-		maxrows = 10;
-	rows = 0;
-	y = '0 32 0';
-	for (; ; ef+=1)
-	{
-		if (ef >= numptypes)
-			break;
-		if (rows >= maxrows)
-			break;
-		rows += 1;
-		n = pdesc[ef].efname;
-
-		col = '1 1 1';
-		if (ef == cureffect)
-			col = '1 0 0';
-		drawrawstring(y, n, '8 8 0', col, 1, 0);
-		y_y += 8;
-	}
-
-	textfield_draw('128 32 0', &tf_particle, &fields[0]);
 };

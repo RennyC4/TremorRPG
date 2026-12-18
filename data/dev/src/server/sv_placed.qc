@@ -2,11 +2,12 @@
 //
 // World editing is done locally only (Jeremy): the editor palette places real
 // server entities on the Elderfen heightmap, persisted to
-// data/area_ents/elderfen/placed.ent so they survive restarts and can be
-// committed with the rest of the world. fopen paths here are gamedir-relative
-// (data/ is the gamedir), the same convention LoadEntityFile uses for
-// "area_ents/elderfen/*.ent", so "area_ents/elderfen/placed.ent" on disk is
-// data/area_ents/elderfen/placed.ent in the repo.
+// data/data/area_ents/elderfen/placed.ent so they survive restarts and can be
+// committed with the rest of the world. QC fopen is sandboxed under
+// <gamedir>/data/ (QC_FixFileName prefixes "data/"), so writing
+// "area_ents/elderfen/placed.ent" lands in repo data/data/area_ents/... and
+// reading it finds that shadow first, falling back to the repo seed at
+// data/area_ents/elderfen/placed.ent. Commit the data/data/ copy.
 //
 // Gate: server developer > 0 only. The live server never runs developer, so
 // placement is inert there. Client developer state is never trusted. The
@@ -205,7 +206,7 @@ float() Placed_Save =
 	f = fopen(SaveFile_TempName(PLACED_FILE), FILE_WRITE);
 	if (f < 0)
 	{
-		print(strcat("Placed: cannot open temp file for ", PLACED_FILE, " (data/area_ents/elderfen/placed.ent)\n"));
+		print(strcat("Placed: cannot open temp file for ", PLACED_FILE, " (data/data/area_ents/elderfen/placed.ent)\n"));
 		return FALSE;
 	}
 	fputs(f, header);
@@ -345,7 +346,7 @@ void() Placed_Load =
 	data = ReadFileToString(PLACED_FILE);
 	if (data == "")
 	{
-		print("Placed: no placed.ent yet (data/area_ents/elderfen/placed.ent), starting empty\n");
+		print("Placed: no placed.ent yet (data/data/area_ents/elderfen/placed.ent), starting empty\n");
 		return;
 	}
 	// header: NEXT_ID / CHECKSUM are advisory (hand edits are expected locally)
@@ -429,7 +430,7 @@ void() Placed_Load =
 		if (digest_hex("SHA2-256", data) != want_sum)
 			print("Placed: placed.ent checksum differs (hand-edited or older format), loaded anyway\n");
 	}
-	print(sprintf("Placed: %g entities loaded from data/area_ents/elderfen/placed.ent\n", placed_count));
+	print(sprintf("Placed: %g entities loaded from data/data/area_ents/elderfen/placed.ent\n", placed_count));
 };
 
 void(entity player, string ack) Placed_SendList =
@@ -596,7 +597,7 @@ void(float tmpl, vector org, float yaw) CSEv_PlaceEnt_fvf =
 	}
 	if (!Placed_Save())
 	{
-		Placed_SendList(self, sprintf("Placed %s #%g but SAVE FAILED - check data/area_ents/elderfen/placed.ent is writable", placed_templates[tmpl].label, rec->id));
+		Placed_SendList(self, sprintf("Placed %s #%g but SAVE FAILED - check data/data/area_ents/elderfen/placed.ent is writable", placed_templates[tmpl].label, rec->id));
 		return;
 	}
 	print(sprintf("Placed: %s #%g at %v yaw %g\n", placed_templates[tmpl].label, rec->id, org, rec->yaw));
@@ -688,5 +689,5 @@ void() CSEv_PlaceList =
 	}
 	if (!Placed_FloodOk(self))
 		return;
-	Placed_SendList(self, sprintf("Placed: %g live entities (data/area_ents/elderfen/placed.ent)", placed_count));
+	Placed_SendList(self, sprintf("Placed: %g live entities (data/data/area_ents/elderfen/placed.ent)", placed_count));
 };

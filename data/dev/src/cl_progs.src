@@ -10,6 +10,7 @@ enums.qc
 sh_daynight.qc
 
 client/csaddon/csfixups.qc
+client/csaddon/ca_ui.qc
 client/csaddon/editor_lights.qc
 client/csaddon/editor_terrain.qc
 client/csaddon/editor_brushes.qc

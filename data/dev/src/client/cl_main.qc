@@ -280,6 +280,8 @@ float(string key, string val) find_player_id =
 // Initialization
 noref void(float apiver, string enginename, float enginever) CSQC_Init =
 {
+    ca_shell_init(); // CSAddon editor: csfixups pointers, *_editor aliases, brush commands (csaddon.qc)
+
     ZoneName_alpha = spawn();
 
     // Default fonts
@@ -463,6 +465,8 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	LocalPlayer_StepSmooth();
 	LocalPlayer_ViewHeightSmooth();
 
+	ca_shell_gate(); // CSAddon: clamp ca_editormode, clean up if developer/ca_show went off (csaddon.qc)
+
 	//================
 	// DEVELOPER MODE: used for terrain editing
 	//================
@@ -473,6 +477,18 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 		setproperty(VF_DRAWENGINESBAR, 0);
 		setproperty(VF_DRAWCROSSHAIR, 1);
+
+		// Essential init the normal path does below must not be skipped
+		// just because developer was on from login: screen size, the
+		// frame counter + haze.cfg exec, and voice on/off enforcement.
+		// HUD/weather/water/day-night stay skipped on purpose (stable
+		// editing light, no HUD under the editor shell).
+		g_width = width;
+		g_height = height;
+		framecount = framecount + 1;
+		if (framecount == 10)
+			localcmd("exec haze.cfg\n");
+		Voice_Update(); // voice chat on/off enforcement (cl_voice.qc)
 
 		// Render the world
 		addentities(MASK_VIEWMODEL | MASK_ENGINE);
@@ -614,8 +630,14 @@ float(string strCommand) CSQC_ConsoleCommand =
 {
 	tokenize(strCommand);
 
-	// Chat keys: Enter, "/" (cl_chat.qc). Before the developer check, so chat works in developer mode too
-	if (ChatInput_Command(argv(0)))
+	// Chat keys: Enter, "/" (cl_chat.qc). Before the developer check, so chat works in developer mode too -
+	// but not while the CSAddon editor is open, where Enter/"/" belong to editor text fields (csaddon.qc)
+	if (ca_editor_open())
+	{
+		if (argv(0) == "chat_open" || argv(0) == "chat_slash" || argv(0) == "chat_reply")
+			return TRUE; // consumed: close the editor to chat
+	}
+	else if (ChatInput_Command(argv(0)))
 		return TRUE;
 
 	// Player physics settings as received from the server (sh_physics.qc)
@@ -720,12 +742,16 @@ float(string strCommand) CSQC_ConsoleCommand =
 
 float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 {
-	// Chat scrollback (cl_chat.qc): the wheel over the chat box, or anywhere while typing
-	if (Chat_ScrollInput(evtype, scanx))
+	// Chat scrollback (cl_chat.qc): the wheel over the chat box, or anywhere while typing.
+	// Not while the CSAddon editor is open: the wheel belongs to editor lists there.
+	if (!ca_editor_open())
 	{
-		last_input_time = time;
-		player_idle = FALSE;
-		return TRUE;
+		if (Chat_ScrollInput(evtype, scanx))
+		{
+			last_input_time = time;
+			player_idle = FALSE;
+			return TRUE;
+		}
 	}
 
 	// Typing in the chat input box (cl_chat.qc): keys type instead of running their binds.
@@ -738,7 +764,21 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	}
 
 	if (cvar("developer") > 0) // Terrain editor
-		return wrap_InputEvent(evtype, scanx, chary);
+	{
+		last_input_time = time;
+		player_idle = FALSE;
+		// +voip mic-open state (cl_voice.qc) still tracks in the editor,
+		// unless the key is being typed into an editor text field
+		if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
+		{
+			if (getkeybind(scanx) == "+voip")
+			{
+				if (!ca_typing_context())
+					Voice_PTTKey(evtype == IE_KEYDOWN);
+			}
+		}
+		return wrap_InputEvent(evtype, scanx, chary, devid);
+	}
 
 	last_input_time = time;
 	player_idle = FALSE;
