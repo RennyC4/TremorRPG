@@ -310,7 +310,19 @@ typedef struct
 	vector rel[EE_PREFAB_ITEM_MAX];	//relative to prefab centroid
 	vector ang[EE_PREFAB_ITEM_MAX];
 } ee_prefab_t;
-static ee_prefab_t ee_prefabs[EE_PREFAB_MAX];
+//dynamically allocated: a static ee_prefabs[64] of nested [128] arrays
+//generates a named globaldef per element (~33k defs, ~0.8MB of string
+//table) and blew fteqcc's -max_strings limit. Same for ee_area_ent and
+//ee_tmpl_ent below - keep big struct arrays behind memalloc.
+static ee_prefab_t *ee_prefabs;
+void() ee_prefabs_ensure =
+{
+	if (!ee_prefabs)
+	{
+		ee_prefabs = memalloc(sizeof(ee_prefab_t) * EE_PREFAB_MAX);
+		memfill8((__variant*)ee_prefabs, 0, sizeof(ee_prefab_t) * EE_PREFAB_MAX);
+	}
+};
 static int ee_nprefabs;
 static float ee_prefabs_loaded;
 var int ee_prefab_sel = -1;
@@ -397,7 +409,15 @@ int bbox_line_idxs[] =
 	0,4, 3,7, 2,6, 1,5
 };
 
-static entedit_t ee_area_ent[512];	//preview model/bbox per area record
+static entedit_t *ee_area_ent;	//preview model/bbox per area record (memalloc, see ee_prefabs)
+void() ee_area_ent_ensure =
+{
+	if (!ee_area_ent)
+	{
+		ee_area_ent = memalloc(sizeof(entedit_t) * 512);
+		memfill8((__variant*)ee_area_ent, 0, sizeof(entedit_t) * 512);
+	}
+};
 static entedit_t *editents;
 static int numents;
 static int editents_cap;
@@ -1999,7 +2019,7 @@ float() ee_client_overworld =
 	return FALSE;
 };
 
-entedit_t ee_tmpl_ent[64];
+entedit_t *ee_tmpl_ent;	//memalloc'd in ee_template_ent (see ee_prefabs)
 static float ee_tmpl_built[64];
 
 //preview ent (model/bbox/colour) for a palette template, built once
@@ -2011,7 +2031,12 @@ entedit_t*(int tmpl) ee_template_ent =
 	if (tmpl >= ee_templates.length)
 		return 0;
 	if (tmpl >= 64)
-		return 0;	//ee_tmpl_ent[] size
+		return 0;	//ee_tmpl_ent capacity
+	if (!ee_tmpl_ent)
+	{
+		ee_tmpl_ent = memalloc(sizeof(entedit_t) * 64);
+		memfill8((__variant*)ee_tmpl_ent, 0, sizeof(entedit_t) * 64);
+	}
 	if (!ee_tmpl_built[tmpl])
 	{
 		ee_ensure_tempent();
@@ -2977,6 +3002,7 @@ void(int ai) ee_area_build_preview =
 	local int f, fcount;
 	if (ai < 0 || ai >= 512)
 		return;
+	ee_area_ent_ensure();
 	ent = &ee_area_ent[ai];
 	if (ent->fields)
 		hash_destroytab(ent->fields);
@@ -4347,6 +4373,7 @@ void() ee_prefabs_load =
 	local filestream fh;
 	local string line;
 	local int cur, fcount, declared, skipped;
+	ee_prefabs_ensure();
 	if (ee_prefabs_loaded)
 		return;
 	if (gettime(0) < ee_prefabs_retry_after)
@@ -4443,6 +4470,7 @@ void() ee_prefab_save_selection =
 	local vector centroid;
 	local string name;
 	ee_prefabs_load();
+	ee_prefabs_ensure();	//load may bail on missing file before allocating readers expect
 	ee_sel_reconcile();
 	n = ee_sel_count_kind(1);
 	notplaced = ee_sel_count - n;
