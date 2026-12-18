@@ -90,12 +90,14 @@ typedef struct
 	int tmpl;
 	vector org;
 	float yaw;
+	string keys;	//inner .ent key text from server (inspector values)
 } ee_placed_t;
 static ee_placed_t ee_placed[1000];
 static int ee_nplaced;
 
 //placed undo: kind 1 = placed (undo deletes), 2 = deleted (undo re-places),
-//3 = moved/rotated (undo moves back to org/yaw)
+//3 = moved/rotated (undo moves back to org/yaw),
+//4 = key edited (undo re-sends PlaceSetKey with the old value)
 typedef struct
 {
 	int kind;
@@ -103,6 +105,8 @@ typedef struct
 	int tmpl;
 	vector org;
 	float yaw;
+	string key;
+	string value;
 } ee_pundo_t;
 static ee_pundo_t ee_pundo[64];
 static int ee_pundo_count;
@@ -303,6 +307,20 @@ struct
 	{"Fishing node",		"classname misc_fishing_node level 0"},
 	{"Barrel",			"classname misc_barrel angle 0"},
 	{"Misc model (candle)",		"classname misc_model model models/candle.glb angle 0"},
+	{"Wall torch 1",		"classname misc_walltorch1 angle 0"},
+	{"Wall torch 2",		"classname misc_walltorch2 angle 0"},
+	{"Dynamic light",		"classname set_dlight style 1 color \"1 0.333 0\" light_lev 300 spawnflags 0"},
+	{"Fountain particles",	"classname part_fountain"},
+	{"Monster goblin chief",	"classname set_monster model models/goblin_chief_m.glb angles \"0 0 0\" displayname \"Goblin Chief\" monster_id goblin_chief max_health 240 level 16 exp 320 exp_min 220 gold 140 gold_min 90 attack_power_min 48 attack_power_max 64 respawn_finished 3600 speed 17 noise monsters/goblin_chief_sight1.wav noise1 monsters/goblin_chief_attack1.wav noise2 monsters/goblin_chief_pain1.wav noise3 monsters/goblin_chief_death1.wav attack_speed 1.4 attack_length 64 turn_speed 30 canbackstab 1 gender Male main_hand \"Wood Club\" off_hand \"Broken Buckler\" attack_type 3 dodge_chance 0.15 block_chance 0.25 blockvalue 4 loottable goblin_chief ai_leash_dist 384 ai_move_dist 64 sight_range 1020 spell_name thorn spell_power_min 16 spell_power_max 24 spell_range 460 spell_cooldown 10 spell_cast_time 1.6"},
+	{"NPC wizard (Sarzac)",	"classname set_npc model models/wizard_f.glb netname Sarzac part_vfx 1 angle 0"},
+	{"Chair",		"classname misc_model model models/chair1.glb angle 0"},
+	{"Table",		"classname misc_model model models/table1.glb angle 0"},
+	{"Bed",		"classname misc_model model models/bed.glb angle 0"},
+	{"Stone bench",		"classname misc_model model models/stonebench.glb angle 0"},
+	{"Sign",		"classname misc_model model models/sign.glb angle 0"},
+	{"Candelabra",		"classname misc_model model models/candelabra.glb angle 0"},
+	{"Ceiling lantern",		"classname misc_model model models/lanternceil.glb angle 0"},
+	{"Ceiling chain",		"classname misc_model model models/chainceil.glb angle 0"},
 };
 
 //undo/redo: snapshot = reforment() text of the entity, "" = slot empty/deleted
@@ -1495,8 +1513,8 @@ float() ee_client_overworld =
 	return FALSE;
 };
 
-entedit_t ee_tmpl_ent[16];
-static float ee_tmpl_built[16];
+entedit_t ee_tmpl_ent[64];
+static float ee_tmpl_built[64];
 
 //preview ent (model/bbox/colour) for a palette template, built once
 entedit_t*(int tmpl) ee_template_ent =
@@ -1506,7 +1524,7 @@ entedit_t*(int tmpl) ee_template_ent =
 		return 0;
 	if (tmpl >= ee_templates.length)
 		return 0;
-	if (tmpl >= 16)
+	if (tmpl >= 64)
 		return 0;	//ee_tmpl_ent[] size
 	if (!ee_tmpl_built[tmpl])
 		ee_ensure_tempent();
@@ -1546,6 +1564,8 @@ void(int kind, int id, int tmpl, vector org, float yaw) ee_pundo_push =
 	ee_pundo[ee_pundo_count].tmpl = tmpl;
 	ee_pundo[ee_pundo_count].org = org;
 	ee_pundo[ee_pundo_count].yaw = yaw;
+	ee_pundo[ee_pundo_count].key = "";
+	ee_pundo[ee_pundo_count].value = "";
 	ee_pundo_count++;
 };
 
@@ -1662,6 +1682,11 @@ void() ee_placed_undo =
 		sendevent("PlaceEnt", "fvf", (float)u.tmpl, u.org, u.yaw);
 		ee_status("Undo delete (re-place)");
 	}
+	else if (u.kind == 4)
+	{
+		sendevent("PlaceSetKey", "fss", (float)u.id, u.key, u.value);
+		ee_status(sprintf("Undo #%i %s = %s", u.id, u.key, u.value));
+	}
 	else
 	{
 		i = ee_placed_index(u.id);
@@ -1673,6 +1698,99 @@ void() ee_placed_undo =
 		sendevent("PlaceMove", "fvf", (float)u.id, u.org, u.yaw);
 		ee_status(sprintf("Undo move #%i", u.id));
 	}
+};
+
+//--- placed inspector key editing ------------------------------------------
+//editfieldtype 3 = editing a placed entity's key value (editkey/editbuf/
+//editcursor shared with map-entity editing; commit sends PlaceSetKey,
+//server validates against its whitelist, respawns + saves placed.ent).
+
+//value of key in a placed record's key text, "" if absent
+string(int pi, string key) ee_placed_get =
+{
+	local string keys, prefix, line;
+	local float pos, nl;
+	if (pi < 0)
+		return "";
+	keys = ee_placed[pi].keys;
+	prefix = strcat("\"", key, "\" \"");
+	pos = 0;
+	while (pos < strlen(keys))
+	{
+		nl = strstrofs(keys, "\n", pos);
+		if (nl < 0)
+		{
+			line = substring(keys, pos, -1);
+			pos = strlen(keys);
+		}
+		else
+		{
+			line = substring(keys, pos, nl - pos);
+			pos = nl + 1;
+		}
+		if (substring(line, 0, strlen(prefix)) == prefix)
+			return substring(line, strlen(prefix), strlen(line) - strlen(prefix) - 1);
+	}
+	return "";
+};
+
+//mirror of the server whitelist (sv_placed.qc Placed_KeyCheck): only these
+//rows are clickable in the placed inspector
+float(string key) ee_placed_editable =
+{
+	if (key == "displayname" || key == "netname" || key == "monster_id" ||
+		key == "loottable" || key == "main_hand" || key == "off_hand" ||
+		key == "gender" || key == "model" || key == "max_health" ||
+		key == "level" || key == "type" || key == "exp" || key == "exp_min" ||
+		key == "gold" || key == "gold_min" || key == "attack_power_min" ||
+		key == "attack_power_max" || key == "attack_speed" ||
+		key == "attack_length" || key == "attack_type" || key == "speed" ||
+		key == "turn_speed" || key == "respawn_finished" ||
+		key == "dodge_chance" || key == "block_chance" || key == "canbackstab" ||
+		key == "sight_range" || key == "ai_leash_dist" || key == "ai_move_dist" ||
+		key == "scale" || key == "alpha" || key == "light_lev" ||
+		key == "style" || key == "spawnflags" || key == "color" ||
+		key == "part_vfx" || key == "blockvalue" || key == "spell_name" ||
+		key == "spell_power_min" || key == "spell_power_max" ||
+		key == "spell_range" || key == "spell_cooldown" || key == "spell_cast_time")
+		return TRUE;
+	return FALSE;
+};
+
+void(string key) ee_begin_placed_edit =
+{
+	local int pi;
+	pi = ee_placed_index(ee_placed_sel);
+	if (pi < 0)
+		return;
+	editkey = key;
+	editbuf = ee_placed_get(pi, key);
+	editcursor = strlen(editbuf);
+	editfieldtype = 3;
+};
+
+float() ee_commit_placed_value =
+{
+	local int pi;
+	pi = ee_placed_index(ee_placed_sel);
+	if (pi < 0)
+	{
+		editfieldtype = 0;
+		return FALSE;
+	}
+	if (editbuf == ee_placed_get(pi, editkey))
+	{
+		editfieldtype = 0;
+		return TRUE; //unchanged: nothing sent
+	}
+	ee_pundo_push(4, ee_placed[pi].id, ee_placed[pi].tmpl,
+		ee_placed[pi].org, ee_placed[pi].yaw);
+	ee_pundo[ee_pundo_count - 1].key = editkey;
+	ee_pundo[ee_pundo_count - 1].value = ee_placed_get(pi, editkey);
+	sendevent("PlaceSetKey", "fss", (float)ee_placed[pi].id, editkey, editbuf);
+	ee_status(sprintf("Setting #%i %s = %s...", ee_placed[pi].id, editkey, editbuf));
+	editfieldtype = 0;
+	return TRUE;
 };
 
 //CSQC_PLACED packet (sv_placed.qc): ack + chunked placed list
@@ -1691,12 +1809,14 @@ void() ee_parse_placed =
 		local float pid, pyaw;
 		local int ptmpl;
 		local vector porg;
+		local string pkeys;
 		pid = readfloat();
 		ptmpl = readbyte();
 		porg_x = readcoord();
 		porg_y = readcoord();
 		porg_z = readcoord();
 		pyaw = readfloat();
+		pkeys = readstring(); //always read: skipping desyncs the packet
 		if (ptmpl < 0)
 			continue;
 		if (ptmpl >= ee_templates.length)
@@ -1707,6 +1827,7 @@ void() ee_parse_placed =
 			ee_placed[ee_nplaced].tmpl = ptmpl;
 			ee_placed[ee_nplaced].org = porg;
 			ee_placed[ee_nplaced].yaw = pyaw;
+			ee_placed[ee_nplaced].keys = pkeys;
 			ee_nplaced++;
 		}
 	}
@@ -2007,6 +2128,8 @@ float() ee_finish_edit =
 {
 	if (!editfieldtype)
 		return TRUE;
+	if (editfieldtype == 3)
+		return ee_commit_placed_value();
 	if (editfieldtype == 2)
 		return ee_commit_value(FALSE);
 	//key name not confirmed with Enter: abandon it, entity untouched
@@ -2023,6 +2146,11 @@ void() ee_cancel_edit =
 	if (!editfieldtype)
 	{
 		ee_clear_edit();
+		return;
+	}
+	if (editfieldtype == 3)
+	{
+		ee_clear_edit(); //placed value edit: nothing was sent yet
 		return;
 	}
 	idx = editbeforeent;
@@ -2309,10 +2437,13 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 	//--- text editing (buffered: editbuf only, commit on Enter) ---
 	if (editfieldtype)
 	{
-		if (!ee_valid(editbeforeent))
+		if (editfieldtype != 3)
 		{
-			ee_clear_edit();
-			return TRUE;
+			if (!ee_valid(editbeforeent))
+			{
+				ee_clear_edit();
+				return TRUE;
+			}
 		}
 		if (editcursor > strlen(editbuf))
 			editcursor = strlen(editbuf);
@@ -2354,7 +2485,12 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 			}
 			else if (editbuf == "")
 			{
-				if (editfieldtype == 1)
+				if (editfieldtype == 3)
+				{
+					//placed keys cannot be deleted live; empty commits
+					//are refused server-side for string keys
+				}
+				else if (editfieldtype == 1)
 				{
 					if (editkey == "")
 						ee_cancel_edit();
@@ -2396,6 +2532,8 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 			}
 			if (editfieldtype == 1)
 				ee_commit_keyname();
+			else if (editfieldtype == 3)
+				ee_commit_placed_value();
 			else
 				ee_commit_value(TRUE);
 			return TRUE;
@@ -2910,12 +3048,14 @@ string() ee_bottom_hint =
 			ee_templates[ee_ghost_tmpl].label, ee_ghost_yaw);
 	if (editfieldtype == 1)
 		return "Editing key name: Enter edits its value, Esc cancels (nothing sent yet)";
+	if (editfieldtype == 3)
+		return sprintf("Editing placed %s: Enter commits (respawns + saves), Esc cancels", editkey);
 	if (editfieldtype == 2)
 		return sprintf("Editing %s: Enter commits once, Esc cancels, Backspace on empty deletes key", editkey);
 	if (palette_open)
 		return "Palette hotkeys live: 1-9/0 pick, Esc/P close - or click a template";
 	if (ee_placed_sel >= 0)
-		return "Placed: arrows nudge, PgUp/Dn Z, ,/. rotate, M move to mouse, Backspace x2 delete, Ctrl+Z undo";
+		return "Placed: click a value to edit (max_health, level...), arrows nudge, ,/. rotate, M move, Backspace x2 delete";
 	if (ee_valid(selectedent))
 		return "M move  I clone  ,/. rotate  arrows nudge  PgUp/Dn Z  G snap  Backspace x2 delete  X export";
 	return "Click an entity to select - P palette - Tab panels - ? shortcuts";
@@ -2939,10 +3079,10 @@ float() ee_right_w =
 };
 
 //palette display order, grouped (template indices into ee_templates)
-static int ee_pal_order[] = {0, 1, 2, 3, 6, 4, 5, 10, 11, 12, 13, 7, 8, 9, 14, 15};
-static string ee_pal_groups[] = {"NPCs", "Monsters", "Nature", "Props"};
-static int ee_pal_group_first[] = {0, 5, 7, 11};
-static int ee_pal_group_count[] = {5, 2, 4, 5};
+static int ee_pal_order[] = {0, 1, 2, 3, 21, 6, 4, 5, 20, 10, 11, 12, 13, 7, 8, 9, 14, 15, 22, 23, 24, 25, 26, 27, 28, 29, 16, 17, 18, 19};
+static string ee_pal_groups[] = {"NPCs", "Monsters", "Nature", "Props", "Lights / FX"};
+static int ee_pal_group_first[] = {0, 6, 9, 13, 26};
+static int ee_pal_group_count[] = {6, 3, 4, 13, 4};
 
 float(string hay, string needle) ee_match =
 {
@@ -3541,12 +3681,93 @@ void(vector pos, vector size) ee_draw_inspector =
 		}
 		if (ee_placed_sel >= 0)
 		{
+			//editable key rows from the server-sent key text; commit
+			//respawns the entity (full health) and saves placed.ent
+			local int pi, nrows, r;
+			local string keys, line, kname;
+			local float pos2, nl2, q2;
+			pi = ee_placed_index(ee_placed_sel);
+			if (pi < 0)
+				return;
 			ca_text([pos_x + 8 * ca_scale_f, y, 0], rowh,
-				"Live placed entity (saved server-side).", CA_TEXT_1);
+				"Live placed entity - click a value to edit.", CA_TEXT_1);
 			ca_text([pos_x + 8 * ca_scale_f, y + rowh, 0], rowh,
-				"Arrows nudge, PgUp/Dn Z, ,/. rotate,", CA_TEXT_2);
-			ca_text([pos_x + 8 * ca_scale_f, y + rowh * 2, 0], rowh,
-				"M moves to mouse, Backspace x2 deletes.", CA_TEXT_2);
+				"Enter commits: respawns + saves placed.ent.", CA_TEXT_2);
+			y += rowh * 2 + 4 * ca_scale_f;
+			body_h -= rowh * 2 + 4 * ca_scale_f;
+			//collect editable keys in file order into the row arrays
+			ee_nrows = 0;
+			keys = ee_placed[pi].keys;
+			pos2 = 0;
+			while (pos2 < strlen(keys))
+			{
+				nl2 = strstrofs(keys, "\n", pos2);
+				if (nl2 < 0)
+				{
+					line = substring(keys, pos2, -1);
+					pos2 = strlen(keys);
+				}
+				else
+				{
+					line = substring(keys, pos2, nl2 - pos2);
+					pos2 = nl2 + 1;
+				}
+				if (substring(line, 0, 1) != "\"")
+					continue;
+				q2 = strstrofs(line, "\"", 1);
+				if (q2 < 0)
+					continue;
+				kname = substring(line, 1, q2 - 1);
+				if (ee_placed_editable(kname))
+					ee_addrow(1, kname, "");
+			}
+			nrows = ee_nrows;
+			content_h = nrows * rowh;
+			ca_list_begin("ee_pinsp", [pos_x, y, 0], [size_x, body_h, 0],
+				content_h, ee_insp_scroll);
+			labelw = 118 * ca_scale_f;
+			for (r = 0; r < nrows; r++)
+			{
+				local float ry, editing;
+				ry = y + r * rowh - ee_insp_scroll;
+				if (ry < y)
+					continue;
+				if (ry + rowh > y + body_h)
+					continue;
+				value = ee_placed_get(pi, ee_row_key[r]);
+				editing = FALSE;
+				if (editfieldtype == 3)
+				{
+					if (editkey == ee_row_key[r])
+						editing = TRUE;
+				}
+				if (editing)
+					value = editbuf;
+				ca_text([pos_x + 8 * ca_scale_f, ry, 0], rowh,
+					ca_clip(ee_row_key[r], labelw - 12 * ca_scale_f),
+					editing ? CA_GOLD : CA_TEXT_2);
+				if (ca_field([pos_x + labelw, ry + 1, 0],
+					[size_x - labelw - 20 * ca_scale_f, rowh - 2, 0],
+					value, editing, editcursor, ""))
+				{
+					if (!editing)
+					{
+						if (editfieldtype)
+							ee_finish_edit();
+						ca_search_focus = -1;
+						ee_begin_placed_edit(ee_row_key[r]);
+					}
+				}
+				if (ca_hovered([pos_x + labelw, ry + 1, 0],
+					[size_x - labelw - 20 * ca_scale_f, rowh - 2, 0]))
+					ca_tooltip("Click to edit - Enter commits (respawns + saves), Esc cancels");
+			}
+			if (ca_consume_click([pos_x, y, 0], [size_x - 12 * ca_scale_f, body_h]))
+			{
+				if (editfieldtype)
+					ee_finish_edit();
+			}
+			ca_list_end([pos_x, y, 0], [size_x, body_h, 0], content_h, ee_insp_scroll);
 			return;
 		}
 		if (!ent)

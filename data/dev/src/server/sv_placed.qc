@@ -18,10 +18,14 @@
 //   sendevent PlaceEnt    "fvf"  template, origin, yaw
 //   sendevent PlaceMove   "fvf"  placed_id, origin, yaw
 //   sendevent PlaceDelete "f"    placed_id
+//   sendevent PlaceSetKey "fss"  placed_id, key, value (whitelisted keys
+//                only, see Placed_KeyCheck; edits rec keys, respawns the
+//                entity at full health, saves placed.ent)
 //   sendevent PlaceList   ""     request ack + full placed list
 //   CSQC_PLACED: string ack, byte chunk_index, byte chunk_count,
 //                byte count, then per ent: float id, byte template,
-//                coord x/y/z (actual origin), float yaw
+//                coord x/y/z (actual origin), float yaw,
+//                string keys (inner .ent key text, for the inspector)
 //
 // Records keep the full inner key text of their .ent block, so hand-edited
 // custom keys in placed.ent survive move/rotate (despawn + respawn from the
@@ -30,7 +34,7 @@
 
 #define PLACED_FILE "area_ents/elderfen/placed.ent"
 #define PLACED_MAX 1000
-#define PLACED_CHUNK 64
+#define PLACED_CHUNK 16 // keys text rides along per ent now; keep packets small
 
 // Template ids MUST match ee_templates[] in client/csaddon/editor_ents.qc.
 // id 9 (set_prop) is deliberately not placeable live: set_prop spawns BSP
@@ -75,6 +79,34 @@ struct
 		"\"classname\" \"misc_barrel\"\n"},
 	{"Misc model (candle)", "misc_model",
 		"\"classname\" \"misc_model\"\n\"model\" \"models/candle.glb\"\n"},
+	{"Wall torch 1", "misc_walltorch1",
+		"\"classname\" \"misc_walltorch1\"\n"},
+	{"Wall torch 2", "misc_walltorch2",
+		"\"classname\" \"misc_walltorch2\"\n"},
+	{"Dynamic light", "set_dlight",
+		"\"classname\" \"set_dlight\"\n\"style\" \"1\"\n\"color\" \"1 0.333 0\"\n\"light_lev\" \"300\"\n\"spawnflags\" \"0\"\n"},
+	{"Fountain particles", "part_fountain",
+		"\"classname\" \"part_fountain\"\n"},
+	{"Monster goblin chief", "set_monster",
+		"\"classname\" \"set_monster\"\n\"model\" \"models/goblin_chief_m.glb\"\n\"displayname\" \"Goblin Chief\"\n\"monster_id\" \"goblin_chief\"\n\"max_health\" \"240\"\n\"level\" \"16\"\n\"exp\" \"320\"\n\"exp_min\" \"220\"\n\"gold\" \"140\"\n\"gold_min\" \"90\"\n\"attack_power_min\" \"48\"\n\"attack_power_max\" \"64\"\n\"respawn_finished\" \"3600\"\n\"speed\" \"17\"\n\"noise\" \"monsters/goblin_chief_sight1.wav\"\n\"noise1\" \"monsters/goblin_chief_attack1.wav\"\n\"noise2\" \"monsters/goblin_chief_pain1.wav\"\n\"noise3\" \"monsters/goblin_chief_death1.wav\"\n\"attack_speed\" \"1.4\"\n\"attack_length\" \"64\"\n\"turn_speed\" \"30\"\n\"canbackstab\" \"1\"\n\"gender\" \"Male\"\n\"main_hand\" \"Wood Club\"\n\"off_hand\" \"Broken Buckler\"\n\"attack_type\" \"3\"\n\"dodge_chance\" \"0.15\"\n\"block_chance\" \"0.25\"\n\"blockvalue\" \"4\"\n\"loottable\" \"goblin_chief\"\n\"ai_leash_dist\" \"384\"\n\"ai_move_dist\" \"64\"\n\"sight_range\" \"1020\"\n\"spell_name\" \"thorn\"\n\"spell_power_min\" \"16\"\n\"spell_power_max\" \"24\"\n\"spell_range\" \"460\"\n\"spell_cooldown\" \"10\"\n\"spell_cast_time\" \"1.6\"\n"},
+	{"NPC wizard (Sarzac)", "set_npc",
+		"\"classname\" \"set_npc\"\n\"model\" \"models/wizard_f.glb\"\n\"netname\" \"Sarzac\"\n\"part_vfx\" \"1\"\n"},
+	{"Chair", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/chair1.glb\"\n"},
+	{"Table", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/table1.glb\"\n"},
+	{"Bed", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/bed.glb\"\n"},
+	{"Stone bench", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/stonebench.glb\"\n"},
+	{"Sign", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/sign.glb\"\n"},
+	{"Candelabra", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/candelabra.glb\"\n"},
+	{"Ceiling lantern", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/lanternceil.glb\"\n"},
+	{"Ceiling chain", "misc_model",
+		"\"classname\" \"misc_model\"\n\"model\" \"models/chainceil.glb\"\n"},
 };
 
 typedef struct
@@ -473,6 +505,7 @@ void(entity player, string ack) Placed_SendList =
 			WriteCoord(MSG_MULTICAST, org_y);
 			WriteCoord(MSG_MULTICAST, org_z);
 			WriteFloat(MSG_MULTICAST, rec->yaw);
+			WriteString(MSG_MULTICAST, rec->keys);
 		}
 		multicast('0 0 0', MULTICAST_ONE_R);
 	}
@@ -674,6 +707,247 @@ void(float id) CSEv_PlaceDelete_f =
 		return;
 	}
 	Placed_SendList(self, sprintf("Deleted placed #%g", id));
+};
+
+//--- inspector key editing (PlaceSetKey) -----------------------------------
+// Whitelist: the client never supplies an entity string, only one key/value
+// pair, and only keys that are safe + meaningful to tweak live. classname /
+// origin / angles / placed_* are managed and refused. Numeric ranges are
+// generous (a 300hp bandit, a level 50 guard) but bounded so a typo cannot
+// save NaN/huge values into placed.ent.
+
+float(string s) Placed_IsNumber =
+{
+	float i;
+	float digits;
+	float dots;
+	if (s == "")
+		return FALSE;
+	for (i = 0; i < strlen(s); i++)
+	{
+		if (s[i] >= '0' && s[i] <= '9')
+		{
+			digits++;
+			continue;
+		}
+		if (s[i] == '.' && dots == 0 && i > 0)
+		{
+			dots++;
+			continue;
+		}
+		if (s[i] == '-' && i == 0)
+			continue;
+		return FALSE;
+	}
+	return digits > 0;
+};
+
+// "" if key/value may be set, else the refusal reason.
+string(string key, string value) Placed_KeyCheck =
+{
+	float v;
+	float lo;
+	float hi;
+	float numeric;
+	if (strlen(value) > 96)
+		return "Placed: value too long";
+	if (strstrofs(value, "\"", 0) >= 0 || strstrofs(value, "\\", 0) >= 0 || strstrofs(value, "\n", 0) >= 0)
+		return "Placed: quote/backslash/newline cannot round-trip in entity data";
+	// string keys
+	if (key == "displayname" || key == "netname" || key == "monster_id" ||
+		key == "loottable" || key == "main_hand" || key == "off_hand" ||
+		key == "gender" || key == "model" || key == "spell_name" || key == "color")
+	{
+		if (value == "")
+			return strcat("Placed: ", key, " cannot be empty");
+		if (key == "color")
+		{
+			// dynamic-light colour: three numbers 0-2 (values >1 are HDR-ish, town uses 1 0.333 0)
+			vector c;
+			c = stov(value);
+			if (tokenize(value) != 3 || !Placed_IsNumber(argv(0)) || !Placed_IsNumber(argv(1)) || !Placed_IsNumber(argv(2)))
+				return "Placed: color must be three numbers, e.g. 1 0.333 0";
+			if (c_x < 0 || c_x > 2 || c_y < 0 || c_y > 2 || c_z < 0 || c_z > 2)
+				return "Placed: color components must be 0-2";
+		}
+		if (key == "model")
+		{
+			if (substring(value, 0, 7) != "models/" && substring(value, 0, 5) != "bsps/")
+				return "Placed: model must start with models/ or bsps/";
+		}
+		return "";
+	}
+	// numeric keys: key -> [lo, hi]
+	numeric = TRUE;
+	lo = 0;
+	hi = 0;
+	if (key == "max_health") { lo = 1; hi = 100000; }
+	else if (key == "level") { lo = 0; hi = 200; }
+	else if (key == "type") { lo = 0; hi = 3; }
+	else if (key == "exp" || key == "exp_min" || key == "gold" || key == "gold_min") { lo = 0; hi = 1000000; }
+	else if (key == "attack_power_min" || key == "attack_power_max") { lo = 0; hi = 10000; }
+	else if (key == "attack_speed") { lo = 0.05; hi = 10; }
+	else if (key == "attack_length") { lo = 1; hi = 500; }
+	else if (key == "attack_type") { lo = 0; hi = 5; }
+	else if (key == "speed") { lo = 0; hi = 200; }
+	else if (key == "turn_speed") { lo = 0; hi = 360; }
+	else if (key == "respawn_finished") { lo = 0; hi = 86400; }
+	else if (key == "dodge_chance" || key == "block_chance") { lo = 0; hi = 0.95; }
+	else if (key == "canbackstab") { lo = 0; hi = 1; }
+	else if (key == "sight_range" || key == "ai_leash_dist" || key == "ai_move_dist") { lo = 0; hi = 10000; }
+	else if (key == "scale") { lo = 0.1; hi = 10; }
+	else if (key == "light_lev") { lo = 0; hi = 4000; }
+	else if (key == "style") { lo = 0; hi = 11; }
+	else if (key == "spawnflags") { lo = 0; hi = 3; }
+	else if (key == "part_vfx") { lo = 0; hi = 1; }
+	else if (key == "blockvalue") { lo = 0; hi = 1000; }
+	else if (key == "spell_power_min" || key == "spell_power_max") { lo = 0; hi = 10000; }
+	else if (key == "spell_range") { lo = 0; hi = 10000; }
+	else if (key == "spell_cooldown" || key == "spell_cast_time") { lo = 0; hi = 600; }
+	else if (key == "alpha") { lo = 0; hi = 1; }
+	else
+		numeric = FALSE;
+	if (!numeric)
+		return strcat("Placed: key ", key, " is not editable live (hand-edit placed.ent instead)");
+	if (!Placed_IsNumber(value))
+		return strcat("Placed: ", key, " must be a number");
+	v = stof(value);
+	if (v != v || v < lo || v > hi)
+		return sprintf("Placed: %s must be %g-%g", key, lo, hi);
+	return "";
+};
+
+// current value of key in a rec's key text, "" if absent
+string(string keys, string key) Placed_GetKey =
+{
+	string prefix;
+	string line;
+	float pos;
+	float nl;
+	prefix = strcat("\"", key, "\" \"");
+	pos = 0;
+	while (pos < strlen(keys))
+	{
+		nl = strstrofs(keys, "\n", pos);
+		if (nl < 0)
+		{
+			line = substring(keys, pos, -1);
+			pos = strlen(keys);
+		}
+		else
+		{
+			line = substring(keys, pos, nl - pos);
+			pos = nl + 1;
+		}
+		if (substring(line, 0, strlen(prefix)) == prefix)
+			return substring(line, strlen(prefix), strlen(line) - strlen(prefix) - 1);
+	}
+	return "";
+};
+
+// key text with key set to value (line replaced in place, or appended)
+string(string keys, string key, string value) Placed_SetKeyText =
+{
+	string prefix;
+	string newline;
+	string out;
+	string line;
+	float pos;
+	float nl;
+	float done;
+	prefix = strcat("\"", key, "\" \"");
+	newline = strcat("\"", key, "\" \"", value, "\"\n");
+	out = "";
+	done = FALSE;
+	pos = 0;
+	while (pos < strlen(keys))
+	{
+		nl = strstrofs(keys, "\n", pos);
+		if (nl < 0)
+		{
+			line = substring(keys, pos, -1);
+			pos = strlen(keys);
+		}
+		else
+		{
+			line = substring(keys, pos, nl - pos);
+			pos = nl + 1;
+		}
+		if (line == "")
+			continue;
+		if (!done && substring(line, 0, strlen(prefix)) == prefix)
+		{
+			out = strcat(out, newline);
+			done = TRUE;
+			continue;
+		}
+		out = strcat(out, line, "\n");
+	}
+	if (!done)
+		out = strcat(out, newline);
+	return out;
+};
+
+void(float id, string key, string value) CSEv_PlaceSetKey_fss =
+{
+	string why;
+	string oldkeys;
+	placed_rec_t *rec;
+	why = Placed_Gate(self);
+	if (why != "")
+	{
+		Placed_SendList(self, why);
+		return;
+	}
+	if (!Placed_FloodOk(self))
+		return;
+	rec = Placed_Find(id);
+	if (!rec)
+	{
+		Placed_SendList(self, sprintf("Placed: no placed entity #%g", id));
+		return;
+	}
+	why = Placed_KeyCheck(key, value);
+	if (why != "")
+	{
+		Placed_SendList(self, why);
+		return;
+	}
+	// keep min/max pairs sane against the record's other half
+	if (key == "attack_power_min" || key == "gold_min" || key == "exp_min")
+	{
+		string maxkey;
+		maxkey = "attack_power_max";
+		if (key == "gold_min")
+			maxkey = "gold";
+		if (key == "exp_min")
+			maxkey = "exp";
+		if (Placed_GetKey(rec->keys, maxkey) != "")
+		{
+			if (stof(value) > stof(Placed_GetKey(rec->keys, maxkey)))
+			{
+				Placed_SendList(self, sprintf("Placed: %s cannot exceed %s (%s)", key, maxkey, Placed_GetKey(rec->keys, maxkey)));
+				return;
+			}
+		}
+	}
+	oldkeys = rec->keys;
+	rec->keys = Placed_SetKeyText(rec->keys, key, value);
+	Placed_DespawnRec(rec);
+	if (!Placed_SpawnRec(rec))
+	{
+		rec->keys = oldkeys;
+		Placed_SpawnRec(rec);
+		Placed_SendList(self, sprintf("Placed: setting %s broke spawn, reverted", key));
+		return;
+	}
+	if (!Placed_Save())
+	{
+		Placed_SendList(self, sprintf("Set #%g %s = %s but SAVE FAILED", id, key, value));
+		return;
+	}
+	print(sprintf("Placed: #%g %s = %s\n", id, key, value));
+	Placed_SendList(self, sprintf("Set %s #%g %s = %s (respawned, saved)", Placed_Label(rec->tmpl), id, key, value));
 };
 
 void() CSEv_PlaceList =
