@@ -2,7 +2,8 @@
 //
 // Keys (ENTITIES mode, not editing text):
 //   LMB            select entity (click panel row to edit that key)
-//   P              spawn palette (click row or 1-9/0 inserts at mouse point)
+//   P              spawn palette (overworld: ghost live placement, click places,
+//                  Shift+click stamps, Esc cancels; elsewhere inserts into map list)
 //   M / I          move selected to mouse point / clone selected to mouse point
 //   , / .          rotate yaw -15 / +15 deg (syncs angles + angle)
 //   Arrows         nudge XY by grid step      PgUp/PgDn  nudge Z (panel hover: scroll list)
@@ -37,6 +38,47 @@ static float status_until;
 static string ee_lastmap;
 static string ee_dlg_cache_name;
 static float ee_dlg_cache_ok;
+
+//--- LOCAL live placement (sv_placed.qc): ghost + placed markers ---
+// Placed entities are real server entities persisted to
+// data/area_ents/elderfen/placed.ent; they are NOT part of the map entity
+// list above, so selection/undo/delete for them is a separate namespace.
+var int ee_ghost_tmpl = -1;		// palette template being ghost-placed, -1 = none
+static float ee_ghost_yaw;
+static vector ee_ghost_pos;
+static float ee_ghost_valid;
+var int ee_placed_sel = -1;		// server placed_id selected, -1 = none
+var int ee_placed_delete_armed = -1;
+static float ee_placed_delete_until;
+static string ee_placed_map;	// map the placed list was requested for
+static float ee_placed_move_due;	// debounce deadline for nudge/rotate PlaceMove
+static int ee_pending_tmpl;		// last PlaceEnt sent, for undo once acked
+static vector ee_pending_org;
+static float ee_pending_yaw;
+static float ee_pending_valid;
+
+typedef struct
+{
+	int id;
+	int tmpl;
+	vector org;
+	float yaw;
+} ee_placed_t;
+static ee_placed_t ee_placed[1000];
+static int ee_nplaced;
+
+//placed undo: kind 1 = placed (undo deletes), 2 = deleted (undo re-places),
+//3 = moved/rotated (undo moves back to org/yaw)
+typedef struct
+{
+	int kind;
+	int id;
+	int tmpl;
+	vector org;
+	float yaw;
+} ee_pundo_t;
+static ee_pundo_t ee_pundo[64];
+static int ee_pundo_count;
 
 typedef struct
 {
@@ -221,7 +263,7 @@ struct
 	{"NPC shopkeeper (type 0)",	"classname set_npc model models/merchant_m.glb netname Keldran type 0 angle 0"},
 	{"NPC banker (type 1)",		"classname set_npc model models/banker_m.glb netname Chadvar type 1 angle 0"},
 	{"NPC lumber (type 2)",		"classname set_npc model models/lumberjack_m.glb netname Halvar type 2 angle 0"},
-	{"NPC barber (type 3)",		"classname set_npc model models/merchant_m.glb netname Barber type 3 angle 0"},
+	{"NPC barber (type 3)",		"classname set_npc model models/barber_m.glb netname Barber type 3 angle 0"},
 	{"Monster bandit",		"classname set_monster model models/bandit_m.glb angles \"0 0 0\" displayname Bandit monster_id bandit max_health 19 level 2 exp 50 exp_min 25 gold 10 gold_min 3 attack_power_min 5 attack_power_max 10 respawn_finished 20 speed 25 noise monsters/sight1.wav noise1 monsters/attack1.wav noise2 monsters/pain1.wav noise3 monsters/death1.wav attack_speed 0.8 attack_length 55 turn_speed 30 canbackstab 1 gender Male main_hand \"Rusty Dagger\" attack_type 2 dodge_chance 0.35 loottable bandit2"},
 	{"Monster goblin",		"classname set_monster model models/goblin_m.glb angles \"0 0 0\" displayname Goblin monster_id goblin max_health 80 level 9 exp 115 exp_min 80 gold 32 gold_min 18 attack_power_min 31 attack_power_max 43 respawn_finished 720 speed 18 noise monsters/goblin_sight1.wav noise1 monsters/goblin_attack1.wav noise2 monsters/goblin_pain1.wav noise3 monsters/goblin_death1.wav attack_speed 2 attack_length 64 turn_speed 30 canbackstab 1 gender Male main_hand \"Broken Sword\" attack_type 1 dodge_chance 0.1 loottable goblin ai_leash_dist 320 ai_move_dist 128 sight_range 1020"},
 	{"Ally guard",			"classname set_ally model models/guard.glb angle 0 displayname \"Elderfen Guard\" max_health 500 level 50 exp 1000 exp_min 500 gold 5000 gold_min 2500 attack_power_min 200 attack_power_max 400 speed 25 respawn_finished 120 attack_speed 1.5 attack_length 90 turn_speed 20 canbackstab 1 attack_type 1 off_hand \"Epic Guard Shield\""},
@@ -1074,6 +1116,241 @@ void(int tmpl, vector o, vector t) ee_insert_template =
 	ee_status(sprintf("Inserted %s as ent %i at %v", ee_templates[tmpl].label, idx, pos));
 };
 
+
+//--- LOCAL live placement ---------------------------------------------------
+float() ee_client_overworld =
+{
+	if (strstrofs(mapname, "mines", 0) >= 0)
+		return FALSE;
+	if (strstrofs(mapname, "world", 0) >= 0)
+		return TRUE;
+	return FALSE;
+};
+
+entedit_t ee_tmpl_ent[16];
+static float ee_tmpl_built[16];
+
+//preview ent (model/bbox/colour) for a palette template, built once
+entedit_t*(int tmpl) ee_template_ent =
+{
+	local int f, fcount;
+	if (tmpl < 0 || tmpl >= ee_templates.length)
+		return 0;
+	if (!ee_tmpl_built[tmpl])
+	{
+		ee_tmpl_built[tmpl] = TRUE;
+		fcount = tokenize(ee_templates[tmpl].keys);
+		for (f = 0; f + 1 < fcount; f += 2)
+			ee_set(&ee_tmpl_ent[tmpl], argv(f), argv(f + 1));
+		ee_set(&ee_tmpl_ent[tmpl], "origin", "0 0 0");
+		editor_ents_updated(&ee_tmpl_ent[tmpl]);
+	}
+	return &ee_tmpl_ent[tmpl];
+};
+
+int(int id) ee_placed_index =
+{
+	local int i;
+	for (i = 0; i < ee_nplaced; i++)
+	{
+		if (ee_placed[i].id == id)
+			return i;
+	}
+	return -1;
+};
+
+void(int kind, int id, int tmpl, vector org, float yaw) ee_pundo_push =
+{
+	local int i;
+	if (ee_pundo_count >= 64)
+	{
+		for (i = 0; i + 1 < ee_pundo_count; i++)
+			ee_pundo[i] = ee_pundo[i + 1];
+		ee_pundo_count = 63;
+	}
+	ee_pundo[ee_pundo_count].kind = kind;
+	ee_pundo[ee_pundo_count].id = id;
+	ee_pundo[ee_pundo_count].tmpl = tmpl;
+	ee_pundo[ee_pundo_count].org = org;
+	ee_pundo[ee_pundo_count].yaw = yaw;
+	ee_pundo_count++;
+};
+
+void() ee_placed_request =
+{
+	sendevent("PlaceList", "");
+};
+
+void(int tmpl) ee_ghost_begin =
+{
+	ee_ghost_tmpl = tmpl;
+	ee_ghost_yaw = 0;
+	ee_ghost_valid = FALSE;
+	palette_open = FALSE;
+	ee_placed_request();
+	ee_status(sprintf("Placing %s: click to place, Shift+click stamp, ,/. rotate, Esc cancel", ee_templates[tmpl].label));
+};
+
+//palette pick: live ghost on the overworld, local map-list insert elsewhere
+//(dungeons are self-contained; set_prop cannot be placed live, see sv_placed.qc)
+void(int tmpl, vector o, vector t) ee_palette_pick =
+{
+	if (tmpl == 9)
+	{
+		ee_insert_template(tmpl, o, t);
+		return;
+	}
+	if (!ee_client_overworld())
+	{
+		ee_insert_template(tmpl, o, t);
+		return;
+	}
+	ee_ghost_begin(tmpl);
+};
+
+void() ee_ghost_place =
+{
+	if (ee_ghost_tmpl < 0)
+		return;
+	if (!ee_ghost_valid)
+	{
+		ee_status("Placing: no surface under mouse");
+		return;
+	}
+	ee_pending_tmpl = ee_ghost_tmpl;
+	ee_pending_org = ee_ghost_pos;
+	ee_pending_yaw = ee_ghost_yaw;
+	ee_pending_valid = TRUE;
+	sendevent("PlaceEnt", "fvf", (float)ee_ghost_tmpl, ee_ghost_pos, ee_ghost_yaw);
+	if (!shiftdown)
+		ee_ghost_tmpl = -1;
+};
+
+void() ee_placed_send_move =
+{
+	local int i;
+	i = ee_placed_index(ee_placed_sel);
+	if (i < 0)
+		return;
+	sendevent("PlaceMove", "fvf", (float)ee_placed[i].id, ee_placed[i].org, ee_placed[i].yaw);
+	ee_placed_move_due = 0;
+};
+
+void(vector delta, float dyaw) ee_placed_adjust =
+{
+	local int i;
+	i = ee_placed_index(ee_placed_sel);
+	if (i < 0)
+		return;
+	ee_pundo_push(3, ee_placed[i].id, ee_placed[i].tmpl, ee_placed[i].org, ee_placed[i].yaw);
+	ee_placed[i].org = ee_snapvec(ee_placed[i].org + delta);
+	ee_placed[i].yaw += dyaw;
+	while (ee_placed[i].yaw >= 360)
+		ee_placed[i].yaw -= 360;
+	while (ee_placed[i].yaw < 0)
+		ee_placed[i].yaw += 360;
+	ee_placed_move_due = gettime(0) + 0.3; // debounce: one PlaceMove per burst
+};
+
+void() ee_placed_undo =
+{
+	local ee_pundo_t u;
+	local int i;
+	if (ee_pundo_count <= 0)
+	{
+		ee_status("Nothing to undo (placed)");
+		return;
+	}
+	ee_pundo_count--;
+	u = ee_pundo[ee_pundo_count];
+	if (u.kind == 1)
+	{
+		sendevent("PlaceDelete", "f", (float)u.id);
+		ee_status(sprintf("Undo placed #%i (delete)", u.id));
+	}
+	else if (u.kind == 2)
+	{
+		ee_pending_tmpl = u.tmpl;
+		ee_pending_org = u.org;
+		ee_pending_yaw = u.yaw;
+		ee_pending_valid = TRUE;
+		sendevent("PlaceEnt", "fvf", (float)u.tmpl, u.org, u.yaw);
+		ee_status("Undo delete (re-place)");
+	}
+	else
+	{
+		i = ee_placed_index(u.id);
+		if (i >= 0)
+		{
+			ee_placed[i].org = u.org;
+			ee_placed[i].yaw = u.yaw;
+		}
+		sendevent("PlaceMove", "fvf", (float)u.id, u.org, u.yaw);
+		ee_status(sprintf("Undo move #%i", u.id));
+	}
+};
+
+//CSQC_PLACED packet (sv_placed.qc): ack + chunked placed list
+void() ee_parse_placed =
+{
+	local string ack;
+	local int chunk, chunks, count, i, hashpos, newid;
+	ack = readstring();
+	chunk = readbyte();
+	chunks = readbyte();
+	count = readbyte();
+	if (chunk == 0)
+		ee_nplaced = 0;
+	for (i = 0; i < count; i++)
+	{
+		local float id, yaw;
+		local int tmpl;
+		local vector org;
+		id = readfloat();
+		tmpl = readbyte();
+		org_x = readcoord();
+		org_y = readcoord();
+		org_z = readcoord();
+		yaw = readfloat();
+		if (ee_nplaced < 1000)
+		{
+			ee_placed[ee_nplaced].id = id;
+			ee_placed[ee_nplaced].tmpl = tmpl;
+			ee_placed[ee_nplaced].org = org;
+			ee_placed[ee_nplaced].yaw = yaw;
+			ee_nplaced++;
+		}
+	}
+	if (ack != "")
+		ee_status(ack);
+	//select + undo-record a just-placed entity from its ack ("Placed X #id")
+	if (ee_pending_valid)
+	{
+		if (substring(ack, 0, 7) == "Placed ")
+		{
+			hashpos = strstrofs(ack, "#", 0);
+			if (hashpos >= 0)
+			{
+				newid = stof(substring(ack, hashpos + 1, 12));
+				if (newid > 0)
+				{
+					ee_placed_sel = newid;
+					selectedent = 0;
+					ee_pundo_push(1, newid, ee_pending_tmpl, ee_pending_org, ee_pending_yaw);
+				}
+			}
+			ee_pending_valid = FALSE;
+		}
+		else if (substring(ack, 0, 7) == "Placed:")
+			ee_pending_valid = FALSE;
+	}
+	if (ee_placed_sel >= 0)
+	{
+		if (ee_placed_index(ee_placed_sel) < 0)
+			ee_placed_sel = -1;
+	}
+};
+
 void(float dyaw) ee_rotate =
 {
 	local entedit_t *ent;
@@ -1190,6 +1467,69 @@ void() editor_ents_addentities =
 		else
 			addtrisoup_simple(shadername, 0x800, &editents[e].bboxverts[0], bbox_line_idxs, bbox_line_idxs.length);
 	}
+
+	//--- placed markers + ghost (live placement, sv_placed.qc) ---
+	if (ee_placed_map != mapname)
+	{
+		ee_placed_map = mapname;
+		ee_nplaced = 0;
+		ee_placed_sel = -1;
+		ee_ghost_tmpl = -1;
+		ee_placed_request();
+	}
+	if (ee_placed_move_due > 0)
+	{
+		if (gettime(0) >= ee_placed_move_due)
+			ee_placed_send_move();
+	}
+	for (e = 0; e < ee_nplaced; e++)
+	{
+		local entedit_t *te;
+		local float sel;
+		te = ee_template_ent(ee_placed[e].tmpl);
+		if (!te)
+			continue;
+		sel = (ee_placed[e].id == ee_placed_sel);
+		if (sel)
+		{
+			if ((gettime(0) * 5f) & 1)
+				continue;
+			tempent.effects |= EF_NODEPTHTEST;
+		}
+		else
+			tempent.effects &= ~EF_NODEPTHTEST;
+		if (te->modelindex)
+		{
+			tempent.modelindex = te->modelindex;
+			tempent.alpha = 0.85;
+			tempent.scale = te->scale;
+			tempent.angles = [0, ee_placed[e].yaw, 0];
+			//cyan tint distinguishes live placed ents from map-list previews
+			tempent.colormod = sel ? '0.4 1 1' : '0.55 0.85 1';
+			setorigin(tempent, ee_placed[e].org);
+			addentity(tempent);
+		}
+	}
+	tempent.effects &= ~EF_NODEPTHTEST;
+	if (ee_ghost_tmpl >= 0)
+	{
+		local entedit_t *te;
+		te = ee_template_ent(ee_ghost_tmpl);
+		ee_ghost_valid = ee_trace_place(mousenear, mousefar, te, &ee_ghost_pos);
+		if (te)
+		{
+			if (te->modelindex)
+			{
+				tempent.modelindex = te->modelindex;
+				tempent.alpha = 0.5;
+				tempent.scale = te->scale;
+				tempent.angles = [0, ee_ghost_yaw, 0];
+				tempent.colormod = ee_ghost_valid ? '0.5 1 0.5' : '1 0.3 0.3';
+				setorigin(tempent, ee_ghost_pos);
+				addentity(tempent);
+			}
+		}
+	}
 	tempent.modelindex = 0;
 	tempent.effects &= ~EF_NODEPTHTEST;
 };
@@ -1281,7 +1621,7 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 					{
 						if (row < ee_templates.length)
 						{
-							ee_insert_template(row, o, t);
+							ee_palette_pick(row, o, t);
 							return TRUE;
 						}
 					}
@@ -1294,16 +1634,71 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 		{
 			if (unic <= '9')
 			{
-				ee_insert_template(unic - '1', o, t);
+				ee_palette_pick(unic - '1', o, t);
 				return TRUE;
 			}
 		}
 		if (unic == '0')
 		{
-			ee_insert_template(9, o, t);
+			ee_palette_pick(9, o, t);
 			return TRUE;
 		}
 		return TRUE;	//palette swallows other keys
+	}
+
+
+	//--- ghost live placement input ---
+	if (ee_ghost_tmpl >= 0)
+	{
+		if (key == K_ESCAPE || unic == 'p' || unic == 'P')
+		{
+			ee_ghost_tmpl = -1;
+			ee_status("Placement cancelled");
+			return TRUE;
+		}
+		if (key == K_MOUSE1)
+		{
+			if (mousepos_x >= EE_PANELW)
+				ee_ghost_place();
+			return TRUE;
+		}
+		if (unic == ',')
+		{
+			ee_ghost_yaw -= 15;
+			return TRUE;
+		}
+		if (unic == '.')
+		{
+			ee_ghost_yaw += 15;
+			return TRUE;
+		}
+		if (unic == 'g' || unic == 'G')
+		{
+			//fall through to the snap toggle below by clearing ghost check:
+			//handled inline here to keep ghost mode
+			if (unic == 'g')
+			{
+				grid_snap = !grid_snap;
+				ee_status(sprintf("Grid snap %s (size %g)", grid_snap ? "ON" : "OFF", grid_size));
+			}
+			else
+			{
+				if (grid_size < 8)
+					grid_size = 8;
+				else if (grid_size < 16)
+					grid_size = 16;
+				else if (grid_size < 32)
+					grid_size = 32;
+				else if (grid_size < 64)
+					grid_size = 64;
+				else
+					grid_size = 1;
+				grid_snap = TRUE;
+				ee_status(sprintf("Grid size %g (snap ON)", grid_size));
+			}
+			return TRUE;
+		}
+		return TRUE; //ghost swallows other keys (RMB mlook is not a key here)
 	}
 
 	//--- mouse select / panel click ---
@@ -1364,10 +1759,44 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 				bestent = e;
 			}
 		}
+
+		//placed markers compete with map entities for the click
+		for (e = 0; e < ee_nplaced; e++)
+		{
+			local entedit_t *te;
+			te = ee_template_ent(ee_placed[e].tmpl);
+			if (!te)
+				continue;
+			tempent.solid = SOLID_BBOX;
+			tempent.modelindex = te->modelindex;
+			tempent.alpha = te->alpha;
+			tempent.scale = te->scale;
+			tempent.angles = [0, ee_placed[e].yaw, 0];
+			tempent.mins = te->mins;
+			tempent.maxs = te->maxs;
+			setorigin(tempent, ee_placed[e].org);
+			traceline(o, t, 256, tempent);
+			if (bestfrac > trace_fraction)
+			{
+				bestfrac = trace_fraction;
+				bestent = -1 - e; //placed marker, encoded
+			}
+		}
 		tempent.modelindex = 0;
-		if (bestent != selectedent)
-			panel_scroll = 0;
-		selectedent = bestent;
+		if (bestent < 0)
+		{
+			ee_placed_sel = ee_placed[-1 - bestent].id;
+			selectedent = 0;
+			ee_status(sprintf("Selected placed #%i %s (arrows nudge, ,/. rotate, M move, Backspace x2 delete)",
+				ee_placed_sel, ee_templates[ee_placed[-1 - bestent].tmpl].label));
+		}
+		else
+		{
+			ee_placed_sel = -1;
+			if (bestent != selectedent)
+				panel_scroll = 0;
+			selectedent = bestent;
+		}
 		return TRUE;
 	}
 
@@ -1526,6 +1955,117 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 		return TRUE;
 	}
 
+
+	//--- placed entity ops (selection is a live placed entity, not map list) ---
+	if (ee_placed_sel >= 0)
+	{
+		if (ctrldown)
+		{
+			if (unic == 'z' || unic == 'Z' || key == 'z' || unic == 26)
+			{
+				ee_placed_undo();
+				return TRUE;
+			}
+		}
+		if (unic == 'u')
+		{
+			ee_placed_undo();
+			return TRUE;
+		}
+		if (key == K_ESCAPE)
+		{
+			ee_placed_sel = -1;
+			return TRUE;
+		}
+		if (unic == ',')
+		{
+			ee_placed_adjust('0 0 0', -15);
+			return TRUE;
+		}
+		if (unic == '.')
+		{
+			ee_placed_adjust('0 0 0', 15);
+			return TRUE;
+		}
+		step = grid_size;
+		if (shiftdown)
+			step *= 4;
+		if (key == K_LEFTARROW)
+		{
+			ee_placed_adjust([-step, 0, 0], 0);
+			return TRUE;
+		}
+		if (key == K_RIGHTARROW)
+		{
+			ee_placed_adjust([step, 0, 0], 0);
+			return TRUE;
+		}
+		if (key == K_UPARROW)
+		{
+			ee_placed_adjust([0, step, 0], 0);
+			return TRUE;
+		}
+		if (key == K_DOWNARROW)
+		{
+			ee_placed_adjust([0, -step, 0], 0);
+			return TRUE;
+		}
+		if (key == K_PGUP || key == K_PGDN)
+		{
+			if (mousepos_x >= EE_PANELW)
+			{
+				if (key == K_PGUP)
+					ee_placed_adjust([0, 0, step], 0);
+				else
+					ee_placed_adjust([0, 0, -step], 0);
+				return TRUE;
+			}
+		}
+		if (key == K_BACKSPACE || key == K_DEL)
+		{
+			local int pi;
+			pi = ee_placed_index(ee_placed_sel);
+			if (pi < 0)
+			{
+				ee_placed_sel = -1;
+				return TRUE;
+			}
+			if (ee_placed_delete_armed == ee_placed_sel)
+			{
+				if (gettime(0) <= ee_placed_delete_until)
+				{
+					ee_pundo_push(2, ee_placed[pi].id, ee_placed[pi].tmpl, ee_placed[pi].org, ee_placed[pi].yaw);
+					sendevent("PlaceDelete", "f", (float)ee_placed_sel);
+					ee_placed_delete_armed = -1;
+					return TRUE;
+				}
+			}
+			ee_placed_delete_armed = ee_placed_sel;
+			ee_placed_delete_until = gettime(0) + 3;
+			ee_status(sprintf("Press Backspace again to delete placed #%i", ee_placed_sel));
+			return TRUE;
+		}
+		if (unic == 'm' || unic == 'M')
+		{
+			local int pi;
+			local entedit_t *te;
+			pi = ee_placed_index(ee_placed_sel);
+			if (pi < 0)
+				return TRUE;
+			te = ee_template_ent(ee_placed[pi].tmpl);
+			if (!ee_trace_place(o, t, te, &pos))
+			{
+				ee_status("Move placed: no surface under mouse");
+				return TRUE;
+			}
+			ee_pundo_push(3, ee_placed[pi].id, ee_placed[pi].tmpl, ee_placed[pi].org, ee_placed[pi].yaw);
+			ee_placed[pi].org = pos;
+			ee_placed_send_move();
+			return TRUE;
+		}
+		//other keys (P palette, X export, G snap) fall through to map handling
+	}
+
 	//--- command keys (not editing) ---
 	if (ctrldown)
 	{
@@ -1565,6 +2105,7 @@ float(float key, float unic, vector mousepos) editor_ents_key =
 	if (unic == 'p' || unic == 'P')
 	{
 		palette_open = TRUE;
+		ee_placed_request();
 		return TRUE;
 	}
 	if (unic == 'x')
@@ -1952,6 +2493,27 @@ void(vector mousepos) editor_ents_overlay =
 		}
 	}
 
+
+	//ghost / placed selection hint, persistent while active
+	if (ee_ghost_tmpl >= 0)
+	{
+		line = sprintf("PLACING %s yaw %g - click place, Shift+click stamp, ,/. rotate, Esc cancel",
+			ee_templates[ee_ghost_tmpl].label, ee_ghost_yaw);
+		drawstring([(vidsize_x - strlen(line) * 8) / 2, 32, 0], line, '8 8 0',
+			ee_ghost_valid ? '0.5 1 0.5' : '1 0.4 0.4', 1, 0);
+	}
+	else if (ee_placed_sel >= 0)
+	{
+		local int pi;
+		pi = ee_placed_index(ee_placed_sel);
+		if (pi >= 0)
+		{
+			line = sprintf("PLACED #%i %s at %v yaw %g (%i placed total)",
+				ee_placed[pi].id, ee_templates[ee_placed[pi].tmpl].label,
+				ee_placed[pi].org, ee_placed[pi].yaw, ee_nplaced);
+			drawstring([(vidsize_x - strlen(line) * 8) / 2, 32, 0], line, '8 8 0', '0.55 0.9 1', 1, 0);
+		}
+	}
 	//status / delete-confirm prompt, centre top
 	if (delete_armed_ent >= 0)
 	{

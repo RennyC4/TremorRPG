@@ -1259,6 +1259,9 @@ void() CSQC_Parse_Event =
 		}
 		barber_seen = time;
 	}
+	// CSAddon live placement ack + list (editor_ents.qc / sv_placed.qc)
+	if (event == CSQC_PLACED)
+		ee_parse_placed();
 	if (event == CSQC_WRITESPARM)
 		sParms_Write();
 	if (event == CSQC_READSPARM)

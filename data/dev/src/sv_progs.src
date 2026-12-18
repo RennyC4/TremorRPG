@@ -40,3 +40,4 @@ server/sv_chat.qc
 server/sv_appearance.qc
 server/sv_guildbank.qc
 server/sv_stuck.qc
+server/sv_placed.qc

@@ -116,7 +116,9 @@ void() LoadArea_Elderfen =
 // mapname ever reports some other form on the overworld node. Neither test
 // can fire in a dungeon: its mapname is its own bare name and its
 // world.model is not the Elderfen heightmap.
-void() LoadArea_ForMap =
+void() Placed_Load; // sv_placed.qc, compiled after this file
+
+float() Area_IsOverworld =
 {
 	string m;
 	string mdl;
@@ -152,11 +154,16 @@ void() LoadArea_ForMap =
 		if (n >= 9)
 			overworld = (substring(mdl, n - 9, 9) == "world.hmp");
 	}
+	return overworld;
+};
 
-	if (overworld)
+void() LoadArea_ForMap =
+{
+	if (Area_IsOverworld())
 	{
 		dprint(strcat("LoadArea: elderfen spawns for map ", mapname, " (", world.model, ")\n"));
 		LoadArea_Elderfen();
+		Placed_Load(); // CSAddon live placements, after repo ents (sv_placed.qc)
 	}
 	else
 		dprint(strcat("LoadArea: not the overworld, no external spawns for ", mapname, " (", world.model, ")\n"));

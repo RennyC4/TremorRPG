@@ -187,6 +187,38 @@ void() worldspawn =
 	precache_model("models/fishingbobber.glb");
 	precache_model("progs/targetdot.spr");
 
+	// CSAddon live placement palette (sv_placed.qc): precache everything a
+	// placed entity can spawn with, so a live spawn mid-map never has to
+	// precache anything new.
+	precache_model("models/merchant_m.glb");
+	precache_model("models/banker_m.glb");
+	precache_model("models/lumberjack_m.glb");
+	precache_model("models/barber_m.glb");
+	precache_model("models/bandit_m.glb");
+	precache_model("models/goblin_m.glb");
+	precache_model("models/guard.glb");
+	precache_model("models/treasure_chest.glb");
+	precache_model("models/bonfire.glb");
+	precache_model("models/tree.glb");
+	precache_model("models/tree2.glb");
+	precache_model("models/lumberbundle.glb");
+	precache_model("models/ore_copper.glb");
+	precache_model("models/fishschool.glb");
+	precache_model("models/barrel.glb");
+	precache_model("models/candle.glb");
+	precache_sound("monsters/sight1.wav");
+	precache_sound("monsters/attack1.wav");
+	precache_sound("monsters/pain1.wav");
+	precache_sound("monsters/death1.wav");
+	precache_sound("monsters/goblin_sight1.wav");
+	precache_sound("monsters/goblin_attack1.wav");
+	precache_sound("monsters/goblin_pain1.wav");
+	precache_sound("monsters/goblin_death1.wav");
+	precache_sound("hittree.wav");
+	precache_sound("treefall.wav");
+	precache_sound("hitore.wav");
+	precache_sound("orebreak.wav");
+
 	precache_sound ("bonfire1.wav");
 	precache_sound ("levelup.wav");
 	precache_sound ("hatchet1.wav");

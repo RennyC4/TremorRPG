@@ -441,7 +441,8 @@ string(string tname) GBank_CleanTabName =
 #define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message
 #define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone (count 0 = no party)
 #define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting
-#define CSQC_BARBER_INFO 53 // float price in gold of changing skin / hair colour at the barber (sv_appearance.qc). Next free CGAMEPACKET id: 54
+#define CSQC_BARBER_INFO 53 // float price in gold of changing skin / hair colour at the barber (sv_appearance.qc)
+#define CSQC_PLACED 54 // string ack, byte chunk, byte chunks, byte count; per ent float id, byte template, coord org x/y/z, float yaw (sv_placed.qc). Next free CGAMEPACKET id: 55
 
 // Party (2026-12-15): WoW-style groups. See sv_social.qc / cl_social.qc.
 #define PARTY_MAX 5 // members, leader included (Jeremy)
