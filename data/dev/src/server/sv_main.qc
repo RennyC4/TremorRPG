@@ -19,10 +19,34 @@ void() spawn_cleanup;
 void() Quest_LoadAll;
 void() Weather_Init; // sv_weather.qc
 
+// developer > 0 implies sv_cheats 1 (local editing only; the live server
+// never runs developer). Engine sv_cheats is CVAR_MAPLATCH (sv_ccmds.c):
+// QC cvar_set only latches it, the effective value (and sv_allow_cheats /
+// *cheats serverinfo) applies at the start of the NEXT map, so one map
+// restart is required the first time. After that it stays 1 for the life
+// of the process. Deliberately never unset when developer goes back to 0
+// (playtest toggling would latch cheats off under the editor); it is the
+// operator's own process. Checked in worldspawn and per frame so turning
+// developer on mid-map (editor alias on a listen server) also latches it.
+float cheats_latched_by_developer;
+void() Developer_ForceCheats =
+{
+	if (developer_cached <= 0)
+		return;
+	if (cvar("sv_cheats") > 0)
+		return;
+	if (cheats_latched_by_developer)
+		return;
+	cheats_latched_by_developer = 1;
+	cvar_set("sv_cheats", "1");
+	print("developer > 0: sv_cheats 1 latched - restart the map once for cheats to take effect\n");
+};
+
 //called for each frame that QC runs
 void() StartFrame =
 {
 	developer_cached = cvar("developer"); // once per frame, not once per player per think (sv_player.qc)
+	Developer_ForceCheats();
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
 	SpinDown_Frame(); // slow the tick rate while nobody is connected (sv_spindown.qc)
@@ -129,6 +153,7 @@ void() SSQC_SendValuesToCSQC =
 void() worldspawn =
 {
 	developer_cached = cvar("developer"); // before the first StartFrame / player think
+	Developer_ForceCheats(); // latch sv_cheats 1 for next map (see above)
 	//
 	// Setup Default Lightstyles
 	//

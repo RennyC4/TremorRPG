@@ -28,6 +28,10 @@
 // ghost placement / selection / brush tool / field edit, per mode) >
 // close editor (with an unsaved-work confirm, see ca_request_close).
 //
+// Stage 3: Playtest (top bar / Options, F9 return), terrain autosave
+// tick, and the Options Backups list live here; stamps/autosave logic
+// is in editor_terrain.qc, the playtest ack arrives via editor_ents.qc.
+//
 //FIXME: slice tool is a bit shite and has no way to change points 1+2, only the last one can be freely changed.
 
 var float autocvar_ca_show = 0;
@@ -158,7 +162,12 @@ void(float mode) ca_request_mode =
 		}
 	}
 	if (autocvar_ca_editormode == MODE_ENTSEDIT)
+	{
 		ee_finish_edit();	//commit any buffered inspector edit before leaving
+		editor_ents_mouse_cancel();	//no box/scatter drag survives the switch
+	}
+	if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+		editor_terrain_cancel_stamp();	//armed stamp/confirm/flicker do not follow modes
 	ca_switch_armed_mode = -1;
 	ca_close_armed_until = 0;
 	ca_search_focus = -1;
@@ -166,6 +175,361 @@ void(float mode) ca_request_mode =
 	cvar_set("ca_editormode", ftos(mode));
 	if (ca_any_dirty())
 		ca_warn(3);	//info: unsaved work kept, see * on tabs
+};
+
+//--- playtest (Stage 3): throwaway character at the editor camera ---
+//Flow: snapshot mode/camera -> sendevent PlaytestSpawn -> wait for the
+//CSQC_PLAYTEST ack (ee_parse_playtest forwards here) -> only then hide
+//the editor (ca_show 0, developer 0). Return (F9 or ca_playtest_return)
+//sends PlaytestEnd; its ack restores developer 1, ca_show 1, the mode
+//and the camera. developer goes back to 1 BEFORE PlaytestEnd is sent
+//because the server gate refuses PlaytestEnd at developer 0 (listen
+//server shares the cvar); ca_show stays 0 until the ack, so the editor
+//never flashes over the playtest body. Caveats: the developer clock
+//is pinned at noon, so playtest starts at noon; the throwaway has no
+//regen skills invested (base regen only) and is never saved.
+float ca_pt_state;	//0 idle, 1 waiting spawn ack, 2 active, 3 waiting end ack
+float ca_pt_mode;
+vector ca_pt_org;
+vector ca_pt_ang;
+float ca_pt_deadline;
+float ca_pt_dirty_arm;
+string ca_pt_status;
+float ca_pt_status_until;
+
+void(string msg) ca_pt_say =
+{
+	ca_pt_status = msg;
+	ca_pt_status_until = time + 8;
+	print(strcat(msg, "\n"));
+};
+void() ca_playtest_start =
+{
+	if (ca_pt_state == 1 || ca_pt_state == 3)
+	{
+		ca_pt_say("Playtest: waiting for the server ack - try again in a moment.");
+		return;
+	}
+	if (ca_pt_state == 2)
+	{
+		ca_pt_say("Playtest already active: F9 or ca_playtest_return returns to the editor.");
+		return;
+	}
+	if (ca_any_dirty())
+	{
+		if (time >= ca_pt_dirty_arm)
+		{
+			ca_pt_dirty_arm = time + 5;
+			ca_pt_say(sprintf("Unsaved: %s - Playtest again within 5s to playtest anyway (work is kept, not saved). Clock starts at noon, throwaway has no regen skills.", ca_dirty_list()));
+			return;
+		}
+	}
+	ca_pt_dirty_arm = 0;
+	ca_pt_mode = autocvar_ca_editormode;
+	ca_pt_org = getproperty(VF_ORIGIN);
+	ca_pt_ang = getproperty(VF_ANGLES);
+	ca_pt_state = 1;
+	ca_pt_deadline = time + 5;
+	sendevent("PlaytestSpawn", "vf", ca_pt_org, ca_pt_ang_y);
+	ca_pt_say(sprintf("Playtest: spawning throwaway at camera %g %g (server traces to ground; fly within 512u of it). Noon start, no regen skills, never saved.", ca_pt_org_x, ca_pt_org_y));
+};
+void() ca_playtest_return_cmd =
+{
+	if (ca_pt_state == 0)
+	{
+		print("ca_playtest_return: not in playtest (Playtest button in the editor top bar / Options starts one).\n");
+		return;
+	}
+	if (ca_pt_state == 1 || ca_pt_state == 3)
+	{
+		print("ca_playtest_return: waiting for the server ack.\n");
+		return;
+	}
+	ca_pt_state = 3;
+	ca_pt_deadline = time + 5;
+	localcmd("developer 1\n");	//server gate: PlaytestEnd refused at developer 0
+	sendevent("PlaytestEnd", "");
+	print("Playtest: ending, returning to the editor...\n");
+};
+//CSQC_PLAYTEST ack, forwarded by ee_parse_playtest (editor_ents.qc)
+void(float state, string msg, vector org, float yaw) ca_playtest_ack =
+{
+	if (state)
+	{
+		//state 0 here = the spawn ack arrived after the 5s timeout
+		//reset us: the server body IS playtesting, so adopt it rather
+		//than leaving the editor open over a live throwaway character
+		if (ca_pt_state == 1 || ca_pt_state == 0)
+		{
+			ca_pt_state = 2;
+			localcmd("ca_show 0\ndeveloper 0\n");
+			ca_shell_active = FALSE;
+			ca_shell_cleanup();
+			cprint("Playtest: throwaway character (never saved)\nF9 or ca_playtest_return = back to editor\nClock starts at noon, no regen skills");
+			print("Playtest active. Return: F9 or ca_playtest_return in console. Caveats: clock starts at noon (developer pin), throwaway has no regen skills invested.\n");
+		}
+		else
+			print(strcat("Playtest ack (spawned): ", msg, "\n"));
+		return;
+	}
+	//state 0: refused spawn, or ended / refused end
+	if (ca_pt_state == 1)
+	{
+		ca_pt_state = 0;
+		ca_pt_say(strcat("Playtest refused: ", msg, " (editor unchanged)"));
+		return;
+	}
+	if (ca_pt_state == 3 || ca_pt_state == 2)
+	{
+		//ended (or server says not in playtest: body already restored)
+		ca_pt_state = 0;
+		localcmd(sprintf("developer 1\nca_show 1\nca_editormode %g\n", ca_pt_mode));
+		setviewprop(VF_ORIGIN, ca_pt_org);
+		setviewprop(VF_ANGLES, ca_pt_ang);
+		sendevent("EditorTeleport", "vv", ca_pt_org, ca_pt_ang);
+		ca_pt_say(strcat(msg, " - editor restored (mode/camera as before playtest)."));
+		return;
+	}
+	if (msg != "")
+		print(strcat("Playtest: ", msg, "\n"));
+};
+void() ca_playtest_tick =
+{
+	if (ca_pt_state == 1)
+	{
+		if (time > ca_pt_deadline)
+		{
+			ca_pt_state = 0;
+			ca_pt_say("Playtest: no server ack in 5s (server developer must be > 0, overworld only). Editor unchanged.");
+		}
+	}
+	else if (ca_pt_state == 3)
+	{
+		if (time > ca_pt_deadline)
+		{
+			ca_pt_state = 2;
+			localcmd("developer 0\n");
+			cprint("Playtest end not acked - still playtesting\nF9 or ca_playtest_return to retry");
+			print("Playtest: end ack timed out, still in playtest. Retry with F9 / ca_playtest_return.\n");
+		}
+	}
+};
+string() ca_playtest_label =
+{
+	if (ca_pt_state == 1)
+		return "Playtest...";
+	if (ca_pt_state == 2)
+		return "Playtest (F9 back)";
+	if (ca_pt_state == 3)
+		return "Ending...";
+	return "Playtest";
+};
+#define CA_PLAYTEST_TIP "Spawn a throwaway character at the camera (never saved) and hide the editor. F9 / ca_playtest_return comes back. Caveats: clock starts at noon (developer pin), no regen skills invested, overworld + local server only, camera must be within 512u of ground."
+
+//--- Options Backups list (Stage 3): shared editor_backups/index.txt ---
+//Rows are "<name> <rev> <count> <sha256>" (placed-* from sv_placed.qc,
+//terrain-* from editor_terrain.qc snapshot). Placed Restore sends
+//PlaceRestore; terrain Stage copies blocks to restore_pending/ for a
+//manual copy over maps/world (QC sandbox cannot write there).
+#define CA_BK_MAX 40
+string ca_bk_name[CA_BK_MAX];
+float ca_bk_rev[CA_BK_MAX];
+float ca_bk_count[CA_BK_MAX];
+string ca_bk_sha[CA_BK_MAX];
+float ca_bk_n;
+float ca_bk_loaded;
+float ca_bk_scroll;
+string ca_bk_arm_name;
+float ca_bk_arm_until;
+string ca_bk_staged;
+float ca_bk_reload_arm;
+
+void() ca_backups_load =
+{
+	local filestream fh;
+	local string line;
+	local float total;
+	local float skip;
+	local float seen;
+	ca_bk_n = 0;
+	ca_bk_loaded = TRUE;
+	//two passes: the manifest is append-ordered, so keep the NEWEST
+	//CA_BK_MAX rows (keeping the first 40 hid every recent backup
+	//once placed rows accumulated past the cap)
+	total = 0;
+	fh = fopen("editor_backups/index.txt", FILE_READ);
+	if (fh < 0)
+		return;
+	for (;;)
+	{
+		line = fgets(fh);
+		if (!line)
+			break;
+		if (tokenize(line) >= 4)
+			total += 1;
+	}
+	fclose(fh);
+	skip = total - CA_BK_MAX;
+	if (skip < 0)
+		skip = 0;
+	seen = 0;
+	fh = fopen("editor_backups/index.txt", FILE_READ);
+	if (fh < 0)
+		return;
+	for (;;)
+	{
+		line = fgets(fh);
+		if (!line)
+			break;
+		if (tokenize(line) < 4)
+			continue;
+		seen += 1;
+		if (seen <= skip)
+			continue;
+		if (ca_bk_n >= CA_BK_MAX)
+			continue;
+		ca_bk_name[ca_bk_n] = strzone(argv(0));
+		ca_bk_rev[ca_bk_n] = stof(argv(1));
+		ca_bk_count[ca_bk_n] = stof(argv(2));
+		ca_bk_sha[ca_bk_n] = strzone(argv(3));
+		ca_bk_n += 1;
+	}
+	fclose(fh);
+};
+//stage a terrain backup into editor_backups/restore_pending/
+void(string name) ca_backups_stage =
+{
+	local filestream fh;
+	local string line;
+	local string list;
+	local float copied;
+	local float failed;
+	copied = 0;
+	failed = 0;
+	//verify the source FIRST: a failed stage must not destroy a
+	//previous good staging. Read its block list up front.
+	if (strstrofs(name, "/", 0) >= 0 || strstrofs(name, "..", 0) >= 0)
+	{
+		ca_pt_say(sprintf("Stage failed: bad backup name %s.", name));
+		return;
+	}
+	list = "";
+	fh = fopen(strcat("editor_backups/", name, "/blocks.txt"), FILE_READ);
+	if (fh < 0)
+	{
+		ca_pt_say(sprintf("Stage failed: no blocks.txt in backup %s (cannot list its blocks). Previous staging kept.", name));
+		return;
+	}
+	for (;;)
+	{
+		line = fgets(fh);
+		if (!line)
+			break;
+		if (line == "")
+			continue;
+		if (!ter_block_name_ok(line))
+		{
+			failed += 1;
+			continue;
+		}
+		list = strcat(list, line, "\n");
+	}
+	fclose(fh);
+	if (list == "")
+	{
+		ca_pt_say(sprintf("Stage failed: backup %s lists no valid blocks. Previous staging kept.", name));
+		return;
+	}
+	//clear any previous staging so restore_pending holds exactly this set
+	fh = fopen("editor_backups/restore_pending/blocks.txt", FILE_READ);
+	if (fh >= 0)
+	{
+		for (;;)
+		{
+			line = fgets(fh);
+			if (!line)
+				break;
+			if (ter_block_name_ok(line))
+				fremove(strcat("editor_backups/restore_pending/", line));
+		}
+		fclose(fh);
+		fremove("editor_backups/restore_pending/blocks.txt");
+	}
+	ca_bk_staged = "";
+	//copy each block with the verified fread/fwrite copy (never
+	//fcopy: it truncates the source backup). Walk the list string.
+	{
+		local float pos;
+		local float nl;
+		pos = 0;
+		while (pos < strlen(list))
+		{
+			nl = strstrofs(list, "\n", pos);
+			if (nl < 0)
+				break;
+			line = substring(list, pos, nl - pos);
+			pos = nl + 1;
+			if (ter_copy_file(strcat("editor_backups/", name, "/", line),
+				strcat("editor_backups/restore_pending/", line)))
+				copied += 1;
+			else
+				failed += 1;
+		}
+	}
+	if (failed || copied == 0)
+	{
+		//incomplete staging is NOT a restore set: no blocks.txt, no
+		//"staged" claim - copying this over maps/world and deleting
+		//the rest would lose terrain
+		fremove("editor_backups/restore_pending/blocks.txt");
+		ca_pt_say(sprintf("Stage INCOMPLETE: %g copied, %g FAILED from %s. Do NOT apply restore_pending - it is not a complete set.", copied, failed, name));
+		print(sprintf("Terrain restore staging incomplete: %s (%g copied, %g failed). restore_pending has no blocks.txt and must not be applied.\n", name, copied, failed));
+		return;
+	}
+	if (!ter_copy_file(strcat("editor_backups/", name, "/blocks.txt"),
+		"editor_backups/restore_pending/blocks.txt"))
+	{
+		ca_pt_say(sprintf("Stage failed: blocks copied but blocks.txt could not be staged from %s. Do NOT apply restore_pending.", name));
+		return;
+	}
+	ca_bk_staged = name;
+	print(sprintf("Terrain restore staged: %s (%g block(s)) -> data/data/editor_backups/restore_pending/\n", name, copied));
+	print("To apply: 1) Save or discard current terrain edits. 2) Copy restore_pending/block_*.hms over data/maps/world/ (replace same-named loose blocks; delete loose block_*.hms in maps/world that are NOT in restore_pending). 3) Back in the editor press Reload terrain below (or restart the map). QC cannot write maps/world directly (fopen sandbox), so step 2 is manual.\n");
+	ca_pt_say(sprintf("Staged %s (%g blocks) to editor_backups/restore_pending/ - copy block_*.hms over data/maps/world/, delete loose blocks not in restore_pending, then Reload terrain. Full steps in console.", name, copied));
+};
+void(string name) ca_backups_action =
+{
+	local float terrain;
+	terrain = substring(name, 0, 8) == "terrain-";
+	//two-press confirm, naming dirty work that a restore would strand
+	if (ca_bk_arm_name != name || time >= ca_bk_arm_until)
+	{
+		ca_bk_arm_name = name;
+		ca_bk_arm_until = time + 5;
+		if (terrain)
+		{
+			if (editor_terrain_dirty)
+				ca_pt_say(sprintf("Terrain *UNSAVED*: press Stage again within 5s to stage %s anyway (staging does not touch live terrain; applying it will replace saved blocks).", name));
+			else
+				ca_pt_say(sprintf("Press Stage again within 5s to stage %s into restore_pending/.", name));
+		}
+		else
+		{
+			if (editor_ents_dirty)
+				ca_pt_say(sprintf("Entities *UNSAVED*: press Restore again within 5s - %s replaces the live placed set (server snapshots current first).", name));
+			else
+				ca_pt_say(sprintf("Press Restore again within 5s: %s replaces the live placed set (server snapshots current first).", name));
+		}
+		return;
+	}
+	ca_bk_arm_name = "";
+	if (terrain)
+		ca_backups_stage(name);
+	else
+	{
+		sendevent("PlaceRestore", "s", name);
+		ca_pt_say(sprintf("Restore sent: %s (server snapshots current placed set first; Refresh list to see it).", name));
+	}
 };
 
 //Drop every piece of transient shell input state. Called once when the
@@ -184,9 +548,14 @@ void() ca_shell_cleanup =
 	shiftdown = FALSE;
 	ctrldown = FALSE;
 	altdown = FALSE;
+	editor_ents_mouse_cancel();
 	ca_warn_kind = 0;
+	ter_grass_preview_clear();	//grass preview never leaks into play
+	editor_terrain_cancel_stamp();	//armed stamp never survives closing
 	ca_close_armed_until = 0;
 	ca_switch_armed_mode = -1;
+	ca_bk_arm_name = "";
+	ca_bk_reload_arm = 0;
 	if (releasedmouse)
 	{
 		releasedmouse = FALSE;
@@ -254,64 +623,169 @@ float(float key, float unic, vector mouse) editor_options_key =
 };
 void(vector mouse) editor_options_overlay =
 {
-	local float y, w, rowh;
-	w = 360 * ca_scale_f;
+	local float y, w, rowh, h, list_h, i, idx, yy;
+	local vector spos, ssize;
+	local string label;
+	if (!ca_bk_loaded)
+		ca_backups_load();
+	w = 520 * ca_scale_f;
+	if (w > vidsize_x - 16 * ca_scale_f)
+		w = vidsize_x - 16 * ca_scale_f;
 	rowh = ca_btn_h() + 6 * ca_scale_f;
 	y = ca_top_h() + 8 * ca_scale_f;
-	//title + 3 toggles + bindings + close + dirty block + key reference
-	ca_panel([8 * ca_scale_f, y, 0],
-		[w, ca_row_h() + 5 * rowh + 7 * ca_row_h() + 20 * ca_scale_f, 0],
-		"Options");
+	h = vidsize_y - ca_top_h() - ca_bottom_h() - 16 * ca_scale_f;
+	ca_panel([8 * ca_scale_f, y, 0], [w, h, 0], "Options");
 	y += ca_row_h() + 8 * ca_scale_f;
-	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, ca_btn_h(), 0],
+	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
 		"Noclip (fly through world)", ca_opt_noclip_state()))
 	{
 		ca_opt_noclip = !ca_opt_noclip_state();
 		localcmd("noclip\n");
 	}
 	y += rowh;
-	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, ca_btn_h(), 0],
+	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
 		"Notarget (monsters ignore you)", ca_opt_notarget))
 	{
 		ca_opt_notarget = !ca_opt_notarget;
 		localcmd("notarget\n");
 	}
 	y += rowh;
-	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, ca_btn_h(), 0],
+	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
 		"Fullbright (r_fullbright)", cvar("r_fullbright") != 0))
 		localcmd("toggle r_fullbright\n");
 	y += rowh;
-	if (ca_button([16 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, ca_btn_h(), 0],
+	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
+		"Terrain autosave (dirty + 120s idle, snapshot first)",
+		autocvar_ca_terrain_autosave))
+	{
+		cvar_set("ca_terrain_autosave", autocvar_ca_terrain_autosave ? "0" : "1");
+		ca_pt_say(sprintf("Terrain autosave %s (ca_terrain_autosave). Autosave snapshots loose blocks to editor_backups/ before saving.", autocvar_ca_terrain_autosave ? "OFF" : "ON"));
+	}
+	if (ca_hovered([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0]))
+		ca_tooltip("Autosave dirty terrain after 120s without an edit: snapshots maps/world/block_*.hms to editor_backups/terrain-<ts>/ first, then saves. Manual Save snapshots if the last snapshot is over 300s old. ca_terrain_autosave persists.");
+	y += rowh;
+	if (ca_button([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
+		ca_any_dirty() ? "Playtest at camera (unsaved work!)" : "Playtest at camera",
+		ca_pt_state != 0, ca_any_dirty()))
+		ca_playtest_start();
+	if (ca_hovered([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0]))
+		ca_tooltip(CA_PLAYTEST_TIP);
+	y += rowh;
+	if (ca_button([16 * ca_scale_f, y, 0], [(w - 38 * ca_scale_f) * 0.5, ca_btn_h(), 0],
 		"Brush Editor Bindings (console)", FALSE, FALSE))
 		localcmd("brushedit_binds\n");
-	y += rowh;
-	if (ca_button([16 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, ca_btn_h(), 0],
-		ca_any_dirty() ? "Close Editor (unsaved work!)" : "Close Editor",
+	if (ca_button([16 * ca_scale_f + (w - 32 * ca_scale_f) * 0.5 + 6 * ca_scale_f, y, 0],
+		[(w - 38 * ca_scale_f) * 0.5, ca_btn_h(), 0],
+		ca_any_dirty() ? "Close Editor (unsaved!)" : "Close Editor",
 		FALSE, ca_any_dirty()))
 		ca_request_close();
 	y += rowh + 4 * ca_scale_f;
-	//honest dirty summary: what is unsaved, and what closing would lose
 	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		ca_clip(strcat("Unsaved: ", ca_dirty_list()), w - 24 * ca_scale_f),
+		ca_clip(strcat("Unsaved: ", ca_dirty_list(),
+			"  (brushes session-only; other modes keep work when closed)"),
+			w - 32 * ca_scale_f),
 		ca_any_dirty() ? CA_WARN : CA_TEXT_2);
 	y += ca_row_h();
 	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		"Brush edits are session-only (no save yet).", CA_TEXT_2);
+		"Keys: Tab panels - ? shortcuts - Esc back/close - F9 playtest return", CA_TEXT_1);
+	y += ca_row_h() + 6 * ca_scale_f;
+	//--- Backups: manifest rows, newest first ---
+	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
+		"Backups (editor_backups/index.txt)", CA_GOLD);
+	if (ca_button([w - 8 * ca_scale_f - 92 * ca_scale_f, y, 0],
+		[92 * ca_scale_f, ca_btn_h(), 0], "Refresh list", FALSE, FALSE))
+	{
+		ca_backups_load();
+		ca_bk_scroll = 0;
+		ca_pt_say(sprintf("Backups list refreshed: %g row(s).", ca_bk_n));
+	}
+	y += ca_row_h() + 2 * ca_scale_f;
+	list_h = (ca_top_h() + 8 * ca_scale_f + h) - y - 3 * ca_row_h() - rowh - 14 * ca_scale_f;
+	if (list_h < 3 * rowh)
+		list_h = 3 * rowh;
+	spos = [12 * ca_scale_f, y, 0];
+	ssize = [w - 24 * ca_scale_f, list_h, 0];
+	if (ca_bk_n == 0)
+		ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
+			"No backups yet: placed saves and terrain saves snapshot here.", CA_TEXT_2);
+	ca_list_begin("cabackups", spos, ssize, ca_bk_n * rowh, ca_bk_scroll);
+	yy = spos_y - ca_bk_scroll;
+	for (i = 0; i < ca_bk_n; i++)
+	{
+		idx = ca_bk_n - 1 - i;	//newest first
+		if (yy + ca_btn_h() >= spos_y && yy <= spos_y + ssize_y)
+		{
+			label = sprintf("%s  r%g  n%g  %s", ca_bk_name[idx],
+				ca_bk_rev[idx], ca_bk_count[idx],
+				substring(ca_bk_sha[idx], 0, 8));
+			ca_text([16 * ca_scale_f, yy, 0], ca_btn_h(),
+				ca_clip(label, w - 150 * ca_scale_f), CA_TEXT_1);
+			if (ca_hovered([16 * ca_scale_f, yy, 0], [w - 150 * ca_scale_f, ca_btn_h(), 0]))
+			{
+				if (ca_in_rect(spos, ssize, curmousepos))
+					ca_tooltip(sprintf("%s rev %g count %g sha256 %s", ca_bk_name[idx],
+						ca_bk_rev[idx], ca_bk_count[idx], ca_bk_sha[idx]));
+			}
+			local float suppressed;
+			suppressed = FALSE;
+			if (ca_click_pending)
+			{
+				if (!ca_in_rect(spos, ssize, ca_click_pos))
+				{
+					ca_click_pending = FALSE;
+					suppressed = TRUE;
+				}
+			}
+			if (ca_button([w - 8 * ca_scale_f - 118 * ca_scale_f, yy, 0],
+				[118 * ca_scale_f, ca_btn_h(), 0],
+				(ca_bk_arm_name == ca_bk_name[idx] && time < ca_bk_arm_until) ?
+					"Confirm?" :
+					(substring(ca_bk_name[idx], 0, 8) == "terrain-" ?
+						"Stage restore" : "Restore"),
+				ca_bk_arm_name == ca_bk_name[idx],
+				substring(ca_bk_name[idx], 0, 8) == "terrain-" ?
+					editor_terrain_dirty : editor_ents_dirty))
+				ca_backups_action(ca_bk_name[idx]);
+			if (suppressed)
+				ca_click_pending = TRUE;
+		}
+		yy += rowh;
+	}
+	ca_list_end(spos, ssize, ca_bk_n * rowh, ca_bk_scroll);
+	y += list_h + 6 * ca_scale_f;
+	if (ca_bk_staged != "")
+		ca_text([16 * ca_scale_f, y, 0], ca_row_h(), ca_clip(sprintf(
+			"Staged %s: copy restore_pending/block_*.hms over data/maps/world/, delete loose blocks not in restore_pending, then Reload.",
+			ca_bk_staged), w - 32 * ca_scale_f), CA_WARN);
+	else
+		ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
+			"Terrain restore stages to restore_pending/ (manual copy, see console).", CA_TEXT_2);
 	y += ca_row_h();
-	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		"Other modes keep unsaved work when closed.", CA_TEXT_2);
-	y += ca_row_h() + 4 * ca_scale_f;
-	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		"Keys: Tab panels - ? shortcuts - Esc back/close", CA_TEXT_1);
+	if (editor_terrain_dirty)
+		ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
+			"Terrain *UNSAVED*: Reload discards it - Save first if you want it.", CA_WARN);
+	else
+		ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
+			"Reload terrain re-reads loose blocks from disk.", CA_TEXT_2);
 	y += ca_row_h();
-	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		"RMB hold mouse-look - WASD move - wheel scroll list", CA_TEXT_1);
-	y += ca_row_h();
-	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		"Reopen: entities_editor / terrain_editor /", CA_TEXT_2);
-	y += ca_row_h();
-	ca_text([16 * ca_scale_f, y, 0], ca_row_h(),
-		"rtlight_editor / r_part_editor / brushes_editor", CA_TEXT_2);
+	if (ca_button([16 * ca_scale_f, y, 0], [220 * ca_scale_f, ca_btn_h(), 0],
+		ca_bk_reload_arm > time ? "Confirm reload terrain?" : "Reload terrain",
+		FALSE, editor_terrain_dirty))
+	{
+		if (editor_terrain_dirty && ca_bk_reload_arm <= time)
+		{
+			ca_bk_reload_arm = time + 5;
+			ca_pt_say("Terrain *UNSAVED*: press Reload terrain again within 5s to discard it and reload from disk.");
+		}
+		else
+		{
+			ca_bk_reload_arm = 0;
+			if (ter_reload_now())
+				ca_pt_say("Terrain reloaded from disk (staged restore applies only after the manual copy over maps/world).");
+		}
+	}
+	if (ca_hovered([16 * ca_scale_f, y, 0], [220 * ca_scale_f, ca_btn_h(), 0]))
+		ca_tooltip("TEREDIT_RELOAD: discard unsaved terrain, re-read loose block_*.hms. After staging a restore, copy restore_pending over data/maps/world first, then Reload.");
 };
 
 //--- UI Phase 1 shell (ca_ui.qc widgets) ------------------------------------
@@ -345,14 +819,14 @@ string() ca_mode_hint =
 	if (autocvar_ca_editormode == MODE_ENTSEDIT)
 		return ee_bottom_hint();
 	if (autocvar_ca_editormode == MODE_TERRAINEDIT)
-		return "Terrain: click a tool, hold LMB to sculpt, +/- radius, [ ] quantity, ( ) percent";
+		return "Terrain: hold LMB sculpt, Alt+LMB pick Q, Ramp/Road two-click (Esc cancels), +/- radius, [ ] quantity, ( ) percent";
 	if (autocvar_ca_editormode == MODE_LIGHTEDIT)
 		return "Lights: click a field to edit, click world to select, i insert, m move, +/- cycle";
 	if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
 		return "Particles: click an effect, edit its text, middle-mouse previews at cursor";
 	if (autocvar_ca_editormode == MODE_BRUSHEDIT)
 		return "Brushes: SESSION-ONLY prototype (no map save) - toolbar tools, Export .map snapshot, brushedit_binds lists keys";
-	return "Options: click a toggle - Tab panels - ? shortcuts - Esc closes";
+	return "Options: Playtest, terrain autosave, Backups restore/stage - Tab panels - ? shortcuts";
 };
 
 //tab display order (spec): Entities/Terrain/Lights/Particles/Brushes/Options
@@ -394,7 +868,14 @@ void() ca_draw_topbar =
 		x += stringwidth("*UNSAVED*", FALSE, ca_font()) + 22 * ca_scale_f;
 	}
 	ca_text([x + 10 * ca_scale_f, 0, 0], th,
-		ca_clip(mapname, vidsize_x - x - 70 * ca_scale_f), CA_TEXT_2);
+		ca_clip(mapname, vidsize_x - x - 210 * ca_scale_f), CA_TEXT_2);
+	if (ca_button([vidsize_x - 188 * ca_scale_f, 2 * ca_scale_f, 0],
+		[138 * ca_scale_f, th - 4 * ca_scale_f, 0], ca_playtest_label(),
+		ca_pt_state != 0, ca_any_dirty()))
+		ca_playtest_start();
+	if (ca_hovered([vidsize_x - 188 * ca_scale_f, 2 * ca_scale_f, 0],
+		[138 * ca_scale_f, th - 4 * ca_scale_f, 0]))
+		ca_tooltip(CA_PLAYTEST_TIP);
 	if (ca_button([vidsize_x - 44 * ca_scale_f, 2 * ca_scale_f, 0],
 		[38 * ca_scale_f, th - 4 * ca_scale_f, 0], "?", ca_help_open, FALSE))
 		ca_help_open = !ca_help_open;
@@ -433,6 +914,11 @@ void() ca_draw_bottombar =
 			ca_clip(status, vidsize_x - 260 * ca_scale_f),
 			(ca_warn_kind == 3) ? CA_WARN : CA_DANGER);
 	}
+	else if (ca_pt_status != "" && time < ca_pt_status_until)
+	{
+		ca_text([10 * ca_scale_f, y, 0], bh,
+			ca_clip(ca_pt_status, vidsize_x - 260 * ca_scale_f), CA_WARN);
+	}
 	else
 	{
 		ca_warn_kind = 0;
@@ -467,58 +953,58 @@ void() ca_draw_bottombar =
 
 static string ca_help_left[] = {
 	"ENTITIES",
-	"P  palette (1-9/0 pick, Esc shut)",
-	"LMB select / place ghost",
-	"Shift+click stamp copies",
-	", / .  rotate yaw -15/+15",
-	"Arrows nudge XY, PgUp/Dn Z",
-	"M move to mouse, I clone",
-	"G snap, Shift+G grid size",
-	"Backspace x2 delete",
-	"Ctrl+Z / Ctrl+Y undo/redo",
-	"X export, Shift+X selected",
-	"Esc cancel ghost / deselect",
-	"Inspector: click field to edit",
-	"Advanced: click label to rename",
-	"Placed props save to placed.ent",
-	"",
+	"P palette (1-9/0 pick, Esc shut)",
+	"LMB select, drag = box select",
+	"Shift+click add, Ctrl+click toggle",
+	"Ctrl+A select all placed/area/map",
+	"Shift+click stamp ghost/prefab copies",
+	", / . rotate, Arrows nudge XY",
+	"PgUp/Dn Z, M move, I clone to mouse",
+	"Ctrl+D duplicate, B scatter brush",
+	"N snap sel, Shift+N snap group",
+	"G grid snap, Shift+G grid size",
+	"J cycle places, Shift+J bookmark",
+	"Backspace x2 delete; deleted area: x1 undelete",
+	"Ctrl+Z undo group (U), Ctrl+Y redo map only",
+	"X export all, Shift+X selected map ents",
+	"Esc cancel ghost/box, disarm, deselect",
+	"Tabs: Palette/Ents/Prefabs/Places",
+	"Area ents edit shadow .ent files",
+	"set_prop area rows are read-only",
 	"SHELL",
-	"Tab  show/hide panels",
-	"?    this overlay",
-	"Esc  back, then close editor",
-	"RMB hold: mouse look",
-	"WASD move, wheel: hovered list",
-	"Chat/hotbar binds are muted here",
+	"Playtest btn: throwaway at camera",
+	"F9 / ca_playtest_return: back",
+	"Tab panels, ? overlay, Esc back/close",
+	"RMB hold mouse look, WASD move",
+	"Wheel: hovered list; binds muted here",
 };
 static string ca_help_right[] = {
 	"TERRAIN",
 	"Click tool, hold LMB sculpt",
-	"+/- radius, [ ] quantity",
-	"( ) percent, 1-8 paint tex",
+	"+/- radius, [ ] quantity, ( ) percent",
+	"1-8 paint tex, Enter applies values",
 	"Holes punch, 'fill holes' closes",
 	"F flicker full sections (off)",
 	"Full section: tex-kill frees slot",
-	"Enter applies value tools",
-	"",
+	"Grass +/-: override, no tex change",
+	"Paint grass previews live",
+	"Alt+LMB pick Q, Flatten to Q",
+	"Ramp/Road: click A, click B, Esc",
+	"Road: dirt default, % blend/replace",
+	"Autosave 120s idle (Options toggle)",
+	"Backups in Options: restore/stage",
+	"Save, grass_bake.py, vid_reload",
 	"LIGHTS",
 	"Click field to edit, Enter ok",
 	"+/- cycle, i insert, m move",
 	"@ radius to cursor, # no-shadow",
 	"{ } radius -/+15, Del radius 0",
 	"[ ] plane, p point light",
-	"",
 	"PARTICLES",
 	"Click effect, edit its text",
 	"Middle-mouse preview at cursor",
-	"Hover set name (top) to type it",
-	"Edits save with the effect set",
-	"",
-	"BRUSHES (session-only!)",
+	"BRUSHES (session-only, no save!)",
 	"brushedit_binds lists bindings",
-	"Tools: move/clone/draw/rotate,",
-	"pushface/scrolltex/vertex/slice",
-	"Esc cancels tool/selection",
-	"No save yet: closing loses them",
 };
 
 void() ca_draw_help =
@@ -580,6 +1066,9 @@ static void() perf_renderscene =
 void() wrap_renderscene =
 {
 	ca_shell_gate();	//clamp mode, clean up if either cvar went off
+	ca_playtest_tick();	//ack timeouts, also while editor hidden
+	if (ca_editor_open())
+		ter_autosave_tick();	//dirty terrain idle 120s -> snapshot+save
 
 	if (ca_checksave)
 	{
@@ -723,6 +1212,14 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 			ctrldown = (event == IE_KEYDOWN);
 		if (parama == K_RALT || parama == K_LALT)
 			altdown = (event == IE_KEYDOWN);
+	}
+	if (ca_pt_state == 2)
+	{
+		if (event == IE_KEYDOWN && parama == K_F9)
+		{
+			ca_playtest_return_cmd();
+			return TRUE;
+		}
 	}
 	if (autocvar_ca_show)
 	{
@@ -899,7 +1396,18 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 		else if (event == IE_KEYUP)
 		{
 			if (parama == K_MOUSE1)
+			{
 				ca_ui_mouse_up();
+				//entity editor: box select / click pick / scatter commit.
+				//Help is modal: a release under it cancels, never selects.
+				if (autocvar_ca_editormode == MODE_ENTSEDIT)
+				{
+					if (ca_help_open)
+						editor_ents_mouse_cancel();
+					else
+						editor_ents_mouse_up(curmousepos);
+				}
+			}
 			if (mousedown > 0)
 			{
 				if (parama == K_MOUSE1 - 1 + mousedown)
@@ -968,6 +1476,8 @@ void() ca_shell_init =
 	localcmd(sprintf("alias brushes_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_BRUSHEDIT));
 	localcmd(sprintf("alias options_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_OPTIONS));
 	localcmd("alias ca_close \"ca_show 0; developer 0\"\n");
+	registercommand("ca_playtest", "Playtest: throwaway character at the editor camera (F9 returns)\n");
+	registercommand("ca_playtest_return", "End playtest and return to the CSAddon editor\n");
 
 	//brush editor needs some commands for easier binds.
 	editor_brushes_registercommands();

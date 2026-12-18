@@ -1923,6 +1923,8 @@ void(entity p) Played_Report =
 // ============================================================
 void(entity targ, float type) CSEv_Player_SaveChar =
 {
+	if (targ.playtest)
+		return; // editor playtest character is throwaway, never saved (sv_playtest.qc)
 	if (!targ.loggedin)
 		return;
 
@@ -3818,6 +3820,16 @@ void(entity targ) SaveHotbar =
 // Called from PlayerPostThink once save_pending_time has passed.
 void(entity p) Player_FlushPendingSaves =
 {
+	if (p.playtest)
+	{
+		// throwaway editor character: never write chr/<loginname> (the
+		// name is ""), and don't retry the pending flags forever
+		p.inv_save_pending = FALSE;
+		p.hotbar_save_pending = FALSE;
+		p.quest_save_pending = FALSE;
+		p.save_pending_time = 0;
+		return;
+	}
 	if (p.inv_save_pending)
 		SaveInventory(p);
 	if (p.hotbar_save_pending)

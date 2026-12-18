@@ -17,7 +17,9 @@
 // far ring's thinner pattern before the near field ends. At GRASS_NEARDIST or less nothing changes.
 //
 // The textures come from the terrain itself. After editing world.hmp's terrain (heights, painting, holes) or
-// moving a set_prop building, run data/dev/tools/grass/grass_bake.py and restart the game.
+// moving a set_prop building, run data/dev/tools/grass/grass_bake.py and restart the game (or vid_reload).
+// CSAddon terrain mode previews grass painting live and its Grass + / Grass - tools record override
+// strokes to grass_strokes.txt, which the bake applies over the terrain-derived mask.
 //
 // Cvars:
 //   tremor_grass 0/1          off / on (default 1)
@@ -97,6 +99,16 @@ void() Grass_Init =
 	Grass_Cvar("tremor_grass_tint", "0.31 0.31 0.11");
 	Grass_Cvar("tremor_grass_tint2", "0.57 0.53 0.36");
 	Grass_Cvar("tremor_grass_debug", "0");
+	// CSAddon live grass-brush preview (editor_terrain.qc): stroke count + 32
+	// "x y radius strength" circles for the shader. 0 = off, the player default;
+	// the editor clears it on close so preview never leaks into normal play.
+	Grass_Cvar("tremor_grass_preview", "0");
+	cvar_set("tremor_grass_preview", "0"); // never inherit a stale editor preview across world loads
+	{
+		float gi;
+		for (gi = 0; gi < 32; gi += 1)
+			Grass_Cvar(sprintf("tremor_grass_stroke%g", gi), "0 0 0 0");
+	}
 
 	precache_model(GRASS_MODEL);
 	precache_model(GRASS_FAR_MODEL);

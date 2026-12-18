@@ -1786,7 +1786,10 @@ void(entity p) FoodBuff_Send =
 // Ran after physics
 void() PlayerPostThink =
 {
-	if (developer_cached > 0) // cached per frame in StartFrame (sv_main.qc)
+	// developer mode skips game post-think for the unspawned editor body,
+	// but a playtest character is a real player: it needs regen, water,
+	// fall damage, anistate and SendFlags like anyone else
+	if (developer_cached > 0 && !self.playtest) // cached per frame in StartFrame (sv_main.qc)
 		return;
 
 	// Character select idle timeout (2026-12-15): an authenticated session sitting on
@@ -2322,8 +2325,19 @@ void(float type) PlayerSpawn =
 		self.alpha = 1;
 		self.canbackstab = TRUE; // can be backstabbed
 
-		setorigin(self, spawn_spot.origin + '0 0 1');
-		self.angles = spawn_spot.angles;
+		if (self.playtest)
+		{
+			// editor playtest: respawn where playtest started, not at the
+			// map spawn point (sv_playtest.qc); the save below is refused
+			// for playtest entities, so no chr file is written
+			setorigin(self, self.playtest_org);
+			self.angles = [0, self.angles_y, 0];
+		}
+		else
+		{
+			setorigin(self, spawn_spot.origin + '0 0 1');
+			self.angles = spawn_spot.angles;
+		}
 		self.fixangle = TRUE;
 		self.velocity = '0 0 0';
 
@@ -2510,6 +2524,12 @@ void() PutClientInServer =
 {
     if (cvar("developer") > 0)
         return;
+
+    // a playtest flag carried over a map change into a non-developer
+    // server would refuse every save of the real character who logs in
+    // on this slot; playtest cannot legitimately continue here
+    self.playtest = FALSE;
+    self.playtest_org = '0 0 0';
 
     // Fresh client (login or map-transfer arrival): it has no inventory delta baseline,
     // so the first SendPlayerInventory must be the full list.
@@ -2851,7 +2871,15 @@ void() ClientDisconnect =
 				transferring = TRUE;
 	}
 
-	if (!transferring)
+	if (self.playtest)
+	{
+		// Editor playtest body: throwaway character, no combat-log death
+		// and no save on disconnect (sv_playtest.qc); cleanup below still
+		// runs so the slot is clean for its next occupant.
+		self.playtest = FALSE;
+		self.playtest_org = '0 0 0';
+	}
+	else if (!transferring)
 	{
 		// Combat-log death first, so the save below writes the dead/respawned
 		// penalty state, not a free escape. Dungeon saves preserve the last

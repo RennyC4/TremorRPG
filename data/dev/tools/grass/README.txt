@@ -25,6 +25,15 @@ Run it again after you:
 
 Then restart the game (or vid_reload). Add  --preview preview.png  to also get a small map of where grass is.
 
+In CSAddon terrain mode, painting grass/grass2 (or any other texture) previews the grass change live,
+and the Grass + / Grass - tools add/remove grass WITHOUT changing the terrain texture (e.g. clear it
+under a placed building, or a patch on dirt). Grass +/- strokes are recorded to
+data/data/grass_strokes.txt (the editor's fopen sandbox) and this bake applies them over the
+terrain-derived mask; copy that file to data/grass_strokes.txt to commit it (the shadow wins while
+both exist). Strokes are a permanent override layer, not consumed by the bake: undo with the opposite
+tool, or delete the line and rebake. They still cannot grow grass in water, holes, on steep slopes,
+or under BSP props. Workflow: paint -> Save terrain -> python grass_bake.py -> vid_reload.
+
 Settings at the top of the script: which textures grow grass (GRASS_TEXTURES), how steep a slope can be before
 grass stops (SLOPE_FULL / SLOPE_NONE), how far above the water grass starts, how much room props get.
 

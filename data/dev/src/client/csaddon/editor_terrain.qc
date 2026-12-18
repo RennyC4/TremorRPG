@@ -22,14 +22,50 @@
 // - No undo: terrain_edit (#278) exposes no height/hole/texture-mix
 //   readback (only TEREDIT_TEX_GET names), so a pre-stroke snapshot is
 //   impossible through the engine API. Ctrl+Z explains instead of faking.
-// - Flatten (TEREDIT_HEIGHT_FLATTEN) is suspected to be a debug staircase
-//   op in the engine: first use per session needs a confirm + warning.
+// - Flatten to Q never calls the suspected engine debug staircase op
+//   staircase op: Alt+LMB eyedrops a height into Quantity,
+//   Flatten stamps it with TEREDIT_HEIGHT_SET, then Percent is a
+//   HEIGHT_SMOOTH soften pass (Percent 0 = exact plateau).
+// - Stamps (Ramp / Road) are two-click A/B: lerped HEIGHT_SET dabs
+//   (cap 256) and, for Road, TEX_BLEND (Percent < 100) or TEX_REPLACE
+//   (Percent 100) dabs, dirt by default. Road can also flatten along
+//   the ramp (toggle) and records grass-clear strokes under the road.
+//   Full 4-texture sections are probed per dab, skipped, and counted
+//   in the status warning. Esc cancels an armed stamp; the A click
+//   alone never dirties.
+// - Autosave/backup: dirty terrain idle 120s autosaves (toggle
+//   ca_terrain_autosave, Options). Before TEREDIT_SAVE the loose
+//   maps/world/block_*.hms are binary-copied (fread/fwrite - the
+//   engine fcopy builtin truncates its source upstream, never use it) to
+//   editor_backups/terrain-<ts>/ under the fopen sandbox
+//   (repo data/data/editor_backups/...) with a blocks.txt sidecar and
+//   a manifest line in the shared editor_backups/index.txt
+//   ("<name> 0 <blocks> <sha256 of name:size list>"); manual saves
+//   snapshot only if the last snapshot is over 300s old. Terrain
+//   manifest rows prune to the newest 10 (files deleted via sidecar).
+//   Restore is staged from Options (csaddon.qc), never written over
+//   maps/world from QC: the fopen sandbox cannot reach it.
 // - Each 1024u section holds only 4 textures (engine limit). Painting a
 //   5th is silently refused by the engine, and TEREDIT_TEX_SETMASK makes
 //   full sections checkerboard-flicker as a warning. That flicker is OFF
 //   by default (ca_terrain_flicker / F key / footer toggle); instead the
 //   bottom status bar names the section's 4 textures when the cursor
 //   section is full and the selected texture is not one of them.
+// - Grass: tufts come from baked mask/height textures (grass_bake.py),
+//   so painting cannot truly go live (no dynamic-texture upload in QC).
+//   Instead tex-painting grass/grass2 (add) or anything else (remove)
+//   previews instantly via shader stroke circles (tremor_grass_stroke*,
+//   last 32 dabs, editor-only, cleared on close), and the explicit
+//   Grass + / Grass - tools record override strokes to
+//   data/data/grass_strokes.txt (fopen sandbox; copy to
+//   data/grass_strokes.txt to commit) which grass_bake.py applies over
+//   the terrain-derived mask - grass decoupled from terrain texture,
+//   e.g. clear it under a placed building or add a patch on dirt.
+//   Workflow: paint -> Save terrain -> python grass_bake.py (in
+//   data/dev/tools/grass) -> vid_reload. Save/bottom bar remind while
+//   grass is stale; strokes are a permanent override layer, not
+//   consumed by the bake (undo = paint opposite, or delete the line
+//   and rebake). Bake still excludes water/holes/steep slopes/props.
 
 enum
 {
@@ -54,6 +90,10 @@ enum
 	ter_mesh_add,		//add a mesh (local-only when networked)
 	ter_mesh_kill,		//WHOLE SECTION: remove meshes (radius ignored)
 	ter_tint,			//paints new colour modifiers/tints
+	ter_grass_add,		//grass override add (preview + recorded stroke, no tex change)
+	ter_grass_remove,	//grass override remove (preview + recorded stroke)
+	ter_ramp,		//two-click A/B lerped HEIGHT_SET stamp
+	ter_road,		//two-click A/B road paint (+ optional flatten)
 	ter_reset,			//WHOLE SECTION: destroy the section, resetting it to default.
 	ter_reloadsect,		//WHOLE SECTION: reload a section, reverting changes.
 	ter_blank,
@@ -84,6 +124,7 @@ static var searchhandle texturesearch = (searchhandle)-1;
 
 float autocvar_mod_terrain_networked;
 var float autocvar_ca_terrain_flicker = 0;	//1 = engine checkerboard flicker on full sections (default off)
+var float autocvar_ca_terrain_autosave = 1;	//1 = autosave dirty terrain after 120s idle (Options toggle)
 float editor_terrain_dirty;	//unsaved terrain edits; cleared only by a real save/reload
 float() editor_terrain_typing =
 {
@@ -158,6 +199,12 @@ static float ter_sect_time;
 static string ter_sect_sel;
 static string ter_sect_warn;	//"" = cursor section can accept selected tex
 static float ter_sect_full;
+//stamp state (Stage 3; logic with the stamp block below)
+static vector ter_stamp_a;
+static float ter_stamp_armed;	//0, or ter_ramp / ter_road awaiting click B
+static float ter_flat_q;	//last eyedropped height (Quantity is the live target)
+static float ter_flat_q_set;
+static var float ter_road_flatten = 1;	//Road also ramps heights A.z->B.z
 
 //--- value clamps (single source of truth for sliders/typing/keys) ---
 #define TER_RADIUS_MIN 16
@@ -187,9 +234,16 @@ float() ter_map_ok =
 };
 float() ter_map_is_world =
 {
-	if (strstrofs(strtolower(mapname), "world.hmp", 0) >= 0)
-		return TRUE;
-	return FALSE;
+	string base;
+	float slash;
+	base = strtolower(mapname);
+	slash = strstrofs(base, "/", 0);
+	while (slash >= 0)
+	{
+		base = substring(base, slash + 1, -1);
+		slash = strstrofs(base, "/", 0);
+	}
+	return base == "world.hmp";
 };
 //TRUE when edits would be sent to a server that has no teredit handler
 float() ter_networked_blocked =
@@ -255,6 +309,10 @@ float(float tool) ter_repeatable =
 		return TRUE;
 	if (tool == ter_tint)
 		return TRUE;
+	if (tool == ter_grass_add)
+		return TRUE;
+	if (tool == ter_grass_remove)
+		return TRUE;
 	return FALSE;
 };
 float(float tool) ter_is_paint =
@@ -279,26 +337,44 @@ float(float tool) ter_is_paint =
 		return TRUE;
 	if (tool == ter_tintval)
 		return TRUE;
+	if (tool == ter_grass_add)
+		return TRUE;
+	if (tool == ter_grass_remove)
+		return TRUE;
+	if (tool == ter_road)
+		return TRUE;
+	return FALSE;
+};
+float(float tool) ter_is_stamp =
+{
+	if (tool == ter_ramp)
+		return TRUE;
+	if (tool == ter_road)
+		return TRUE;
 	return FALSE;
 };
 
 static string toolname[ter_count] =
 {
 	"reload", "save", "holes", "fill holes", "height set", "height smooth",
-	"height spread", "height flatten", "height raise", "height lower",
+	"height spread", "flatten to Q", "height raise", "height lower",
 	"tex kill (section)", "tex get", "tex paint blend", "tex paint single",
 	"tex concentrate", "tex noise", "tex blur", "water set", "mesh add",
-	"mesh kill (section)", "tex tint", "revert section to default",
+	"mesh kill (section)", "tex tint", "grass add", "grass remove",
+	"ramp", "road",
+	"revert section to default",
 	"reload single section", "", "rad", "quant", "str", "mesh", "tint",
 	"tex", "shape"
 };
 static string ter_toollabel[ter_count] =
 {
 	"Reload all", "Save", "Punch holes", "Fill holes", "Height set",
-	"Smooth", "Spread", "Flatten (!)", "Raise", "Lower",
+	"Smooth", "Spread", "Flatten to Q", "Raise", "Lower",
 	"Tex kill sect", "Tex get", "Paint blend", "Paint single",
 	"Concentrate", "Tex noise", "Tex blur", "Water set", "Mesh add",
-	"Mesh kill sect", "Tint", "Reset section", "Reload section", "",
+	"Mesh kill sect", "Tint", "Grass +", "Grass -", "Ramp A-B", "Road A-B",
+	"Reset section",
+	"Reload section", "",
 	"Radius", "Quantity", "Percent", "Mesh name", "Tint value",
 	"Texture", "Shape"
 };
@@ -321,9 +397,13 @@ string(float tool) ter_toolhint =
 	if (tool == ter_height_spread)
 		return "Spread: smooths around the centre by Percent per tick (centre kept).";
 	if (tool == ter_height_flatten)
-		return "Flatten: SUSPECTED engine debug staircase op - test on scrap terrain first. Percent per tick, no undo.";
+		return "Flatten to Q: Alt+LMB eyedrops a height into Quantity, then hold LMB to stamp it (HEIGHT_SET). Percent = smooth soften pass after each dab (0 = exact plateau, 20-40 blends edges).";
+	if (tool == ter_ramp)
+		return "Ramp: click A, click B - heights lerp A.z to B.z in HEIGHT_SET dabs (cap 256, spacing from Radius). Esc cancels. Line preview shows the run.";
+	if (tool == ter_road)
+		return "Road: click A, click B - paints selected texture (dirt by default) along the line: Percent < 100 blends, 100 replaces. Road-flatten toggle also ramps heights A.z to B.z. Grass under the road is preview-cleared and recorded. Full sections are skipped and counted. Esc cancels.";
 	if (tool == ter_tex_paint)
-		return "Paint blend: mixes selected texture at Percent per tick. Sections hold 4 textures max; full sections refuse a 5th (status bar names them, F toggles flicker).";
+		return "Paint blend: mixes selected texture at Percent per tick. Grass previews live (grass/grass2 adds, other textures remove). Sections hold 4 textures max; full sections refuse a 5th (status bar names them, F toggles flicker).";
 	if (tool == ter_tex_paint_single)
 		return "Paint single: replaces texture at 100% inside radius (Percent ignored). Sections hold 4 textures max; a 5th is refused.";
 	if (tool == ter_tex_get)
@@ -338,6 +418,10 @@ string(float tool) ter_toolhint =
 		return "Tex blur: blurs mix. Amount = Quantity raw engine units (not Percent).";
 	if (tool == ter_tint)
 		return "Tint: paints tint colour at Percent per tick. Edit tint value in Paint group.";
+	if (tool == ter_grass_add)
+		return "Grass +: adds grass here WITHOUT changing terrain texture (Percent = density, 100 = full; select grass2 texture for dry grass). Previews live, stroke recorded to data/data/grass_strokes.txt for grass_bake.py. Bake excludes water/holes/steep/props.";
+	if (tool == ter_grass_remove)
+		return "Grass -: removes grass here WITHOUT changing terrain texture (Percent = strength). Previews live, stroke recorded to data/data/grass_strokes.txt for grass_bake.py.";
 	if (tool == ter_mesh_add)
 		return "Mesh add: places mesh preview (radius = scale). [ ] { } ( ) rotate. Local-only when networked.";
 	if (tool == ter_mesh_kill)
@@ -349,7 +433,7 @@ string(float tool) ter_toolhint =
 	if (tool == ter_reload)
 		return "Reload all: discards ALL unsaved terrain changes. Click twice to confirm.";
 	if (tool == ter_save)
-		return "Save: writes loose .hms chunks shadowing world.pk3 - repack pk3 to ship.";
+		return "Save: writes loose .hms chunks shadowing world.pk3 - repack pk3 to ship. Then run grass_bake.py + vid_reload if grass is stale.";
 	if (tool == ter_tex)
 		return "Texture picker: click a texture in the right panel to paint with it.";
 	return "Select a tool, hold LMB on terrain to sculpt. +/- radius, [ ] quantity, ( ) percent.";
@@ -360,8 +444,10 @@ string(float tool) ter_toolhint =
 //mouse down cannot confirm by accident.
 static var float terrain_confirm_tool = -1;
 static float terrain_confirm_time;
-static float ter_flatten_warned;	//flatten confirm is once per session
-static float(float tool, float repeated) terrain_confirmed =
+static float terrain_confirm_sx;	//section the first press armed on
+static float terrain_confirm_sy;
+static string terrain_confirm_tex;	//tex-kill: texture the first press armed on
+static float(float tool, float repeated, vector pos) terrain_confirmed =
 {
 	if (repeated)
 		return FALSE;
@@ -369,12 +455,34 @@ static float(float tool, float repeated) terrain_confirmed =
 	{
 		if (gettime(5) - terrain_confirm_time < 3)
 		{
-			terrain_confirm_tool = -1;
-			return TRUE;
+			//second press must land on the SAME section (and, for
+			//tex-kill, the same texture) the first press armed on -
+			//otherwise it re-arms there instead of destroying it.
+			//Reload-all has no section and is exempt.
+			if (tool == ter_reload)
+			{
+				terrain_confirm_tool = -1;
+				return TRUE;
+			}
+			if (floor(pos_x / 1024) == terrain_confirm_sx)
+			{
+				if (floor(pos_y / 1024) == terrain_confirm_sy)
+				{
+					if (tool != ter_tex_kill || tex[painttex] == terrain_confirm_tex)
+					{
+						terrain_confirm_tool = -1;
+						return TRUE;
+					}
+				}
+			}
+			ter_warn("Confirm moved: that is a different section/texture than the first click - click THERE again within 3s to confirm.");
 		}
 	}
 	terrain_confirm_tool = tool;
 	terrain_confirm_time = gettime(5);
+	terrain_confirm_sx = floor(pos_x / 1024);
+	terrain_confirm_sy = floor(pos_y / 1024);
+	terrain_confirm_tex = tex[painttex];
 	if (tool == ter_reload)
 		ter_warn("Confirm: click Reload again within 3s - discards ALL unsaved terrain changes!");
 	else if (tool == ter_reset)
@@ -385,8 +493,6 @@ static float(float tool, float repeated) terrain_confirmed =
 		ter_warn(sprintf("Confirm: click terrain again within 3s - '%s' REMOVED from whole section, slot freed, its weight moves to first remaining texture (radius ignored)!", tex[painttex]));
 	else if (tool == ter_mesh_kill)
 		ter_warn("Confirm: click terrain again within 3s - WHOLE SECTION meshes removed (radius ignored)!");
-	else if (tool == ter_height_flatten)
-		ter_warn("Flatten is a suspected engine debug staircase op. Click again within 3s to use it anyway (no undo).");
 	else
 		ter_warn("Destructive terrain op armed: click again within 3s to confirm.");
 	return FALSE;
@@ -475,16 +581,30 @@ void(vector pos, float force) ter_section_probe =
 		ter_short_tex(tex[painttex]),
 		autocvar_ca_terrain_flicker ? "on" : "off");
 };
-//bottom status bar (shell): full-section warning beats the mode hint
+//bottom status bar (shell): full-section warning beats grass reminder
+string() ter_grass_reminder;
 string() ter_bottom_status =
 {
+	if (ter_stamp_armed)
+		return sprintf("%s A set at %g %g h=%g - click B to apply, Esc cancels",
+			ter_stamp_armed == ter_road ? "Road" : "Ramp",
+			ter_stamp_a_x, ter_stamp_a_y, ter_stamp_a_z);
 	if (curtool == ter_tex_paint)
-		return ter_sect_warn;
+	{
+		if (ter_sect_warn != "")
+			return ter_sect_warn;
+	}
 	if (curtool == ter_tex_paint_single)
-		return ter_sect_warn;
+	{
+		if (ter_sect_warn != "")
+			return ter_sect_warn;
+	}
 	if (curtool == ter_tex)
-		return ter_sect_warn;
-	return "";
+	{
+		if (ter_sect_warn != "")
+			return ter_sect_warn;
+	}
+	return ter_grass_reminder();
 };
 float() ter_bottom_status_kind =
 {
@@ -506,14 +626,910 @@ void() ter_toggle_flicker =
 	ter_sect_sel = "";	//rebuild warning text with the new flicker state
 };
 
+
+//--- grass preview strokes + recorded overrides (see header) ---
+#define TER_GRASS_MAX 32
+static float ter_grass_x[TER_GRASS_MAX];
+static float ter_grass_y[TER_GRASS_MAX];
+static float ter_grass_r[TER_GRASS_MAX];	//signed: negative = grass2 share
+static float ter_grass_w[TER_GRASS_MAX];	//signed strength: + add, - remove
+static float ter_grass_count;
+static float ter_grass_loaded;		//stroke file read into preview this session
+static float ter_grass_stale;		//terrain changed in a way the grass bake must redo
+static float ter_grass_bake_pending;	//override strokes recorded this session
+static float ter_grass_session;		//strokes recorded since last save
+static float ter_grass_unrecorded;	//a stroke failed to append (dirty must stay)
+static float ter_edits_unsaved;		//non-grass terrain edits unsaved (grass-only save must not clear these)
+static vector ter_grass_last;		//last recorded dab centre (coalescing)
+static float ter_grass_last_w;
+static float ter_grass_last_r;
+
+void() ter_grass_sync =
+{
+	float i;
+	for (i = 0; i < TER_GRASS_MAX; i += 1)
+		cvar_set(sprintf("tremor_grass_stroke%g", i),
+			sprintf("%g %g %g %g", ter_grass_x[i], ter_grass_y[i],
+				ter_grass_r[i], ter_grass_w[i]));
+	cvar_set("tremor_grass_preview", ftos(ter_grass_count));
+};
+//editor closed: preview must never leak into normal play. Recorded
+//strokes reload from file next time terrain mode strokes.
+void() ter_grass_preview_clear =
+{
+	ter_grass_count = 0;
+	ter_grass_loaded = FALSE;
+	cvar_set("tremor_grass_preview", "0");
+};
+//push one preview circle, chronological, oldest dropped past 32.
+//Coalesced by caller spacing so a long stroke stays represented.
+void(vector pos, float radius, float strength, optional float nosync) ter_grass_preview_push =
+{
+	float i;
+	if (ter_grass_count >= TER_GRASS_MAX)
+	{
+		for (i = 1; i < TER_GRASS_MAX; i += 1)
+		{
+			ter_grass_x[i - 1] = ter_grass_x[i];
+			ter_grass_y[i - 1] = ter_grass_y[i];
+			ter_grass_r[i - 1] = ter_grass_r[i];
+			ter_grass_w[i - 1] = ter_grass_w[i];
+		}
+		ter_grass_count = TER_GRASS_MAX - 1;
+	}
+	ter_grass_x[ter_grass_count] = pos_x;
+	ter_grass_y[ter_grass_count] = pos_y;
+	ter_grass_r[ter_grass_count] = radius;
+	ter_grass_w[ter_grass_count] = strength;
+	ter_grass_count += 1;
+	if (!nosync)
+		ter_grass_sync();
+};
+//TRUE when this dab is far enough from the last recorded one (or the
+//brush changed) to be worth a new circle / file line.
+float(vector pos, float radius, float strength) ter_grass_dab_worth =
+{
+	float dx;
+	float dy;
+	if (ter_grass_last_w == 0)
+		return TRUE;
+	if ((strength > 0) != (ter_grass_last_w > 0))
+		return TRUE;
+	if (fabs(radius) != fabs(ter_grass_last_r))
+		return TRUE;
+	dx = pos_x - ter_grass_last_x;
+	dy = pos_y - ter_grass_last_y;
+	if (dx * dx + dy * dy >= (fabs(radius) * 0.35) * (fabs(radius) * 0.35))
+		return TRUE;
+	return FALSE;
+};
+//parse one stroke file stream into the preview (last 32 win).
+//Format: add|remove x y radius strength share   (# = comment)
+float(filestream fh) ter_grass_parse =
+{
+	string line;
+	float n;
+	float guard;
+	float rad;
+	float str;
+	n = 0;
+	guard = 0;
+	for (;;)
+	{
+		line = fgets(fh);
+		if (!line)
+			break;
+		guard += 1;
+		if (guard > 100000)
+			break;
+		if (tokenize(line) < 6)
+			continue;
+		rad = fabs(stof(argv(3)));
+		str = fabs(stof(argv(4)));
+		//same validity the bake enforces: a hand-edited 0/negative/
+		//huge radius or strength must not preview as a giant circle
+		if (rad < 1 || rad > 2048 || str <= 0)
+			continue;
+		str = bound(0, str, 1);
+		//nosync: one cvar sync after the whole file, not 33 per line
+		if (argv(0) == "add")
+		{
+			ter_grass_preview_push([stof(argv(1)), stof(argv(2)), 0],
+				stof(argv(5)) > 0.5 ? -rad : rad, str, TRUE);
+			n += 1;
+		}
+		else if (argv(0) == "remove")
+		{
+			ter_grass_preview_push([stof(argv(1)), stof(argv(2)), 0],
+				rad, -str, TRUE);
+			n += 1;
+		}
+	}
+	ter_grass_sync();
+	return n;
+};
+//load recorded strokes once per editor session so earlier overrides
+//preview too. Shadow (data/data/, where the editor writes) wins over
+//the committed data/grass_strokes.txt - same rule as grass_bake.py.
+void() ter_grass_load =
+{
+	filestream fh;
+	searchhandle h;
+	float n;
+	if (ter_grass_loaded)
+		return;
+	ter_grass_loaded = TRUE;
+	fh = fopen("grass_strokes.txt", FILE_READ);
+	if (fh >= 0)
+	{
+		n = ter_grass_parse(fh);
+		fclose(fh);
+		if (n > 0)
+			print(sprintf("Grass: %g override stroke(s) loaded from data/data/grass_strokes.txt (previewing last %g).\n", n, ter_grass_count));
+		return;
+	}
+	h = search_begin("grass_strokes.txt", 0, TRUE);
+	if (h >= 0)
+	{
+		if (search_getsize(h) > 0)
+		{
+			fh = search_fopen(h, 0);
+			if (fh >= 0)
+			{
+				n = ter_grass_parse(fh);
+				fclose(fh);
+				if (n > 0)
+					print(sprintf("Grass: %g override stroke(s) loaded from data/grass_strokes.txt (previewing last %g).\n", n, ter_grass_count));
+			}
+		}
+		search_end(h);
+	}
+};
+//record one explicit Grass +/- dab: preview + append to the stroke
+//file (fopen sandbox: data/data/grass_strokes.txt). Header written
+//when the file is new. Returns FALSE if the file could not be opened
+//(preview still shows; status says so - never silently unrecorded).
+float(vector pos, float radius, float strength, float share) ter_grass_record =
+{
+	filestream fh;
+	float isnew;
+	ter_grass_load();
+	if (!ter_grass_dab_worth(pos, radius, strength))
+		return TRUE;	//coalesced into the previous dab
+	//open first: on failure nothing previews and the coalescing
+	//anchor does not move, so the next dab retries instead of the
+	//stroke silently vanishing into a preview-only circle
+	fh = fopen("grass_strokes.txt", FILE_READ);
+	isnew = (fh < 0);
+	if (fh >= 0)
+		fclose(fh);
+	fh = fopen("grass_strokes.txt", FILE_APPEND);
+	if (fh < 0)
+	{
+		ter_grass_unrecorded = TRUE;
+		ter_warn("Grass stroke NOT recorded (and not previewed): cannot open data/data/grass_strokes.txt for append. *UNSAVED* kept.");
+		return FALSE;
+	}
+	ter_grass_last = pos;
+	ter_grass_last_w = strength;
+	ter_grass_last_r = radius;
+	ter_grass_preview_push(pos, share > 0.5 ? -fabs(radius) : fabs(radius), strength);
+	if (isnew)
+	{
+		fputs(fh, "# Tremor grass override strokes v1 - written by CSAddon Grass + / Grass -\n");
+		fputs(fh, "# add|remove x y radius strength share(0=grass,1=grass2)\n");
+		fputs(fh, "# Applied by data/dev/tools/grass/grass_bake.py over the terrain mask.\n");
+		fputs(fh, "# Permanent layer, not consumed: undo = opposite stroke, or delete line + rebake.\n");
+	}
+	fputs(fh, sprintf("%s %g %g %g %g %g\n", strength > 0 ? "add" : "remove",
+		pos_x, pos_y, fabs(radius), fabs(strength), share));
+	fclose(fh);
+	ter_grass_unrecorded = FALSE;
+	ter_grass_bake_pending = TRUE;
+	ter_grass_session += 1;
+	return TRUE;
+};
+//tex-paint preview only: the terrain texture itself is the persistence
+//(bake derives grass from it), so nothing is recorded - recording it
+//would resurrect grass after a later repaint. grass/grass2 adds,
+//any other texture removes.
+void(string texname, float strength) ter_grass_tex_preview =
+{
+	string name;
+	float share;
+	ter_grass_load();
+	name = strtolower(ter_short_tex(texname));
+	share = 0;
+	if (name == "grass2")
+		share = 1;
+	if (name == "grass")
+	{
+		if (ter_grass_dab_worth(ter_hitpos, fabs(eradius), strength))
+		{
+			ter_grass_last = ter_hitpos;
+			ter_grass_last_w = strength;
+			ter_grass_last_r = fabs(eradius);
+			ter_grass_preview_push(ter_hitpos, fabs(eradius), strength);
+		}
+	}
+	else if (name == "grass2")
+	{
+		if (ter_grass_dab_worth(ter_hitpos, fabs(eradius), strength))
+		{
+			ter_grass_last = ter_hitpos;
+			ter_grass_last_w = strength;
+			ter_grass_last_r = fabs(eradius);
+			ter_grass_preview_push(ter_hitpos, -fabs(eradius), strength);
+		}
+	}
+	else
+	{
+		if (ter_grass_dab_worth(ter_hitpos, fabs(eradius), -strength))
+		{
+			ter_grass_last = ter_hitpos;
+			ter_grass_last_w = -strength;
+			ter_grass_last_r = fabs(eradius);
+			ter_grass_preview_push(ter_hitpos, fabs(eradius), -strength);
+		}
+	}
+	ter_grass_stale = TRUE;
+};
+string() ter_grass_reminder =
+{
+	if (ter_grass_stale)
+		return "Grass stale: Save terrain, run grass_bake.py (data/dev/tools/grass), then vid_reload.";
+	if (ter_grass_bake_pending)
+		return "Grass strokes recorded (data/data/grass_strokes.txt): run grass_bake.py, then vid_reload.";
+	return "";
+};
+
+//--- stamps: eyedropper Q, Ramp, Road (Stage 3) ---
+static float ter_stamp_full_count;	//distinct full sections skipped by last stamp
+void() ter_entry_commit;	//defined with the entry fields below
+
+void() ter_stamp_cancel =
+{
+	if (ter_stamp_armed)
+		ter_set_status("Stamp cancelled (Esc): nothing applied.", 0);
+	ter_stamp_armed = 0;
+};
+//shell cleanup hook: an armed stamp must not survive closing the
+//editor or switching mode; neither may a pending section confirm or
+//the full-section flicker mask (it would checkerboard normal play)
+void() editor_terrain_cancel_stamp =
+{
+	ter_stamp_armed = 0;
+	terrain_confirm_tool = -1;
+	terrain_edit(TEREDIT_TEX_SETMASK, 0);
+};
+
+//Alt+LMB: pick the height under the cursor into Quantity and select
+//Flatten to Q. Same gates as an edit (hmp / networked / underside),
+//even though picking is read-only, so Q never arms a refused flatten.
+void() ter_eyedropper =
+{
+	if (ter_is_entry(curtool))
+		ter_entry_commit();
+	if (!ter_map_ok())
+	{
+		ter_warn(sprintf("Eyedropper refused: '%s' is not a heightmap (.hmp).", mapname));
+		return;
+	}
+	if (ter_networked_blocked())
+	{
+		ter_warn("Eyedropper refused: networked terrain edits are refused (no server teredit handler), so Flatten to Q would not apply.");
+		return;
+	}
+	if (!ter_trace())
+	{
+		ter_warn("Eyedropper: no terrain under cursor (sky click), Q unchanged.");
+		return;
+	}
+	if (ter_hitnormal_z < 0)
+	{
+		ter_warn("Eyedropper: hit an underside/roof (normal faces down), Q unchanged.");
+		return;
+	}
+	ter_stamp_armed = 0;
+	ter_flat_q = ter_hitpos_z;
+	ter_flat_q_set = TRUE;
+	equant = ter_flat_q;
+	ter_clamp_values();
+	lasttool = curtool;
+	curtool = ter_height_flatten;
+	terrain_confirm_tool = -1;
+	ter_set_status(sprintf("Q = %g (eyedropped). Hold LMB to flatten to Q; Percent %g soften (0 = exact).", ter_flat_q, epercent), 0);
+};
+
+//Is pos's 1024u section full (4 textures) without holding texname?
+//Cached per section+texture so a stamp crossing one section probes once.
+static var float ter_full_sx = 999999;
+static var float ter_full_sy = 999999;
+static string ter_full_tex;
+static float ter_full_result;
+float(vector pos, string texname) ter_section_full_for =
+{
+	float sx;
+	float sy;
+	float i;
+	string name;
+	sx = floor(pos_x / 1024);
+	sy = floor(pos_y / 1024);
+	if (sx == ter_full_sx)
+	{
+		if (sy == ter_full_sy)
+		{
+			if (ter_full_tex == texname)
+				return ter_full_result;
+		}
+	}
+	ter_full_sx = sx;
+	ter_full_sy = sy;
+	ter_full_tex = texname;
+	ter_full_result = TRUE;
+	for (i = 0; i < 4; i += 1)
+	{
+		name = (string)terrain_edit(TEREDIT_TEX_GET, pos, 0, i);
+		if (name == "")
+			ter_full_result = FALSE;	//free slot: paint claims it
+		else if (strtolower(name) == strtolower(texname))
+			ter_full_result = FALSE;	//already held: paint strengthens it
+	}
+	return ter_full_result;
+};
+
+//Apply an armed stamp A->b. Returns dabs actually applied (0 = refuse,
+//caller leaves dirty untouched). Ramp: lerped HEIGHT_SET. Road: paint
+//dabs (blend/replace), optional flatten ramp first, grass clear
+//preview+record under non-grass road tex (add under grass road tex).
+float(vector b) ter_stamp_apply =
+{
+	vector a;
+	vector pos;
+	float dist;
+	float steps;
+	float i;
+	float t;
+	float applied;
+	float skipped;
+	string roadtex;
+	float full_sx[64];
+	float full_sy[64];
+	float nfull;
+	float sx;
+	float sy;
+	float seen;
+	float j;
+	a = ter_stamp_a;
+	dist = sqrt((b_x - a_x) * (b_x - a_x) + (b_y - a_y) * (b_y - a_y));
+	steps = ceil(dist / max(16, fabs(eradius) * 0.5));
+	if (steps < 1)
+		steps = 1;
+	if (steps > 255)
+		steps = 255;	//cap: 256 dabs incl. both ends; spacing widens on long stamps
+	roadtex = tex[painttex];
+	if (roadtex == "")
+		roadtex = "dirt";
+	applied = 0;
+	skipped = 0;
+	nfull = 0;
+	ter_full_sx = 999999;	//force fresh probes for this stamp
+	for (i = 0; i <= steps; i += 1)
+	{
+		t = i / steps;
+		pos_x = a_x + (b_x - a_x) * t;
+		pos_y = a_y + (b_y - a_y) * t;
+		pos_z = a_z + (b_z - a_z) * t;
+		if (curtool == ter_ramp)
+		{
+			terrain_edit(TEREDIT_HEIGHT_SET, pos, eradius, pos_z);
+			applied += 1;
+		}
+		else	//road
+		{
+			if (ter_road_flatten)
+			{
+				terrain_edit(TEREDIT_HEIGHT_SET, pos, eradius, pos_z);
+				applied += 1;
+			}
+			if (ter_section_full_for(pos, roadtex))
+			{
+				skipped += 1;
+				sx = floor(pos_x / 1024);
+				sy = floor(pos_y / 1024);
+				seen = FALSE;
+				for (j = 0; j < nfull; j += 1)
+				{
+					if (full_sx[j] == sx)
+					{
+						if (full_sy[j] == sy)
+							seen = TRUE;
+					}
+				}
+				if (!seen)
+				{
+					if (nfull < 64)
+					{
+						full_sx[nfull] = sx;
+						full_sy[nfull] = sy;
+						nfull += 1;
+					}
+				}
+			}
+			else
+			{
+				if (epercent >= 100)
+					terrain_edit(TEREDIT_TEX_REPLACE, pos, eradius, roadtex);
+				else
+					terrain_edit(TEREDIT_TEX_BLEND, pos, eradius,
+						max(epercent, 1) / 100.0, roadtex);
+				applied += 1;
+				ter_sect_time = 0;	//paint may have claimed a slot
+			}
+			//grass override under the road wherever the road actually
+			//landed: painted dabs, plus flattened dabs whose paint was
+			//skipped (full section) - the strip is road-shaped either
+			//way. A skipped dab with flatten off gets no stroke.
+			if (ter_road_flatten || !ter_section_full_for(pos, roadtex))
+			{
+				ter_grass_load();
+				if (strtolower(ter_short_tex(roadtex)) == "grass")
+					ter_grass_record(pos, fabs(eradius),
+						bound(0.05, epercent / 100.0, 1), 0);
+				else if (strtolower(ter_short_tex(roadtex)) == "grass2")
+					ter_grass_record(pos, fabs(eradius),
+						bound(0.05, epercent / 100.0, 1), 1);
+				else
+					ter_grass_record(pos, fabs(eradius),
+						-bound(0.05, epercent / 100.0, 1), 0);
+			}
+		}
+	}
+	ter_stamp_full_count = nfull;
+	if (curtool == ter_ramp)
+		ter_set_status(sprintf("Ramp applied: %g dabs, height %g -> %g over %gu. *UNSAVED* until Save.", applied, a_z, b_z, dist), 0);
+	else if (nfull > 0)
+		ter_warn(sprintf("Road applied (%s, %g dabs) but %g section(s) full (4/4) skipped %g dab(s): tex-kill a slot there and re-run the road.", roadtex, applied, nfull, skipped));
+	else
+		ter_set_status(sprintf("Road applied: %s, %g dabs over %gu%s. Grass %s recorded. *UNSAVED* until Save.",
+			roadtex, applied, dist, ter_road_flatten ? ", flattened along ramp" : "",
+			(strtolower(ter_short_tex(roadtex)) == "grass" ||
+			 strtolower(ter_short_tex(roadtex)) == "grass2") ? "add" : "clear"), 0);
+	return applied;
+};
+
+
+//--- binary file copy (NEVER fcopy: upstream FTE fcopy truncates its
+//SOURCE file - a backup snapshot would destroy the live blocks it was
+//meant to protect, and staging would destroy the backup) ---
+//Copy an open read stream to dst (fopen sandbox write path), chunked,
+//and verify the destination size matches the source size exactly.
+//Does not close src. On any failure the partial dst is removed.
+float(filestream src, string dst) ter_copy_stream =
+{
+	filestream out;
+	__variant *buf;
+	int total;
+	int done;
+	int chunk;
+	int got;
+	total = fsize(src);
+	if (total < 0)
+		return FALSE;
+	out = fopen(dst, FILE_WRITE);
+	if (out < 0)
+		return FALSE;
+	buf = memalloc(65536);
+	if (!buf)
+	{
+		fclose(out);
+		fremove(dst);
+		return FALSE;
+	}
+	done = 0;
+	while (done < total)
+	{
+		chunk = total - done;
+		if (chunk > 65536)
+			chunk = 65536;
+		got = fread(src, buf, chunk);
+		if (got != chunk)
+			break;
+		if (fwrite(out, buf, chunk) != chunk)
+			break;
+		done += chunk;
+	}
+	memfree(buf);
+	fclose(out);
+	if (done != total)
+	{
+		fremove(dst);
+		return FALSE;
+	}
+	out = fopen(dst, FILE_READ);
+	if (out < 0)
+		return FALSE;
+	got = fsize(out);
+	fclose(out);
+	if (got != total)
+	{
+		fremove(dst);
+		return FALSE;
+	}
+	return TRUE;
+};
+//Copy a sandbox-readable file (data/data/... area) to dst. For files
+//outside the sandbox (maps/world/*.hms) open via search_fopen and use
+//ter_copy_stream - plain fopen READ cannot reach them.
+float(string src, string dst) ter_copy_file =
+{
+	filestream fh;
+	float ok;
+	fh = fopen(src, FILE_READ);
+	if (fh < 0)
+		return FALSE;
+	ok = ter_copy_stream(fh, dst);
+	fclose(fh);
+	return ok;
+};
+//A backup block name is exactly a basename block_*.hms - anything with
+//a path separator or .. in a sidecar/manifest is refused, so a stray
+//or hand-edited list can never fremove/copy outside the backup dir.
+float(string base) ter_block_name_ok =
+{
+	if (substring(strtolower(base), 0, 6) != "block_")
+		return FALSE;
+	if (substring(strtolower(base), -4, 4) != ".hms")
+		return FALSE;
+	if (strstrofs(base, "/", 0) >= 0)
+		return FALSE;
+	if (strstrofs(base, "\\", 0) >= 0)
+		return FALSE;
+	if (strstrofs(base, "..", 0) >= 0)
+		return FALSE;
+	return TRUE;
+};
+
+//--- terrain backup snapshot + autosave (Stage 3) ---
+static float ter_last_snapshot;	//gettime(5) of last snapshot, 0 = none
+static float ter_last_edit;	//gettime(5) of last dirtying edit
+static float ter_autosave_next;	//earliest next autosave attempt
+static float ter_snapshot_seq;
+
+//Copy the on-disk maps/world/block_*.hms into
+//editor_backups/terrain-<ts>/ (fopen sandbox: repo
+//data/data/editor_backups/...) + blocks.txt sidecar + manifest line,
+//pruning terrain rows to the newest 10. Returns blocks copied,
+//0 = no blocks found, -1 = copy/manifest failure. Best-effort:
+//callers still save, but say so in the status.
+float() ter_snapshot_blocks =
+{
+	searchhandle h;
+	filestream fh;
+	float i;
+	float n;
+	float count;
+	float failed;
+	string fname;
+	string base;
+	string name;
+	string list;
+	string digest_src;
+	string manifest;
+	string line;
+	string out;
+	float pos;
+	float nl;
+	float terrain_lines;
+	float skip;
+	float seen_terrain;
+	float slash;
+	name = strcat("terrain-", strftime(TRUE, "%Y%m%d-%H%M%S"));
+	//same-second snapshots (and a restarted session reusing -1) must
+	//never merge into an existing backup dir
+	while (fexists(strcat("editor_backups/", name, "/blocks.txt")))
+	{
+		ter_snapshot_seq += 1;
+		name = strcat("terrain-", strftime(TRUE, "%Y%m%d-%H%M%S"),
+			sprintf("-%g", ter_snapshot_seq));
+	}
+	h = search_begin("maps/world/block_*.hms", 0, TRUE);
+	if (h < 0)
+		return 0;
+	n = search_getsize(h);
+	count = 0;
+	failed = 0;
+	list = "";
+	digest_src = "";
+	for (i = 0; i < n; i += 1)
+	{
+		fname = search_getfilename(h, i);
+		if (fname == "")
+			continue;
+		base = fname;
+		slash = strstrofs(base, "/", 0);
+		while (slash >= 0)
+		{
+			base = substring(base, slash + 1, -1);
+			slash = strstrofs(base, "/", 0);
+		}
+		if (!ter_block_name_ok(base))
+			continue;
+		if (strstrofs(strcat("\n", list), strcat("\n", base, "\n"), 0) >= 0)
+		{
+			failed += 1;	//duplicate basename: second copy would overwrite the first
+			continue;
+		}
+		fh = search_fopen(h, i);
+		if (fh < 0)
+		{
+			failed += 1;
+			continue;
+		}
+		digest_src = strcat(digest_src, sprintf("%s:%i;", base, fsize(fh)));
+		if (!ter_copy_stream(fh, strcat("editor_backups/", name, "/", base)))
+		{
+			fclose(fh);
+			failed += 1;
+			continue;
+		}
+		fclose(fh);
+		list = strcat(list, base, "\n");
+		count += 1;
+	}
+	search_end(h);
+	if (count == 0)
+		return failed ? -1 : 0;
+	fh = fopen(strcat("editor_backups/", name, "/blocks.txt"), FILE_WRITE);
+	if (fh < 0)
+		return -1;
+	fputs(fh, list);
+	fclose(fh);
+	//manifest: keep every placed row, newest 9 old terrain rows + this
+	manifest = "";
+	fh = fopen("editor_backups/index.txt", FILE_READ);
+	if (fh >= 0)
+	{
+		for (;;)
+		{
+			line = fgets(fh);
+			if (!line)
+				break;
+			manifest = strcat(manifest, line, "\n");
+		}
+		fclose(fh);
+	}
+	terrain_lines = 0;
+	pos = 0;
+	while (pos < strlen(manifest))
+	{
+		nl = strstrofs(manifest, "\n", pos);
+		if (nl < 0)
+			break;
+		line = substring(manifest, pos, nl - pos);
+		pos = nl + 1;
+		if (substring(line, 0, 8) == "terrain-")
+			terrain_lines += 1;
+	}
+	skip = terrain_lines + 1 - 10;
+	if (skip < 0)
+		skip = 0;
+	out = "";
+	seen_terrain = 0;
+	pos = 0;
+	while (pos < strlen(manifest))
+	{
+		nl = strstrofs(manifest, "\n", pos);
+		if (nl < 0)
+		{
+			line = substring(manifest, pos, -1);
+			pos = strlen(manifest);
+		}
+		else
+		{
+			line = substring(manifest, pos, nl - pos);
+			pos = nl + 1;
+		}
+		if (line == "")
+			continue;
+		if (substring(line, 0, 8) == "terrain-")
+		{
+			seen_terrain += 1;
+			if (seen_terrain <= skip)
+			{
+				//pruned: delete its blocks via the sidecar list
+				string oldname;
+				string bline;
+				filestream bf;
+				float sp;
+				sp = strstrofs(line, " ", 0);
+				oldname = (sp > 0) ? substring(line, 0, sp) : line;
+				bf = fopen(strcat("editor_backups/", oldname, "/blocks.txt"), FILE_READ);
+				if (bf >= 0)
+				{
+					for (;;)
+					{
+						bline = fgets(bf);
+						if (!bline)
+							break;
+						if (ter_block_name_ok(bline))
+							fremove(strcat("editor_backups/", oldname, "/", bline));
+					}
+					fclose(bf);
+				}
+				fremove(strcat("editor_backups/", oldname, "/blocks.txt"));
+				continue;
+			}
+		}
+		out = strcat(out, line, "\n");
+	}
+	out = strcat(out, sprintf("%s 0 %g %s\n", name, count,
+		digest_hex("SHA2-256", digest_src)));
+	fh = fopen("editor_backups/index.txt.tmp", FILE_WRITE);
+	if (fh < 0)
+		return -1;
+	fputs(fh, out);
+	fclose(fh);
+	if (frename("editor_backups/index.txt.tmp", "editor_backups/index.txt") != 0)
+	{
+		fh = fopen("editor_backups/index.txt", FILE_WRITE);
+		if (fh < 0)
+			return -1;
+		fputs(fh, out);
+		fclose(fh);
+		fremove("editor_backups/index.txt.tmp");
+	}
+	if (!failed)
+		ter_last_snapshot = gettime(5);
+	print(sprintf("Terrain backup %s: %g block(s)%s -> data/data/editor_backups/%s/\n",
+		name, count, failed ? sprintf(" (%g FAILED)", failed) : "", name));
+	if (failed)
+		return -1;
+	return count;
+};
+
+//Save path shared by the Save button and autosave. Snapshot first:
+//always for autosave, manual only when the last snapshot is >300s old
+//(or none this session). Dirty clears only on chunks > 0 (or a
+//grass-only session, whose strokes are already in their file).
+void(float autosave) ter_save_now =
+{
+	float chunks;
+	float snap;
+	string snapnote;
+	if (!ter_map_ok())
+	{
+		ter_warn(sprintf("Save refused: '%s' is not a heightmap (.hmp). Terrain tools only work on world.hmp.", mapname));
+		return;
+	}
+	if (ter_networked_blocked())
+	{
+		ter_warn("Save refused: mod_terrain_networked has no server teredit handler - nothing would be saved. *UNSAVED* kept.");
+		return;
+	}
+	snapnote = "";
+	snap = -2;	//not attempted
+	if (autosave)
+		snap = ter_snapshot_blocks();
+	else if (ter_last_snapshot == 0)
+		snap = ter_snapshot_blocks();
+	else if (gettime(5) - ter_last_snapshot > 300)
+		snap = ter_snapshot_blocks();
+	if (snap > 0)
+		ter_last_snapshot = gettime(5);	//failed/empty snapshot must not suppress the next one
+	if (snap == -1)
+		snapnote = " BACKUP SNAPSHOT FAILED (see console).";
+	else if (snap == 0)
+		snapnote = " No loose block_*.hms found to snapshot (terrain still only in world.pk3).";
+	else if (snap > 0)
+		snapnote = sprintf(" Backup snapshot: %g block(s) in editor_backups/.", snap);
+	if (cvar("mod_terrain_savever") != 2)
+		print("Warning: saving terrain as v1; holes will snap/grow to 256u cells. Set mod_terrain_savever 2 before saving to preserve hole shape.\n");
+	chunks = (float)terrain_edit(TEREDIT_SAVE);
+	if (chunks > 0)
+	{
+		ter_edits_unsaved = FALSE;
+		ter_grass_session = 0;
+		editor_terrain_dirty = ter_grass_unrecorded;	//unrecorded stroke keeps *UNSAVED*
+		ter_last_edit = 0;
+		if (ter_grass_stale)
+		{
+			ter_set_status(sprintf("%s %g chunks (loose .hms shadow world.pk3).%s GRASS STALE: run grass_bake.py in data/dev/tools/grass, then vid_reload.",
+				autosave ? "Autosaved" : "Saved", chunks, snapnote), 1);
+			print(sprintf("Saved %g terrain chunks. Grass stale: run data/dev/tools/grass/grass_bake.py, then vid_reload.\n", chunks));
+		}
+		else if (ter_grass_bake_pending)
+		{
+			ter_set_status(sprintf("%s %g chunks.%s Grass strokes in data/data/grass_strokes.txt: run grass_bake.py, then vid_reload.",
+				autosave ? "Autosaved" : "Saved", chunks, snapnote), 1);
+			print("Grass strokes recorded to data/data/grass_strokes.txt - copy to data/grass_strokes.txt to commit, run grass_bake.py, vid_reload.\n");
+		}
+		else
+		{
+			ter_set_status(sprintf("%s %g chunks as loose .hms - they shadow world.pk3.%s Repack the pk3 to ship; delete loose .hms to revert.",
+				autosave ? "Autosaved" : "Saved", chunks, snapnote), snap == -1 ? 1 : 0);
+			print(sprintf("Saved %g terrain chunks (loose .hms shadowing world.pk3 - repack to ship).\n", chunks));
+		}
+	}
+	else if (ter_grass_session > 0 && !ter_edits_unsaved && !ter_grass_unrecorded)
+	{
+		//grass-only session: strokes are already in their file, so a
+		//0-chunk terrain save is a real save. With terrain edits also
+		//unsaved, 0 chunks means the save FAILED - dirty must stay.
+		editor_terrain_dirty = FALSE;
+		ter_grass_session = 0;
+		ter_last_edit = 0;
+		ter_set_status(strcat("Grass strokes saved to data/data/grass_strokes.txt (no terrain chunks).", snapnote, " Run grass_bake.py, then vid_reload."), 1);
+		print("Grass strokes in data/data/grass_strokes.txt - copy to data/grass_strokes.txt to commit, run data/dev/tools/grass/grass_bake.py, vid_reload.\n");
+	}
+	else
+		ter_warn(strcat("Save wrote 0 chunks: nothing saved (no changes, or write failed). *UNSAVED* kept.", snapnote));
+};
+
+//Reload-all without the confirm (callers confirm). Exported for the
+//Options Backups Reload button; returns TRUE only on a real reload.
+float() ter_reload_now =
+{
+	float result;
+	if (!ter_map_ok())
+	{
+		ter_warn(sprintf("Reload refused: '%s' is not a heightmap (.hmp). Terrain tools only work on world.hmp.", mapname));
+		return FALSE;
+	}
+	if (ter_networked_blocked())
+	{
+		ter_warn("Reload refused: mod_terrain_networked has no server teredit handler - reload would not happen. *UNSAVED* kept.");
+		return FALSE;
+	}
+	result = (float)terrain_edit(TEREDIT_RELOAD);
+	if (result)
+	{
+		editor_terrain_dirty = FALSE;
+		ter_edits_unsaved = FALSE;
+		ter_grass_session = 0;
+		ter_last_edit = 0;
+		ter_stamp_armed = 0;
+		ter_set_status("Terrain reloaded from disk; unsaved changes discarded.", 0);
+		return TRUE;
+	}
+	ter_warn("Reload failed: engine reported no reload. Changes may still be live; *UNSAVED* kept.");
+	return FALSE;
+};
+
+//Called every frame by the shell while the editor is open (any mode):
+//dirty + 120s since the last edit + toggle on = autosave. Attempts
+//are throttled to one per 120s so a 0-chunk save cannot spin.
+void() ter_autosave_tick =
+{
+	if (!autocvar_ca_terrain_autosave)
+		return;
+	if (!editor_terrain_dirty)
+		return;
+	if (ter_last_edit == 0)
+	{
+		ter_last_edit = gettime(5);
+		return;
+	}
+	if (gettime(5) - ter_last_edit < 120)
+		return;
+	if (gettime(5) < ter_autosave_next)
+		return;
+	ter_autosave_next = gettime(5) + 120;
+	if (!ter_map_ok())
+		return;	//status already explains; retry after next throttle
+	if (ter_networked_blocked())
+		return;
+	ter_save_now(TRUE);
+};
+
 //--- apply current tool ---
 //Every refusal path returns before dirty is touched: invalid tool, wrong
 //map, networked, sky click, underside hit, missing tex/mesh/tint, and an
 //unconfirmed destructive op all leave *UNSAVED* exactly as it was.
 void(vector m, float repeated) editor_do =
 {
-	float chunks;
 	float result;
+	float nodirty;	//op reported no change / local-only: do not invent *UNSAVED*
 	float gotany;
 	float ki;
 	float kpresent;
@@ -534,32 +1550,7 @@ void(vector m, float repeated) editor_do =
 	{
 		if (repeated)
 			return;
-		if (!ter_map_ok())
-		{
-			ter_warn(sprintf("Save refused: '%s' is not a heightmap (.hmp). Terrain tools only work on world.hmp.", mapname));
-			return;
-		}
-		if (ter_networked_blocked())
-		{
-			ter_warn("Save refused: mod_terrain_networked has no server teredit handler - nothing would be saved. *UNSAVED* kept.");
-			return;
-		}
-		//v1 section format stores holes at 4x4 per section, so saving snaps
-		//the in-memory 8x8 hole mask out to 256u cells: holes visibly grow.
-		//mod_terrain_savever 2 stores the full 8x8 mask and preserves them.
-		if (cvar("mod_terrain_savever") != 2)
-			print("Warning: saving terrain as v1; holes will snap/grow to 256u cells. Set mod_terrain_savever 2 before saving to preserve hole shape.\n");
-		chunks = (float)terrain_edit(TEREDIT_SAVE);
-		if (chunks > 0)
-		{
-			editor_terrain_dirty = FALSE;
-			ter_set_status(sprintf("Saved %g chunks as loose .hms - they shadow world.pk3. Repack the pk3 to ship; delete loose .hms to revert.", chunks), 0);
-			print(sprintf("Saved %g terrain chunks (loose .hms shadowing world.pk3 - repack to ship).\n", chunks));
-		}
-		else
-		{
-			ter_warn("Save wrote 0 chunks: nothing saved (no changes, or write failed). *UNSAVED* kept.");
-		}
+		ter_save_now(FALSE);
 		return;
 	}
 	if (curtool == ter_reload)
@@ -576,16 +1567,9 @@ void(vector m, float repeated) editor_do =
 			ter_warn("Reload refused: mod_terrain_networked has no server teredit handler - reload would not happen. *UNSAVED* kept.");
 			return;
 		}
-		if (!terrain_confirmed(ter_reload, repeated))
+		if (!terrain_confirmed(ter_reload, repeated, '0 0 0'))
 			return;
-		result = (float)terrain_edit(TEREDIT_RELOAD);
-		if (result)
-		{
-			editor_terrain_dirty = FALSE;
-			ter_set_status("Terrain reloaded from disk; unsaved changes discarded.", 0);
-		}
-		else
-			ter_warn("Reload failed: engine reported no reload. Changes may still be live; *UNSAVED* kept.");
+		ter_reload_now();
 		return;
 	}
 
@@ -679,6 +1663,11 @@ void(vector m, float repeated) editor_do =
 			ter_warn("No mesh name set: type one in the Mesh group first. Nothing added.");
 			return;
 		}
+		if (whichpack(meshname) == "")
+		{
+			ter_warn(sprintf("Mesh '%s' not found: fix the Mesh name first. Nothing added.", meshname));
+			return;
+		}
 		if (!tempent)
 		{
 			ter_warn("No mesh preview yet: hover the terrain with Mesh add selected, then click.");
@@ -731,17 +1720,8 @@ void(vector m, float repeated) editor_do =
 	//destructive / whole-section ops need the two-press confirm
 	if (ter_is_section(curtool))
 	{
-		if (!terrain_confirmed(curtool, repeated))
+		if (!terrain_confirmed(curtool, repeated, ter_hitpos))
 			return;
-	}
-	else if (curtool == ter_height_flatten)
-	{
-		if (!ter_flatten_warned)
-		{
-			if (!terrain_confirmed(curtool, repeated))
-				return;
-			ter_flatten_warned = TRUE;
-		}
 	}
 	else if (!repeated)
 		terrain_confirm_tool = -1;
@@ -765,7 +1745,14 @@ void(vector m, float repeated) editor_do =
 		terrain_edit(TEREDIT_HEIGHT_SPREAD, ter_hitpos, eradius, epercent / 100.0);
 		break;
 	case ter_height_flatten:
-		terrain_edit(TEREDIT_HEIGHT_FLATTEN, ter_hitpos, eradius, epercent / 100.0);
+		//Flatten to Q: HEIGHT_SET to Quantity (Alt+LMB eyedrops Q into
+		//it), then Percent as a smooth soften pass. The suspected
+		//debug staircase op is never called. Percent 0 = exact.
+		terrain_edit(TEREDIT_HEIGHT_SET, ter_hitpos, eradius, equant);
+		if (epercent > 0)
+			terrain_edit(TEREDIT_HEIGHT_SMOOTH, ter_hitpos, eradius, epercent / 100.0);
+		if (!repeated)
+			ter_set_status(sprintf("Flatten to Q=%g, Percent %g soften (0 = exact plateau). Alt+LMB picks a new Q.", equant, epercent), 0);
 		break;
 	case ter_water_set:
 		terrain_edit(TEREDIT_WATER_SET, ter_hitpos, eradius, equant);
@@ -802,10 +1789,45 @@ void(vector m, float repeated) editor_do =
 	case ter_tex_paint:
 		terrain_edit(TEREDIT_TEX_BLEND, ter_hitpos, eradius, epercent / 100.0, tex[painttex]);
 		ter_sect_time = 0;	//paint may have claimed a free slot
+		ter_grass_tex_preview(tex[painttex], epercent / 100.0);
 		break;
 	case ter_tex_paint_single:
 		terrain_edit(TEREDIT_TEX_REPLACE, ter_hitpos, eradius, tex[painttex]);
 		ter_sect_time = 0;
+		ter_grass_tex_preview(tex[painttex], 1);
+		break;
+	case ter_grass_add:
+		//no terrain_edit: texture untouched, override stroke only.
+		//Share: grass2 selected = dry grass, anything else = grass.
+		ter_grass_record(ter_hitpos, fabs(eradius), bound(0.05, epercent / 100.0, 1),
+			strtolower(ter_short_tex(tex[painttex])) == "grass2" ? 1 : 0);
+		break;
+	case ter_grass_remove:
+		ter_grass_record(ter_hitpos, fabs(eradius), -bound(0.05, epercent / 100.0, 1), 0);
+		break;
+	case ter_ramp:
+	case ter_road:
+		//two-click stamp: A click arms only (no dirty), B applies.
+		//Gates above (hmp/networked/underside/sky) cover both clicks.
+		if (repeated)
+			return;
+		if (ter_stamp_armed != curtool)
+		{
+			ter_stamp_a = ter_hitpos;
+			ter_stamp_armed = curtool;
+			ter_set_status(sprintf("%s A set at %g %g h=%g - click B to apply, Esc cancels. Radius %g%s.",
+				curtool == ter_road ? "Road" : "Ramp",
+				ter_hitpos_x, ter_hitpos_y, ter_hitpos_z, fabs(eradius),
+				curtool == ter_road ?
+					sprintf(", tex '%s', %s, flatten %s",
+						tex[painttex] == "" ? "dirt" : tex[painttex],
+						epercent >= 100 ? "replace" : sprintf("blend %g%%", epercent),
+						ter_road_flatten ? "on" : "off") : ""), 0);
+			return;	//arming is not an edit
+		}
+		ter_stamp_armed = 0;
+		if (ter_stamp_apply(ter_hitpos) <= 0)
+			return;	//nothing applied: dirty untouched
 		break;
 	case ter_tex_kill:
 		terrain_edit(TEREDIT_TEX_KILL, ter_hitpos, eradius, equant, tex[painttex]);
@@ -817,14 +1839,20 @@ void(vector m, float repeated) editor_do =
 		if (result)
 			ter_set_status("Section reset to default (whole section, radius ignored).", 0);
 		else
+		{
+			nodirty = TRUE;
 			ter_warn("Reset section: engine reported 0 - verify in game whether the section actually reset.");
+		}
 		break;
 	case ter_reloadsect:
 		result = (float)terrain_edit(TEREDIT_RELOAD_SECT, ter_hitpos, eradius);
 		if (result)
 			ter_set_status("Section reloaded from disk (whole section). Other sections may still be unsaved.", 0);
 		else
+		{
+			nodirty = TRUE;	//keeps an existing *UNSAVED*, never invents one
 			ter_warn("Reload section: engine reported no reload (no-op? no saved data for section?). Edits may remain; *UNSAVED* kept.");
+		}
 		break;
 	case ter_mixconcentrate:
 		terrain_edit(TEREDIT_TEX_UNIFY, ter_hitpos, eradius, equant);
@@ -841,7 +1869,10 @@ void(vector m, float repeated) editor_do =
 	case ter_mesh_add:
 		terrain_edit(TEREDIT_MESH_ADD, tempent);
 		if (ter_networked_blocked())
+		{
+			nodirty = TRUE;	//cannot save while networked: dirty would be a trap
 			ter_set_status("Mesh added LOCALLY only (networked: not replicated, cannot save).", 1);
+		}
 		else
 			ter_set_status(sprintf("Mesh '%s' added. Save to keep it.", meshname), 0);
 		break;
@@ -852,7 +1883,18 @@ void(vector m, float repeated) editor_do =
 	default:
 		return;	//invalid tool: no dirty
 	}
+	if (nodirty)
+		return;
+	if (curtool != ter_grass_add)
+	{
+		if (curtool != ter_grass_remove)
+		{
+			ter_grass_stale = TRUE;	//bake derives grass from terrain
+			ter_edits_unsaved = TRUE;
+		}
+	}
 	editor_terrain_dirty = TRUE;
+	ter_last_edit = gettime(5);	//autosave idle clock
 };
 
 //--- numeric / text entry (ter_radius..ter_tex) ---
@@ -867,6 +1909,7 @@ static float ter_snap_radius;
 static float ter_snap_quant;
 static float ter_snap_percent;
 static float ter_snap_square;
+static float ter_snap_painttex;	//slot the entry began on (tex/tint entries)
 
 void() ter_entry_commit;
 void() ter_entry_cancel;
@@ -904,6 +1947,7 @@ void(float tool) ter_entry_begin =
 	ter_snap_quant = equant;
 	ter_snap_percent = epercent;
 	ter_snap_square = squaretool;
+	ter_snap_painttex = painttex;
 	if (tool == ter_radius)
 		ter_set_status(sprintf("Radius: type to replace (clamped %g-%g), Enter ok, Esc cancel.", TER_RADIUS_MIN, TER_RADIUS_MAX), 0);
 	else if (tool == ter_quant)
@@ -935,9 +1979,9 @@ void() ter_entry_apply =
 	else if (curtool == ter_mesh)
 		meshname = strzone(ter_editbuf);
 	else if (curtool == ter_tex)
-		tex[painttex] = strzone(ter_editbuf);
+		tex[ter_snap_painttex] = strzone(ter_editbuf);
 	else if (curtool == ter_tintval)
-		tint[painttex] = strzone(ter_editbuf);
+		tint[ter_snap_painttex] = strzone(ter_editbuf);
 	ter_clamp_values();
 };
 void() ter_entry_commit =
@@ -967,9 +2011,9 @@ void() ter_entry_cancel =
 	if (curtool == ter_mesh)
 		meshname = strzone(ter_editorig);
 	if (curtool == ter_tex)
-		tex[painttex] = strzone(ter_editorig);
+		tex[ter_snap_painttex] = strzone(ter_editorig);
 	if (curtool == ter_tintval)
-		tint[painttex] = strzone(ter_editorig);
+		tint[ter_snap_painttex] = strzone(ter_editorig);
 	ter_clamp_values();
 	ter_set_status(sprintf("Edit cancelled: %s restored to %s.", toolname[curtool], ter_editorig), 0);
 	curtool = lasttool;
@@ -1019,7 +2063,19 @@ void(float tool) ter_select =
 		return;
 	}
 	if (curtool != tool)
+	{
 		terrain_confirm_tool = -1;
+		if (ter_stamp_armed)
+		{
+			if (ter_stamp_armed != tool)
+				ter_stamp_cancel();
+		}
+	}
+	if (tool == ter_road)
+	{
+		if (tex[painttex] == "")
+			tex[painttex] = strzone("dirt");	//road default texture
+	}
 	lasttool = curtool;
 	curtool = tool;
 	if (!ter_map_ok())
@@ -1108,6 +2164,11 @@ float(float keyc, float unic, vector m) editor_terrain_key =
 	}
 	if (keyc == K_ESCAPE)
 	{
+		if (ter_stamp_armed)
+		{
+			ter_stamp_cancel();
+			return TRUE;
+		}
 		if (terrain_confirm_tool >= 0)
 		{
 			terrain_confirm_tool = -1;
@@ -1321,14 +2382,24 @@ void(vector centre, float r, vector col) ter_reticle_square =
 	}
 };
 
+static string ter_mesh_previewed;
 void(float r) ter_mesh_preview =
 {
 	if (!tempent)
 		tempent = spawn();
-	if (meshname != "")
+	//only on change, and only for a model that exists: precaching a
+	//half-typed path every frame spams/errors (same rule as ents)
+	if (meshname != ter_mesh_previewed)
 	{
-		precache_model(meshname); /*just to silence it*/
-		setmodel(tempent, meshname);
+		ter_mesh_previewed = meshname;
+		if (meshname != "")
+		{
+			if (whichpack(meshname) != "")
+			{
+				precache_model(meshname);
+				setmodel(tempent, meshname);
+			}
+		}
 	}
 	setorigin(tempent, ter_hitpos);
 	tempent.scale = bound(0.0625, r / 256, 8);
@@ -1407,6 +2478,34 @@ void(vector mousepos) editor_terrain_addentities =
 			"alphagen vertex\n"
 		"}\n"
 	"}");
+	if (ter_stamp_armed)
+	{
+		//line preview A -> cursor: markers every ~128u (cap 32),
+		//heights lerped, plus a bigger marker on A itself
+		float seg;
+		float si;
+		vector sp;
+		seg = ceil(sqrt((ter_hitpos_x - ter_stamp_a_x) * (ter_hitpos_x - ter_stamp_a_x) +
+			(ter_hitpos_y - ter_stamp_a_y) * (ter_hitpos_y - ter_stamp_a_y)) / 128);
+		if (seg < 1)
+			seg = 1;
+		if (seg > 32)
+			seg = 32;
+		for (si = 0; si <= seg; si += 1)
+		{
+			sp_x = ter_stamp_a_x + (ter_hitpos_x - ter_stamp_a_x) * si / seg;
+			sp_y = ter_stamp_a_y + (ter_hitpos_y - ter_stamp_a_y) * si / seg;
+			sp_z = ter_stamp_a_z + (ter_hitpos_z - ter_stamp_a_z) * si / seg;
+			ter_reticle_round(sp, max(24, fabs(eradius) * 0.5), '0.25 0.18 0.02');
+		}
+		ter_reticle_square(ter_stamp_a, max(32, fabs(eradius)), '0.3 0.22 0.02');
+	}
+	if (curtool == ter_height_flatten)
+	{
+		if (ter_flat_q_set)
+			ter_reticle_square([ter_hitpos_x, ter_hitpos_y, equant],
+				fabs(eradius), '0.02 0.2 0.25');	//Q plane at cursor XY
+	}
 	col_x = (sin(gettime(5)) + 1.5) * 0.1;
 	col_y = 0.08;
 	col_z = 0.02;
@@ -1437,11 +2536,13 @@ static float ter_sculpt_tools[] =
 };
 static float ter_paint_tools[] =
 {
-	ter_tex_paint, ter_tex_paint_single, ter_tex_get, ter_tex_kill,
+	ter_tex_paint, ter_tex_paint_single, ter_grass_add, ter_grass_remove,
+	ter_tex_get, ter_tex_kill,
 	ter_mixconcentrate, ter_mixnoise, ter_mixblur, ter_tint
 };
 static float ter_mesh_tools[] = { ter_mesh_add, ter_mesh_kill };
 static float ter_section_tools[] = { ter_reloadsect, ter_reset };
+static float ter_stamp_tools[] = { ter_ramp, ter_road };
 
 //scroll-viewport click guard: a partially scrolled-off widget must not
 //consume a click that landed on the pinned footer (or outside the list).
@@ -1528,6 +2629,8 @@ float(float group) ter_group_count =
 		return ter_paint_tools.length;
 	if (group == 2)
 		return ter_mesh_tools.length;
+	if (group == 4)
+		return ter_stamp_tools.length;
 	return ter_section_tools.length;
 };
 float(float group, float i) ter_group_tool =
@@ -1538,6 +2641,8 @@ float(float group, float i) ter_group_tool =
 		return ter_paint_tools[i];
 	if (group == 2)
 		return ter_mesh_tools[i];
+	if (group == 4)
+		return ter_stamp_tools[i];
 	return ter_section_tools[i];
 };
 //two-column tool grid; returns height consumed
@@ -1583,11 +2688,12 @@ float() ter_left_content_h =
 	h = 0;
 	h += rh + 3 * (bh + gap);			//Values: header + 3 fields
 	h += rh + 5 * (bh + gap);			//Sculpt: header + 9 tools
-	h += rh + 4 * (bh + gap);			//Paint: header + 8 tools
+	h += rh + 5 * (bh + gap);			//Paint: header + 10 tools
 	h += bh + gap;					//paint slot row
 	h += bh + gap;					//tex field
 	h += bh + gap;					//tint field
 	h += bh + gap;					//texture picker button
+	h += rh + (bh + gap) + (bh + gap) + rh;	//Stamps: header + tools + toggle + Q line
 	h += rh + (bh + gap) + (bh + gap);		//Mesh: header + tools + field
 	h += rh + (bh + gap) + 2 * rh;			//Section: header + tools + notes
 	h += 8 * s;
@@ -1681,6 +2787,8 @@ void(vector mousepos) ter_draw_left =
 			[bw, ca_btn_h(), 0], sprintf("%i", (int)i), painttex == i,
 			FALSE, spos, ssize))
 		{
+			if (ter_is_entry(curtool))
+				ter_entry_commit();	//entry belongs to the old slot
 			painttex = i;
 			ter_set_status(sprintf("Paint slot %i: tex '%s', tint '%s'.", (int)i, tex[painttex], tint[painttex]), 0);
 		}
@@ -1694,6 +2802,31 @@ void(vector mousepos) ter_draw_left =
 		"Texture picker (right panel)", curtool == ter_tex, FALSE, spos, ssize))
 		ter_select(ter_tex);
 	yy += ca_btn_h() + gap;
+	ter_group_header([innerx, yy, 0], innerw, "Stamps (two-click, Esc cancels)");
+	yy += ca_row_h();
+	yy += ter_tool_grid([innerx, yy, 0], innerw, 4, spos, ssize);
+	if (ter_scroll_button([innerx, yy, 0], [innerw - 12 * s, ca_btn_h(), 0],
+		ter_road_flatten ? "Road flattens: ON" : "Road flattens: OFF",
+		ter_road_flatten, FALSE, spos, ssize))
+	{
+		ter_road_flatten = !ter_road_flatten;
+		ter_set_status(sprintf("Road flattens %s: %s", ter_road_flatten ? "ON" : "OFF",
+			ter_road_flatten ? "road also ramps heights A.z to B.z before painting." :
+			"road paints only, heights untouched."), 0);
+	}
+	if (ca_hovered([innerx, yy, 0], [innerw - 12 * s, ca_btn_h(), 0]))
+	{
+		if (ca_in_rect(spos, ssize, curmousepos))
+			ca_tooltip("Road flattens: also ramp heights A.z to B.z (HEIGHT_SET) before painting the road texture.");
+	}
+	yy += ca_btn_h() + gap;
+	ca_text([innerx, yy, 0], ca_row_h(), ca_clip(
+		ter_flat_q_set ?
+			(equant == ter_flat_q ?
+				sprintf("Q = %g (Alt+LMB picks, Flatten to Q stamps it)", ter_flat_q) :
+				sprintf("Q picked %g, Quantity %g (flatten uses Quantity)", ter_flat_q, equant)) :
+			"Alt+LMB eyedrops height Q for Flatten to Q", innerw - 12 * s), CA_TEXT_2);
+	yy += ca_row_h();
 	ter_group_header([innerx, yy, 0], innerw, "Mesh");
 	yy += ca_row_h();
 	yy += ter_tool_grid([innerx, yy, 0], innerw, 2, spos, ssize);
@@ -1962,12 +3095,14 @@ void(vector mousepos) ter_draw_right =
 		suppressed = ter_click_suppress(spos, ssize);
 		if (ca_consume_click(cellpos, [cellw, cellh, 0]))
 		{
+			//commit FIRST: entry-apply would otherwise overwrite the
+			//clicked texture with the stale typed buffer
+			if (ter_is_entry(curtool))
+				ter_entry_commit();
 			tex[painttex] = strzone(name);
 			ter_set_status(sprintf("Texture slot %i = '%s'.", painttex, name), 0);
 			if (curtool == ter_tex)
 				ter_select(ter_tex_paint);
-			else if (ter_is_entry(curtool))
-				ter_entry_commit();
 		}
 		if (suppressed)
 			ca_click_pending = TRUE;
@@ -2007,6 +3142,12 @@ void(vector mousepos) editor_terrain_overlay =
 		ter_mouse_was_down = TRUE;
 		if (ca_over_panel(mousepos))
 			ter_stroke_blocked = TRUE;
+		else if (altdown)
+		{
+			//Alt+LMB eyedropper: pick Q, never sculpt on this press
+			ter_eyedropper();
+			ter_stroke_blocked = TRUE;
+		}
 		else
 		{
 			editor_do(mousepos, FALSE);

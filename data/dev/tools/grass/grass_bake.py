@@ -17,6 +17,14 @@ What it reads (paths are relative to the data folder):
     maps/world.hmp + maps/world/block_*.hms      loose files if they exist, otherwise from world.pk3
     area_ents/*/*.ent                            set_prop entities (bsps/*.bsp) placed by the server
     bsps/*.bsp                                   to keep grass out of buildings, rocks and bridges
+    grass_strokes.txt                            CSAddon Grass + / Grass - override strokes (optional).
+                                                 The editor writes data/data/grass_strokes.txt (QC fopen
+                                                 sandbox); that shadow wins over the committed
+                                                 data/grass_strokes.txt - copy shadow over it to commit.
+                                                 Strokes apply over the terrain-derived mask (after
+                                                 slope/water/hole exclusion, before prop exclusion)
+                                                 and are NOT consumed: they are a permanent override
+                                                 layer. Undo = opposite stroke, or delete line + rebake.
 
 Texture layout (must match glsl/tremor_grass.glsl):
     height: 1024 x 1024, texel (i, j) = terrain vertex at world (-32768 + 64 i, -32768 + 64 j)
@@ -27,7 +35,7 @@ Texture layout (must match glsl/tremor_grass.glsl):
             B = share of grass2 in the grass (0 = all "grass", 1 = all "grass2")
 """
 
-import os, sys, re, glob, struct, zipfile, argparse
+import os, sys, re, glob, struct, zipfile, argparse, math
 import numpy as np
 from PIL import Image
 
@@ -230,6 +238,8 @@ def main():
     ap.add_argument("--map", default="world")
     ap.add_argument("--out", default=None, help="output folder (default: <data>/textures)")
     ap.add_argument("--preview", default=None, help="also write a small preview png of the grass mask here")
+    ap.add_argument("--strokes", default=None, help="grass override stroke file (default: <data>/data/grass_strokes.txt shadow, else <data>/grass_strokes.txt)")
+    ap.add_argument("--no-strokes", action="store_true", help="ignore grass override strokes")
     args = ap.parse_args()
 
     fs = DataFS(args.data)
@@ -356,6 +366,82 @@ def main():
     R *= smooth01(water_z + WATER_MARGIN_NONE, water_z + WATER_MARGIN_FULL, H)
     R[HOLE] = 0
 
+    # ------------------------------------------------------------ CSAddon grass override strokes
+    # Grass + / Grass - in the terrain editor: grass decoupled from terrain
+    # texture. Applied after slope/water/hole exclusion (explicit strokes
+    # still cannot grow grass in water, holes or on cliffs) and before prop
+    # exclusion below (nor under buildings). Falloff matches the editor's
+    # live preview in glsl/tremor_grass.glsl: full to 55% radius, smooth to 0.
+    strokes = []
+    strokesrc = None
+    if not args.no_strokes:
+        if args.strokes:
+            candidates = [args.strokes]
+        else:
+            candidates = [os.path.join(args.data, "data", "grass_strokes.txt"),
+                          os.path.join(args.data, "grass_strokes.txt")]
+        existing = [c for c in candidates if os.path.isfile(c)]
+        if args.strokes and not existing:
+            sys.exit("stroke file not found: %s" % args.strokes)
+        if existing:
+            strokesrc = existing[0]
+            if len(existing) > 1:
+                with open(existing[0], "rb") as f:
+                    a = f.read()
+                with open(existing[1], "rb") as f:
+                    b = f.read()
+                if a != b:
+                    print("warning: %s differs from %s - using the editor shadow;"
+                          " copy it over the committed file to ship these strokes"
+                          % (existing[0], existing[1]))
+            with open(strokesrc) as f:
+                for ln, line in enumerate(f, 1):
+                    line = line.split("#", 1)[0].split()
+                    if not line:
+                        continue
+                    try:
+                        mode = line[0].lower()
+                        x, y, rad, strength, share = (float(v) for v in line[1:6])
+                    except Exception:
+                        print("  warning: %s:%d: bad stroke line skipped" % (strokesrc, ln))
+                        continue
+                    # NaN/inf pass every comparison below and then crash
+                    # the slice maths; the editor caps radius at 2048
+                    if (mode not in ("add", "remove") or rad <= 0 or rad > 2048
+                            or not all(math.isfinite(v) for v in (x, y, rad, strength, share))
+                            or abs(x) > 65536 or abs(y) > 65536):
+                        print("  warning: %s:%d: bad stroke skipped" % (strokesrc, ln))
+                        continue
+                    strokes.append((mode, x, y, rad,
+                                    min(max(strength, 0.0), 1.0),
+                                    min(max(share, 0.0), 1.0)))
+    for mode, x, y, rad, strength, share in strokes:
+        i0 = max(0, int(np.floor((x - rad - GRID_ORIGIN) / MASK_STEP)))
+        i1 = min(MASK_SIZE, int(np.ceil((x + rad - GRID_ORIGIN) / MASK_STEP)) + 1)
+        j0 = max(0, int(np.floor((y - rad - GRID_ORIGIN) / MASK_STEP)))
+        j1 = min(MASK_SIZE, int(np.ceil((y + rad - GRID_ORIGIN) / MASK_STEP)) + 1)
+        if i0 >= i1 or j0 >= j1:
+            continue
+        d = np.sqrt((X[j0:j1, i0:i1] - x) ** 2 + (Y[j0:j1, i0:i1] - y) ** 2)
+        fall = 1.0 - smooth01(0.55, 1.0, d / rad)
+        sub = R[j0:j1, i0:i1]
+        if mode == "add":
+            target = strength * fall
+            # explicit add still respects water/holes/steep ground
+            target = np.where((H[j0:j1, i0:i1] > water_z + WATER_MARGIN_NONE)
+                              & ~HOLE[j0:j1, i0:i1]
+                              & (NZ[j0:j1, i0:i1] > SLOPE_NONE), target, 0)
+            grown = target > sub
+            if grown.any():
+                subb = B[j0:j1, i0:i1]
+                subb[grown] = (subb[grown] * sub[grown]
+                               + share * (target[grown] - sub[grown])) / target[grown]
+                sub[grown] = target[grown]
+        else:
+            sub *= 1.0 - fall * strength
+    if strokes:
+        print("grass strokes: %d applied from %s" % (len(strokes), strokesrc))
+
     # ------------------------------------------------------------ buildings, rocks, bridges (BSP set_props)
     props = [(e, "maps/%s.hmp" % args.map) for e in ents[1:]]
     for name in fs.list("area_ents/*/*.ent"):
@@ -420,8 +506,12 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     hp = os.path.join(outdir, "tremor_grass_height.png")
     mp = os.path.join(outdir, "tremor_grass_mask.png")
-    Image.fromarray(himg, "RGB").save(hp, optimize=True)
-    Image.fromarray(mimg, "RGB").save(mp, optimize=True)
+    # write both to temp files first, then replace: a crash mid-save
+    # must not leave a new height texture beside a stale mask
+    Image.fromarray(himg, "RGB").save(hp + ".tmp.png", optimize=True)
+    Image.fromarray(mimg, "RGB").save(mp + ".tmp.png", optimize=True)
+    os.replace(hp + ".tmp.png", hp)
+    os.replace(mp + ".tmp.png", mp)
     area = (R > 0.5).sum() * MASK_STEP * MASK_STEP
     print("grassy area: %.1f million square units (%.0f%% of the terrain)" % (area / 1e6, 100.0 * area / (len(sections) * sectionsize ** 2)))
     print("wrote", hp)

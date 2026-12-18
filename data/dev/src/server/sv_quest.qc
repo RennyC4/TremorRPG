@@ -1609,6 +1609,8 @@ void(entity player) Quest_SavePlayer =
 	string line;
 	string progress;
 
+	if (player.playtest)
+		return; // editor playtest character is throwaway, never saved (sv_playtest.qc)
 	if (player.classname != "player")
 		return;
 

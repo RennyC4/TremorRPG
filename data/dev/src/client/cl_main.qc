@@ -292,6 +292,7 @@ noref void(float apiver, string enginename, float enginever) CSQC_Init =
 
 noref void() CSQC_WorldLoaded =
 {
+	ee_world_loaded(); // CSAddon ents: drop live placed/area state from the old world (editor_ents.qc)
 	registercommand("toggle_cursor", "Turns mouse cursor on or off\n");
 	registercommand("+showscores", "Show scoreboard");
 	registercommand("show_character", "Displays character information screen\n");
@@ -466,6 +467,9 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	LocalPlayer_ViewHeightSmooth();
 
 	ca_shell_gate(); // CSAddon: clamp ca_editormode, clean up if developer/ca_show went off (csaddon.qc)
+	if (ca_editor_open())
+		ee_live_pump(); // CSAddon ents queues pump in any editor mode, not just Entities (editor_ents.qc)
+	ca_playtest_tick(); // CSAddon playtest ack timeouts: must run with the editor hidden too (csaddon.qc)
 
 	//================
 	// DEVELOPER MODE: used for terrain editing
@@ -490,8 +494,11 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 			localcmd("exec haze.cfg\n");
 		Voice_Update(); // voice chat on/off enforcement (cl_voice.qc)
 
-		// Render the world
+		// Render the world. Grass too: the CSAddon terrain editor's
+		// live grass-brush preview is shader strokes on this field,
+		// and Grass_Draw is otherwise only called on the play path.
 		addentities(MASK_VIEWMODEL | MASK_ENGINE);
+		Grass_Draw(getproperty(VF_ORIGIN));
 		wrap_renderscene();
 
 		return; // skip normal SUI / HUD rendering
@@ -656,6 +663,22 @@ float(string strCommand) CSQC_ConsoleCommand =
 		return TRUE;
 	}
 
+	// CSAddon playtest commands (csaddon.qc): must work with the editor
+	// hidden mid-playtest (developer 0), so before the developer check
+	if (argv(0) == "ca_playtest_return")
+	{
+		ca_playtest_return_cmd();
+		return TRUE;
+	}
+	if (argv(0) == "ca_playtest")
+	{
+		if (ca_editor_open())
+			ca_playtest_start();
+		else
+			print("ca_playtest: open the editor first (entities_editor / terrain_editor / options_editor).\n");
+		return TRUE;
+	}
+
 	// Brush editor commands (brushedit_*, editor_brushes.qc): consume the command
 	// only when the editor actually handles it (it returns FALSE for anything else),
 	// so hotbar/jump/dodge/etc. still run while developer mode is on
@@ -761,6 +784,18 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 		last_input_time = time;
 		player_idle = FALSE;
 		return TRUE;
+	}
+
+	// CSAddon playtest return: playtest runs at developer 0, so F9
+	// must be caught before the developer gate (wrap_InputEvent is
+	// only reached in developer mode, where F9 also works)
+	if (ca_pt_state == 2)
+	{
+		if (evtype == IE_KEYDOWN && scanx == K_F9)
+		{
+			ca_playtest_return_cmd();
+			return TRUE;
+		}
 	}
 
 	if (cvar("developer") > 0) // Terrain editor
@@ -1302,6 +1337,12 @@ void() CSQC_Parse_Event =
 	// CSAddon live placement ack + list (editor_ents.qc / sv_placed.qc)
 	if (event == CSQC_PLACED)
 		ee_parse_placed();
+	// CSAddon existing area entities ack + list (editor_ents.qc / sv_areaedit.qc)
+	if (event == CSQC_AREA)
+		ee_parse_area();
+	// CSAddon playtest state (editor_ents.qc stub / sv_playtest.qc; shell owns UI)
+	if (event == CSQC_PLAYTEST)
+		ee_parse_playtest();
 	if (event == CSQC_WRITESPARM)
 		sParms_Write();
 	if (event == CSQC_READSPARM)
@@ -2261,4 +2302,5 @@ void(float flIsNew) CSQC_Ent_Update =
 
 noref void CSQC_Shutdown() =
 {
+	ee_world_loaded(); // CSAddon ents: no queued live ops survive shutdown (editor_ents.qc)
 };

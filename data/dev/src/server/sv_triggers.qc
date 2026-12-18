@@ -41,6 +41,14 @@ void() trigger_zone_touch =
 		return;
 	if (!other.loggedin)
 		return;
+	if (other.playtest)
+	{
+		// the throwaway editor character never transfers: the destination
+		// node has no playtest state for it and its save is refused, so
+		// it would arrive as a broken login (sv_playtest.qc)
+		sprint(other, PRINT_HIGH, "Playtest: map transfer is disabled for the throwaway character\n");
+		return;
+	}
 
 	// =========================================================
 	// MAP TYPE CHECK

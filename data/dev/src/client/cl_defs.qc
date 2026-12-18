@@ -2499,6 +2499,8 @@ string(string digest, void *data, int length, optional int offset) digest_ptr = 
 		Calculates the digest of a single contiguous block of memory (including nulls) using the specified hash function. */
 
 float(string src, string dst) fcopy = #650; /*
+		WARNING: upstream FTE fcopy TRUNCATES ITS SOURCE FILE. Never use it.
+		Use fread/fwrite instead (ter_copy_stream/ter_copy_file, editor_terrain.qc).
 		Equivelent to fopen+fread+fwrite+fclose from QC (ie: reads from $gamedir/data/ or $gamedir, but always writes to $gamedir/data/ ) */
 
 float(string src, string dst) frename = #651; /*

@@ -11,21 +11,50 @@
 //
 // Gate: server developer > 0 only. The live server never runs developer, so
 // placement is inert there. Client developer state is never trusted. The
-// client only sends template id + origin + yaw; templates (classname + full
+// client only sends template id + origin + angles; templates (classname + full
 // key set) live here server-side, never as a client-supplied entity string.
 //
 // Protocol (client editor_ents.qc):
-//   sendevent PlaceEnt    "fvf"  template, origin, yaw
-//   sendevent PlaceMove   "fvf"  placed_id, origin, yaw
+//   sendevent PlaceEnt    "fvv"  template, origin, angles (pitch yaw roll)
+//   sendevent PlaceMove   "fvv"  placed_id, origin, angles
 //   sendevent PlaceDelete "f"    placed_id
 //   sendevent PlaceSetKey "fss"  placed_id, key, value (whitelisted keys
 //                only, see Placed_KeyCheck; edits rec keys, respawns the
 //                entity at full health, saves placed.ent)
 //   sendevent PlaceList   ""     request ack + full placed list
+//   sendevent PlaceBatch  "fs"   nonce, lines; one line per ent:
+//                "tmpl src_id x y z pitch yaw roll" (src_id > 0 clones the
+//                key text of that placed ent, tmpl must match it or be -1;
+//                src_id 0 uses the template keys). Cap 128 lines, all
+//                validated before any spawn, one save + one list. Ack is
+//                the CSQC_PLACED ack string:
+//                "PlacedBatch <nonce> <n> <id1> ... <idn>" on success,
+//                "PlacedBatch <nonce> 0 <reason>" on refusal.
+//   sendevent PlaceBatchMove   "fs" nonce, lines "id x y z pitch yaw roll"
+//                (cap 128, validate-all, one save + list; ack
+//                "PlacedBatchMove <nonce> <n>" / "... 0 <reason>")
+//   sendevent PlaceBatchDelete "fs" nonce, lines "id" (cap 128,
+//                validate-all, one save + list; ack
+//                "PlacedBatchDelete <nonce> <n>" / "... 0 <reason>")
+//   sendevent PlaceRestore "s"   backup name "placed-YYYYMMDD-HHMMSS-r<rev>"
+//                (see Placed_Backup; developer + overworld gate, reloads
+//                the backup as the live placed set and saves it)
+//   sendevent EditorTeleport "vv" origin, angles (developer + client gate
+//                only, NOT overworld-only: works in dungeons too; moves
+//                the editor body, acked by sprint "EditorTeleport ok")
 //   CSQC_PLACED: string ack, byte chunk_index, byte chunk_count,
 //                byte count, then per ent: float id, byte template,
-//                coord x/y/z (actual origin), float yaw,
-//                string keys (inner .ent key text, for the inspector)
+//                coord x/y/z (actual origin), float yaw, float pitch,
+//                float roll, string keys (inner .ent key text, inspector)
+//
+// Backups: Placed_Save snapshots the pre-save placed.ent at most every
+// 300s (and PlaceRestore always snapshots first) to
+// editor_backups/placed-<ts>-r<rev>/placed.ent under the QC data/ sandbox
+// (repo data/data/editor_backups/...), with editor_backups/index.txt as
+// the SHARED manifest ("<name> <rev> <count> <sha256>" per line, newest
+// last; terrain-* rows belong to editor_terrain.qc). Pruning keeps the
+// newest 10 PLACED rows and every non-placed row; pruned placed.ent
+// files are deleted, their now-empty directories cannot be removed.
 //
 // Records keep the full inner key text of their .ent block, so hand-edited
 // custom keys in placed.ent survive move/rotate (despawn + respawn from the
@@ -114,7 +143,7 @@ typedef struct
 	float id;
 	float tmpl;
 	vector org;		// requested origin (pre-drop), as persisted
-	float yaw;
+	vector ang;		// pitch yaw roll, as persisted ("angles" %v; "angle" = yaw)
 	string keys;	// inner .ent lines (managed lines stripped)
 	entity ent;		// live entity, world if despawned
 } placed_rec_t;
@@ -124,12 +153,15 @@ static float placed_count;
 static float placed_next_id; // 0 until Placed_Load, then >= 1
 static float placed_rev;
 static float placed_loaded;
+static float placed_last_backup; // server time of last editor_backups snapshot, 0 = none this run
 
 float() Area_IsOverworld; // sv_areaload.qc
 void() ore_idle_check; // sv_job_mining.qc
 
 float(float tmpl) Placed_TemplateOk =
 {
+	if (tmpl != floor(tmpl))
+		return FALSE; // fractional template from a hand-edited file
 	if (tmpl < 0)
 		return FALSE;
 	if (tmpl >= placed_templates.length)
@@ -159,12 +191,84 @@ float(string classname) Placed_ClassOk =
 	return FALSE;
 };
 
+// One .ent key line, quoted or unquoted key/value. Results in globals
+// (QC has no string refs). The value span includes its quotes when quoted,
+// so SetKey can replace just the value and keep style + trailing comment.
+static string placed_tok_key;
+static string placed_tok_val;
+static float placed_tok_val_start;
+static float placed_tok_val_end;
+float(string line) Placed_ParseLine =
+{
+	float i;
+	float n;
+	float start;
+	n = strlen(line);
+	i = 0;
+	while (i < n && (line[i] == ' ' || line[i] == '\t'))
+		i++;
+	if (i >= n || line[i] == '{' || line[i] == '}')
+		return FALSE;
+	if (line[i] == '/' && i + 1 < n && line[i + 1] == '/')
+		return FALSE;
+	if (line[i] == '"')
+	{
+		i++;
+		start = i;
+		while (i < n && line[i] != '"')
+			i++;
+		if (i >= n)
+			return FALSE;
+		placed_tok_key = substring(line, start, i - start);
+		i++;
+	}
+	else
+	{
+		start = i;
+		while (i < n && line[i] != ' ' && line[i] != '\t' && line[i] != '"')
+			i++;
+		placed_tok_key = substring(line, start, i - start);
+	}
+	if (placed_tok_key == "")
+		return FALSE;
+	while (i < n && (line[i] == ' ' || line[i] == '\t'))
+		i++;
+	if (i >= n)
+		return FALSE;
+	placed_tok_val_start = i;
+	if (line[i] == '"')
+	{
+		i++;
+		start = i;
+		while (i < n && line[i] != '"')
+			i++;
+		if (i >= n)
+			return FALSE;
+		placed_tok_val = substring(line, start, i - start);
+		i++;
+	}
+	else
+	{
+		start = i;
+		while (i < n && line[i] != ' ' && line[i] != '\t' && line[i] != '\r')
+			i++;
+		placed_tok_val = substring(line, start, i - start);
+	}
+	placed_tok_val_end = i;
+	return TRUE;
+};
+
 // Strip the managed lines (origin/angles/angle/placed_id/placed_template)
 // and the braces from a raw .ent block, leaving the inner key text.
+// Matching is by parsed key, never substring: a value that merely equals
+// "origin" must survive. CRLF hand edits are normalized to LF, otherwise
+// the "{\r" / "}\r" brace lines would be kept as keys and the next save
+// would nest braces inside the block, truncating it on reload.
 string(string block) Placed_StripManaged =
 {
 	string out;
 	string line;
+	string key;
 	float pos;
 	float nl;
 	out = "";
@@ -182,25 +286,17 @@ string(string block) Placed_StripManaged =
 			line = substring(block, pos, nl - pos);
 			pos = nl + 1;
 		}
+		if (substring(line, -1, 1) == "\r")
+			line = substring(line, 0, strlen(line) - 1);
 		if (line == "{" || line == "}" || line == "")
 			continue;
-		if (strstrofs(line, "\"origin\"", 0) >= 0)
-			continue;
-		if (strstrofs(line, "\"angles\"", 0) >= 0)
-			continue;
-		if (strstrofs(line, "\"angle\"", 0) >= 0)
-			continue;
-		if (strstrofs(line, "\"placed_id\"", 0) >= 0)
-			continue;
-		if (strstrofs(line, "\"placed_template\"", 0) >= 0)
-			continue;
-		// unquoted-key forms used by some hand-written .ent files
-		if (substring(line, 0, 7) == "origin ")
-			continue;
-		if (substring(line, 0, 7) == "angles ")
-			continue;
-		if (substring(line, 0, 6) == "angle ")
-			continue;
+		if (Placed_ParseLine(line))
+		{
+			key = strtolower(placed_tok_key);
+			if (key == "origin" || key == "angles" || key == "angle" ||
+				key == "placed_id" || key == "placed_template")
+				continue;
+		}
 		out = strcat(out, line, "\n");
 	}
 	return out;
@@ -209,15 +305,192 @@ string(string block) Placed_StripManaged =
 string(placed_rec_t *rec) Placed_BlockText =
 {
 	string s;
+	vector ang;
+	ang = rec->ang;
 	s = "{\n";
 	s = strcat(s, rec->keys);
 	s = strcat(s, sprintf("\"origin\" \"%v\"\n", rec->org));
-	s = strcat(s, sprintf("\"angles\" \"0 %g 0\"\n", rec->yaw));
-	s = strcat(s, sprintf("\"angle\" \"%g\"\n", rec->yaw));
+	s = strcat(s, sprintf("\"angles\" \"%v\"\n", rec->ang));
+	s = strcat(s, sprintf("\"angle\" \"%g\"\n", ang_y));
 	s = strcat(s, sprintf("\"placed_id\" \"%g\"\n", rec->id));
 	s = strcat(s, sprintf("\"placed_template\" \"%g\"\n", rec->tmpl));
 	s = strcat(s, "}\n");
 	return s;
+};
+
+// Exact backup-name shape: placed-<...>-r<rev>[-<seq>], lowercase/digits/
+// hyphens only, so no path separator or ".." can ever reach fopen/fremove
+// (client-supplied restore names and manifest rows alike).
+float(string name) Placed_BackupNameOk =
+{
+	float i;
+	if (strlen(name) < 22 || strlen(name) > 40)
+		return FALSE;
+	if (substring(name, 0, 7) != "placed-")
+		return FALSE;
+	for (i = 0; i < strlen(name); i++)
+	{
+		if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'z') || name[i] == '-'))
+			return FALSE;
+	}
+	return TRUE;
+};
+
+// Snapshot the placed.ent currently on disk (the pre-save state) into
+// editor_backups/, at most every 300s unless forced (PlaceRestore).
+// The manifest is SHARED with terrain backups: pruning keeps the newest
+// 10 placed-* rows and every other row (terrain-* rows and their files
+// are editor_terrain.qc's to prune). Rev/count in the name + manifest
+// describe the file being snapshotted (its own header), not the pending
+// mutation. Best-effort: a backup failure never blocks the save itself.
+void(float force) Placed_Backup =
+{
+	string data;
+	string name;
+	string base;
+	string path;
+	string manifest;
+	string line;
+	string out;
+	string oldname;
+	float f;
+	float pos;
+	float nl;
+	float placed_lines;
+	float skip;
+	float seen;
+	float seq;
+	float brev;
+	float bcount;
+	float i;
+	if (!force)
+	{
+		if (placed_last_backup > 0 && time - placed_last_backup < 300)
+			return;
+	}
+	data = ReadFileToString(PLACED_FILE);
+	if (data == "")
+		return; // nothing on disk to lose yet (throttle not started)
+	brev = placed_rev;
+	bcount = placed_count;
+	i = strstrofs(data, "REV=", 0);
+	if (i >= 0)
+		brev = stof(substring(data, i + 4, 16));
+	i = strstrofs(data, "COUNT=", 0);
+	if (i >= 0)
+		bcount = stof(substring(data, i + 6, 16));
+	base = strcat("placed-", strftime(TRUE, "%Y%m%d-%H%M%S"), sprintf("-r%g", brev));
+	name = base;
+	path = strcat("editor_backups/", name, "/placed.ent");
+	seq = 1;
+	while (fexists(path) && seq < 100)
+	{
+		seq++;
+		name = strcat(base, sprintf("-%g", seq));
+		path = strcat("editor_backups/", name, "/placed.ent");
+	}
+	if (fexists(path))
+	{
+		print(strcat("Placed: backup failed, name collision at ", path, "\n"));
+		return;
+	}
+	f = fopen(path, FILE_WRITE);
+	if (f < 0)
+	{
+		print(strcat("Placed: backup failed, cannot open ", path, "\n"));
+		return;
+	}
+	fputs(f, data);
+	fclose(f);
+	placed_last_backup = time;
+	// manifest: existing rows + this one; prune PLACED rows to newest 10,
+	// preserve every non-placed row exactly (shared with terrain)
+	manifest = ReadFileToString("editor_backups/index.txt");
+	placed_lines = 0;
+	pos = 0;
+	while (pos < strlen(manifest))
+	{
+		nl = strstrofs(manifest, "\n", pos);
+		if (nl < 0)
+		{
+			line = substring(manifest, pos, -1);
+			pos = strlen(manifest);
+		}
+		else
+		{
+			line = substring(manifest, pos, nl - pos);
+			pos = nl + 1;
+		}
+		if (substring(line, 0, 7) == "placed-")
+			placed_lines++;
+	}
+	skip = placed_lines + 1 - 10;
+	if (skip < 0)
+		skip = 0;
+	out = "";
+	pos = 0;
+	seen = 0;
+	while (pos < strlen(manifest))
+	{
+		nl = strstrofs(manifest, "\n", pos);
+		if (nl < 0)
+		{
+			line = substring(manifest, pos, -1);
+			pos = strlen(manifest);
+		}
+		else
+		{
+			line = substring(manifest, pos, nl - pos);
+			pos = nl + 1;
+		}
+		if (line == "")
+			continue;
+		if (substring(line, 0, 7) == "placed-")
+		{
+			seen++;
+			if (seen <= skip)
+			{
+				// pruned: delete its placed.ent, but only for a name
+				// of the exact backup shape (a hand-edited manifest
+				// row must never aim fremove outside editor_backups)
+				float sp;
+				sp = strstrofs(line, " ", 0);
+				oldname = (sp > 0) ? substring(line, 0, sp) : line;
+				if (Placed_BackupNameOk(oldname))
+					fremove(strcat("editor_backups/", oldname, "/placed.ent"));
+				continue;
+			}
+		}
+		out = strcat(out, line, "\n");
+	}
+	out = strcat(out, sprintf("%s %g %g %s\n", name, brev, bcount, digest_hex("SHA2-256", data)));
+	f = fopen(SaveFile_TempName("editor_backups/index.txt"), FILE_WRITE);
+	if (f < 0)
+	{
+		print(strcat("Placed: backup ", name, " written but manifest temp cannot open\n"));
+		return;
+	}
+	fputs(f, out);
+	fclose(f);
+	if (!SaveFile_AtomicReplace("editor_backups/index.txt"))
+		print(strcat("Placed: backup ", name, " written but manifest replace failed\n"));
+	else
+		print(strcat("Placed: backup ", name, "\n"));
+};
+
+// Preflight for every mutation: the save target must be writable BEFORE
+// any record/live entity changes, so a read-only shadow dir refuses the
+// edit instead of leaving live state that the next successful save would
+// silently persist. (Atomic-replace failure after this is still possible
+// and is acked as SAVE FAILED by the callers.)
+float() Placed_SaveWritable =
+{
+	float f;
+	f = fopen(SaveFile_TempName(PLACED_FILE), FILE_WRITE);
+	if (f < 0)
+		return FALSE;
+	fclose(f);
+	return TRUE;
 };
 
 float() Placed_Save =
@@ -226,15 +499,17 @@ float() Placed_Save =
 	string header;
 	float i;
 	float f;
+	float newrev;
 	body = "";
 	for (i = 0; i < placed_count; i++)
 		body = strcat(body, Placed_BlockText(&placed_recs[i]));
-	placed_rev++;
+	newrev = placed_rev + 1;
 	header = "// Tremor placed entities v1 - written by CSAddon live placement (sv_placed.qc).\n";
 	header = strcat(header, "// Local world editing only: place/move/delete in the editor, then commit this file.\n");
 	header = strcat(header, "// origin/angles/angle/placed_id/placed_template are managed; other keys may be hand-edited.\n");
-	header = strcat(header, sprintf("// REV=%g NEXT_ID=%g COUNT=%g\n", placed_rev, placed_next_id, placed_count));
+	header = strcat(header, sprintf("// REV=%g NEXT_ID=%g COUNT=%g\n", newrev, placed_next_id, placed_count));
 	header = strcat(header, strcat("// CHECKSUM=", digest_hex("SHA2-256", body), "\n"));
+	Placed_Backup(FALSE); // throttled 300s snapshot of the pre-save file
 	f = fopen(SaveFile_TempName(PLACED_FILE), FILE_WRITE);
 	if (f < 0)
 	{
@@ -249,6 +524,7 @@ float() Placed_Save =
 		print(strcat("Placed: atomic replace failed for ", PLACED_FILE, "\n"));
 		return FALSE;
 	}
+	placed_rev = newrev; // rev only advances on a save that landed
 	return TRUE;
 };
 
@@ -273,7 +549,7 @@ entity(placed_rec_t *rec) Placed_SpawnRec =
 	}
 	// requested placement wins over anything in the stored keys
 	e.origin = rec->org;
-	e.angles = [0, rec->yaw, 0];
+	e.angles = rec->ang;
 	e.placed_id = rec->id;
 	e.placed_template = rec->tmpl;
 	oself = self;
@@ -281,9 +557,10 @@ entity(placed_rec_t *rec) Placed_SpawnRec =
 	callfunction(e.classname);
 	self = oself;
 	// spawnfuncs that randomize yaw / start hidden: placed means as-placed
-	if (rec->tmpl == 12)
+	if (rec->tmpl == 12 && e.classname == "copper ore")
 	{
-		// copper ore spawns hidden on a respawn timer; force visible now
+		// copper ore spawns hidden (classname check too: a hand-edited
+		// placed_template must never put ore think/state on another ent) on a respawn timer; force visible now
 		e.effects = 0;
 		e.alpha = 1;
 		e.solid = SOLID_SLIDEBOX;
@@ -294,57 +571,75 @@ entity(placed_rec_t *rec) Placed_SpawnRec =
 		e.ore_idle_expire = time + (180 + random() * 300);
 		setmodel(e, e.mdl);
 		setsize(e, e.rn_mins, e.rn_maxs);
-		e.angles_y = rec->yaw;
+		e.angles = rec->ang;
 		e.SendFlags |= RN_SEND_INIT;
 		ResNode_SetState(e, RN_STANDING);
 		e.think = ore_idle_check;
 		e.nextthink = time + 5;
 	}
-	if (rec->tmpl == 13)
-		e.angles_y = rec->yaw; // fishing node randomizes yaw
+	// as-placed wins over spawnfuncs that randomize/reset angles (fishing
+	// node yaw, ore handled above): re-assert the full placed angles, and
+	// the AI ideal facing (set_monster randomizes idealangles_y, so the
+	// monster would otherwise turn away from its placed yaw at once)
+	e.angles = rec->ang;
+	e.idealangles = rec->ang;
 	rec->ent = e;
 	return e;
+};
+
+// Clear every reference other entities hold to e before it is removed:
+// a freed edict is reused, so a stale .enemy/.attackers[]/etc would alias
+// whatever spawns next (an ally could aggro a player, kill credit could
+// land on a fresh entity). Shared with sv_areaedit.qc / sv_playtest.qc.
+void(entity e) Placed_ClearRefs =
+{
+	entity child;
+	entity next;
+	float ai;
+	child = nextent(world);
+	while (child)
+	{
+		next = nextent(child);
+		if (child != e)
+		{
+			if (child.enemy == e)
+				child.enemy = world;
+			if (child.oldenemy == e)
+				child.oldenemy = world;
+			if (child.goalentity == e)
+				child.goalentity = world;
+			if (child.npc_last_talk == e)
+				child.npc_last_talk = world;
+			if (child.user == e)
+				child.user = world;
+			if (child.onfire_attacker == e)
+				child.onfire_attacker = world;
+			if (child.spar_with == e)
+				child.spar_with = world;
+			for (ai = 0; ai < 8; ai++)
+			{
+				if (child.attackers[ai] == e)
+					child.attackers[ai] = world;
+				if (child.overflow_attackers[ai] == e)
+					child.overflow_attackers[ai] = world;
+			}
+			if (child.classname == "chestloot" && child.owner == e)
+				remove(child); // chest loot children are owned by the chest
+			else if (child.owner == e)
+				child.owner = world;
+		}
+		child = next;
+	}
 };
 
 void(placed_rec_t *rec) Placed_DespawnRec =
 {
 	entity e;
-	entity child;
-	entity next;
 	e = rec->ent;
 	rec->ent = world;
-	if (!e)
+	if (!e || e == world)
 		return;
-	if (e == world)
-		return;
-	// clear dangling references other entities hold to this one
-	child = find(world, classname, "player");
-	while (child)
-	{
-		next = find(child, classname, "player");
-		if (child.npc_last_talk == e)
-			child.npc_last_talk = world;
-		if (child.enemy == e)
-			child.enemy = world;
-		child = next;
-	}
-	child = find(world, classname, "monster");
-	while (child)
-	{
-		next = find(child, classname, "monster");
-		if (child.enemy == e)
-			child.enemy = world;
-		child = next;
-	}
-	// chest loot children are owned by the chest
-	child = find(world, classname, "chestloot");
-	while (child)
-	{
-		next = find(child, classname, "chestloot");
-		if (child.owner == e)
-			remove(child);
-		child = next;
-	}
+	Placed_ClearRefs(e);
 	remove(e);
 };
 
@@ -359,56 +654,81 @@ placed_rec_t*(float id) Placed_Find =
 	return 0;
 };
 
-// Load placed.ent after the repo Elderfen ents (overworld only, caller gates).
-void() Placed_Load =
+float(vector org) Placed_OrgOk; // defined with the gate helpers below
+float(vector ang) Placed_AngOk;
+vector(vector ang) Placed_NormAng;
+
+// Parse placed.ent text into records (placed_count must be 0 / records
+// already despawned by the caller) and spawn them. Shared by Placed_Load
+// and PlaceRestore. placed_next_id / placed_rev only ever move forward,
+// so restoring an old backup cannot reissue ids used since. Blocks are
+// scanned with parseentitydata (engine parser: quoted braces and comments
+// cannot truncate a block the way a naive first-"}" scan did), and every
+// record is validated: integer id in exact-float range, template that
+// matches the classname, bounded origin/angles. Invalid blocks are
+// skipped with a print, never spawned half-parsed.
+void(string data) Placed_ParseText =
 {
-	string data;
 	string block;
 	string want_sum;
 	float pos;
 	float start;
 	float end;
+	float next;
 	float i;
+	float v;
 	entity probe;
-	if (placed_loaded)
-		return;
-	placed_loaded = TRUE;
 	if (placed_next_id < 1)
 		placed_next_id = 1;
-	data = ReadFileToString(PLACED_FILE);
-	if (data == "")
-	{
-		print("Placed: no placed.ent yet (data/data/area_ents/elderfen/placed.ent), starting empty\n");
-		return;
-	}
-	// header: NEXT_ID / CHECKSUM are advisory (hand edits are expected locally)
+	// header: NEXT_ID / CHECKSUM are advisory (hand edits are expected
+	// locally), but a huge/NaN header value must not poison id issuance
 	i = strstrofs(data, "NEXT_ID=", 0);
 	if (i >= 0)
-		placed_next_id = stof(substring(data, i + 8, 16));
+	{
+		v = stof(substring(data, i + 8, 16));
+		if (v > placed_next_id && v <= 16777216 && v == floor(v))
+			placed_next_id = v;
+	}
 	i = strstrofs(data, "REV=", 0);
 	if (i >= 0)
-		placed_rev = stof(substring(data, i + 4, 16));
+	{
+		v = stof(substring(data, i + 4, 16));
+		if (v > placed_rev && v <= 16777216 && v == floor(v))
+			placed_rev = v;
+	}
 	pos = 0;
 	while (pos < strlen(data))
 	{
-		start = strstrofs(data, "{", pos);
-		if (start < 0)
-			break;
-		end = strstrofs(data, "}", start);
-		if (end < 0)
-			break;
-		block = substring(data, start, end - start + 1);
-		pos = end + 1;
-		if (placed_count >= PLACED_MAX)
+		probe = spawn();
+		next = parseentitydata(probe, data, pos);
+		if (next <= pos)
 		{
-			print("Placed: placed.ent exceeds PLACED_MAX, extra entities ignored\n");
+			removeinstant(probe);
 			break;
 		}
-		probe = spawn();
-		if (parseentitydata(probe, block, 0) <= 0)
+		// block span: first '{' at a line start at/after pos (a '{' inside
+		// a leading comment is not the block), clamped to the closing '}'
+		start = strstrofs(data, "{", pos);
+		while (start >= 0 && start < next && start > pos &&
+			substring(data, start - 1, 1) != "\n")
+			start = strstrofs(data, "{", start + 1);
+		if (start < pos || start >= next)
+			start = pos;
+		end = next;
+		while (end > start && substring(data, end - 1, 1) != "}")
+			end--;
+		block = substring(data, start, end - start);
+		pos = next;
+		if (!probe.classname)
 		{
 			removeinstant(probe);
 			continue;
+		}
+		if (placed_count >= PLACED_MAX)
+		{
+			print("Placed: placed.ent exceeds PLACED_MAX, extra entities ignored\n");
+			removeinstant(probe);
+			break;
 		}
 		if (!Placed_ClassOk(probe.classname))
 		{
@@ -416,8 +736,20 @@ void() Placed_Load =
 			removeinstant(probe);
 			continue;
 		}
+		if (!Placed_OrgOk(probe.origin) || !Placed_AngOk(probe.angles))
+		{
+			print(strcat("Placed: skipping ", probe.classname, " with out-of-bounds origin/angles in placed.ent\n"));
+			removeinstant(probe);
+			continue;
+		}
 		if (probe.placed_id <= 0)
 			probe.placed_id = placed_next_id;
+		if (probe.placed_id != floor(probe.placed_id) || probe.placed_id > 16777216)
+		{
+			print(sprintf("Placed: skipping bad placed_id %g in placed.ent\n", probe.placed_id));
+			removeinstant(probe);
+			continue;
+		}
 		if (Placed_Find(probe.placed_id))
 		{
 			print(sprintf("Placed: duplicate placed_id %g in placed.ent, skipping\n", probe.placed_id));
@@ -426,9 +758,12 @@ void() Placed_Load =
 		}
 		placed_recs[placed_count].id = probe.placed_id;
 		placed_recs[placed_count].tmpl = probe.placed_template;
-		if (!Placed_TemplateOk(placed_recs[placed_count].tmpl))
+		if (!Placed_TemplateOk(placed_recs[placed_count].tmpl) ||
+			placed_templates[placed_recs[placed_count].tmpl].classname != probe.classname)
 		{
-			// hand-edited/missing placed_template: infer from classname
+			// hand-edited/missing/mismatched placed_template: infer from
+			// classname (a mismatched template would mislabel the record
+			// and could put template-specific spawn forcing on the wrong ent)
 			for (i = 0; i < placed_templates.length; i++)
 			{
 				if (Placed_TemplateOk(i))
@@ -442,7 +777,7 @@ void() Placed_Load =
 			}
 		}
 		placed_recs[placed_count].org = probe.origin;
-		placed_recs[placed_count].yaw = probe.angles_y;
+		placed_recs[placed_count].ang = Placed_NormAng(probe.angles);
 		placed_recs[placed_count].keys = Placed_StripManaged(block);
 		placed_recs[placed_count].ent = world;
 		if (probe.placed_id >= placed_next_id)
@@ -462,52 +797,114 @@ void() Placed_Load =
 		if (digest_hex("SHA2-256", data) != want_sum)
 			print("Placed: placed.ent checksum differs (hand-edited or older format), loaded anyway\n");
 	}
-	print(sprintf("Placed: %g entities loaded from data/data/area_ents/elderfen/placed.ent\n", placed_count));
+	print(sprintf("Placed: %g entities loaded from placed.ent text\n", placed_count));
 };
 
+// Load placed.ent after the repo Elderfen ents (overworld only, caller gates).
+void() Placed_Load =
+{
+	string data;
+	if (placed_loaded)
+		return;
+	placed_loaded = TRUE;
+	data = ReadFileToString(PLACED_FILE);
+	if (data == "")
+	{
+		print("Placed: no placed.ent yet (data/data/area_ents/elderfen/placed.ent), starting empty\n");
+		if (placed_next_id < 1)
+			placed_next_id = 1;
+		return;
+	}
+	Placed_ParseText(data);
+};
+
+// Chunked by count AND bytes: keys text rides per ent, and a hand-edited
+// block can carry arbitrarily long keys, so 16 fat records could overflow
+// the reliable packet. Per-ent keys are truncated for the wire at 4096
+// (the record/file keep the full text). When the gate would refuse
+// (developer off / not overworld) only the ack + an EMPTY list is sent:
+// gate refusals are reachable by any client on the live server, and they
+// must neither leak the placed set nor amplify one small event into
+// dozens of list packets.
 void(entity player, string ack) Placed_SendList =
 {
 	float chunks;
 	float c;
 	float i;
 	float n;
+	float idx;
+	float bytes;
+	float size;
+	float total;
 	placed_rec_t *rec;
 	vector org;
+	string keys;
 	if (!Net_IsClient(player))
 		return;
-	chunks = ceil(placed_count / PLACED_CHUNK);
-	if (chunks < 1)
-		chunks = 1;
+	total = placed_count;
+	if (cvar("developer") <= 0 || !Area_IsOverworld())
+		total = 0;
+	// first pass: chunk count under the byte budget
+	chunks = 1;
+	n = 0;
+	bytes = strlen(ack) + 16;
+	for (i = 0; i < total; i++)
+	{
+		size = 48 + min(strlen(placed_recs[i].keys), 4096);
+		if (n >= PLACED_CHUNK || (n > 0 && bytes + size > 7000))
+		{
+			chunks++;
+			n = 0;
+			bytes = 16;
+		}
+		n++;
+		bytes += size;
+	}
+	idx = 0;
 	for (c = 0; c < chunks; c++)
 	{
+		// records in this chunk under the same budget
+		n = 0;
+		bytes = (c == 0) ? strlen(ack) + 16 : 16;
+		while (idx + n < total && n < PLACED_CHUNK)
+		{
+			size = 48 + min(strlen(placed_recs[idx + n].keys), 4096);
+			if (n > 0 && bytes + size > 7000)
+				break;
+			n++;
+			bytes += size;
+		}
 		msg_entity = player;
 		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 		WriteByte(MSG_MULTICAST, CSQC_PLACED);
 		WriteString(MSG_MULTICAST, (c == 0) ? ack : "");
 		WriteByte(MSG_MULTICAST, c);
 		WriteByte(MSG_MULTICAST, chunks);
-		n = placed_count - c * PLACED_CHUNK;
-		if (n > PLACED_CHUNK)
-			n = PLACED_CHUNK;
 		WriteByte(MSG_MULTICAST, n);
 		for (i = 0; i < n; i++)
 		{
-			rec = &placed_recs[c * PLACED_CHUNK + i];
+			rec = &placed_recs[idx + i];
 			org = rec->org;
 			if (rec->ent)
 			{
 				if (rec->ent != world)
 					org = rec->ent.origin;
 			}
+			keys = rec->keys;
+			if (strlen(keys) > 4096)
+				keys = strcat(substring(keys, 0, 4096), "\n// (keys truncated for list packet)\n");
 			WriteFloat(MSG_MULTICAST, rec->id);
 			WriteByte(MSG_MULTICAST, rec->tmpl);
 			WriteCoord(MSG_MULTICAST, org_x);
 			WriteCoord(MSG_MULTICAST, org_y);
 			WriteCoord(MSG_MULTICAST, org_z);
-			WriteFloat(MSG_MULTICAST, rec->yaw);
-			WriteString(MSG_MULTICAST, rec->keys);
+			WriteFloat(MSG_MULTICAST, rec->ang.y);
+			WriteFloat(MSG_MULTICAST, rec->ang.x);
+			WriteFloat(MSG_MULTICAST, rec->ang.z);
+			WriteString(MSG_MULTICAST, keys);
 		}
 		multicast('0 0 0', MULTICAST_ONE_R);
+		idx += n;
 	}
 };
 
@@ -532,7 +929,9 @@ string(entity player) Placed_Gate =
 
 float(entity player) Placed_FloodOk =
 {
-	if (player.place_next > time)
+	// a stale timestamp from before a map restart (time resets, the
+	// client entity/field may not) must not lock the editor out
+	if (player.place_next > time && player.place_next < time + 1)
 		return FALSE;
 	player.place_next = time + 0.15;
 	return TRUE;
@@ -554,6 +953,30 @@ float(float yaw) Placed_NormYaw =
 	while (yaw < 0)
 		yaw += 360;
 	return yaw;
+};
+
+// pitch/roll into [-180, 180), yaw into [0, 360)
+vector(vector ang) Placed_NormAng =
+{
+	while (ang_x >= 180)
+		ang_x -= 360;
+	while (ang_x < -180)
+		ang_x += 360;
+	while (ang_z >= 180)
+		ang_z -= 360;
+	while (ang_z < -180)
+		ang_z += 360;
+	ang_y = Placed_NormYaw(ang_y);
+	return ang;
+};
+
+float(vector ang) Placed_AngOk =
+{
+	if (ang_x != ang_x || ang_y != ang_y || ang_z != ang_z)
+		return FALSE; // NaN
+	if (fabs(ang_x) > 3600 || fabs(ang_y) > 3600 || fabs(ang_z) > 3600)
+		return FALSE;
+	return TRUE;
 };
 
 // Warnings (not blocks) for NPC templates: duplicate netname / no dialogue.
@@ -585,7 +1008,7 @@ string(float tmpl) Placed_NpcWarning =
 	return "";
 };
 
-void(float tmpl, vector org, float yaw) CSEv_PlaceEnt_fvf =
+void(float tmpl, vector org, vector ang) CSEv_PlaceEnt_fvv =
 {
 	string why;
 	placed_rec_t *rec;
@@ -603,9 +1026,9 @@ void(float tmpl, vector org, float yaw) CSEv_PlaceEnt_fvf =
 		Placed_SendList(self, "Placed: that template cannot be placed live (prop = local insert/export)");
 		return;
 	}
-	if (!Placed_OrgOk(org))
+	if (!Placed_OrgOk(org) || !Placed_AngOk(ang))
 	{
-		Placed_SendList(self, "Placed: origin out of bounds");
+		Placed_SendList(self, "Placed: origin/angles out of bounds");
 		return;
 	}
 	// no distance-from-body check: editor camera flies independently of the
@@ -615,12 +1038,17 @@ void(float tmpl, vector org, float yaw) CSEv_PlaceEnt_fvf =
 		Placed_SendList(self, "Placed: placed.ent is full (1000)");
 		return;
 	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, "Placed: placed.ent is not writable, nothing placed");
+		return;
+	}
 	rec = &placed_recs[placed_count];
 	rec->id = placed_next_id;
 	placed_next_id++;
 	rec->tmpl = tmpl;
 	rec->org = org;
-	rec->yaw = Placed_NormYaw(yaw);
+	rec->ang = Placed_NormAng(ang);
 	rec->keys = placed_templates[tmpl].keys;
 	rec->ent = world;
 	placed_count++;
@@ -635,11 +1063,11 @@ void(float tmpl, vector org, float yaw) CSEv_PlaceEnt_fvf =
 		Placed_SendList(self, sprintf("Placed %s #%g but SAVE FAILED - check data/data/area_ents/elderfen/placed.ent is writable", placed_templates[tmpl].label, rec->id));
 		return;
 	}
-	print(sprintf("Placed: %s #%g at %v yaw %g\n", placed_templates[tmpl].label, rec->id, org, rec->yaw));
+	print(sprintf("Placed: %s #%g at %v angles %v\n", placed_templates[tmpl].label, rec->id, org, rec->ang));
 	Placed_SendList(self, strcat(sprintf("Placed %s #%g", placed_templates[tmpl].label, rec->id), Placed_NpcWarning(tmpl)));
 };
 
-void(float id, vector org, float yaw) CSEv_PlaceMove_fvf =
+void(float id, vector org, vector ang) CSEv_PlaceMove_fvv =
 {
 	string why;
 	placed_rec_t *rec;
@@ -657,17 +1085,27 @@ void(float id, vector org, float yaw) CSEv_PlaceMove_fvf =
 		Placed_SendList(self, sprintf("Placed: no placed entity #%g", id));
 		return;
 	}
-	if (!Placed_OrgOk(org))
+	if (!Placed_OrgOk(org) || !Placed_AngOk(ang))
 	{
-		Placed_SendList(self, "Placed: origin out of bounds");
+		Placed_SendList(self, "Placed: origin/angles out of bounds");
+		return;
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, "Placed: placed.ent is not writable, not moved");
 		return;
 	}
 	// no distance-from-body check: editor camera flies independently of the
 	// unspawned developer body; Placed_OrgOk bounds + developer gate apply
 	rec->org = org;
-	rec->yaw = Placed_NormYaw(yaw);
+	rec->ang = Placed_NormAng(ang);
 	Placed_DespawnRec(rec);
-	Placed_SpawnRec(rec);
+	if (!Placed_SpawnRec(rec))
+	{
+		Placed_Save();
+		Placed_SendList(self, sprintf("Moved #%g (saved) but RESPAWN FAILED - it will return on restart", id));
+		return;
+	}
 	if (!Placed_Save())
 	{
 		Placed_SendList(self, sprintf("Moved #%g but SAVE FAILED", id));
@@ -694,6 +1132,11 @@ void(float id) CSEv_PlaceDelete_f =
 	if (!rec)
 	{
 		Placed_SendList(self, sprintf("Placed: no placed entity #%g", id));
+		return;
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, "Placed: placed.ent is not writable, not deleted");
 		return;
 	}
 	idx = rec - placed_recs;
@@ -749,10 +1192,21 @@ string(string key, string value) Placed_KeyCheck =
 	float lo;
 	float hi;
 	float numeric;
+	float i;
+	if (strlen(key) > 32)
+		return "Placed: key too long";
 	if (strlen(value) > 96)
 		return "Placed: value too long";
-	if (strstrofs(value, "\"", 0) >= 0 || strstrofs(value, "\\", 0) >= 0 || strstrofs(value, "\n", 0) >= 0)
-		return "Placed: quote/backslash/newline cannot round-trip in entity data";
+	// braces would truncate the block for any brace-scanning reader and
+	// control chars cannot round-trip either; refuse the lot
+	if (strstrofs(value, "\"", 0) >= 0 || strstrofs(value, "\\", 0) >= 0 ||
+		strstrofs(value, "{", 0) >= 0 || strstrofs(value, "}", 0) >= 0)
+		return "Placed: quote/backslash/brace cannot round-trip in entity data";
+	for (i = 0; i < strlen(value); i++)
+	{
+		if (value[i] < 32 || value[i] == 127)
+			return "Placed: control characters cannot round-trip in entity data";
+	}
 	// string keys
 	if (key == "displayname" || key == "netname" || key == "monster_id" ||
 		key == "loottable" || key == "main_hand" || key == "off_hand" ||
@@ -760,6 +1214,13 @@ string(string key, string value) Placed_KeyCheck =
 	{
 		if (value == "")
 			return strcat("Placed: ", key, " cannot be empty");
+		if (key == "loottable")
+		{
+			// becomes ltb/<name>.ltb at loot time: bare name only
+			if (strstrofs(value, "/", 0) >= 0 || strstrofs(value, "\\", 0) >= 0 ||
+				strstrofs(value, "..", 0) >= 0)
+				return "Placed: loottable must be a bare table name";
+		}
 		if (key == "color")
 		{
 			// dynamic-light colour: three numbers 0-2 (values >1 are HDR-ish, town uses 1 0.333 0)
@@ -774,6 +1235,8 @@ string(string key, string value) Placed_KeyCheck =
 		{
 			if (substring(value, 0, 7) != "models/" && substring(value, 0, 5) != "bsps/")
 				return "Placed: model must start with models/ or bsps/";
+			if (strstrofs(value, "..", 0) >= 0)
+				return "Placed: model must not contain ..";
 		}
 		return "";
 	}
@@ -812,19 +1275,35 @@ string(string key, string value) Placed_KeyCheck =
 	if (!Placed_IsNumber(value))
 		return strcat("Placed: ", key, " must be a number");
 	v = stof(value);
+	// whole-number keys: a fractional type/level/spawnflags would save
+	// fine and then fall through every == comparison in the spawnfuncs
+	if (key == "level" || key == "type" || key == "exp" || key == "exp_min" ||
+		key == "gold" || key == "gold_min" || key == "attack_power_min" ||
+		key == "attack_power_max" || key == "attack_type" ||
+		key == "respawn_finished" || key == "canbackstab" ||
+		key == "light_lev" || key == "style" || key == "spawnflags" ||
+		key == "part_vfx" || key == "blockvalue" ||
+		key == "spell_power_min" || key == "spell_power_max")
+	{
+		if (v != floor(v))
+			return strcat("Placed: ", key, " must be a whole number");
+	}
 	if (v != v || v < lo || v > hi)
 		return sprintf("Placed: %s must be %g-%g", key, lo, hi);
 	return "";
 };
 
-// current value of key in a rec's key text, "" if absent
+// current value of key in a rec's key text, "" if absent. The LAST line
+// wins, matching parseentitydata applying fields in order, so a
+// hand-edited duplicate cannot make the inspector/min-max check read a
+// stale first value while the spawn uses the second.
 string(string keys, string key) Placed_GetKey =
 {
-	string prefix;
 	string line;
+	string out;
 	float pos;
 	float nl;
-	prefix = strcat("\"", key, "\" \"");
+	out = "";
 	pos = 0;
 	while (pos < strlen(keys))
 	{
@@ -839,24 +1318,26 @@ string(string keys, string key) Placed_GetKey =
 			line = substring(keys, pos, nl - pos);
 			pos = nl + 1;
 		}
-		if (substring(line, 0, strlen(prefix)) == prefix)
-			return substring(line, strlen(prefix), strlen(line) - strlen(prefix) - 1);
+		if (Placed_ParseLine(line))
+		{
+			if (strtolower(placed_tok_key) == key)
+				out = placed_tok_val;
+		}
 	}
-	return "";
+	return out;
 };
 
-// key text with key set to value (line replaced in place, or appended)
+// key text with key set to value: the first matching line keeps its style
+// and trailing comment (only the value token is replaced), later duplicate
+// lines for the key are dropped (they would win at parse time and undo
+// the edit), a missing key is appended.
 string(string keys, string key, string value) Placed_SetKeyText =
 {
-	string prefix;
-	string newline;
 	string out;
 	string line;
 	float pos;
 	float nl;
 	float done;
-	prefix = strcat("\"", key, "\" \"");
-	newline = strcat("\"", key, "\" \"", value, "\"\n");
 	out = "";
 	done = FALSE;
 	pos = 0;
@@ -875,17 +1356,64 @@ string(string keys, string key, string value) Placed_SetKeyText =
 		}
 		if (line == "")
 			continue;
-		if (!done && substring(line, 0, strlen(prefix)) == prefix)
+		if (Placed_ParseLine(line) && strtolower(placed_tok_key) == key)
 		{
-			out = strcat(out, newline);
-			done = TRUE;
-			continue;
+			if (!done)
+			{
+				out = strcat(out, substring(line, 0, placed_tok_val_start),
+					"\"", value, "\"", substring(line, placed_tok_val_end, -1), "\n");
+				done = TRUE;
+			}
+			continue; // duplicate: dropped
 		}
 		out = strcat(out, line, "\n");
 	}
 	if (!done)
-		out = strcat(out, newline);
+		out = strcat(out, "\"", key, "\" \"", value, "\"\n");
 	return out;
+};
+
+// "" if setting key=value keeps its min/max pair sane against the other
+// half already in keys, else the refusal. Both directions (raising a min
+// past the max AND lowering a max under the min), all four pairs.
+// Shared with sv_areaedit.qc.
+string(string keys, string key, string value) Placed_PairCheck =
+{
+	string minkey;
+	string maxkey;
+	string other;
+	minkey = "";
+	maxkey = "";
+	if (key == "attack_power_min" || key == "attack_power_max")
+	{
+		minkey = "attack_power_min";
+		maxkey = "attack_power_max";
+	}
+	else if (key == "gold_min" || key == "gold")
+	{
+		minkey = "gold_min";
+		maxkey = "gold";
+	}
+	else if (key == "exp_min" || key == "exp")
+	{
+		minkey = "exp_min";
+		maxkey = "exp";
+	}
+	else if (key == "spell_power_min" || key == "spell_power_max")
+	{
+		minkey = "spell_power_min";
+		maxkey = "spell_power_max";
+	}
+	else
+		return "";
+	other = Placed_GetKey(keys, (key == minkey) ? maxkey : minkey);
+	if (other == "")
+		return "";
+	if (key == minkey && stof(value) > stof(other))
+		return sprintf("Placed: %s cannot exceed %s (%s)", key, maxkey, other);
+	if (key == maxkey && stof(value) < stof(other))
+		return sprintf("Placed: %s cannot be below %s (%s)", key, minkey, other);
+	return "";
 };
 
 void(float id, string key, string value) CSEv_PlaceSetKey_fss =
@@ -913,23 +1441,16 @@ void(float id, string key, string value) CSEv_PlaceSetKey_fss =
 		Placed_SendList(self, why);
 		return;
 	}
-	// keep min/max pairs sane against the record's other half
-	if (key == "attack_power_min" || key == "gold_min" || key == "exp_min")
+	why = Placed_PairCheck(rec->keys, key, value);
+	if (why != "")
 	{
-		string maxkey;
-		maxkey = "attack_power_max";
-		if (key == "gold_min")
-			maxkey = "gold";
-		if (key == "exp_min")
-			maxkey = "exp";
-		if (Placed_GetKey(rec->keys, maxkey) != "")
-		{
-			if (stof(value) > stof(Placed_GetKey(rec->keys, maxkey)))
-			{
-				Placed_SendList(self, sprintf("Placed: %s cannot exceed %s (%s)", key, maxkey, Placed_GetKey(rec->keys, maxkey)));
-				return;
-			}
-		}
+		Placed_SendList(self, why);
+		return;
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, "Placed: placed.ent is not writable, key not set");
+		return;
 	}
 	oldkeys = rec->keys;
 	rec->keys = Placed_SetKeyText(rec->keys, key, value);
@@ -963,4 +1484,527 @@ void() CSEv_PlaceList =
 	if (!Placed_FloodOk(self))
 		return;
 	Placed_SendList(self, sprintf("Placed: %g live entities (data/data/area_ents/elderfen/placed.ent)", placed_count));
+};
+
+//--- batch placement / move / delete --------------------------------------
+// One CSEv carries up to 128 lines; every line is validated before any
+// record changes, then the whole batch spawns/moves/deletes with ONE
+// Placed_Save + ONE Placed_SendList. The ack rides the list ack string:
+// "PlacedBatch <nonce> <n> <ids...>" / "PlacedBatchMove <nonce> <n>" /
+// "PlacedBatchDelete <nonce> <n>", or "<Verb> <nonce> 0 <reason>" on
+// refusal (including gate/flood refusals, so the client never waits on a
+// batch that will not land). Nonce is echoed with %g: keep it an integer
+// below 2^24 for exact float round-trip.
+
+#define PLACED_BATCH_MAX 128
+static float batch_tmpl[PLACED_BATCH_MAX];
+static float batch_src[PLACED_BATCH_MAX]; // src placed_id to clone keys from, 0 = template keys
+static float batch_id[PLACED_BATCH_MAX];
+static vector batch_org[PLACED_BATCH_MAX];
+static vector batch_ang[PLACED_BATCH_MAX];
+static string batch_why;
+
+// Next non-empty line of s at/after pos; returns "" and sets batch_pos to
+// strlen(s) at the end. (QC has no string refs, hence the global cursor.)
+static float batch_pos;
+string(string s) Placed_BatchLine =
+{
+	string line;
+	float nl;
+	while (batch_pos < strlen(s))
+	{
+		nl = strstrofs(s, "\n", batch_pos);
+		if (nl < 0)
+		{
+			line = substring(s, batch_pos, -1);
+			batch_pos = strlen(s);
+		}
+		else
+		{
+			line = substring(s, batch_pos, nl - batch_pos);
+			batch_pos = nl + 1;
+		}
+		if (line != "")
+			return line;
+	}
+	return "";
+};
+
+// Parse "a b c ..." numeric tokens of one line into batch_* slot n.
+// mode 0 = place (tmpl src_id x y z pitch yaw roll, 8 tokens),
+// mode 1 = move (id x y z pitch yaw roll, 7 tokens),
+// mode 2 = delete (id, 1 token). FALSE + batch_why on any bad token.
+float(string line, float n, float mode) Placed_BatchParseLine =
+{
+	float want;
+	float i;
+	float v[8];
+	if (strlen(line) > 256)
+	{
+		batch_why = sprintf("line %g: too long", n + 1);
+		return FALSE;
+	}
+	want = 8;
+	if (mode == 1)
+		want = 7;
+	if (mode == 2)
+		want = 1;
+	if (tokenize(line) != want)
+	{
+		batch_why = sprintf("line %g: want %g numbers", n + 1, want);
+		return FALSE;
+	}
+	for (i = 0; i < want; i++)
+	{
+		if (!Placed_IsNumber(argv(i)))
+		{
+			batch_why = sprintf("line %g: '%s' is not a number", n + 1, substring(argv(i), 0, 32));
+			return FALSE;
+		}
+		v[i] = stof(argv(i));
+	}
+	if (mode == 0)
+	{
+		if (v[0] != floor(v[0]) || v[1] != floor(v[1]) || v[1] < 0)
+		{
+			batch_why = sprintf("line %g: tmpl/src_id must be integers, src_id >= 0", n + 1);
+			return FALSE;
+		}
+		batch_tmpl[n] = v[0];
+		batch_src[n] = v[1];
+		batch_org[n] = [v[2], v[3], v[4]];
+		batch_ang[n] = [v[5], v[6], v[7]];
+	}
+	else if (mode == 1)
+	{
+		if (v[0] != floor(v[0]) || v[0] <= 0)
+		{
+			batch_why = sprintf("line %g: id must be a positive integer", n + 1);
+			return FALSE;
+		}
+		batch_id[n] = v[0];
+		batch_org[n] = [v[1], v[2], v[3]];
+		batch_ang[n] = [v[4], v[5], v[6]];
+	}
+	else
+	{
+		if (v[0] != floor(v[0]) || v[0] <= 0)
+		{
+			batch_why = sprintf("line %g: id must be a positive integer", n + 1);
+			return FALSE;
+		}
+		batch_id[n] = v[0];
+	}
+	if (mode != 2)
+	{
+		if (!Placed_OrgOk(batch_org[n]) || !Placed_AngOk(batch_ang[n]))
+		{
+			batch_why = sprintf("line %g: origin/angles out of bounds", n + 1);
+			return FALSE;
+		}
+		batch_ang[n] = Placed_NormAng(batch_ang[n]);
+	}
+	return TRUE;
+};
+
+// Parse all lines; returns count, or -1 with batch_why set.
+float(string lines, float mode) Placed_BatchParse =
+{
+	string line;
+	float n;
+	n = 0;
+	batch_pos = 0;
+	batch_why = "";
+	while (1)
+	{
+		line = Placed_BatchLine(lines);
+		if (line == "")
+			break;
+		if (n >= PLACED_BATCH_MAX)
+		{
+			batch_why = sprintf("batch over %g lines", PLACED_BATCH_MAX);
+			return -1;
+		}
+		if (!Placed_BatchParseLine(line, n, mode))
+			return -1;
+		n++;
+	}
+	if (n == 0)
+	{
+		batch_why = "empty batch";
+		return -1;
+	}
+	return n;
+};
+
+void(float nonce, string lines) CSEv_PlaceBatch_fs =
+{
+	string why;
+	string ack;
+	float n;
+	float i;
+	float base;
+	placed_rec_t *rec;
+	placed_rec_t *src;
+	why = Placed_Gate(self);
+	if (why != "")
+	{
+		Placed_SendList(self, sprintf("PlacedBatch %g 0 %s", nonce, why));
+		return;
+	}
+	if (!Placed_FloodOk(self))
+	{
+		Placed_SendList(self, sprintf("PlacedBatch %g 0 flood, retry", nonce));
+		return;
+	}
+	n = Placed_BatchParse(lines, 0);
+	if (n < 0)
+	{
+		Placed_SendList(self, sprintf("PlacedBatch %g 0 %s", nonce, batch_why));
+		return;
+	}
+	if (placed_count + n > PLACED_MAX)
+	{
+		Placed_SendList(self, sprintf("PlacedBatch %g 0 placed.ent is full (1000)", nonce));
+		return;
+	}
+	// validate all before spawning any
+	for (i = 0; i < n; i++)
+	{
+		if (batch_src[i] > 0)
+		{
+			src = Placed_Find(batch_src[i]);
+			if (!src)
+			{
+				Placed_SendList(self, sprintf("PlacedBatch %g 0 line %g: no placed entity #%g to clone", nonce, i + 1, batch_src[i]));
+				return;
+			}
+			if (batch_tmpl[i] >= 0 && batch_tmpl[i] != src->tmpl)
+			{
+				Placed_SendList(self, sprintf("PlacedBatch %g 0 line %g: tmpl %g does not match src #%g tmpl %g", nonce, i + 1, batch_tmpl[i], batch_src[i], src->tmpl));
+				return;
+			}
+			batch_tmpl[i] = src->tmpl;
+		}
+		if (!Placed_TemplateOk(batch_tmpl[i]))
+		{
+			Placed_SendList(self, sprintf("PlacedBatch %g 0 line %g: template %g cannot be placed live", nonce, i + 1, batch_tmpl[i]));
+			return;
+		}
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, sprintf("PlacedBatch %g 0 placed.ent is not writable", nonce));
+		return;
+	}
+	base = placed_count;
+	ack = sprintf("PlacedBatch %g %g", nonce, n);
+	for (i = 0; i < n; i++)
+	{
+		rec = &placed_recs[placed_count];
+		rec->id = placed_next_id;
+		placed_next_id++;
+		rec->tmpl = batch_tmpl[i];
+		rec->org = batch_org[i];
+		rec->ang = batch_ang[i];
+		if (batch_src[i] > 0)
+			rec->keys = Placed_Find(batch_src[i])->keys; // clone keys from src
+		else
+			rec->keys = placed_templates[batch_tmpl[i]].keys;
+		rec->ent = world;
+		placed_count++;
+		ack = strcat(ack, sprintf(" %g", rec->id));
+		if (!Placed_SpawnRec(rec))
+		{
+			// roll the whole batch back; ids stay consumed (never reissued)
+			float j;
+			for (j = base; j < placed_count; j++)
+				Placed_DespawnRec(&placed_recs[j]);
+			placed_count = base;
+			Placed_SendList(self, sprintf("PlacedBatch %g 0 line %g: spawn failed, batch rolled back", nonce, i + 1));
+			return;
+		}
+	}
+	if (!Placed_Save())
+	{
+		Placed_SendList(self, strcat(ack, " SAVE FAILED"));
+		return;
+	}
+	print(sprintf("Placed: batch of %g placed (nonce %g)\n", n, nonce));
+	Placed_SendList(self, ack);
+};
+
+void(float nonce, string lines) CSEv_PlaceBatchMove_fs =
+{
+	string why;
+	float n;
+	float i;
+	float j;
+	float failed;
+	placed_rec_t *rec;
+	why = Placed_Gate(self);
+	if (why != "")
+	{
+		Placed_SendList(self, sprintf("PlacedBatchMove %g 0 %s", nonce, why));
+		return;
+	}
+	if (!Placed_FloodOk(self))
+	{
+		Placed_SendList(self, sprintf("PlacedBatchMove %g 0 flood, retry", nonce));
+		return;
+	}
+	n = Placed_BatchParse(lines, 1);
+	if (n < 0)
+	{
+		Placed_SendList(self, sprintf("PlacedBatchMove %g 0 %s", nonce, batch_why));
+		return;
+	}
+	for (i = 0; i < n; i++)
+	{
+		if (!Placed_Find(batch_id[i]))
+		{
+			Placed_SendList(self, sprintf("PlacedBatchMove %g 0 line %g: no placed entity #%g", nonce, i + 1, batch_id[i]));
+			return;
+		}
+		for (j = 0; j < i; j++)
+		{
+			if (batch_id[j] == batch_id[i])
+			{
+				Placed_SendList(self, sprintf("PlacedBatchMove %g 0 line %g: duplicate id #%g", nonce, i + 1, batch_id[i]));
+				return;
+			}
+		}
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, sprintf("PlacedBatchMove %g 0 placed.ent is not writable", nonce));
+		return;
+	}
+	failed = 0;
+	for (i = 0; i < n; i++)
+	{
+		rec = Placed_Find(batch_id[i]);
+		rec->org = batch_org[i];
+		rec->ang = batch_ang[i];
+		Placed_DespawnRec(rec);
+		if (!Placed_SpawnRec(rec))
+			failed++;
+	}
+	if (!Placed_Save())
+	{
+		Placed_SendList(self, sprintf("PlacedBatchMove %g %g SAVE FAILED", nonce, n));
+		return;
+	}
+	if (failed)
+		Placed_SendList(self, sprintf("PlacedBatchMove %g %g (%g respawn failed)", nonce, n, failed));
+	else
+		Placed_SendList(self, sprintf("PlacedBatchMove %g %g", nonce, n));
+};
+
+void(float nonce, string lines) CSEv_PlaceBatchDelete_fs =
+{
+	string why;
+	float n;
+	float i;
+	float j;
+	float w;
+	why = Placed_Gate(self);
+	if (why != "")
+	{
+		Placed_SendList(self, sprintf("PlacedBatchDelete %g 0 %s", nonce, why));
+		return;
+	}
+	if (!Placed_FloodOk(self))
+	{
+		Placed_SendList(self, sprintf("PlacedBatchDelete %g 0 flood, retry", nonce));
+		return;
+	}
+	n = Placed_BatchParse(lines, 2);
+	if (n < 0)
+	{
+		Placed_SendList(self, sprintf("PlacedBatchDelete %g 0 %s", nonce, batch_why));
+		return;
+	}
+	for (i = 0; i < n; i++)
+	{
+		if (!Placed_Find(batch_id[i]))
+		{
+			Placed_SendList(self, sprintf("PlacedBatchDelete %g 0 line %g: no placed entity #%g", nonce, i + 1, batch_id[i]));
+			return;
+		}
+		for (j = 0; j < i; j++)
+		{
+			if (batch_id[j] == batch_id[i])
+			{
+				Placed_SendList(self, sprintf("PlacedBatchDelete %g 0 line %g: duplicate id #%g", nonce, i + 1, batch_id[i]));
+				return;
+			}
+		}
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, sprintf("PlacedBatchDelete %g 0 placed.ent is not writable", nonce));
+		return;
+	}
+	for (i = 0; i < n; i++)
+		Placed_DespawnRec(Placed_Find(batch_id[i]));
+	w = 0;
+	for (i = 0; i < placed_count; i++)
+	{
+		float drop;
+		drop = FALSE;
+		for (j = 0; j < n; j++)
+		{
+			if (batch_id[j] == placed_recs[i].id)
+				drop = TRUE;
+		}
+		if (!drop)
+		{
+			placed_recs[w] = placed_recs[i];
+			w++;
+		}
+	}
+	placed_count = w;
+	if (!Placed_Save())
+	{
+		Placed_SendList(self, sprintf("PlacedBatchDelete %g %g SAVE FAILED", nonce, n));
+		return;
+	}
+	Placed_SendList(self, sprintf("PlacedBatchDelete %g %g", nonce, n));
+};
+
+//--- editor teleport + backup restore -------------------------------------
+
+// Move the editor body. Developer + real client only; deliberately NOT
+// overworld-gated (unlike Placed_Gate) so the body can be positioned in a
+// dungeon too. Trust model unchanged: server developer never runs live.
+void(vector org, vector ang) CSEv_EditorTeleport_vv =
+{
+	if (!Net_IsClient(self))
+		return;
+	if (!Placed_FloodOk(self))
+		return;
+	if (cvar("developer") <= 0)
+	{
+		sprint(self, PRINT_HIGH, "EditorTeleport: server developer is 0 (local editing only)\n");
+		return;
+	}
+	if (!Placed_OrgOk(org) || !Placed_AngOk(ang))
+	{
+		sprint(self, PRINT_HIGH, "EditorTeleport: origin/angles out of bounds\n");
+		return;
+	}
+	setorigin(self, org);
+	self.angles = Placed_NormAng(ang);
+	self.fixangle = TRUE;
+	self.velocity = '0 0 0';
+	sprint(self, PRINT_HIGH, "EditorTeleport ok\n");
+};
+
+// Restore a Placed_Backup snapshot as the live placed set. Name is
+// validated to the exact backup shape (no path separators possible),
+// the backup text is pre-validated before anything is despawned, the
+// pre-restore state is force-backed-up first, then the restored set is
+// saved as the live placed.ent.
+static float restore_ids[PLACED_MAX];
+void(string name) CSEv_PlaceRestore_s =
+{
+	string why;
+	string data;
+	float i;
+	float j;
+	float pos;
+	float next;
+	float blocks;
+	entity probe;
+	why = Placed_Gate(self);
+	if (why != "")
+	{
+		Placed_SendList(self, why);
+		return;
+	}
+	if (!Placed_FloodOk(self))
+		return;
+	if (!Placed_BackupNameOk(name))
+	{
+		Placed_SendList(self, "Placed: bad backup name (want placed-YYYYMMDD-HHMMSS-r<rev>)");
+		return;
+	}
+	data = ReadFileToString(strcat("editor_backups/", name, "/placed.ent"));
+	if (data == "")
+	{
+		Placed_SendList(self, strcat("Placed: no such backup ", name));
+		return;
+	}
+	if (!Placed_SaveWritable())
+	{
+		Placed_SendList(self, "Placed: placed.ent is not writable, backup not restored");
+		return;
+	}
+	// pre-validate every block before touching the live set: a restore
+	// must land whole or not at all, so anything Placed_ParseText would
+	// skip (bad classname/id/template/origin, duplicate id) refuses here
+	// instead of silently restoring a subset and saving over the rest
+	blocks = 0;
+	pos = 0;
+	while (pos < strlen(data))
+	{
+		probe = spawn();
+		next = parseentitydata(probe, data, pos);
+		if (next <= pos)
+		{
+			removeinstant(probe);
+			break;
+		}
+		pos = next;
+		if (!probe.classname)
+		{
+			removeinstant(probe);
+			continue;
+		}
+		blocks++;
+		if (blocks > PLACED_MAX)
+		{
+			removeinstant(probe);
+			Placed_SendList(self, strcat("Placed: backup ", name, " exceeds PLACED_MAX, not restored"));
+			return;
+		}
+		if (!Placed_ClassOk(probe.classname) ||
+			!Placed_OrgOk(probe.origin) || !Placed_AngOk(probe.angles))
+		{
+			removeinstant(probe);
+			Placed_SendList(self, strcat("Placed: backup ", name, " has an unplaceable block, not restored"));
+			return;
+		}
+		if (probe.placed_id <= 0 || probe.placed_id != floor(probe.placed_id) ||
+			probe.placed_id > 16777216)
+		{
+			removeinstant(probe);
+			Placed_SendList(self, strcat("Placed: backup ", name, " has a bad placed_id, not restored"));
+			return;
+		}
+		for (j = 0; j < blocks - 1; j++)
+		{
+			if (restore_ids[j] == probe.placed_id)
+			{
+				removeinstant(probe);
+				Placed_SendList(self, strcat("Placed: backup ", name, " has duplicate placed_id, not restored"));
+				return;
+			}
+		}
+		restore_ids[blocks - 1] = probe.placed_id;
+		removeinstant(probe);
+	}
+	Placed_Backup(TRUE); // pre-restore state is always snapshotted first
+	for (i = 0; i < placed_count; i++)
+		Placed_DespawnRec(&placed_recs[i]);
+	placed_count = 0;
+	Placed_ParseText(data);
+	if (!Placed_Save())
+	{
+		Placed_SendList(self, sprintf("Restored %s (%g entities) but SAVE FAILED", name, placed_count));
+		return;
+	}
+	print(sprintf("Placed: restored backup %s (%g entities)\n", name, placed_count));
+	Placed_SendList(self, sprintf("Restored backup %s (%g entities, saved)", name, placed_count));
 };

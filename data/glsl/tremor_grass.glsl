@@ -10,6 +10,39 @@
 !!cvar3f tremor_wind=0.8 0.6 0.25
 !!cvarf tremor_wind_speed=1.0
 !!cvarf tremor_grass_debug=0
+!!cvarf tremor_grass_preview=0
+!!cvar4f tremor_grass_stroke0=0 0 0 0
+!!cvar4f tremor_grass_stroke1=0 0 0 0
+!!cvar4f tremor_grass_stroke2=0 0 0 0
+!!cvar4f tremor_grass_stroke3=0 0 0 0
+!!cvar4f tremor_grass_stroke4=0 0 0 0
+!!cvar4f tremor_grass_stroke5=0 0 0 0
+!!cvar4f tremor_grass_stroke6=0 0 0 0
+!!cvar4f tremor_grass_stroke7=0 0 0 0
+!!cvar4f tremor_grass_stroke8=0 0 0 0
+!!cvar4f tremor_grass_stroke9=0 0 0 0
+!!cvar4f tremor_grass_stroke10=0 0 0 0
+!!cvar4f tremor_grass_stroke11=0 0 0 0
+!!cvar4f tremor_grass_stroke12=0 0 0 0
+!!cvar4f tremor_grass_stroke13=0 0 0 0
+!!cvar4f tremor_grass_stroke14=0 0 0 0
+!!cvar4f tremor_grass_stroke15=0 0 0 0
+!!cvar4f tremor_grass_stroke16=0 0 0 0
+!!cvar4f tremor_grass_stroke17=0 0 0 0
+!!cvar4f tremor_grass_stroke18=0 0 0 0
+!!cvar4f tremor_grass_stroke19=0 0 0 0
+!!cvar4f tremor_grass_stroke20=0 0 0 0
+!!cvar4f tremor_grass_stroke21=0 0 0 0
+!!cvar4f tremor_grass_stroke22=0 0 0 0
+!!cvar4f tremor_grass_stroke23=0 0 0 0
+!!cvar4f tremor_grass_stroke24=0 0 0 0
+!!cvar4f tremor_grass_stroke25=0 0 0 0
+!!cvar4f tremor_grass_stroke26=0 0 0 0
+!!cvar4f tremor_grass_stroke27=0 0 0 0
+!!cvar4f tremor_grass_stroke28=0 0 0 0
+!!cvar4f tremor_grass_stroke29=0 0 0 0
+!!cvar4f tremor_grass_stroke30=0 0 0 0
+!!cvar4f tremor_grass_stroke31=0 0 0 0
 
 // Tremor RPG ground clutter: wind-swept grass on the grass-painted terrain (scripts/tremor_grass.shader).
 //
@@ -43,6 +76,11 @@
 //   tremor_grass_tint      colour of grass on the "grass" texture   (average colour of textures/grass.jpg)
 //   tremor_grass_tint2     colour of grass on the "grass2" texture  (average colour of textures/grass2.jpg)
 //   tremor_wind, tremor_wind_speed   shared with the trees (cl_wind.qc)
+//   tremor_grass_preview   CSAddon editor only: number of live grass brush strokes (0 for players).
+//                          tremor_grass_stroke0..31 = "x y radius strength": radius negative = grass2,
+//                          strength positive = add toward that amount, negative = remove. The editor
+//                          (editor_terrain.qc) sets these; grass_bake.py applies the same strokes
+//                          permanently from grass_strokes.txt. Falloff must match the bake.
 //   tremor_grass_debug     diagnostics: 1 = all tufts within 600 units, no mask; 2 = also flat at eye height;
 //                          3 = flat, coloured by the raw mask; 4 = flat, coloured by density / world light / tint
 
@@ -96,6 +134,39 @@ uniform float cvar_tremor_grass_distance;
 uniform vec3 cvar_tremor_wind;
 uniform float cvar_tremor_wind_speed;
 uniform float cvar_tremor_grass_debug;	// 1 = every tuft, ignore the mask; 2 = also ignore the height texture
+uniform float cvar_tremor_grass_preview;
+uniform vec4 cvar_tremor_grass_stroke0;
+uniform vec4 cvar_tremor_grass_stroke1;
+uniform vec4 cvar_tremor_grass_stroke2;
+uniform vec4 cvar_tremor_grass_stroke3;
+uniform vec4 cvar_tremor_grass_stroke4;
+uniform vec4 cvar_tremor_grass_stroke5;
+uniform vec4 cvar_tremor_grass_stroke6;
+uniform vec4 cvar_tremor_grass_stroke7;
+uniform vec4 cvar_tremor_grass_stroke8;
+uniform vec4 cvar_tremor_grass_stroke9;
+uniform vec4 cvar_tremor_grass_stroke10;
+uniform vec4 cvar_tremor_grass_stroke11;
+uniform vec4 cvar_tremor_grass_stroke12;
+uniform vec4 cvar_tremor_grass_stroke13;
+uniform vec4 cvar_tremor_grass_stroke14;
+uniform vec4 cvar_tremor_grass_stroke15;
+uniform vec4 cvar_tremor_grass_stroke16;
+uniform vec4 cvar_tremor_grass_stroke17;
+uniform vec4 cvar_tremor_grass_stroke18;
+uniform vec4 cvar_tremor_grass_stroke19;
+uniform vec4 cvar_tremor_grass_stroke20;
+uniform vec4 cvar_tremor_grass_stroke21;
+uniform vec4 cvar_tremor_grass_stroke22;
+uniform vec4 cvar_tremor_grass_stroke23;
+uniform vec4 cvar_tremor_grass_stroke24;
+uniform vec4 cvar_tremor_grass_stroke25;
+uniform vec4 cvar_tremor_grass_stroke26;
+uniform vec4 cvar_tremor_grass_stroke27;
+uniform vec4 cvar_tremor_grass_stroke28;
+uniform vec4 cvar_tremor_grass_stroke29;
+uniform vec4 cvar_tremor_grass_stroke30;
+uniform vec4 cvar_tremor_grass_stroke31;
 #ifdef RTLIGHT
 	uniform vec3 l_lightposition;	// model space
 	#if defined(PCF) || defined(CUBE) || defined(SPOT)
@@ -211,6 +282,71 @@ void main ()
 	vec2 aw = e_origin.xy + anchor;			// exact (1/16 unit steps, origin in GRASS_TILE steps)
 
 	vec4 m = grass_mask(aw);
+	if (cvar_tremor_grass_preview > 0.5)
+	{	// CSAddon live preview: apply brush strokes over the baked mask, in order.
+		// Uniform branch: players (preview 0) pay nothing. Bake still excludes
+		// water/holes/steep/props, so preview add is gated near water level here.
+		vec4 strokes[32];
+		strokes[0] = cvar_tremor_grass_stroke0;
+		strokes[1] = cvar_tremor_grass_stroke1;
+		strokes[2] = cvar_tremor_grass_stroke2;
+		strokes[3] = cvar_tremor_grass_stroke3;
+		strokes[4] = cvar_tremor_grass_stroke4;
+		strokes[5] = cvar_tremor_grass_stroke5;
+		strokes[6] = cvar_tremor_grass_stroke6;
+		strokes[7] = cvar_tremor_grass_stroke7;
+		strokes[8] = cvar_tremor_grass_stroke8;
+		strokes[9] = cvar_tremor_grass_stroke9;
+		strokes[10] = cvar_tremor_grass_stroke10;
+		strokes[11] = cvar_tremor_grass_stroke11;
+		strokes[12] = cvar_tremor_grass_stroke12;
+		strokes[13] = cvar_tremor_grass_stroke13;
+		strokes[14] = cvar_tremor_grass_stroke14;
+		strokes[15] = cvar_tremor_grass_stroke15;
+		strokes[16] = cvar_tremor_grass_stroke16;
+		strokes[17] = cvar_tremor_grass_stroke17;
+		strokes[18] = cvar_tremor_grass_stroke18;
+		strokes[19] = cvar_tremor_grass_stroke19;
+		strokes[20] = cvar_tremor_grass_stroke20;
+		strokes[21] = cvar_tremor_grass_stroke21;
+		strokes[22] = cvar_tremor_grass_stroke22;
+		strokes[23] = cvar_tremor_grass_stroke23;
+		strokes[24] = cvar_tremor_grass_stroke24;
+		strokes[25] = cvar_tremor_grass_stroke25;
+		strokes[26] = cvar_tremor_grass_stroke26;
+		strokes[27] = cvar_tremor_grass_stroke27;
+		strokes[28] = cvar_tremor_grass_stroke28;
+		strokes[29] = cvar_tremor_grass_stroke29;
+		strokes[30] = cvar_tremor_grass_stroke30;
+		strokes[31] = cvar_tremor_grass_stroke31;
+		float ground0 = grass_ground(aw);
+		for (int i = 0; i < 32; i++)
+		{
+			if (float(i) >= cvar_tremor_grass_preview)
+				break;
+			vec4 st = strokes[i];
+			float r = abs(st.z);
+			if (r < 1.0)
+				continue;
+			float f = 1.0 - smoothstep(0.55, 1.0, length(aw - st.xy) / r);
+			if (f <= 0.0)
+				continue;
+			if (st.w > 0.0)
+			{	// add: amount toward strength, share toward grass (0) or grass2 (1)
+				if (ground0 < 6.0)
+					continue;	// bake keeps grass out of/near water (water z=4)
+				float target = st.w * f;
+				if (target > m.r)
+				{
+					float share = (st.z < 0.0) ? 1.0 : 0.0;
+					m.b = (m.b * m.r + share * (target - m.r)) / max(target, 0.001);
+					m.r = target;
+				}
+			}
+			else
+				m.r *= 1.0 - f * min(-st.w, 1.0);	// remove
+		}
+	}
 	float r1 = grass_hash(aw);
 	float r2 = grass_hash(aw + vec2(37.0, 17.0));
 	float patches = grass_noise(aw * (1.0 / 380.0));

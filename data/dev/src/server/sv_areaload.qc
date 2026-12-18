@@ -29,13 +29,25 @@ string(string filename) ReadFileToString =
     return data;
 };
 
-void(string filename) LoadEntityFile =
+// sv_areaedit.qc (compiled after sv_placed.qc, at the end of sv_progs.src):
+// existing-entity editing registers every Elderfen .ent block before its
+// spawnfunc runs, keeping the raw file text + block span so edits can be
+// spliced back into a complete shadow copy preserving style/comments.
+// file_id order MUST match area_files[] in sv_areaedit.qc and the files_csv
+// in the CSQC_AREA packet: 0 structs, 1 trees, 2 monsters, 3 mining,
+// 4 fish, 5 decor, 6 bonfires. placed.ent is NOT registered here; it is
+// owned by sv_placed.qc.
+void(float file_id, string filename, string data) AreaEdit_FileBegin;
+void(float file_id, entity e, float start, float end, string data) AreaEdit_Register;
+
+void(string filename, float file_id) LoadEntityFile =
 {
     string data;
     float pos;
 
     entity oself = self; // restored at the end: the spawn functions run with self = the new entity
     data = ReadFileToString(filename);
+    AreaEdit_FileBegin(file_id, filename, data);
 
     if (!data)
     {
@@ -49,10 +61,18 @@ void(string filename) LoadEntityFile =
     {
         entity e;
         float next;
+        float start;
 
         e = spawn();
 
+        // block span in the raw text: first '{' at a line start at/after
+        // pos (a '{' inside a leading comment is not the block), end is
+        // where parseentitydata stopped (just past the matching '}')
         next = parseentitydata(e, data, pos);
+        start = strstrofs(data, "{", pos);
+        while (start >= 0 && start < next && start > pos &&
+            substring(data, start - 1, 1) != "\n")
+            start = strstrofs(data, "{", start + 1);
 
         if (next <= pos)
         {
@@ -60,11 +80,10 @@ void(string filename) LoadEntityFile =
             break;
         }
 
-        pos = next;
-
         if (!e.classname)
         {
             removeinstant(e);
+            pos = next;
             continue;
         }
 
@@ -72,8 +91,19 @@ void(string filename) LoadEntityFile =
         {
             dprint(strcat("Unknown entity classname: ", e.classname, "\n"));
             removeinstant(e);
+            pos = next;
             continue;
         }
+
+        if (start < pos || start >= next)
+            start = pos;
+        // clamp the span to the closing brace: parseentitydata may skip
+        // trailing whitespace/comments, and a splice must never eat the
+        // comments between blocks
+        while (next > start && substring(data, next - 1, 1) != "}")
+            next--;
+        AreaEdit_Register(file_id, e, start, next, data);
+        pos = next;
 
         self = e;
         callfunction(e.classname);
@@ -84,13 +114,13 @@ void(string filename) LoadEntityFile =
 
 void() LoadArea_Elderfen =
 {
-	LoadEntityFile("area_ents/elderfen/structs.ent"); // structures
-	LoadEntityFile("area_ents/elderfen/trees.ent"); // trees
-	LoadEntityFile("area_ents/elderfen/monsters.ent"); // monsters
-	LoadEntityFile("area_ents/elderfen/mining.ent"); // mining nodes
-	LoadEntityFile("area_ents/elderfen/fish.ent"); // fishing nodes
-	LoadEntityFile("area_ents/elderfen/decor.ent"); // world decor
-	LoadEntityFile("area_ents/elderfen/bonfires.ent"); // bonfires
+	LoadEntityFile("area_ents/elderfen/structs.ent", 0); // structures
+	LoadEntityFile("area_ents/elderfen/trees.ent", 1); // trees
+	LoadEntityFile("area_ents/elderfen/monsters.ent", 2); // monsters
+	LoadEntityFile("area_ents/elderfen/mining.ent", 3); // mining nodes
+	LoadEntityFile("area_ents/elderfen/fish.ent", 4); // fishing nodes
+	LoadEntityFile("area_ents/elderfen/decor.ent", 5); // world decor
+	LoadEntityFile("area_ents/elderfen/bonfires.ent", 6); // bonfires
 };
 
 // Dungeons are self-contained Quake maps: all their entities live inside the
@@ -133,7 +163,7 @@ float() Area_IsOverworld =
 	n = strlen(m);
 	for (i = 0; i < n; i++)
 	{
-		if (substring(m, i, 1) == "/")
+		if (substring(m, i, 1) == "/" || substring(m, i, 1) == "\\")
 			overworld = i + 1; // reuse as "basename starts here" for now
 	}
 	if (overworld > 0)
@@ -152,7 +182,12 @@ float() Area_IsOverworld =
 		mdl = strtolower(world.model);
 		n = strlen(mdl);
 		if (n >= 9)
-			overworld = (substring(mdl, n - 9, 9) == "world.hmp");
+		{
+			// basename must be exactly world.hmp, not e.g. fakeworld.hmp
+			if (substring(mdl, n - 9, 9) == "world.hmp")
+				overworld = (n == 9 || substring(mdl, n - 10, 1) == "/" ||
+					substring(mdl, n - 10, 1) == "\\");
+		}
 	}
 	return overworld;
 };
