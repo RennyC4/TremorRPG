@@ -931,6 +931,27 @@ float(entity ePVEnt, float flChanged) Bonfire_SendEntity =
 	return TRUE;
 };
 
+// Walking into the flames: "On Fire" for BONFIRE_BURN_DURATION seconds after the last contact, BONFIRE_BURN_DAMAGE per tick.
+// It is the same debuff Fireball applies (Fireball_OnFireTick in sv_magic.qc does the ticking from the player's postthink, and
+// STAT_ONFIRE shows the icon), so nothing new is networked.
+#define BONFIRE_BURN_RADIUS 18   // player origin this close (flat) to the fire's centre = standing in the flames
+#define BONFIRE_BURN_HEIGHT 40   // feet above this = jumping over the fire, no burn
+#define BONFIRE_BURN_DURATION 3  // seconds
+#define BONFIRE_BURN_DAMAGE 3    // per tick (ticks are FIREBALL_DOT_TICK apart)
+
+// Is player p standing in the flames of bonfire fire? (burn check in bonfire_touch, and no sitting down in it: bonfire_use)
+float(entity fire, entity p) Bonfire_InFlames =
+{
+	if (p.origin_z > fire.origin_z + BONFIRE_BURN_HEIGHT)
+		return FALSE;
+
+	vector d = p.origin - fire.origin;
+	d_z = 0;
+	if (vlen(d) > BONFIRE_BURN_RADIUS)
+		return FALSE;
+	return TRUE;
+};
+
 void() bonfire_use =
 {
 	if (self.user && self.user.dodge_finished > time)
@@ -944,6 +965,12 @@ void() bonfire_use =
 			return;
 		if (self.user.climbing || self.user.levitate_finished > time)
 			return;
+		// not inside the flames: you'd sit in the fire, and catch fire again as soon as you stood up
+		if (Bonfire_InFlames(self, self.user))
+		{
+			EventLog(self.user, "^1You can't rest in the flames!\n");
+			return;
+		}
 	}
 	if (self.user && self.user.bonfire_finished < time)
 	{
@@ -956,6 +983,9 @@ void() bonfire_use =
 			self.user.health = self.user.max_health;
 			self.user.mana = self.user.max_mana;
 			self.user.stamina = 100;
+			// Resting by the fire puts out any burn (the bonfire's own or a Fireball). onfire_finished drives both the ticks
+			// and the debuff icon (STAT_ONFIRE), so zeroing it is all it takes.
+			self.user.onfire_finished = 0;
 			// Remove pvp auto flag
 			self.user.pvp_autoflagged = FALSE;
 			self.user.pvpenable_count = 0;
@@ -988,13 +1018,54 @@ void() bonfire_use =
 	}
 };
 
+void(entity targ) Bonfire_Ignite =
+{
+	if (targ.onfire_finished > time)
+	{
+		// Already burning (this bonfire's, or a Fireball): only extend it. The tick timer must not be reset, because
+		// touch runs every frame (it would never tick), and a stronger burn keeps its damage.
+		if (targ.onfire_finished < time + BONFIRE_BURN_DURATION)
+			targ.onfire_finished = time + BONFIRE_BURN_DURATION;
+		if (targ.onfire_damage < BONFIRE_BURN_DAMAGE)
+			targ.onfire_damage = BONFIRE_BURN_DAMAGE;
+		return;
+	}
+
+	targ.onfire_finished = time + BONFIRE_BURN_DURATION;
+	targ.onfire_tick = time + FIREBALL_DOT_TICK; // first tick one second in, like Fireball_Ignite
+	targ.onfire_damage = BONFIRE_BURN_DAMAGE;
+	targ.onfire_attacker = world; // the fire hurts, it just has no one to credit (DoDamage handles a world attacker)
+	EventLog(targ, "^1You are on fire!\n");
+	pointparticles(PART_FIREBALL, targ.origin + '0 0 24');
+};
+
+void() bonfire_touch =
+{
+	if (other.classname != "player")
+		return;
+	if (!other.loggedin || other.health <= 0 || other.deadflag != DEAD_NO)
+		return;
+	if (other.bonfire) // resting by the fire is safe
+		return;
+	if (!Bonfire_InFlames(self, other))
+		return;
+
+	Bonfire_Ignite(other);
+};
+
 void() set_bonfire =
 {
 	self.SendEntity = Bonfire_SendEntity;
-	self.solid = SOLID_SLIDEBOX;
+	self.solid = SOLID_SLIDEBOX; // only for droptofloor's trace below
 	self.th_use = bonfire_use;
 	setsize(self, [-16, -16, 0], [16, 16, 80]);
 	droptofloor();
+
+	// Not solid any more: you can walk into the flames (and catch fire, bonfire_touch). A trigger is never hit by a
+	// trace, so Player_Use finds bonfires with Player_FindBonfireUse (sv_player.qc). The client makes it SOLID_NOT too.
+	self.solid = SOLID_TRIGGER;
+	self.touch = bonfire_touch;
+	setorigin(self, self.origin); // relink as a trigger
 
 	self.SendFlags = 1;
 };

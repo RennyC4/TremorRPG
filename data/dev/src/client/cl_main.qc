@@ -1983,7 +1983,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.classname = "dlight";
 			self.is_dlight = TRUE; // DrawDynamicLights
-			self.solid = SOLID_SLIDEBOX;
+			self.solid = SOLID_NOT; // walkable flames (server: SOLID_TRIGGER + bonfire_touch), prediction must not collide with it
 			self.predraw = Bonfire_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			setmodel(self, "models/bonfire.glb");

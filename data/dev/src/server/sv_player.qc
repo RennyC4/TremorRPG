@@ -946,6 +946,64 @@ entity() Player_FindChestUse =
 	return best;
 };
 
+// Burning knocks you off your seat at a bonfire (Fireball_OnFireTick, sv_magic.qc): the same stand-up as pressing F in
+// Player_Use below, without waiting out bonfire_finished.
+void(entity p) Bonfire_ForceStand =
+{
+	entity oldself = self;
+	self = p;
+
+	Player_RemoveCrouch(); // remove crouch
+	self.movetype = MOVETYPE_WALK; // start movement
+	EventLog(self, "^1The flames force you to your feet!\n");
+	self.anistate = ANISTATE_NONE;
+	self.bonfire = FALSE;
+	self.bonfire_finished = time + 1; // fixes input bleed
+	self.pvp_autoflagged = FALSE;
+	self.pvpenable_count = 0;
+	CSEv_Player_SaveChar(self, 0); // full save
+
+	self = oldself;
+};
+
+// Bonfires are triggers now (you walk through the flames and catch fire, bonfire_touch in sv_npc.qc) and a trace never hits
+// a trigger, so the use trace below can't find them. Same idea as Player_FindChestUse: proximity and roughly facing it
+// horizontally, with world line of sight. Range / cone are a bit wider than the client prompt (Bonfire_PreDraw, cl_misc.qc:
+// USEDISTANCE * 1.13, strict cone). Only used when the trace found nothing usable, so NPC priority is unchanged.
+entity() Player_FindBonfireUse =
+{
+	entity fire;
+	entity best = world;
+	float best_dist = USEDISTANCE * 1.25;
+	float dist;
+	float facing;
+	vector dir;
+
+	makevectors([0, self.angles_y, 0]);
+	for (fire = world; (fire = find(fire, classname, "set_bonfire"));)
+	{
+		dist = vlen(fire.origin - self.origin);
+		if (dist <= best_dist)
+		{
+			dir = fire.origin - self.origin;
+			dir_z = 0;
+			facing = TRUE; // standing in it counts as facing it
+			if (vlen(dir) >= 1)
+				facing = (normalize(dir) * v_forward) > CHEST_USE_DOT;
+			if (facing)
+			{
+				traceline(self.origin + self.view_ofs, fire.origin + '0 0 40', TRUE, self); // world only
+				if (trace_fraction >= 1)
+				{
+					best = fire;
+					best_dist = dist;
+				}
+			}
+		}
+	}
+	return best;
+};
+
 void() Player_Use =
 {
 	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
@@ -985,8 +1043,17 @@ void() Player_Use =
 	}
 	else
 	{
-		entity chest = Player_FindChestUse();
-		if (chest)
+		entity fire = Player_FindBonfireUse();
+		entity chest = world;
+		if (!fire)
+			chest = Player_FindChestUse();
+		if (fire)
+		{
+			fire.user = self;
+			fire.think = fire.th_use;
+			fire.nextthink = time + 0.1;
+		}
+		else if (chest)
 		{
 			chest.user = self;
 			chest.think = chest.th_use;

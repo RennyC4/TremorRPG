@@ -3,6 +3,7 @@
 //
 
 void() Player_RemoveCrouch;
+void(entity p) Bonfire_ForceStand; // sv_player.qc: burning knocks a seated player to their feet
 
 // Forward declaration: the item cache is defined later (sv_itemcache.qc),
 // but LearnSpell / CSEv_EquipSpell_s need spell scroll level requirements.
@@ -542,6 +543,13 @@ void(entity ent) Fireball_OnFireTick =
 	DoDamage(ent, attacker, ent.onfire_damage, TRUE); // silent: no "You've taken" spam
 	pointparticles(PART_FIREBALL, ent.origin + '0 0 24');
 	ent.onfire_tick = time + FIREBALL_DOT_TICK;
+
+	// A burn tick knocks a player off their seat at a bonfire
+	if (ent.classname == "player")
+	{
+		if (ent.bonfire && ent.health > 0)
+			Bonfire_ForceStand(ent);
+	}
 };
 
 .float casting_loop;
