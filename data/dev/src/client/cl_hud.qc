@@ -3060,10 +3060,11 @@ void(float doll_drag_enabled) UI_DrawPlayerSummary =
 	LINE(strcat("^6Gear Score: ^xFAB", ftos(GearScore()))) // purple label, pink value, matches item tooltips
 	line_h = 10;
 
-	// 1 unit gaps instead of 5: keeps Reaper Marks inside the window (Gear Score
-	// line above took the old blank line's place here)
+	// 1 unit gaps instead of 5 keep the block compact; the blank line adds space
+	// between Gear Score and Magic Spell while Reaper Marks stays inside the window.
 	info_y += UI_Scale()*1;
 
+	LINE("");
 	LINE(strcat("^5Magic Spell: ^7", spell_selected, " (^8", ftos(spmin), "-", ftos(spmax), "^7)"))
 
 	info_y += UI_Scale()*1;
