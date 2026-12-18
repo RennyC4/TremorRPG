@@ -26,7 +26,7 @@ float(float a) Anim_IsTransient =
 	return (a == ANISTATE_DODGE || a == ANISTATE_STEPDODGE || a == ANISTATE_STEPCOUNTER);
 };
 
-// Queue a transient clip behind any already waiting (two slots; past that the oldest drops)
+// Queue a transient clip behind any already waiting (three slots; past that the oldest drops)
 void(float trig) Anim_QueueTrigger =
 {
 	if (!Anim_IsTransient(trig))
@@ -35,10 +35,13 @@ void(float trig) Anim_QueueTrigger =
 		self.pending_anim1 = trig;
 	else if (!self.pending_anim2)
 		self.pending_anim2 = trig;
+	else if (!self.pending_anim3)
+		self.pending_anim3 = trig;
 	else
 	{
 		self.pending_anim1 = self.pending_anim2;
-		self.pending_anim2 = trig;
+		self.pending_anim2 = self.pending_anim3;
+		self.pending_anim3 = trig;
 	}
 };
 
@@ -48,6 +51,7 @@ void(float trig) Anim_QueueTriggerFront =
 {
 	if (!Anim_IsTransient(trig))
 		return;
+	self.pending_anim3 = self.pending_anim2;
 	self.pending_anim2 = self.pending_anim1;
 	self.pending_anim1 = trig;
 };
@@ -56,26 +60,61 @@ void() Anim_ClearTriggers =
 {
 	self.pending_anim1 = 0;
 	self.pending_anim2 = 0;
+	self.pending_anim3 = 0;
 	self.anim_restart_pending = FALSE;
 	self.late_anim_until = 0;
 	self.late_anim_state = 0;
-	self.pred_anim_state = 0;
-	self.pred_anim_until = 0;
-	self.pred_anim_echo_until = 0;
+	Player_ClearPrediction();
+};
+
+// Is server sequence a newer bump than prediction-start sequence b? The server wraps
+// 255 -> 1, so the modulus is 255. Treat a half-range difference as "older" (out of order).
+float(float a, float b) Anim_SeqAfter =
+{
+	float d;
+	if (!b)
+		return TRUE;
+	d = a - b;
+	if (d < 0)
+		d += 255;
+	return (d > 0 && d < 128);
 };
 
 // Queue a captured trigger unless it is the local player's own predicted clip: that one
-// already played on the press, so late-playing its lost echo would show it twice.
-void(float trig) Anim_QueueCaptured =
+// already played on the press, so late-playing its lost echo would show it twice. The echo
+// is tied to the server sequence: the first matching trigger after the prediction started
+// resolves the prediction, and a later same-type trigger is a real new clip. If a live
+// state covered the predicted clip before it finished, the confirmed trigger is queued so
+// the clip is not dropped.
+void(float trig, float seq) Anim_QueueCaptured =
 {
-	if (self.entnum == player_localentnum && trig == self.pred_anim_state &&
-		time <= self.pred_anim_echo_until)
+	if (!Anim_IsTransient(trig))
+		return;
+
+	if (self.entnum == player_localentnum && self.pred_anim_state &&
+		trig == self.pred_anim_state && !self.pred_anim_resolved &&
+		Anim_SeqAfter(seq, self.pred_anim_seq) && time <= self.pred_anim_echo_until)
 	{
-		self.pred_anim_state = 0;
-		self.pred_anim_until = 0;
-		self.pred_anim_echo_until = 0;
+		self.pred_anim_resolved = TRUE;
+
+		// The live branch below handles a live clip of this type itself (continue/restart)
+		if (self.anistate == trig)
+			return;
+
+		// Still within the predicted clip: keep it; the NONE block resumes it after any
+		// live state, so queueing here would show it twice.
+		if (time <= self.pred_anim_until)
+			return;
+
+		// The predicted clip's time is up. If a live state cut it short and the server
+		// confirmed it, play the confirmed clip now; otherwise its echo is redundant.
+		if (self.pred_anim_cut)
+			Anim_QueueTrigger(trig);
+
+		Player_ClearPrediction();
 		return;
 	}
+
 	Anim_QueueTrigger(trig);
 };
 
@@ -110,12 +149,33 @@ void() Anim_CaptureTriggers =
 	}
 
 	float jump = Anim_SeqJump();
+	float prev_seq = self.anim_seq - 1;
+	if (prev_seq < 1)
+		prev_seq = 255; // server wraps 255 -> 1
 
 	if (jump >= 2)
-		Anim_QueueCaptured(self.anim_trigger_prev);
+		Anim_QueueCaptured(self.anim_trigger_prev, prev_seq);
 
 	if (self.anistate == self.anim_trigger && Anim_IsTransient(self.anistate))
 	{
+		// Is this live trigger the echo of the local prediction, or a distinct clip of
+		// the same type (e.g. a second dodge after the first echo was lost)? Only the
+		// first matching sequence after the press may continue the prediction; anything
+		// else must restart it live.
+		if (self.pred_anim_state == self.anistate)
+		{
+			if (!self.pred_anim_resolved && Anim_SeqAfter(self.anim_seq, self.pred_anim_seq) &&
+				time <= self.pred_anim_echo_until)
+			{
+				self.pred_anim_resolved = TRUE;
+				self.pred_anim_live = TRUE;
+			}
+			else
+			{
+				Player_ClearPrediction();
+			}
+		}
+
 		if (jump >= 2)
 		{
 			self.seen_anim_seq = self.anim_seq;
@@ -125,7 +185,7 @@ void() Anim_CaptureTriggers =
 	}
 	else
 	{
-		Anim_QueueCaptured(self.anim_trigger);
+		Anim_QueueCaptured(self.anim_trigger, self.anim_seq);
 		self.seen_anim_seq = self.anim_seq;
 	}
 };
@@ -569,20 +629,51 @@ void() Player_Animate =
 	// counter branches consume their own live sequence.
 	Anim_CaptureTriggers();
 
+	// Capture set pred_anim_live if this frame's live trigger is the predicted clip's echo.
+	float pred_live = self.pred_anim_live;
+	self.pred_anim_live = FALSE;
+
 	if (self.anistate)
 	{
 		// A live state interrupting a late play re-queues it instead of dropping it
 		Anim_InterruptLate(self.anistate);
 		if (!Anim_IsTransient(self.anistate))
 			self.anim_restart_pending = FALSE;
-		// A live state that is not the predicted clip supersedes the prediction (the
-		// matching echo is handled in the dodge / step / counter branches, no restart)
+
+		// A different server-confirmed transient supersedes the prediction (a step dodge
+		// into its counter, or a dodge into a step dodge). A non-transient live state
+		// (stale cast / block / parry / impact in the first update after the press) only
+		// pauses it: cutting the prediction there lost the clip when its echo arrived in
+		// the same update.
 		if (self.pred_anim_state && self.pred_anim_state != self.anistate)
 		{
-			self.pred_anim_state = 0;
-			self.pred_anim_until = 0;
-			self.pred_anim_echo_until = 0;
+			if (Anim_IsTransient(self.anistate))
+			{
+				if (self.pred_anim_resolved)
+				{
+					if (self.pred_anim_cut || time <= self.pred_anim_until)
+						Anim_QueueTriggerFront(self.pred_anim_state);
+				}
+				Player_ClearPrediction();
+			}
+			else if (time <= self.pred_anim_until)
+				self.pred_anim_cut = TRUE;
 		}
+	}
+
+	// Retire a prediction whose own time is up. If the server confirmed it and a live
+	// state cut it short, queue the confirmed clip so it still plays; an unconfirmed one
+	// waits out its short echo window so a late echo is still recognised, then is dropped.
+	if (!pred_live && self.pred_anim_state && time > self.pred_anim_until)
+	{
+		if (self.pred_anim_resolved)
+		{
+			if (self.pred_anim_cut)
+				Anim_QueueTrigger(self.pred_anim_state);
+			Player_ClearPrediction();
+		}
+		else if (time > self.pred_anim_echo_until)
+			Player_ClearPrediction();
 	}
 
 	// -----------------------------
@@ -652,21 +743,30 @@ void() Player_Animate =
 		// (and attack_triggered still set, so the hit event would never be sent). The remote
 		// path got this restart in the 2026-12-10 anim_seq fix; the local path never did.
 		// A locally predicted counter is the exception: the server echo of the same counter
-		// must not restart the clip, it only arms the hit event the prediction withheld.
-		if (self.pred_anim_state == ANISTATE_STEPCOUNTER && self.frame == frameforname(self.modelindex, "StepCounter"))
+		// must not restart the clip, and the prediction owns the hit timing already
+		// (Player_StepCounterThink), so the echo does not re-arm attack_triggered.
+		if (pred_live && self.pred_anim_state == ANISTATE_STEPCOUNTER && self.frame == frameforname(self.modelindex, "StepCounter"))
 		{
 			self.seen_anim_seq = self.anim_seq;
 			self.anim_restart_pending = FALSE;
-			self.pred_anim_state = 0;
-			self.pred_anim_until = 0;
-			self.pred_anim_echo_until = 0;
-			self.attack_triggered = FALSE; // server confirmed: hit fires at 40% (or at once if past it)
+			Player_ClearPrediction();
 		}
 		else if (self.frame != frameforname(self.modelindex, "StepCounter") || self.anim_seq != self.seen_anim_seq || self.anim_restart_pending)
 		{
+			float pred_counter_fired = FALSE;
 			self.seen_anim_seq = self.anim_seq;
 			self.anim_restart_pending = FALSE;
-			self.attack_triggered = FALSE;
+			// A predicted counter that already sent its hit keeps attack_triggered set:
+			// restarting the confirmed clip (after a stale live state changed the frame)
+			// must not fire the same counter's hit a second time.
+			if (self.pred_anim_state == ANISTATE_STEPCOUNTER)
+			{
+				if (self.attack_triggered)
+					pred_counter_fired = TRUE;
+				Player_ClearPrediction();
+			}
+			if (!pred_counter_fired)
+				self.attack_triggered = FALSE;
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "StepCounter");
 			self.anim_state = ANIM_STEPCOUNTER;
@@ -679,14 +779,7 @@ void() Player_Animate =
 		if (!self.attack_triggered)
 		{
 			if (self.frame1time >= duration * 0.4)
-			{
-				if (lock_on_active)
-					sendevent("DoAttack_Melee", "v", lockon_angles);
-				else
-					sendevent("DoAttack_Melee", "v", [0,0,0]);
-				self.attack_triggered = TRUE;
-			}
-
+				Player_StepCounterHit();
 		}
 
 
@@ -748,19 +841,19 @@ void() Player_Animate =
 		// arrive with no rendered NONE gap between them, and frame alone wouldn't restart.
 		// A locally predicted dodge is the exception: its server echo continues the clip
 		// (and does not replay the sound the prediction already played).
-		if (self.pred_anim_state == ANISTATE_DODGE && self.frame == frameforname(self.modelindex, "Dodge"))
+		if (pred_live && self.pred_anim_state == ANISTATE_DODGE && self.frame == frameforname(self.modelindex, "Dodge"))
 		{
 			self.seen_anim_seq = self.anim_seq;
 			self.anim_restart_pending = FALSE;
-			self.pred_anim_state = 0;
-			self.pred_anim_until = 0;
-			self.pred_anim_echo_until = 0;
+			Player_ClearPrediction();
 			self.anim_attacking = FALSE;
 		}
 		else if (self.frame != frameforname(self.modelindex, "Dodge") || self.anim_seq != self.seen_anim_seq || self.anim_restart_pending)
 		{
 			self.seen_anim_seq = self.anim_seq;
 			self.anim_restart_pending = FALSE;
+			if (self.pred_anim_state == ANISTATE_DODGE)
+				Player_ClearPrediction();
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "Dodge");
 			self.anim_state = ANIM_DODGE;
@@ -786,19 +879,19 @@ void() Player_Animate =
 	if (self.anistate == ANISTATE_STEPDODGE)
 	{
 		// Predicted step dodge: server echo continues the clip, as in the dodge branch above
-		if (self.pred_anim_state == ANISTATE_STEPDODGE && self.frame == frameforname(self.modelindex, "StepDodge"))
+		if (pred_live && self.pred_anim_state == ANISTATE_STEPDODGE && self.frame == frameforname(self.modelindex, "StepDodge"))
 		{
 			self.seen_anim_seq = self.anim_seq;
 			self.anim_restart_pending = FALSE;
-			self.pred_anim_state = 0;
-			self.pred_anim_until = 0;
-			self.pred_anim_echo_until = 0;
+			Player_ClearPrediction();
 			self.anim_attacking = FALSE;
 		}
 		else if (self.frame != frameforname(self.modelindex, "StepDodge") || self.anim_seq != self.seen_anim_seq || self.anim_restart_pending)
 		{
 			self.seen_anim_seq = self.anim_seq;
 			self.anim_restart_pending = FALSE;
+			if (self.pred_anim_state == ANISTATE_STEPDODGE)
+				Player_ClearPrediction();
 			self.frame1time = 0;
 			self.frame = frameforname(self.modelindex, "StepDodge");
 			self.anim_state = ANIM_STEPDODGE;
@@ -834,17 +927,10 @@ void() Player_Animate =
 			// The prediction interrupts a late play: re-queue that clip behind it
 			Anim_InterruptLate(self.pred_anim_state);
 			if (!self.anim_attacking && Anim_PlayPredicted())
+			{
+				self.pred_anim_cut = FALSE; // it is playing again, not waiting to be resumed
 				return;
-		}
-		else if (self.pred_anim_state && self.pred_anim_echo_until <= time)
-		{
-			// Prediction finished and no echo arrived inside the grace (rejected, or the
-			// echo is still lost): clear it so a later live clip restarts normally. Inside
-			// the grace the state stays only to suppress a duplicate late play of the
-			// predicted clip (Anim_QueueCaptured); it no longer holds the frame.
-			self.pred_anim_state = 0;
-			self.pred_anim_until = 0;
-			self.pred_anim_echo_until = 0;
+			}
 		}
 
 		if (self.late_anim_until > time)
@@ -862,7 +948,8 @@ void() Player_Animate =
 		{
 			float trig = self.pending_anim1;
 			self.pending_anim1 = self.pending_anim2;
-			self.pending_anim2 = 0;
+			self.pending_anim2 = self.pending_anim3;
+			self.pending_anim3 = 0;
 			Anim_StartLate(trig);
 			if (Anim_PlayLate())
 				return;

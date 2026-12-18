@@ -1727,16 +1727,90 @@ float() Attack_Confirmed =
 	return self.attack_confirmed;
 };
 
+// Drop every field that belongs to one local dodge / step dodge / step counter prediction.
+// The clip itself may already be playing; callers that want it to finish (a new dodge press
+// closing the echo window) use Player_SupersedePrediction instead.
+void() Player_ClearPrediction =
+{
+	self.pred_anim_state = 0;
+	self.pred_anim_until = 0;
+	self.pred_anim_echo_until = 0;
+	self.pred_anim_seq = 0;
+	self.pred_anim_resolved = FALSE;
+	self.pred_anim_cut = FALSE;
+	self.pred_anim_live = FALSE;
+	self.pred_counter_hit_pending = FALSE;
+};
+
+// A new dodge press while a prediction is still on screen. The next trigger of that type is
+// the new press's clip, not the old prediction's echo: close the echo window so the live
+// branch restarts it. The old clip keeps playing until its own time runs out, which covers
+// the case where the new press is refused by the server.
+void() Player_SupersedePrediction =
+{
+	if (!self.pred_anim_state)
+		return;
+	if (self.pred_anim_state == ANISTATE_STEPCOUNTER)
+		return; // a dodge press cannot replace a counter the server already started
+
+	self.pred_anim_resolved = TRUE;
+};
+
+// Send the one hit event a step counter owns. The server validates the state and dedupes
+// with attack_event_fired, so a speculative event from a prediction that the server refused
+// is harmless, while an echo that was lost in transit no longer costs the player the hit.
+void() Player_StepCounterHit =
+{
+	if (self.attack_triggered)
+		return;
+	if (self.health <= 0 || self.bonfire)
+		return;
+
+	if (lock_on_active)
+		sendevent("DoAttack_Melee", "v", lockon_angles);
+	else
+		sendevent("DoAttack_Melee", "v", [0,0,0]);
+	self.attack_triggered = TRUE;
+};
+
+// The predicted counter sends its hit at the same point of the clip the live counter would
+// (40%). It runs here rather than only in the live branch so an intervening block / impact
+// update cannot swallow the hit before the clip gets there. If the server refused the
+// counter, CSEv_DoAttack_Melee_v rejects the event.
+void() Player_StepCounterThink =
+{
+	if (!self.pred_counter_hit_pending)
+		return;
+
+	if (self.health <= 0 || self.bonfire)
+	{
+		self.pred_counter_hit_pending = FALSE;
+		return;
+	}
+	if (getstatf(STAT_MENU))
+	{
+		self.pred_counter_hit_pending = FALSE;
+		return;
+	}
+	if (time < self.pred_counter_hit_time)
+		return;
+
+	self.pred_counter_hit_pending = FALSE;
+	Player_StepCounterHit();
+};
+
 // Start a dodge / step dodge / step counter clip locally on the press, before the server
 // echo (which used to be the first sign anything happened, so a silently rejected dodge
 // looked exactly like a missing animation). Movement stays authoritative: if the server
 // rejects it the clip simply finishes visually. The matching echo continues the clip
 // without restarting it (cl_playerani.qc branches); a lost echo is not late-played again
-// (pred_anim_echo_until grace, Anim_QueueCaptured). The predicted counter withholds its
-// hit event until the echo confirms it, so it can never double-hit.
+// (pred_anim_echo_until grace, Anim_QueueCaptured). The predicted counter sends its own hit
+// (Player_StepCounterThink) and the echo never re-arms it, so it cannot double-hit.
 void(float trig) Player_PredictTransient =
 {
 	float duration;
+
+	self.pred_counter_hit_pending = FALSE;
 
 	if (trig == ANISTATE_DODGE)
 	{
@@ -1759,13 +1833,21 @@ void(float trig) Player_PredictTransient =
 		self.anim_state = ANIM_STEPCOUNTER;
 		duration = frameduration(self.modelindex, self.frame);
 		self.pred_anim_until = time + max(duration, 0.4);
-		self.attack_triggered = TRUE; // visual only until the server echo arms the hit
+		self.attack_triggered = FALSE; // this prediction owns the hit
+		self.pred_counter_hit_pending = TRUE;
+		self.pred_counter_hit_time = time + duration * 0.4;
 	}
 	else
 		return;
 
 	self.pred_anim_state = trig;
-	self.pred_anim_echo_until = self.pred_anim_until + 2;
+	self.pred_anim_seq = self.anim_seq;
+	self.pred_anim_resolved = FALSE;
+	self.pred_anim_cut = FALSE;
+	self.pred_anim_live = FALSE;
+	// A lost echo is normally a few packets late; keeping the window short means a later
+	// real dodge / counter of the same type is not mistaken for the old echo and swallowed.
+	self.pred_anim_echo_until = self.pred_anim_until + 0.5;
 	self.frame1time = 0;
 	self.anim_attacking = FALSE;
 };
@@ -1960,12 +2042,17 @@ void(float whichdir) Player_PredictDodge =
 		return;
 	if (getstatf(STAT_MENU))
 		return;
-	if (getstatf(STAT_STAMINA) < 25)
+	// STAT_STAMINA is rint()ed server-side: 24.5 shows as 25 while the server's raw check
+	// rejects it. Requiring 26 never predicts a dodge the server will refuse; a real dodge
+	// at 25 still plays from the server echo.
+	if (getstatf(STAT_STAMINA) < 26)
 		return;
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.climbing)
 		return;
+	if (self.melee_finished > time)
+		return; // server refuses a dodge while its melee gate is closed
 	if (self.pred_anim_until > time)
 		return; // a predicted dodge / counter is already playing, the server would refuse another
 	if (self.anim_attacking)
@@ -2007,6 +2094,12 @@ void() Player_DoJump =
 		return;
 
 	{
+		// Any press other than a plain jump is a dodge: close the previous prediction's
+		// echo window so a trigger arriving for this press restarts the clip instead of
+		// being swallowed as the old prediction's echo.
+		if (!button_up || button_left || button_right || button_down)
+			Player_SupersedePrediction();
+
 		// step dodge
 		if (!button_left && !button_right && !button_down && !button_up)
 		{
@@ -2266,6 +2359,7 @@ void() Player_Think =
 		PlayerOnGround = FALSE;
 
 	Player_DoAttack(); // attack goes before health check for respawning
+	Player_StepCounterThink(); // predicted step counter hit, independent of the echo / live branch
 
 	Player_UnderwaterSound(); // before the health check, so dying underwater stops it
 

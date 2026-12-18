@@ -3085,6 +3085,8 @@ float LockOn_CycleToggle; // same
                      // into one delivered update (anim_seq jump of 2+) still name both clips
 .float pending_anim1; // queued transient clips (ANISTATE_DODGE / STEPDODGE / STEPCOUNTER) that were
 .float pending_anim2; // superseded or coalesced before they could play; late-played in order at NONE
+.float pending_anim3; // third slot: step dodge -> counter -> another action can coalesce faster than the
+                     // two-slot queue drains; dropping the oldest there lost a real clip
 .float anim_restart_pending; // live clip must restart even though seen_anim_seq already advanced (jump 2+)
 .float late_anim_until; // client time the late-played trigger clip holds until
 .float late_anim_state; // ANISTATE_* of the late-played trigger clip
@@ -3092,6 +3094,13 @@ float LockOn_CycleToggle; // same
 .float pred_anim_until; // client time the predicted clip holds until (server echo confirms it sooner)
 .float pred_anim_echo_until; // grace after the predicted clip for its echo: a queued trigger matching
                      // the prediction inside it already played locally, so it is not late-played again
+.float pred_anim_seq; // self.anim_seq when the prediction started: an echo must be a newer server bump
+.float pred_anim_resolved; // TRUE once the first matching trigger after the press was handled (echo or a
+                     // distinct second action); later same-type triggers must play as new clips
+.float pred_anim_cut; // a live state paused the predicted clip before it finished; resume or late-play it
+.float pred_anim_live; // set by Anim_CaptureTriggers for this frame: the live clip IS the prediction echo
+.float pred_counter_hit_time; // client time the predicted step counter sends its hit
+.float pred_counter_hit_pending; // predicted counter hit still owed (sent even if the echo is lost)
 .float attack_buffer_until; // buffered attack press expiry (cl_player.qc Player_DoAttack)
 .float attack_buffer_notbefore; // buffered press must not fire before this (predicted step still running)
 .float attack_buffer_counter; // buffered press was made in step-dodge / counter context (longer hold)

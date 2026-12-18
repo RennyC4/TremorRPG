@@ -1745,11 +1745,11 @@ void(float flIsNew) CSQC_Ent_Update =
                 self.seen_anim_seq = self.anim_seq;
                 self.pending_anim1 = 0;
                 self.pending_anim2 = 0;
+                self.pending_anim3 = 0;
                 self.anim_restart_pending = FALSE;
                 self.late_anim_until = 0;
-                self.pred_anim_state = 0;
-                self.pred_anim_until = 0;
-                self.pred_anim_echo_until = 0;
+                self.late_anim_state = 0;
+                Player_ClearPrediction();
                 self.attack_buffer_until = 0;
                 self.attack_buffer_counter = FALSE;
             }
