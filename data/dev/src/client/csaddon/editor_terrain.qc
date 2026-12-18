@@ -24,6 +24,12 @@
 //   impossible through the engine API. Ctrl+Z explains instead of faking.
 // - Flatten (TEREDIT_HEIGHT_FLATTEN) is suspected to be a debug staircase
 //   op in the engine: first use per session needs a confirm + warning.
+// - Each 1024u section holds only 4 textures (engine limit). Painting a
+//   5th is silently refused by the engine, and TEREDIT_TEX_SETMASK makes
+//   full sections checkerboard-flicker as a warning. That flicker is OFF
+//   by default (ca_terrain_flicker / F key / footer toggle); instead the
+//   bottom status bar names the section's 4 textures when the cursor
+//   section is full and the selected texture is not one of them.
 
 enum
 {
@@ -77,6 +83,7 @@ static entity tempent;
 static var searchhandle texturesearch = (searchhandle)-1;
 
 float autocvar_mod_terrain_networked;
+var float autocvar_ca_terrain_flicker = 0;	//1 = engine checkerboard flicker on full sections (default off)
 float editor_terrain_dirty;	//unsaved terrain edits; cleared only by a real save/reload
 float() editor_terrain_typing =
 {
@@ -119,6 +126,38 @@ void(string msg) ter_warn =
 		ter_last_warn_time = gettime(5);
 	}
 };
+
+//short display name: strip textures/ prefix, any path, and extension
+string(string fname) ter_short_tex =
+{
+	float slash;
+	if (substring(fname, 0, 9) == "textures/")
+		fname = substring(fname, 9, -1);
+	slash = strstrofs(fname, "/", 0);
+	while (slash >= 0)
+	{
+		fname = substring(fname, slash + 1, -1);
+		slash = strstrofs(fname, "/", 0);
+	}
+	if (substring(fname, -4, 4) == ".png")
+		fname = substring(fname, 0, -5);
+	else if (substring(fname, -4, 4) == ".tga")
+		fname = substring(fname, 0, -5);
+	else if (substring(fname, -4, 4) == ".jpg")
+		fname = substring(fname, 0, -5);
+	return fname;
+};
+
+//--- cursor-section texture probe (4-texture limit warning) ---
+//Cached by 1024u section, refreshed at most twice a second, so hovering
+//costs 4 TEREDIT_TEX_GET reads per section change, not per frame.
+static string ter_sect_tex[4];
+static var float ter_sect_x = 999999;
+static var float ter_sect_y = 999999;
+static float ter_sect_time;
+static string ter_sect_sel;
+static string ter_sect_warn;	//"" = cursor section can accept selected tex
+static float ter_sect_full;
 
 //--- value clamps (single source of truth for sliders/typing/keys) ---
 #define TER_RADIUS_MIN 16
@@ -284,13 +323,13 @@ string(float tool) ter_toolhint =
 	if (tool == ter_height_flatten)
 		return "Flatten: SUSPECTED engine debug staircase op - test on scrap terrain first. Percent per tick, no undo.";
 	if (tool == ter_tex_paint)
-		return "Paint blend: mixes selected texture at Percent opacity per tick.";
+		return "Paint blend: mixes selected texture at Percent per tick. Sections hold 4 textures max; full sections refuse a 5th (status bar names them, F toggles flicker).";
 	if (tool == ter_tex_paint_single)
-		return "Paint single: replaces texture at 100% inside radius (Percent ignored).";
+		return "Paint single: replaces texture at 100% inside radius (Percent ignored). Sections hold 4 textures max; a 5th is refused.";
 	if (tool == ter_tex_get)
 		return "Tex get: reads the 4 section textures at the click (local, read-only).";
 	if (tool == ter_tex_kill)
-		return "Tex kill: WHOLE SECTION set to selected texture. Radius ignored. Click terrain twice to confirm.";
+		return "Tex kill: REMOVES the selected texture from the whole section, freeing its slot (its weight moves to the first remaining texture). Radius ignored. Select one of the section's 4 textures (tex get lists them), click terrain twice to confirm.";
 	if (tool == ter_mixconcentrate)
 		return "Concentrate: strengthens strongest mix. Amount = Quantity raw engine units (not Percent).";
 	if (tool == ter_mixnoise)
@@ -343,7 +382,7 @@ static float(float tool, float repeated) terrain_confirmed =
 	else if (tool == ter_reloadsect)
 		ter_warn("Confirm: click terrain again within 3s - WHOLE SECTION reloads from disk, discarding its edits!");
 	else if (tool == ter_tex_kill)
-		ter_warn("Confirm: click terrain again within 3s - WHOLE SECTION texture replaced (radius ignored)!");
+		ter_warn(sprintf("Confirm: click terrain again within 3s - '%s' REMOVED from whole section, slot freed, its weight moves to first remaining texture (radius ignored)!", tex[painttex]));
 	else if (tool == ter_mesh_kill)
 		ter_warn("Confirm: click terrain again within 3s - WHOLE SECTION meshes removed (radius ignored)!");
 	else if (tool == ter_height_flatten)
@@ -384,6 +423,89 @@ float() ter_trace =
 	return TRUE;
 };
 
+//Query the 4 texture names of the section under pos (throttled/cached)
+//and rebuild the full-section warning for the selected paint texture.
+void(vector pos, float force) ter_section_probe =
+{
+	float sx;
+	float sy;
+	float i;
+	float found;
+	float queried;
+	sx = floor(pos_x / 1024);
+	sy = floor(pos_y / 1024);
+	queried = FALSE;
+	if (force)
+		queried = TRUE;
+	else if (sx != ter_sect_x)
+		queried = TRUE;
+	else if (sy != ter_sect_y)
+		queried = TRUE;
+	else if (gettime(5) - ter_sect_time > 0.5)
+		queried = TRUE;
+	if (queried)
+	{
+		ter_sect_x = sx;
+		ter_sect_y = sy;
+		ter_sect_time = gettime(5);
+		for (i = 0; i < 4; i += 1)
+			ter_sect_tex[i] = strzone((string)terrain_edit(TEREDIT_TEX_GET, pos, 0, i));
+	}
+	else if (ter_sect_sel == tex[painttex])
+		return;	//cached names + same selection: warning already current
+	ter_sect_sel = tex[painttex];
+	ter_sect_full = FALSE;
+	ter_sect_warn = "";
+	if (tex[painttex] == "")
+		return;
+	found = FALSE;
+	for (i = 0; i < 4; i += 1)
+	{
+		if (ter_sect_tex[i] == "")
+			return;	//free slot: paint will claim it
+		if (strtolower(ter_sect_tex[i]) == strtolower(tex[painttex]))
+			found = TRUE;
+	}
+	if (found)
+		return;
+	ter_sect_full = TRUE;
+	ter_sect_warn = sprintf("Section full (4/4): %s / %s / %s / %s - tex-kill one to paint '%s' (F: flicker %s)",
+		ter_short_tex(ter_sect_tex[0]), ter_short_tex(ter_sect_tex[1]),
+		ter_short_tex(ter_sect_tex[2]), ter_short_tex(ter_sect_tex[3]),
+		ter_short_tex(tex[painttex]),
+		autocvar_ca_terrain_flicker ? "on" : "off");
+};
+//bottom status bar (shell): full-section warning beats the mode hint
+string() ter_bottom_status =
+{
+	if (curtool == ter_tex_paint)
+		return ter_sect_warn;
+	if (curtool == ter_tex_paint_single)
+		return ter_sect_warn;
+	if (curtool == ter_tex)
+		return ter_sect_warn;
+	return "";
+};
+float() ter_bottom_status_kind =
+{
+	return 2;	//warning colour in the shell bottom bar
+};
+void() ter_toggle_flicker =
+{
+	if (autocvar_ca_terrain_flicker)
+	{
+		cvar_set("ca_terrain_flicker", "0");
+		terrain_edit(TEREDIT_TEX_SETMASK, 0);
+		ter_set_status("Full-section flicker OFF: status bar warns instead (F toggles).", 0);
+	}
+	else
+	{
+		cvar_set("ca_terrain_flicker", "1");
+		ter_set_status("Full-section flicker ON: sections that cannot accept the selected texture checkerboard (F toggles).", 1);
+	}
+	ter_sect_sel = "";	//rebuild warning text with the new flicker state
+};
+
 //--- apply current tool ---
 //Every refusal path returns before dirty is touched: invalid tool, wrong
 //map, networked, sky click, underside hit, missing tex/mesh/tint, and an
@@ -393,6 +515,8 @@ void(vector m, float repeated) editor_do =
 	float chunks;
 	float result;
 	float gotany;
+	float ki;
+	float kpresent;
 	ter_clamp_values();
 	if (curtool < 0)
 		return;
@@ -561,6 +685,49 @@ void(vector m, float repeated) editor_do =
 			return;
 		}
 	}
+	//4-texture limit: painting a 5th texture into a full section is a
+	//silent engine no-op - refuse here instead, with the reason, and
+	//leave *UNSAVED* untouched. Tex kill of a texture the section does
+	//not hold is likewise a silent no-op: name what it does hold.
+	if (curtool == ter_tex_paint)
+	{
+		ter_section_probe(ter_hitpos, TRUE);
+		if (ter_sect_full)
+		{
+			if (!repeated)
+				ter_warn(ter_sect_warn);
+			return;
+		}
+	}
+	if (curtool == ter_tex_paint_single)
+	{
+		ter_section_probe(ter_hitpos, TRUE);
+		if (ter_sect_full)
+		{
+			if (!repeated)
+				ter_warn(ter_sect_warn);
+			return;
+		}
+	}
+	if (curtool == ter_tex_kill)
+	{
+		ter_section_probe(ter_hitpos, TRUE);
+		kpresent = FALSE;
+		for (ki = 0; ki < 4; ki += 1)
+		{
+			if (strtolower(ter_sect_tex[ki]) == strtolower(tex[painttex]))
+				kpresent = TRUE;
+		}
+		if (!kpresent)
+		{
+			ter_warn(sprintf("Tex kill: '%s' is not in this section (holds: %s / %s / %s / %s). Select one of those to remove it and free its slot.",
+				ter_short_tex(tex[painttex]),
+				ter_short_tex(ter_sect_tex[0]), ter_short_tex(ter_sect_tex[1]),
+				ter_short_tex(ter_sect_tex[2]), ter_short_tex(ter_sect_tex[3])));
+			terrain_confirm_tool = -1;
+			return;
+		}
+	}
 	//destructive / whole-section ops need the two-press confirm
 	if (ter_is_section(curtool))
 	{
@@ -634,13 +801,16 @@ void(vector m, float repeated) editor_do =
 		return;	//read-only: never dirty
 	case ter_tex_paint:
 		terrain_edit(TEREDIT_TEX_BLEND, ter_hitpos, eradius, epercent / 100.0, tex[painttex]);
+		ter_sect_time = 0;	//paint may have claimed a free slot
 		break;
 	case ter_tex_paint_single:
 		terrain_edit(TEREDIT_TEX_REPLACE, ter_hitpos, eradius, tex[painttex]);
+		ter_sect_time = 0;
 		break;
 	case ter_tex_kill:
 		terrain_edit(TEREDIT_TEX_KILL, ter_hitpos, eradius, equant, tex[painttex]);
-		ter_set_status(sprintf("Tex kill: whole section set to '%s' (radius was ignored).", tex[painttex]), 0);
+		ter_set_status(sprintf("Tex kill: '%s' removed from whole section, slot freed (its weight moved to first remaining texture). Paint a new texture to claim the slot.", tex[painttex]), 0);
+		ter_sect_time = 0;	//force probe refresh: section contents changed
 		break;
 	case ter_reset:
 		result = (float)terrain_edit(TEREDIT_RESET_SECT, ter_hitpos, eradius);
@@ -957,6 +1127,16 @@ float(float keyc, float unic, vector m) editor_terrain_key =
 		//Panel clicks are swallowed by ca_over_panel before dispatch.
 		return FALSE;
 	}
+	if (unic == 'f')
+	{
+		ter_toggle_flicker();
+		return TRUE;
+	}
+	if (unic == 'F')
+	{
+		ter_toggle_flicker();
+		return TRUE;
+	}
 	if (unic == '+')
 	{
 		eradius = fabs(eradius) + 16;
@@ -1158,12 +1338,23 @@ void(vector mousepos) editor_terrain_addentities =
 {
 	float r;
 	vector col;
-	if (curtool == ter_tex_paint)
-		terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
-	else if (curtool == ter_tex_paint_single)
-		terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
-	else if (curtool == ter_tex)
-		terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
+	//Engine texmask = checkerboard flicker on sections too full to
+	//accept the selected texture. OFF by default (ca_terrain_flicker,
+	//F key): the bottom status bar warning replaces it. Explicitly
+	//clear the mask when off so toggling off stops it immediately.
+	if (autocvar_ca_terrain_flicker)
+	{
+		if (curtool == ter_tex_paint)
+			terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
+		else if (curtool == ter_tex_paint_single)
+			terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
+		else if (curtool == ter_tex)
+			terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
+		else
+			terrain_edit(TEREDIT_TEX_SETMASK, 0);
+	}
+	else
+		terrain_edit(TEREDIT_TEX_SETMASK, 0);
 	if (!ter_map_ok())
 		return;
 	if (ca_over_panel(mousepos))
@@ -1184,8 +1375,20 @@ void(vector mousepos) editor_terrain_addentities =
 			return;
 	}
 	if (!ter_trace())
+	{
+		ter_sect_warn = "";
 		return;	//sky: no reticle, no preview, no edit
+	}
 	ter_clamp_values();
+	//cursor-section full warning for paint tools (cached/throttled)
+	if (curtool == ter_tex_paint)
+		ter_section_probe(ter_hitpos, FALSE);
+	else if (curtool == ter_tex_paint_single)
+		ter_section_probe(ter_hitpos, FALSE);
+	else if (curtool == ter_tex)
+		ter_section_probe(ter_hitpos, FALSE);
+	else
+		ter_sect_warn = "";
 	r = fabs(eradius);
 	if (curtool == ter_mesh_add)
 		ter_mesh_preview(r);
@@ -1524,8 +1727,16 @@ void(vector mousepos) ter_draw_left =
 		epercent, 0, 100, 0);
 	fy += 24 * s;
 	ter_clamp_values();
-	if (ca_toggle([innerx, fy, 0], [innerw, 24 * s, 0], "Square brush", squaretool))
+	bw = (innerw - gap) * 0.5;
+	if (ca_toggle([innerx, fy, 0], [bw, 24 * s, 0], "Square", squaretool))
 		ter_select(ter_roundpegsquarehole);
+	if (ca_hovered([innerx, fy, 0], [bw, 24 * s, 0]))
+		ca_tooltip("Square brush footprint instead of round.");
+	if (ca_toggle([innerx + bw + gap, fy, 0], [bw, 24 * s, 0], "Flicker full",
+		autocvar_ca_terrain_flicker))
+		ter_toggle_flicker();
+	if (ca_hovered([innerx + bw + gap, fy, 0], [bw, 24 * s, 0]))
+		ca_tooltip("Checkerboard-flicker sections too full (4 textures) to accept the selected paint texture. Off: status bar warns instead. F toggles; ca_terrain_flicker persists.");
 	fy += 24 * s + gap;
 	bw = (innerw - gap) * 0.5;
 	if (ca_button([innerx, fy, 0], [bw, ca_btn_h(), 0], "Save terrain", FALSE, FALSE))

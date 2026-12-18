@@ -443,6 +443,11 @@ void() ca_draw_bottombar =
 			status = ee_bottom_status();
 			kind = ee_bottom_status_kind();
 		}
+		else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+		{
+			status = ter_bottom_status();
+			kind = ter_bottom_status_kind();
+		}
 		if (status != "")
 			ca_text([10 * ca_scale_f, y, 0], bh,
 				ca_clip(status, vidsize_x - 260 * ca_scale_f),
@@ -491,6 +496,8 @@ static string ca_help_right[] = {
 	"+/- radius, [ ] quantity",
 	"( ) percent, 1-8 paint tex",
 	"Holes punch, 'fill holes' closes",
+	"F flicker full sections (off)",
+	"Full section: tex-kill frees slot",
 	"Enter applies value tools",
 	"",
 	"LIGHTS",
