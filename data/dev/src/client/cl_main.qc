@@ -1983,7 +1983,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.classname = "dlight";
 			self.is_dlight = TRUE; // DrawDynamicLights
-			self.solid = SOLID_SLIDEBOX;;
+			self.solid = SOLID_SLIDEBOX;
 			self.predraw = Bonfire_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			setmodel(self, "models/bonfire.glb");
@@ -2004,7 +2004,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		if (flIsNew == TRUE)
 		{
 			self.classname = "npc";
-			self.solid = SOLID_SLIDEBOX;;
+			self.solid = SOLID_SLIDEBOX;
 			self.predraw = NPC_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			self.view_ofs = '0 0 48';

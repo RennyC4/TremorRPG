@@ -7765,7 +7765,7 @@ void(vector pos, vector size) ee_draw_inspector =
 		{
 			//editable key rows from the server-sent key text; commit
 			//respawns the entity (full health) and saves placed.ent
-			local int pi, nrows, r;
+			local int nrows, r;
 			local string keys, line, kname;
 			local float pos2, nl2, q2;
 			pi = ee_placed_index(ee_placed_sel);
