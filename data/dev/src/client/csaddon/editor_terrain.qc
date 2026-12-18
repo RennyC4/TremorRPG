@@ -14,6 +14,7 @@ enum
 	ter_reload,		//reload the entire thing
 	ter_save,			//save the entire heightmap
 	ter_sethole,		//punch a hole in the terrain
+	ter_fillhole,		//fill holes back in (SETHOLE with negative quantity)
 	ter_height_set,		//set heights to a specific value
 	ter_height_smooth,	//smooth the heights slightly (non-destructive)
 	ter_height_spread,	//smooth the heights slightly (leaves center as-is)
@@ -91,6 +92,7 @@ static string toolname[ter_count] =
 	"reload",
 	"save",
 	"holes",
+	"fill holes",
 	"height set",
 	"height smooth",
 	"height spread",
@@ -115,7 +117,9 @@ static string toolname[ter_count] =
 	"quant",
 	"str",
 	"mesh",
-	"tex"
+	"tint",
+	"tex",
+	"shape"
 };
 
 #define terrain_edit terrain_editfoo
@@ -127,7 +131,7 @@ void(vector m, float repeated) editor_do =
 	vector t = mousefar;
 	vector o = mousenear;
 	if (vlen(o - t) > 8192)
-		t = o + normalize(t)*8192;
+		t = o + normalize(t - o)*8192;
 	traceline(o, t, TRUE, world);
 
 	self = world;
@@ -156,16 +160,35 @@ void(vector m, float repeated) editor_do =
 	case ter_save:
 		if (repeated)	//don't autorepeat that...
 			return;
+		//v1 section format stores holes at 4x4 per section, so saving snaps
+		//the in-memory 8x8 hole mask out to 256u cells: holes visibly grow.
+		//mod_terrain_savever 2 stores the full 8x8 mask and preserves them.
+		if (cvar("mod_terrain_savever") != 2)
+			print("Warning: saving terrain as v1; holes will snap/grow to 256u cells. Set mod_terrain_savever 2 before saving to preserve hole shape.\n");
 		if (autocvar_mod_terrain_networked && !isserver())
 			sendevent("teredit", "f", TEREDIT_SAVE);
 		else
 			print(sprintf("Saved %g chunks\n", (float)terrain_edit(TEREDIT_SAVE)));
 		break;
-	case ter_sethole:	//use view center instead of targetted - you cannot target that which is not there
+	case ter_sethole:	//quantity sign is the engine's punch/fill switch: >0 punches, <=0 fills.
+		//Force the sign per tool so a leftover negative quantity (e.g. from
+		//height lower) cannot silently turn "holes" into fill or vice versa.
+		//No autorepeat: holding the mouse traces through the hole onto far
+		//terrain and keeps punching new holes there.
+		if (repeated)
+			return;
 		if (autocvar_mod_terrain_networked && !isserver())
-			sendevent("teredit", "fvff", TEREDIT_SETHOLE, trace_endpos, eradius, equant);
+			sendevent("teredit", "fvff", TEREDIT_SETHOLE, trace_endpos, eradius, 1);
 		else
-			terrain_edit(TEREDIT_SETHOLE, trace_endpos, eradius, equant);
+			terrain_edit(TEREDIT_SETHOLE, trace_endpos, eradius, 1);
+		break;
+	case ter_fillhole:	//close holes back up; aim from above so the trace xy is the hole centre
+		if (repeated)
+			return;
+		if (autocvar_mod_terrain_networked && !isserver())
+			sendevent("teredit", "fvff", TEREDIT_SETHOLE, trace_endpos, eradius, -1);
+		else
+			terrain_edit(TEREDIT_SETHOLE, trace_endpos, eradius, -1);
 		break;
 	case ter_height_smooth:
 		if (autocvar_mod_terrain_networked && !isserver())
@@ -492,7 +515,7 @@ void(vector mousepos) editor_terrain_addentities =
 	vector t = mousefar;
 	vector o = mousenear;
 	if (vlen(o - t) > 8192)
-		t = o + normalize(t)*8192;
+		t = o + normalize(t - o)*8192;
 	traceline(o, t, TRUE, world);
 
 	if (curtool == ter_mesh_add || curtool == ter_mesh)
@@ -557,7 +580,7 @@ void(vector mousepos) editor_terrain_overlay =
 	{
 		if (mousedown != 1)
 			mautorepeattime = 0;
-		else if (mautorepeattime < ctime && ter_mesh_add)
+		else if (mautorepeattime < ctime && curtool != ter_mesh_add)
 		{
 			mautorepeattime = ctime + 0.05;
 			editor_do(mousepos, TRUE);
@@ -575,6 +598,10 @@ void(vector mousepos) editor_terrain_overlay =
 
 	if (editor_terrain_dirty)
 		drawrawstring('0 8 0', "* UNSAVED *", '8 8 0', '1 0 0', 1);
+	if (curtool == ter_sethole)
+		drawrawstring('128 8 0', "holes: click punches (128u cells; v1 save snaps to 256u, use mod_terrain_savever 2). 'fill holes' closes them.", '8 8 0', '1 1 0', 1);
+	else if (curtool == ter_fillhole)
+		drawrawstring('128 8 0', "fill holes: click over a hole (from above works best) to close it. Radius must cover the hole.", '8 8 0', '1 1 0', 1);
 	if (terrain_confirm_tool >= 0)
 	{
 		if (gettime(5) - terrain_confirm_time < 3)
