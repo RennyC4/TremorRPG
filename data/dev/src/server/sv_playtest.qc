@@ -245,7 +245,10 @@ void(vector org, float yaw) CSEv_PlaytestSpawn_vf =
 	// developer mode skipped PutClientInServer: wire the send path and
 	// player chain the way it would have, then spawn as a real player
 	if (!self.playtest)
+	{
+		self.playtest_movetype = self.movetype; // preserve editor noclip/fly state
 		player_chain_add(self);
+	}
 	self.playtest = TRUE;
 	self.SendEntity = Player_SendEntity;
 	PlayerSpawn(1);
@@ -289,7 +292,8 @@ void() CSEv_PlaytestEnd =
 	self.loginname = "";
 	self.menu = MENU_OFF;
 	self.solid = SOLID_NOT;
-	self.movetype = MOVETYPE_WALK;
+	self.movetype = self.playtest_movetype; // restore editor noclip/fly state
+	self.playtest_movetype = MOVETYPE_WALK;
 	self.takedamage = DAMAGE_NO;
 	self.radius_candamage = FALSE;
 	self.dimension_hit = 0;

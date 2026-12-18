@@ -316,6 +316,7 @@ void(entity p) Save_MarkHotbar =
 .float playtest; // TRUE while this client is a throwaway editor playtest character (sv_playtest.qc); never saved
 .vector playtest_org; // playtest spawn / death-respawn origin (sv_playtest.qc)
 .float playtest_next; // flood limit for the Playtest* editor events (sv_playtest.qc)
+.float playtest_movetype; // editor body movetype before playtest (sv_playtest.qc); restored on PlaytestEnd
 .float last_helmet_visible; // last sent (Player_SendFlags)
 .float lastlogin_days; // day number (days since 1970-01-01) this character last logged in, 0 = never recorded; saved in chr/<name>.chr
 .float marry_day; // marriage tab: day number (days since 1970-01-01) this character married, 0 = never recorded; saved in chr/<name>.chr

@@ -2530,6 +2530,7 @@ void() PutClientInServer =
     // on this slot; playtest cannot legitimately continue here
     self.playtest = FALSE;
     self.playtest_org = '0 0 0';
+    self.playtest_movetype = MOVETYPE_WALK;
 
     // Fresh client (login or map-transfer arrival): it has no inventory delta baseline,
     // so the first SendPlayerInventory must be the full list.
@@ -2878,6 +2879,7 @@ void() ClientDisconnect =
 		// runs so the slot is clean for its next occupant.
 		self.playtest = FALSE;
 		self.playtest_org = '0 0 0';
+		self.playtest_movetype = MOVETYPE_WALK;
 	}
 	else if (!transferring)
 	{
