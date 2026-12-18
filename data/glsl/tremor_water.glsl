@@ -7,6 +7,7 @@
 !!cvarf tremor_water_rough=0
 !!cvarf tremor_water_alpha=0.6
 !!cvarf tremor_water_sparkle=1
+!!cvarf tremor_water_bands=1
 !!cvarf tremor_water_phase=0
 !!cvarf tremor_water_foamphase=0
 !!cvarf tremor_water_time=0
@@ -90,6 +91,19 @@
 // the layer scrolls, instead of a smooth sheen. Distance-banded (in 700-1800, out 9000-16000),
 // calmed by rain, one extra texture read. tremor_water_sparkle 0 turns it off.
 //
+// Distance bands (tremor_water_bands, all detail levels, no extra reads): the other half of
+// the Sunshine trick. There each mip level is a different texture, so mip selection acts as a
+// distance sensor: empty near (clear water, see what's under you), medium, then a bright band
+// faking sky reflection at grazing angles, and an alpha test discarding mid-brightness pixels
+// far away so only sparse highlights survive ("saran wrap"). Here real distance does the job:
+// near (<~650) alpha and surface detail ease off so the shallows read clear; mid (600-9000,
+// peaking ~1800-4500) a sky/sun reflection boost that only shows at grazing angles and only
+// where there is a sun/moon (sun length 0 in the mines, so the pool gets none; the fountain
+// does); far (>~2500) the smooth Toksvig sheen is suppressed and the High sparkle glints are
+// thresholded, so far water is mostly calm with sparse bright points instead of a broad sheen.
+// No hard discard: smoothstep thresholds only, so no alpha-test popping. Foam and wakes are
+// applied after/on top and are untouched. tremor_water_bands 0 = pre-band look, 2 = strong.
+//
 // Player wakes (High, all water): cl_water.qc drops ripple emitters where players move
 // through the water (every 18 units travelled, on entry, and slowly while treading water) into
 // 24 cvars, tremor_water_rip0..23 = "x y birth" on the tremor_water_time clock (cltime modulo an
@@ -127,6 +141,7 @@ uniform vec3 cvar_tremor_water_sun;		// direction to the sun or moon, length = h
 uniform float cvar_tremor_water_rough;	// 0 calm .. 1 storm (rain)
 uniform float cvar_tremor_water_alpha;	// opacity when looking straight down
 uniform float cvar_tremor_water_sparkle;	// distant sun/moon glints, High only: 0 off, 1 default, 2 strong
+uniform float cvar_tremor_water_bands;	// Sunshine distance bands, all detail: 0 off, 1 default, 2 strong
 uniform float cvar_tremor_water_phase;	// wave scroll phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_foamphase;	// foam-line phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_time;	// wake clock, cltime modulo an hour (cl_water.qc)
@@ -393,6 +408,16 @@ void main ()
 	// Fade the waves out with distance: less shimmer and aliasing, and a calmer look far away.
 	float nearf = 1.0 - smoothstep(500.0, 4000.0, dist);
 
+	// Distance bands (see header). band_amt scales strength; the 0..1 copies drive blends
+	// that must not overshoot at the "strong" setting.
+	float band_amt = clamp(cvar_tremor_water_bands, 0.0, 2.0);
+	float band01 = min(band_amt, 1.0);
+	float band_near = (1.0 - smoothstep(120.0, 650.0, dist)) * band01;	// clear near water
+	float band_mid = smoothstep(600.0, 1800.0, dist)
+		* (1.0 - smoothstep(4500.0, 9000.0, dist)) * band01;		// reflection band
+	float band_far = smoothstep(2500.0, 6000.0, dist)
+		* (1.0 - smoothstep(12000.0, 20000.0, dist)) * band01;		// saran-wrap far water
+
 	vec2 uv1 = p * (1.0 / 420.0) + fract(ph * vec2(0.011, 0.007));
 	vec3 n1 = texture2D(s_normalmap, uv1).xyz * 2.0 - 1.0;
 #if r_tremor_water_detail > 0
@@ -487,7 +512,7 @@ void main ()
 	vec3 body = tint * 0.55 + vec3(0.01, 0.025, 0.03);
 #if r_tremor_water_detail > 0
 	// a faint pass of the actual texture near the camera (caustic-ish shimmer)
-	body += texture2D(s_diffuse, dtc).rgb * 0.22 * nearf * (1.0 - fresnel);
+	body += texture2D(s_diffuse, dtc).rgb * 0.22 * nearf * (1.0 - fresnel) * (1.0 - 0.45 * band_near);
 #endif
 
 	vec3 light = cvar_tremor_water_light;
@@ -545,6 +570,15 @@ void main ()
 #endif
 		col = mix(body, sky, fresnel);
 		alpha = mix(cvar_tremor_water_alpha, 1.0, fresnel);
+		// Bands: near water clearer (looking down through it; grazing fresnel still wins),
+		// then the mid reflection band at grazing angles. Gated on sun/moon length so
+		// sunless interiors (mines pool) get no sky band; rain dulls it like the sky mix.
+		alpha *= 1.0 - 0.22 * band_amt * band_near * (1.0 - fresnel);
+		float band_sun = smoothstep(0.02, 0.25, length(cvar_tremor_water_sun));
+		float band_graze = pow(1.0 - ndv, 3.0);
+		float band_boost = band_mid * band_graze * band_sun * (1.0 - rough * 0.6);
+		col = mix(col, sky * 1.18 + light * 0.08, band_boost * 0.35 * band_amt);
+		alpha = mix(alpha, 1.0, band_boost * 0.25 * band_amt);
 #ifdef HQ_WAKE
 		alpha *= 1.0 - 0.4 * shallow * (1.0 - fresnel);
 #endif
@@ -558,6 +592,9 @@ void main ()
 			float shine = mix(600.0, 90.0, rough) * mix(0.25, 1.0, nearf);
 			float ft = nlen / (nlen + shine * (1.0 - nlen));	// Toksvig factor
 			float spec = pow(max(dot(N, H), 0.0), shine * ft) * ft * sunlen * mix(4.0, 1.0, rough);
+			// Far band: drop the broad mid-brightness sheen (Sunshine's alpha test, softened
+			// to a scale) so only the thresholded sparkle points below survive far away.
+			spec *= 1.0 - 0.4 * band_amt * band_far;
 			spec = min(spec, 2.0);
 #if r_tremor_water_detail > 1
 			// Distant sparkle (see header): fine normals, negative mip bias, tight power.
@@ -575,6 +612,10 @@ void main ()
 					vec3 nsp = texture2D(s_normalmap, uvsp, -3.0).xyz * 2.0 - 1.0;
 					vec3 Nsp = normalize(vec3(nsp.xy / max(nsp.z, 0.2) * 0.8, 1.0));
 					float glint = pow(max(dot(Nsp, H), 0.0), 600.0);
+					// Far band threshold: mid glints are eased out, only bright facets
+					// remain, slightly boosted - sparse points, not a sheen. Smoothstep,
+					// not a discard, so nothing pops as facets scroll through the gate.
+					glint = mix(glint, smoothstep(0.25, 0.9, glint) * 1.4, band_far);
 					spec += glint * band * sparkle_amt * sunlen
 						* mix(0.35, 1.0, fresnel) * (1.0 - rough * 0.7) * 1.2;
 					spec = min(spec, 2.5);

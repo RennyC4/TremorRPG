@@ -14,6 +14,8 @@
 //   tremor_water_rough 0..1      calm .. stormy
 //   tremor_water_alpha 0..1      opacity looking straight down (default 0.6)
 //   tremor_water_sparkle 0..3    distant sun/moon glints, High only (default 1, 0 off)
+//   tremor_water_bands 0..2      Sunshine distance bands: clear near, reflection band mid,
+//                                thresholded sparkle far (default 1, 0 off, 2 strong)
 //   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium (default), 2 High; recompiles shaders
 //
 // Passes 2 and 3 of the program shaders below are extra textures for the program (s_hmap, s_shore), not
