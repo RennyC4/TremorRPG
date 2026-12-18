@@ -29,7 +29,7 @@
 //   sendevent AreaUndelete "ff"   rev, area_id (tombstone block spliced
 //                back at its original position, entity respawned)
 //   CSQC_AREA (55): string ack, string files_csv, float rev,
-//                byte chunk_index, byte chunk_count, byte count, then per
+//                short chunk_index, short chunk_count, byte count, then per
 //                ent: float area_id, byte file_id, string classname,
 //                coord x/y/z (live origin if spawned, else record),
 //                float pitch, float yaw, float roll,
@@ -57,12 +57,26 @@
 #define AREA_FILES 7
 #define AREA_MAX 512 // ~71 ents in the current files; each record is ~16 globals, keep the table lean
 #define AREA_CHUNK 16
-// sv.multicast is a 2900-byte sizebuf in FTE (SZ_GetSpace overflow aborts
-// the engine). Keep every list packet well under that, including the
-// truncation note added to long keys and the ack/files header.
-#define AREA_PACKET_BUDGET 2600
-#define AREA_WIRE_KEYS 1024
-#define AREA_WIRE_ACK 1200
+// FTE reliable/backbuf messages are capped at ~1024-1200 bytes including
+// the QW svcfte_cgamepacket wrapper. Keep every list packet under 1000
+// bytes (conservative wire accounting below), truncate long keys/ack text
+// so even one maximum-size record + the chunk-0 header fits, and pace at
+// most ONE list chunk per client per server frame: injecting more than one
+// large reliable packet per frame grows the 16-entry backbuf queue faster
+// than the engine drains it (one per send) and drops the client.
+#define AREA_PACKET_BUDGET 1000
+#define AREA_WIRE_KEYS 640
+#define AREA_WIRE_CLASS 64
+#define AREA_WIRE_ACK 96
+// Conservative per-packet/per-record wire-size constants (see
+// Area_ListHeaderBytes / Area_WireRecBytes): 32 covers SVC+event, the
+// extra 2-byte svcfte_cgamepacket_sized wrapper, a possible 2-byte split
+// wrapper, rev float, shorts/byte and a little margin; 36 covers a
+// record's float/byte/coords/floats/byte fixed fields plus both string
+// NUL terminators and margin. Coordinates are budgeted as 4-byte floats
+// even though QW may use 2-byte coords.
+#define AREA_LIST_HEADER_BASE 32
+#define AREA_REC_BASE 36
 
 typedef struct
 {
@@ -367,27 +381,64 @@ string(string keys) Area_WireKeys =
 	return keys;
 };
 
-// Chunked by count AND bytes (keys text rides per ent; a hand-edited
-// block can carry arbitrarily long keys). Per-ent keys truncate for the
-// wire at AREA_WIRE_KEYS and the packet budget stays below the engine's
-// multicast sizebuf limit. Gate refusals (developer off / not overworld,
-// reachable by any live client) send only the ack + an EMPTY list: no
-// area data leak, no one-event-to-many-packets amplification. See
-// Placed_SendList.
-void(entity player, string ack) Area_SendList =
+float(area_rec_t *rec) Area_WireRecBytes =
+{
+	float clen;
+	clen = strlen(rec->classname);
+	if (clen > AREA_WIRE_CLASS)
+		clen = AREA_WIRE_CLASS;
+	return AREA_REC_BASE + clen + strlen(Area_WireKeys(rec->keys));
+};
+
+float(string ack, string csv) Area_ListHeaderBytes =
+{
+	return AREA_LIST_HEADER_BASE + strlen(ack) + 1 + strlen(csv) + 1;
+};
+
+float(string ack, string csv, float total) Area_ListChunks =
 {
 	float chunks;
-	float c;
-	float i;
-	float n;
 	float idx;
+	float n;
 	float bytes;
 	float size;
+
+	chunks = 0;
+	idx = 0;
+	while (idx < total)
+	{
+		bytes = Area_ListHeaderBytes((chunks == 0) ? ack : "", csv);
+		n = 0;
+		while (idx + n < total && n < AREA_CHUNK)
+		{
+			size = Area_WireRecBytes(&area_recs[idx + n]);
+			if (n > 0 && bytes + size > AREA_PACKET_BUDGET)
+				break;
+			n++;
+			bytes += size;
+		}
+		if (n == 0)
+			n = 1; // caps above should make this impossible; never stall the loop
+		idx += n;
+		chunks++;
+	}
+	if (chunks < 1)
+		chunks = 1; // empty list still sends one ack/metadata chunk
+	return chunks;
+};
+
+// Arm a paced list transfer. No packet is written here: Editor_ListPump
+// (StartFrame, one chunk per client per frame) drains it so a large list
+// cannot overflow the client's reliable message buffer or rotate more than
+// one extra backbuf entry per frame. A newer request simply replaces the
+// pending snapshot; if area_rev changes mid-transfer the pump restarts at
+// chunk 0 so the client never mixes two revisions. Gate refusals
+// (developer off / not overworld, reachable by any live client) arm an
+// EMPTY list: no area data leak, no one-event-to-many-packets
+// amplification. See Placed_SendList.
+void(entity player, string ack) Area_SendList =
+{
 	float total;
-	float flags;
-	area_rec_t *rec;
-	vector org;
-	string keys;
 	string csv;
 	if (!Net_IsClient(player))
 		return;
@@ -400,72 +451,152 @@ void(entity player, string ack) Area_SendList =
 		total = 0;
 		csv = "";
 	}
-	chunks = 1;
-	n = 0;
-	bytes = strlen(ack) + strlen(csv) + 24;
-	for (i = 0; i < total; i++)
+	player.area_list_ack = ack;
+	player.area_list_csv = csv;
+	player.area_list_total = total;
+	player.area_list_rev = area_rev;
+	player.area_list_chunk = 0;
+	player.area_list_idx = 0;
+	player.area_list_chunks = Area_ListChunks(ack, csv, total);
+	player.area_list_active = TRUE;
+};
+
+// Send at most one CSQC_AREA chunk for this player. Returns TRUE if a
+// packet was written.
+float(entity player) Area_SendChunk =
+{
+	float c;
+	float n;
+	float i;
+	float idx;
+	float total;
+	float chunks;
+	float bytes;
+	float size;
+	float flags;
+	area_rec_t *rec;
+	vector org;
+	string ack;
+	string csv;
+	string keys;
+
+	if (!player.area_list_active)
+		return FALSE;
+
+	// Data changed under a paced transfer (mutation / disk reload):
+	// restart from chunk 0 against the current revision.
+	if (player.area_list_rev != area_rev)
 	{
-		size = 64 + strlen(Area_WireKeys(area_recs[i].keys)) + min(strlen(area_recs[i].classname), 64);
-		if (n >= AREA_CHUNK || (n > 0 && bytes + size > AREA_PACKET_BUDGET))
+		total = area_count;
+		csv = Area_FilesCsv();
+		if (cvar("developer") <= 0 || !Area_IsOverworld())
 		{
-			chunks++;
-			n = 0;
-			bytes = strlen(csv) + 24;
+			total = 0;
+			csv = "";
 		}
+		player.area_list_csv = csv;
+		player.area_list_total = total;
+		player.area_list_rev = area_rev;
+		player.area_list_chunk = 0;
+		player.area_list_idx = 0;
+		player.area_list_chunks = Area_ListChunks(player.area_list_ack, csv, total);
+	}
+
+	total = player.area_list_total;
+	csv = player.area_list_csv;
+	c = player.area_list_chunk;
+	idx = player.area_list_idx;
+	chunks = player.area_list_chunks;
+	if (c >= chunks)
+	{
+		player.area_list_active = FALSE;
+		return FALSE;
+	}
+	ack = (c == 0) ? player.area_list_ack : "";
+	bytes = Area_ListHeaderBytes(ack, csv);
+	n = 0;
+	while (idx + n < total && n < AREA_CHUNK)
+	{
+		size = Area_WireRecBytes(&area_recs[idx + n]);
+		if (n > 0 && bytes + size > AREA_PACKET_BUDGET)
+			break;
 		n++;
 		bytes += size;
 	}
-	idx = 0;
-	for (c = 0; c < chunks; c++)
+	if (n == 0 && idx < total)
+		n = 1; // invariant above should prevent this; guarantee progress
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_AREA);
+	WriteString(MSG_MULTICAST, ack);
+	WriteString(MSG_MULTICAST, csv);
+	WriteFloat(MSG_MULTICAST, player.area_list_rev);
+	WriteShort(MSG_MULTICAST, c);
+	WriteShort(MSG_MULTICAST, chunks);
+	WriteByte(MSG_MULTICAST, n);
+	for (i = 0; i < n; i++)
 	{
-		n = 0;
-		bytes = ((c == 0) ? strlen(ack) : 0) + strlen(csv) + 24;
-		while (idx + n < total && n < AREA_CHUNK)
+		rec = &area_recs[idx + i];
+		org = rec->org;
+		if (rec->ent)
 		{
-			size = 64 + strlen(Area_WireKeys(area_recs[idx + n].keys)) + min(strlen(area_recs[idx + n].classname), 64);
-			if (n > 0 && bytes + size > AREA_PACKET_BUDGET)
-				break;
-			n++;
-			bytes += size;
+			if (rec->ent != world)
+				org = rec->ent.origin;
 		}
-		msg_entity = player;
-		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-		WriteByte(MSG_MULTICAST, CSQC_AREA);
-		WriteString(MSG_MULTICAST, (c == 0) ? ack : "");
-		WriteString(MSG_MULTICAST, csv);
-		WriteFloat(MSG_MULTICAST, area_rev);
-		WriteByte(MSG_MULTICAST, c);
-		WriteByte(MSG_MULTICAST, chunks);
-		WriteByte(MSG_MULTICAST, n);
-		for (i = 0; i < n; i++)
+		flags = 0;
+		if (rec->readonly)
+			flags |= 1;
+		if (rec->deleted)
+			flags |= 2;
+		keys = Area_WireKeys(rec->keys);
+		WriteFloat(MSG_MULTICAST, rec->id);
+		WriteByte(MSG_MULTICAST, rec->file_id);
+		WriteString(MSG_MULTICAST, substring(rec->classname, 0, AREA_WIRE_CLASS));
+		WriteCoord(MSG_MULTICAST, org_x);
+		WriteCoord(MSG_MULTICAST, org_y);
+		WriteCoord(MSG_MULTICAST, org_z);
+		WriteFloat(MSG_MULTICAST, rec->ang.x);
+		WriteFloat(MSG_MULTICAST, rec->ang.y);
+		WriteFloat(MSG_MULTICAST, rec->ang.z);
+		WriteByte(MSG_MULTICAST, flags);
+		WriteString(MSG_MULTICAST, keys);
+	}
+	multicast('0 0 0', MULTICAST_ONE_R);
+
+	idx += n;
+	c++;
+	player.area_list_idx = idx;
+	player.area_list_chunk = c;
+	if (c >= chunks)
+		player.area_list_active = FALSE;
+	return TRUE;
+};
+
+// Called from StartFrame: drain paced editor list transfers, at most one
+// reliable list packet per client per frame (area first, then placed).
+void() Editor_ListPump =
+{
+	entity e;
+	float ct;
+	for (e = nextent(world); e; e = nextent(e))
+	{
+		ct = clienttype(e);
+		if (ct == CLIENTTYPE_NOTACLIENT)
+			break;
+		if (ct != CLIENTTYPE_REAL)
 		{
-			rec = &area_recs[idx + i];
-			org = rec->org;
-			if (rec->ent)
-			{
-				if (rec->ent != world)
-					org = rec->ent.origin;
-			}
-			flags = 0;
-			if (rec->readonly)
-				flags |= 1;
-			if (rec->deleted)
-				flags |= 2;
-			keys = Area_WireKeys(rec->keys);
-			WriteFloat(MSG_MULTICAST, rec->id);
-			WriteByte(MSG_MULTICAST, rec->file_id);
-			WriteString(MSG_MULTICAST, substring(rec->classname, 0, 64));
-			WriteCoord(MSG_MULTICAST, org_x);
-			WriteCoord(MSG_MULTICAST, org_y);
-			WriteCoord(MSG_MULTICAST, org_z);
-			WriteFloat(MSG_MULTICAST, rec->ang.x);
-			WriteFloat(MSG_MULTICAST, rec->ang.y);
-			WriteFloat(MSG_MULTICAST, rec->ang.z);
-			WriteByte(MSG_MULTICAST, flags);
-			WriteString(MSG_MULTICAST, keys);
+			// drop pending transfers for slots that disconnected / are connecting
+			e.area_list_active = FALSE;
+			e.area_list_ack = "";
+			e.area_list_csv = "";
+			e.placed_list_active = FALSE;
+			e.placed_list_ack = "";
+			continue;
 		}
-		multicast('0 0 0', MULTICAST_ONE_R);
-		idx += n;
+		if (Area_SendChunk(e))
+			continue;
+		Placed_SendChunk(e);
 	}
 };
 

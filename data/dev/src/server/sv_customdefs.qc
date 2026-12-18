@@ -296,8 +296,23 @@ void(entity p) Save_MarkHotbar =
 .float placed_id; // CSAddon live placement id (sv_placed.qc), 0 = not a placed entity
 .float placed_template; // palette template id for placed entities (sv_placed.qc)
 .float place_next; // flood limit for the Place* editor events (sv_placed.qc)
+.float placed_list_active; // paced CSQC_PLACED list transfer in flight (sv_placed.qc)
+.float placed_list_chunk; // next chunk index to send
+.float placed_list_chunks; // chunk count for this snapshot
+.float placed_list_idx; // next record index in this snapshot
+.float placed_list_total; // record count in this snapshot
+.float placed_list_rev; // placed_rev the snapshot was built from
+.string placed_list_ack; // chunk 0 ack text
 .float area_id; // CSAddon existing-entity edit id (sv_areaedit.qc), 0 = not an area .ent entity
 .float area_next; // flood limit for the Area* editor events, separate from Place* (sv_areaedit.qc)
+.float area_list_active; // paced CSQC_AREA list transfer in flight (sv_areaedit.qc)
+.float area_list_chunk;
+.float area_list_chunks;
+.float area_list_idx;
+.float area_list_total;
+.float area_list_rev;
+.string area_list_ack;
+.string area_list_csv;
 .float playtest; // TRUE while this client is a throwaway editor playtest character (sv_playtest.qc); never saved
 .vector playtest_org; // playtest spawn / death-respawn origin (sv_playtest.qc)
 .float playtest_next; // flood limit for the Playtest* editor events (sv_playtest.qc)

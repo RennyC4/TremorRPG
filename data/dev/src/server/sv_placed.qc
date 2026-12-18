@@ -42,7 +42,7 @@
 //   sendevent EditorTeleport "vv" origin, angles (developer + client gate
 //                only, NOT overworld-only: works in dungeons too; moves
 //                the editor body, acked by sprint "EditorTeleport ok")
-//   CSQC_PLACED: string ack, byte chunk_index, byte chunk_count,
+//   CSQC_PLACED: string ack, short chunk_index, short chunk_count,
 //                byte count, then per ent: float id, byte template,
 //                coord x/y/z (actual origin), float yaw, float pitch,
 //                float roll, string keys (inner .ent key text, inspector)
@@ -64,12 +64,24 @@
 #define PLACED_FILE "area_ents/elderfen/placed.ent"
 #define PLACED_MAX 1000
 #define PLACED_CHUNK 16 // keys text rides along per ent now; keep packets small
-// sv.multicast is a 2900-byte sizebuf in FTE (SZ_GetSpace overflow aborts
-// the engine). Keep every list packet well under that, including the
-// truncation note added to long keys and the ack header.
-#define PLACED_PACKET_BUDGET 2600
-#define PLACED_WIRE_KEYS 1024
-#define PLACED_WIRE_ACK 1200
+// FTE reliable/backbuf messages are capped at ~1024-1200 bytes including
+// the QW svcfte_cgamepacket wrapper. Keep every list packet under 1000
+// bytes (conservative wire accounting below), truncate long keys/ack text
+// so even one maximum-size record + header fits, and pace at most ONE
+// list chunk per client per server frame: injecting more than one large
+// reliable packet per frame grows the 16-entry backbuf queue faster than
+// the engine drains it (one per send) and drops the client. Shared pump
+// lives in sv_areaedit.qc (Editor_ListPump).
+#define PLACED_PACKET_BUDGET 1000
+#define PLACED_WIRE_KEYS 640
+#define PLACED_WIRE_ACK 96
+// Conservative wire-size constants: 24 covers SVC+event, the extra 2-byte
+// svcfte_cgamepacket_sized wrapper, a possible 2-byte split wrapper,
+// shorts/byte and margin; 34 covers a record's float/byte/coords/floats
+// fixed fields plus the keys NUL and margin. Coords budgeted as 4-byte
+// floats even though QW may use 2-byte coords.
+#define PLACED_LIST_HEADER_BASE 24
+#define PLACED_REC_BASE 34
 
 // Template ids MUST match ee_templates[] in client/csaddon/editor_ents.qc.
 // id 9 (set_prop) is deliberately not placeable live: set_prop spawns BSP
@@ -831,28 +843,59 @@ string(string keys) Placed_WireKeys =
 	return keys;
 };
 
-// Chunked by count AND bytes: keys text rides per ent, and a hand-edited
-// block can carry arbitrarily long keys, so 16 fat records could overflow
-// the reliable packet. Per-ent keys are truncated for the wire at
-// PLACED_WIRE_KEYS and the packet budget stays below the engine's
-// multicast sizebuf limit (the record/file keep the full text). When the
-// gate would refuse (developer off / not overworld) only the ack + an
-// EMPTY list is sent: gate refusals are reachable by any client on the
-// live server, and they must neither leak the placed set nor amplify one
-// small event into dozens of list packets.
-void(entity player, string ack) Placed_SendList =
+float(placed_rec_t *rec) Placed_WireRecBytes =
+{
+	return PLACED_REC_BASE + strlen(Placed_WireKeys(rec->keys));
+};
+
+float(string ack) Placed_ListHeaderBytes =
+{
+	return PLACED_LIST_HEADER_BASE + strlen(ack) + 1;
+};
+
+float(string ack, float total) Placed_ListChunks =
 {
 	float chunks;
-	float c;
-	float i;
-	float n;
 	float idx;
+	float n;
 	float bytes;
 	float size;
+
+	chunks = 0;
+	idx = 0;
+	while (idx < total)
+	{
+		bytes = Placed_ListHeaderBytes((chunks == 0) ? ack : "");
+		n = 0;
+		while (idx + n < total && n < PLACED_CHUNK)
+		{
+			size = Placed_WireRecBytes(&placed_recs[idx + n]);
+			if (n > 0 && bytes + size > PLACED_PACKET_BUDGET)
+				break;
+			n++;
+			bytes += size;
+		}
+		if (n == 0)
+			n = 1; // caps above should make this impossible; never stall the loop
+		idx += n;
+		chunks++;
+	}
+	if (chunks < 1)
+		chunks = 1; // empty list still sends one ack/metadata chunk
+	return chunks;
+};
+
+// Arm a paced list transfer (Editor_ListPump in sv_areaedit.qc sends at
+// most one reliable chunk per client per frame). A newer request replaces
+// the pending snapshot; if placed_rev changes mid-transfer the pump
+// restarts at chunk 0 so the client never mixes revisions. When the gate
+// would refuse (developer off / not overworld) an EMPTY list is armed:
+// gate refusals are reachable by any client on the live server, and they
+// must neither leak the placed set nor amplify one small event into dozens
+// of list packets.
+void(entity player, string ack) Placed_SendList =
+{
 	float total;
-	placed_rec_t *rec;
-	vector org;
-	string keys;
 	if (!Net_IsClient(player))
 		return;
 	if (strlen(ack) > PLACED_WIRE_ACK)
@@ -860,66 +903,107 @@ void(entity player, string ack) Placed_SendList =
 	total = placed_count;
 	if (cvar("developer") <= 0 || !Area_IsOverworld())
 		total = 0;
-	// first pass: chunk count under the byte budget
-	chunks = 1;
-	n = 0;
-	bytes = strlen(ack) + 16;
-	for (i = 0; i < total; i++)
+	player.placed_list_ack = ack;
+	player.placed_list_total = total;
+	player.placed_list_rev = placed_rev;
+	player.placed_list_chunk = 0;
+	player.placed_list_idx = 0;
+	player.placed_list_chunks = Placed_ListChunks(ack, total);
+	player.placed_list_active = TRUE;
+};
+
+// Send at most one CSQC_PLACED chunk for this player. Returns TRUE if a
+// packet was written.
+float(entity player) Placed_SendChunk =
+{
+	float c;
+	float n;
+	float i;
+	float idx;
+	float total;
+	float chunks;
+	float bytes;
+	float size;
+	placed_rec_t *rec;
+	vector org;
+	string ack;
+	string keys;
+
+	if (!player.placed_list_active)
+		return FALSE;
+
+	// Data changed under a paced transfer: restart from chunk 0.
+	if (player.placed_list_rev != placed_rev)
 	{
-		size = 48 + strlen(Placed_WireKeys(placed_recs[i].keys));
-		if (n >= PLACED_CHUNK || (n > 0 && bytes + size > PLACED_PACKET_BUDGET))
-		{
-			chunks++;
-			n = 0;
-			bytes = 16;
-		}
+		total = placed_count;
+		if (cvar("developer") <= 0 || !Area_IsOverworld())
+			total = 0;
+		player.placed_list_total = total;
+		player.placed_list_rev = placed_rev;
+		player.placed_list_chunk = 0;
+		player.placed_list_idx = 0;
+		player.placed_list_chunks = Placed_ListChunks(player.placed_list_ack, total);
+	}
+
+	total = player.placed_list_total;
+	c = player.placed_list_chunk;
+	idx = player.placed_list_idx;
+	chunks = player.placed_list_chunks;
+	if (c >= chunks)
+	{
+		player.placed_list_active = FALSE;
+		return FALSE;
+	}
+	ack = (c == 0) ? player.placed_list_ack : "";
+	bytes = Placed_ListHeaderBytes(ack);
+	n = 0;
+	while (idx + n < total && n < PLACED_CHUNK)
+	{
+		size = Placed_WireRecBytes(&placed_recs[idx + n]);
+		if (n > 0 && bytes + size > PLACED_PACKET_BUDGET)
+			break;
 		n++;
 		bytes += size;
 	}
-	idx = 0;
-	for (c = 0; c < chunks; c++)
+	if (n == 0 && idx < total)
+		n = 1; // invariant above should prevent this; guarantee progress
+
+	msg_entity = player;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_PLACED);
+	WriteString(MSG_MULTICAST, ack);
+	WriteShort(MSG_MULTICAST, c);
+	WriteShort(MSG_MULTICAST, chunks);
+	WriteByte(MSG_MULTICAST, n);
+	for (i = 0; i < n; i++)
 	{
-		// records in this chunk under the same budget
-		n = 0;
-		bytes = (c == 0) ? strlen(ack) + 16 : 16;
-		while (idx + n < total && n < PLACED_CHUNK)
+		rec = &placed_recs[idx + i];
+		org = rec->org;
+		if (rec->ent)
 		{
-			size = 48 + strlen(Placed_WireKeys(placed_recs[idx + n].keys));
-			if (n > 0 && bytes + size > PLACED_PACKET_BUDGET)
-				break;
-			n++;
-			bytes += size;
+			if (rec->ent != world)
+				org = rec->ent.origin;
 		}
-		msg_entity = player;
-		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-		WriteByte(MSG_MULTICAST, CSQC_PLACED);
-		WriteString(MSG_MULTICAST, (c == 0) ? ack : "");
-		WriteByte(MSG_MULTICAST, c);
-		WriteByte(MSG_MULTICAST, chunks);
-		WriteByte(MSG_MULTICAST, n);
-		for (i = 0; i < n; i++)
-		{
-			rec = &placed_recs[idx + i];
-			org = rec->org;
-			if (rec->ent)
-			{
-				if (rec->ent != world)
-					org = rec->ent.origin;
-			}
-			keys = Placed_WireKeys(rec->keys);
-			WriteFloat(MSG_MULTICAST, rec->id);
-			WriteByte(MSG_MULTICAST, rec->tmpl);
-			WriteCoord(MSG_MULTICAST, org_x);
-			WriteCoord(MSG_MULTICAST, org_y);
-			WriteCoord(MSG_MULTICAST, org_z);
-			WriteFloat(MSG_MULTICAST, rec->ang.y);
-			WriteFloat(MSG_MULTICAST, rec->ang.x);
-			WriteFloat(MSG_MULTICAST, rec->ang.z);
-			WriteString(MSG_MULTICAST, keys);
-		}
-		multicast('0 0 0', MULTICAST_ONE_R);
-		idx += n;
+		keys = Placed_WireKeys(rec->keys);
+		WriteFloat(MSG_MULTICAST, rec->id);
+		WriteByte(MSG_MULTICAST, rec->tmpl);
+		WriteCoord(MSG_MULTICAST, org_x);
+		WriteCoord(MSG_MULTICAST, org_y);
+		WriteCoord(MSG_MULTICAST, org_z);
+		WriteFloat(MSG_MULTICAST, rec->ang.y);
+		WriteFloat(MSG_MULTICAST, rec->ang.x);
+		WriteFloat(MSG_MULTICAST, rec->ang.z);
+		WriteString(MSG_MULTICAST, keys);
 	}
+	multicast('0 0 0', MULTICAST_ONE_R);
+
+	idx += n;
+	c++;
+	player.placed_list_idx = idx;
+	player.placed_list_chunk = c;
+	if (c >= chunks)
+		player.placed_list_active = FALSE;
+	return TRUE;
 };
 
 // Gate shared by every placement op. Returns "" if allowed, else the reason.

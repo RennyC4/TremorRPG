@@ -18,6 +18,7 @@ void() spawn_daynight;
 void() spawn_cleanup;
 void() Quest_LoadAll;
 void() Weather_Init; // sv_weather.qc
+void() Editor_ListPump; // sv_areaedit.qc: paced CSQC_AREA / CSQC_PLACED list sender
 
 // developer > 0 implies sv_cheats 1 (local editing only; the live server
 // never runs developer). Engine sv_cheats is CVAR_MAPLATCH (sv_ccmds.c):
@@ -50,6 +51,7 @@ void() StartFrame =
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
 	SpinDown_Frame(); // slow the tick rate while nobody is connected (sv_spindown.qc)
+	Editor_ListPump(); // at most one reliable editor-list chunk per client per frame
 };
 
 // Send SSQC values to CSQC. STAT_GUID / STAT_LEVITATE are no longer registered: no client code read

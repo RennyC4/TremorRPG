@@ -2504,15 +2504,16 @@ void() ee_parse_placed =
 	local string ack;
 	local int chunk, chunks, count, i, hashpos, newid, store, complete;
 	ack = readstring();
-	chunk = readbyte();
-	chunks = readbyte();
+	chunk = readshort();
+	chunks = readshort();
 	count = readbyte();
-	//chunk bounds: server sends ceil(n/16) chunks (not count-capped; byte max 255),
-	//in order on the reliable channel. Anything else is a corrupt/stale
-	//packet: still read every record (stream sync), store nothing, and never
-	//prune the selection against a partial list.
+	//chunk bounds: server packs records by wire bytes (16 max per chunk,
+	//short chunk/count; up to 1000 records can need >255 chunks), in
+	//order on the reliable channel. Anything else is a corrupt/stale
+	//packet: still read every record (stream sync), store nothing, and
+	//never prune the selection against a partial list.
 	store = TRUE;
-	if (chunks < 1 || chunks > 255 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
+	if (chunks < 1 || chunks > 32767 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
 		store = FALSE;
 	if (store)
 	{
@@ -3027,13 +3028,13 @@ void() ee_parse_area =
 	ack = readstring();
 	csv = readstring();
 	rev_in = readfloat();
-	chunk = readbyte();
-	chunks = readbyte();
+	chunk = readshort();
+	chunks = readshort();
 	count = readbyte();
 	//chunk bounds/sequencing as ee_parse_placed; rev only from chunk 0
 	//so a stale later chunk cannot roll the rev backwards
 	store = TRUE;
-	if (chunks < 1 || chunks > 255 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
+	if (chunks < 1 || chunks > 32767 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
 		store = FALSE;
 	if (store)
 	{
