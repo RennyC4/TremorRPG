@@ -286,10 +286,23 @@ void() monster_ai_attack =
 float(entity e, vector pos) Monster_CanStepTo =
 {
     tracebox(pos + '0 0 18', e.mins, e.maxs, pos - '0 0 48', MOVE_NORMAL, e);
+    // A player/monster standing on the monster's own head overlaps the raised start box. Ignore
+    // non-world solids in that case: the floor check is about terrain/static geometry, not the
+    // character riding above.
+    if (trace_startsolid && trace_ent != world)
+        tracebox(pos + '0 0 18', e.mins, e.maxs, pos - '0 0 48', MOVE_NOMONSTERS, e);
     if (trace_startsolid)
         return TRUE; // the box already touches the floor (uphill side of a slope)
     if (trace_fraction >= 1)
-        return FALSE; // no floor in reach: ledge / hole
+    {
+        // No floor in reach: normally a ledge / hole. But if this monster is currently perched on
+        // a non-world entity (a player or another monster), let it step off and drop instead of
+        // freezing on top of that entity forever.
+        tracebox(e.origin, e.mins, e.maxs, e.origin - '0 0 2', MOVE_NORMAL, e);
+        if (!trace_startsolid && trace_fraction < 1 && trace_ent != world)
+            return TRUE;
+        return FALSE;
+    }
     if (e.waterlevel < 2)
     {
         vector floor_pos = [pos_x, pos_y, trace_endpos_z];
@@ -325,6 +338,12 @@ void(entity e) Monster_SnapToGround =
 
     tracebox(e.origin + '0 0 16', e.mins, e.maxs, e.origin - '0 0 128', MOVE_NORMAL, e);
 
+    // A character standing on the monster's head overlaps the raised start box above its feet.
+    // That is not terrain: retry against world/static geometry only so the entity above cannot
+    // latch the monster to the ground (or freeze it mid-air while someone lands on it).
+    if (trace_startsolid && trace_ent != world)
+        tracebox(e.origin + '0 0 16', e.mins, e.maxs, e.origin - '0 0 128', MOVE_NOMONSTERS, e);
+
     if (trace_startsolid)
     {
         // The trace starts inside the terrain: the uphill side of a slope under the 32x32 box. The
@@ -339,11 +358,25 @@ void(entity e) Monster_SnapToGround =
 
     if (trace_fraction < 1)
     {
-        setorigin(e, trace_endpos);
+        // Resting on another movable entity (player/monster/box): keep the same separation gap
+        // player physics uses, so the lower entity's traces do not start on its solid lower face.
+        vector snaporg = trace_endpos;
+        float on_entity = (trace_ent != world);
+        if (on_entity)
+            snaporg_z = snaporg_z + PM_ENTITY_GAP;
+        setorigin(e, snaporg);
         e.flags |= FL_ONGROUND;
         e.velocity_z = 0;
-        e.ai_snap_origin = e.origin;
-        e.ai_snap_valid = TRUE;
+        if (on_entity)
+        {
+            // Do not cache: the supporting entity can move or walk away under us.
+            e.ai_snap_valid = FALSE;
+        }
+        else
+        {
+            e.ai_snap_origin = e.origin;
+            e.ai_snap_valid = TRUE;
+        }
         return;
     }
 

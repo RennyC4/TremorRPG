@@ -33,6 +33,12 @@
 
 #define PM_MAXCLIPPLANES 5
 
+// Gap kept above non-world solids (players, monsters, other entities) when landing or resting on
+// them. FTE's box hull treats the upper face as empty at exact contact but the lower face as solid,
+// so two boxes resting exactly touch make the lower box's traces start solid and freeze it.
+// Lifting the upper box by one network quantum keeps both boxes' traces clear.
+#define PM_ENTITY_GAP 0.25
+
 #define PM_GROUND_NONE 0
 #define PM_GROUND_WALK 1
 #define PM_GROUND_SLIDE 2
@@ -346,6 +352,67 @@ void(entity e) PM_Unstick =
 	}
 };
 
+// Free the player from an overlap with a non-world solid (a monster/player landing on their head,
+// a monster rising into their feet, a noclip enemy passing through). PM_Unstick only resolves world
+// overlap; without this, a trace that starts inside another character reports allsolid and the
+// player's velocity is zeroed forever. Search straight up (penetration from below) then horizontally
+// (an entity standing on the player's head, where lifting would only push further into it), always
+// verifying the path does not cross world geometry and the destination is free of everything.
+void(entity e) PM_UnstickEntity =
+{
+	tracebox(e.origin, e.mins, e.maxs, e.origin, MOVE_NORMAL, e);
+	if (!trace_startsolid)
+		return;
+
+	float dist = PM_ENTITY_GAP;
+	float d;
+	float ang;
+	vector dir;
+	vector tryorg;
+
+	while (dist <= 64)
+	{
+		for (d = 0; d < 9; d++)
+		{
+			if (d == 0)
+				dir = '0 0 1';
+			else
+			{
+				ang = (d - 1) * 45 * 0.0174533;
+				dir = [cos(ang), sin(ang), 0];
+			}
+
+			tryorg = e.origin + dir * dist;
+			// Reachable through empty world space (do not teleport through walls/terrain)
+			tracebox(e.origin, e.mins, e.maxs, tryorg, MOVE_NOMONSTERS, e);
+			if (!trace_startsolid)
+			{
+				if (trace_fraction == 1)
+				{
+					// And free of entities at the destination
+					tracebox(tryorg, e.mins, e.maxs, tryorg, MOVE_NORMAL, e);
+					if (!trace_startsolid)
+					{
+						e.origin = tryorg;
+						e.pm_safeorigin = tryorg;
+						e.pm_safemins = e.mins;
+						e.pm_safemaxs = e.maxs;
+						e.pm_safevalid = TRUE;
+						return;
+					}
+				}
+			}
+		}
+
+		if (dist < 16)
+			dist = dist * 2; // 0.25, 0.5, 1, 2, 4, 8, 16
+		else if (dist < 32)
+			dist = 32;
+		else
+			dist = dist + 8; // 40, 48, 56, 64
+	}
+};
+
 // How hard a landing on a surface is, for fall damage: the speed straight into it. Landing on a slide
 // surface also counts half of the speed along it above the top slide speed, so a long drop onto a steep
 // slope still hurts (less than onto flat ground), while stepping or jumping onto one doesn't.
@@ -385,7 +452,21 @@ float(entity e, float dt) PM_SlideMove =
 		if (e.velocity == '0 0 0')
 			break;
 
-		tracebox(e.origin, e.mins, e.maxs, e.origin + e.velocity * time_left, MOVE_NORMAL, e);
+		float unstick_tried = FALSE;
+		float attempt = 0;
+		while (attempt < 2)
+		{
+			tracebox(e.origin, e.mins, e.maxs, e.origin + e.velocity * time_left, MOVE_NORMAL, e);
+			if (!trace_startsolid)
+				break;
+			if (trace_ent == world)
+				break;
+			if (unstick_tried)
+				break;
+			unstick_tried = TRUE;
+			PM_UnstickEntity(e);
+			attempt = attempt + 1;
+		}
 
 		if (trace_allsolid)
 		{
@@ -404,7 +485,13 @@ float(entity e, float dt) PM_SlideMove =
 			break;
 
 		if (trace_plane_normal_z >= pm_maxslope)
+		{
 			blocked |= 1;
+			// Resting on a player/monster/prop: keep a small gap so the lower box's box trace does
+			// not start on its lower (solid) face and freeze its movement.
+			if (trace_ent != world)
+				e.origin_z = e.origin_z + PM_ENTITY_GAP;
+		}
 		else
 			blocked |= 2;
 
@@ -517,6 +604,8 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 		return;
 	}
 	e.origin = trace_endpos;
+	if (trace_ent != world)
+		e.origin_z = e.origin_z + PM_ENTITY_GAP;
 
 	// only step onto something walkable (looked at properly, not just the edge the box landed on)
 	if (PM_GroundTrace(e, 2) != PM_GROUND_WALK)
@@ -813,6 +902,8 @@ void(entity e) Tremor_PlayerPhysics =
 		{
 			vector beforesnap = e.origin;
 			e.origin = trace_endpos;
+			if (trace_ent != world)
+				e.origin_z = e.origin_z + PM_ENTITY_GAP;
 			if (PM_GroundTrace(e, 2) == PM_GROUND_NONE)
 				e.origin = beforesnap; // a cliff edge: nothing to stand or slide on there, fall
 		}
