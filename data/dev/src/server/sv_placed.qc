@@ -479,12 +479,17 @@ void(entity player, string ack) Placed_SendList =
 };
 
 // Gate shared by every placement op. Returns "" if allowed, else the reason.
+// NOTE: no classname/loggedin check here, unlike gameplay CSEv handlers.
+// Local editing runs with server developer > 0, and PutClientInServer
+// returns immediately in developer mode (sv_player.qc), so PlayerSpawn
+// never runs: the editor client keeps its engine-default classname and
+// loggedin == 0. Requiring "player"/loggedin made placement impossible
+// in exactly the setup it exists for ("Placed: not a player"). The trust
+// boundary is server developer (never on live) + a real client sender.
 string(entity player) Placed_Gate =
 {
-	if (player.classname != "player")
+	if (!Net_IsClient(player))
 		return "Placed: not a player";
-	if (!player.loggedin)
-		return "Placed: log in first";
 	if (cvar("developer") <= 0)
 		return "Placed: server developer is 0 (local editing only)";
 	if (!Area_IsOverworld())
@@ -570,11 +575,8 @@ void(float tmpl, vector org, float yaw) CSEv_PlaceEnt_fvf =
 		Placed_SendList(self, "Placed: origin out of bounds");
 		return;
 	}
-	if (vlen(org - self.origin) > 4000)
-	{
-		Placed_SendList(self, "Placed: too far from you (4000u max)");
-		return;
-	}
+	// no distance-from-body check: editor camera flies independently of the
+	// unspawned developer body; Placed_OrgOk bounds + developer gate apply
 	if (placed_count >= PLACED_MAX)
 	{
 		Placed_SendList(self, "Placed: placed.ent is full (1000)");
@@ -627,11 +629,8 @@ void(float id, vector org, float yaw) CSEv_PlaceMove_fvf =
 		Placed_SendList(self, "Placed: origin out of bounds");
 		return;
 	}
-	if (vlen(org - self.origin) > 4000)
-	{
-		Placed_SendList(self, "Placed: too far from you (4000u max)");
-		return;
-	}
+	// no distance-from-body check: editor camera flies independently of the
+	// unspawned developer body; Placed_OrgOk bounds + developer gate apply
 	rec->org = org;
 	rec->yaw = Placed_NormYaw(yaw);
 	Placed_DespawnRec(rec);
