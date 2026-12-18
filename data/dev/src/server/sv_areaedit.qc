@@ -57,6 +57,12 @@
 #define AREA_FILES 7
 #define AREA_MAX 512 // ~71 ents in the current files; each record is ~16 globals, keep the table lean
 #define AREA_CHUNK 16
+// sv.multicast is a 2900-byte sizebuf in FTE (SZ_GetSpace overflow aborts
+// the engine). Keep every list packet well under that, including the
+// truncation note added to long keys and the ack/files header.
+#define AREA_PACKET_BUDGET 2600
+#define AREA_WIRE_KEYS 1024
+#define AREA_WIRE_ACK 1200
 
 typedef struct
 {
@@ -354,11 +360,20 @@ string() Area_FilesCsv =
 	return s;
 };
 
+string(string keys) Area_WireKeys =
+{
+	if (strlen(keys) > AREA_WIRE_KEYS)
+		keys = strcat(substring(keys, 0, AREA_WIRE_KEYS), "\n// (keys truncated for list packet)\n");
+	return keys;
+};
+
 // Chunked by count AND bytes (keys text rides per ent; a hand-edited
 // block can carry arbitrarily long keys). Per-ent keys truncate for the
-// wire at 4096. Gate refusals (developer off / not overworld, reachable
-// by any live client) send only the ack + an EMPTY list: no area data
-// leak, no one-event-to-many-packets amplification. See Placed_SendList.
+// wire at AREA_WIRE_KEYS and the packet budget stays below the engine's
+// multicast sizebuf limit. Gate refusals (developer off / not overworld,
+// reachable by any live client) send only the ack + an EMPTY list: no
+// area data leak, no one-event-to-many-packets amplification. See
+// Placed_SendList.
 void(entity player, string ack) Area_SendList =
 {
 	float chunks;
@@ -376,6 +391,8 @@ void(entity player, string ack) Area_SendList =
 	string csv;
 	if (!Net_IsClient(player))
 		return;
+	if (strlen(ack) > AREA_WIRE_ACK)
+		ack = substring(ack, 0, AREA_WIRE_ACK);
 	total = area_count;
 	csv = Area_FilesCsv();
 	if (cvar("developer") <= 0 || !Area_IsOverworld())
@@ -388,8 +405,8 @@ void(entity player, string ack) Area_SendList =
 	bytes = strlen(ack) + strlen(csv) + 24;
 	for (i = 0; i < total; i++)
 	{
-		size = 64 + min(strlen(area_recs[i].keys), 4096) + min(strlen(area_recs[i].classname), 64);
-		if (n >= AREA_CHUNK || (n > 0 && bytes + size > 7000))
+		size = 64 + strlen(Area_WireKeys(area_recs[i].keys)) + min(strlen(area_recs[i].classname), 64);
+		if (n >= AREA_CHUNK || (n > 0 && bytes + size > AREA_PACKET_BUDGET))
 		{
 			chunks++;
 			n = 0;
@@ -405,8 +422,8 @@ void(entity player, string ack) Area_SendList =
 		bytes = ((c == 0) ? strlen(ack) : 0) + strlen(csv) + 24;
 		while (idx + n < total && n < AREA_CHUNK)
 		{
-			size = 64 + min(strlen(area_recs[idx + n].keys), 4096) + min(strlen(area_recs[idx + n].classname), 64);
-			if (n > 0 && bytes + size > 7000)
+			size = 64 + strlen(Area_WireKeys(area_recs[idx + n].keys)) + min(strlen(area_recs[idx + n].classname), 64);
+			if (n > 0 && bytes + size > AREA_PACKET_BUDGET)
 				break;
 			n++;
 			bytes += size;
@@ -434,9 +451,7 @@ void(entity player, string ack) Area_SendList =
 				flags |= 1;
 			if (rec->deleted)
 				flags |= 2;
-			keys = rec->keys;
-			if (strlen(keys) > 4096)
-				keys = strcat(substring(keys, 0, 4096), "\n// (keys truncated for list packet)\n");
+			keys = Area_WireKeys(rec->keys);
 			WriteFloat(MSG_MULTICAST, rec->id);
 			WriteByte(MSG_MULTICAST, rec->file_id);
 			WriteString(MSG_MULTICAST, substring(rec->classname, 0, 64));

@@ -64,6 +64,12 @@
 #define PLACED_FILE "area_ents/elderfen/placed.ent"
 #define PLACED_MAX 1000
 #define PLACED_CHUNK 16 // keys text rides along per ent now; keep packets small
+// sv.multicast is a 2900-byte sizebuf in FTE (SZ_GetSpace overflow aborts
+// the engine). Keep every list packet well under that, including the
+// truncation note added to long keys and the ack header.
+#define PLACED_PACKET_BUDGET 2600
+#define PLACED_WIRE_KEYS 1024
+#define PLACED_WIRE_ACK 1200
 
 // Template ids MUST match ee_templates[] in client/csaddon/editor_ents.qc.
 // id 9 (set_prop) is deliberately not placeable live: set_prop spawns BSP
@@ -818,14 +824,22 @@ void() Placed_Load =
 	Placed_ParseText(data);
 };
 
+string(string keys) Placed_WireKeys =
+{
+	if (strlen(keys) > PLACED_WIRE_KEYS)
+		keys = strcat(substring(keys, 0, PLACED_WIRE_KEYS), "\n// (keys truncated for list packet)\n");
+	return keys;
+};
+
 // Chunked by count AND bytes: keys text rides per ent, and a hand-edited
 // block can carry arbitrarily long keys, so 16 fat records could overflow
-// the reliable packet. Per-ent keys are truncated for the wire at 4096
-// (the record/file keep the full text). When the gate would refuse
-// (developer off / not overworld) only the ack + an EMPTY list is sent:
-// gate refusals are reachable by any client on the live server, and they
-// must neither leak the placed set nor amplify one small event into
-// dozens of list packets.
+// the reliable packet. Per-ent keys are truncated for the wire at
+// PLACED_WIRE_KEYS and the packet budget stays below the engine's
+// multicast sizebuf limit (the record/file keep the full text). When the
+// gate would refuse (developer off / not overworld) only the ack + an
+// EMPTY list is sent: gate refusals are reachable by any client on the
+// live server, and they must neither leak the placed set nor amplify one
+// small event into dozens of list packets.
 void(entity player, string ack) Placed_SendList =
 {
 	float chunks;
@@ -841,6 +855,8 @@ void(entity player, string ack) Placed_SendList =
 	string keys;
 	if (!Net_IsClient(player))
 		return;
+	if (strlen(ack) > PLACED_WIRE_ACK)
+		ack = substring(ack, 0, PLACED_WIRE_ACK);
 	total = placed_count;
 	if (cvar("developer") <= 0 || !Area_IsOverworld())
 		total = 0;
@@ -850,8 +866,8 @@ void(entity player, string ack) Placed_SendList =
 	bytes = strlen(ack) + 16;
 	for (i = 0; i < total; i++)
 	{
-		size = 48 + min(strlen(placed_recs[i].keys), 4096);
-		if (n >= PLACED_CHUNK || (n > 0 && bytes + size > 7000))
+		size = 48 + strlen(Placed_WireKeys(placed_recs[i].keys));
+		if (n >= PLACED_CHUNK || (n > 0 && bytes + size > PLACED_PACKET_BUDGET))
 		{
 			chunks++;
 			n = 0;
@@ -868,8 +884,8 @@ void(entity player, string ack) Placed_SendList =
 		bytes = (c == 0) ? strlen(ack) + 16 : 16;
 		while (idx + n < total && n < PLACED_CHUNK)
 		{
-			size = 48 + min(strlen(placed_recs[idx + n].keys), 4096);
-			if (n > 0 && bytes + size > 7000)
+			size = 48 + strlen(Placed_WireKeys(placed_recs[idx + n].keys));
+			if (n > 0 && bytes + size > PLACED_PACKET_BUDGET)
 				break;
 			n++;
 			bytes += size;
@@ -890,9 +906,7 @@ void(entity player, string ack) Placed_SendList =
 				if (rec->ent != world)
 					org = rec->ent.origin;
 			}
-			keys = rec->keys;
-			if (strlen(keys) > 4096)
-				keys = strcat(substring(keys, 0, 4096), "\n// (keys truncated for list packet)\n");
+			keys = Placed_WireKeys(rec->keys);
 			WriteFloat(MSG_MULTICAST, rec->id);
 			WriteByte(MSG_MULTICAST, rec->tmpl);
 			WriteCoord(MSG_MULTICAST, org_x);

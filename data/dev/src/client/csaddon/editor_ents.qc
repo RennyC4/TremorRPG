@@ -2507,12 +2507,12 @@ void() ee_parse_placed =
 	chunk = readbyte();
 	chunks = readbyte();
 	count = readbyte();
-	//chunk bounds: server sends ceil(n/16) chunks (n<=1000), in order on
-	//the reliable channel. Anything else is a corrupt/stale packet:
-	//still read every record (stream sync), store nothing, and never
+	//chunk bounds: server sends ceil(n/16) chunks (not count-capped; byte max 255),
+	//in order on the reliable channel. Anything else is a corrupt/stale
+	//packet: still read every record (stream sync), store nothing, and never
 	//prune the selection against a partial list.
 	store = TRUE;
-	if (chunks < 1 || chunks > 64 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
+	if (chunks < 1 || chunks > 255 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
 		store = FALSE;
 	if (store)
 	{
@@ -3033,7 +3033,7 @@ void() ee_parse_area =
 	//chunk bounds/sequencing as ee_parse_placed; rev only from chunk 0
 	//so a stale later chunk cannot roll the rev backwards
 	store = TRUE;
-	if (chunks < 1 || chunks > 32 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
+	if (chunks < 1 || chunks > 255 || chunk < 0 || chunk >= chunks || count < 0 || count > 255)
 		store = FALSE;
 	if (store)
 	{
