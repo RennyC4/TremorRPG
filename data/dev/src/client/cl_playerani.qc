@@ -422,12 +422,16 @@ void() OtherPlayer_Anistate =
 
 	else if (self.anistate == ANISTATE_PARRY)
 	{
-		SetOtherPlayerAnim(frameforname(self.modelindex, "Parry"), ANISTATE_PARRY, ANIM_PARRY);
-
-		makevectors(self.angles);
-		pointparticles(PART_PARRY,
-			self.origin + v_forward * 32 + v_up * self.view_ofs_z);
-
+		// One burst per parry: this branch runs every frame for the whole parry state
+		// (~0.75s), so spawning unconditionally emitted a full effect each frame.
+		float parryframe = frameforname(self.modelindex, "Parry");
+		if (self.frame != parryframe)
+		{
+			makevectors(self.angles);
+			pointparticles(PART_PARRY,
+				self.origin + v_forward * 32 + v_up * self.view_ofs_z);
+		}
+		SetOtherPlayerAnim(parryframe, ANISTATE_PARRY, ANIM_PARRY);
 		speed = 1.25;
 	}
 
