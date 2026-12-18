@@ -70,6 +70,7 @@ void() Water_Init =
 	registercvar("tremor_water_sun", "0.45 0.25 0.85");
 	registercvar("tremor_water_rough", "0");
 	registercvar("tremor_water_alpha", "0.6");
+	registercvar("tremor_water_sparkle", "1"); // distant glints (High): 0 off, 1 default, 2 strong
 	registercvar("tremor_water_phase", "0");
 	registercvar("tremor_water_foamphase", "0");
 	registercvar("tremor_water_time", "0");

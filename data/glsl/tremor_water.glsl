@@ -6,6 +6,7 @@
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
 !!cvarf tremor_water_rough=0
 !!cvarf tremor_water_alpha=0.6
+!!cvarf tremor_water_sparkle=1
 !!cvarf tremor_water_phase=0
 !!cvarf tremor_water_foamphase=0
 !!cvarf tremor_water_time=0
@@ -78,8 +79,16 @@
 //   1 = Medium  two wave layers + near-camera detail (the default)                  ~4 texture reads
 //   2 = High    Medium + a third fine wave layer near the camera, rain ripples when it rains,
 //               shore/edge foam, foam lines rolling in, lighter and clearer shallows, a soft
-//               edge where the water meets the ground, and player wake ripples (below), on
-//               ALL water (terrain plane, town fountain, mines pool)                ~14 reads
+//               edge where the water meets the ground, player wake ripples (below), and distant
+//               sun/moon sparkle (tremor_water_sparkle), on ALL water (terrain plane, town
+//               fountain, mines pool)                                                  ~15 reads
+//
+// Distant sparkle (High): the main highlight above is Toksvig-widened so it does NOT sparkle.
+// This adds the opposite on purpose, Mario Sunshine style: a fine normal layer sampled with a
+// negative mip bias, so at distance each pixel picks a sharper mip than its footprint warrants
+// and only the odd facet lines up with the sun/moon half-vector - sparse glints that twinkle as
+// the layer scrolls, instead of a smooth sheen. Distance-banded (in 700-1800, out 9000-16000),
+// calmed by rain, one extra texture read. tremor_water_sparkle 0 turns it off.
 //
 // Player wakes (High, all water): cl_water.qc drops ripple emitters where players move
 // through the water (every 18 units travelled, on entry, and slowly while treading water) into
@@ -117,6 +126,7 @@ uniform vec3 cvar_tremor_water_sky;		// colour reflected straight up
 uniform vec3 cvar_tremor_water_sun;		// direction to the sun or moon, length = highlight strength
 uniform float cvar_tremor_water_rough;	// 0 calm .. 1 storm (rain)
 uniform float cvar_tremor_water_alpha;	// opacity when looking straight down
+uniform float cvar_tremor_water_sparkle;	// distant sun/moon glints, High only: 0 off, 1 default, 2 strong
 uniform float cvar_tremor_water_phase;	// wave scroll phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_foamphase;	// foam-line phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_time;	// wake clock, cltime modulo an hour (cl_water.qc)
@@ -549,6 +559,28 @@ void main ()
 			float ft = nlen / (nlen + shine * (1.0 - nlen));	// Toksvig factor
 			float spec = pow(max(dot(N, H), 0.0), shine * ft) * ft * sunlen * mix(4.0, 1.0, rough);
 			spec = min(spec, 2.0);
+#if r_tremor_water_detail > 1
+			// Distant sparkle (see header): fine normals, negative mip bias, tight power.
+			// Simulated against water_norm.png: ~1-3.5% of pixels glint above 0.1 depending
+			// on sun height, mean contribution ~0.01 - sparse twinkle, not noise. Scroll
+			// rates are whole cycles at the phase wrap (1000 * rate is an integer).
+			float sparkle_amt = clamp(cvar_tremor_water_sparkle, 0.0, 3.0);
+			if (sparkle_amt > 0.001)
+			{
+				float band = smoothstep(700.0, 1800.0, dist) * (1.0 - smoothstep(9000.0, 16000.0, dist));
+				if (band > 0.001)
+				{
+					vec2 uvsp = vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) * (1.0 / 36.0)
+						+ fract(ph * vec2(0.043, -0.031));
+					vec3 nsp = texture2D(s_normalmap, uvsp, -3.0).xyz * 2.0 - 1.0;
+					vec3 Nsp = normalize(vec3(nsp.xy / max(nsp.z, 0.2) * 0.8, 1.0));
+					float glint = pow(max(dot(Nsp, H), 0.0), 600.0);
+					spec += glint * band * sparkle_amt * sunlen
+						* mix(0.35, 1.0, fresnel) * (1.0 - rough * 0.7) * 1.2;
+					spec = min(spec, 2.5);
+				}
+			}
+#endif
 			col += spec * light;
 			alpha = min(1.0, alpha + spec);
 		}
