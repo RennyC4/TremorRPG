@@ -76,7 +76,7 @@ void() ee_cancel_edit;
 
 //--- LOCAL live placement (sv_placed.qc): ghost + placed markers ---
 // Placed entities are real server entities persisted to
-// data/area_ents/elderfen/placed.ent; they are NOT part of the map entity
+// data/area_ents/placed.ent; they are NOT part of the map entity
 // list above, so selection/undo/delete for them is a separate namespace.
 var int ee_ghost_tmpl = -1;		// palette template being ghost-placed, -1 = none
 static float ee_ghost_yaw;
