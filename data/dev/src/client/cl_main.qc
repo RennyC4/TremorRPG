@@ -280,8 +280,6 @@ float(string key, string val) find_player_id =
 // Initialization
 noref void(float apiver, string enginename, float enginever) CSQC_Init =
 {
-	addprogs("csaddon.dat");
-
     ZoneName_alpha = spawn();
 
     // Default fonts
@@ -636,8 +634,14 @@ float(string strCommand) CSQC_ConsoleCommand =
 		return TRUE;
 	}
 
-	if (cvar("developer") > 0) // terrain editor
-		return editor_brushes_command();
+	// Brush editor commands (brushedit_*, editor_brushes.qc): consume the command
+	// only when the editor actually handles it (it returns FALSE for anything else),
+	// so hotbar/jump/dodge/etc. still run while developer mode is on
+	if (cvar("developer") > 0)
+	{
+		if (editor_brushes_command())
+			return TRUE;
+	}
 
 	// Hotbar slot keys 1-9 and 0 (cl_hotbar.qc)
 	if (argv(0) == "hotbar")
@@ -2214,7 +2218,4 @@ void(float flIsNew) CSQC_Ent_Update =
 
 noref void CSQC_Shutdown() =
 {
-#ifdef CAMQUAKE
-	spline_shutdown();
-#endif
 };

@@ -60,6 +60,28 @@ static float texturesearchfirst;
 static string texturesearchhighlighted;
 
 float autocvar_mod_terrain_networked;
+float editor_terrain_dirty;	//unsaved terrain edits; cleared by save/reload
+static var float terrain_confirm_tool = -1;	//armed destructive tool (ter_reload/ter_reset/ter_reloadsect)
+static float terrain_confirm_time;
+//two-press confirm for destructive ops. Autorepeat (repeated) never counts as the
+//second press, so holding the mouse down cannot confirm by accident.
+static float(float tool, float repeated) terrain_confirmed =
+{
+	if (repeated)
+		return FALSE;
+	if (terrain_confirm_tool == tool)
+	{
+		if (gettime(5) - terrain_confirm_time < 3)
+		{
+			terrain_confirm_tool = -1;
+			return TRUE;
+		}
+	}
+	terrain_confirm_tool = tool;
+	terrain_confirm_time = gettime(5);
+	print("Destructive terrain op armed: click again within 3s to confirm.\n");
+	return FALSE;
+};
 
 vector vidsize;
 float mousedown;
@@ -109,6 +131,15 @@ void(vector m, float repeated) editor_do =
 	traceline(o, t, TRUE, world);
 
 	self = world;
+
+	//destructive ops need a two-press confirm (see terrain_confirmed)
+	if (curtool == ter_reload || curtool == ter_reset || curtool == ter_reloadsect)
+	{
+		if (!terrain_confirmed(curtool, repeated))
+			return;
+	}
+	else if (!repeated)
+		terrain_confirm_tool = -1;
 
 	switch(curtool)
 	{
@@ -259,6 +290,10 @@ void(vector m, float repeated) editor_do =
 			terrain_edit(TEREDIT_MESH_KILL, trace_endpos, eradius);
 		break;
 	}
+	if (curtool == ter_save || curtool == ter_reload)
+		editor_terrain_dirty = FALSE;
+	else if (curtool != ter_tex_get && curtool != ter_blank)
+		editor_terrain_dirty = TRUE;
 };
 
 float(float keyc, float unic, vector m) editor_terrain_key =
@@ -537,6 +572,23 @@ void(vector mousepos) editor_terrain_overlay =
 	pos = '128 0 0';
 	pos_y = vidsize_y - 32;
 	drawfill('0 16 0', pos, '0 0 0', 0.3);
+
+	if (editor_terrain_dirty)
+		drawrawstring('0 8 0', "* UNSAVED *", '8 8 0', '1 0 0', 1);
+	if (terrain_confirm_tool >= 0)
+	{
+		if (gettime(5) - terrain_confirm_time < 3)
+		{
+			if (terrain_confirm_tool == ter_reload)
+				drawrawstring('128 8 0', "Click reload again within 3s to confirm: discards ALL unsaved terrain changes!", '8 8 0', '1 0 0', 1);
+			else if (terrain_confirm_tool == ter_reset)
+				drawrawstring('128 8 0', "Click terrain again within 3s to confirm: revert section to default!", '8 8 0', '1 0 0', 1);
+			else
+				drawrawstring('128 8 0', "Click terrain again within 3s to confirm: reload section, discarding its changes!", '8 8 0', '1 0 0', 1);
+		}
+		else
+			terrain_confirm_tool = -1;
+	}
 
 	pos = '0 16 0';
 	for (i = 0; i < ter_count; i+=1)

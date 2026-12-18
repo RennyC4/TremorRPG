@@ -1,7 +1,42 @@
+// editor_ents.qc - CSAddon entity editor (Tremor RPG Batch A+B)
+//
+// Keys (ENTITIES mode, not editing text):
+//   LMB            select entity (click panel row to edit that key)
+//   P              spawn palette (click row or 1-9/0 inserts at mouse point)
+//   M / I          move selected to mouse point / clone selected to mouse point
+//   , / .          rotate yaw -15 / +15 deg (syncs angles + angle)
+//   Arrows         nudge XY by grid step      PgUp/PgDn  nudge Z (panel hover: scroll list)
+//   G / Shift+G    toggle grid snap / cycle grid size 1,8,16,32,64
+//   Backspace/Del  delete (two-press confirm within 3s; Esc/other key disarms)
+//   Ctrl+Z/Ctrl+Y  undo / redo (aliases U / Shift+U), 64-step ring
+//   X / Shift+X    export all entities / selected only to data/csaddon_<map>.ent
+//   Mouse wheel    scroll key list (panel hovered)
+//   Esc            close palette / disarm delete / deselect
+// Text editing: Left/Right/Home/End cursor, Backspace/Delete, Enter commit, Esc cancel.
+// worldspawn (ent 0) can never be moved/cloned/deleted.
+
+#define EE_PANELW 260
+#define EE_MAXKEYS 160
+#define EE_UNDO_MAX 64
+
 static int selectedent;
 static entity tempent;
 static string editkey;
 static int editfieldtype;	//0 = not editing. 1 = editing the fieldname. 2 = editing the value
+static int editcursor;		//cursor position inside the edited key name / value
+static string editbefore;	//snapshot taken when text editing started (for undo)
+static int editbeforeent;
+static int panel_scroll;
+static float palette_open;
+var int delete_armed_ent = -1;	//entity index armed for delete, -1 = none
+static float delete_armed_until;
+var float grid_snap = 1;
+var float grid_size = 16;
+static string statusmsg;
+static float status_until;
+static string ee_lastmap;
+static string ee_dlg_cache_name;
+static float ee_dlg_cache_ok;
 
 typedef struct
 {
@@ -15,7 +50,7 @@ typedef struct
 	vector mins;
 	vector maxs;
 	float scale;
-	
+
 	trisoup_simple_vert_t bboxverts[8];
 
 	//full data
@@ -31,10 +66,10 @@ int bbox_line_idxs[] =
 
 static entedit_t *editents;
 static int numents;
+static int editents_cap;
 
 struct
-{	//FIXME: should probably parse quakeed comments or something.
-	//FIXME: bbox colours.
+{
 	string classn;
 	string model;
 	vector colour;
@@ -43,6 +78,27 @@ struct
 	float spawnflags_mask;
 } entclasses[] =
 {
+	//--- Tremor RPG classes (real models/bboxes from server spawn funcs) ---
+	{"set_npc",			"models/merchant_m.glb",	'0 0.8 1',	'-16 -16 0',	'16 16 56'},
+	{"set_monster",			"models/bandit_m.glb",		'1 0.2 0.2',	'-16 -16 0',	'16 16 56'},
+	{"set_ally",			"models/guard.glb",		'0.2 1 0.4',	'-16 -16 0',	'16 16 56'},
+	{"set_chest",			"models/treasure_chest.glb",	'1 0.8 0',	'-22 -16 0',	'22 16 32'},
+	{"set_bonfire",			"models/bonfire.glb",		'1 0.5 0',	'-16 -16 0',	'16 16 80'},
+	{"set_prop",			0,				'0.6 0.3 1',	'-32 -32 0',	'32 32 64'},
+	{"misc_tree",			"models/tree.glb",		'0 0.7 0',	'-16 -16 0',	'16 16 100'},
+	{"misc_tree2",			"models/tree2.glb",		'0.4 0.6 0.2',	'-12 -12 0',	'12 12 100'},
+	{"misc_ore_copper",		"models/ore_copper.glb",	'0.8 0.5 0.2',	'-16 -16 0',	'16 16 48'},
+	{"misc_fishing_node",		"models/fishschool.glb",	'0 0.5 1',	'-64 -64 -64',	'64 64 64'},
+	{"misc_barrel",			"models/barrel.glb",		'0.7 0.45 0.2',	'-14 -14 0',	'14 14 28'},
+	{"misc_model",			0,				'1 1 1',	'-16 -16 0',	'16 16 32'},
+	{"misc_walltorch1",		"models/walltorch1.glb",	'1 0.6 0.1',	'-8 -8 -16',	'8 8 16'},
+	{"misc_walltorch2",		"models/walltorch2.glb",	'1 0.6 0.1',	'-8 -8 -16',	'8 8 16'},
+	{"set_dlight",			0,				'1 1 0',	'-8 -8 -8',	'8 8 8'},
+	{"part_fountain",		0,				'0 0.7 1',	'-16 -16 0',	'16 16 32'},
+	{"trigger_zone",		0,				'0.5 0.5 0.5',	'-32 -32 -32',	'32 32 32'},
+	{"trigger_changelevel",		0,				'0.5 0.5 0.5',	'-32 -32 -32',	'32 32 32'},
+	{"worldspawn",			0,				'0 0 0',	'-32 -32 -32',	'32 32 32'},
+	//--- vanilla Quake classes ---
 	{"info_player_start", 			"progs/player.mdl",	'0 1 0',	'-16 -16 -24',	'16 16 32'},
 	{"info_player_start", 			"progs/player.mdl",	'1 0 0',	'-16 -16 -24',	'16 16 32'},
 	{"info_player_start2",			"progs/player.mdl",	'1 0 0',	'-16 -16 -24',	'16 16 32'},
@@ -154,82 +210,270 @@ struct
 	{"monster_zombie",			"progs/zombie.mdl",	'1 0 0', 	'-16 -16 -24', 	'16 16 32'} //Crucified ambush
 };
 
-entedit_t*() editor_ents_new =
+//Spawn palette templates: tokenized key/value pairs, origin filled in on insert.
+//Monster defaults copied from elderfen bandit / mines goblin placements.
+struct
 {
-	local int nent;
-	local entedit_t *newents;
-	nent = terrain_edit(TEREDIT_ENT_ADD, "");
-	if (nent >= numents)
-	{
-		//extend the list
-		newents = memalloc(sizeof(entedit_t)*(nent+1));
-		memcpy((__variant*)newents, (__variant*)editents, sizeof(entedit_t)*numents);
-		memfree((__variant*)editents);
-		editents = newents;
-		numents = nent+1;
-	}
-
-	editents[nent].fields = hash_createtab(12, EV_STRING);
-
-	return &editents[nent];
+	string label;
+	string keys;
+} ee_templates[] =
+{
+	{"NPC shopkeeper (type 0)",	"classname set_npc model models/merchant_m.glb netname Keldran type 0 angle 0"},
+	{"NPC banker (type 1)",		"classname set_npc model models/banker_m.glb netname Chadvar type 1 angle 0"},
+	{"NPC lumber (type 2)",		"classname set_npc model models/lumberjack_m.glb netname Halvar type 2 angle 0"},
+	{"NPC barber (type 3)",		"classname set_npc model models/merchant_m.glb netname Barber type 3 angle 0"},
+	{"Monster bandit",		"classname set_monster model models/bandit_m.glb angles \"0 0 0\" displayname Bandit monster_id bandit max_health 19 level 2 exp 50 exp_min 25 gold 10 gold_min 3 attack_power_min 5 attack_power_max 10 respawn_finished 20 speed 25 noise monsters/sight1.wav noise1 monsters/attack1.wav noise2 monsters/pain1.wav noise3 monsters/death1.wav attack_speed 0.8 attack_length 55 turn_speed 30 canbackstab 1 gender Male main_hand \"Rusty Dagger\" attack_type 2 dodge_chance 0.35 loottable bandit2"},
+	{"Monster goblin",		"classname set_monster model models/goblin_m.glb angles \"0 0 0\" displayname Goblin monster_id goblin max_health 80 level 9 exp 115 exp_min 80 gold 32 gold_min 18 attack_power_min 31 attack_power_max 43 respawn_finished 720 speed 18 noise monsters/goblin_sight1.wav noise1 monsters/goblin_attack1.wav noise2 monsters/goblin_pain1.wav noise3 monsters/goblin_death1.wav attack_speed 2 attack_length 64 turn_speed 30 canbackstab 1 gender Male main_hand \"Broken Sword\" attack_type 1 dodge_chance 0.1 loottable goblin ai_leash_dist 320 ai_move_dist 128 sight_range 1020"},
+	{"Ally guard",			"classname set_ally model models/guard.glb angle 0 displayname \"Elderfen Guard\" max_health 500 level 50 exp 1000 exp_min 500 gold 5000 gold_min 2500 attack_power_min 200 attack_power_max 400 speed 25 respawn_finished 120 attack_speed 1.5 attack_length 90 turn_speed 20 canbackstab 1 attack_type 1 off_hand \"Epic Guard Shield\""},
+	{"Treasure chest",		"classname set_chest angles \"0 0 0\" gold 150 gold_min 75 loottable chest_mines respawn_finished 900"},
+	{"Bonfire",			"classname set_bonfire angles \"0 0 0\""},
+	{"Prop (BSP rocks)",		"classname set_prop model bsps/rocks1.bsp angles \"0 0 0\""},
+	{"Tree",			"classname misc_tree angles \"0 0 0\""},
+	{"Dead tree",			"classname misc_tree2 angles \"0 0 0\""},
+	{"Copper ore",			"classname misc_ore_copper"},
+	{"Fishing node",		"classname misc_fishing_node level 0"},
+	{"Barrel",			"classname misc_barrel angle 0"},
+	{"Misc model (candle)",		"classname misc_model model models/candle.glb angle 0"},
 };
 
-void(float num) editor_ents_delete =
+//undo/redo: snapshot = reforment() text of the entity, "" = slot empty/deleted
+typedef struct
 {
-	//num 0 *could* be deleted, but we really don't want to allow that...
-	if (num > 0 && num < numents)
+	int ent;
+	string before;
+	string after;
+} ee_undo_t;
+static ee_undo_t ee_undo_stack[EE_UNDO_MAX];
+static ee_undo_t ee_redo_stack[EE_UNDO_MAX];
+static int ee_undo_count;
+static int ee_redo_count;
+
+void(string msg) ee_status =
+{
+	statusmsg = msg;
+	status_until = gettime(0) + 4;
+	print(msg);
+	print("\n");
+};
+
+string(entedit_t *ent, string key) ee_get =
+{
+	local __variant v;
+	local string s;
+	if (!ent)
+		return "";
+	if (!ent->fields)
+		return "";
+	v = hash_get(ent->fields, key);
+	if (v == __NULL__)
+		return "";
+	s = v;
+	return s;
+};
+
+void(entedit_t *ent, string key, string value) ee_set =
+{
+	if (!ent)
+		return;
+	if (!ent->fields)
+		ent->fields = hash_createtab(12, EV_STRING);
+	hash_delete(ent->fields, key);
+	hash_add(ent->fields, key, value);
+};
+
+float(int idx) ee_valid =
+{
+	if (idx < 0)
+		return FALSE;
+	if (idx >= numents)
+		return FALSE;
+	if (!editents[idx].fields)
+		return FALSE;
+	return TRUE;
+};
+
+float(int idx) ee_is_worldspawn =
+{
+	if (idx == 0)
+		return TRUE;
+	if (!ee_valid(idx))
+		return FALSE;
+	if (ee_get(&editents[idx], "classname") == "worldspawn")
+		return TRUE;
+	return FALSE;
+};
+
+float(string classn) ee_known_class =
+{
+	local int i;
+	if (classn == "")
+		return FALSE;
+	for (i = 0; i < entclasses.length; i++)
 	{
-		hash_destroytab(editents[num].fields);
-		editents[num].fields = 0;
-		terrain_edit(TEREDIT_ENT_SET, num, __NULL__);
+		if (classn == entclasses[i].classn)
+			return TRUE;
 	}
+	//brush/trigger classes are valid map entities even without a preview entry
+	if (substring(classn, 0, 5) == "func_")
+		return TRUE;
+	if (substring(classn, 0, 8) == "trigger_")
+		return TRUE;
+	if (substring(classn, 0, 5) == "info_")
+		return TRUE;
+	if (substring(classn, 0, 6) == "light_")
+		return TRUE;
+	return FALSE;
+};
+
+float(string key) ee_numeric_key =
+{
+	if (key == "origin") return TRUE;
+	if (key == "angles") return TRUE;
+	if (key == "angle") return TRUE;
+	if (key == "type") return TRUE;
+	if (key == "level") return TRUE;
+	if (key == "health") return TRUE;
+	if (key == "max_health") return TRUE;
+	if (key == "exp") return TRUE;
+	if (key == "exp_min") return TRUE;
+	if (key == "gold") return TRUE;
+	if (key == "gold_min") return TRUE;
+	if (key == "speed") return TRUE;
+	if (key == "attack_power_min") return TRUE;
+	if (key == "attack_power_max") return TRUE;
+	if (key == "attack_speed") return TRUE;
+	if (key == "attack_length") return TRUE;
+	if (key == "attack_type") return TRUE;
+	if (key == "turn_speed") return TRUE;
+	if (key == "respawn_finished") return TRUE;
+	if (key == "dodge_chance") return TRUE;
+	if (key == "block_chance") return TRUE;
+	if (key == "blockvalue") return TRUE;
+	if (key == "canbackstab") return TRUE;
+	if (key == "sight_range") return TRUE;
+	if (key == "ai_leash_dist") return TRUE;
+	if (key == "ai_move_dist") return TRUE;
+	if (key == "scale") return TRUE;
+	if (key == "alpha") return TRUE;
+	if (key == "spawnflags") return TRUE;
+	if (key == "light") return TRUE;
+	if (key == "light_lev") return TRUE;
+	if (key == "style") return TRUE;
+	if (key == "music") return TRUE;
+	if (key == "pvp") return TRUE;
+	if (key == "spawnloc") return TRUE;
+	if (key == "part_vfx") return TRUE;
+	if (key == "frame") return TRUE;
+	if (key == "wait") return TRUE;
+	if (key == "delay") return TRUE;
+	return FALSE;
+};
+
+//true if every char could be part of a number/vector (digits, sign, dot, exp, spaces)
+float(string s) ee_is_numeric =
+{
+	local int i, n, digits;
+	local float c;
+	n = strlen(s);
+	if (n == 0)
+		return FALSE;
+	for (i = 0; i < n; i++)
+	{
+		c = s[i];
+		if (c >= '0')
+		{
+			if (c <= '9')
+			{
+				digits++;
+				continue;
+			}
+		}
+		if (c == '-')
+			continue;
+		if (c == '+')
+			continue;
+		if (c == '.')
+			continue;
+		if (c == ' ')
+			continue;
+		if (c == 'e')
+			continue;
+		if (c == 'E')
+			continue;
+		return FALSE;
+	}
+	if (!digits)
+		return FALSE;
+	return TRUE;
+};
+
+float(float v) ee_snap1 =
+{
+	if (!grid_snap)
+		return v;
+	if (grid_size <= 0)
+		return v;
+	return floor(v / grid_size + 0.5) * grid_size;
+};
+
+vector(vector v) ee_snapvec =
+{
+	return [ee_snap1(v[0]), ee_snap1(v[1]), ee_snap1(v[2])];
+};
+
+void(int need) ee_grow =
+{
+	local entedit_t *newents;
+	local int newcap;
+	if (need <= editents_cap)
+		return;
+	newcap = need + 16;
+	newents = memalloc(sizeof(entedit_t) * newcap);
+	memfill8((__variant*)newents, 0, sizeof(entedit_t) * newcap);
+	if (editents)
+	{
+		if (numents > 0)
+			memcpy((__variant*)newents, (__variant*)editents, sizeof(entedit_t) * numents);
+		memfree((__variant*)editents);
+	}
+	editents = newents;
+	editents_cap = newcap;
 };
 
 string(entedit_t *ent) reforment =
 {
-    local string n = "";
-    local string key, value;
-    local int i;
-    local __variant v;
+	local string n = "";
+	local string key, value;
+	local int i;
 
-    if (!ent || !ent->fields)
-        return n;
+	if (!ent)
+		return n;
+	if (!ent->fields)
+		return n;
 
-    for (i = 0; ; i++)
-    {
-        key = hash_getkey(ent->fields, i);
-        if isnull(key)
-            break;
-
-        v = hash_get(ent->fields, key);
-
-        // Always treat as string for concatenation
-        value = v;
-
-        // Escape special characters
-        value = strreplace("\\", "\\\\", value);
-        value = strreplace("\"", "\\\"", value);
-        value = strreplace("\n", "\\n", value);
-        value = strreplace("\t", "\\t", value);
-        value = strreplace("\r", "\\r", value);
-
-        n = strcat(n, key, " \"", value, "\"\n");
-    }
-
-    return n;
+	for (i = 0; ; i++)
+	{
+		key = hash_getkey(ent->fields, i);
+		if isnull(key)
+			break;
+		value = ee_get(ent, key);
+		value = strreplace("\\", "\\\\", value);
+		value = strreplace("\"", "\\\"", value);
+		value = strreplace("\n", "\\n", value);
+		value = strreplace("\t", "\\t", value);
+		value = strreplace("\r", "\\r", value);
+		n = strcat(n, "\"", key, "\" \"", value, "\"\n");
+	}
+	return n;
 };
 
 void(entedit_t *ent) editor_ents_edited =
 {
-	string n = reforment(ent);
-	terrain_edit(TEREDIT_ENT_SET, ent-editents, n);
-}
+	terrain_edit(TEREDIT_ENT_SET, ent - editents, reforment(ent));
+};
 
 inline float(string model) modelindexforname =
 {
-//	print("precaching \"");
-//	print(model);
-//	print("\"\n");
 	precache_model(model);
 	setmodel(tempent, model);
 	return tempent.modelindex;
@@ -237,202 +481,660 @@ inline float(string model) modelindexforname =
 
 void(entedit_t *nent) editor_ents_updated =
 {
-    local __variant v;
-    local string s;
-    local float ang;
-    local int i;
+	local string s, classn;
+	local float ang, cs, sn, lx, ly;
+	local int i, found;
 
-    if (!nent || !nent->fields)
-        return;
+	if (!nent)
+		return;
+	if (!nent->fields)
+	{
+		nent->modelindex = 0;
+		nent->mins = '-8 -8 -8';
+		nent->maxs = '8 8 8';
+		return;
+	}
 
-    // --- Alpha ---
-    v = hash_get(nent->fields, "alpha");
-    s = v;
-    if (s == "" || stof(s) == 0)
-        nent->alpha = 0;
-    else
-        nent->alpha = stof(s);
+	s = ee_get(nent, "alpha");
+	if (s == "")
+		nent->alpha = 0;
+	else
+		nent->alpha = stof(s);
 
-    // --- Scale ---
-    v = hash_get(nent->fields, "scale");
-    s = v;
-    if (s == "" || stof(s) == 0)
-        nent->scale = 1;
-    else
-        nent->scale = stof(s);
+	s = ee_get(nent, "scale");
+	if (s == "")
+		nent->scale = 1;
+	else
+	{
+		nent->scale = stof(s);
+		if (nent->scale == 0)
+			nent->scale = 1;
+	}
 
-    // --- Model ---
-    nent->modelindex = 0;
-    v = hash_get(nent->fields, "model");
-    s = v;
-    if (s != "" && stof(s) != 0) // model string is present
-        nent->modelindex = modelindexforname(s);
+	//origin
+	s = ee_get(nent, "origin");
+	if (s != "")
+		nent->org = stov(s);
+	else
+		nent->org = '0 0 0';
 
-    // --- Origin ---
-    v = hash_get(nent->fields, "origin");
-    s = v;
-    if (s != "" && s != "0 0 0")
-        nent->org = stov(s);
-    else
-        nent->org = '0 0 0';
+	//angles wins, angle is the fallback (most Tremor placements use one or the other)
+	s = ee_get(nent, "angles");
+	if (s != "")
+		nent->ang = stov(s);
+	else
+	{
+		ang = stof(ee_get(nent, "angle"));
+		if (ang == -1)
+			nent->ang = [90, 0, 0];
+		else if (ang == -2)
+			nent->ang = [-90, 0, 0];
+		else
+			nent->ang = [0, ang, 0];
+	}
 
-    // --- Angle ---
-    v = hash_get(nent->fields, "angle");
-    s = v;
-    if (s == "" || stof(s) == 0)
-        ang = 0;
-    else
-        ang = stof(s);
+	//classname defaults for bbox/colour, and preview model if no model key
+	classn = ee_get(nent, "classname");
+	nent->mins = '-16 -16 0';
+	nent->maxs = '16 16 32';
+	nent->colourmod = '1 0 1';	//magenta = unknown classname fallback cube
+	found = FALSE;
+	for (i = 0; i < entclasses.length; i++)
+	{
+		if (classn == entclasses[i].classn)
+		{
+			nent->colourmod = entclasses[i].colour;
+			nent->mins = entclasses[i].mins;
+			nent->maxs = entclasses[i].maxs;
+			found = TRUE;
+			break;
+		}
+	}
 
-    if (ang == -1)
-        nent->ang = [90,0,0];
-    else if (ang == -2)
-        nent->ang = [-90,0,0];
-    else
-        nent->ang = [0,ang,0];
+	//model key: any non-empty string is a model (no stof gate - "models/x.glb" is not numeric)
+	nent->modelindex = 0;
+	nent->isbsp = FALSE;
+	s = ee_get(nent, "model");
+	if (s != "")
+	{
+		nent->modelindex = modelindexforname(s);
+		if (substring(s, 0, 1) == "*")
+			nent->isbsp = TRUE;
+		else if (strlen(s) >= 4)
+		{
+			if (substring(s, strlen(s) - 4, 4) == ".bsp")
+				nent->isbsp = TRUE;
+		}
+	}
+	else if (found)
+	{
+		if (entclasses[i].model)
+		{
+			nent->modelindex = modelindexforname(entclasses[i].model);
+			if (nent->alpha == 0)
+				nent->alpha = 0.7;
+		}
+	}
 
-    // --- Default bbox and color ---
-    nent->mins = '-8 -8 -8';
-    nent->maxs = '8 8 8';
-    nent->isbsp = FALSE;
-    nent->colourmod = '1 1 1';
+	//inline BSP submodels are already in world space; placed .bsp props keep their yaw
+	if (substring(ee_get(nent, "model"), 0, 1) == "*")
+		nent->ang = '0 0 0';
 
-    // --- If model not set, use classname defaults ---
-    if (!nent->modelindex)
-    {
-        string classn = hash_get(nent->fields, "classname");
-        for (i = 0; i < entclasses.length; i++)
-        {
-            if (classn == entclasses[i].classn)
-            {
-                if (entclasses[i].model)
-                    nent->modelindex = modelindexforname(entclasses[i].model);
-                nent->alpha = 0.7;
-                nent->colourmod = entclasses[i].colour;
-                nent->mins = entclasses[i].mins;
-                nent->maxs = entclasses[i].maxs;
-                break;
-            }
-        }
-    }
-    else
-        nent->isbsp = TRUE;
+	//bbox verts, yaw-rotated so the box matches facing
+	cs = cos(nent->ang[1] * 3.14159265 / 180);
+	sn = sin(nent->ang[1] * 3.14159265 / 180);
+	for (i = 0; i < 8; i++)
+	{
+		lx = (i & 1i) ? nent->maxs[0] : nent->mins[0];
+		ly = (i & 2i) ? nent->maxs[1] : nent->mins[1];
+		nent->bboxverts[i].st = (vec2){0, 0};
+		nent->bboxverts[i].rgba = (vec4){nent->colourmod[0], nent->colourmod[1], nent->colourmod[2], nent->alpha ? nent->alpha : 1};
+		nent->bboxverts[i].xyz[0] = nent->org[0] + lx * cs - ly * sn;
+		nent->bboxverts[i].xyz[1] = nent->org[1] + lx * sn + ly * cs;
+		nent->bboxverts[i].xyz[2] = nent->org[2] + ((i & 4) ? nent->maxs[2] : nent->mins[2]);
+	}
+};
 
-    // --- BSP entities should not be rotated ---
-    if (nent->isbsp)
-        nent->ang = '0 0 0';
+//--- undo/redo -------------------------------------------------------------
+void(int idx, string snap) ee_apply_snapshot =
+{
+	local entedit_t *ent;
+	local int f, fcount;
+	ee_grow(idx + 1);
+	if (idx >= numents)
+		numents = idx + 1;
+	ent = &editents[idx];
+	if (snap == "")
+	{
+		if (ent->fields)
+			hash_destroytab(ent->fields);
+		ent->fields = 0;
+		ent->modelindex = 0;
+		terrain_edit(TEREDIT_ENT_SET, idx, __NULL__);
+		if (selectedent == idx)
+			selectedent = 0;
+		return;
+	}
+	if (ent->fields)
+		hash_destroytab(ent->fields);
+	ent->fields = hash_createtab(12, EV_STRING);
+	fcount = tokenize(snap);
+	for (f = 0; f + 1 < fcount; f += 2)
+		ee_set(ent, argv(f), argv(f + 1));
+	editor_ents_updated(ent);
+	editor_ents_edited(ent);
+};
 
-    // --- Build bbox verts ---
-    for (i = 0; i < 8; i++)
-    {
-        nent->bboxverts[i].st = (vec2){0,0};
-        nent->bboxverts[i].rgba = (vec4){nent->colourmod[0], nent->colourmod[1], nent->colourmod[2], nent->alpha?nent->alpha:1};
-        nent->bboxverts[i].xyz[0] = nent->org[0] + ((i&1i)?nent->maxs[0]:nent->mins[0]);
-        nent->bboxverts[i].xyz[1] = nent->org[1] + ((i&2i)?nent->maxs[1]:nent->mins[1]);
-        nent->bboxverts[i].xyz[2] = nent->org[2] + ((i&4)?nent->maxs[2]:nent->mins[2]);
-    }
+void(int idx, string before) ee_commit =
+{
+	local string after;
+	local int i;
+	if (!ee_valid(idx))
+		after = "";
+	else
+		after = reforment(&editents[idx]);
+	if (after == before)
+		return;
+	if (ee_undo_count >= EE_UNDO_MAX)
+	{
+		for (i = 1; i < EE_UNDO_MAX; i++)
+			ee_undo_stack[i - 1] = ee_undo_stack[i];
+		ee_undo_count = EE_UNDO_MAX - 1;
+	}
+	ee_undo_stack[ee_undo_count].ent = idx;
+	ee_undo_stack[ee_undo_count].before = before;
+	ee_undo_stack[ee_undo_count].after = after;
+	ee_undo_count++;
+	ee_redo_count = 0;
+};
+
+void() ee_undo =
+{
+	local ee_undo_t u;
+	if (ee_undo_count <= 0)
+	{
+		ee_status("Nothing to undo");
+		return;
+	}
+	ee_undo_count--;
+	u = ee_undo_stack[ee_undo_count];
+	if (ee_redo_count < EE_UNDO_MAX)
+	{
+		ee_redo_stack[ee_redo_count] = u;
+		ee_redo_count++;
+	}
+	ee_apply_snapshot(u.ent, u.before);
+	if (ee_valid(u.ent))
+		selectedent = u.ent;
+	ee_status(sprintf("Undo ent %i", u.ent));
+};
+
+void() ee_redo =
+{
+	local ee_undo_t u;
+	if (ee_redo_count <= 0)
+	{
+		ee_status("Nothing to redo");
+		return;
+	}
+	ee_redo_count--;
+	u = ee_redo_stack[ee_redo_count];
+	if (ee_undo_count < EE_UNDO_MAX)
+	{
+		ee_undo_stack[ee_undo_count] = u;
+		ee_undo_count++;
+	}
+	ee_apply_snapshot(u.ent, u.after);
+	if (ee_valid(u.ent))
+		selectedent = u.ent;
+	ee_status(sprintf("Redo ent %i", u.ent));
+};
+
+//--- entity lifecycle ------------------------------------------------------
+entedit_t*() editor_ents_new =
+{
+	local int nent;
+	nent = terrain_edit(TEREDIT_ENT_ADD, "");
+	ee_grow(nent + 1);
+	if (nent >= numents)
+		numents = nent + 1;
+	if (editents[nent].fields)
+		hash_destroytab(editents[nent].fields);
+	editents[nent].fields = hash_createtab(12, EV_STRING);
+	editents[nent].modelindex = 0;
+	return &editents[nent];
+};
+
+void(float num) editor_ents_delete =
+{
+	local string before;
+	local int idx;
+	idx = num;
+	if (!ee_valid(idx))
+		return;
+	if (ee_is_worldspawn(idx))
+	{
+		ee_status("worldspawn cannot be deleted");
+		return;
+	}
+	before = reforment(&editents[idx]);
+	hash_destroytab(editents[idx].fields);
+	editents[idx].fields = 0;
+	editents[idx].modelindex = 0;
+	terrain_edit(TEREDIT_ENT_SET, idx, __NULL__);
+	if (selectedent == idx)
+		selectedent = 0;
+	editfieldtype = 0;
+	editkey = "";
+	delete_armed_ent = -1;
+	ee_commit(idx, before);
+	ee_status(sprintf("Deleted ent %i (Ctrl+Z undoes)", idx));
 };
 
 entedit_t*(entedit_t *o) editor_ents_clone =
 {
-    int i;
-    entedit_t *n = editor_ents_new();
-
-    for (i = 0; ; i++)
-    {
-        string key, value;
-        key = hash_getkey(o->fields, i);
-        if isnull(key)
-            break;
-
-        // Always get value as string
-        value = hash_get(o->fields, key);
-
-        // Store it directly in the new entity's hash
-        hash_delete(n->fields, key);
-        hash_add(n->fields, key, value);
-    }
-
-    editor_ents_updated(n);
-    return n;
+	local int i;
+	local string key;
+	local entedit_t *n;
+	n = editor_ents_new();
+	for (i = 0; ; i++)
+	{
+		key = hash_getkey(o->fields, i);
+		if isnull(key)
+			break;
+		ee_set(n, key, ee_get(o, key));
+	}
+	editor_ents_updated(n);
+	return n;
 };
 
 void() editor_ents_reload =
 {
-    local entedit_t *nent;
-    local string field, value;
-    local int id, f, fcount;
+	local entedit_t *nent;
+	local string field;
+	local int id, f, fcount, count;
 
-    numents = terrain_edit(TEREDIT_ENT_COUNT);
-    editents = memalloc(sizeof(entedit_t)*numents);
-    for (id = 0; id < numents; id++)
-    {
-        field = terrain_edit(TEREDIT_ENT_GET, id);
-        nent = &editents[id];
-
-        if (nent->fields)
-            hash_destroytab(nent->fields);
-        nent->fields = 0;
-
-        if (field == __NULL__) // empty entity slot
-            continue;
-
-        nent->fields = hash_createtab(12, EV_STRING);
-        fcount = tokenize(field);
-        for (f = 0; f < fcount; f += 2)
-        {
-            string key = argv(f);
-            string val = argv(f+1);
-
-            // FTE-safe hash assignment
-            hash_delete(nent->fields, key);
-            hash_add(nent->fields, key, val);
-        }
-
-        editor_ents_updated(nent);
-    }
+	count = terrain_edit(TEREDIT_ENT_COUNT);
+	ee_grow(count);
+	//drop stale hashes beyond / inside the new list
+	for (id = 0; id < numents; id++)
+	{
+		if (editents[id].fields)
+			hash_destroytab(editents[id].fields);
+		editents[id].fields = 0;
+		editents[id].modelindex = 0;
+	}
+	numents = count;
+	for (id = 0; id < numents; id++)
+	{
+		field = terrain_edit(TEREDIT_ENT_GET, id);
+		nent = &editents[id];
+		if (field == __NULL__)
+			continue;
+		nent->fields = hash_createtab(12, EV_STRING);
+		fcount = tokenize(field);
+		for (f = 0; f + 1 < fcount; f += 2)
+			ee_set(nent, argv(f), argv(f + 1));
+		editor_ents_updated(nent);
+	}
+	selectedent = 0;
+	editfieldtype = 0;
+	editkey = "";
+	panel_scroll = 0;
+	delete_armed_ent = -1;
+	ee_undo_count = 0;
+	ee_redo_count = 0;
+	ee_lastmap = mapname;
 };
 
 //called when another client has edited an entity.
 void(int idx, string new) CSQC_MapEntityEdited =
 {
-    if (idx >= numents)
-    {
-        if not (new)
-            return; // deleting an ent that doesn't exist
-    }
+	local entedit_t *ent;
+	local int f, fcount;
+	if (idx < 0)
+		return;
+	if (!new)
+	{
+		if (idx >= numents)
+			return;	//deleting an ent that doesn't exist
+	}
+	ee_grow(idx + 1);	//grow first: never write past the array
+	if (idx >= numents)
+		numents = idx + 1;
+	ent = &editents[idx];
+	if (ent->fields)
+		hash_destroytab(ent->fields);
+	ent->fields = 0;
+	ent->modelindex = 0;
+	if (!new)
+	{
+		if (selectedent == idx)
+			selectedent = 0;
+		if (delete_armed_ent == idx)
+			delete_armed_ent = -1;
+		return;
+	}
+	ent->fields = hash_createtab(12, EV_STRING);
+	fcount = tokenize(new);
+	for (f = 0; f + 1 < fcount; f += 2)
+		ee_set(ent, argv(f), argv(f + 1));
+	editor_ents_updated(ent);
+};
 
-    local entedit_t *ent = &editents[idx];
+void() ee_check_mapchange =
+{
+	if (ee_lastmap == "")
+	{
+		ee_lastmap = mapname;
+		return;
+	}
+	if (ee_lastmap != mapname)
+	{
+		editor_ents_reload();
+		ee_status(sprintf("Entity list reloaded for map %s", mapname));
+	}
+};
 
-    if (ent->fields)
-        hash_destroytab(ent->fields);
+//--- sorted key list -------------------------------------------------------
+static string ee_keys[EE_MAXKEYS];
+static int ee_nkeys;
 
-    ent->fields = hash_createtab(12, EV_STRING);
-    local int fcount = tokenize(new);
-    for (int f = 0; f < fcount; f += 2)
-    {
-        local string field = argv(f);
-        local string value = argv(f+1);
+float(string key) ee_keyrank =
+{
+	if (key == "classname") return 0;
+	if (key == "origin") return 1;
+	if (key == "angles") return 2;
+	if (key == "angle") return 3;
+	if (key == "model") return 4;
+	return 5;
+};
 
-        hash_delete(ent->fields, field); // clear old key if any
-        hash_add(ent->fields, field, value); // add new value
-    }
+float(string a, string b) ee_keyless =
+{
+	local float ra, rb;
+	ra = ee_keyrank(a);
+	rb = ee_keyrank(b);
+	if (ra != rb)
+		return ra < rb;
+	return strcasecmp(a, b) < 0;
+};
 
-    editor_ents_updated(ent);
-    // editor_ents_edited(ent);
+int(entedit_t *ent) ee_collect_keys =
+{
+	local int i, j;
+	local string key, tmp;
+	ee_nkeys = 0;
+	if (!ent)
+		return 0;
+	if (!ent->fields)
+		return 0;
+	for (i = 0; ; i++)
+	{
+		key = hash_getkey(ent->fields, i);
+		if isnull(key)
+			break;
+		if (ee_nkeys < EE_MAXKEYS)
+		{
+			ee_keys[ee_nkeys] = key;
+			ee_nkeys++;
+		}
+	}
+	for (i = 1; i < ee_nkeys; i++)
+	{
+		tmp = ee_keys[i];
+		j = i - 1;
+		while (j >= 0)
+		{
+			if (!ee_keyless(tmp, ee_keys[j]))
+				break;
+			ee_keys[j + 1] = ee_keys[j];
+			j--;
+		}
+		ee_keys[j + 1] = tmp;
+	}
+	return ee_nkeys;
+};
+
+//--- .ent export -----------------------------------------------------------
+string() ee_mapbase =
+{
+	local string base;
+	local int i, n;
+	base = mapname;
+	//strip directory
+	for (i = strlen(base) - 1; i >= 0; i--)
+	{
+		if (base[i] == '/')
+		{
+			base = substring(base, i + 1, -1);
+			break;
+		}
+	}
+	//strip extension (.bsp/.hmp)
+	n = strlen(base);
+	for (i = n - 1; i > 0; i--)
+	{
+		if (base[i] == '.')
+		{
+			base = substring(base, 0, i);
+			break;
+		}
+	}
+	if (base == "")
+		base = "map";
+	return base;
+};
+
+//one entity in area_ents .ent format: { "key" "value" ... } sorted keys
+string(entedit_t *ent) ee_export_ent =
+{
+	local string out, value;
+	local int i;
+	out = "{\n";
+	ee_collect_keys(ent);
+	for (i = 0; i < ee_nkeys; i++)
+	{
+		value = ee_get(ent, ee_keys[i]);
+		value = strreplace("\\", "\\\\", value);
+		value = strreplace("\"", "\\\"", value);
+		value = strreplace("\n", "\\n", value);
+		out = strcat(out, "\"", ee_keys[i], "\" \"", value, "\"\n");
+	}
+	out = strcat(out, "}\n");
+	return out;
+};
+
+void(float selectedonly) ee_export =
+{
+	local string fname, path;
+	local filestream fh;
+	local int e, count;
+	if (selectedonly)
+	{
+		if (!ee_valid(selectedent))
+		{
+			ee_status("Export: nothing selected");
+			return;
+		}
+		fname = strcat("csaddon_", ee_mapbase(), "_selected.ent");
+	}
+	else
+		fname = strcat("csaddon_", ee_mapbase(), ".ent");
+	path = strcat("data/", fname);	//fopen writes land in <gamedir>/data/
+	fh = fopen(fname, FILE_WRITE);
+	if (fh < 0)
+	{
+		ee_status(sprintf("Export FAILED: cannot open %s - dumping to console", path));
+		if (selectedonly)
+			print(ee_export_ent(&editents[selectedent]));
+		else
+		{
+			for (e = 0; e < numents; e++)
+			{
+				if (ee_valid(e))
+					print(ee_export_ent(&editents[e]));
+			}
+		}
+		return;
+	}
+	count = 0;
+	if (selectedonly)
+	{
+		fputs(fh, ee_export_ent(&editents[selectedent]));
+		count = 1;
+	}
+	else
+	{
+		for (e = 0; e < numents; e++)
+		{
+			if (ee_valid(e))
+			{
+				fputs(fh, ee_export_ent(&editents[e]));
+				count++;
+			}
+		}
+	}
+	fclose(fh);
+	ee_status(sprintf("Exported %i entities to %s", count, path));
+};
+
+//--- placement -------------------------------------------------------------
+//mouse trace point, floor-snapped; returns FALSE if the ray hits nothing sane
+float(vector o, vector t, entedit_t *ent, vector *outpos) ee_trace_place =
+{
+	local vector hit, nrm, ext;
+	if (vlen(t - o) > 8192)
+		t = o + normalize(t - o) * 8192;
+	traceline(o, t, TRUE, world);
+	if (trace_fraction >= 1)
+		return FALSE;
+	if (trace_allsolid)
+		return FALSE;
+	hit = trace_endpos;
+	nrm = trace_plane_normal;
+	//settle onto the floor below the hit (walls/ceilings keep the hit point)
+	if (nrm[2] > 0.5)
+	{
+		traceline(hit + '0 0 32', hit - '0 0 512', TRUE, world);
+		if (trace_fraction < 1)
+		{
+			if (!trace_allsolid)
+				hit = trace_endpos;
+		}
+		nrm = '0 0 1';
+	}
+	ext = [0, 0, 0];
+	if (ent)
+	{
+		ext = [
+			(nrm[0] < 0) ? ent->mins[0] : ent->maxs[0],
+			(nrm[1] < 0) ? ent->mins[1] : ent->maxs[1],
+			(nrm[2] < 0) ? ent->mins[2] : ent->maxs[2]
+		];
+		//only lift off the surface by the bbox underside, not the full extent
+		*outpos = hit - [0, 0, ent->mins[2] < 0 ? ent->mins[2] : 0];
+		if (nrm[2] <= 0.5)
+			*outpos = hit + nrm * (nrm * ext);
+	}
+	else
+		*outpos = hit;
+	*outpos = ee_snapvec(*outpos);
+	return TRUE;
+};
+
+void(int tmpl, vector o, vector t) ee_insert_template =
+{
+	local entedit_t *ent;
+	local vector pos;
+	local int f, fcount, idx;
+	if (tmpl < 0)
+		return;
+	if (tmpl >= ee_templates.length)
+		return;
+	ent = editor_ents_new();
+	idx = ent - editents;
+	fcount = tokenize(ee_templates[tmpl].keys);
+	for (f = 0; f + 1 < fcount; f += 2)
+		ee_set(ent, argv(f), argv(f + 1));
+	editor_ents_updated(ent);	//bbox known before placement
+	if (!ee_trace_place(o, t, ent, &pos))
+	{
+		pos = o + normalize(t - o) * 256;
+		pos = ee_snapvec(pos);
+		ee_status("Palette: no surface under mouse, placed 256u ahead");
+	}
+	ee_set(ent, "origin", sprintf("%v", pos));
+	editor_ents_updated(ent);
+	editor_ents_edited(ent);
+	ee_commit(idx, "");
+	selectedent = idx;
+	panel_scroll = 0;
+	palette_open = FALSE;
+	ee_status(sprintf("Inserted %s as ent %i at %v", ee_templates[tmpl].label, idx, pos));
+};
+
+void(float dyaw) ee_rotate =
+{
+	local entedit_t *ent;
+	local string before;
+	local vector ang;
+	local float yaw;
+	if (!ee_valid(selectedent))
+		return;
+	if (ee_is_worldspawn(selectedent))
+	{
+		ee_status("worldspawn cannot be rotated");
+		return;
+	}
+	ent = &editents[selectedent];
+	before = reforment(ent);
+	ang = ent->ang;
+	yaw = ang[1] + dyaw;
+	while (yaw >= 360)
+		yaw -= 360;
+	while (yaw < 0)
+		yaw += 360;
+	ang[1] = yaw;
+	ee_set(ent, "angles", sprintf("%v", ang));
+	ee_set(ent, "angle", sprintf("%g", yaw));
+	editor_ents_updated(ent);
+	editor_ents_edited(ent);
+	ee_commit(selectedent, before);
+};
+
+void(vector delta) ee_nudge =
+{
+	local entedit_t *ent;
+	local string before;
+	local vector pos;
+	if (!ee_valid(selectedent))
+		return;
+	if (ee_is_worldspawn(selectedent))
+	{
+		ee_status("worldspawn cannot be moved");
+		return;
+	}
+	ent = &editents[selectedent];
+	before = reforment(ent);
+	pos = ee_snapvec(ent->org + delta);
+	ee_set(ent, "origin", sprintf("%v", pos));
+	editor_ents_updated(ent);
+	editor_ents_edited(ent);
+	ee_commit(selectedent, before);
 };
 
 void() editor_ents_addentities =
 {
-	int e;
-	string shadername;
+	local int e;
+	local string shadername;
 	if (!tempent)
 	{
 		tempent = spawn();
 		editor_ents_reload();
 	}
+	ee_check_mapchange();
 
-	//make sure this shader was generated already.
 	shaderforname("entbox",
 		"{"
 			"cull disable\n"
@@ -443,7 +1145,6 @@ void() editor_ents_addentities =
 				"alphagen vertex\n"
 			"}\n"
 		"}");
-	//make sure this shader was generated already.
 	shaderforname("entboxsel",
 		"{"
 			"cull disable\n"
@@ -459,9 +1160,11 @@ void() editor_ents_addentities =
 
 	for (e = 1; e < numents; e++)
 	{
+		if (!editents[e].fields)
+			continue;
 		if (e == selectedent)
 		{
-			if ((gettime(0)*5f) & 1)
+			if ((gettime(0) * 5f) & 1)
 				continue;
 			tempent.effects |= EF_NODEPTHTEST;
 			shadername = "entboxsel";
@@ -479,258 +1182,788 @@ void() editor_ents_addentities =
 			tempent.scale = editents[e].scale;
 			tempent.angles = editents[e].ang;
 			tempent.colormod = editents[e].colourmod;
-
 			setorigin(tempent, editents[e].org);
 			addentity(tempent);
+			if (e == selectedent)
+				addtrisoup_simple(shadername, 0x800, &editents[e].bboxverts[0], bbox_line_idxs, bbox_line_idxs.length);
 		}
 		else
-		{
-			addtrisoup_simple("entbox", 0x800, &editents[e].bboxverts[0], bbox_line_idxs, bbox_line_idxs.length);
-		}
+			addtrisoup_simple(shadername, 0x800, &editents[e].bboxverts[0], bbox_line_idxs, bbox_line_idxs.length);
 	}
+	tempent.modelindex = 0;
+	tempent.effects &= ~EF_NODEPTHTEST;
+};
+
+//start text editing on the selected entity; captures the undo snapshot
+void(int fieldtype) ee_begin_edit =
+{
+	editfieldtype = fieldtype;
+	editbeforeent = selectedent;
+	if (ee_valid(selectedent))
+		editbefore = reforment(&editents[selectedent]);
+	else
+		editbefore = "";
+	if (fieldtype == 1)
+		editcursor = strlen(editkey);
+	else
+		editcursor = strlen(ee_get(&editents[selectedent], editkey));
+};
+
+void() ee_finish_edit =
+{
+	editfieldtype = 0;
+	ee_commit(editbeforeent, editbefore);
+};
+
+void() ee_cancel_edit =
+{
+	editfieldtype = 0;
+	ee_apply_snapshot(editbeforeent, editbefore);
+	if (ee_valid(editbeforeent))
+		selectedent = editbeforeent;
 };
 
 float(float key, float unic, vector mousepos) editor_ents_key =
 {
-    vector t = mousefar;
-    vector o = mousenear;
-    entedit_t *ent;
-    __variant v;
-    string value;
+	local vector t, o, pos;
+	local entedit_t *ent;
+	local string value, before;
+	local int e, row, idx;
+	local float bestfrac, step;
+	local int bestent;
 
-    if (key == K_MOUSE1)
-    {
-        float bestfrac = 1;
-        int bestent = selectedent, e;
+	t = mousefar;
+	o = mousenear;
+	ee_check_mapchange();
 
-        if (mousepos_x < 128)
-        {
-            editfieldtype = isnull(editkey) ? 1 : 2;
-            return TRUE;
-        }
-        editfieldtype = 0;
+	//any key other than the confirming Backspace/Del disarms a pending delete
+	if (delete_armed_ent >= 0)
+	{
+		if (key != K_BACKSPACE)
+		{
+			if (key != K_DEL)
+				delete_armed_ent = -1;
+		}
+		if (gettime(0) > delete_armed_until)
+			delete_armed_ent = -1;
+	}
 
-        if (vlen(o - t) > 8192)
-            t = o + normalize(t) * 8192;
+	//--- mouse wheel scrolls the key list when the panel is hovered ---
+	if (key == K_MWHEELUP || key == K_MWHEELDOWN)
+	{
+		if (mousepos_x >= EE_PANELW)
+			return FALSE;
+		if (key == K_MWHEELUP)
+			panel_scroll -= 3;
+		else
+			panel_scroll += 3;
+		if (panel_scroll < 0)
+			panel_scroll = 0;
+		return TRUE;
+	}
 
-        other = tempent;
-        for (e = 1; e < numents; e++)
-        {
-            if (editents[e].isbsp)
-                tempent.solid = SOLID_BSP;
-            else
-                tempent.solid = SOLID_BBOX;
+	//--- palette input ---
+	if (palette_open)
+	{
+		if (key == K_ESCAPE || unic == 'p' || unic == 'P')
+		{
+			palette_open = FALSE;
+			return TRUE;
+		}
+		if (key == K_MOUSE1)
+		{
+			if (mousepos_x >= EE_PANELW + 8)
+			{
+				if (mousepos_x < EE_PANELW + 248)
+				{
+					row = (mousepos_y - 32) / 12;
+					if (row >= 0)
+					{
+						if (row < ee_templates.length)
+						{
+							ee_insert_template(row, o, t);
+							return TRUE;
+						}
+					}
+				}
+			}
+			palette_open = FALSE;
+			return TRUE;
+		}
+		if (unic >= '1')
+		{
+			if (unic <= '9')
+			{
+				ee_insert_template(unic - '1', o, t);
+				return TRUE;
+			}
+		}
+		if (unic == '0')
+		{
+			ee_insert_template(9, o, t);
+			return TRUE;
+		}
+		return TRUE;	//palette swallows other keys
+	}
 
-            tempent.modelindex = editents[e].modelindex;
-            tempent.alpha = editents[e].alpha;
-            tempent.scale = editents[e].scale;
-            tempent.angles = editents[e].ang;
-            tempent.mins = editents[e].mins;
-            tempent.maxs = editents[e].maxs;
-            setorigin(tempent, editents[e].org);
+	//--- mouse select / panel click ---
+	if (key == K_MOUSE1)
+	{
+		if (mousepos_x < EE_PANELW)
+		{
+			if (mousepos_y < 32)
+				return TRUE;
+			if (!ee_valid(selectedent))
+				return TRUE;
+			if (editfieldtype)
+				ee_finish_edit();
+			ee_collect_keys(&editents[selectedent]);
+			row = (mousepos_y - 32) / 8 + panel_scroll;
+			if (mousepos_y >= 32)
+			{
+				if (row >= 0)
+				{
+					if (row < ee_nkeys)
+					{
+						editkey = ee_keys[row];
+						ee_begin_edit(2);
+						return TRUE;
+					}
+				}
+			}
+			editkey = "";
+			ee_begin_edit(1);
+			return TRUE;
+		}
+		if (editfieldtype)
+			ee_finish_edit();
+		if (vlen(t - o) > 8192)
+			t = o + normalize(t - o) * 8192;
+		bestfrac = 1;
+		bestent = selectedent;
+		other = tempent;
+		for (e = 1; e < numents; e++)
+		{
+			if (!editents[e].fields)
+				continue;
+			if (editents[e].isbsp)
+				tempent.solid = SOLID_BSP;
+			else
+				tempent.solid = SOLID_BBOX;
+			tempent.modelindex = editents[e].modelindex;
+			tempent.alpha = editents[e].alpha;
+			tempent.scale = editents[e].scale;
+			tempent.angles = editents[e].ang;
+			tempent.mins = editents[e].mins;
+			tempent.maxs = editents[e].maxs;
+			setorigin(tempent, editents[e].org);
+			traceline(o, t, 256, tempent);
+			if (bestfrac > trace_fraction)
+			{
+				bestfrac = trace_fraction;
+				bestent = e;
+			}
+		}
+		tempent.modelindex = 0;
+		if (bestent != selectedent)
+			panel_scroll = 0;
+		selectedent = bestent;
+		return TRUE;
+	}
 
-            traceline(o, t, 256, tempent);
+	//--- text editing (key name) ---
+	if (editfieldtype == 1)
+	{
+		if (!ee_valid(selectedent))
+		{
+			editfieldtype = 0;
+			return FALSE;
+		}
+		if (key == K_ESCAPE)
+			ee_cancel_edit();
+		else if (key == K_LEFTARROW)
+		{
+			if (editcursor > 0)
+				editcursor--;
+		}
+		else if (key == K_RIGHTARROW)
+		{
+			if (editcursor < strlen(editkey))
+				editcursor++;
+		}
+		else if (key == K_HOME)
+			editcursor = 0;
+		else if (key == K_END)
+			editcursor = strlen(editkey);
+		else if (key == K_BACKSPACE)
+		{
+			if (editcursor > 0)
+			{
+				editkey = strcat(substring(editkey, 0, editcursor - 1), substring(editkey, editcursor, -1));
+				editcursor--;
+			}
+			else if (editkey == "")
+				ee_cancel_edit();
+		}
+		else if (key == K_DEL)
+		{
+			if (editcursor < strlen(editkey))
+				editkey = strcat(substring(editkey, 0, editcursor), substring(editkey, editcursor + 1, -1));
+		}
+		else if (key == K_ENTER)
+		{
+			if (editkey != "")
+			{
+				ent = &editents[selectedent];
+				if (ee_get(ent, editkey) == "")
+					ee_set(ent, editkey, "");
+				editor_ents_edited(ent);
+				editfieldtype = 2;
+				editcursor = strlen(ee_get(ent, editkey));
+			}
+		}
+		else if (unic)
+		{
+			if (unic >= 32)
+			{
+				editkey = strcat(substring(editkey, 0, editcursor), chr2str(unic), substring(editkey, editcursor, -1));
+				editcursor++;
+			}
+		}
+		else
+			return FALSE;
+		return TRUE;
+	}
 
-            if (bestfrac > trace_fraction)
-            {
-                bestfrac = trace_fraction;
-                bestent = e;
-            }
-        }
+	//--- text editing (value) ---
+	if (editfieldtype == 2)
+	{
+		if (!ee_valid(selectedent))
+		{
+			editfieldtype = 0;
+			return FALSE;
+		}
+		ent = &editents[selectedent];
+		value = ee_get(ent, editkey);
+		if (editcursor > strlen(value))
+			editcursor = strlen(value);
+		if (key == K_ESCAPE)
+		{
+			ee_cancel_edit();
+			return TRUE;
+		}
+		else if (key == K_LEFTARROW)
+		{
+			if (editcursor > 0)
+				editcursor--;
+			return TRUE;
+		}
+		else if (key == K_RIGHTARROW)
+		{
+			if (editcursor < strlen(value))
+				editcursor++;
+			return TRUE;
+		}
+		else if (key == K_HOME)
+		{
+			editcursor = 0;
+			return TRUE;
+		}
+		else if (key == K_END)
+		{
+			editcursor = strlen(value);
+			return TRUE;
+		}
+		else if (key == K_BACKSPACE)
+		{
+			if (editcursor > 0)
+			{
+				value = strcat(substring(value, 0, editcursor - 1), substring(value, editcursor, -1));
+				editcursor--;
+			}
+			else if (value == "")
+			{
+				hash_delete(ent->fields, editkey);
+				editor_ents_updated(ent);
+				editor_ents_edited(ent);
+				ee_finish_edit();
+				return TRUE;
+			}
+		}
+		else if (key == K_DEL)
+		{
+			if (editcursor < strlen(value))
+				value = strcat(substring(value, 0, editcursor), substring(value, editcursor + 1, -1));
+		}
+		else if (key == K_ENTER)
+		{
+			if (shiftdown)
+			{
+				value = strcat(substring(value, 0, editcursor), "\n", substring(value, editcursor, -1));
+				editcursor++;
+			}
+			else
+			{
+				ee_finish_edit();
+				return TRUE;
+			}
+		}
+		else if (unic)
+		{
+			if (unic >= 32)
+			{
+				value = strcat(substring(value, 0, editcursor), chr2str(unic), substring(value, editcursor, -1));
+				editcursor++;
+			}
+			else
+				return TRUE;
+		}
+		else
+			return FALSE;
+		ee_set(ent, editkey, value);
+		editor_ents_updated(ent);
+		editor_ents_edited(ent);
+		return TRUE;
+	}
 
-        tempent.modelindex = 0;
-        selectedent = bestent;
-    }
-    else if (editfieldtype == 1)
-    {
-        if (selectedent >= numents)
-            return FALSE;
+	//--- command keys (not editing) ---
+	if (ctrldown)
+	{
+		if (unic == 'z' || unic == 'Z' || key == 'z' || unic == 26)
+		{
+			if (shiftdown)
+				ee_redo();
+			else
+				ee_undo();
+			return TRUE;
+		}
+		if (unic == 'y' || unic == 'Y' || key == 'y' || unic == 25)
+		{
+			ee_redo();
+			return TRUE;
+		}
+	}
+	if (unic == 'u')
+	{
+		ee_undo();
+		return TRUE;
+	}
+	if (unic == 'U')
+	{
+		ee_redo();
+		return TRUE;
+	}
+	if (key == K_ESCAPE)
+	{
+		if (selectedent)
+		{
+			selectedent = 0;
+			return TRUE;
+		}
+		return FALSE;
+	}
+	if (unic == 'p' || unic == 'P')
+	{
+		palette_open = TRUE;
+		return TRUE;
+	}
+	if (unic == 'x')
+	{
+		ee_export(FALSE);
+		return TRUE;
+	}
+	if (unic == 'X')
+	{
+		ee_export(TRUE);
+		return TRUE;
+	}
+	if (unic == 'g')
+	{
+		grid_snap = !grid_snap;
+		ee_status(sprintf("Grid snap %s (size %g)", grid_snap ? "ON" : "OFF", grid_size));
+		return TRUE;
+	}
+	if (unic == 'G')
+	{
+		if (grid_size < 8)
+			grid_size = 8;
+		else if (grid_size < 16)
+			grid_size = 16;
+		else if (grid_size < 32)
+			grid_size = 32;
+		else if (grid_size < 64)
+			grid_size = 64;
+		else
+			grid_size = 1;
+		grid_snap = TRUE;
+		ee_status(sprintf("Grid size %g (snap ON)", grid_size));
+		return TRUE;
+	}
+	if (unic == ',')
+	{
+		ee_rotate(-15);
+		return TRUE;
+	}
+	if (unic == '.')
+	{
+		ee_rotate(15);
+		return TRUE;
+	}
+	step = grid_size;
+	if (shiftdown)
+		step *= 4;
+	if (key == K_LEFTARROW)
+	{
+		ee_nudge([-step, 0, 0]);
+		return TRUE;
+	}
+	if (key == K_RIGHTARROW)
+	{
+		ee_nudge([step, 0, 0]);
+		return TRUE;
+	}
+	if (key == K_UPARROW)
+	{
+		ee_nudge([0, step, 0]);
+		return TRUE;
+	}
+	if (key == K_DOWNARROW)
+	{
+		ee_nudge([0, -step, 0]);
+		return TRUE;
+	}
+	if (key == K_PGUP || key == K_PGDN)
+	{
+		if (mousepos_x < EE_PANELW)
+		{
+			if (key == K_PGUP)
+				panel_scroll -= 10;
+			else
+				panel_scroll += 10;
+			if (panel_scroll < 0)
+				panel_scroll = 0;
+			return TRUE;
+		}
+		if (key == K_PGUP)
+			ee_nudge([0, 0, step]);
+		else
+			ee_nudge([0, 0, -step]);
+		return TRUE;
+	}
+	if (key == K_BACKSPACE || key == K_DEL)
+	{
+		if (!ee_valid(selectedent))
+			return TRUE;
+		if (ee_is_worldspawn(selectedent))
+		{
+			ee_status("worldspawn cannot be deleted");
+			return TRUE;
+		}
+		if (delete_armed_ent == selectedent)
+		{
+			if (gettime(0) <= delete_armed_until)
+			{
+				editor_ents_delete(selectedent);
+				return TRUE;
+			}
+		}
+		delete_armed_ent = selectedent;
+		delete_armed_until = gettime(0) + 3;
+		ee_status(sprintf("Press Backspace again to delete ent %i (%s)", selectedent, ee_get(&editents[selectedent], "classname")));
+		return TRUE;
+	}
+	if (unic == 'm' || unic == 'M' || unic == 'i' || unic == 'I')
+	{
+		if (!ee_valid(selectedent))
+			return TRUE;
+		if (ee_is_worldspawn(selectedent))
+		{
+			ee_status("worldspawn cannot be moved or cloned");
+			return TRUE;
+		}
+		ent = &editents[selectedent];
+		if (!ee_trace_place(o, t, ent, &pos))
+		{
+			ee_status("Move/clone: no surface under mouse (trace hit sky)");
+			return TRUE;
+		}
+		if (unic == 'i' || unic == 'I')
+		{
+			ent = editor_ents_clone(ent);
+			idx = ent - editents;
+			ee_set(ent, "origin", sprintf("%v", pos));
+			editor_ents_updated(ent);
+			editor_ents_edited(ent);
+			ee_commit(idx, "");
+			selectedent = idx;
+			panel_scroll = 0;
+			ee_status(sprintf("Cloned to ent %i at %v", idx, pos));
+		}
+		else
+		{
+			before = reforment(ent);
+			ee_set(ent, "origin", sprintf("%v", pos));
+			editor_ents_updated(ent);
+			editor_ents_edited(ent);
+			ee_commit(selectedent, before);
+		}
+		return TRUE;
+	}
+	return FALSE;
+};
 
-        if (key == K_ESCAPE)
-        {
-            editkey = "";
-            editfieldtype = 0;
-        }
-        else if (key == K_BACKSPACE || key == K_DEL)
-        {
-            if (!editkey)
-                editfieldtype = 0;
-            else
-                editkey = substring(editkey, 0, -2);
-        }
-        else if (key == K_ENTER && !shiftdown)
-        {
-            if (editkey != "")
-            {
-                hash_delete(editents[selectedent].fields, editkey);
-                hash_add(editents[selectedent].fields, editkey, "");
-                editfieldtype = 2;
-            }
-        }
-        else if (unic)
-            editkey = strcat(editkey, chr2str(unic));
-        else
-            return FALSE;
-    }
-    else if (editfieldtype == 2)
-    {
-        if (selectedent >= numents)
-            return FALSE;
+//--- validation warnings ---------------------------------------------------
+static string ee_warn[8];
+static int ee_nwarn;
 
-        ent = &editents[selectedent];
-        v = hash_get(ent->fields, editkey);
+void(string msg) ee_addwarn =
+{
+	if (ee_nwarn < 8)
+	{
+		ee_warn[ee_nwarn] = msg;
+		ee_nwarn++;
+	}
+};
 
-        // --- FTE-safe variant to string conversion ---
-        if (v == __NULL__ || v == 0)
-            value = "";
-        else
-        {
-            // variants from hash_get could be string or float
-            string vs = v;
-            if (vs != "")
-                value = vs;
-            else
-                value = ftos(v);
-        }
+void(entedit_t *ent) ee_validate =
+{
+	local string classn, netname, value;
+	local int i;
+	local filestream fh;
+	ee_nwarn = 0;
+	if (!ent)
+		return;
+	if (!ent->fields)
+		return;
+	classn = ee_get(ent, "classname");
+	if (!ee_known_class(classn))
+		ee_addwarn(sprintf("! unknown classname \"%s\"", classn));
+	if (ee_get(ent, "origin") == "")
+	{
+		if (classn != "worldspawn")
+		{
+			if (substring(classn, 0, 8) != "trigger_")
+			{
+				if (substring(classn, 0, 5) != "func_")
+					ee_addwarn("! no origin key");
+			}
+		}
+	}
+	if (ee_get(ent, "model") == "")
+	{
+		if (classn == "set_npc" || classn == "set_monster" || classn == "set_ally")
+			ee_addwarn("! no model key (preview uses class default)");
+		else if (classn == "set_prop" || classn == "misc_model")
+			ee_addwarn("! no model key (required)");
+	}
+	if (classn == "set_npc")
+	{
+		value = ee_get(ent, "type");
+		if (value != "")
+		{
+			if (stof(value) < 0 || stof(value) > 3)
+				ee_addwarn(sprintf("! npc type %s outside 0-3", value));
+		}
+		netname = ee_get(ent, "netname");
+		if (netname == "")
+			ee_addwarn("! npc has no netname (no dialogue)");
+		else if (netname != "Barber" && netname != "Chadvar" && netname != "Halvar" && netname != "Keldran" && netname != "Sarzac")
+		{
+			//cached existence check for data/npc/<netname>_d.txt (server reads npc/<netname>_d.txt)
+			if (ee_dlg_cache_name != netname)
+			{
+				ee_dlg_cache_name = netname;
+				fh = fopen(strcat("npc/", netname, "_d.txt"), FILE_READ);
+				if (fh >= 0)
+				{
+					fclose(fh);
+					ee_dlg_cache_ok = TRUE;
+				}
+				else
+					ee_dlg_cache_ok = FALSE;
+			}
+			if (!ee_dlg_cache_ok)
+				ee_addwarn(sprintf("! no dialogue file npc/%s_d.txt", netname));
+		}
+	}
+	ee_collect_keys(ent);
+	for (i = 0; i < ee_nkeys; i++)
+	{
+		if (ee_numeric_key(ee_keys[i]))
+		{
+			value = ee_get(ent, ee_keys[i]);
+			if (value != "")
+			{
+				if (!ee_is_numeric(value))
+					ee_addwarn(sprintf("! %s = \"%s\" is not numeric", ee_keys[i], value));
+			}
+		}
+	}
+};
 
-        if (key == K_ESCAPE)
-        {
-            editkey = "";
-            editfieldtype = 0;
-        }
-        else if (key == K_BACKSPACE || key == K_DEL)
-        {
-            if (!value)
-            {
-                hash_delete(ent->fields, editkey);
-                editfieldtype = 0;
-            }
-            else
-                value = substring(value, 0, -2);
-        }
-        else if (key == K_ENTER && !shiftdown)
-            editfieldtype = 0;
-        else if (key == K_ENTER)
-            value = strcat(value, chr2str('\n'));
-        else if (unic)
-            value = strcat(value, chr2str(unic));
-        else
-            return FALSE;
-
-        if (editfieldtype)
-        {
-            hash_delete(ent->fields, editkey); // remove old safely
-            hash_add(ent->fields, editkey, value); // FTE-safe set
-            editor_ents_edited(ent);
-            editor_ents_updated(ent);
-        }
-    }
-    else if (key == K_ESCAPE && selectedent)
-        selectedent = 0;
-    else if (key == K_BACKSPACE || key == K_DEL)
-        editor_ents_delete(selectedent);
-    else if (unic == 'm' || unic == 'M' || unic == 'i' || unic == 'I')
-    {
-        traceline(o, t, TRUE, world);
-
-        ent = &editents[selectedent];
-        if (unic == 'i' || unic == 'I')
-            ent = editor_ents_clone(ent);
-
-        float ext = trace_plane_normal * [
-            (trace_plane_normal[0] < 0) ? ent->mins[0] : ent->maxs[0],
-            (trace_plane_normal[1] < 0) ? ent->mins[1] : ent->maxs[1],
-            (trace_plane_normal[2] < 0) ? ent->mins[2] : ent->maxs[2]
-        ];
-
-        string str = sprintf("%v", trace_endpos + trace_plane_normal * ext);
-        hash_delete(ent->fields, "origin");
-        hash_add(ent->fields, "origin", str);
-        ent->org = stov(hash_get(ent->fields, "origin"));
-
-        editor_ents_edited(ent);
-    }
-    else
-        return FALSE;
-
-    return TRUE;
+static string ee_help[] =
+{
+	"P palette  M move  I clone  ,/. rotate",
+	"Arrows nudge XY  PgUp/Dn Z (panel:scroll)",
+	"G snap toggle  Shift+G grid size",
+	"Backspace x2 delete  Esc deselect",
+	"Ctrl+Z/Y undo/redo (U / Shift+U)",
+	"X export all  Shift+X export selected",
+	"Wheel scroll keys  click row to edit",
+	"Edit: Left/Right/Home/End, Enter ok,",
+	"      Esc cancel, Shift+Enter newline",
 };
 
 void(vector mousepos) editor_ents_overlay =
 {
-    int i;
-    vector pos;
-    vector col;
-    float foundedit = FALSE;
-    float pickedit;
+	local int i, row, visible, maxscroll, hoverrow, off;
+	local vector pos, col;
+	local string key, value, line, classn;
+	local entedit_t *ent;
 
-    if (selectedent >= numents)
-        return;
+	ee_check_mapchange();
+	drawfill('0 16 0', [EE_PANELW, vidsize_y - 16, 0], '0 0 0', 0.45);
 
-    entedit_t *ent = &editents[selectedent];
+	ent = 0;
+	if (ee_valid(selectedent))
+		ent = &editents[selectedent];
 
-    // Background for editor area
-    pos = '128 0 0';
-    pos_y = vidsize_y - 32;
-    drawfill('0 16 0', pos, '0 0 0', 0.3);
-    pos = '0 32 0';
+	if (ent)
+	{
+		classn = ee_get(ent, "classname");
+		drawstring('0 16 0', sprintf("ENT %i/%i %s", selectedent, (int)(numents - 1), classn), '8 8 0', '1 1 0.4', 1, 0);
+	}
+	else
+		drawstring('0 16 0', sprintf("ENT -/%i (click to select)", (int)(numents - 1)), '8 8 0', '1 1 0.4', 1, 0);
+	drawstring('0 24 0', sprintf("grid %g snap %s  undo %i redo %i", grid_size, grid_snap ? "ON" : "OFF", ee_undo_count, ee_redo_count), '8 8 0', '0.6 0.9 1', 1, 0);
 
-    // Determine if mouse is over editor area
-    pickedit = !editfieldtype && mousepos_x < 128;
-    if (pickedit)
-        editkey = 0;
+	if (ent)
+		ee_validate(ent);
+	else
+		ee_nwarn = 0;
 
-    for (i = 0; ; i++)
-    {
-        string key, value;
-        __variant v;
+	//key rows between y=32 and the warnings/help block at the bottom
+	visible = (vidsize_y - 32 - (ee_help.length + 1) * 8 - ee_nwarn * 8) / 8;
+	if (visible < 3)
+		visible = 3;
+	if (ent)
+		ee_collect_keys(ent);
+	else
+		ee_nkeys = 0;
+	maxscroll = ee_nkeys - visible;
+	if (maxscroll < 0)
+		maxscroll = 0;
+	if (panel_scroll > maxscroll)
+		panel_scroll = maxscroll;
+	if (panel_scroll < 0)
+		panel_scroll = 0;
 
-        key = hash_getkey(ent->fields, i);
-        if isnull(key)
-            break;
+	hoverrow = -1;
+	if (!editfieldtype)
+	{
+		if (mousepos_x < EE_PANELW)
+		{
+			if (mousepos_y >= 32)
+				hoverrow = (mousepos_y - 32) / 8 + panel_scroll;
+		}
+	}
 
-        // Safe variant conversion
-        v = hash_get(ent->fields, key);
-        if (v == __NULL__ || v == 0)
-            value = "";
-        else
-        {
-            string vs = v;       // try string conversion
-            if (vs != "")
-                value = vs;
-            else
-                value = ftos(v); // fallback float -> string
-        }
+	pos = '0 32 0';
+	for (row = 0; row < visible; row++)
+	{
+		i = row + panel_scroll;
+		if (i >= ee_nkeys)
+			break;
+		key = ee_keys[i];
+		value = ee_get(ent, key);
+		col = '1 1 1';
+		if (i == hoverrow)
+			col = '1 0.4 0.4';
+		if (editfieldtype == 2)
+		{
+			if (key == editkey)
+			{
+				//editing row: raw text with cursor, scrolled to keep cursor visible
+				line = strcat(key, ": ", substring(value, 0, editcursor), "|", substring(value, editcursor, -1));
+				off = strlen(key) + 2 + editcursor - 30;
+				if (off < 0)
+					off = 0;
+				line = substring(line, off, 32);
+				drawrawstring(pos, line, '8 8 0', '0.4 0.8 1', 1, 0);
+				pos_y += 8;
+				continue;
+			}
+		}
+		value = strreplace("^", "^^", value);
+		value = strreplace("\\", "^5\\\\^7", value);
+		value = strreplace("\"", "^5\\\"^7", value);
+		value = strreplace("\n", "^5\\n^7", value);
+		line = sprintf("%s: %s", key, value);
+		if (strlen(line) > 32)
+			line = strcat(substring(line, 0, 31), ">");
+		drawstring(pos, line, '8 8 0', col, 1, 0);
+		pos_y += 8;
+	}
+	if (editfieldtype == 1)
+	{
+		line = strcat(substring(editkey, 0, editcursor), "|", substring(editkey, editcursor, -1), ": <new key, Enter>");
+		drawrawstring(pos, substring(line, 0, 32), '8 8 0', '0.4 0.8 1', 1, 0);
+		pos_y += 8;
+	}
+	else if (ee_nkeys > visible)
+		drawstring(pos, sprintf("  (%i-%i of %i, wheel/Pg to scroll)", (int)(panel_scroll + 1), (int)(panel_scroll + row), ee_nkeys), '8 8 0', '0.6 0.6 0.6', 1, 0);
 
-        col = '1 1 1';
+	//warnings + help pinned to the bottom of the panel
+	pos = [0, vidsize_y - (ee_help.length + 1 + ee_nwarn) * 8, 0];
+	for (i = 0; i < ee_nwarn; i++)
+	{
+		drawstring(pos, substring(ee_warn[i], 0, 32), '8 8 0', '1 0.75 0.2', 1, 0);
+		pos_y += 8;
+	}
+	for (i = 0; i < ee_help.length; i++)
+	{
+		drawstring(pos, ee_help[i], '8 8 0', '0.55 0.75 0.55', 1, 0);
+		pos_y += 8;
+	}
 
-        if (pickedit && mousepos_y >= pos_y && mousepos_y < pos_y + 8 && mousepos_x < 128)
-        {
-            col_y = 0;
-            editkey = key;
-        }
+	//spawn palette
+	if (palette_open)
+	{
+		drawfill([EE_PANELW + 4, 24, 0], [248, ee_templates.length * 12 + 16, 0], '0 0 0', 0.6);
+		drawstring([EE_PANELW + 8, 24, 0], "SPAWN PALETTE (click or 1-9/0, Esc)", '8 8 0', '1 1 0.4', 1, 0);
+		for (i = 0; i < ee_templates.length; i++)
+		{
+			col = '1 1 1';
+			if (mousepos_x >= EE_PANELW + 8)
+			{
+				if (mousepos_x < EE_PANELW + 248)
+				{
+					if ((mousepos_y - 32) / 12 == i)
+						col = '1 0.4 0.4';
+				}
+			}
+			if (i < 9)
+				line = sprintf("%i %s", (int)(i + 1), ee_templates[i].label);
+			else if (i == 9)
+				line = sprintf("0 %s", ee_templates[i].label);
+			else
+				line = strcat("  ", ee_templates[i].label);
+			drawstring([EE_PANELW + 8, 32 + i * 12, 0], line, '8 8 0', col, 1, 0);
+		}
+	}
 
-        if (key == editkey && editfieldtype)
-        {
-            col = '0 0 1';
-            foundedit = TRUE;
-        }
-
-        // Escape special characters for display
-        value = strreplace("^", "^^", value);
-        value = strreplace("\\", "^5\\\\^7", value);
-        value = strreplace("\"", "^5\\\"^7", value);
-        value = strreplace("\n", "^5\\n^7", value);
-        value = strreplace("\t", "^5\\t^7", value);
-        value = strreplace("\r", "^5\\r^7", value);
-
-        drawstring(pos, sprintf("%s: %s", key, value), '8 8 0', col, 1, 0);
-        pos_y += 8;
-    }
-
-    if (editfieldtype && !foundedit)
-    {
-        drawrawstring(pos, sprintf("%s: <UNDEFINED>", editkey==""?"<UNMNAMED>":editkey), '8 8 0', '0 0 1', 1);
-        pos_y += 8;
-    }
+	//status / delete-confirm prompt, centre top
+	if (delete_armed_ent >= 0)
+	{
+		if (gettime(0) <= delete_armed_until)
+		{
+			line = sprintf("Press Backspace again to delete ent %i", delete_armed_ent);
+			drawstring([(vidsize_x - strlen(line) * 8) / 2, 16, 0], line, '8 8 0', '1 0.25 0.25', 1, 0);
+		}
+	}
+	else if (statusmsg != "")
+	{
+		if (gettime(0) <= status_until)
+			drawstring([(vidsize_x - strlen(statusmsg) * 8) / 2, 16, 0], statusmsg, '8 8 0', '0.5 1 0.5', 1, 0);
+	}
 };

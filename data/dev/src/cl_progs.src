@@ -16,8 +16,6 @@ client/csaddon/editor_brushes.qc
 client/csaddon/editor_ents.qc
 client/csaddon/textfield.qc
 client/csaddon/editor_particles.qc
-client/csaddon/menu.qc
-client/csaddon/cam.qc
 client/csaddon/csaddon.qc
 
 client/cl_sui.qc

@@ -661,10 +661,22 @@ void() SV_RunClientCommand =
 	Tremor_PlayerPhysics(self); // sh_physics.qc, also used by client prediction
 };
 
-// function used for helping developer placing objects in terrain mode + cheats 
+// Impulse 1, split in two (CSAddon batch, 2026-12-17):
+//   coords print - placement workflow. Available to developer / sv_cheats
+//     (local + singleplayer dev, where those are the operator's own cvars)
+//     and to admins on a live server (self.is_admin, set from admins.txt at
+//     login in Social_PlayerLoaded - sv_admin.qc), where developer/sv_cheats
+//     stay off. Harmless information, so no sv_cheats requirement.
+//   stat grant - cheats proper (99999 gold/skillpoints, level+1, heal,
+//     potions/fish). sv_cheats ONLY, deliberately no admin requirement:
+//     Admin_IsAdmin reads admins.txt next to chr/, which is not in the repo
+//     and need not exist on a local/singleplayer install, so requiring it
+//     would break the local cheat workflow for anyone who never created
+//     that file. sv_cheats is itself an explicit server-operator opt-in;
+//     a live server simply never sets it.
 void() Player_DeveloperBind =
 {
-	if (cvar("developer") > 0 ||  cvar("sv_cheats") > 0)
+	if (cvar("developer") > 0 || cvar("sv_cheats") > 0 || self.is_admin)
 	{
 		string pos_x = ftos(self.origin_x);
 		string pos_y = ftos(self.origin_y);
@@ -678,7 +690,7 @@ void() Player_DeveloperBind =
 		sprint(self, PRINT_HIGH, "\nAngles: ", ang_x, " ", ang_y, "\n");
 	}
 
-	if (cvar("sv_cheats") > 0) // give cheat stats
+	if (cvar("sv_cheats") > 0) // give cheat stats - sv_cheats only, see header
 	{
 		self.skillpoints = 99999;
 		self.gold = 99999;

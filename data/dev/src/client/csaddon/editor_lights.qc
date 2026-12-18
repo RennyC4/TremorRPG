@@ -12,6 +12,24 @@ static float editfield;
 static string editvalue;
 static entity tempent;
 static float helphidden;
+float editor_lights_dirty;	//unsaved light edits; cleared by Save/Import/Reload
+static var float lights_confirm_cmd = -1;	//armed destructive cmd index (4=Wipe,5=Import,6=Reload), -1=none
+static float lights_confirm_time;
+//two-press confirm: first press arms, second press of same cmd within 3s executes
+static float(float cmd) lights_confirmed =
+{
+	if (lights_confirm_cmd == cmd)
+	{
+		if (gettime(5) - lights_confirm_time < 3)
+		{
+			lights_confirm_cmd = -1;
+			return TRUE;
+		}
+	}
+	lights_confirm_cmd = cmd;
+	lights_confirm_time = gettime(5);
+	return FALSE;
+};
 void() editor_lights_addentities =
 {
 	float l;
@@ -119,6 +137,8 @@ static string(int fld, float foredit) readfield =
 
 static void(float fld, string newval) writefield =
 {
+	if (fld != 1)
+		editor_lights_dirty = TRUE;
 	switch(fld)
 	{
 	case 1:
@@ -187,6 +207,16 @@ void(vector m) editor_lights_overlay =
 	vector col;
 
 	m_y = floor((m_y - 32f) / 8f);
+
+	if (editor_lights_dirty)
+		drawrawstring('0 8 0', "* UNSAVED *", '8 8 0', '1 0 0', 1);
+	if (lights_confirm_cmd >= 0)
+	{
+		if (gettime(5) - lights_confirm_time < 3)
+			drawrawstring('0 16 0', strcat("Click ", fldname[NUMLFIELDS+1+(int)lights_confirm_cmd], " again within 3s to confirm!"), '8 8 0', '1 0 0', 1);
+		else
+			lights_confirm_cmd = -1;
+	}
 
 
 	fldname[NUMLFIELDS+2] = strcat("realtime world: ", cvar("r_shadow_realtime_world")?"on":"off");
@@ -299,6 +329,8 @@ float(float keyc, float unic, vector m) editor_lights_key =
 			{
 			case 0:
 				localcmd("r_editlights_save\n");
+				editor_lights_dirty = FALSE;
+				lights_confirm_cmd = -1;
 				break;
 			case 1:
 				localcmd("toggle r_shadow_realtime_world\n");
@@ -309,14 +341,32 @@ float(float keyc, float unic, vector m) editor_lights_key =
 			case 3:
 				helphidden = !helphidden;
 				break;
-			case 4:
-				localcmd("r_editlights_reload none\n");
+			case 4:	//Wipe All: destructive, two-press confirm
+				if (lights_confirmed(4))
+				{
+					localcmd("r_editlights_reload none\n");
+					editor_lights_dirty = TRUE;	//wipe not persisted until Save
+				}
+				else
+					print("Wipe All armed: click again within 3s to confirm.\n");
 				break;
-			case 5:
-				localcmd("r_editlights_reload bsp\n");
+			case 5:	//Import: discards unsaved edits, two-press confirm
+				if (lights_confirmed(5))
+				{
+					localcmd("r_editlights_reload bsp\n");
+					editor_lights_dirty = FALSE;
+				}
+				else
+					print("Import armed: click again within 3s to confirm (discards unsaved).\n");
 				break;
-			case 6:
-				localcmd("r_editlights_reload\n");
+			case 6:	//Reload: discards unsaved edits, two-press confirm
+				if (lights_confirmed(6))
+				{
+					localcmd("r_editlights_reload\n");
+					editor_lights_dirty = FALSE;
+				}
+				else
+					print("Reload armed: click again within 3s to confirm (discards unsaved).\n");
 				break;
 			}
 			editfield = 0;
@@ -369,6 +419,7 @@ float(float keyc, float unic, vector m) editor_lights_key =
 	{
 		traceline(o, t, TRUE, world);
 		dynamiclight_set(selectedlight, LFIELD_ORIGIN, trace_endpos + trace_plane_normal*4);
+		editor_lights_dirty = TRUE;
 	}
 	else if (unic == 'p' || unic == 'P')
 	{
@@ -380,6 +431,7 @@ float(float keyc, float unic, vector m) editor_lights_key =
 		/*if we're pointing the light at something, it should probably have a fov*/
 		if (!(float)dynamiclight_get(selectedlight, LFIELD_FOV))
 			dynamiclight_set(selectedlight, LFIELD_FOV, 90f);
+		editor_lights_dirty = TRUE;
 	}
 	else if (unic == 'i' || unic == 'I')
 	{
@@ -423,6 +475,7 @@ float(float keyc, float unic, vector m) editor_lights_key =
 					dynamiclight_set(selectedlight, LFIELD_ROTATION,	'0 0 0');
 				}
 
+				editor_lights_dirty = TRUE;
 				/*place it at the pointed location*/
 				traceline(o, t, TRUE, world);
 				dynamiclight_set(selectedlight, LFIELD_ORIGIN, trace_endpos + trace_plane_normal*4f);
@@ -434,16 +487,19 @@ float(float keyc, float unic, vector m) editor_lights_key =
 	{
 		traceline(o, t, TRUE, world);
 		dynamiclight_set(selectedlight, LFIELD_ORIGIN, (vector)dynamiclight_get(selectedlight, LFIELD_ORIGIN) - trace_plane_normal);
+		editor_lights_dirty = TRUE;
 	}
 	else if (unic == ']')
 	{
 		traceline(o, t, TRUE, world);
 		dynamiclight_set(selectedlight, LFIELD_ORIGIN, (vector)dynamiclight_get(selectedlight, LFIELD_ORIGIN) + trace_plane_normal);
+		editor_lights_dirty = TRUE;
 	}
 	else if (unic == '\'' || unic == '@')
 	{
 		traceline(o, t, TRUE, world);
 		dynamiclight_set(selectedlight, LFIELD_RADIUS, 1.5*vlen(trace_endpos - (vector)dynamiclight_get(selectedlight, LFIELD_ORIGIN)));
+		editor_lights_dirty = TRUE;
 	}
 	else if (unic == '#')
 	{
@@ -454,13 +510,23 @@ float(float keyc, float unic, vector m) editor_lights_key =
 		else
 			fl += LFLAG_NOSHADOWS;
 		dynamiclight_set(selectedlight, LFIELD_FLAGS, (float)fl);
+		editor_lights_dirty = TRUE;
 	}
 	else if (unic == '{')
+	{
 		dynamiclight_set(selectedlight, LFIELD_RADIUS, dynamiclight_get(selectedlight, LFIELD_RADIUS) - 15);
+		editor_lights_dirty = TRUE;
+	}
 	else if (unic == '}')
+	{
 		dynamiclight_set(selectedlight, LFIELD_RADIUS, dynamiclight_get(selectedlight, LFIELD_RADIUS) + 15);
+		editor_lights_dirty = TRUE;
+	}
 	else if (keyc == 127)
+	{
 		dynamiclight_set(selectedlight, LFIELD_RADIUS, 0);
+		editor_lights_dirty = TRUE;
+	}
 	else
 		return FALSE;
 	return TRUE;

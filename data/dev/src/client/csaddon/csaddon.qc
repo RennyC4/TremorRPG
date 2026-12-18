@@ -2,7 +2,6 @@
 
 var float autocvar_ca_show = 0;
 var float autocvar_ca_editormode = MODE_LIGHTEDIT;
-string autocvar_ca_colourtint;
 
 var vector vidsize = '640 480 0';
 vector curmousepos;
@@ -15,11 +14,6 @@ vector mousenear;
 vector mousefar;
 
 float releasedmouse;
-
-string pointedshadername;
-vector pointedsurfacenormal;
-entity pointedent;
-float pointedsurface;
 
 float editorrsd[editornames.length];
 
@@ -107,65 +101,7 @@ void() wrap_renderscene =
 		mousefar = unproject((vidsize*0.5) + '0 0 8192');
 		mousenear = unproject(vidsize*0.5);
 
-#ifdef CAMQUAKE
-		if (isdemo())
-			spline_overrides(gettime(5));
-#endif
-
 		renderscene();
-
-		if (autocvar_ca_colourtint != "")
-		{
-			local string shdrname = strcat("tint_", autocvar_ca_colourtint);
-			/*make sure the shader exist*/
-			shaderforname(shdrname,
-					"{\n"
-						//if we can actually use glsl...
-						"if $glsl\n"
-							"glslprogram\n"
-							"{\n"
-								"varying vec4 tf;\n"
-								"#ifdef VERTEX_SHADER\n"
-									"void main ()\n"
-									"{\n"
-										"gl_Position = tf = ftetransform();\n"
-									"}\n"
-								"#endif\n"
-
-								"#ifdef FRAGMENT_SHADER\n"
-									"uniform sampler2D s_t0;\n"
-									"uniform sampler3D s_t1;\n"
-									"void main()\n"
-									"{\n"
-										"vec2 fc;\n"
-										"fc = tf.xy / tf.w;\n"
-										"vec3 raw = texture2D(s_t0, (1.0 + fc) / 2.0).rgb;\n"
-
-										//scale+bias the sample to not clamp out at the edges
-										"#define LUTSIZE 16.0\n"
-										"vec3 scale = vec3((LUTSIZE-1.0)/LUTSIZE);\n"
-										"vec3 bias = vec3(1.0/(2.0*LUTSIZE));\n"
-
-										"gl_FragColor = texture3D(s_t1, raw * scale + bias);\n"
-									"}\n"
-								"#endif\n"
-							"}\n"
-							"{\n"
-								"map $currentrender\n"
-							"}\n"
-							"{\n"
-								//16*16*16 image
-								"clampmap $3d:",autocvar_ca_colourtint,"\n"
-							"}\n"
-						//else (glsl not available)
-						"else\n"
-							//just don't draw anything.
-							"surfaceparm nodraw\n"
-						"endif\n"
-					"}\n"
-				);
-			drawpic(getproperty(VF_MIN), shdrname, getproperty(VF_SIZE), '1 1 1', 1);
-		}
 
 		if (releasedmouse)
 		{	//remove the cursor if we activated it
@@ -209,10 +145,6 @@ void() wrap_renderscene =
 		editor_lights_addentities();
 	else if (autocvar_ca_editormode == MODE_ENTSEDIT)
 		editor_ents_addentities();
-#ifdef CAMQUAKE
-	else if (autocvar_ca_editormode == MODE_SPLINEEDIT)
-		editor_spline_addentities();
-#endif
 	else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
 		editor_terrain_addentities(curmousepos);
 	else if (autocvar_ca_editormode == MODE_BRUSHEDIT)
@@ -242,14 +174,6 @@ void() wrap_renderscene =
 		editor_options_overlay(curmousepos);
 	else if (autocvar_ca_editormode == MODE_LIGHTEDIT)
 		editor_lights_overlay(curmousepos);
-#ifdef CAMQUAKE
-	else if (autocvar_ca_editormode == MODE_SPLINEEDIT)
-	{
-		editor_spline_overlay(&curmousepos, mousediff);
-		originalmousepos = curmousepos;
-		mousediff = '0 0 0';
-	}
-#endif
 	else if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
 		editor_particles_overlay(curmousepos);
 	else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
@@ -301,17 +225,6 @@ float (float event, float parama, float paramb) wrap_InputEvent =
 				if (editor_lights_key(parama, paramb, curmousepos))
 					return TRUE;
 			}
-#ifdef CAMQUAKE
-			else if (autocvar_ca_editormode == MODE_SPLINEEDIT)
-			{
-				if (editor_spline_key(parama, paramb, &curmousepos, mousediff))
-				{
-					originalmousepos = curmousepos;
-					mousediff = '0 0 0';
-					return TRUE;
-				}
-			}
-#endif
 			else if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
 			{
 				if (editor_particles_key(parama, paramb, curmousepos))
@@ -375,23 +288,6 @@ float (float event, float parama, float paramb) wrap_InputEvent =
 			return TRUE;
 		}
 	}
-	else if (pointedshadername != "")
-	{
-/*		if (parama == K_MOUSE2)
-		{
-			strunzone(pointedshadername);
-			pointedshadername = "";
-			print("release (mouse2)!\n");
-			return TRUE;
-		}
-*/
-		if (event == IE_KEYDOWN || event == IE_KEYUP)
-		{
-			gecko_keyevent(pointedshadername, parama, event);
-			if (event == 0)
-				return TRUE;
-		}
-	}
 
 	if (orig_input_event)
 		return orig_input_event(event, parama, paramb);
@@ -406,12 +302,6 @@ void(float mask) wrap_addentities =
 
 void(float prevprogs) init =
 {
-#ifdef CAMQUAKE
-	Cam_Init();
-#else
-	editornames[MODE_SPLINEEDIT] = 0;
-#endif
-
 	if (prevprogs >= 0)
 	{
 		/*its easy to wrap a builtin*/
@@ -424,7 +314,6 @@ void(float prevprogs) init =
 	}
 	csfixups();
 	localcmd(sprintf("alias rtlight_editor \"set ca_show 1; set ca_editormode %g\"\n", MODE_LIGHTEDIT));
-	localcmd(sprintf("alias camquake_editor \"set ca_show 1; set ca_editormode %g\"\n", MODE_SPLINEEDIT));
 	localcmd(sprintf("alias terrain_editor \"set ca_show 1; set ca_editormode %g\"\n", MODE_TERRAINEDIT));
 	localcmd(sprintf("alias r_part_editor \"set ca_show 1; set ca_editormode %g\"\n", MODE_PARTICLEEDIT));
 	localcmd(sprintf("alias entities_editor \"set ca_show 1; set ca_editormode %g\"\n", MODE_ENTSEDIT));

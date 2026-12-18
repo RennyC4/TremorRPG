@@ -41,6 +41,7 @@ nosave history_t historyring[512];
 int history_min;	//oldest we can go
 int history;		//updated on each change
 int history_max;	//max value for redo
+float editor_brushes_dirty;	//unsaved brush edits (no save op in this file; shell clears on map save)
 
 int(int modelidx, int brushid) brush_isselected =
 {
@@ -105,6 +106,7 @@ static void(int modelidx, int old, int new) history_remap =
 
 void() brush_undo =
 {
+	editor_brushes_dirty = TRUE;
 	do
 	{
 		if (history <= history_min)
@@ -126,6 +128,7 @@ void() brush_undo =
 };
 void() brush_redo =
 {
+	editor_brushes_dirty = TRUE;
 	do
 	{
 		if (history >= history_max)
@@ -164,7 +167,10 @@ int(int mod, brushface_t *faces, int numfaces, int contents, float selectnow) br
 	h->id = brush_create(h->brushmodel, h->brushdata, h->numfaces, h->contents);
 
 	if (h->id)
+	{
 		history++;
+		editor_brushes_dirty = TRUE;
+	}
 	history_max = history;	//always break any pending redos
 	if (history_min < history_max - historyring.length)
 		history_min = history_max - historyring.length;
@@ -193,6 +199,7 @@ void(int mod, int id) brush_history_delete =
 	h->brushdata = memalloc(sizeof(brushface_t) * numfaces);
 	h->numfaces = brush_get(mod, id, h->brushdata, numfaces, &h->contents);
 	brush_delete(mod, id);
+	editor_brushes_dirty = TRUE;
 
 	history++;
 	history_max = history;	//always break any pending redos
@@ -1630,6 +1637,8 @@ void(vector mousepos) editor_brushes_overlay =
 	int point;
 	vector mid;
 	float dist, bestdist;
+	if (editor_brushes_dirty)
+		drawrawstring('0 8 0', "* UNSAVED *", '8 8 0', '1 0 0', 1);
 	if (vertedit.numidx)
 	{
 		if (!mousedown)
@@ -1766,7 +1775,7 @@ brusheditormodes
 		brush_undo();
 		break;
 	case "brushedit_redo":
-		brush_undo();
+		brush_redo();
 		break;
 	case "brushedit_create":
 		brushtool = BT_CREATE;
