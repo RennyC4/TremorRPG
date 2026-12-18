@@ -629,6 +629,15 @@ void() Monster_GiveUpTarget =
 	self.anistate = ANISTATE_RUN;
 };
 
+// Make monster m give up its target (self is swapped, Monster_GiveUpTarget works on self)
+void(entity m) Monster_DropTarget =
+{
+	entity oldself = self;
+	self = m;
+	Monster_GiveUpTarget();
+	self = oldself;
+};
+
 // Dungeon empty-reset (Jeremy, 2026-12-17): when the last logged-in
 // player leaves a dungeon node (exit portal transfer, disconnect, or
 // logout-to-select - all reach here via ClientDisconnect /
@@ -1232,9 +1241,11 @@ void() monster_ai_update_state =
 		float target_gone = FALSE;
 		if (self.enemy.health <= 0 || self.enemy.bonfire == TRUE)
 			target_gone = TRUE;
-		if (self.enemy.classname == "player")
+		// A gone player's entity is renamed "notloggedin" (ClientDisconnect, login screen), so testing for
+		// classname "player" meant this never fired. FL_CLIENT stays set on the slot.
+		if (self.enemy.flags & FL_CLIENT)
 		{
-			if (!self.enemy.loggedin)
+			if (self.enemy.classname != "player" || !self.enemy.loggedin)
 				target_gone = TRUE;
 		}
 		if (target_gone)

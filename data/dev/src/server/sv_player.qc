@@ -2909,6 +2909,8 @@ void() ClientDisconnect =
 				m.attacker_damage[ai] = 0;
 			}
 		}
+		if (m.enemy == self) // still chasing this player's frozen entity: give up (run back / walk home)
+			Monster_DropTarget(m);
 	}
 
 	// The full save above already wrote inventory and quests. Don't let deferred saves
@@ -3169,6 +3171,8 @@ void() CSEv_LogoutToSelect =
 				m.attacker_damage[ai] = 0;
 			}
 		}
+		if (m.enemy == self) // still chasing this player's frozen entity: give up (run back / walk home)
+			Monster_DropTarget(m);
 	}
 
 	self.inv_save_pending = FALSE;
