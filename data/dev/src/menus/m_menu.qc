@@ -220,10 +220,12 @@ void() settings_lighting =
 		localcmd ("tremor_lighting simple\n");
 };
 
-// Water Detail: r_tremor_water_detail 0 Low / 1 Medium / 2 High (default, glsl/tremor_water.glsl).
-// The engine creates a missing autocvar from this default when the menu loads, so it must be the same
-// default as the shader's (!!cvardf r_tremor_water_detail=2): a plain "string autocvar_..." would create it
-// empty, and the water shader would then be built with an empty value.
+// Water Detail: r_tremor_water_detail 0 Low / 1 Medium (shore foam) / 2 High (wakes, refraction)
+// (default High, data/default.cfg and glsl/tremor_water.glsl).
+// default.cfg's seta sets the default at startup, before the water shader script's condition parses.
+// The engine creates a missing autocvar from this default when menu.dat loads, so it must stay the same
+// as default.cfg and the shader's (!!cvardf r_tremor_water_detail=2): a plain "string autocvar_..."
+// would create it empty, and the shader would then be built with an empty value.
 // Set with seta, so it's saved with the config. Changing it rebuilds the shaders (the screen may hitch once).
 var float autocvar_r_tremor_water_detail = 2;
 float() settings_waterdetail_level =

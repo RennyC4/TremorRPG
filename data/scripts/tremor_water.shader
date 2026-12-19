@@ -1,7 +1,8 @@
 // Tremor RPG water, drawn by glsl/tremor_water.glsl.
 //
-// One pass with no refraction or reflection renders, so it doesn't depend on r_waterstyle
-// (these scripts override FTE's built-in water shaders for these names).
+// One pass with no extra scene renders (High copies the framebuffer once via $currentrender for
+// screen-space refraction), so it doesn't depend on r_waterstyle. These scripts override FTE's
+// built-in water shaders for these names.
 //
 // depthwrite + sort underwater: the water is drawn before blended/additive particles and writes depth,
 // so particles above the surface draw over it cleanly and particles below it are hidden rather than
@@ -16,16 +17,20 @@
 //   tremor_water_sparkle 0..3    distant sun/moon glints, High only (default 1, 0 off)
 //   tremor_water_bands 0..2      Sunshine distance bands: clear near, reflection band mid,
 //                                thresholded sparkle far (default 1, 0 off, 2 strong)
-//   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium (default), 2 High; recompiles shaders
+//   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
 //
-// Passes 2 and 3 of the program shaders below are extra textures for the program (s_hmap, s_shore), not
-// extra draws. Only the High setting on the terrain water plane (tremor_water#SHORE) reads them;
-// BSP water at High gets the same effects via the rect cl_water.qc feeds (tremor_water_rect*):
+// The extra map passes of the program shaders below are extra textures for the program (s_hmap,
+// s_shore, and at High s_scene), not extra draws. Medium and High use the shore textures on the terrain
+// water plane (tremor_water#SHORE); BSP water gets the same shore effects via the rect cl_water.qc feeds
+// (tremor_water_rect*):
 //   textures/tremor_grass_height   terrain heights (dev/tools/grass/grass_bake.py), shared with the grass
 //   textures/tremor_water_shore    distance to the shore (dev/tools/water/water_bake.py)
 // Both are $nearest and read texel by texel; the shader does its own smooth blending, so Texture Filtering
 // (gl_texturemode) can't turn the shore into hard 32-unit blocks.
-// The BSP waters list them too so every user of the program has the same texture slots.
+// At High (r_tremor_water_detail > 1) each program switches to its #REFRACT variant and adds the
+// $currentrender pass (s_scene) that copies the framebuffer once for screen-space refraction. Below High
+// the script keeps the 3-sampler program and leaves that pass out.
+// The BSP waters list the shore textures too so every user of the program has the same texture slots.
 
 // Terrain water (world.hmp: _defaultwatertexture "water") is NOT drawn by the engine any more.
 // FTE adds terrain water to its scene-polygon list during every terrain walk, including the ones made for
@@ -41,11 +46,16 @@ water
 }
 
 // The water plane drawn by cl_water.qc (Water_DrawPlane). Two-sided so it's visible when swimming underneath.
-// #SHORE: High adds shore foam/shallows/soft waterline from the baked textures here; BSP water
+// #SHORE: Medium and High add shore foam/shallows/soft waterline from the baked textures here; BSP water
 // below gets the same from its rect, plus wakes/rain/waves/fresnel/glint on every water.
+// #REFRACT: High only; adds the $currentrender sampler pass at slot 3.
 tremor_water_plane
 {
+if r_tremor_water_detail > 1
+	program tremor_water#SHORE#REFRACT
+else
 	program tremor_water#SHORE
+endif
 	diffusemap textures/water
 	normalmap textures/water_norm
 	surfaceparm nodlight
@@ -64,13 +74,22 @@ tremor_water_plane
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
+if r_tremor_water_detail > 1
+	{
+		map $currentrender
+	}
+endif
 }
 
 // BSP water (town1.bsp, mines.bsp). Uses the BSP's own texture for the colour.
 // One-sided: Quake BSP water already has faces for both sides.
 *swater4
 {
+if r_tremor_water_detail > 1
+	program tremor_water#REFRACT
+else
 	program tremor_water
+endif
 	normalmap textures/water_norm
 	surfaceparm nodlight
 	surfaceparm nomarks
@@ -86,11 +105,20 @@ tremor_water_plane
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
+if r_tremor_water_detail > 1
+	{
+		map $currentrender
+	}
+endif
 }
 
 *water7_3
 {
+if r_tremor_water_detail > 1
+	program tremor_water#REFRACT
+else
 	program tremor_water
+endif
 	normalmap textures/water_norm
 	surfaceparm nodlight
 	surfaceparm nomarks
@@ -106,4 +134,9 @@ tremor_water_plane
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
+if r_tremor_water_detail > 1
+	{
+		map $currentrender
+	}
+endif
 }

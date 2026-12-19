@@ -43,11 +43,11 @@ float water_phase;          // wave scroll phase, seconds (tremor_water_phase: s
 // waterlevel is networked), plus one on entry and a slow one while treading water. The shader
 // expands each into a fading ring; a faster swimmer leaves a denser trail, which is how speed
 // reads without a per-emitter strength. On Low/Medium the shader is compiled without the wake
-// code (r_tremor_water_detail is compile-time) and Water_WakeUpdate returns immediately, so
-// there is no cost at all below High.
+// code (r_tremor_water_detail is compile-time) and Water_WakeUpdate returns immediately after
+// the rect update, so there is no wake cost at all below High.
 //
-// BSP edge foam/shallows/soft edge (High): the baked shore texture is Elderfen terrain only,
-// so for the two known rectangular BSP surfaces this instead feeds the shader their rect +
+// BSP edge foam/shallows/soft edge (Medium and High): the baked shore texture is Elderfen terrain
+// only, so for the two known rectangular BSP surfaces this instead feeds the shader their rect +
 // surface height (tremor_water_rect*): town fountain (town1.bsp prop at -2194 -2046 60, water
 // brush local x -336..-112, y 48..272, top z 40) and mines pool (mines.map water brush
 // x 1536..2112, y 1984..2432, top z -156). If those maps/props move, update Water_RectUpdate.
@@ -172,14 +172,14 @@ static void(vector org, float surfz, float now) Water_WakeSpawn =
 		water_wake_next = 0;
 };
 
-// Every frame from Water_Update. High detail only, all water.
+// Every frame from Water_Update: BSP shore rect at Medium and High, player wake emitters at High.
 static void() Water_WakeUpdate =
 {
 	string ds = cvar_string("r_tremor_water_detail");
 	float detail = (ds == "") ? 2 : stof(ds); // unset = the shader's High default
+	Water_RectUpdate(); // Medium+ shore effects on BSP water (harmless below Medium)
 	if (detail < 2)
 		return;
-	Water_RectUpdate();
 	float ishmp = (substring(world.model, -3, 3) == "hmp");
 
 	float now = cltime - floor(cltime / 3600) * 3600;
@@ -294,7 +294,7 @@ void() Water_Update =
 	water_foamphase += pdt * (0.28 + 0.14 * rough_now);
 	cvar_set("tremor_water_phase", sprintf("%.3f", water_phase));
 	cvar_set("tremor_water_foamphase", sprintf("%.3f", water_foamphase));
-	Water_WakeUpdate(); // player wake emitters (High only; returns at once below that)
+	Water_WakeUpdate(); // BSP shore rect (Medium+) and player wake emitters (High only)
 
 	if (autocvar_tremor_water_auto <= 0)
 		return;
