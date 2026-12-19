@@ -243,6 +243,34 @@ float(entity p, string character_name) Login_ReconnectOk =
 	return TRUE;
 };
 
+// A successful login clears the reconnect throttle for this player. Without this, the
+// auto-reconnect retry loop (3s/5s/10s/20s/30s) could burn the 3 free attempts on
+// transient failures, and then every later retry re-locked the entry before it could
+// ever get through -- even after the stale session had timed out and login was possible.
+void(entity p, string account) Login_ReconnectClear =
+{
+	string identity;
+	float i;
+
+	identity = p.guid;
+	if (identity == "")
+		identity = account;
+
+	for (i = 0; i < 64; i++)
+	{
+		if (login_reconnect_identity[i] == "")
+			continue;
+		if (login_reconnect_identity[i] == identity ||
+			(p.guid != "" && login_reconnect_identity[i] == p.guid) ||
+			(account != "" && Social_SameName(login_reconnect_identity[i], account)))
+		{
+			login_reconnect_attempts[i] = 0;
+			login_reconnect_last[i] = 0;
+			login_reconnect_locked_until[i] = 0;
+		}
+	}
+};
+
 // ============================================================
 // FILE WRITE HELPERS
 // ============================================================
@@ -819,6 +847,8 @@ float(entity p) Account_GuidMultiInstance =
 	p.guid = infokey(p, INFOKEY_P_GUID);
 	if (cvar("sv_multilogin") != 0)
 		return FALSE;
+	if (p.guid == "")
+		return FALSE; // never treat two clients with a missing GUID as the same computer
 
 	for (targ = world; (targ = find(targ, classname, "player")); )
 	{
@@ -1126,7 +1156,7 @@ void(entity p, float selected_slot) Account_SendCharList =
 // throttle, ban — all before any file access or password hashing. TRUE = may proceed.
 // The ban check is by account name now (bans are account-wide); a legacy banned.txt entry
 // naming a character still blocks that character at EnterWorld.
-float(entity p, string account) Account_FrontDoorOk =
+float(entity p, string account, float token_login) Account_FrontDoorOk =
 {
 	if (cvar("developer") > 0)
 		return FALSE;
@@ -1142,10 +1172,17 @@ float(entity p, string account) Account_FrontDoorOk =
 		Account_AuthResult(p, 1, "Too many failed login attempts, please wait a minute and try again");
 		return FALSE;
 	}
-	if (!Login_ReconnectOk(p, account))
+	// Saved-login token resumes are how auto-reconnect gets back in after a dropped
+	// connection or server restart. Do not let the reconnect throttle lock them out
+	// while the server is still timing out the old session; the token still has to
+	// verify, and bad tokens still count against the failed-login throttle below.
+	if (!token_login)
 	{
-		Account_AuthResult(p, 1, "You are reconnecting too quickly. Please wait before logging in again.");
-		return FALSE;
+		if (!Login_ReconnectOk(p, account))
+		{
+			Account_AuthResult(p, 1, "You are reconnecting too quickly. Please wait before logging in again.");
+			return FALSE;
+		}
 	}
 	if (Admin_IsBanned(account))
 	{
@@ -1165,6 +1202,7 @@ void(entity p, float issue_token) Account_AuthSuccess =
 	p.auth_time = time;
 	p.menu = MENU_CHARSELECT;
 	Login_ClearAttempts(p);
+	Login_ReconnectClear(p, acc_name);
 	if (issue_token)
 		IssueAccountToken(p);
 	Account_SendCharList(p, -1);
@@ -1195,7 +1233,7 @@ void(string account, string password) CSEv_AccountLogin_ss =
 	string file_token;
 	float i;
 
-	if (!Account_FrontDoorOk(self, account))
+	if (!Account_FrontDoorOk(self, account, FALSE))
 		return;
 	if (password == "")
 	{
@@ -1296,7 +1334,7 @@ void(string account, string token) CSEv_AccountLoginToken_ss =
 {
 	float loaded;
 
-	if (!Account_FrontDoorOk(self, account))
+	if (!Account_FrontDoorOk(self, account, TRUE))
 		return;
 	if (token == "")
 	{
@@ -1330,7 +1368,7 @@ void(string account, string password) CSEv_CreateAccount_ss =
 {
 	float i;
 
-	if (!Account_FrontDoorOk(self, account))
+	if (!Account_FrontDoorOk(self, account, FALSE))
 		return;
 	if (password == "")
 	{
@@ -3086,7 +3124,7 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	// Characters are bound to the computer that last saved them.
 	// To move a character, wipe the GUID line in its save, or set sv_guidlock 0.
 
-	if (cvar("sv_guidlock") && file_guid != "" && file_guid != self.guid)
+	if (cvar("sv_guidlock") && file_guid != "" && self.guid != "" && file_guid != self.guid)
 	{
 		Account_AuthResult(self, 1, "This character is locked to another computer");
 		return FALSE;
