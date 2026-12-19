@@ -97,6 +97,22 @@ float(entity targ, float duration) Combat_TryStagger =
 	return TRUE;
 };
 
+// Parry punish: a successful parry ALWAYS staggers the attacker, stagger
+// immunity does not apply. (Combat_TryStagger silently dropped the parry
+// stun whenever the attacker was still immune, e.g. 1.3s after any normal
+// hit on it, so the parry negated the attack but nothing was stunned.)
+// Never shortens a stagger that is already running longer, and still arms
+// the 0.5s immunity afterwards so an ordinary hit cannot cut the stun short
+// (the original GB-1 goal). Returns TRUE always.
+float(entity targ, float duration) Combat_ParryStagger =
+{
+	float stun_end = time + duration;
+	if (targ.stagger_finished < stun_end)
+		targ.stagger_finished = stun_end;
+	targ.stagger_immune_finished = targ.stagger_finished + 0.5;
+	return TRUE;
+};
+
 // Shield bash cooldown (M-4, 2026-12-08): a bash can only be used once
 // every 2 seconds, so it cannot be chained every 1s to perma-drain a
 // blocking player. Separate from melee_finished (the 1s self-lock), so
@@ -224,11 +240,11 @@ void() DoAttack_ShieldBash =
 
 			// apply effects
 			self.anistate = ANISTATE_IMPACT;
-			// GB-1 (2026-12-09): route through Combat_TryStagger so
-			// the punish sets stagger immunity — otherwise one ordinary
-			// hit shortens the 4s punish to 0.8s.
-			if (Combat_TryStagger(self, 4))
-				self.lockview_finished = time + 4;
+			// Parry punish always lands (Combat_ParryStagger ignores stagger
+			// immunity) and arms immunity so one ordinary hit cannot
+			// shorten the 4s punish to 0.8s.
+			Combat_ParryStagger(self, 4);
+			self.lockview_finished = time + 4;
 			sound (self, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
 		}
 	}
@@ -655,11 +671,11 @@ void(vector ang) CSEv_DoAttack_Melee_v =
             targ.anistate = ANISTATE_PARRY;
 
             // apply stagger to attacker
-            // GB-1 (2026-12-09): route through Combat_TryStagger so
-            // the punish sets stagger immunity — otherwise one ordinary
-            // hit shortens the 4s punish to 0.8s.
-            if (Combat_TryStagger(self, 4))
-                self.lockview_finished = time + 4;
+            // Parry punish always lands (Combat_ParryStagger ignores stagger
+            // immunity) and arms immunity so one ordinary hit cannot
+            // shorten the 4s punish to 0.8s.
+            Combat_ParryStagger(self, 4);
+            self.lockview_finished = time + 4;
         }
         sound(targ, CHAN_AUTO, "shield1.wav", 1, ATTN_NORM);
     }
@@ -1759,10 +1775,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 targ.melee_finished = time + 0.75;
                 targ.anistate = ANISTATE_PARRY;
 
-                // GB-1 (2026-12-09): route through Combat_TryStagger
-                // so the punish sets stagger immunity.
-                if (Combat_TryStagger(attacker, 3.5))
-                    attacker.lockview_finished = time + 3.5;
+                // Parry punish always lands (Combat_ParryStagger ignores
+                // stagger immunity) and arms immunity afterwards.
+                Combat_ParryStagger(attacker, 3.5);
+                attacker.lockview_finished = time + 3.5;
             }
             sound(targ, CHAN_AUTO, "shield1.wav", 1, ATTN_NORM);
         }
