@@ -5,14 +5,17 @@ The water is drawn by client/cl_water.qc + glsl/tremor_water.glsl + scripts/trem
 
 Settings > Water Detail sets r_tremor_water_detail:
   Low     (0)  one layer of waves
-  Medium  (1)  two layers of waves + near-camera detail  (the default)
-  High    (2)  Medium + fine ripples near the camera, and on the terrain water: foam along the shore,
-               lines of foam rolling in to the beach, lighter and clearer shallows, and a soft edge where
-               the water meets the ground
+  Medium  (1)  two layers of waves + near-camera detail, plus shore/edge effects:
+               foam along the shore, lines of foam rolling in to the beach, lighter and clearer
+               shallows, and a soft edge where the water meets the ground
+  High    (2)  Medium + fine ripples near the camera, rain ripples, player wake ripples, distant
+               sun/moon sparkle, and screen-space refraction of the scene behind the water (the default)
+The default is set in data/default.cfg (seta r_tremor_water_detail "2") so it exists before the shader
+script parses; keep the menu autocvar and the shader's !!cvardf at 2 as well.
 Changing it rebuilds the shaders straight away (no restart). The console works too:
     seta r_tremor_water_detail 2
 
-The High shore effects read two textures made from the terrain:
+The shore effects (Medium and High) read two textures made from the terrain:
   textures/tremor_grass_height.png   terrain heights   (dev/tools/grass/grass_bake.py, shared with the grass)
   textures/tremor_water_shore.png    distance to shore (water_bake.py, this folder)
 

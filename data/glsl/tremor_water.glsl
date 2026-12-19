@@ -1,6 +1,7 @@
 !!ver 100 450
 !!permu FOG
 !!samps diffuse normalmap hmap=1 shore=2
+!!samps =REFRACT scene=3
 !!cvar3f tremor_water_light=1 1 1
 !!cvar3f tremor_water_sky=0.42 0.62 0.85
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
@@ -68,7 +69,7 @@
 //
 // One pass, no extra scene renders. r_waterstyle 2+ draws the whole scene again for
 // refraction/reflection every frame, which is what costs so much and what upsets particles.
-// This fakes the look instead:
+// This fakes the look instead (at High it also copies the framebuffer once for refraction):
 //  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0, three at 2)
 //  - fresnel mix between the water body colour and a sky colour (reflection)
 //  - a sun/moon highlight
@@ -76,13 +77,15 @@
 // Lighting, sky colour and sun come from tremor_water_* cvars that cl_water.qc sets per time of day.
 //
 // r_tremor_water_detail (Settings > Water Detail; compile-time, changing it rebuilds the shaders):
-//   0 = Low     one wave layer, no detail layer                                     ~2 texture reads
-//   1 = Medium  two wave layers + near-camera detail (the default)                  ~4 texture reads
+//   0 = Low     one wave layer, no shore detail                                     ~2 texture reads
+//   1 = Medium  two wave layers + near-camera detail, shore/edge foam, foam lines rolling in,
+//               lighter and clearer shallows, a soft edge where the water meets the ground
+//               (terrain shore textures / BSP rect)                                 ~10 reads near shore
 //   2 = High    Medium + a third fine wave layer near the camera, rain ripples when it rains,
-//               shore/edge foam, foam lines rolling in, lighter and clearer shallows, a soft
-//               edge where the water meets the ground, player wake ripples (below), and distant
-//               sun/moon sparkle (tremor_water_sparkle), on ALL water (terrain plane, town
-//               fountain, mines pool)                                                  ~15 reads
+//               player wake ripples (below), distant sun/moon sparkle
+//               (tremor_water_sparkle), and screen-space refraction of the scene behind
+//               above-water pixels, on ALL water (terrain plane, town fountain, mines pool)
+//               (the default)                                                      ~18 reads
 //
 // Distant sparkle (High): the main highlight above is Toksvig-widened so it does NOT sparkle.
 // This adds the opposite on purpose, Mario Sunshine style: a fine normal layer sampled with a
@@ -111,10 +114,13 @@
 // to its own surface. Each expands here into a fading ring that bends the normal and adds a
 // little foam on its front, so a swimmer leaves a V-less trail of overlapping rings behind
 // them. Below High the code is compiled out and CSQC stops feeding the cvars: zero cost.
-// Edge foam/shallows/soft edge: terrain plane (program tremor_water#SHORE) uses the baked
-// shore texture; BSP water uses the known rectangular surface cl_water.qc feeds as
+// Edge foam/shallows/soft edge (Medium and High): terrain plane (program tremor_water#SHORE) uses the
+// baked shore texture; BSP water uses the known rectangular surface cl_water.qc feeds as
 // tremor_water_rect* (fountain, mines pool) and distance to its edge. Unknown BSP water
 // gets waves/fresnel/glint/rain/wakes but no edge foam (no shore data for it).
+// Refraction (High, all water): the engine's $currentrender pass copies the framebuffer once
+// before the water draw; above-water pixels sample it at their screen position, bent by the wave
+// normal in view space, and composite that scene under the water colour. No extra scene draw.
 //
 // The wave scroll and the foam lines run off two phase cvars (tremor_water_phase,
 // tremor_water_foamphase) that cl_water.qc accumulates every frame, instead of e_time times a
@@ -199,6 +205,9 @@ uniform float cvar_tremor_water_rectz;
 
 varying vec3 wpos;	// world-space position
 varying vec2 tc;
+#ifdef REFRACT
+varying vec4 refr_clip;	// clip-space position for the refracted screen sample
+#endif
 
 #ifdef VERTEX_SHADER
 void main ()
@@ -206,19 +215,27 @@ void main ()
 	// terrain water is in world space already; set_prop BSP water is moved by its entity
 	wpos = (m_model * vec4(v_position.xyz, 1.0)).xyz;
 	tc = v_texcoord.st;
-	gl_Position = ftetransform();
+	vec4 pos = ftetransform();
+#ifdef REFRACT
+	refr_clip = pos;
+#endif
+	gl_Position = pos;
 }
 #endif
 
 #ifdef FRAGMENT_SHADER
 
-#if r_tremor_water_detail > 1
-#define HQ_WAKE
+#if r_tremor_water_detail > 0
+#define HQ_SHORE_FX
 #if defined(SHORE)
 #define HQ_SHORE
 #endif
 #endif
+#if r_tremor_water_detail > 1
+#define HQ_WAKE
+#endif
 
+#ifdef HQ_SHORE_FX
 // Small hash, shared by the foam noise below and the rain ripples in main(): a pure function
 // of its input, so a pattern built from it never jumps when the weather changes.
 float water_hash(vec2 q)
@@ -227,7 +244,9 @@ float water_hash(vec2 q)
 	p3 += dot(p3, p3.yzx + 33.33);
 	return fract((p3.x + p3.y) * p3.z);
 }
+#endif
 
+#ifdef HQ_WAKE
 // ---- rain ripples (High only, see main): one drop per grid cell per cycle, an expanding ring ----
 // A ring from a drop in a neighbouring cell can reach this fragment, so main() calls the cell
 // below for its own cell and the eight around it (unrolled: this shader uses no for loops).
@@ -261,6 +280,7 @@ vec2 water_ripple_cell(vec2 p, vec2 c, float t)
 		return vec2(0.0);
 	return dv / dist * prof;
 }
+#endif
 
 #ifdef HQ_SHORE
 // ---- height texture layout, must match dev/tools/grass/grass_bake.py (and glsl/tremor_grass.glsl) ----
@@ -281,7 +301,7 @@ vec2 water_ripple_cell(vec2 p, vec2 c, float t)
 #endif
 
 #endif
-#ifdef HQ_WAKE
+#ifdef HQ_SHORE_FX
 // Smooth value noise for the foam. Computed, not read from a texture, so it stays smooth whatever
 // gl_texturemode is (with Texture Filtering off, textures are read in hard-edged texels).
 // (water_hash lives above, shared with the rain ripples.)
@@ -458,11 +478,12 @@ void main ()
 		slope += rip * (rough * near3 * 0.6);
 	}
 #endif
+#ifdef HQ_SHORE_FX
+	float wake_foam = 0.0;
 #ifdef HQ_WAKE
-	// Player wakes: 24 emitter rings, only evaluated within 1700 units of the camera (the
+	// Player wakes (High): 24 emitter rings, only evaluated within 1700 units of the camera (the
 	// branch is coherent across the water on screen, and far water is flat anyway). The slope
 	// bends the normal like the rain rings; the foam rides the ring fronts (used below).
-	float wake_foam = 0.0;
 	if (dist < 1700.0)
 	{
 		vec3 wake = vec3(0.0);
@@ -494,6 +515,7 @@ void main ()
 		slope += wake.xy * wake_fade;
 		wake_foam = clamp(wake.z, 0.0, 1.0) * wake_fade;
 	}
+#endif
 #endif
 	// Mipmapping averages the normals of a pixel's footprint, so they get shorter where there is more
 	// detail than pixels. Toksvig: use that to widen the highlight, so it doesn't sparkle and shimmer.
@@ -531,6 +553,9 @@ void main ()
 
 	vec3 col;
 	float alpha;
+#ifdef REFRACT
+	vec3 refr_scene = vec3(0.0);
+#endif
 	if (below)
 	{	// from underneath: mostly the surface's own colour, a bright window looking up
 		col = mix(body * 1.6 + zenith * 0.35, body * 0.7, fresnel);
@@ -538,7 +563,7 @@ void main ()
 	}
 	else
 	{
-#ifdef HQ_WAKE
+#ifdef HQ_SHORE_FX
 		// how far it is to the shore (+ in the water, - under the ground near the waterline), and how deep the
 		// water is (the plane is flat, the ground comes from the height texture). The depth is only needed right
 		// at the waterline, so open water skips those 4 reads (explicit-LOD reads, fine inside a branch).
@@ -579,7 +604,7 @@ void main ()
 		float band_boost = band_mid * band_graze * band_sun * (1.0 - rough * 0.6);
 		col = mix(col, sky * 1.18 + light * 0.08, band_boost * 0.35 * band_amt);
 		alpha = mix(alpha, 1.0, band_boost * 0.25 * band_amt);
-#ifdef HQ_WAKE
+#ifdef HQ_SHORE_FX
 		alpha *= 1.0 - 0.4 * shallow * (1.0 - fresnel);
 #endif
 
@@ -626,7 +651,7 @@ void main ()
 			alpha = min(1.0, alpha + spec);
 		}
 
-#ifdef HQ_WAKE
+#ifdef HQ_SHORE_FX
 		// Foam. Breakup noise at two scales, drifting slowly (0..1, about 0.5 +- 0.15).
 		// (no fract() on the drift: a wrap would make the foam jump; the values stay small enough for hours)
 		float fn = water_noise(p * (1.0 / 41.0) + t * vec2(0.25, -0.18));
@@ -659,12 +684,48 @@ void main ()
 		col = mix(col, foamcol, foam);
 		alpha = max(alpha, foam * 0.92 * smoothstep(0.0, 0.4, depth));
 #endif
+#ifdef REFRACT
+		// Screen-space refraction (High, above water only): sample the scene behind the water at a
+		// screen position bent by the wave normal, and let the water colour/foam composite over it
+		// below. The sample is taken from the $currentrender copy the shader binds before the draw.
+		// One texel of bend per ~view distance, projected through the actual view/projection, so
+		// it stays subtle far away and stronger close in without a separate distance fade.
+		vec2 screen = refr_clip.xy / max(refr_clip.w, 0.001) * 0.5 + 0.5;
+		vec3 nview = (m_view * vec4(N.x, N.y, 0.0, 0.0)).xyz;
+		vec2 proj = vec2(m_projection[0][0], m_projection[1][1]);
+		vec2 off = nview.xy * proj * (28.0 / max(refr_clip.w, 1.0));
+		off = clamp(off, vec2(-0.06), vec2(0.06));
+		vec2 ruv = clamp(screen + off * 0.5, vec2(0.002), vec2(0.998));
+		refr_scene = texture2D(s_scene, ruv * e_rendertexturescale.xy).rgb;
+#endif
 	}
 
+#ifdef REFRACT
+	if (!below)
+	{	// The sampled scene already includes its own colour/fog and entity colours. Fog only the
+		// water layer (same factors as the normal fog4blend + blendfunc blend path), then composite
+		// it over the refracted scene and replace the framebuffer (alpha 1, no further fog pass).
+#ifdef FOG
+		vec4 fogged = fog4blend(vec4(col, alpha) * e_colourident);
+		gl_FragColor = vec4(mix(refr_scene, fogged.rgb, fogged.a), 1.0);
+#else
+		vec3 watercol = col * e_colourident.rgb;
+		float wateralpha = clamp(alpha * e_colourident.a, 0.0, 1.0);
+		gl_FragColor = vec4(mix(refr_scene, watercol, wateralpha), 1.0);
+#endif
+	}
+	else
+	{
+		gl_FragColor = vec4(col, alpha) * e_colourident;
+#ifdef FOG
+		gl_FragColor = fog4blend(gl_FragColor);
+#endif
+	}
+#else
 	gl_FragColor = vec4(col, alpha) * e_colourident;
-
 #ifdef FOG
 	gl_FragColor = fog4blend(gl_FragColor);
+#endif
 #endif
 }
 #endif
