@@ -696,7 +696,13 @@ void main ()
 		vec2 off = nview.xy * proj * (28.0 / max(refr_clip.w, 1.0));
 		off = clamp(off, vec2(-0.06), vec2(0.06));
 		vec2 ruv = clamp(screen + off * 0.5, vec2(0.002), vec2(0.998));
-		refr_scene = texture2D(s_scene, ruv * e_rendertexturescale.xy).rgb;
+		// FTE's e_rendertexturescale uniform reads back as (0,0) here (so ruv * scale collapses to one
+		// texel: flat water, no refraction). The $currentrender copy is at full framebuffer size when
+		// NPOT textures are supported, so the scale is 1; keep it only if the engine gives a sane value.
+		vec2 rscale = e_rendertexturescale.xy;
+		if (rscale.x <= 0.0 || rscale.y <= 0.0)
+			rscale = vec2(1.0);
+		refr_scene = texture2D(s_scene, ruv * rscale).rgb;
 #endif
 	}
 

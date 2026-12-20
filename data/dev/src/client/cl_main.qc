@@ -277,10 +277,19 @@ float(string key, string val) find_player_id =
 	return -1;
 };
 
+// F9 used to quit (default.cfg). Function keys are reserved for future buttons, and F9 is the
+// editor playtest return, so drop the old quit bind from configs that still have it.
+void() DefaultBinds_Migrate =
+{
+	if (getkeybind(K_F9) == "quit")
+		localcmd("unbind f9\n");
+};
+
 // Initialization
 noref void(float apiver, string enginename, float enginever) CSQC_Init =
 {
     ca_shell_init(); // CSAddon editor: csfixups pointers, *_editor aliases, brush commands (csaddon.qc)
+    DefaultBinds_Migrate(); // old F9 = quit bind removed (default.cfg)
 
     ZoneName_alpha = spawn();
 
@@ -311,6 +320,8 @@ noref void() CSQC_WorldLoaded =
 	Hotbar_MigrateBinds(); // keys 1-0 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
 	Chat_MigrateBinds(); // say / say_team prompt keys unbound, Enter and / open the chat (cl_chat.qc)
+
+	DefaultBinds_Migrate(); // old F9 = quit bind removed (default.cfg)
 
 	CSQC_Precache();
 	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
@@ -814,6 +825,11 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 		}
 		return wrap_InputEvent(evtype, scanx, chary, devid);
 	}
+
+	// F9 used to quit in old configs (default.cfg no longer binds it). Function keys are reserved
+	// for future buttons, so swallow it instead of letting a stale quit bind close the game.
+	if (evtype == IE_KEYDOWN && scanx == K_F9)
+		return TRUE;
 
 	last_input_time = time;
 	player_idle = FALSE;
