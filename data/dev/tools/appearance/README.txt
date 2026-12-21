@@ -18,3 +18,14 @@ make_palette_qc.py <data/dev/src/enums.qc> [--check <data/glsl>]
 
 Changing the palette: edit SKIN / HAIR in make_body_shaders.py, then run make_body_shaders.py and make_palette_qc.py, rebuild
 both progs. Index 0 is always "Natural" (no recolouring); saved indexes stay valid while the palette only grows at the end.
+
+v6 mask cleanup (mask_cleanup_v6.py)
+------------------------------------
+Run once, AFTER body_mask_bake.py:
+    python mask_cleanup_v6.py ../../../models ../../../textures
+Post-processes tremor_body_mask_m.png / _f.png only (diffuse textures and models are untouched):
+  - smooths the stair-stepped skin|hair boundaries (per UV island, eyes/brows/lips never touched)
+  - female: the loose lock on +X was skin, which left a pale wedge beside the cheek with dark/red/white hair
+  - male: neck/collar band rebuilt from colour (saw-tooth edge, hard cut and two unrecoloured corner blocks)
+It is a smoothing step and not idempotent - always start from a fresh bake.
+If you change the baker's output, re-run this after it; if you hand-edit a mask, do it after this.
