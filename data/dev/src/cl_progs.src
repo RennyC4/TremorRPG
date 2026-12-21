@@ -42,6 +42,7 @@ client/cl_playerani.qc
 client/cl_enemy.qc
 client/cl_ally.qc
 client/cl_camera.qc
+client/cl_gamepad.qc
 client/cl_misc.qc
 client/cl_weather.qc
 client/cl_storm.qc

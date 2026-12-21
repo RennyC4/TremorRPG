@@ -103,6 +103,19 @@ float(float dx, float dy) CameraOrbit_MouseDelta =
 	return TRUE;
 };
 
+// right stick moved (cl_gamepad.qc): same as the mouse version above but the caller already works in degrees,
+// so there is no sensitivity / m_yaw scaling. TRUE = event handled
+float(float dyaw, float dpitch) CameraOrbit_Degrees =
+{
+	if (!camorbit_key || lock_on_active)
+		return FALSE;
+
+	camorbit_yaw = anglemod(camorbit_yaw - dyaw + 180) - 180;
+	camorbit_pitch = bound(CAMORBIT_PITCH_MIN - CAMORBIT_PITCH_MAX, camorbit_pitch + dpitch, CAMORBIT_PITCH_MAX - CAMORBIT_PITCH_MIN);
+	camorbit_movedist += fabs(dyaw) + fabs(dpitch);
+	return TRUE;
+};
+
 // every frame, before the cameras
 void(float health, float atbonfire, float player_menu) CameraOrbit_Update =
 {

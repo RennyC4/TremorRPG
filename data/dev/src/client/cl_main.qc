@@ -839,6 +839,11 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	float health = getstatf(STAT_HEALTH);
 	float atbonfire = getstatf(STAT_BONFIRE);
 
+	// A menu screen or the cursor is up: controller keys navigate it (cl_gamepad.qc)
+	float ui_active = FALSE;
+	if (player_menu > 1 || cursor_mode)
+		ui_active = TRUE;
+
 	// Enter in a Social screen text field submits it, before the UI would take it as a click (cl_social.qc)
 	if (Social_EnterKey(evtype, scanx))
 		return TRUE;
@@ -856,11 +861,26 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	// Normal gameplay input handling (never on the account / character select screens)
 	if (player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT)
 	{
+		// Controller sticks (cl_gamepad.qc). TRUE zeroes the axis for the engine
+		if (evtype == IE_JOYAXIS)
+			return Gamepad_Axis(scanx, chary, ui_active, player_menu, atbonfire, health, player_lockview);
+		if (evtype == IE_FOCUS)
+			Gamepad_Reset(); // a trigger release can be lost with the window focus
+
 		switch (evtype)
 		{
 			case IE_KEYDOWN:
 			{
 				string bind = getkeybind(scanx);
+
+				// Controller (cl_gamepad.qc): the LT layer, then B acts as Escape while a menu / the cursor is up
+				if (Gamepad_KeyDown(scanx, ui_active))
+					return TRUE;
+				if (ui_active)
+				{
+					if (scanx == K_GP_B)
+						bind = "togglemenu";
+				}
 
 				// Social (cl_social.qc): typing in a Social screen field, the right-click player menu in
 				// cursor mode, Escape closing the player menu / inspect window
@@ -936,10 +956,17 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 					button4 = TRUE;
 				}
 
+				// Controller keys don't reach the world binds while a menu / the cursor is up (cl_gamepad.qc)
+				if (Gamepad_UIKey(scanx, ui_active, player_menu))
+					return TRUE;
+
 				return FALSE;
 			}
 			case IE_KEYUP:
 			{
+				if (Gamepad_KeyUp(scanx)) // controller key release: pairs with whatever its press did (cl_gamepad.qc)
+					return TRUE;
+
 				if (CameraOrbit_KeyUp(scanx)) // camera key released (cl_camera.qc)
 					return TRUE;
 
