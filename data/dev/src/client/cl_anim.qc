@@ -1982,3 +1982,237 @@ void(entity e) Anim_FootIK =
 	Anim_FootPlace(s, e.footik_uplegl, e.footik_legl, e.footik_footl, e.footik_toel, anklm, dl * ww / k, nml, tl);
 	Anim_FootPlace(s, e.footik_uplegr, e.footik_legr, e.footik_footr, e.footik_toer, ankrm, dr * ww / k, nmr, tr);
 };
+
+// -----------------------------------------------------------------------------
+// Players: head tracking
+// -----------------------------------------------------------------------------
+//
+// A player's head and neck turn toward the nearest visible nearby target in
+// front of the body: another player, a monster (enemy), an NPC or an ally.
+// Client side only: the target search and the bone turn happen after the rest
+// of the pose (Anim_Lean, Anim_FootIK) is built, before attachments are placed,
+// so hats, helmets, hoods and eyes all follow the turned head.
+//
+// The turn is split between mixamorig:Neck and mixamorig:Head, clamped to
+// cl_headtrack_yaw degrees either side and cl_headtrack_pitch degrees up or
+// down, and smoothed so changing targets or losing sight eases the head back.
+//
+// cl_headtrack: 1 = on, 0 = off
+// cl_headtrack_dist: targets further than this are ignored (0 = no limit)
+// cl_headtrack_yaw: most the head turns either way from the body's forward, degrees
+// cl_headtrack_pitch: most the head looks up or down, degrees
+// cl_headtrack_speed: how quickly the head follows a target (per second)
+
+var float autocvar_cl_headtrack = 1;
+var float autocvar_cl_headtrack_dist = 400;
+var float autocvar_cl_headtrack_yaw = 75;
+var float autocvar_cl_headtrack_pitch = 30;
+var float autocvar_cl_headtrack_speed = 10;
+
+.float headtrack_model; // modelindex the bones/tag below were found for
+.float headtrack_neck;  // mixamorig:Neck
+.float headtrack_head;  // mixamorig:Head
+.float headtrack_tag;   // tag number (gettaginfo) of mixamorig:Head
+.float headtrack_yaw;   // current yaw offset, degrees (+ = left)
+.float headtrack_pitch; // current pitch offset, degrees (+ = up)
+
+// Head tracking candidate search state (only used during one Anim_HeadTrack call)
+entity ht_self;
+entity ht_best;
+vector ht_headw;
+float ht_cos;
+float ht_sin;
+float ht_maxdist;
+float ht_maxyaw;
+float ht_bestdist;
+
+float(entity t) HeadTrack_TargetOK =
+{
+	if (!t)
+		return FALSE;
+	if (t == ht_self)
+		return FALSE;
+
+	if (t.classname == "npc")
+		return TRUE;
+
+	if (t.classname == "ally")
+	{
+		if (t.anistate == ANISTATE_DEATH)
+			return FALSE;
+		return TRUE;
+	}
+
+	if (t.classname == "player" || t.classname == "monster")
+	{
+		if (t.health <= 0)
+			return FALSE;
+		if (t.anistate == ANISTATE_DEATH)
+			return FALSE;
+		return TRUE;
+	}
+
+	return FALSE;
+};
+
+void(entity t) HeadTrack_Consider =
+{
+	vector eye, d;
+	float dist, yaw;
+
+	if (!HeadTrack_TargetOK(t))
+		return;
+
+	eye = t.origin + t.view_ofs;
+	d = eye - ht_headw;
+	dist = vlen(d);
+	if (dist <= 16 || dist >= ht_bestdist)
+		return;
+	if (ht_maxdist > 0)
+	{
+		if (dist > ht_maxdist)
+			return;
+	}
+
+	// How far to the side of the body the target is (+ = left), in the model's own axes
+	yaw = atan2(d_y * ht_cos - d_x * ht_sin, d_x * ht_cos + d_y * ht_sin) * (180 / M_PI);
+	if (fabs(yaw) > ht_maxyaw)
+		return;
+
+	traceline(ht_headw, eye, TRUE, ht_self);
+	if (trace_fraction < 1)
+	{
+		if (trace_ent != t)
+			return;
+	}
+
+	ht_best = t;
+	ht_bestdist = dist;
+};
+
+// Call last on a player's skeleton, after Anim_FootIK and before attachments are placed.
+void(entity e) Anim_HeadTrack =
+{
+	float s = e.skeletonindex;
+	float rad, c, sn, baseyaw, basepitch, tyaw, tpitch, dyaw, dpitch, maxyaw, maxpitch, rate, yaw, pitch;
+	vector f, f1, d, dm, pyaxis;
+
+	if (!s || !e.modelindex)
+		return;
+
+	if (e.health <= 0 || e.anistate == ANISTATE_DEATH)
+	{
+		e.headtrack_yaw = 0;
+		e.headtrack_pitch = 0;
+		return;
+	}
+
+	if (e.headtrack_model != e.modelindex)
+	{
+		e.headtrack_model = e.modelindex;
+		e.headtrack_neck = skel_find_bone(s, "mixamorig:Neck");
+		e.headtrack_head = skel_find_bone(s, "mixamorig:Head");
+		e.headtrack_tag = gettagindex(e, "mixamorig:Head");
+		e.headtrack_yaw = 0;
+		e.headtrack_pitch = 0;
+	}
+
+	if (!e.headtrack_head || !e.headtrack_neck || !e.headtrack_tag)
+		return; // not a Mixamo rig
+
+	if (autocvar_cl_headtrack <= 0)
+	{
+		e.headtrack_yaw = 0;
+		e.headtrack_pitch = 0;
+		return;
+	}
+
+	maxyaw = autocvar_cl_headtrack_yaw;
+	maxpitch = autocvar_cl_headtrack_pitch;
+	if (maxyaw <= 0 || maxpitch <= 0)
+	{
+		e.headtrack_yaw = 0;
+		e.headtrack_pitch = 0;
+		return;
+	}
+
+	// The animated head's forward direction (local +Z of the Mixamo head bone is the face)
+	skel_get_boneabs(s, e.headtrack_head);
+	f = v_up;
+	if (vlen(f) <= 0.0001)
+		return;
+	f = normalize(f);
+
+	baseyaw = atan2(f_y, f_x) * (180 / M_PI);
+	basepitch = atan2(f_z, sqrt(f_x * f_x + f_y * f_y)) * (180 / M_PI);
+
+	// Find the nearest visible target in front of the body
+	ht_self = e;
+	ht_headw = gettaginfo(e, e.headtrack_tag);
+	ht_cos = cos(e.angles_y * (M_PI / 180));
+	ht_sin = sin(e.angles_y * (M_PI / 180));
+	ht_maxdist = autocvar_cl_headtrack_dist;
+	ht_maxyaw = maxyaw + 15; // a little over the head's limit, then clamped below
+	ht_best = world;
+	ht_bestdist = 999999;
+
+	for (entity b = world; (b = find(b, classname, "player"));)
+		HeadTrack_Consider(b);
+	for (entity b = world; (b = find(b, classname, "monster"));)
+		HeadTrack_Consider(b);
+	for (entity b = world; (b = find(b, classname, "npc"));)
+		HeadTrack_Consider(b);
+	for (entity b = world; (b = find(b, classname, "ally"));)
+		HeadTrack_Consider(b);
+
+	tyaw = 0;
+	tpitch = 0;
+	dyaw = 0;
+	dpitch = 0;
+	if (ht_best)
+	{
+		d = (ht_best.origin + ht_best.view_ofs) - ht_headw;
+		dm_x = d_x * ht_cos + d_y * ht_sin;
+		dm_y = d_y * ht_cos - d_x * ht_sin;
+		dm_z = d_z;
+		tyaw = atan2(dm_y, dm_x) * (180 / M_PI);
+		tpitch = atan2(dm_z, sqrt(dm_x * dm_x + dm_y * dm_y)) * (180 / M_PI);
+		tyaw = bound(-maxyaw, tyaw, maxyaw);
+		tpitch = bound(-maxpitch, tpitch, maxpitch);
+
+		// Desired offset from the animated head pose to that aim direction
+		dyaw = Anim_Wrap180(tyaw - baseyaw);
+		dpitch = tpitch - basepitch;
+	}
+
+	// Smooth toward the target, or back to the animation when there is none
+	rate = bound(0, frametime * autocvar_cl_headtrack_speed, 1);
+	e.headtrack_yaw = Anim_Wrap180(e.headtrack_yaw + Anim_Wrap180(dyaw - e.headtrack_yaw) * rate);
+	e.headtrack_pitch += (dpitch - e.headtrack_pitch) * rate;
+
+	if (fabs(e.headtrack_yaw) < 0.01 && fabs(e.headtrack_pitch) < 0.01)
+	{
+		e.headtrack_yaw = 0;
+		e.headtrack_pitch = 0;
+		return;
+	}
+
+	// Apply the turn as a model-space yaw then pitch, shared by neck and head
+	yaw = e.headtrack_yaw;
+	pitch = e.headtrack_pitch;
+	rad = yaw * (M_PI / 180);
+	c = cos(rad);
+	sn = sin(rad);
+	f1 = Anim_Rotate(f, '0 0 1', c, sn);
+
+	pyaxis = crossproduct('0 0 1', f1);
+	if (vlen(pyaxis) > 0.0001)
+		pyaxis = normalize(pyaxis);
+	else
+		pyaxis = '0 1 0';
+
+	Anim_TurnBone(s, e.headtrack_neck, '0 0 1', yaw * 0.4);
+	Anim_TurnBone(s, e.headtrack_head, '0 0 1', yaw * 0.6);
+	Anim_TurnBone(s, e.headtrack_neck, pyaxis, -pitch * 0.4);
+	Anim_TurnBone(s, e.headtrack_head, pyaxis, -pitch * 0.6);
+};

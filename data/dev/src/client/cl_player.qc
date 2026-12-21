@@ -225,6 +225,7 @@ void() Skeleton_ObjectDraw =
 	{
 		Anim_Lean(self); // bend the spine with the look pitch
 		Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
+		Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
 	}
 
 	// draw lantern
