@@ -95,6 +95,113 @@ float(vector startpos, float max_width, string text) UI_DrawWrappedText =
 };
 
 //
+// NPC Dialogue panel: larger text, wrapped to the panel width and scrolled when long
+//
+
+#define NPC_DIALOGUE_MAX_LINES 128
+
+string npc_dialog_line[NPC_DIALOGUE_MAX_LINES];
+float npc_dialog_line_y[NPC_DIALOGUE_MAX_LINES];
+float npc_dialog_line_count;
+float npc_dialog_content_h;
+
+vector npc_dialog_scroll;
+float npc_dialog_last_frame;
+
+void(string line, float y) NPC_DialogAddLine =
+{
+	if (npc_dialog_line_count >= NPC_DIALOGUE_MAX_LINES)
+		return;
+
+	npc_dialog_line[npc_dialog_line_count] = line;
+	npc_dialog_line_y[npc_dialog_line_count] = y;
+	npc_dialog_line_count += 1;
+};
+
+// Wraps the dialogue into npc_dialog_line[] and returns how many lines there are.
+float(string text, float max_width, vector textsize) NPC_WrapDialogue =
+{
+	float line_height = textsize_y + UI(3);
+	float y = UI(2.5);
+	float paragraphs = tokenizebyseparator(text, "\n");
+	float p;
+
+	npc_dialog_line_count = 0;
+
+	for (p = 0; p < paragraphs; p++)
+	{
+		string para = argv(p);
+		string line = "";
+		float len = strlen(para);
+		float i;
+
+		for (i = 0; i < len; i++)
+		{
+			string ch = substring(para, i, 1);
+			string test = strcat(line, ch);
+
+			if (stringwidth(test, TRUE, textsize) <= max_width)
+			{
+				line = test;
+				continue;
+			}
+
+			// Overflow. Find the last space on the current line.
+			float split = -1;
+			float j;
+
+			for (j = strlen(line) - 1; j >= 0; j--)
+			{
+				if (substring(line, j, 1) == " ")
+				{
+					split = j;
+					break;
+				}
+			}
+
+			if (split >= 0)
+			{
+				NPC_DialogAddLine(substring(line, 0, split), y);
+				y += line_height;
+				line = substring(line, split + 1, strlen(line) - split - 1);
+
+				// Re-process this character on the new line.
+				i--;
+			}
+			else
+			{
+				if (line == "")
+				{
+					// A single character wider than the panel: keep it on its own line.
+					NPC_DialogAddLine(ch, y);
+					y += line_height;
+					line = "";
+				}
+				else
+				{
+					// No spaces at all: hard wrap, then start the next line with this character.
+					NPC_DialogAddLine(line, y);
+					y += line_height;
+					line = ch;
+				}
+			}
+		}
+
+		if (line != "")
+		{
+			NPC_DialogAddLine(line, y);
+			y += line_height;
+		}
+
+		if (p + 1 < paragraphs)
+			y += UI(4);
+	}
+
+	npc_dialog_content_h = y + UI(2.5);
+	return npc_dialog_line_count;
+};
+
+//
 // Quest Preview Window
 //
 
@@ -349,12 +456,20 @@ void() User_NPCDialogue =
 	// DIALOGUE PANEL
 	//
 
+	if (npc_dialog_last_frame < framecount - 1)
+		npc_dialog_scroll = '0 0 0';
+	npc_dialog_last_frame = framecount;
+
+	float npc_quest_count;
+	npc_quest_count = npc_available_count + npc_turnin_count + npc_cooldown_count;
+
 	vector dialogue_pos;
 	vector dialogue_size;
 
 	dialogue_pos = [UI(2.5), UI(25)];
 	dialogue_size_x = size_x - UI(5);
-	dialogue_size_y = UI(130);
+	// Use the free space under the dialogue when there is no quest list.
+	dialogue_size_y = (npc_quest_count > 0) ? UI(150) : UI(300);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_border_box(dialogue_pos, dialogue_size, UI(2), MENU_BORDER, 0.3, 0);
@@ -362,50 +477,38 @@ void() User_NPCDialogue =
 	sui_fill(dialogue_pos, dialogue_size, MENU_BG_DARK, 0.75, 0);
 
 	//
-	// DIALOGUE TEXT
+	// DIALOGUE TEXT (larger font, wrapped to the panel and scrollable)
 	//
 
-	sui_push_frame(dialogue_pos, dialogue_size);
-	sui_clip_to_frame();
+	vector dialogue_textsize;
+	dialogue_textsize = MENU_TEXT_SMALL * UI_TextScale() * 1.5;
 
-	vector linepos;
-	linepos = [UI(2.5), UI(2.5)];
-
+	float dialogue_scroll_w;
+	dialogue_scroll_w = UI(8);
 	float max_width;
-	max_width = 300 * UI_Scale();
+	max_width = dialogue_size_x - dialogue_scroll_w - UI(5);
+
+	float dialogue_lines;
+	dialogue_lines = NPC_WrapDialogue(npc_dialogue, max_width, dialogue_textsize);
+
+	sui_scroll_view_begin("npc_dialogue_scroll", dialogue_pos, dialogue_size, [dialogue_size_x - dialogue_scroll_w, npc_dialog_content_h], npc_dialog_scroll, [dialogue_scroll_w, dialogue_scroll_w]);
 
 	float i;
-	float numlines;
-	numlines = tokenizebyseparator(npc_dialogue, "\n");
+	for (i = 0; i < dialogue_lines; i++)
+		sui_text([UI(2.5), npc_dialog_line_y[i]], dialogue_textsize, npc_dialog_line[i], MENU_TEXT_1, 1, 0);
 
-	for (i = 0; i < numlines; i++)
-	{
-		string line;
-		line = argv(i);
-
-		float used;
-		used = UI_DrawWrappedText(linepos, max_width, line);
-
-		linepos_y += used * UI(10);
-		linepos_y += UI(5);
-	}
-
-	sui_reset_clip();
-	sui_pop_frame();
+	sui_scroll_view_end();
 
 	//
 	// QUEST PANEL
 	//
 
-	float npc_quest_count;
-
-	npc_quest_count = npc_available_count + npc_turnin_count + npc_cooldown_count;
 	if (npc_quest_count > 0)
 	{
 		vector quest_pos;
 		vector quest_size;
 
-		quest_pos = [UI(2.5), UI(165)];
+		quest_pos = [UI(2.5), dialogue_pos_y + dialogue_size_y + UI(5)];
 
 		quest_size_x = size_x - UI(5);
 		quest_size_y = UI(150);
