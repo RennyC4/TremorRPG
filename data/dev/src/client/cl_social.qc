@@ -346,10 +346,14 @@ string() Social_FocusedField =
 // Enter was pressed in this field: TRUE once
 float(string id) Social_Submitted =
 {
-	if (social_submit_id != id)
-		return FALSE;
-	social_submit_id = "";
-	return TRUE;
+	if (social_submit_id == id)
+	{
+		social_submit_id = "";
+		return TRUE;
+	}
+	if (SuiKeyboard_TakeSubmit(id))
+		return TRUE;
+	return FALSE;
 };
 
 string() Social_CursorKeyName =

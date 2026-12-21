@@ -564,6 +564,13 @@ float(float evtype, float scanx) Login_EnterKey =
 	return TRUE;
 };
 
+// Done on the on-screen keyboard in a login / create text field presses the screen's Enter action
+void(string id) Login_FieldDone =
+{
+	if (SuiKeyboard_TakeSubmit(id))
+		login_enter_pressed = TRUE;
+};
+
 // "Last played ..." line for a character row, from elapsed seconds
 string(float elapsed) Login_LastPlayedText =
 {
@@ -969,6 +976,7 @@ void() Login_AccountPanel =
 	y += UI(18);
 	sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
 	text_input_control("account_name_entry", [UI(16), y], input_size, CHARNAME_MAX, LOGIN_NAME, login_cur_name, FALSE);
+	Login_FieldDone("account_name_entry");
 	sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
 	y += UI(38);
 
@@ -977,6 +985,7 @@ void() Login_AccountPanel =
 	y += UI(18);
 	sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
 	text_input_control("account_password_entry", [UI(16), y], input_size, 31, LOGIN_PASSWORD, login_cur_password, TRUE);
+	Login_FieldDone("account_password_entry");
 	sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
 	y += UI(36);
 
@@ -1304,6 +1313,7 @@ void() Login_CreatePanel =
 		y += UI(18);
 		sui_fill([UI(16), y], input_size, MENU_BG_DARK, 0.95, 0);
 		text_input_control("create_name_entry", [UI(16), y], input_size, CHARNAME_MAX, login_create_name, login_cur_create, FALSE);
+		Login_FieldDone("create_name_entry");
 		sui_border_box([UI(16), y], input_size, 2, MENU_BORDER, 0.55, 0);
 		y += UI(40);
 

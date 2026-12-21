@@ -80,6 +80,16 @@ void() m_open =
 
 float(float evtype, float scanx, float chary, float devid) Menu_InputEvent =
 {
+	// Function keys are reserved: default.cfg no longer binds F1-F12 and the game swallows them
+	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
+	{
+		if (scanx >= K_F1)
+		{
+			if (scanx <= K_F12)
+				return TRUE;
+		}
+	}
+
 	float used = sui_input_event(evtype, scanx, chary, devid);
 
 	if (evtype == IE_KEYDOWN && !used)

@@ -18,7 +18,10 @@
 //     /wave, /bow ...     the Social screen emotes (Emote_Name, enums.qc)
 //     /help               the list
 // - Enter sends, Escape cancels, Up / Down bring back earlier lines, Left / Right / Home / End / Backspace /
-//   Delete edit. While the box is open every key types: no key binds run except F1 - F12 and the mouse.
+//   Delete edit. While the box is open every key types: no key binds run except the mouse (F1 - F12 are
+//   reserved and swallowed by CSQC_InputEvent, cl_main.qc).
+// - Controller: LT + Back opens the box with the shared on-screen keyboard (sui_keyboard.qc). A / Start
+//   reopens it, B / Back closes the box; the on-screen keyboard's Done sends.
 // - The server sends every line as a CSQC_CHAT packet (sv_chat.qc). It's formatted here, in the channel's
 //   colour, with "^" escaped so players can't use colour codes.
 //
@@ -243,6 +246,7 @@ void() ChatInput_Close =
 	chat_input_active = FALSE;
 	chat_hist_pos = -1;
 	ChatInput_SetText("");
+	SuiKeyboard_CloseTarget("chat_input");
 };
 
 // =========================================================
@@ -737,7 +741,19 @@ float(float evtype, float scanx, float chary) ChatInput_InputEvent =
 	if (evtype != IE_KEYDOWN)
 		return FALSE;
 
-	// The mouse still clicks / targets, F1 - F12 keep their binds (help, screenshot, quit)
+	// Controller keys while the on-screen keyboard is closed (it is routed before chat when open):
+	// Start / A reopen it, B / Back closes the box. Every pad press is paired with its release.
+	if (SuiKeyboard_IsPadKey(scanx))
+	{
+		SuiKeyboard_EatKey(scanx);
+		if (scanx == K_GP_B || scanx == K_GP_VIEW)
+			ChatInput_Close();
+		else if (scanx == K_GP_A || scanx == K_GP_MENU)
+			SuiKeyboard_Open("chat_input");
+		return TRUE;
+	}
+
+	// The mouse still clicks / targets, F1 - F12 are reserved (cl_main.qc swallows them)
 	if (scanx >= K_MOUSE1)
 	{
 		if (scanx <= K_MOUSE10)
@@ -858,10 +874,38 @@ string() ChatInput_Header =
 // Start of every HUD frame (Player_Screen): the box closes as soon as a menu opens or the player logs out
 void() ChatInput_BeginFrame =
 {
-	if (chat_input_active)
+	float ch;
+	float scan;
+
+	if (!chat_input_active)
+		SuiKeyboard_CloseTarget("chat_input"); // never leave the overlay up for a closed box
+	else if (!ChatInput_Allowed())
+		ChatInput_Close();
+	else
 	{
-		if (!ChatInput_Allowed())
-			ChatInput_Close();
+		// Controller edits from the shared on-screen keyboard (sui_keyboard.qc)
+		SuiKeyboard_TargetSeen("chat_input");
+		while (SuiKeyboard_GetEdit("chat_input", ch, scan))
+		{
+			if (ch == 27) // B / Escape: cancel the box
+			{
+				ChatInput_Close();
+				return;
+			}
+			if (ch == 13) // Done: send / run the command
+			{
+				ChatInput_Submit();
+				if (!chat_input_active)
+					return;
+			}
+			else if (ch == 8) // backspace
+				ChatInput_Backspace();
+			else if (ch >= 32)
+			{
+				if (ch < 127)
+					ChatInput_Insert(ch);
+			}
+		}
 	}
 };
 

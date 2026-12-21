@@ -5,6 +5,7 @@ sh_customdefs.qc
 client/cl_customdefs.qc
 sh_physics.qc
 sui_sys.qc
+sui_keyboard.qc
 math.qc
 enums.qc
 sh_daynight.qc

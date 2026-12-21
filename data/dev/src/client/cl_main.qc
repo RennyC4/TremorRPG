@@ -277,19 +277,31 @@ float(string key, string val) find_player_id =
 	return -1;
 };
 
-// F9 used to quit (default.cfg). Function keys are reserved for future buttons, and F9 is the
-// editor playtest return, so drop the old quit bind from configs that still have it.
+// Function keys are reserved: F1-F12 are unbound (stale configs had help / screenshot / quit
+// on them, F9 is the editor playtest return) and CSQC_InputEvent swallows them outside the editor.
 void() DefaultBinds_Migrate =
 {
-	if (getkeybind(K_F9) == "quit")
-		localcmd("unbind f9\n");
+	float k;
+	float keynum;
+	string keyname;
+
+	for (k = K_F1; k <= K_F12; k++)
+	{
+		keynum = k;
+		if (getkeybind(keynum) != "")
+		{
+			keyname = keynumtostring(keynum);
+			if (keyname != "")
+				localcmd(sprintf("unbind %s\n", keyname));
+		}
+	}
 };
 
 // Initialization
 noref void(float apiver, string enginename, float enginever) CSQC_Init =
 {
     ca_shell_init(); // CSAddon editor: csfixups pointers, *_editor aliases, brush commands (csaddon.qc)
-    DefaultBinds_Migrate(); // old F9 = quit bind removed (default.cfg)
+    DefaultBinds_Migrate(); // F1-F12 unbound from old configs (default.cfg)
 
     ZoneName_alpha = spawn();
 
@@ -321,7 +333,7 @@ noref void() CSQC_WorldLoaded =
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
 	Chat_MigrateBinds(); // say / say_team prompt keys unbound, Enter and / open the chat (cl_chat.qc)
 
-	DefaultBinds_Migrate(); // old F9 = quit bind removed (default.cfg)
+	DefaultBinds_Migrate(); // F1-F12 unbound from old configs (default.cfg)
 
 	CSQC_Precache();
 	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
@@ -776,6 +788,18 @@ float(string strCommand) CSQC_ConsoleCommand =
 
 float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 {
+	// Shared on-screen keyboard (sui_keyboard.qc): modal controller text entry, plus the
+	// releases of keys it consumed, before chat / SUI / gameplay input.
+	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP || evtype == IE_FOCUS)
+	{
+		if (SuiKeyboard_InputEvent(evtype, scanx, chary, devid))
+		{
+			last_input_time = time;
+			player_idle = FALSE;
+			return TRUE;
+		}
+	}
+
 	// Chat scrollback (cl_chat.qc): the wheel over the chat box, or anywhere while typing.
 	// Not while the CSAddon editor is open: the wheel belongs to editor lists there.
 	if (!ca_editor_open())
@@ -826,10 +850,17 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 		return wrap_InputEvent(evtype, scanx, chary, devid);
 	}
 
-	// F9 used to quit in old configs (default.cfg no longer binds it). Function keys are reserved
-	// for future buttons, so swallow it instead of letting a stale quit bind close the game.
-	if (evtype == IE_KEYDOWN && scanx == K_F9)
-		return TRUE;
+	// Function keys are reserved: default.cfg no longer binds F1-F12 and DefaultBinds_Migrate
+	// unbinds old configs. Swallow presses and releases instead of letting a stale bind run.
+	// (The playtest F9 return above and the developer/editor gate keep their own handling.)
+	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
+	{
+		if (scanx >= K_F1)
+		{
+			if (scanx <= K_F12)
+				return TRUE;
+		}
+	}
 
 	last_input_time = time;
 	player_idle = FALSE;

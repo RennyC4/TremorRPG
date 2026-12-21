@@ -635,6 +635,21 @@ void(vector pos, vector size, string id, void(float index, vector click_ratios) 
 
 // Input related stuff
 
+// Shared on-screen keyboard (sui_keyboard.qc, compiled right after this file)
+void(string id) SuiKeyboard_Register;
+float(string id) SuiKeyboard_IsRegistered;
+void(string id) SuiKeyboard_TargetSeen;
+float(float scanx) SuiKeyboard_IsPadKey;
+void(float scanx) SuiKeyboard_EatKey;
+float(string id, __inout float ch, __inout float scan) SuiKeyboard_GetEdit;
+void(string id) SuiKeyboard_NoteSubmit;
+float(string id) SuiKeyboard_TakeSubmit;
+void(string target) SuiKeyboard_Open;
+void(string target) SuiKeyboard_CloseTarget;
+float(float evtype, float scanx, float chary, float devid) SuiKeyboard_InputEvent;
+void(float width, float height) SuiKeyboard_BeginFrame;
+void() SuiKeyboard_EndFrame;
+
 string _sui_binding_command;
 string _sui_binding_command_name;
 
@@ -965,6 +980,11 @@ var float(float scanx, float chary) sui_block_input_fn = sui_block_listened;
 float(float evtype, float scanx, float chary, float devid) sui_input_event =
 {
 	float mouse_hit = FALSE;
+
+	// The shared on-screen keyboard is modal while open (and eats its closed keys' releases)
+	if (SuiKeyboard_InputEvent(evtype, scanx, chary, devid))
+		return TRUE;
+
 	switch (evtype)
 	{
 	case IE_MOUSEABS:
@@ -1001,7 +1021,18 @@ float(float evtype, float scanx, float chary, float devid) sui_input_event =
 		else if (scanx == K_MOUSE1)
 			mouse_hit = _sui_mouse1_up();
 		else if (sui_input_is_confirm(scanx))
+		{
 			_sui_mouse1_up(FALSE);
+			// Controller A clicked a text field: open the on-screen keyboard for it
+			if (scanx == K_GP_A)
+			{
+				if (_click_action_count > 0)
+				{
+					if (SuiKeyboard_IsRegistered(_click_actions[0]))
+						SuiKeyboard_Open(_click_actions[0]);
+				}
+			}
+		}
 		return mouse_hit || sui_block_input_fn(scanx, chary);
 	default: 
 		break;
@@ -1020,6 +1051,7 @@ void(float width, float height) sui_begin =
 	_sui_hijacked_dirs = 0;
 	_action_elements_index = 0;
 	_sui_draw_initialized = TRUE;
+	SuiKeyboard_BeginFrame(width, height);
 	
 	sui_reset_frame();
 	sui_push_frame([0, 0], [width, height]);
@@ -1034,6 +1066,7 @@ void() sui_end =
 {
 	// Todo: move overlay drawing elsewhere:
 	sui_draw_bind_overlay();
+	SuiKeyboard_EndFrame();
 
 	// sui_debug_draw_action_elements();
 
@@ -1281,6 +1314,7 @@ float(string id, vector pos, vector size, vector minmaxsteps, float value, void(
 void(string id, vector pos, vector size, __inout string text, __inout float cursor_pos) sui_text_input =
 {
 	sui_action_element(pos, size, id, sui_noop);
+	SuiKeyboard_Register(id);
 
 	if (sui_is_clicked(id))
 		cursor_pos = strlen(text);
@@ -1290,8 +1324,17 @@ void(string id, vector pos, vector size, __inout string text, __inout float curs
 		float char = 0;
 		float scan = 0;
 
+		SuiKeyboard_TargetSeen(id);
 		while (sui_get_input(char, scan))
 			sui_handle_text_input(char, scan, text, cursor_pos);
+
+		while (SuiKeyboard_GetEdit(id, char, scan))
+		{
+			// Done submits this field (the submit hooks run right after the field draws)
+			if (char == 13)
+				SuiKeyboard_NoteSubmit(id);
+			sui_handle_text_input(char, scan, text, cursor_pos);
+		}
 	}
 };
 

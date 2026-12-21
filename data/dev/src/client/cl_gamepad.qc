@@ -6,12 +6,13 @@
 // left/right, cl_main.qc), which an analog stick would never set, so every jump would be a step dodge.
 //
 // This file is the part a config cannot do:
-//   - the LT layer: hold the left trigger for hotbar slots 5-10 and the menu shortcuts
+//   - the LT layer: hold the left trigger for hotbar slots 5-10, the menu shortcuts and chat
 //   - keeping controller keys away from the world binds while a menu / the cursor is up. SUI already
 //     navigates with the D-pad, A (confirm) and B (back) - without this, D-pad Up in the inventory
 //     would also fire hotbar slot 1
 //   - the right stick: the same restrictions as mouse look (lock-on, bonfire, dead, locked view),
 //     and orbiting the camera while the camera key is held
+//   - pad text entry: A on a text field / LT+Back opens the shared on-screen keyboard (sui_keyboard.qc)
 //
 // Hooks: CSQC_InputEvent (cl_main.qc). Key codes are the QC ones (K_GP_*, cl_defs.qc), not the engine's.
 
@@ -116,6 +117,13 @@ float(float scanx) Gamepad_LayerKey =
 	case K_GP_MENU: // Start
 		sendevent("PlayerShowSocial", "");
 		return TRUE;
+	case K_GP_VIEW: // Back: chat box with the on-screen keyboard
+		if (ChatInput_Allowed())
+		{
+			ChatInput_Open(ChatInput_StickyType(), chat_sticky_target, "");
+			SuiKeyboard_Open("chat_input");
+		}
+		return TRUE;
 	}
 	return FALSE;
 };
@@ -194,6 +202,10 @@ float(float axis, float value, float ui_active, float player_menu, float atbonfi
 {
 	float v;
 	float dt;
+
+	// On-screen keyboard open: sticks neither move nor look
+	if (SuiKeyboard_IsOpen())
+		return TRUE;
 
 	// Left stick: movement comes from the gp_lthumb_* binds, and the config blanks joyadvaxisx/y.
 	// If someone restores analog movement anyway, keep it from walking the player around in menus.

@@ -2,5 +2,6 @@
 
 menus/m_defs.qc
 sui_sys.qc
+sui_keyboard.qc
 menus/m_menu.qc
 menus/m_main.qc

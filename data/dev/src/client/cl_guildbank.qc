@@ -185,10 +185,14 @@ string() GBank_FocusedField =
 
 float(string id) GBank_Submitted =
 {
-	if (gbc_submit_id != id)
-		return FALSE;
-	gbc_submit_id = "";
-	return TRUE;
+	if (gbc_submit_id == id)
+	{
+		gbc_submit_id = "";
+		return TRUE;
+	}
+	if (SuiKeyboard_TakeSubmit(id))
+		return TRUE;
+	return FALSE;
 };
 
 // A text field with its backdrop and border, like the Social screen's
