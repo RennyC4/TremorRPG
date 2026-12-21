@@ -19,6 +19,10 @@
 //                                thresholded sparkle far (default 1, 0 off, 2 strong)
 //   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
 //
+// High only: cl_water.qc draws a local tessellated water patch (16x16 quads, vertex-displaced
+// geometric waves, radius 512 around the player) with tremor_water_wave. The rest of the terrain
+// plane stays the flat 8x8 grid, so the wave cost is confined to the player's neighbourhood.
+//
 // The extra map passes of the program shaders below are extra textures for the program (s_hmap,
 // s_shore, and at High s_scene), not extra draws. Medium and High use the shore textures on the terrain
 // water plane (tremor_water#SHORE); BSP water gets the same shore effects via the rect cl_water.qc feeds
@@ -53,6 +57,40 @@ tremor_water_plane
 {
 if r_tremor_water_detail > 1
 	program tremor_water#SHORE#REFRACT
+else
+	program tremor_water#SHORE
+endif
+	diffusemap textures/water
+	normalmap textures/water_norm
+	surfaceparm nodlight
+	surfaceparm nomarks
+	surfaceparm noshadows
+	cull disable
+	sort underwater
+	{
+		map $diffuse
+		blendfunc blend
+		depthwrite
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+	}
+	{
+		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
+	}
+if r_tremor_water_detail > 1
+	{
+		map $currentrender
+	}
+endif
+}
+
+// Local tessellated water patch around the player, High only (drawn by cl_water.qc).
+// Same look as tremor_water_plane, plus the #WAVE vertex displacement / wave normals.
+tremor_water_wave
+{
+if r_tremor_water_detail > 1
+	program tremor_water#WAVE#SHORE#REFRACT
 else
 	program tremor_water#SHORE
 endif

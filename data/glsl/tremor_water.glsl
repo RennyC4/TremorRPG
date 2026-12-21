@@ -12,6 +12,7 @@
 !!cvarf tremor_water_phase=0
 !!cvarf tremor_water_foamphase=0
 !!cvarf tremor_water_time=0
+!!cvar3f tremor_water_wavecenter=0 0 0
 !!cvar3f tremor_water_rip0=0 0 -100
 !!cvar3f tremor_water_rip1=0 0 -100
 !!cvar3f tremor_water_rip2=0 0 -100
@@ -83,8 +84,11 @@
 //               (terrain shore textures / BSP rect)                                 ~10 reads near shore
 //   2 = High    Medium + a third fine wave layer near the camera, rain ripples when it rains,
 //               player wake ripples (below), distant sun/moon sparkle
-//               (tremor_water_sparkle), and screen-space refraction of the scene behind
-//               above-water pixels, on ALL water (terrain plane, town fountain, mines pool)
+//               (tremor_water_sparkle), screen-space refraction of the scene behind
+//               above-water pixels, on ALL water (terrain plane, town fountain, mines pool),
+//               and geometric wave displacement in a local tessellated patch (16x16 quads over
+//               a 1024 square, waves fading to zero within 512 units of the player) on the
+//               terrain plane (tremor_water_wave)
 //               (the default)                                                      ~18 reads
 //
 // Distant sparkle (High): the main highlight above is Toksvig-widened so it does NOT sparkle.
@@ -151,6 +155,7 @@ uniform float cvar_tremor_water_bands;	// Sunshine distance bands, all detail: 0
 uniform float cvar_tremor_water_phase;	// wave scroll phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_foamphase;	// foam-line phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_time;	// wake clock, cltime modulo an hour (cl_water.qc)
+uniform vec3 cvar_tremor_water_wavecenter;	// xy of the local wave patch, the player (cl_water.qc)
 uniform vec3 cvar_tremor_water_rip0;
 uniform vec3 cvar_tremor_water_rip1;
 uniform vec3 cvar_tremor_water_rip2;
@@ -209,13 +214,68 @@ varying vec2 tc;
 varying vec4 refr_clip;	// clip-space position for the refracted screen sample
 #endif
 
+#ifdef WAVE
+// ---- local geometric wave patch (High only, tremor_water_wave) --------------------------------
+// cl_water.qc draws this material only in a 1024x1024 square around the player, 16x16 quads
+// displaced here in the vertex shader. The wave mask fades to zero by 512 units from the patch
+// centre, so the displacement and the analytic normal added in the fragment shader are confined
+// to a 512-unit radius and meet the flat outer plane with no seam at the patch edge.
+// Temporal rates are integer cycles per 1000 accumulated phase units (cl_water.qc wraps the
+// phase at 1000), so speed changes and the phase wrap never make the waves jump.
+#define WATER_WAVE_RADIUS 512.0
+
+vec3 water_wave(vec2 p)
+{
+	vec2 d = p - cvar_tremor_water_wavecenter.xy;
+	float r = length(d);
+	float mask = 1.0 - smoothstep(400.0, WATER_WAVE_RADIUS, r);
+	if (mask <= 0.0)
+		return vec3(0.0);
+	mask *= mask;
+
+	float rough = clamp(cvar_tremor_water_rough, 0.0, 1.0);
+	float amp = mix(0.55, 1.15, rough);
+	float ph = cvar_tremor_water_phase;
+	vec3 acc = vec3(0.0);
+
+	// Three swells of different length/direction: height plus analytic gradient (dh/dx, dh/dy).
+	const vec2 dir0 = vec2(0.943858, 0.330350);
+	float k0 = 6.2831853 / 360.0;
+	float a0 = dot(dir0, p) * k0 + ph * (6.2831853 * 52.0 / 1000.0) + 0.7;
+	acc.x += 1.5 * sin(a0);
+	acc.yz += dir0 * (1.5 * k0 * cos(a0));
+
+	const vec2 dir1 = vec2(-0.481919, 0.876216);
+	float k1 = 6.2831853 / 230.0;
+	float a1 = dot(dir1, p) * k1 + ph * (6.2831853 * -74.0 / 1000.0) + 2.1;
+	acc.x += 1.0 * sin(a1);
+	acc.yz += dir1 * (1.0 * k1 * cos(a1));
+
+	const vec2 dir2 = vec2(0.707107, -0.707107);
+	float k2 = 6.2831853 / 170.0;
+	float a2 = dot(dir2, p) * k2 + ph * (6.2831853 * 105.0 / 1000.0) + 4.3;
+	acc.x += 0.4 * sin(a2);
+	acc.yz += dir2 * (0.4 * k2 * cos(a2));
+
+	return acc * (amp * mask);
+}
+#endif
+
 #ifdef VERTEX_SHADER
 void main ()
 {
 	// terrain water is in world space already; set_prop BSP water is moved by its entity
 	wpos = (m_model * vec4(v_position.xyz, 1.0)).xyz;
 	tc = v_texcoord.st;
+#ifdef WAVE
+	float wavez = water_wave(wpos.xy).x;
+	wpos.z += wavez;
+	// the wave material is only used on the world-space terrain plane (identity model)
+	vec3 localpos = v_position.xyz + vec3(0.0, 0.0, wavez);
+	vec4 pos = m_modelviewprojection * vec4(localpos, 1.0);
+#else
 	vec4 pos = ftetransform();
+#endif
 #ifdef REFRACT
 	refr_clip = pos;
 #endif
@@ -516,6 +576,11 @@ void main ()
 		wake_foam = clamp(wake.z, 0.0, 1.0) * wake_fade;
 	}
 #endif
+#endif
+#ifdef WAVE
+	// geometric swell: analytic normal of the local wave-height field (the surface z = h(x, y)
+	// has normal (-dh/dx, -dh/dy, 1)), with the same mask as the vertex shader
+	slope -= water_wave(p).yz * 1.8;
 #endif
 	// Mipmapping averages the normals of a pixel's footprint, so they get shorter where there is more
 	// detail than pixels. Toksvig: use that to widen the highlight, so it doesn't sparkle and shimmer.

@@ -19,6 +19,14 @@ var float autocvar_tremor_water_auto = 1;
 #define WATER_PLANE_CELL 4096   // quad size
 #define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
 
+// High water detail adds geometric waves in a local tessellated patch around the player.
+// A 16x16 mesh covers a 1024x1024 square centred on the player; the shader's wave mask fades
+// to zero by 512 units out, so the displacement/normal effect stays within 512 units of the
+// player and the patch meets the flat coarse plane without a seam. Keep these in sync with
+// tremor_water.glsl.
+#define WATER_WAVE_RADIUS 512
+#define WATER_WAVE_CELLS 16     // 16x16 quads over the 1024x1024 patch (64-unit cells)
+
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
 // because this file is compiled first and uses them.
 vector sky_sun_dir;         // unit vector towards the sun
@@ -75,6 +83,7 @@ void() Water_Init =
 	registercvar("tremor_water_phase", "0");
 	registercvar("tremor_water_foamphase", "0");
 	registercvar("tremor_water_time", "0");
+	registercvar("tremor_water_wavecenter", "0 0 0"); // xy of the local wave patch (the player)
 	{
 		float i;
 		for (i = 0; i < WATER_WAKE_COUNT; i++)
@@ -103,6 +112,23 @@ static string(vector v) Water_Vec =
 	return sprintf("%.3f %.3f %.3f", v_x, v_y, v_z);
 };
 
+static float() Water_DetailLevel =
+{
+	string ds = cvar_string("r_tremor_water_detail");
+	return (ds == "") ? 2 : stof(ds); // unset = the shader's High default
+};
+
+// One flat water quad. texcoords = world / 64, the same as the engine's terrain water.
+static void(string material, float x0, float y0, float x1, float y1) Water_PlaneQuad =
+{
+	R_BeginPolygon(material, 0, FALSE);
+	R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
+	R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
+	R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
+	R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
+	R_EndPolygon();
+};
+
 // Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
 // for every view that should show water (main view, minimap).
 void(vector centre) Water_DrawPlane =
@@ -114,6 +140,46 @@ void(vector centre) Water_DrawPlane =
 	if (substring(world.model, -3, 3) != "hmp")
 		return; // only the terrain world has the plane; BSP water draws itself
 
+	// High only: a finer mesh around the player (the local wave patch) and four coarse
+	// flat quads covering the rest of the world plane around it. The patch moves with
+	// the player and never tessellates the distant water.
+	if (Water_DetailLevel() >= 2)
+	{
+		float px = vPlayerOrigin_x;
+		float py = vPlayerOrigin_y;
+		// Keep the shader's wave field on the same centre as the patch in this very view
+		// (the minimap renders before Water_Update, so don't wait for it).
+		cvar_set("tremor_water_wavecenter", sprintf("%.2f %.2f 0", px, py));
+		float half = WATER_WAVE_RADIUS;
+		float cell = (half * 2) / WATER_WAVE_CELLS;
+		float ix0 = px - half, ix1 = px + half;
+		float iy0 = py - half, iy1 = py + half;
+		float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS;
+		float ox0 = min(centre_x, px) - outer;
+		float ox1 = max(centre_x, px) + outer;
+		float oy0 = min(centre_y, py) - outer;
+		float oy1 = max(centre_y, py) + outer;
+
+		// Four flat rectangles around the patch square (no overlap, no hole).
+		Water_PlaneQuad("tremor_water_plane", ox0, oy0, ox1, iy0);
+		Water_PlaneQuad("tremor_water_plane", ox0, iy1, ox1, oy1);
+		Water_PlaneQuad("tremor_water_plane", ox0, iy0, ix0, iy1);
+		Water_PlaneQuad("tremor_water_plane", ix1, iy0, ox1, iy1);
+
+		for (y = 0; y < WATER_WAVE_CELLS; y++)
+		{
+			y0 = iy0 + y * cell;
+			y1 = y0 + cell;
+			for (x = 0; x < WATER_WAVE_CELLS; x++)
+			{
+				x0 = ix0 + x * cell;
+				x1 = x0 + cell;
+				Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
+			}
+		}
+		return;
+	}
+
 	for (y = -WATER_PLANE_CELLS; y < WATER_PLANE_CELLS; y++)
 	{
 		y0 = cy + y * WATER_PLANE_CELL;
@@ -122,13 +188,7 @@ void(vector centre) Water_DrawPlane =
 		{
 			x0 = cx + x * WATER_PLANE_CELL;
 			x1 = x0 + WATER_PLANE_CELL;
-			// texcoords = world / 64, the same as the engine's terrain water
-			R_BeginPolygon("tremor_water_plane", 0, FALSE);
-			R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
-			R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
-			R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
-			R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
-			R_EndPolygon();
+			Water_PlaneQuad("tremor_water_plane", x0, y0, x1, y1);
 		}
 	}
 };
@@ -175,8 +235,7 @@ static void(vector org, float surfz, float now) Water_WakeSpawn =
 // Every frame from Water_Update: BSP shore rect at Medium and High, player wake emitters at High.
 static void() Water_WakeUpdate =
 {
-	string ds = cvar_string("r_tremor_water_detail");
-	float detail = (ds == "") ? 2 : stof(ds); // unset = the shader's High default
+	float detail = Water_DetailLevel();
 	Water_RectUpdate(); // Medium+ shore effects on BSP water (harmless below Medium)
 	if (detail < 2)
 		return;
