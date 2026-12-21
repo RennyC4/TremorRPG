@@ -620,7 +620,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Weather_Update(); // rain around the camera, also needs the final camera position (cl_weather.qc)
 	Water_Update(); // water shader lighting from time of day + rain (cl_water.qc)
 	Wind_Update(); // tree leaf wind from the rain: stronger in showers, blowing with the rain (cl_wind.qc)
-	Water_DrawPlane(getproperty(VF_ORIGIN)); // the terrain water plane (cl_water.qc)
+	Water_DrawPlane(getproperty(VF_ORIGIN), TRUE); // the terrain water plane (cl_water.qc)
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)

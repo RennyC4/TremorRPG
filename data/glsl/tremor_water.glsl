@@ -86,9 +86,10 @@
 //               player wake ripples (below), distant sun/moon sparkle
 //               (tremor_water_sparkle), screen-space refraction of the scene behind
 //               above-water pixels, on ALL water (terrain plane, town fountain, mines pool),
-//               and geometric wave displacement in a local tessellated patch (16x16 quads over
-//               a 1024 square, waves fading to zero within 512 units of the player) on the
-//               terrain plane (tremor_water_wave)
+//               and geometric wave displacement in a local tessellated patch (world-aligned
+//               32-unit grid covering a 512-unit radius around the player, with the swells
+//               fixed to world space and fading to zero within 512 units) on the terrain plane
+//               (tremor_water_wave)
 //               (the default)                                                      ~18 reads
 //
 // Distant sparkle (High): the main highlight above is Toksvig-widened so it does NOT sparkle.
@@ -155,7 +156,7 @@ uniform float cvar_tremor_water_bands;	// Sunshine distance bands, all detail: 0
 uniform float cvar_tremor_water_phase;	// wave scroll phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_foamphase;	// foam-line phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_time;	// wake clock, cltime modulo an hour (cl_water.qc)
-uniform vec3 cvar_tremor_water_wavecenter;	// xy of the local wave patch, the player (cl_water.qc)
+uniform vec3 cvar_tremor_water_wavecenter;	// xy centre of the local wave mask, the player (cl_water.qc)
 uniform vec3 cvar_tremor_water_rip0;
 uniform vec3 cvar_tremor_water_rip1;
 uniform vec3 cvar_tremor_water_rip2;
@@ -216,49 +217,100 @@ varying vec4 refr_clip;	// clip-space position for the refracted screen sample
 
 #ifdef WAVE
 // ---- local geometric wave patch (High only, tremor_water_wave) --------------------------------
-// cl_water.qc draws this material only in a 1024x1024 square around the player, 16x16 quads
-// displaced here in the vertex shader. The wave mask fades to zero by 512 units from the patch
-// centre, so the displacement and the analytic normal added in the fragment shader are confined
-// to a 512-unit radius and meet the flat outer plane with no seam at the patch edge.
-// Temporal rates are integer cycles per 1000 accumulated phase units (cl_water.qc wraps the
-// phase at 1000), so speed changes and the phase wrap never make the waves jump.
+// cl_water.qc draws this material over a world-aligned grid covering at least a 512-unit radius
+// around the player, 32-unit cells displaced here in the vertex shader. The swells are evaluated
+// in world space (so they stay fixed to the water as the player moves); only the radial mask
+// follows the player and fades both displacement and analytic normal to zero by 512 units.
+// Displacement also fades out in shallows using the terrain height texture, so crests don't lift
+// the plane through the shoreline. Temporal rates are integer cycles per 1000 accumulated phase
+// units (cl_water.qc wraps the phase at 1000), so speed changes and the phase wrap never make
+// the waves jump. Keep these in sync with cl_water.qc.
 #define WATER_WAVE_RADIUS 512.0
+#define WATER_WAVE_FADE_START 360.0
+#define WATER_PLANE_Z 4.0
+#define WATER_WAVE_SHORE_LO 1.0
+#define WATER_WAVE_SHORE_HI 14.0
+#define WATER_WAVE_NORMAL 2.4
 
 vec3 water_wave(vec2 p)
 {
 	vec2 d = p - cvar_tremor_water_wavecenter.xy;
 	float r = length(d);
-	float mask = 1.0 - smoothstep(400.0, WATER_WAVE_RADIUS, r);
+	float mask = 1.0 - smoothstep(WATER_WAVE_FADE_START, WATER_WAVE_RADIUS, r);
 	if (mask <= 0.0)
 		return vec3(0.0);
 	mask *= mask;
 
 	float rough = clamp(cvar_tremor_water_rough, 0.0, 1.0);
-	float amp = mix(0.55, 1.15, rough);
+	float amp = mix(0.72, 1.25, rough);
 	float ph = cvar_tremor_water_phase;
 	vec3 acc = vec3(0.0);
 
 	// Three swells of different length/direction: height plus analytic gradient (dh/dx, dh/dy).
 	const vec2 dir0 = vec2(0.943858, 0.330350);
-	float k0 = 6.2831853 / 360.0;
+	float k0 = 6.2831853 / 420.0;
 	float a0 = dot(dir0, p) * k0 + ph * (6.2831853 * 52.0 / 1000.0) + 0.7;
-	acc.x += 1.5 * sin(a0);
-	acc.yz += dir0 * (1.5 * k0 * cos(a0));
+	acc.x += 3.0 * sin(a0);
+	acc.yz += dir0 * (3.0 * k0 * cos(a0));
 
 	const vec2 dir1 = vec2(-0.481919, 0.876216);
-	float k1 = 6.2831853 / 230.0;
+	float k1 = 6.2831853 / 270.0;
 	float a1 = dot(dir1, p) * k1 + ph * (6.2831853 * -74.0 / 1000.0) + 2.1;
-	acc.x += 1.0 * sin(a1);
-	acc.yz += dir1 * (1.0 * k1 * cos(a1));
+	acc.x += 1.7 * sin(a1);
+	acc.yz += dir1 * (1.7 * k1 * cos(a1));
 
 	const vec2 dir2 = vec2(0.707107, -0.707107);
 	float k2 = 6.2831853 / 170.0;
 	float a2 = dot(dir2, p) * k2 + ph * (6.2831853 * 105.0 / 1000.0) + 4.3;
-	acc.x += 0.4 * sin(a2);
-	acc.yz += dir2 * (0.4 * k2 * cos(a2));
+	acc.x += 0.8 * sin(a2);
+	acc.yz += dir2 * (0.8 * k2 * cos(a2));
 
 	return acc * (amp * mask);
 }
+
+#ifdef VERTEX_SHADER
+#if __VERSION__ >= 130
+#define WATER_VTEX texture
+#else
+#define WATER_VTEX texture2D
+#endif
+// Terrain height at a vertex for shore damping (same layout/triangulation as HQ_SHORE's
+// water_ground in the fragment shader). s_hmap is $nearest, so a plain sample is exact.
+vec2 water_vfetch(vec2 cell)
+{
+	vec3 t = floor(WATER_VTEX(s_hmap, (cell + 0.5) / 1024.0).rgb * 255.0 + 0.5);
+	return vec2((t.r * 256.0 + t.g) * 0.125 - 4096.0, t.b);
+}
+float water_vground(vec2 w)
+{
+	vec2 g = (w + vec2(32768.0)) / 64.0;
+	vec2 i = floor(g);
+	vec2 f = g - i;
+	vec2 a = water_vfetch(i);
+	if (a.y >= 96.0)
+		return -4096.0;
+	float h00 = a.x;
+	float h10 = water_vfetch(i + vec2(1.0, 0.0)).x;
+	float h01 = water_vfetch(i + vec2(0.0, 1.0)).x;
+	float h11 = water_vfetch(i + vec2(1.0, 1.0)).x;
+	float h;
+	if (a.y >= 32.0)
+	{
+		if (f.x >= f.y)
+			h = h00 + f.x * (h10 - h00) + f.y * (h11 - h10);
+		else
+			h = h00 + f.y * (h01 - h00) + f.x * (h11 - h01);
+	}
+	else
+	{
+		if (f.x + f.y <= 1.0)
+			h = h00 + f.x * (h10 - h00) + f.y * (h01 - h00);
+		else
+			h = h11 + (1.0 - f.x) * (h01 - h11) + (1.0 - f.y) * (h10 - h11);
+	}
+	return h;
+}
+#endif
 #endif
 
 #ifdef VERTEX_SHADER
@@ -269,6 +321,7 @@ void main ()
 	tc = v_texcoord.st;
 #ifdef WAVE
 	float wavez = water_wave(wpos.xy).x;
+	wavez *= smoothstep(WATER_WAVE_SHORE_LO, WATER_WAVE_SHORE_HI, WATER_PLANE_Z - water_vground(wpos.xy));
 	wpos.z += wavez;
 	// the wave material is only used on the world-space terrain plane (identity model)
 	vec3 localpos = v_position.xyz + vec3(0.0, 0.0, wavez);
@@ -577,16 +630,22 @@ void main ()
 	}
 #endif
 #endif
-#ifdef WAVE
-	// geometric swell: analytic normal of the local wave-height field (the surface z = h(x, y)
-	// has normal (-dh/dx, -dh/dy, 1)), with the same mask as the vertex shader
-	slope -= water_wave(p).yz * 1.8;
-#endif
 	// Mipmapping averages the normals of a pixel's footprint, so they get shorter where there is more
 	// detail than pixels. Toksvig: use that to widen the highlight, so it doesn't sparkle and shimmer.
 	nlen = clamp(nlen, 0.05, 1.0);
 	float strength = mix(0.12, 0.42, nearf) * (1.0 + rough * 1.5);
-	vec3 N = normalize(vec3(slope * strength, 1.0));
+	vec2 nslope = slope * strength;
+#ifdef WAVE
+	// geometric swell: analytic normal of the local wave-height field (the surface z = h(x, y)
+	// has normal (-dh/dx, -dh/dy, 1)), with the same radial mask and shore fade as the vertex
+	// displacement. Applied on top of the normal-map slope so the swell reads clearly.
+	vec2 wgrad = water_wave(p).yz;
+#ifdef HQ_SHORE
+	wgrad *= smoothstep(WATER_WAVE_SHORE_LO, WATER_WAVE_SHORE_HI, WATER_PLANE_Z - water_ground(p));
+#endif
+	nslope -= wgrad * WATER_WAVE_NORMAL;
+#endif
+	vec3 N = normalize(vec3(nslope, 1.0));
 	if (below)
 		N = vec3(N.xy, -N.z);
 

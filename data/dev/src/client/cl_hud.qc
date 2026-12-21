@@ -935,12 +935,12 @@ void(vector origin, vector forward, vector right, vector up, float reverbtype, v
 
 .float minimap_drawmask; // drawmask saved while the minimap adds the engine's entities
 
-void(vector centre) Water_DrawPlane; // cl_water.qc
+void(vector centre, float local_waves) Water_DrawPlane; // cl_water.qc
 
 void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_buildings) WorldMap_RenderTerrain =
 {
 	clearscene();
-	Water_DrawPlane(org); // terrain water (the engine's own is hidden, see cl_water.qc)
+	Water_DrawPlane(org, FALSE); // terrain water, flat on the minimap (the engine's own is hidden, see cl_water.qc)
 
 	// Buildings (.bsp props from set_prop) are networked by the engine, not CSQC. addentities(MASK_ENGINE)
 	// adds those, but also every CSQC entity with that drawmask, which would run their predraw (animation,

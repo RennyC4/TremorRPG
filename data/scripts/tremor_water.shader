@@ -19,9 +19,10 @@
 //                                thresholded sparkle far (default 1, 0 off, 2 strong)
 //   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
 //
-// High only: cl_water.qc draws a local tessellated water patch (16x16 quads, vertex-displaced
-// geometric waves, radius 512 around the player) with tremor_water_wave. The rest of the terrain
-// plane stays the flat 8x8 grid, so the wave cost is confined to the player's neighbourhood.
+// High only: cl_water.qc draws a local tessellated water patch (world-aligned 32-unit grid,
+// vertex-displaced geometric waves, radius 512 around the player; main view only) with
+// tremor_water_wave. The rest of the terrain plane stays the flat 8x8 grid, so the wave cost is
+// confined to the player's neighbourhood.
 //
 // The extra map passes of the program shaders below are extra textures for the program (s_hmap,
 // s_shore, and at High s_scene), not extra draws. Medium and High use the shore textures on the terrain

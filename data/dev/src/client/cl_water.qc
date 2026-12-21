@@ -20,12 +20,13 @@ var float autocvar_tremor_water_auto = 1;
 #define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
 
 // High water detail adds geometric waves in a local tessellated patch around the player.
-// A 16x16 mesh covers a 1024x1024 square centred on the player; the shader's wave mask fades
-// to zero by 512 units out, so the displacement/normal effect stays within 512 units of the
-// player and the patch meets the flat coarse plane without a seam. Keep these in sync with
-// tremor_water.glsl.
+// The patch follows the player but its vertices sit on a fixed world grid (WATER_WAVE_CELL
+// units), so the mesh doesn't slide over the world-anchored wave field as the player walks.
+// It is made large enough to contain the whole 512-unit wave radius; the shader fades the
+// displacement and normals to zero by 512 units from the player, and the flat boundary meets the
+// coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
 #define WATER_WAVE_RADIUS 512
-#define WATER_WAVE_CELLS 16     // 16x16 quads over the 1024x1024 patch (64-unit cells)
+#define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
 // because this file is compiled first and uses them.
@@ -130,8 +131,9 @@ static void(string material, float x0, float y0, float x1, float y1) Water_Plane
 };
 
 // Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
-// for every view that should show water (main view, minimap).
-void(vector centre) Water_DrawPlane =
+// for every view that should show water. local_waves adds the High-only tessellated wave patch
+// around the player; the minimap passes FALSE and keeps the flat plane.
+void(vector centre, float local_waves) Water_DrawPlane =
 {
 	float x, y, x0, y0, x1, y1;
 	float cx = floor(centre_x / WATER_PLANE_CELL) * WATER_PLANE_CELL;
@@ -140,44 +142,51 @@ void(vector centre) Water_DrawPlane =
 	if (substring(world.model, -3, 3) != "hmp")
 		return; // only the terrain world has the plane; BSP water draws itself
 
-	// High only: a finer mesh around the player (the local wave patch) and four coarse
-	// flat quads covering the rest of the world plane around it. The patch moves with
-	// the player and never tessellates the distant water.
-	if (Water_DetailLevel() >= 2)
+	// High main view only: a finer world-aligned mesh around the player (the local wave
+	// patch) and four coarse flat quads covering the rest of the world plane around it.
+	// The patch moves with the player and never tessellates the distant water.
+	if (local_waves)
 	{
-		float px = vPlayerOrigin_x;
-		float py = vPlayerOrigin_y;
-		// Keep the shader's wave field on the same centre as the patch in this very view
-		// (the minimap renders before Water_Update, so don't wait for it).
-		cvar_set("tremor_water_wavecenter", sprintf("%.2f %.2f 0", px, py));
-		float half = WATER_WAVE_RADIUS;
-		float cell = (half * 2) / WATER_WAVE_CELLS;
-		float ix0 = px - half, ix1 = px + half;
-		float iy0 = py - half, iy1 = py + half;
-		float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS;
-		float ox0 = min(centre_x, px) - outer;
-		float ox1 = max(centre_x, px) + outer;
-		float oy0 = min(centre_y, py) - outer;
-		float oy1 = max(centre_y, py) + outer;
-
-		// Four flat rectangles around the patch square (no overlap, no hole).
-		Water_PlaneQuad("tremor_water_plane", ox0, oy0, ox1, iy0);
-		Water_PlaneQuad("tremor_water_plane", ox0, iy1, ox1, oy1);
-		Water_PlaneQuad("tremor_water_plane", ox0, iy0, ix0, iy1);
-		Water_PlaneQuad("tremor_water_plane", ix1, iy0, ox1, iy1);
-
-		for (y = 0; y < WATER_WAVE_CELLS; y++)
+		if (Water_DetailLevel() >= 2)
 		{
-			y0 = iy0 + y * cell;
-			y1 = y0 + cell;
-			for (x = 0; x < WATER_WAVE_CELLS; x++)
+			float px = vPlayerOrigin_x;
+			float py = vPlayerOrigin_y;
+			// The shader's radial wave mask follows the player (the patch itself is world-aligned).
+			cvar_set("tremor_water_wavecenter", sprintf("%.2f %.2f 0", px, py));
+			float cell = WATER_WAVE_CELL;
+			float ix0 = floor((px - WATER_WAVE_RADIUS) / cell);
+			float ix1 = ceil((px + WATER_WAVE_RADIUS) / cell);
+			float iy0 = floor((py - WATER_WAVE_RADIUS) / cell);
+			float iy1 = ceil((py + WATER_WAVE_RADIUS) / cell);
+			float gx0 = ix0 * cell, gx1 = ix1 * cell;
+			float gy0 = iy0 * cell, gy1 = iy1 * cell;
+			float nx = ix1 - ix0;
+			float ny = iy1 - iy0;
+			float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS;
+			float ox0 = min(centre_x, px) - outer;
+			float ox1 = max(centre_x, px) + outer;
+			float oy0 = min(centre_y, py) - outer;
+			float oy1 = max(centre_y, py) + outer;
+
+			// Four flat rectangles around the patch square (no overlap, no hole).
+			Water_PlaneQuad("tremor_water_plane", ox0, oy0, ox1, gy0);
+			Water_PlaneQuad("tremor_water_plane", ox0, gy1, ox1, oy1);
+			Water_PlaneQuad("tremor_water_plane", ox0, gy0, gx0, gy1);
+			Water_PlaneQuad("tremor_water_plane", gx1, gy0, ox1, gy1);
+
+			for (y = 0; y < ny; y++)
 			{
-				x0 = ix0 + x * cell;
-				x1 = x0 + cell;
-				Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
+				y0 = gy0 + y * cell;
+				y1 = y0 + cell;
+				for (x = 0; x < nx; x++)
+				{
+					x0 = gx0 + x * cell;
+					x1 = x0 + cell;
+					Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
+				}
 			}
+			return;
 		}
-		return;
 	}
 
 	for (y = -WATER_PLANE_CELLS; y < WATER_PLANE_CELLS; y++)
