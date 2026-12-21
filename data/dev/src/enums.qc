@@ -153,6 +153,8 @@ float() Net_ReadVelQ =
 #define HOTBAR_USE_COOLDOWN 1 // seconds before the same equipment slot can be used again: pressing a
                               // weapon / armor slot twice in a row equips then unequips it, and this
                               // keeps a double-tap or key repeat from flickering it on and off
+#define WEAPON_SWITCH_COOLDOWN 1 // shared server-side cooldown between main hand / off hand changes
+                                 // (sv_items.qc), so fast packets cannot swap weapons faster than this
 
 // Menus a hotbar slot can be used from: none, or the player's own screens (not NPC dialogue / shops / bank / login)
 float(float menu) Hotbar_MenuAllows =

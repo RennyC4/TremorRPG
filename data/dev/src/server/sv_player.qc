@@ -2256,6 +2256,8 @@ void(float type) PlayerSpawn =
 {
 	entity spawn_spot = get_spawn_point();
 
+	self.weapon_switch_finished = 0; // a fresh spawn / character starts with no switch cooldown
+
 	if (!type) // login screen
 	{
 		self.classname = "notloggedin";

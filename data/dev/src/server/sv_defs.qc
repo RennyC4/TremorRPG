@@ -2316,6 +2316,7 @@ const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_
 .float lantern; // on or off
 .float lantern_toggle_finished; // server-side Lantern toggle cooldown
 .float helmet_toggle_finished; // server-side Show Helmet toggle cooldown
+.float weapon_switch_finished; // server-side main hand / off hand switch cooldown (sv_items.qc)
 .float sight_range; // used by monsters & npcs
 .float velocitypush_finished;
 .float dodgedir;

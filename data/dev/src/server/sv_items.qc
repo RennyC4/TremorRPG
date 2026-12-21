@@ -107,9 +107,12 @@ void(string itemname, float id) Player_EquipItem =
 	string fix_itemname = string_tolower(string_remove_spaces(itemname));
 	string readfile = strcat("itm/", fix_itemname, ".txt");
 
-	// main hand (0) and off hand (2) are locked while fishing. Nested ifs: && doesn't short-circuit here.
+	// main hand (0) and off hand (2) are locked while fishing, mid-attack, or on the shared
+	// weapon switch cooldown. Nested ifs: && doesn't short-circuit here.
 	if (id == 0 || id == 2)
 	{
+		if (self.weapon_switch_finished > time)
+			return;
 		if (Player_WeaponChangeBlocked())
 			return;
 	}
@@ -445,6 +448,10 @@ void(string itemname, float id) Player_EquipItem =
 		self.necklacevalue = necklacevalue_e;
 	}
 
+	// A successful main hand or off hand change starts the shared switch cooldown (sv_items.qc)
+	if (id == 0 || id == 2)
+		self.weapon_switch_finished = time + WEAPON_SWITCH_COOLDOWN;
+
 	// --- Equip sound and message ---
 	Client_PlaySound(self, "item/equip.wav"); // play sound
 	sprint(self, PRINT_HIGH, strcat(itemname, " equipped\n"));
@@ -614,10 +621,17 @@ void(float id, string itemname) Player_UseItem =
 		print("Player_UseItem: Item use ID not found\n");
 };
 
-void() CSEv_User_UnequipMainhand_ =
+// ignore_switch_cooldown is TRUE only for server-side cleanup (last arrow fired / sold), which must
+// still unequip even if the player just swapped weapons.
+void(float ignore_switch_cooldown) Player_UnequipMainhand =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (!ignore_switch_cooldown)
+	{
+		if (self.weapon_switch_finished > time)
+			return;
+	}
     if (self.main_hand == "Unarmed")
     {
         sprint(self, PRINT_HIGH, "Main hand is already unequipped\n");
@@ -650,9 +664,16 @@ void() CSEv_User_UnequipMainhand_ =
     self.attack_type = 0;   // unarmed
     self.attack_length = 32;
     self.main_hand = "Unarmed";
+    if (!ignore_switch_cooldown)
+        self.weapon_switch_finished = time + WEAPON_SWITCH_COOLDOWN;
 
     Client_PlaySound(self, "item/equip.wav"); // play sound
     sprint(self, PRINT_HIGH, "Main hand unequipped\n");
+};
+
+void() CSEv_User_UnequipMainhand_ =
+{
+    Player_UnequipMainhand(FALSE);
 };
 
 // Tool broke mid-swing (hatchet / mining pick): destroy the equipped tool outright.
@@ -681,6 +702,8 @@ void() CSEv_User_UnequipOffhand_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (self.weapon_switch_finished > time)
+		return;
 	if (self.off_hand == "Empty")
 	{
 		sprint(self, PRINT_HIGH, "Off hand is unequipped already\n");
@@ -695,6 +718,7 @@ void() CSEv_User_UnequipOffhand_ =
 		return;
 
 	self.off_hand = "Empty";
+	self.weapon_switch_finished = time + WEAPON_SWITCH_COOLDOWN;
 	self.blockvalue = 0;
 	self.projectile_power_min = 0;
 	self.projectile_power_max = 0;

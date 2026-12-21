@@ -20,7 +20,7 @@ float(entity who, float dmg) Food_ScaleDamage =
 	return dmg + whole;
 };
 void(entity player, string itemname, float count) RemoveFromInventory;
-void() CSEv_User_UnequipMainhand_;
+void(float ignore_switch_cooldown) Player_UnequipMainhand;
 float(entity player, string itemname) HasItem;
 void(entity targ, entity attacker, float damage) RegisterAttacker;
 void() DoJob_Hatchet;
@@ -1129,9 +1129,9 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 	// Remove one arrow from inventory
 	RemoveFromInventory(self, self.main_hand, 1);
 
-	// Player: unequip when out of arrows
+	// Player: unequip when out of arrows (TRUE: cleanup bypasses the weapon switch cooldown)
 	if (!HasItem(self, self.main_hand))
-		CSEv_User_UnequipMainhand_();
+		Player_UnequipMainhand(TRUE);
 };
 
 void(entity targ) Player_CheckLevelUp;

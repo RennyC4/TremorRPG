@@ -373,7 +373,7 @@ void(string itemname, float count) Shop_SellItems =
 				if (self.main_hand == itemname)
 				{
 					if (!HasItem(self, itemname))
-						CSEv_User_UnequipMainhand_();
+						Player_UnequipMainhand(TRUE);
 				}
 			}
 			return;
@@ -700,6 +700,15 @@ void(string itemname) CSEv_UseItem_s =
     if (self.classname != "player" || !self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD)
         return;
 
+	// Shared one-second cooldown for main hand / off hand changes, checked before inventory or
+	// item lookups so packet spam cannot repeatedly equip and unequip weapons.
+	float equip_slot = Item_EquipSlot(itemname);
+	if (equip_slot == EQUIP_MAINHAND || equip_slot == EQUIP_OFFHAND)
+	{
+		if (self.weapon_switch_finished > time)
+			return;
+	}
+
     if (!HasItem(self, itemname))
     {
         sprint(self, PRINT_HIGH, strcat("You don't have a ", itemname, "\n"));
@@ -746,7 +755,6 @@ void(string itemname) CSEv_UseItem_s =
 
 	// Equippables: main hand, armor, off hand, helmet, greaves, cape, boots, shoulders, gloves, rings, necklace. The item -> slot list is shared with the
 	// client's drag and drop (Item_EquipSlot, enums.qc).
-	float equip_slot = Item_EquipSlot(itemname);
 	if (equip_slot == EQUIP_RING1)
 		equip_slot = Player_RingSlot(self); // Ring 1 or Ring 2 (2026-12-08)
 	if (equip_slot != EQUIP_NONE)
