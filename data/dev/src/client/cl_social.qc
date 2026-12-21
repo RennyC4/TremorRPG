@@ -2737,6 +2737,13 @@ void(float player_menu) Social_DrawPartyDialog =
 // INSPECT WINDOW
 // =========================================================
 
+float() Social_InspectGearScore =
+{
+	float armor = si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves + si_ring1 + si_ring2 + si_necklace;
+
+	return GearScore_Calc(armor, si_block, si_mainhand, si_offhand, si_attype, si_atmin, si_atmax, si_atspeed, si_projmin, si_projmax);
+};
+
 void() Social_DrawInspect =
 {
 	vector wsz = [UI(380), UI(380)]; // 55 taller for the greaves, cape, boots, shoulders and gloves lines (2026-12-07), 33 more for the necklace and rings (2026-12-08), 22 more for the Renown and Reaper Marks lines (2026-12-08)
@@ -2806,6 +2813,7 @@ void() Social_DrawInspect =
 	Social_Text(p, Social_Fit(sprintf("^1DPS: ^7%.2f ^8(%s)", dps, dps_type), UI(210))); p_y += UI(11);
 	Social_Text(p, sprintf("^5Spell Power: ^7%g-%g", si_spmin, si_spmax)); p_y += UI(11);
 	Social_Text(p, sprintf("^5Armor: ^7%g   ^5Block: ^7%g", si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves + si_ring1 + si_ring2 + si_necklace, si_block)); p_y += UI(11);
+	Social_Text(p, strcat("^6Gear Score: ^xFAB", ftos(Social_InspectGearScore()))); p_y += UI(11);
 	Social_Text(p, pvptext); p_y += UI(11);
 	// Renown, same wording as the character screen (cl_hud.qc); Reaper Marks in red, like the character screen
 	if (si_renown > 0)

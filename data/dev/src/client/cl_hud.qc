@@ -2220,38 +2220,57 @@ float(float atype, float amin, float amax, float spd, float pmin, float pmax, fl
 // the score, only gear does. Type 0 (unarmed/Fishing Rod) and arrows without a bow
 // score 0 (skill-derived speed, or can't shoot). Naked 0, Plain Clothes/Broken gear 5
 // (0 armor + 2 half-block + 3.33 DPS), full padded + Short Sword ~24.
-float() GearScore =
+// True when an equipment slot has a real item, not one of the empty-slot names
+float(string item) GearScore_SlotFilled =
+{
+	if (item == "")
+		return FALSE;
+	if (item == "Unarmed")
+		return FALSE;
+	if (item == "Empty")
+		return FALSE;
+	if (item == "None")
+		return FALSE;
+	return TRUE;
+};
+
+// Shared gear score calculation: local character and inspected players use the same rules.
+float(float totalarmor, float block, string mainhand, string offhand, float atype, float atmin, float atmax, float atspd, float projmin, float projmax) GearScore_Calc =
 {
 	float weapon_dps = 0;
-	float block = 0;
-	float atype = getstatf(STAT_ATTACKTYPE);
-	float atspd = getstatf(STAT_ATTACKSPEED);
+	float b = 0;
+	float spd = atspd;
 
 	// Gate on the item name: an empty main hand still reports 1-1 unarmed damage
-	if (EqSlot_Item(EQUIP_MAINHAND) != "")
+	if (GearScore_SlotFilled(mainhand))
 	{
 		if (atype >= 1)
 		{
 			if (atype <= 4)
 			{
-				if (atspd <= 0)
-					atspd = 1;
-				weapon_dps = (getstatf(STAT_ATTACKMIN) + getstatf(STAT_ATTACKMAX)) * 0.5;
+				if (spd <= 0)
+					spd = 1;
+				weapon_dps = (atmin + atmax) * 0.5;
 				if (atype == 4)
 				{
-					if (EqCmp_IsBow(getstats(STAT_OFFHAND)))
-						weapon_dps += (getstatf(STAT_PROJ_MIN) + getstatf(STAT_PROJ_MAX)) * 0.5;
+					if (EqCmp_IsBow(offhand))
+						weapon_dps += (projmin + projmax) * 0.5;
 					else
 						weapon_dps = 0;
 				}
-				weapon_dps = weapon_dps / atspd;
+				weapon_dps = weapon_dps / spd;
 			}
 		}
 	}
-	if (EqSlot_Item(EQUIP_OFFHAND) != "")
-		block = max(0, getstatf(STAT_BLOCKVALUE));
+	if (GearScore_SlotFilled(offhand))
+		b = max(0, block);
 
-	return floor(max(0, EqCmp_TotalArmor()) + 0.5 * block + max(0, weapon_dps) + 0.5);
+	return floor(max(0, totalarmor) + 0.5 * b + max(0, weapon_dps) + 0.5);
+};
+
+float() GearScore =
+{
+	return GearScore_Calc(EqCmp_TotalArmor(), getstatf(STAT_BLOCKVALUE), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_ATTACKTYPE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
 };
 
 // Per-item Gear Score (Jeremy, 2026-12-17, WoW GearScore addon style): the item's own
