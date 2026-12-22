@@ -2296,7 +2296,7 @@ void(entity e) Anim_Swim =
 		speed = vlen([d_x, d_y, 0]) / frametime;
 	float moving = bound(0, speed / 120, 1); // 0 treading, 1 full stroke
 
-	e.swim_phase += frametime * (2.2 + moving * 3.2);
+	e.swim_phase += frametime * (1.9 + moving * 2.6);
 	float ph = e.swim_phase;
 	float amt = e.swim_amt;
 	vector pitchaxis = '0 1 0'; // model faces +X; pitch is around Y
@@ -2304,7 +2304,7 @@ void(entity e) Anim_Swim =
 
 	// Body pitch: near-horizontal when moving, upright-ish treading.
 	// Sign: negative around +Y tips the head forward/down (+X).
-	float body = (18 + moving * 52) * amt; // sign flipped after video review: negative leaned back
+	float body = (12 + moving * 46) * amt; // v3: less prone, head/shoulders out // sign flipped after video review: negative leaned back
 	Anim_TurnBone(s, e.swim_hips, pitchaxis, body * 0.65);
 	Anim_TurnBone(s, e.swim_spine, pitchaxis, body * 0.35);
 	// Head up out of the water
@@ -2316,19 +2316,19 @@ void(entity e) Anim_Swim =
 	// recover under the chest. Phase-shifted sine pair per axis.
 	float reach = (0.5 + 0.5 * sin(ph));        // 0..1 reach
 	float sweep = (0.5 + 0.5 * sin(ph - 1.2));  // lags the reach
-	float armpitch = (30 + reach * 120) * amt; // arms up/forward at full reach
-	float armspread = (10 + sweep * 65) * amt;  // out to the sides on the sweep
+	float armpitch = (18 + reach * 92) * amt; // v3: no overhead windmill // arms up/forward at full reach
+	float armspread = (6 + sweep * 42) * amt;  // out to the sides on the sweep
 	Anim_TurnBone(s, e.swim_larm, pitchaxis, armpitch);
 	Anim_TurnBone(s, e.swim_rarm, pitchaxis, armpitch);
 	Anim_TurnBone(s, e.swim_larm, rollaxis, armspread);
 	Anim_TurnBone(s, e.swim_rarm, rollaxis, -armspread);
 	// Elbows bend on the pull, straighten on the reach
-	float elbow = (15 + sweep * 50) * amt;
+	float elbow = (10 + sweep * 36) * amt;
 	Anim_TurnBone(s, e.swim_lfore, pitchaxis, elbow);
 	Anim_TurnBone(s, e.swim_rfore, pitchaxis, elbow);
 
 	// Flutter kick: legs alternate, knees lag
-	float kick = (14 + moving * 16) * amt;
+	float kick = (10 + moving * 12) * amt;
 	Anim_TurnBone(s, e.swim_lleg, pitchaxis, sin(ph * 2) * kick);
 	Anim_TurnBone(s, e.swim_rleg, pitchaxis, sin(ph * 2 + M_PI) * kick);
 	Anim_TurnBone(s, e.swim_lshin, pitchaxis, sin(ph * 2 - 0.7) * kick * 0.8);
