@@ -1572,7 +1572,9 @@ void() PlayerPreThink =
 				// Forward-only (DS-style): velocity mostly along facing.
 				// Backpedal/strafe keep normal speed and don't drain.
 				makevectors(self.angles);
-				if (dotproduct(normalize([self.velocity_x, self.velocity_y, 0]), [v_forward_x, v_forward_y, 0]) > 0.5)
+				vector vel2d = [self.velocity_x, self.velocity_y, 0];
+				vector fwd2d = [v_forward_x, v_forward_y, 0];
+				if (vlen(vel2d) > 10 && dotproduct(vel2d / vlen(vel2d), fwd2d) > 0.5)
 					self.maxspeed = 300; // sprint (shift), drains stamina below
 			}
 			if (self.maxspeed != 135 && self.blocking)
