@@ -968,7 +968,7 @@ void() Draw_CastingStat =
 #define MINIMAP_REFRESH 0.25      // seconds between terrain renders
 #define MINIMAP_REFRESH_DIST 64   // ...or after moving this far
 
-var float autocvar_minimap_cache = 1; // "var" so it stays a cvar, not a constant
+var float autocvar_tremor_minimap_cache = 1; // "var" so it stays a cvar, not a constant
 float minimap_rendered_time;
 vector minimap_rendered_origin;
 float minimap_shader_ready;
@@ -1133,7 +1133,7 @@ void() Minimap_RenderTexture =
 	minimap_rendered_origin = vPlayerOrigin;
 
 	setviewprop(VF_RT_DESTCOLOUR, "tremor_minimap", IMGFMT_R8G8B8A8, [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE]);
-	WorldMap_RenderTerrain([0, 0], [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE], minimap_rendered_origin, 90, MINIMAP_RT_FOV, autocvar_minimap == "full");
+	WorldMap_RenderTerrain([0, 0], [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE], minimap_rendered_origin, 90, MINIMAP_RT_FOV, autocvar_tremor_minimap == "full");
 	setviewprop(VF_RT_DESTCOLOUR, ""); // back to drawing on the screen
 };
 
@@ -1153,9 +1153,9 @@ float() Minimap_PreRender =
 
 	// the same conditions as the HUD's tremor_minimap (Player_Screen, cl_player.qc), except that it also keeps
 	// the texture fresh behind menus and while idle, so it's never stale when the tremor_minimap comes back
-	if (!autocvar_minimap_cache)
+	if (!autocvar_tremor_minimap_cache)
 		return FALSE;
-	if (autocvar_minimap == "off" || autocvar_minimap == "")
+	if (autocvar_tremor_minimap == "off" || autocvar_tremor_minimap == "")
 		return FALSE;
 	if (substring(world.model, -3, 3) != "hmp")
 		return FALSE;
@@ -1197,7 +1197,7 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 	float half_px = canvas_size_x * 0.5;
 	float scale = canvas_size_x / (MINIMAP_HALFWIDTH * 2); // pixels per world unit
 
-	if (autocvar_minimap_cache)
+	if (autocvar_tremor_minimap_cache)
 	{
 		// The texture is normally re-rendered by Minimap_PreRender, before the main view (see there).
 		// This is only a fallback for a frame where that didn't run (e.g. tremor_minimap_cache just switched on).
@@ -1221,9 +1221,9 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 		drawresetcliparea();
 	}
 	else
-		WorldMap_RenderTerrain(pos, canvas_size, vPlayerOrigin, view_angles_y, 90, autocvar_minimap == "full"); // every frame, straight to the screen
+		WorldMap_RenderTerrain(pos, canvas_size, vPlayerOrigin, view_angles_y, 90, autocvar_tremor_minimap == "full"); // every frame, straight to the screen
 
-	if (autocvar_minimap == "full")
+	if (autocvar_tremor_minimap == "full")
 		WorldMap_DrawDots(center, scale, half_px);
 
 	WorldMap_DrawQuestMarkers(center, scale, half_px); // "!" / "?" over quest NPCs, both tremor_minimap modes

@@ -228,10 +228,10 @@ void() settings_lighting =
 // as default.cfg and the shader's (!!cvardf tremor_water_detail=2): a plain "string autocvar_..."
 // would create it empty, and the shader would then be built with an empty value.
 // Set with seta, so it's saved with the config. Changing it rebuilds the shaders (the screen may hitch once).
-var float autocvar_r_tremor_water_detail = 2;
+var float autocvar_tremor_water_detail = 2;
 float() settings_waterdetail_level =
 {
-	float d = autocvar_r_tremor_water_detail;
+	float d = autocvar_tremor_water_detail;
 	if (d <= 0)
 		return 0;
 	if (d >= 2)
@@ -289,12 +289,12 @@ void() settings_damagenumbers =
 		localcmd ("seta tremor_damagenumbers 1\n");
 };
 
-string autocvar_minimap;
+string autocvar_tremor_minimap;
 void() settings_minimap =
 {
-	if (autocvar_minimap == "off" || autocvar_minimap == "")
+	if (autocvar_tremor_minimap == "off" || autocvar_tremor_minimap == "")
 		localcmd ("tremor_minimap on\n");
-	else if (autocvar_minimap == "on")
+	else if (autocvar_tremor_minimap == "on")
 		localcmd ("tremor_minimap full\n");
 	else
 		localcmd ("tremor_minimap off\n");
@@ -852,11 +852,11 @@ void() settings_menu =
 	ypos += 19;
 	my_button("mm_btn", [xpos, ypos], [width / 2, 18], "Mini-Map") ? settings_minimap() : 0;
 
-	if (autocvar_minimap == "off" || autocvar_minimap == "")
+	if (autocvar_tremor_minimap == "off" || autocvar_tremor_minimap == "")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
-	else if (autocvar_minimap == "on")
+	else if (autocvar_tremor_minimap == "on")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Lite", MENU_TEXT_1, 1, 0);
-	if (autocvar_minimap == "full")
+	if (autocvar_tremor_minimap == "full")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
 
 	ypos += 19;

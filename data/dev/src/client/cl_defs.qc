@@ -2792,7 +2792,7 @@ float last_input_time;
 float idle_threshold = 15; // 15 seconds until idle orbit cam is hit
 float player_idle;
 float lantern;
-var string autocvar_minimap = "full";
+var string autocvar_tremor_minimap = "full";
 var string autocvar_tremor_lighting = "full";
 float deathcam_dist;
 float thirdcam_dist;
@@ -3216,7 +3216,7 @@ const float CSQC_QUESTDETAILS = 18; // quest description
 const float CSQC_LOGINTOKEN = 19; // saved login token for "Use Last Login" / map transfers
 const float CSQC_NPCDIALOGUE = 20; // NPC dialogue text, sent in chunks before CSQC_NPCINFO
 const float CSQC_NPCMARKERS = 21;
-const float CSQC_DAMAGENUM = 22; // floating damage number: origin xyz, amount, kind (0 dealt, 1 taken) // "!" / "?" quest markers over NPCs, per player
+const float CSQC_DAMAGENUM = 57; // floating damage number: origin xyz, amount, kind (0 dealt, 1 taken) // "!" / "?" quest markers over NPCs, per player
 
 float LerpAngle(float a1, float a2, float t)
 {

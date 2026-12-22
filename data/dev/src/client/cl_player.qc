@@ -1222,7 +1222,7 @@ void() Player_Screen =
 			// The tremor_minimap stays up on every menu except the login screen (2026-12-08):
 			// same draw as regular gameplay, under the menu panels. This block sits
 			// in the non-login branch, so the login screen never draws it.
-			if (autocvar_minimap != "off" && autocvar_minimap != "")
+			if (autocvar_tremor_minimap != "off" && autocvar_tremor_minimap != "")
 			{
 				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
 				{
@@ -1358,7 +1358,7 @@ void() Player_Screen =
 			Draw_Exp();
 			Draw_InCombatorPVP();
 			Draw_PlayerAlerts();
-			if (autocvar_minimap != "off" && autocvar_minimap != "")
+			if (autocvar_tremor_minimap != "off" && autocvar_tremor_minimap != "")
 			{
 				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
 				{
