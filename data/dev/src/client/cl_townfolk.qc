@@ -716,6 +716,30 @@ void() TF_Dogs =
 			else
 			{
 				float want = atan2(d_y, d_x) * (180 / M_PI);
+				// obstacle probe (same as folk): steer around BSP
+				float probe;
+				for (probe = 0; probe < 5; probe++)
+				{
+					float off = 0;
+					if (probe == 1) off = 50;
+					if (probe == 2) off = -50;
+					if (probe == 3) off = 100;
+					if (probe == 4) off = -100;
+					float pyaw = (want + off) * (M_PI / 180);
+					vector pdir = [cos(pyaw), sin(pyaw), 0];
+					vector pfrom = e.origin + '0 0 18';
+					tracebox(pfrom, '-12 -12 -10', '12 12 10', pfrom + pdir * 64, TRUE, e);
+					if (!trace_startsolid && trace_fraction >= 1)
+					{
+						want += off;
+						break;
+					}
+					if (probe == 4)
+					{
+						e.tf_state = 1;
+						e.tf_timer = time + 2 + random() * 4;
+					}
+				}
 				e.angles_y += bound(-140 * frametime, Anim_Wrap180(want - e.angles_y), 140 * frametime);
 				makevectors(e.angles);
 				vector next = e.origin + v_forward * (e.tf_speed * frametime);
