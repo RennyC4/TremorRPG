@@ -219,6 +219,13 @@ void() Skeleton_ObjectDraw =
 	}
 	else if (self.classname == "player")
 	{
+		// Sprint: run cycle speeds up with actual speed (walk 200 = 1x)
+		if (self.frame == frameforname(self.modelindex, "Run"))
+		{
+			float spd = vlen([self.velocity_x, self.velocity_y, 0]);
+			if (spd > 205)
+				self.frame1time += frametime * (spd / 200 - 1) * 0.85;
+		}
 		Anim_PosePlayer(self); // legs and upper body can play separate clips
 		Anim_Orthonormalize(self); // undo matrix-lerp axis shrink before turn/lean/IK/tags
 		Anim_TurnInPlace(self); // standing: legs stay planted and shuffle round when turning
@@ -2221,7 +2228,7 @@ void() FootstepThink =
 			if (!self.crouch)
 			{
 				if (!self.blocking)
-					self.nextfootstep_finished = time + 0.35;
+					self.nextfootstep_finished = time + 0.35 * bound(0.6, 200 / max(speed, 1), 1.4); // sprint = faster steps
 				else
 					self.nextfootstep_finished = time + 0.5;
 				sound(self, CHAN_BODY, s, 0.15, ATTN_NORM);
