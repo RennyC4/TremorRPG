@@ -532,38 +532,6 @@ void() TF_WindowGlow =
 	}
 };
 
-// Swaying banners/laundry lines near the fountain: coloured cloth quads
-// on a sagging line, bottom edge swinging with the wind.
-void() TF_Banners =
-{
-	float i, j;
-	for (i = 0; i < 3; i++)
-	{
-		vector a, b;
-		if (i == 0) { a = TF_World('-520 420 190'); b = TF_World('80 460 190'); }
-		else if (i == 1) { a = TF_World('-560 -80 190'); b = TF_World('-40 -160 190'); }
-		else { a = TF_World('120 380 190'); b = TF_World('560 60 190'); }
-		for (j = 0; j < 6; j++)
-		{
-			float f0 = j / 6;
-			float f1 = (j + 0.8) / 6;
-			vector p0 = a + (b - a) * f0;
-			vector p1 = a + (b - a) * f1;
-			p0_z -= sin(f0 * M_PI) * 22;
-			p1_z -= sin(f1 * M_PI) * 22;
-			float sway = sin(time * 1.7 + j * 1.3 + i * 2.1) * (4 + bound(0, weather_level, 1) * 8);
-			vector dir = normalize(b - a);
-			vector side = [-dir_y, dir_x, 0];
-			vector col;
-			if ((j + i) % 3 == 0) col = '0.55 0.18 0.15';
-			else if ((j + i) % 3 == 1) col = '0.75 0.68 0.5';
-			else col = '0.2 0.3 0.5';
-			col *= 0.35 + 0.65 * bound(0, dn_w_day + dn_w_dawn + dn_w_dusk, 1);
-			TF_Quad(p0, p1, p1 + side * sway - '0 0 44', p0 + side * sway - '0 0 44', col);
-		}
-	}
-};
-
 // Pigeons pecking around the fountain; flush when the player gets close,
 // circle once, land again.
 #define TF_PIGEONS 7
