@@ -1,4 +1,4 @@
-7
+8
 Spell - Thorn
 100
 Spell - Light Heal
@@ -13,3 +13,5 @@ Recipe - Grilled Fish
 75
 Recipe - Fish Stew
 125
+Spell - Light's Grace
+750

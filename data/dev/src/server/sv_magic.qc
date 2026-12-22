@@ -132,6 +132,11 @@ void(string spellname) CSEv_EquipSpell_s =
 		self.spell_power_min = 0;
 		self.spell_power_max = 0;
 	}
+	else if (requested == "Light's Grace")
+	{
+		self.spell_power_min = 0;
+		self.spell_power_max = 0;
+	}
 	else if (requested == "Levitate" || requested == "None")
 	{
 		self.spell_power_min = 0;
@@ -284,6 +289,37 @@ void(float amount) Cast_LightHeal =
 	sound (self, CHAN_AUTO, "magic/lightheal.wav", 1, ATTN_NORM);
 
 	pointparticles(PART_MAGIC_LIGHTHEAL, self.origin);
+};
+
+#define LIGHTSGRACE_MANA 35
+#define LIGHTSGRACE_CAST_TIME 3
+#define LIGHTSGRACE_RANGE 250
+
+void() Cast_LightsGrace =
+{
+	// AoE heal: every living player within 250u (caster included) heals
+	// 10-15% of their max HP + caster's Defensive Magic bonus. Each healed
+	// player gets the lightheal particle burst + sound at their position.
+	entity pl;
+	float healed = 0;
+	for (pl = world; (pl = find(pl, classname, "player"));)
+	{
+		if (!pl.loggedin || pl.health <= 0 || pl.deadflag == DEAD_DEAD)
+			continue;
+		if (vlen(pl.origin - self.origin) > LIGHTSGRACE_RANGE)
+			continue;
+		float amount = pl.max_health * (0.10 + random() * 0.05);
+		amount = ceil(amount + Skill_DamageBonus(self.skill_defensivemagic));
+		pl.health += amount;
+		if (pl.health > pl.max_health)
+			pl.health = pl.max_health;
+		pointparticles(PART_MAGIC_LIGHTHEAL, pl.origin);
+		sound(pl, CHAN_AUTO, "magic/lightheal.wav", 1, ATTN_NORM);
+		EventLog(pl, strcat("^6Light's Grace: ^2+", ftos(amount), "hp\n"));
+		healed += 1;
+	}
+	if (healed > 1)
+		EventLog(self, strcat("^6Light's Grace healed ", ftos(healed), " players\n"));
 };
 
 void() Cast_Levitate =
@@ -627,6 +663,23 @@ void() Player_CastMagic = // called from player postthink
 					self.mana = 0;
 			}
 		}
+		if (self.cast_finished_spell == "Light's Grace")
+		{
+			if (self.mana < LIGHTSGRACE_MANA)
+			{
+				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
+				self.cast_finished_spell = "";
+			}
+			else
+			{
+				self.anistate = ANISTATE_CASTSELF;
+				self.spellani_finished = time + 2;
+				Cast_LightsGrace();
+				self.mana -= LIGHTSGRACE_MANA;
+				if (self.mana < 0)
+					self.mana = 0;
+			}
+		}
 		if (self.cast_finished_spell == "Levitate")
 		{
 			// Same re-check: the cast start check was 6 seconds ago
@@ -724,6 +777,16 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 		{
 			self.cast_finished_spell = self.spell_equipped; // this is cleared once the spell is done casting
 			self.cast_finished = time + 3; // casting time	
+		}
+		else
+			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
+	}
+	else if (self.spell_equipped == "Light's Grace")
+	{
+		if (self.mana >= LIGHTSGRACE_MANA)
+		{
+			self.cast_finished_spell = self.spell_equipped;
+			self.cast_finished = time + LIGHTSGRACE_CAST_TIME;
 		}
 		else
 			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");

@@ -1484,7 +1484,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	// interrupt — the direct-hit path only covered unarmed/dagger/club
 	// hits, while swords (DoRadiusDamage), arrows, Thorn and Fireball
 	// all route through here and never touched the cast.
-	if (targ.classname == "player" && attacker.classname == "player" && targ.cast_finished_spell == "Light Heal")
+	if (targ.classname == "player" && attacker.classname == "player" && (targ.cast_finished_spell == "Light Heal" || targ.cast_finished_spell == "Light's Grace"))
 	{
 		targ.cast_finished_spell = "";
 		targ.cast_finished = time;

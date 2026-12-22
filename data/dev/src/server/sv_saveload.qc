@@ -2741,6 +2741,11 @@ void() Save_ValidateSpellEquipped =
 		if (!Save_HasLearnedSpell("Spell - Light Heal"))
 			eq = "None";
 	}
+	else if (eq == "Light's Grace")
+	{
+		if (!Save_HasLearnedSpell("Spell - Light's Grace"))
+			eq = "None";
+	}
 	else if (eq == "Levitate")
 	{
 		if (!Save_HasLearnedSpell("Spell - Levitate"))
@@ -3039,6 +3044,8 @@ float(string s) Save_IsKnownSpell =
 	if (s == "Spell - Levitate")
 		return TRUE;
 	if (s == "Spell - Fireball")
+		return TRUE;
+	if (s == "Spell - Light's Grace")
 		return TRUE;
 	return FALSE;
 };

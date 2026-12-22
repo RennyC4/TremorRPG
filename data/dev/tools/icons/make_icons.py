@@ -880,6 +880,41 @@ def spell_lightheal(path):
     finish(img, path)
 
 
+def spell_lightsgrace(path):
+    # AoE sister of Light Heal: same gold base/frame, radiant ring with
+    # three small crosses (the party being healed) around a bright core.
+    img = spell_base((120, 90, 30), (40, 24, 8), None)
+    img = glow(img, (255, 230, 140, 255), (128, 128), 155, 0.95)
+    d = ImageDraw.Draw(img)
+    for a in range(0, 360, 30):
+        x = 128 + 112 * math.cos(math.radians(a))
+        y = 128 + 112 * math.sin(math.radians(a))
+        d.line([(128, 128), (x, y)], fill=(255, 240, 180, 100), width=8)
+    # halo ring
+    d.ellipse([44, 44, 212, 212], outline=(255, 244, 200, 235), width=10)
+    d.ellipse([58, 58, 198, 198], outline=(230, 190, 90, 160), width=4)
+    img = glow(img, (255, 250, 220, 255), (128, 128), 62, 1.0)
+    d = ImageDraw.Draw(img)
+    # central cross, smaller than Light Heal's
+    cross = [(112, 78), (144, 78), (144, 112), (178, 112), (178, 144), (144, 144), (144, 178),
+             (112, 178), (112, 144), (78, 144), (78, 112), (112, 112)]
+    poly(d, cross, (255, 255, 245, 255), outline=(150, 100, 20, 255), width=7)
+    # three mini crosses on the ring
+    for a in (90, 210, 330):
+        cx = 128 + 84 * math.cos(math.radians(a))
+        cy = 128 + 84 * math.sin(math.radians(a))
+        s, w = 17, 6
+        mini = [(cx - w, cy - s), (cx + w, cy - s), (cx + w, cy - w), (cx + s, cy - w),
+                (cx + s, cy + w), (cx + w, cy + w), (cx + w, cy + s), (cx - w, cy + s),
+                (cx - w, cy + w), (cx - s, cy + w), (cx - s, cy - w), (cx - w, cy - w)]
+        poly(d, mini, (255, 248, 220, 255), outline=(150, 100, 20, 255), width=4)
+    for (x, y, r) in ((52, 52, 9), (204, 60, 8), (198, 200, 10), (58, 196, 7)):
+        d.polygon([(x, y - r * 2), (x + r * 0.5, y), (x, y + r * 2), (x - r * 0.5, y)], fill=(255, 255, 255, 230))
+        d.polygon([(x - r * 2, y), (x, y + r * 0.5), (x + r * 2, y), (x, y - r * 0.5)], fill=(255, 255, 255, 230))
+    img = spell_frame(img, (230, 190, 90, 255))
+    finish(img, path)
+
+
 def spell_levitate(path):
     img = spell_base((60, 50, 120), (14, 10, 40), None)
     d = ImageDraw.Draw(img)
@@ -1076,6 +1111,7 @@ def main():
 
     spell_thorn(p("spell_thorn"))
     spell_lightheal(p("spell_lightheal"))
+    spell_lightsgrace(p("spell_light'sgrace"))
     spell_levitate(p("spell_levitate"))
     spell_rain(p("spell_rain"))
     spell_fireball(p("spell_fireball"))

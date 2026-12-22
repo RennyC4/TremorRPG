@@ -1,0 +1,11 @@
+price=300
+required_level=4
+description=^6Magic Spell:^2 Light's Grace^7
+description=
+description=^5Power:^7 Heals all players within 250 for 10-15% of max HP (+ Defensive Magic bonus)
+description=^5Type:^7 Defensive
+description=^5Cast Time:^7 3s
+description=^5Mana Use:^7 35
+description=^5Distance:^7 250 (area)
+description=
+description=A radiant blessing that mends every ally nearby
