@@ -2079,10 +2079,14 @@ void(entity t) HeadTrack_Consider =
 	if (fabs(yaw) > ht_maxyaw)
 		return;
 
+	// Line of sight: MOVE_NOMONSTERS hits BSP only, so a shop counter or window
+	// frame in front of a shopkeeper (Keldran etc.) used to reject them outright.
+	// A blocker right in front of the target is the counter they stand behind,
+	// not a wall between us: only reject when the hit is well short of them.
 	traceline(ht_headw, eye, TRUE, ht_self);
 	if (trace_fraction < 1)
 	{
-		if (trace_ent != t)
+		if (vlen(eye - trace_endpos) > 72)
 			return;
 	}
 
@@ -2180,15 +2184,19 @@ void(entity e) Anim_HeadTrack =
 		tyaw = bound(-maxyaw, tyaw, maxyaw);
 		tpitch = bound(-maxpitch, tpitch, maxpitch);
 
-		// Desired offset from the animated head pose to that aim direction
-		dyaw = Anim_Wrap180(tyaw - baseyaw);
-		dpitch = tpitch - basepitch;
+		// Desired offset from the animated head pose to that aim direction.
+		// Clamp the OFFSET too, not just the aim: baseyaw includes the leg-turn
+		// spine twist and the clip's own head turn, so tyaw-baseyaw could ask
+		// the neck for 75+twist degrees relative to the chest (head turned
+		// visibly too far, caught once in game).
+		dyaw = bound(-maxyaw, Anim_Wrap180(tyaw - baseyaw), maxyaw);
+		dpitch = bound(-maxpitch, tpitch - basepitch, maxpitch);
 	}
 
 	// Smooth toward the target, or back to the animation when there is none
 	rate = bound(0, frametime * autocvar_cl_headtrack_speed, 1);
-	e.headtrack_yaw = Anim_Wrap180(e.headtrack_yaw + Anim_Wrap180(dyaw - e.headtrack_yaw) * rate);
-	e.headtrack_pitch += (dpitch - e.headtrack_pitch) * rate;
+	e.headtrack_yaw = bound(-maxyaw, Anim_Wrap180(e.headtrack_yaw + Anim_Wrap180(dyaw - e.headtrack_yaw) * rate), maxyaw);
+	e.headtrack_pitch = bound(-maxpitch, e.headtrack_pitch + (dpitch - e.headtrack_pitch) * rate, maxpitch);
 
 	if (fabs(e.headtrack_yaw) < 0.01 && fabs(e.headtrack_pitch) < 0.01)
 	{

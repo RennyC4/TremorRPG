@@ -108,6 +108,7 @@ void() tree_lumberdrop =
 	lumber.scale = 0.75;
 	lumber.angles_y = random() * 360;
 	lumber.modelflags = MF_ROTATE;
+	lumber.effects = 0; // no EF_BRIGHTLIGHT/DIMLIGHT glow: stacked drops = stacked dynamic lights
 
 	// Scale drop amount by tree level
 	if (self.level == 0) lumber.count = 1;

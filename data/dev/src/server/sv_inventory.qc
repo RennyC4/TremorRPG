@@ -648,6 +648,7 @@ void(string itemname) CSEv_DropItem_s =
 	itemchest.scale = 0.75;
 	itemchest.angles_y = random() * 360;
 	itemchest.modelflags = MF_ROTATE;
+	itemchest.effects = 0; // no EF_BRIGHTLIGHT/DIMLIGHT glow: stacked drops = stacked dynamic lights
 
 	itemchest.count = dropcount; // store the amount being dropped
 

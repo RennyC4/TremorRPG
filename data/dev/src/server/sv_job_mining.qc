@@ -27,6 +27,7 @@ void() mining_oredrop =
 	ore.scale = 0.25;
 	ore.angles_y = random() * 360;
 	ore.modelflags = MF_ROTATE;
+	ore.effects = 0; // no EF_BRIGHTLIGHT/DIMLIGHT glow: stacked drops = stacked dynamic lights
 	ore.count = 1;
 
 	if (self.netname)
