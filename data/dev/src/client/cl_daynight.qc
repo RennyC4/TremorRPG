@@ -15,10 +15,11 @@
 // Rain and thunderstorms darken all of it a little more (weather_level, storm_level) and lightning flashes
 // brighten it for a moment (storm_flash, cl_storm.qc).
 //
-// The skyboxes can't be blended: changing r_skybox recompiles the sky shader (a short hitch), and r_skyfog
-// is a compile-time value in that shader. So the sky is swapped once each way (DN_SKY_NIGHT_FROM / TO), when
-// the light is nearly gone and the fog colour (which the day sky is half blended with) is dark, and r_skyfog
-// is set in the same frame so it's picked up by that one recompile.
+// The skyboxes can't be blended: changing r_skybox rebuilds the sky shader, and r_skyfog is a compile-time
+// value in that shader. So the sky is swapped once each way (DN_SKY_NIGHT_FROM / TO), when the light is
+// nearly gone and the fog colour (which the day sky is half blended with) is dark, and r_skyfog is set in
+// the same frame so it's picked up by that one rebuild. Both skies are loaded and cached during map load
+// (DayNight_PrecacheSky) so the swap itself doesn't have to load any textures.
 //
 // Only the terrain overworld (.hmp) has day / night. Dungeons keep their own lighting.
 //
@@ -69,6 +70,26 @@ float() DayNight_ClientHour =
 	return DN_WrapHour(base + (time - t0) * rate);
 };
 
+// Load and register both day / night skyboxes during map load, while the loading screen is up. Changing
+// r_skybox sets the sky up synchronously in the engine, so without this the first swap at dawn / dusk
+// would read and decode the other sky's textures (and build its shader) in the middle of play. r_keepimages 1
+// (default.cfg) keeps both in memory until needed. Toggling and restoring happens in the same frame.
+void() DayNight_PrecacheSky =
+{
+	string cur;
+
+	if (cvar("tremor_daynight_auto") <= 0)
+		return;
+	if (substring(world.model, -3, 3) != "hmp")
+		return; // dungeons use their own sky
+
+	cur = cvar_string("r_skybox");
+	cvar_set("r_skybox", dn_skybox_night);
+	cvar_set("r_skybox", dn_skybox_day);
+	if (cur != dn_skybox_day)
+		cvar_set("r_skybox", cur);
+};
+
 // From CSQC_WorldLoaded
 void() DayNight_Init =
 {
@@ -80,6 +101,7 @@ void() DayNight_Init =
 	dn_next_skycheck = 0;
 	dn_lightmaps_w = -1;
 	dn_abslight_w = -1000;
+	DayNight_PrecacheSky();
 };
 
 // Day / night lighting for one entity. CSQC abslight is the inverse of the server's value (255 - server).

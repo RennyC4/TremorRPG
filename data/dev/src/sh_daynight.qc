@@ -38,8 +38,9 @@
 #define DN_DUSK_PEAK 18.75      // sunset colours strongest
 #define DN_NIGHT_START 20.25    // full night from here
 
-// The skyboxes can't be blended (changing r_skybox recompiles the sky shader, a short hitch), so they are
-// swapped once each way while the screen is at its darkest and the sky is mostly fogged.
+// The skyboxes can't be blended (changing r_skybox rebuilds the sky shader), so they are swapped once each
+// way while the screen is at its darkest and the sky is mostly fogged. Both are cached up front by
+// cl_daynight.qc (DayNight_PrecacheSky), so the swap doesn't load any textures mid-game.
 #define DN_SKY_NIGHT_FROM 19.75 // night skybox from here ...
 #define DN_SKY_NIGHT_TO 4.75    // ... until here
 
