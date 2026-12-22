@@ -661,6 +661,7 @@ void() TF_React =
 	}
 };
 
+
 // Town dogs (Quaternius CC0 Shiba Inu + Husky, models/dog_*.glb):
 // wander waypoints like folk, trot, pause to idle/eat, follow nobody.
 #define TF_DOGS 5
@@ -790,3 +791,49 @@ void() TF_Dogs =
 		addentity(e);
 	}
 };
+
+// Ambient animal sounds (real CC0/public-domain recordings, clipped):
+// pigeon coo (Wikimedia Commons, public domain), dog bark + cat meow
+// (BigSoundBank, CC0). Sparing by design: one global cooldown, low
+// volume, only when the animal is reasonably near, quieter at night.
+float tf_snd_next;
+float tf_snd_init;
+void() TF_AnimalSounds =
+{
+	if (!localplayer || !tf_active)
+		return;
+	if (!tf_snd_init)
+	{
+		tf_snd_init = TRUE;
+		precache_sound("animals/pigeon_coo.wav");
+		precache_sound("animals/dog_bark.wav");
+		precache_sound("animals/cat_meow.wav");
+		tf_snd_next = time + 20 + random() * 30;
+	}
+	if (time < tf_snd_next)
+		return;
+	// next sound in 35-90s (longer at night): ambience, not a zoo
+	tf_snd_next = time + 35 + random() * 55 + dn_w_night * 60;
+	float pick = random();
+	entity e = world;
+	if (pick < 0.55 && tf_pig_init)
+	{
+		// a pigeon near the fountain coos, softly
+		e = tf_pig[floor(random() * TF_PIGEONS)];
+		if (e && vlen(e.origin - localplayer.origin) < 1100)
+			pointsound(e.origin + '0 0 16', "animals/pigeon_coo.wav", 0.35, ATTN_NORM);
+	}
+	else if (tf_dog_init)
+	{
+		float i = floor(random() * TF_DOGS);
+		e = tf_dog[i];
+		if (e && vlen(e.origin - localplayer.origin) < 900)
+		{
+			if (i >= 3)
+				pointsound(e.origin + '0 0 16', "animals/cat_meow.wav", 0.4, ATTN_NORM);
+			else if (random() < 0.6) // barks are the most annoying: rarer
+				pointsound(e.origin + '0 0 24', "animals/dog_bark.wav", 0.45, ATTN_NORM);
+		}
+	}
+};
+
