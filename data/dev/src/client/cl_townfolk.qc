@@ -412,3 +412,75 @@ void() Townfolk_Update =
 		}
 	}
 };
+
+// WoW-style ambient emotes: rarely, a nearby folk says/does something,
+// shown as floating text over their head for a few seconds.
+.string tf_emote;
+.float tf_emote_until;
+float tf_emote_next;
+
+string(float i) TF_EmoteLine =
+{
+	if (i == 0) return "Lovely day in Elderfen.";
+	if (i == 1) return "*whistles a tune*";
+	if (i == 2) return "Heard the mines are haunted again.";
+	if (i == 3) return "*stretches*";
+	if (i == 4) return "Toliver owes me a haircut.";
+	if (i == 5) return "Fish stew for supper, again.";
+	if (i == 6) return "*yawns*";
+	if (i == 7) return "Bandits on the road, they say.";
+	if (i == 8) return "Mind the fountain, it's slippery.";
+	if (i == 9) return "*hums*";
+	if (i == 10) return "Keldran's prices keep climbing.";
+	if (i == 11) return "Rain's coming, I can feel it.";
+	if (i == 12) return "*waves at a neighbour*";
+	if (i == 13) return "Sarzac gives me the creeps.";
+	if (i == 14) return "Fresh bread at dawn, don't be late.";
+	return "*sighs contentedly*";
+};
+
+void() Townfolk_Emotes =
+{
+	if (!tf_active || !localplayer)
+		return;
+	if (time >= tf_emote_next)
+	{
+		tf_emote_next = time + 25 + random() * 35; // rare
+		// pick a random folk near the player
+		float start = floor(random() * TF_MAX);
+		float j;
+		for (j = 0; j < TF_MAX; j++)
+		{
+			entity e = tf_folk[(start + j) % TF_MAX];
+			if (e && vlen(e.origin - localplayer.origin) < 900)
+			{
+				e.tf_emote = TF_EmoteLine(floor(random() * 16));
+				e.tf_emote_until = time + 4;
+				break;
+			}
+		}
+	}
+	float i;
+	for (i = 0; i < TF_MAX; i++)
+	{
+		entity e = tf_folk[i];
+		if (!e || time >= e.tf_emote_until)
+			continue;
+		float dist = vlen(e.origin - localplayer.origin);
+		if (dist > 1100)
+			continue;
+		vector head = e.origin + [0, 0, 84];
+		traceline(localplayer.origin + [0, 0, 48], head, TRUE, world);
+		if (trace_fraction < 1)
+			continue;
+		vector scr = project(head);
+		if (scr_z <= 0)
+			continue;
+		vector sz = [13, 13];
+		float alpha = bound(0, e.tf_emote_until - time, 1);
+		scr_x -= stringwidth(e.tf_emote, FALSE, sz) * 0.5;
+		scr_y -= 16;
+		drawstring(scr + [1, 1], e.tf_emote, sz, '0 0 0', alpha * 0.85, 0);
+		drawstring(scr, e.tf_emote, sz, '1 0.95 0.8', alpha, 0);
+	}
+};

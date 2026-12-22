@@ -637,6 +637,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 	CSQC_DrawMonsterPlaques();
 	CSQC_DrawNPCMarkers(); // "!" / "?" over quest NPCs
+	Townfolk_Emotes(); // rare ambient town folk lines (cl_townfolk.qc)
 
 	// Insert your own sui code here, make sure to uncomment sui_input_event as well
 	sui_begin(g_width, g_height);
