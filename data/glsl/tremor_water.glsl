@@ -777,6 +777,11 @@ void main ()
 		float band_boost = band_mid * band_graze * band_sun * (1.0 - rough * 0.6);
 		col = mix(col, sky * 1.18 + light * 0.08, band_boost * 0.35 * band_amt);
 		alpha = mix(alpha, 1.0, band_boost * 0.25 * band_amt);
+		// Horizon blend: far water fades into the horizon colour and goes opaque, so the
+		// plane's far edge never shows as a hard line against the skybox.
+		float horizon_fade = smoothstep(7000.0, 22000.0, dist);
+		col = mix(col, horizon, horizon_fade);
+		alpha = mix(alpha, 1.0, horizon_fade);
 #ifdef HQ_SHORE_FX
 		alpha *= 1.0 - 0.4 * shallow * (1.0 - fresnel);
 #endif

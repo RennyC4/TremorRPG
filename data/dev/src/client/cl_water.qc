@@ -170,6 +170,24 @@ static void(string material, float x0, float y0, float x1, float y1) Water_Plane
 	R_EndPolygon();
 };
 
+// One flat water rectangle, subdivided into <=4096-unit quads. A single huge quad
+// (the outer plane rects are up to 32768 units across) gets clipped/interpolated badly
+// at grazing angles and the distant water simply vanishes, leaving skybox at the horizon;
+// 4096 quads are what the flat Medium plane uses and they draw correctly.
+static void(string material, float x0, float y0, float x1, float y1) Water_PlaneRect =
+{
+	float sx, sy, ex, ey;
+	for (sy = y0; sy < y1; sy += 4096)
+	{
+		ey = min(sy + 4096, y1);
+		for (sx = x0; sx < x1; sx += 4096)
+		{
+			ex = min(sx + 4096, x1);
+			Water_PlaneQuad(material, sx, sy, ex, ey);
+		}
+	}
+};
+
 // Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
 // for every view that should show water. local_waves adds the High-only tessellated wave patch
 // around the player; the minimap passes FALSE and keeps the flat plane.
@@ -203,17 +221,17 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			float gy0 = iy0 * cell, gy1 = iy1 * cell;
 			float nx = ix1 - ix0;
 			float ny = iy1 - iy0;
-			float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS;
+			float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS * 2; // 32768: plane edge past the horizon band
 			float ox0 = min(centre_x, px) - outer;
 			float ox1 = max(centre_x, px) + outer;
 			float oy0 = min(centre_y, py) - outer;
 			float oy1 = max(centre_y, py) + outer;
 
 			// Four flat rectangles around the patch square (no overlap, no hole).
-			Water_PlaneQuad("tremor_water_plane", ox0, oy0, ox1, gy0);
-			Water_PlaneQuad("tremor_water_plane", ox0, gy1, ox1, oy1);
-			Water_PlaneQuad("tremor_water_plane", ox0, gy0, gx0, gy1);
-			Water_PlaneQuad("tremor_water_plane", gx1, gy0, ox1, gy1);
+			Water_PlaneRect("tremor_water_plane", ox0, oy0, ox1, gy0);
+			Water_PlaneRect("tremor_water_plane", ox0, gy1, ox1, oy1);
+			Water_PlaneRect("tremor_water_plane", ox0, gy0, gx0, gy1);
+			Water_PlaneRect("tremor_water_plane", gx1, gy0, ox1, gy1);
 
 			// R_BeginPolygon per cell, deliberately: the engine flushes a polygon batch at
 			// 32768 verts (pr_csqc.c PF_R_PolygonEnd) and the flush clears its current shader,
