@@ -280,6 +280,15 @@ void(vector pos, vector size) settings_framerate =
 		localcmd(sprintf("seta cl_maxfps %.0f\n", now));
 };
 
+var float autocvar_tremor_damagenumbers = 1;
+void() settings_damagenumbers =
+{
+	if (autocvar_tremor_damagenumbers > 0)
+		localcmd ("seta tremor_damagenumbers 0\n");
+	else
+		localcmd ("seta tremor_damagenumbers 1\n");
+};
+
 string autocvar_minimap;
 void() settings_minimap =
 {
@@ -866,6 +875,13 @@ void() settings_menu =
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Medium", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "High", MENU_TEXT_1, 1, 0);
+
+	ypos += 20;
+	my_button("dn_btn", [xpos, ypos], [width / 2, 18], "Damage Numbers") ? settings_damagenumbers() : 0;
+	if (autocvar_tremor_damagenumbers > 0)
+		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "On", MENU_TEXT_1, 1, 0);
+	else
+		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
 
 	ypos += 22;
 	settings_grassdistance([xpos, ypos], [width, 28]);

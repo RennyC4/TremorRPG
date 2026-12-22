@@ -1335,6 +1335,15 @@ void() CSQC_Parse_Event =
 	if (event == CSQC_MOTD)
 		motd = readstring();
 
+	if (event == CSQC_DAMAGENUM)
+	{
+		vector dorg;
+		dorg_x = readcoord(); dorg_y = readcoord(); dorg_z = readcoord();
+		float damt = readshort();
+		float dkind = readbyte();
+		DamageNum_Add(dorg, damt, dkind);
+	}
+
 	// hotbar slots (cl_hotbar.qc)
 	if (event == CSQC_HOTBAR)
 		Hotbar_Parse();

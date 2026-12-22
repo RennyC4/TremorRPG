@@ -516,6 +516,50 @@ float(float entnum) Voice_EntSpeaking;
 // ----------------------
 // Draw all name tags + chat bubbles
 // ----------------------
+// Floating damage numbers (tremor_damagenumbers 1 = on, default)
+var float autocvar_tremor_damagenumbers = 1;
+#define DMGNUM_MAX 32
+vector dmgnum_org[DMGNUM_MAX];
+float dmgnum_amt[DMGNUM_MAX];
+float dmgnum_kind[DMGNUM_MAX];
+float dmgnum_born[DMGNUM_MAX];
+float dmgnum_head;
+void(vector org, float amt, float kind) DamageNum_Add =
+{
+	dmgnum_org[dmgnum_head] = org + [crandom() * 14, crandom() * 14, 0];
+	dmgnum_amt[dmgnum_head] = amt;
+	dmgnum_kind[dmgnum_head] = kind;
+	dmgnum_born[dmgnum_head] = time;
+	dmgnum_head = (dmgnum_head + 1) % DMGNUM_MAX;
+};
+void() Draw_DamageNumbers =
+{
+	if (autocvar_tremor_damagenumbers <= 0)
+		return;
+	float i;
+	for (i = 0; i < DMGNUM_MAX; i++)
+	{
+		float age = time - dmgnum_born[i];
+		if (!dmgnum_born[i] || age > 1.1)
+			continue;
+		vector pos = dmgnum_org[i] + [0, 0, age * 42];
+		vector screen = project(pos);
+		if (screen_z <= 0)
+			continue;
+		float fade = bound(0, 1.1 - age, 1);
+		string txt = ftos(dmgnum_amt[i]);
+		vector scale = [15, 15];
+		if (dmgnum_amt[i] >= 50)
+			scale = [19, 19];
+		vector col = '1 0.9 0.4'; // dealt: gold
+		if (dmgnum_kind[i] == 1)
+			col = '1 0.25 0.2'; // taken: red
+		vector spos = screen - [stringwidth(txt, FALSE, scale) * 0.5, 0, 0];
+		drawstring(spos + [1, 1, 0], txt, scale, '0 0 0', fade * 0.8, 0);
+		drawstring(spos, txt, scale, col, fade, 0);
+	}
+};
+
 void() Draw_NameTag_ChatBubble =
 {
     entity b;

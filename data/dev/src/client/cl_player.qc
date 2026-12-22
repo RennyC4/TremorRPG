@@ -1377,6 +1377,7 @@ void() Player_Screen =
 			Hotbar_Draw(player_menu); // cl_hotbar.qc, before the casting text which sits above it
 			if (casting > time)
 				Draw_CastingStat();
+			Draw_DamageNumbers();
 			Draw_ToolTip(); // buff icon tooltips (and any other tt_contents) draw over everything else
 		}
 

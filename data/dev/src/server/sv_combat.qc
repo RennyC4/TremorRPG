@@ -1450,6 +1450,33 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	if (attacker.classname == "player")
 		EventLogId(attacker, EVLOG_HIT, damage);
 
+	// Floating damage numbers (client toggle tremor_damagenumbers):
+	// dealt numbers to the attacker, taken numbers to the victim.
+	if (damage >= 1)
+	{
+		vector dpos = targ.origin + [0, 0, targ.maxs_z + 8];
+		if (attacker.classname == "player" && attacker != targ)
+		{
+			msg_entity = attacker;
+			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+			WriteByte(MSG_MULTICAST, CSQC_DAMAGENUM);
+			WriteCoord(MSG_MULTICAST, dpos_x); WriteCoord(MSG_MULTICAST, dpos_y); WriteCoord(MSG_MULTICAST, dpos_z);
+			WriteShort(MSG_MULTICAST, ceil(damage));
+			WriteByte(MSG_MULTICAST, 0);
+			multicast(attacker.origin, MULTICAST_ONE_R);
+		}
+		if (targ.classname == "player")
+		{
+			msg_entity = targ;
+			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+			WriteByte(MSG_MULTICAST, CSQC_DAMAGENUM);
+			WriteCoord(MSG_MULTICAST, dpos_x); WriteCoord(MSG_MULTICAST, dpos_y); WriteCoord(MSG_MULTICAST, dpos_z);
+			WriteShort(MSG_MULTICAST, ceil(damage));
+			WriteByte(MSG_MULTICAST, 1);
+			multicast(targ.origin, MULTICAST_ONE_R);
+		}
+	}
+
 	// victim feedback: "You've taken ^1<damage> ^7damage"
 	if (targ.classname == "player" && !silent)
 		EventLogId(targ, EVLOG_TAKEN, damage);
