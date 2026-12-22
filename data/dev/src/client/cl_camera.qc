@@ -18,8 +18,8 @@ float camorbit_zoom;      // orbit zoom factor: 1 = normal distance/height, 0 = 
 float camorbit_zoom_have; // camorbit_zoom initialised yet (a global with an initialiser is a
                           // constant in fteqcc, so it starts at 1 via the flag below instead)
 float camorbit_was_login; // TRUE while the login screen was up last frame (reset the camera on login, below)
-const float CAMORBIT_HOLD_TIME = 0.25; // held at least this long = orbit, shorter = tap (toggle)
-const float CAMORBIT_MOVE_MIN = 2;     // degrees of mouse movement that turn a press into an orbit
+const float CAMORBIT_HOLD_TIME = 0.35; // held at least this long = orbit, shorter = tap (toggle)
+const float CAMORBIT_MOVE_MIN = 14;    // degrees of mouse movement that turn a press into an orbit (was 2: ordinary mouse drift during a tap cancelled the toggle and the orbit zoom flipped the view out and back)
 const float CAMORBIT_PITCH_MIN = -60;  // camera low, looking up (+x is down)
 const float CAMORBIT_PITCH_MAX = 80;   // camera high, looking down
 const float CAMORBIT_RETURN_HALFLIFE = 0.06; // seconds, easing back behind the player
