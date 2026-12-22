@@ -22,10 +22,10 @@ var float autocvar_tremor_water_auto = 1;
 // High water detail adds geometric waves in a local tessellated patch around the player.
 // The patch follows the player but its vertices sit on a fixed world grid (WATER_WAVE_CELL
 // units), so the mesh doesn't slide over the world-anchored wave field as the player walks.
-// It is made large enough to contain the whole 512-unit wave radius; the shader fades the
-// displacement and normals to zero by 512 units from the player, and the flat boundary meets the
+// It is made large enough to contain the whole 1024-unit wave radius; the shader fades the
+// displacement and normals to zero by 1024 units from the player, and the flat boundary meets the
 // coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
-#define WATER_WAVE_RADIUS 512
+#define WATER_WAVE_RADIUS 1024
 #define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
