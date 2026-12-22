@@ -12,7 +12,9 @@
 //   tremor_water_light "r g b"   overall water brightness/colour
 //   tremor_water_sky   "r g b"   colour reflected from overhead
 //   tremor_water_refl  0..1      skybox reflection weight, Medium/High (default 0; cl_water.qc
-//                                raises it once the sky cubemap is ready)
+//                                raises it when the skybox cubemaps are usable)
+//   tremor_sky_blend   0..1      day/night skybox cross-fade, shared with the sky shader
+//                                (cl_daynight.qc; 0 day .. 1 night)
 //   tremor_water_sun   "x y z"   direction to the sun/moon, length = highlight strength
 //   tremor_water_rough 0..1      calm .. stormy (rain)
 //   tremor_water_wave  0..1      wave energy from wind/rain/storm (default 0.12; cl_water.qc
@@ -31,19 +33,20 @@
 // detail level also gets stronger normal-map chop as that rises.
 //
 // The extra map passes of the program shaders below are extra textures for the program (s_hmap,
-// s_shore, and at High s_scene), not extra draws. Medium and High use the shore textures on the terrain
-// water plane (tremor_water#SHORE); BSP water gets the same shore effects via the rect cl_water.qc feeds
-// (tremor_water_rect*):
+// s_shore, at Medium/High the night skybox cubemap s_nightcube, and at High s_scene), not extra draws.
+// Medium and High use the shore textures on the terrain water plane (tremor_water#SHORE); BSP water
+// gets the same shore effects via the rect cl_water.qc feeds (tremor_water_rect*):
 //   textures/tremor_grass_height   terrain heights (dev/tools/grass/grass_bake.py), shared with the grass
 //   textures/tremor_water_shore    distance to the shore (dev/tools/water/water_bake.py)
 // Both are $nearest and read texel by texel; the shader does its own smooth blending, so Texture Filtering
 // (gl_texturemode) can't turn the shore into hard 32-unit blocks.
 // At High (r_tremor_water_detail > 1) each program switches to its #REFRACT variant and adds the
 // $currentrender pass (s_scene) that copies the framebuffer once for screen-space refraction. Below High
-// the script keeps the 3-sampler program and leaves that pass out.
-// Medium and High also switch to #REFLECT, which samples the engine's reflectcube cubemap (the skybox
-// cubemap: the map's forcedsky by day, env/nightsky at night) with no extra pass line here. Low leaves it
-// out so its program and sampler layout stay exactly as before.
+// the script leaves that pass out.
+// Medium and High also switch to #REFLECT: the engine's default reflectcube (the map's forcedsky
+// cubemap, skyworld) stays the day cubemap, and the extra pass below it maps env/nightsky (s_nightcube)
+// so glsl/tremor_water.glsl can cross-fade the two with tremor_sky_blend. Low leaves #REFLECT and the
+// night pass out so its program and sampler layout stay as before.
 // The BSP waters list the shore textures too so every user of the program has the same texture slots.
 
 // Terrain water (world.hmp: _defaultwatertexture "water") is NOT drawn by the engine any more.
@@ -63,7 +66,8 @@ water
 // #SHORE: Medium and High add shore foam/shallows/soft waterline from the baked textures here; BSP water
 // below gets the same from its rect, plus wakes/rain/waves/fresnel/glint on every water.
 // #REFRACT: High only; adds the $currentrender sampler pass at slot 3.
-// #REFLECT: Medium and High; samples the reflectcube cubemap (no script pass, the engine binds it).
+// #REFLECT: Medium and High; the engine binds the default reflectcube (day) and the script adds the
+// env/nightsky pass at slot 3 (Medium) / 4 (High, after $currentrender) for the cross-fade.
 tremor_water_plane
 {
 if r_tremor_water_detail > 1
@@ -94,6 +98,12 @@ endif
 if r_tremor_water_detail > 1
 	{
 		map $currentrender
+	}
+endif
+if r_tremor_water_detail > 0
+	{
+		tcgen skybox
+		map "$cube:env/nightsky"
 	}
 endif
 }
@@ -132,6 +142,12 @@ if r_tremor_water_detail > 1
 		map $currentrender
 	}
 endif
+if r_tremor_water_detail > 0
+	{
+		tcgen skybox
+		map "$cube:env/nightsky"
+	}
+endif
 }
 
 // BSP water (town1.bsp, mines.bsp). Uses the BSP's own texture for the colour.
@@ -165,6 +181,12 @@ if r_tremor_water_detail > 1
 		map $currentrender
 	}
 endif
+if r_tremor_water_detail > 0
+	{
+		tcgen skybox
+		map "$cube:env/nightsky"
+	}
+endif
 }
 
 *water7_3
@@ -194,6 +216,12 @@ endif
 if r_tremor_water_detail > 1
 	{
 		map $currentrender
+	}
+endif
+if r_tremor_water_detail > 0
+	{
+		tcgen skybox
+		map "$cube:env/nightsky"
 	}
 endif
 }

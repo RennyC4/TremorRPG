@@ -3,6 +3,11 @@
 !!samps diffuse normalmap hmap=1 shore=2
 !!samps =REFRACT scene=3
 !!samps =REFLECT reflectcube
+// night skybox cubemap: the extra map pass sits at slot 3 on Medium, slot 4 on High (after s_scene);
+// separate lines keep High from binding it at slot 3 before s_scene raises numsamplers to 4
+!!samps !REFRACT =REFLECT nightcube:samplerCube=3
+!!samps =REFRACT =REFLECT nightcube:samplerCube=4
+!!cvarf tremor_sky_blend=0
 !!cvar3f tremor_water_light=1 1 1
 !!cvar3f tremor_water_sky=0.42 0.62 0.85
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
@@ -64,8 +69,9 @@
 !!cvarf tremor_water_ripz21=4
 !!cvarf tremor_water_ripz22=4
 !!cvarf tremor_water_ripz23=4
-!!cvar3f tremor_water_rect=0 0 0
-!!cvarf tremor_water_rectmaxx=0
+// rect = minx miny maxy maxx; the sky blend takes the cvar slot the separate maxx used to hold
+// (FTE's GLSL program cvar table is capped at 64 entries)
+!!cvar4f tremor_water_rect=0 0 0 0
 !!cvarf tremor_water_rectz=0
 !!cvardf r_tremor_water_detail=2
 // skybox orientation, shared with the engine's defaultskybox shader, so the cubemap reflection
@@ -81,9 +87,11 @@
 //  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0, three at 2)
 //  - fresnel mix between the water body colour and a sky colour (reflection)
 //  - Medium/High: a reflection of the real skybox cubemap on top of that sky colour.
-//    The cubemap is the engine's fallback reflectcube (the same texture the skybox itself uses),
-//    picked by cl_water.qc: the map's forcedsky cubemap by day and a separate night cubemap at
-//    night. No extra scene render and one extra cubemap read; Low keeps the program without it.
+//    The day cubemap is the engine's fallback reflectcube (skyworld, the same texture the skybox
+//    itself uses); the night cubemap (env/nightsky) is an extra map pass, and the two are
+//    cross-faded by tremor_sky_blend (shared with glsl/tremor_skybox.glsl) rather than switching
+//    envmaps. No extra scene render and one or two extra cubemap reads; Low keeps the program
+//    without it.
 //  - wind and weather (tremor_water_wave, set by cl_water.qc from tremor_wind, rain and storms):
 //    stronger chop on the normal-map waves at every detail level, taller/faster swells on the
 //    High-only geometric waves, and broken crest foam on those swells in strong weather. Calm
@@ -166,7 +174,8 @@ uniform vec3 cvar_tremor_water_sky;		// colour reflected straight up
 uniform vec3 cvar_tremor_water_sun;		// direction to the sun or moon, length = highlight strength
 uniform float cvar_tremor_water_rough;	// 0 calm .. 1 storm (rain)
 uniform float cvar_tremor_water_wave;	// 0 .. 1 wave energy from wind / rain / storm (cl_water.qc)
-uniform float cvar_tremor_water_refl;	// 0 .. 1 skybox reflection weight (cl_water.qc; 0 until the cubemap is ready)
+uniform float cvar_tremor_water_refl;	// 0 .. 1 skybox reflection weight (cl_water.qc; 0 until usable)
+uniform float cvar_tremor_sky_blend;	// 0 .. 1 day/night cubemap cross-fade (cl_daynight.qc; shared with the skybox)
 uniform float cvar_tremor_water_alpha;	// opacity when looking straight down
 uniform float cvar_tremor_water_sparkle;	// distant sun/moon glints, High only: 0 off, 1 default, 2 strong
 uniform float cvar_tremor_water_bands;	// Sunshine distance bands, all detail: 0 off, 1 default, 2 strong
@@ -222,8 +231,7 @@ uniform float cvar_tremor_water_ripz20;
 uniform float cvar_tremor_water_ripz21;
 uniform float cvar_tremor_water_ripz22;
 uniform float cvar_tremor_water_ripz23;
-uniform vec3 cvar_tremor_water_rect; // BSP water rect minx miny maxy (cl_water.qc), maxx below
-uniform float cvar_tremor_water_rectmaxx;
+uniform vec4 cvar_tremor_water_rect; // BSP water rect minx miny maxy maxx (cl_water.qc)
 uniform float cvar_tremor_water_rectz;
 
 varying vec3 wpos;	// world-space position
@@ -736,9 +744,12 @@ void main ()
 #ifdef REFLECT
 	// Skybox reflection (Medium/High): replace a small part of the fake sky colour with the real
 	// cubemap, so the water mirrors the clouds / sun glow / stars that are actually up there.
-	// cl_water.qc keeps tremor_water_refl at 0 while the cubemap is loading or unavailable, and
-	// when it is 0 the sample is skipped altogether. Noticeable but still soft: about half the
-	// sky colour at a grazing angle, less in rain, and scaled down when looking steeply down.
+	// The day cubemap is the engine's default reflectcube (forcedsky skyworld) and env/nightsky is
+	// the extra pass below it; tremor_sky_blend (cl_daynight.qc, shared with the skybox) cross-fades
+	// them through dawn / dusk. cl_water.qc keeps tremor_water_refl at 0 while the reflection is
+	// unavailable, and when it is 0 the samples are skipped altogether. Noticeable but still soft:
+	// about half the sky colour at a grazing angle, less in rain, and scaled down when looking
+	// steeply down.
 	float refl = clamp(cvar_tremor_water_refl, 0.0, 1.0);
 	if (refl > 0.001)
 	{
@@ -746,6 +757,9 @@ void main ()
 		if (r_glsl_skybox_orientation.xyz != vec3(0.0))
 			rc = rc * water_skyrot(r_glsl_skybox_orientation);
 		vec3 skycube = textureCube(s_reflectcube, rc).rgb;
+		float blend = clamp(cvar_tremor_sky_blend, 0.0, 1.0);
+		if (blend > 0.001)
+			skycube = mix(skycube, textureCube(s_nightcube, rc).rgb, blend);
 		float refl_amt = refl * mix(0.56, 0.32, rough) * mix(0.72, 1.0, fresnel);
 		sky = mix(sky, skycube, refl_amt);
 	}
@@ -780,10 +794,10 @@ void main ()
 		// (rect unset, or a different height) gets none of those, wakes/rain/waves only.
 		float shoredist = 1000.0;
 		float depth = 1000.0;
-		if (cvar_tremor_water_rectmaxx > cvar_tremor_water_rect.x &&
+		if (cvar_tremor_water_rect.w > cvar_tremor_water_rect.x &&
 		    abs(wpos.z - cvar_tremor_water_rectz) < 20.0)
 		{
-			shoredist = min(min(p.x - cvar_tremor_water_rect.x, cvar_tremor_water_rectmaxx - p.x),
+			shoredist = min(min(p.x - cvar_tremor_water_rect.x, cvar_tremor_water_rect.w - p.x),
 			                min(p.y - cvar_tremor_water_rect.y, cvar_tremor_water_rect.z - p.y));
 			depth = shoredist;
 		}

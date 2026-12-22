@@ -2,6 +2,9 @@
 // and the sun's god rays (tremor_godrays, at the end).
 // Additive, no depth write (so they never hide anything), depth tested (so terrain, trees and roofs hide
 // them), two-sided, unfogged (the programs have no fog permutation), no shadows, lights or decals.
+//
+// skybox_skyworld (at the end) overrides the engine's generated forcedsky shader for the map's
+// skyworld cubemap, cross-fading the day cubemap and env/nightsky in glsl/tremor_skybox.glsl.
 tremor_sun
 {
 	program tremor_sun
@@ -46,4 +49,23 @@ tremor_godrays
 		blendfunc add
 		nodepthtest
 	}
+}
+
+// Blended overworld skybox: the engine parses this instead of generating a defaultskybox shader
+// when it sets up the map's forcedsky (worldspawn _sky "skyworld"). The day cubemap is injected as
+// the default reflectcube, the night cubemap is the script pass below it. tcgen skybox keeps the
+// map line from becoming the shader's default diffuse map, so the day reflectcube is still built.
+skybox_skyworld
+{
+	sort sky
+	program tremor_skybox
+	{
+		if !$unmaskedsky
+			depthwrite
+		endif
+		tcgen skybox
+		map "$cube:env/nightsky"
+	}
+	surfaceparm nodlight
+	surfaceparm sky
 }

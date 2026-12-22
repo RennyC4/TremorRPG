@@ -15,15 +15,16 @@
 // Rain and thunderstorms darken all of it a little more (weather_level, storm_level) and lightning flashes
 // brighten it for a moment (storm_flash, cl_storm.qc).
 //
-// The skyboxes can't be blended: changing r_skybox rebuilds the sky shader, and r_skyfog is a compile-time
-// value in that shader. So the sky is swapped once each way (DN_SKY_NIGHT_FROM / TO), when the light is
-// nearly gone and the fog colour (which the day sky is half blended with) is dark, and r_skyfog is set in
-// the same frame so it's picked up by that one rebuild. Both skies are loaded and cached during map load
-// (DayNight_PrecacheSky) so the swap itself doesn't have to load any textures.
+// The skyboxes are cross-faded inside one shader (glsl/tremor_skybox.glsl, skybox_skyworld):
+// r_skybox stays on the map's day sky (""), and tremor_sky_blend slides 0 .. 1 with the night weight
+// (dn_w_night), mixing the day skyworld cubemap and the night env/nightsky cubemap. r_skyfog is no
+// longer written: the shader blends the cvar (day) toward the darker night haze itself. Both
+// cubemaps are loaded / queued during map load (DayNight_PrecacheSky), so nothing is loaded or
+// rebuilt during play.
 //
 // Only the terrain overworld (.hmp) has day / night. Dungeons keep their own lighting.
 //
-// set tremor_daynight_auto 0 to stop this touching the fog / sky / lightmap cvars (for tuning by hand).
+// set tremor_daynight_auto 0 to stop this touching the fog / sky blend / lightmap cvars (for tuning by hand).
 //
 
 var float autocvar_tremor_daynight_auto = 1;
@@ -32,22 +33,23 @@ var float autocvar_tremor_daynight_auto = 1;
 #define LIGHT_INTERVAL 0.05         // seconds between lightmap cvar writes
 #define ENTLIGHT_INTERVAL 0.1       // seconds between entity light updates
 #define SKY_CHECK_INTERVAL 1        // r_skybox is checked this often (other code / the console may change it)
-
-#define DN_SKYFOG_DAY 0.5           // r_skyfog with the day sky (as before)
-#define DN_SKYFOG_NIGHT 0.12        // and the night sky: a little haze, the stars still show
+#define SKY_BLEND_INTERVAL 0.05     // seconds between tremor_sky_blend writes
+#define SKY_BLEND_STEP 0.002        // minimum change written to tremor_sky_blend (below what is visible)
 
 string dn_skybox_day = "";
-string dn_skybox_night = "night";
 
 float dn_hour;              // current game hour 0 .. 24
 float dn_clock_valid;       // the server's clock stats have arrived
 float dn_abslight;          // abslight for world-lit entities right now
 float dn_abslight_w;        // last value given to the entities
 var float dn_lightmaps_w = -1; // ("var": assigned at run time) last value written to r_shadow_realtime_world_lightmaps
+var float dn_sky_blend_w = -1; // ("var": assigned at run time) last value written to tremor_sky_blend
+float dn_sky_ready;         // 0 .. 1: night cubemap loaded, easing the blend in after a late load
 float dn_next_fog;
 float dn_next_light;
 float dn_next_entlight;
 float dn_next_skycheck;
+float dn_next_skyblend;
 float dn_fog_snap;          // send the fog straight away (map load)
 vector dn_tint_rgb;         // screen tint, drawn by DayNight_DrawOverlay
 float dn_tint_alpha;
@@ -70,35 +72,34 @@ float() DayNight_ClientHour =
 	return DN_WrapHour(base + (time - t0) * rate);
 };
 
-// Load and register both day / night skyboxes during map load, while the loading screen is up. Changing
-// r_skybox sets the sky up synchronously in the engine, so without this the first swap at dawn / dusk
-// would read and decode the other sky's textures (and build its shader) in the middle of play. r_keepimages 1
-// (default.cfg) keeps both in memory until needed. Toggling and restoring happens in the same frame.
+// Select the map's own sky during map load, while the loading screen is up. On the overworld that
+// makes the engine set up forcedsky -> skybox_skyworld (scripts/tremor_sky.shader): its day cubemap
+// (skyworld) loads synchronously and its env/nightsky map pass is queued for the worker thread, so
+// neither cubemap is touched during play. r_keepimages 1 (default.cfg) keeps both in memory.
 void() DayNight_PrecacheSky =
 {
-	string cur;
-
 	if (cvar("tremor_daynight_auto") <= 0)
 		return;
 	if (substring(world.model, -3, 3) != "hmp")
 		return; // dungeons use their own sky
 
-	cur = cvar_string("r_skybox");
-	cvar_set("r_skybox", dn_skybox_night);
-	cvar_set("r_skybox", dn_skybox_day);
-	if (cur != dn_skybox_day)
-		cvar_set("r_skybox", cur);
+	if (cvar_string("r_skybox") != dn_skybox_day)
+		cvar_set("r_skybox", dn_skybox_day);
 };
 
 // From CSQC_WorldLoaded
 void() DayNight_Init =
 {
 	registercvar("tremor_daynight_auto", "1");
+	registercvar("tremor_sky_blend", "0");
 	dn_fog_snap = TRUE;
 	dn_next_fog = 0;
 	dn_next_light = 0;
 	dn_next_entlight = 0;
 	dn_next_skycheck = 0;
+	dn_next_skyblend = 0;
+	dn_sky_blend_w = -1;
+	dn_sky_ready = 0;
 	dn_lightmaps_w = -1;
 	dn_abslight_w = -1000;
 	DayNight_PrecacheSky();
@@ -119,31 +120,43 @@ void() CSQC_DayNight_Update =
 	dn_abslight_w = dn_abslight;
 };
 
-// The sky for this hour. r_skyfog first, so the recompile r_skybox causes picks it up.
-void(float force) DayNight_Sky =
+// Keep the map's own forcedsky ("" => skyworld, shader skybox_skyworld) selected. Changing r_skybox
+// rebuilds the sky shader, so the day / night cross-fade happens inside that one shader instead.
+void() DayNight_Sky =
 {
-	string want;
-	float skyfog;
+	if (cvar_string("r_skybox") != dn_skybox_day)
+		cvar_set("r_skybox", dn_skybox_day);
+};
 
-	if (DN_NightSky(dn_hour))
-	{
-		want = dn_skybox_night;
-		skyfog = DN_SKYFOG_NIGHT;
-	}
-	else
-	{
-		want = dn_skybox_day;
-		skyfog = DN_SKYFOG_DAY;
-	}
+// Cross-fade weight for the skybox and water shaders: 0 full day, 1 full night, sliding through the
+// dawn / dusk transition with dn_w_night. The night cubemap is loaded by the worker thread; until it
+// is actually loaded hold the weight at the day sky and ease the gate open once it arrives, so a
+// loading or failed cubemap never shows as black.
+void() DayNight_SkyBlend =
+{
+	float want;
 
-	if (cvar_string("r_skybox") != want)
+	if (dn_sky_ready < 1)
 	{
-		if (cvar("r_skyfog") != skyfog)
-			cvar_set("r_skyfog", ftos(skyfog));
-		cvar_set("r_skybox", want);
+		if (resourcestatus(RESTYPE_TEXTURE, 0, "env/nightsky") == RESSTATE_LOADED)
+			dn_sky_ready = min(1, dn_sky_ready + bound(0, frametime, 0.25) / 0.75);
+		else
+			dn_sky_ready = 0;
 	}
-	else if (force && cvar("r_skyfog") != skyfog)
-		cvar_set("r_skyfog", ftos(skyfog)); // only takes effect at the next recompile, harmless
+	if (cltime < dn_next_skyblend)
+		return;
+
+	want = dn_w_night * dn_sky_ready;
+	if (want < 0.002)
+		want = 0;
+	else if (want > 0.998)
+		want = 1;
+
+	if (dn_sky_blend_w >= 0 && fabs(want - dn_sky_blend_w) < SKY_BLEND_STEP)
+		return;
+	dn_next_skyblend = cltime + SKY_BLEND_INTERVAL;
+	dn_sky_blend_w = want;
+	cvar_set("tremor_sky_blend", sprintf("%.3f", want));
 };
 
 //
@@ -236,8 +249,9 @@ void() DayNight_Update =
 	if (cltime >= dn_next_skycheck)
 	{
 		dn_next_skycheck = cltime + SKY_CHECK_INTERVAL;
-		DayNight_Sky(FALSE);
+		DayNight_Sky();
 	}
+	DayNight_SkyBlend();
 };
 
 // The screen tint for the time of day (2D, from Player_DayNightHandler)

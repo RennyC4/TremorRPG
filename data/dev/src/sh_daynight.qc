@@ -38,11 +38,11 @@
 #define DN_DUSK_PEAK 18.75      // sunset colours strongest
 #define DN_NIGHT_START 20.25    // full night from here
 
-// The skyboxes can't be blended (changing r_skybox rebuilds the sky shader), so they are swapped once each
-// way while the screen is at its darkest and the sky is mostly fogged. Both are cached up front by
-// cl_daynight.qc (DayNight_PrecacheSky), so the swap doesn't load any textures mid-game.
-#define DN_SKY_NIGHT_FROM 19.75 // night skybox from here ...
-#define DN_SKY_NIGHT_TO 4.75    // ... until here
+// The day / night skyboxes are cross-faded inside one shader (glsl/tremor_skybox.glsl,
+// scripts/tremor_sky.shader: skybox_skyworld) by dn_w_night, which goes 0 -> 1 through dusk
+// (18.75 .. 20.25) and 1 -> 0 through dawn (4.5 .. 5.75). r_skybox stays on the map's day sky,
+// and both cubemaps are loaded / queued up front by cl_daynight.qc (DayNight_PrecacheSky), so the
+// cycle never loads textures or rebuilds the sky shader mid-game.
 
 #define DN_DEFAULT_LENGTH 1200  // real seconds per game day (sv_daynight_length), 1 game hour = 50 s
 #define DN_DEFAULT_START 8      // hour the clock starts at on a fresh server (sv_daynight_clock)
@@ -122,13 +122,6 @@ float(float h) DN_Phase =
 	if (dn_w_dusk > bw)
 		best = DN_DUSK;
 	return best;
-};
-
-// TRUE while the night skybox should be up
-float(float h) DN_NightSky =
-{
-	h = DN_WrapHour(h);
-	return (h >= DN_SKY_NIGHT_FROM || h < DN_SKY_NIGHT_TO);
 };
 
 // Blend four values (dawn, day, dusk, night) with the current weights

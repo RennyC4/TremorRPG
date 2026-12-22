@@ -13,10 +13,12 @@ Settings > Water Detail sets r_tremor_water_detail:
                sun/moon sparkle, geometric waves in a 1024-unit patch around the player, and
                screen-space refraction of the scene behind the water (the default)
 The skybox reflection samples the engine's reflectcube cubemap (the same one the skybox draws), so
-it costs one cubemap read and no extra scene render. By day that is the map's skyworld cubemap
-(data/env/skyworld_*). At night the skybox is the six-face night sky (data/textures/night_*), so
-cl_water.qc points VF_ENVMAP at data/env/nightsky_* instead (copies of the same faces at 1024x1024,
-kept separate from data/env/night_* because that name would replace the night skybox itself).
+it costs one cubemap read and no extra scene render. That is the map's skyworld cubemap
+(data/env/skyworld_*). At night the skybox is the six-face night sky (data/textures/night_*), so the
+water shader adds a pass for data/env/nightsky_* (copies of the same faces at 1024x1024, kept
+separate from data/env/night_* because that name would replace the night skybox itself) and
+cross-fades the two cubemaps with tremor_sky_blend (cl_daynight.qc), the same weight the blended
+skybox shader uses. VF_ENVMAP stays empty; cl_water.qc only eases the reflection weight in or out.
 Wind and weather feed tremor_water_wave (0..1, default 0.12), set by cl_water.qc from the wind
 strength (cl_wind.qc), rain (weather_level) and thunderstorms (storm_level). Higher values speed up
 and strengthen the normal-map chop on every water detail level and make the High-only geometric
