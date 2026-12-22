@@ -1931,6 +1931,14 @@ void() Player_DoAttack =
 			self.pred_anim_state == ANISTATE_STEPCOUNTER)
 			server_ready = FALSE; // predicted dodge / counter still running, server gate may still be shut
 	}
+	// A counter clip that is still queued or late-playing owes the server's counter
+	// hit. Do not start a new attack (which clears that grace token on the server)
+	// until the clip has played and sent its hit.
+	if (self.late_anim_state == ANISTATE_STEPCOUNTER && self.late_anim_until > time)
+		server_ready = FALSE;
+	if (self.pending_anim1 == ANISTATE_STEPCOUNTER || self.pending_anim2 == ANISTATE_STEPCOUNTER ||
+		self.pending_anim3 == ANISTATE_STEPCOUNTER)
+		server_ready = FALSE;
 	if (self.attack_type == 4 && (!(self.flags & FL_ONGROUND))) // bow air check
 		server_ready = FALSE;
 
@@ -2002,9 +2010,13 @@ void() Player_DoAttack =
 		sendevent("User_StartAttack", "");
 		if (self.health > 0 && !button4) // no attack animation if blocking
 		{
-			if (self.stepdodge_counter >= time && self.main_hand != "Fishing Rod")
-				Player_PredictTransient(ANISTATE_STEPCOUNTER); // echo arms the hit, no restart
-			else if (self.stepdodge_counter < time)
+			// A step counter is NOT locally predicted: its clip only starts from the
+			// server's STEPCOUNTER trigger, and the live / late-played animation sends
+			// the hit at 40% of the clip. That guarantees an animation can never play
+			// for a counter the server refused (stale client gates, stamina rounding,
+			// menu-close lock, a hit/stagger race), and every clip that does play is
+			// backed by a server counter swing that accepts its hit event.
+			if (self.stepdodge_counter < time)
 			{
 				self.anim_attacking = TRUE;
 				self.attack_confirmed = FALSE;

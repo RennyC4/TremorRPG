@@ -2403,6 +2403,8 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float dodge_finished;
 .float godmode_finished;
 .float stepdodge_counter;
+.float stepcounter_hit_finished; // grace deadline for one late StepCounter hit event (client may late-play the clip after packet loss / a queued trigger)
+.float stepcounter_attack_active; // set for the duration of CSEv_DoAttack_Melee_v when the swing is a StepCounter (also a late one) so the 1.5x bonus still applies
 .float menushut_finished;
 .float type; // born from defining which npc type users are interacting with
 .float worldlight; // entity is affected by .hmp drawflag+abslight

@@ -562,6 +562,8 @@ void(float whichdir) CSEv_PlayerDodge_f =
 
 		self.stamina -= 25;
 		self.dodgedir = whichdir;
+		self.stepcounter_hit_finished = 0; // a new dodge supersedes any late counter hit still owed
+		self.stepcounter_attack_active = FALSE;
 		//print (ftos(self.dodgedir), "\n");
 
 		if (whichdir == 8)
@@ -1294,6 +1296,8 @@ void() CSEv_User_StartAttack_ =
 			self.lockview_finished = time;
 			self.velocitypush_finished = time;
 			self.stepdodge_counter = time;
+			self.stepcounter_hit_finished = 0;
+			self.stepcounter_attack_active = FALSE;
 			self.anistate = ANISTATE_NONE;
 			// E17: also reset the fishing timers, or a player who died while fishing
 			// respawns still "fishing" (weapon changes / dodging / jumping blocked until
@@ -1311,6 +1315,8 @@ void() CSEv_User_StartAttack_ =
     if (self.blocking && self.blockvalue > 0)
     {
         self.airmelee_bonus = FALSE;
+        self.stepcounter_hit_finished = 0;
+        self.stepcounter_attack_active = FALSE;
         self.anistate = ANISTATE_BASH;
         DoAttack_ShieldBash();
         return;
@@ -1332,6 +1338,9 @@ void() CSEv_User_StartAttack_ =
         self.attack_event_fired = FALSE;
         self.attack_event_next = time;
         self.airmelee_bonus = FALSE; // re-latched below only for a real air-melee swing
+        // A new swing supersedes any counter-hit grace left from a previous counter.
+        self.stepcounter_hit_finished = 0;
+        self.stepcounter_attack_active = FALSE;
 
 		// Air melee attack priority with ground distance check
 		if (!(self.flags & FL_ONGROUND) && self.attack_type != 4 && self.pressedJump)
@@ -1375,6 +1384,10 @@ void() CSEv_User_StartAttack_ =
             self.lockview_finished = time + 1.5;
             self.velocitypush_finished = time + 0.75;
             self.stepdodge_counter = time; // Turn off counter
+            // The client's hit event arrives at 40% of the clip. Keep accepting it for
+            // a short grace even if the clip was queued / late-played and the server
+            // anistate has already returned to NONE (packet loss / superseding state).
+            self.stepcounter_hit_finished = time + 4.0;
         }
         else
         {
@@ -2257,6 +2270,8 @@ void(float type) PlayerSpawn =
 	entity spawn_spot = get_spawn_point();
 
 	self.weapon_switch_finished = 0; // a fresh spawn / character starts with no switch cooldown
+	self.stepcounter_hit_finished = 0; // no late counter hit may carry across a spawn / respawn
+	self.stepcounter_attack_active = FALSE;
 
 	if (!type) // login screen
 	{
@@ -3008,6 +3023,8 @@ void() ClientDisconnect =
 	self.melee_finished = 0;
 	self.dodge_finished = 0;
 	self.stagger_finished = 0;
+	self.stepcounter_hit_finished = 0;
+	self.stepcounter_attack_active = FALSE;
 	self.anistate = ANISTATE_NONE;
 	self.healthpot_heal_remaining = 0;
 	self.healthpot_buff_finished = 0;
@@ -3285,6 +3302,8 @@ void() CSEv_LogoutToSelect =
 	self.melee_finished = 0;
 	self.dodge_finished = 0;
 	self.stagger_finished = 0;
+	self.stepcounter_hit_finished = 0;
+	self.stepcounter_attack_active = FALSE;
 	self.anistate = ANISTATE_NONE;
 	self.healthpot_heal_remaining = 0;
 	self.healthpot_buff_finished = 0;

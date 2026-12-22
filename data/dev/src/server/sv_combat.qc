@@ -287,14 +287,23 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 {
 	float blocked = FALSE;
 	float airmelee = FALSE;
+	float stepcounter = FALSE;
 	if (self.classname == "player")
 	{
 		if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || self.stagger_finished > time)
 			return;
+		// A step counter owns one hit event, sent by its animation at 40% of the clip.
+		// If the clip was queued/late-played (packet loss or a superseding state), the
+		// server's anistate may already be NONE by the time the event arrives; keep a
+		// short grace token from the counter start so that hit is not silently lost.
+		if (self.anistate == ANISTATE_STEPCOUNTER)
+			stepcounter = TRUE;
+		else if (self.stepcounter_hit_finished > time)
+			stepcounter = TRUE;
 		if (self.anistate != ANISTATE_PUNCH && self.anistate != ANISTATE_SLASH &&
 			self.anistate != ANISTATE_STAB && self.anistate != ANISTATE_SMASH &&
 			self.anistate != ANISTATE_AIRMELEE && self.anistate != ANISTATE_STEPCOUNTER &&
-			self.anistate != ANISTATE_FISHCAST)
+			self.anistate != ANISTATE_FISHCAST && !stepcounter)
 		{
 			// Landing sweep of a latched air swing whose anistate already
 			// cleared (fast weapon: melee_finished passed before touchdown,
@@ -317,7 +326,10 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 		{
 			if (self.attack_event_fired) return;
 			self.attack_event_fired = TRUE;
+			if (stepcounter)
+				self.stepcounter_hit_finished = 0; // consume the late-play grace token
 		}
+		self.stepcounter_attack_active = stepcounter;
 	}
 	else if (!(self.flags & FL_MONSTER))
 		return;
@@ -691,7 +703,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 
 	// Step-Dodge counter attack damage addition (E33: ==, not >= — IMPACT/JUMP/
 	// FISHCAST sit above ANISTATE_STEPCOUNTER and must not get the 1.5x)
-	if (self.anistate == ANISTATE_STEPCOUNTER)
+	// stepcounter also covers a late-played counter whose anistate is already NONE.
+	if (stepcounter)
 		damage *= 1.50;
 
 	// Hit player / monster executing a charging up spell
@@ -1670,7 +1683,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
 		// Step-Dodge counter attack damage addition (E33: the attacker's state, not
 		// self's, and ==, not >= — see the direct-melee path above)
-		if (attacker.anistate == ANISTATE_STEPCOUNTER)
+		if (attacker.anistate == ANISTATE_STEPCOUNTER || attacker.stepcounter_attack_active)
 			dmg *= 1.50;
 
 		// -------------------------------

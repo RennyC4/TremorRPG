@@ -201,9 +201,12 @@ void(float interrupting) Anim_InterruptLate =
 	self.late_anim_state = 0;
 };
 
-// Start late-playing a queued trigger clip. Visual only: a late step counter must not send
-// its hit event (the server state has expired and would reject it), so attack_triggered
-// stays set. Callers must not arm this while anim_attacking (queue instead, Player_Animate).
+// Start late-playing a queued trigger clip. A late play corresponds to a clip the server
+// actually triggered (the update was lost or superseded), so the local player's late step
+// counter still sends its hit at 40% (Anim_PlayLate); the server keeps a short grace token
+// from the counter start so that event is accepted even after its anistate returned to
+// NONE. Watchers never send a hit. Callers must not arm this while anim_attacking (queue
+// instead, Player_Animate).
 void(float trig) Anim_StartLate =
 {
 	float duration;
@@ -228,7 +231,10 @@ void(float trig) Anim_StartLate =
 	{
 		self.frame = frameforname(self.modelindex, "StepCounter");
 		self.anim_state = ANIM_STEPCOUNTER;
-		self.attack_triggered = TRUE; // visual only, no hit event
+		if (self.entnum == player_localentnum)
+			self.attack_triggered = FALSE; // this late clip owns the counter hit
+		else
+			self.attack_triggered = TRUE; // watchers never send a hit event
 		duration = frameduration(self.modelindex, self.frame);
 		self.late_anim_until = time + max(duration, 0.4);
 	}
@@ -266,6 +272,11 @@ float() Anim_PlayLate =
 		return FALSE;
 
 	duration = frameduration(self.modelindex, self.frame);
+	// A late-played step counter plays the same clip the live branch does, so it sends
+	// the same single hit at 40%: the animation can never show without its game logic.
+	if (self.late_anim_state == ANISTATE_STEPCOUNTER && self.entnum == player_localentnum &&
+		!self.attack_triggered && self.frame1time >= duration * 0.4)
+		Player_StepCounterHit();
 	if (self.frame1time >= duration - 0.1)
 		self.frame1time = duration - 0.1;
 	else
