@@ -185,6 +185,129 @@ void() trigger_changelevel =
 	self.model = "";
 };
 
+//
+// Teleporters - standard Quake info_teleport_destination / trigger_teleport
+//
+// trigger_teleport targets the info_teleport_destination whose targetname
+// matches its target. The destination's origin and angles are copied to the
+// touching entity. Spawnflags match vanilla Quake:
+//   1 = PLAYER_ONLY (ignore monsters / other entities)
+//   2 = SILENT      (no departure / arrival sound)
+// Re-teleport suppression and the +back / waterjump block use teleport_time,
+// as in standard Quake. The effect is a custom network particle burst and
+// pointsound (haze.cfg r_part tremor_teleport); TE_TELEPORT is not used.
+//
+
+#define TELEPORT_PLAYER_ONLY 1
+#define TELEPORT_SILENT 2
+#define TELEPORT_COOLDOWN 0.7
+
+void() info_teleport_destination =
+{
+	// Keep origin, angles and targetname for trigger_teleport to find.
+	self.solid = SOLID_NOT;
+	self.movetype = MOVETYPE_NONE;
+	self.modelindex = 0;
+};
+
+void() trigger_teleport_touch =
+{
+	entity dest;
+	vector srcorg;
+	vector destorg;
+	float silent;
+
+	if (!other || other == world)
+		return;
+	// A teleporter must never bounce a freshly arrived entity straight back.
+	if (other.teleport_time > time)
+		return;
+
+	if (other.classname == "player")
+	{
+		if (!other.loggedin)
+			return;
+		if (other.health <= 0 || other.deadflag != DEAD_NO)
+			return;
+	}
+	else
+	{
+		if (self.spawnflags & TELEPORT_PLAYER_ONLY)
+			return;
+		if (other.health <= 0)
+			return;
+	}
+
+	if (!self.target)
+		return;
+
+	// Target must resolve to an info_teleport_destination (ignore other
+	// entities that happen to share the targetname).
+	dest = world;
+	dest = find(world, targetname, self.target);
+	while (dest)
+	{
+		if (dest.classname == "info_teleport_destination")
+			break;
+		dest = find(dest, targetname, self.target);
+	}
+	if (!dest)
+		return;
+
+	srcorg = other.origin;
+	destorg = dest.origin;
+	silent = (self.spawnflags & TELEPORT_SILENT);
+
+	// Departure effect/sound at the touching entity's position (a brush
+	// trigger's own origin is not necessarily where the player touched).
+	pointparticles(PART_TELEPORT, srcorg);
+	if (!silent)
+		pointsound(srcorg, "magic/levitate.wav", 1, ATTN_NORM);
+
+	setorigin(other, destorg);
+	other.velocity = '0 0 0';
+	other.angles = dest.angles;
+	other.fixangle = TRUE;
+	other.teleport_time = time + TELEPORT_COOLDOWN;
+
+	if (other.classname == "player")
+	{
+		// Do not turn the teleport drop into fall damage or a leftover push.
+		other.fall_maxspeed = 0;
+		other.inair_count = 0;
+		other.pm_landed = FALSE;
+		other.pm_landspeed = 0;
+		other.pm_sliding = FALSE;
+	}
+
+	pointparticles(PART_TELEPORT, destorg);
+	if (!silent)
+		pointsound(destorg, "magic/levitateend.wav", 1, ATTN_NORM);
+};
+
+void() trigger_teleport =
+{
+	self.modelindex = 0;
+	self.solid = SOLID_TRIGGER;
+	self.touch = trigger_teleport_touch;
+
+	if (self.model)
+	{
+		setmodel(self, self.model);
+		self.model = "";
+	}
+	else
+	{
+		// Point / live-placed trigger: use explicit mins/maxs if given,
+		// otherwise a standard player-covering trigger box.
+		if (self.mins == '0 0 0' && self.maxs == '0 0 0')
+			setsize(self, '-32 -32 -32', '32 32 32');
+		else
+			setsize(self, self.mins, self.maxs);
+	}
+	self.movetype = MOVETYPE_NONE;
+};
+
 /*
 ===============
 SUB_UseTargets

@@ -2737,6 +2737,7 @@ accessor jsonnode : json_t
 
 // Particle defs
 var float PART_LEVELUP;
+var float PART_TELEPORT; // custom teleporter particle effect (haze.cfg)
 var float PART_FOUNTAIN;
 var float PART_BONFIRE;
 var float PART_WTORCH1;

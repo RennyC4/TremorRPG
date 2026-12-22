@@ -154,6 +154,10 @@ struct
 		"\"classname\" \"misc_model\"\n\"model\" \"models/lanternceil.glb\"\n"},
 	{"Ceiling chain", "misc_model",
 		"\"classname\" \"misc_model\"\n\"model\" \"models/chainceil.glb\"\n"},
+	{"Teleport destination", "info_teleport_destination",
+		"\"classname\" \"info_teleport_destination\"\n\"targetname\" \"tp1\"\n"},
+	{"Teleport trigger", "trigger_teleport",
+		"\"classname\" \"trigger_teleport\"\n\"target\" \"tp1\"\n\"spawnflags\" \"0\"\n"},
 };
 
 typedef struct
@@ -1308,7 +1312,8 @@ string(string key, string value) Placed_KeyCheck =
 	// string keys
 	if (key == "displayname" || key == "netname" || key == "monster_id" ||
 		key == "loottable" || key == "main_hand" || key == "off_hand" ||
-		key == "gender" || key == "model" || key == "spell_name" || key == "color")
+		key == "gender" || key == "model" || key == "spell_name" || key == "color" ||
+		key == "target" || key == "targetname")
 	{
 		if (value == "")
 			return strcat("Placed: ", key, " cannot be empty");

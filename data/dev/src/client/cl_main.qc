@@ -346,6 +346,7 @@ noref void() CSQC_WorldLoaded =
 	// Setup Particles
 	//
 	PART_LEVELUP = particleeffectnum("levelup");
+	PART_TELEPORT = particleeffectnum("tremor_teleport");
 	PART_FOUNTAIN = particleeffectnum("fountain");
 	PART_BONFIRE = particleeffectnum("cu_flame");
 	PART_WTORCH1 = particleeffectnum("wtorch1");

@@ -451,6 +451,7 @@ struct
 	{"part_fountain",		0,				'0 0.7 1',	'-16 -16 0',	'16 16 32'},
 	{"trigger_zone",		0,				'0.5 0.5 0.5',	'-32 -32 -32',	'32 32 32'},
 	{"trigger_changelevel",		0,				'0.5 0.5 0.5',	'-32 -32 -32',	'32 32 32'},
+	{"trigger_teleport",		0,				'0.5 0.5 0.5',	'-32 -32 -32',	'32 32 32'},
 	{"worldspawn",			0,				'0 0 0',	'-32 -32 -32',	'32 32 32'},
 	//--- vanilla Quake classes ---
 	{"info_player_start", 			"progs/player.mdl",	'0 1 0',	'-16 -16 -24',	'16 16 32'},
@@ -602,6 +603,8 @@ struct
 	{"Candelabra",		"classname misc_model model models/candelabra.glb angle 0"},
 	{"Ceiling lantern",		"classname misc_model model models/lanternceil.glb angle 0"},
 	{"Ceiling chain",		"classname misc_model model models/chainceil.glb angle 0"},
+	{"Teleport destination",	"classname info_teleport_destination targetname tp1 angle 0"},
+	{"Teleport trigger",		"classname trigger_teleport target tp1 spawnflags 0 angle 0"},
 };
 
 //undo/redo: snapshot = reforment() text of the entity, "" = slot empty/deleted
@@ -2439,7 +2442,8 @@ float(string key) ee_placed_editable =
 		key == "style" || key == "spawnflags" || key == "color" ||
 		key == "part_vfx" || key == "blockvalue" || key == "spell_name" ||
 		key == "spell_power_min" || key == "spell_power_max" ||
-		key == "spell_range" || key == "spell_cooldown" || key == "spell_cast_time")
+		key == "spell_range" || key == "spell_cooldown" || key == "spell_cast_time" ||
+		key == "target" || key == "targetname")
 		return TRUE;
 	return FALSE;
 };
@@ -6582,10 +6586,10 @@ float() ee_right_w =
 };
 
 //palette display order, grouped (template indices into ee_templates)
-static int ee_pal_order[] = {0, 1, 2, 3, 21, 6, 4, 5, 20, 10, 11, 12, 13, 7, 8, 9, 14, 15, 22, 23, 24, 25, 26, 27, 28, 29, 16, 17, 18, 19};
-static string ee_pal_groups[] = {"NPCs", "Monsters", "Nature", "Props", "Lights / FX"};
-static int ee_pal_group_first[] = {0, 6, 9, 13, 26};
-static int ee_pal_group_count[] = {6, 3, 4, 13, 4};
+static int ee_pal_order[] = {0, 1, 2, 3, 21, 6, 4, 5, 20, 10, 11, 12, 13, 7, 8, 9, 14, 15, 22, 23, 24, 25, 26, 27, 28, 29, 16, 17, 18, 19, 30, 31};
+static string ee_pal_groups[] = {"NPCs", "Monsters", "Nature", "Props", "Lights / FX", "Teleporters"};
+static int ee_pal_group_first[] = {0, 6, 9, 13, 26, 30};
+static int ee_pal_group_count[] = {6, 3, 4, 13, 4, 2};
 
 float(string hay, string needle) ee_match =
 {
