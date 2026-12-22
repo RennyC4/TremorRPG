@@ -79,6 +79,19 @@ float(vector org) TF_GroundZ =
 	return org_z;
 };
 
+// Hard movement validation: can a hull of half-extent `half`/`height`
+// move from `from` to `to` without entering BSP? Probes steer, this
+// guarantees the actual step (turn lag / sidesteps included) never clips.
+float(vector from, vector to, float half, float height) TF_StepClear =
+{
+	vector a = from + [0, 0, height * 0.5];
+	vector b = to + [0, 0, height * 0.5];
+	tracebox(a, [-half, -half, -height * 0.5], [half, half, height * 0.5], b, TRUE, world);
+	if (trace_startsolid)
+		return FALSE;
+	return trace_fraction >= 1;
+};
+
 entity(float i) TF_Spawn =
 {
 	entity e = spawn();
@@ -307,6 +320,24 @@ void(entity e) TF_Wander =
 			e.tf_sitting = FALSE;
 			e.tf_timer = time + 1 + random() * 3;
 			return;
+		}
+		if (!TF_StepClear(e.origin, next, 14, 56))
+		{
+			// Wall slide: axis-separated steps, else pause/repath.
+			// Never enter geometry, whatever the steering probe said.
+			vector slidex = [next_x, e.origin_y, e.origin_z];
+			vector slidey = [e.origin_x, next_y, e.origin_z];
+			if (TF_StepClear(e.origin, slidex, 14, 56))
+				next = slidex;
+			else if (TF_StepClear(e.origin, slidey, 14, 56))
+				next = slidey;
+			else
+			{
+				e.tf_state = 1;
+				e.tf_sitting = FALSE;
+				e.tf_timer = time + 1 + random() * 3;
+				return;
+			}
 		}
 		e.origin = next;
 		// Ease down drops instead of snapping
@@ -744,7 +775,7 @@ void() TF_Dogs =
 				makevectors(e.angles);
 				vector next = e.origin + v_forward * (e.tf_speed * frametime);
 				float gz = TF_GroundZ(next);
-				if (gz <= e.origin_z + 16)
+				if (gz <= e.origin_z + 16 && TF_StepClear(e.origin, next, 12, 30))
 				{
 					e.origin = next;
 					e.origin_z = max(gz, e.origin_z - 260 * frametime);
