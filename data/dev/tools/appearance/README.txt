@@ -29,3 +29,13 @@ Post-processes tremor_body_mask_m.png / _f.png only (diffuse textures and models
   - male: neck/collar band rebuilt from colour (saw-tooth edge, hard cut and two unrecoloured corner blocks)
 It is a smoothing step and not idempotent - always start from a fresh bake.
 If you change the baker's output, re-run this after it; if you hand-edit a mask, do it after this.
+
+fix_boot_tint.py (boots)
+------------------------
+    python fix_boot_tint.py ../../../models          (writes player_m.glb / player_f.glb in place; run ONCE)
+The body textures are projected photos, so around a boot shaft the colour depended on which way a surface faces:
+female front/inner faces khaki tan vs red-brown back, male inner faces ~3x brighter than outer. In the dim Idle stance
+that read as a pale band down the shin. The script removes the facing-dependent tint (per 5 degrees around each leg,
+Lab, lightness multiplicative) and keeps creases and stitching. Only the embedded texture changes; geometry, weights and
+animations stay bit-identical (checked accessor by accessor). Needs mask_cleanup_v6.py in the same folder (shared
+geometry helpers). body_mask_bake.py gives byte-identical masks before and after.
