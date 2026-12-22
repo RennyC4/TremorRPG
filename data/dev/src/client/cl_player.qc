@@ -209,9 +209,9 @@ void() Skeleton_ObjectDraw =
 	}
 
 	// build the skeleton, cross-fading between clips (cl_anim.qc)
-	if (self.classname == "player" && self.waterlevel >= 2 && autocvar_tremor_swim > 0)
+	if (self.classname == "player" && self.health > 0 && self.waterlevel >= 2 && autocvar_tremor_swim > 0)
 	{
-		// Swimming: plain Idle base so Run legs/arms don't fight the
+		// Swimming (health gate: the dead play Death, not Idle+stroke): plain Idle base so Run legs/arms don't fight the
 		// procedural stroke (Anim_Swim below)
 		self.frame = frameforname(self.modelindex, "Idle");
 		Anim_Pose(self);
@@ -238,7 +238,7 @@ void() Skeleton_ObjectDraw =
 	Skeleton_Animate();  // dodge rotation on top
 	if (self.classname == "player")
 	{
-		if (self.waterlevel >= 2 && autocvar_tremor_swim > 0)
+		if (self.health > 0 && self.waterlevel >= 2 && autocvar_tremor_swim > 0)
 			Anim_Swim(self); // procedural breaststroke/treading (cl_anim.qc)
 		else
 		{

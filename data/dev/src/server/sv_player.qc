@@ -1221,8 +1221,14 @@ void() WaterUpdate =
 			self.lantern = FALSE;
 		}
 
+		// Waist-deep wading (waterlevel 2, feet on the ground) costs nothing
+		// and cannot drown you: drain only when actually swimming, drown
+		// only with your head under (waterlevel 3).
+		float swimming = (self.waterlevel >= 3) || !(self.flags & FL_ONGROUND);
 		float stamcalc = 0.01 + (self.skill_swim * 0.0025); // stamina calculation
-		if (self.stamina > 0)
+		if (!swimming)
+			;
+		else if (self.stamina > 0)
 		{
 			if (self.swim_stamina_finished < time)
 			{
@@ -1230,7 +1236,7 @@ void() WaterUpdate =
 				self.swim_stamina_finished = time + stamcalc;
 			}
 		}
-		else
+		else if (self.waterlevel >= 3)
 		{
 			if (self.drowning_finished < time)
 			{
