@@ -26,11 +26,10 @@ var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 
 // It is made large enough to contain the whole 2048-unit wave radius; the shader fades the
 // displacement and normals to zero by 2048 units from the player, and the flat boundary meets the
 // coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
-#define WATER_WAVE_RADIUS 2048
-#define WATER_WAVE_CELL 64      // 64-unit cells: 2048 radius = 4096 quads, the same count the
-                                // working 1024/32 patch used. 32-unit cells at 2048 (16384 quads,
-                                // 65536 verts) overran engine polygon batching and left square holes
-                                // plus missing distant water, however the patch was split.
+#define WATER_WAVE_RADIUS 1024
+#define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates (1024 radius:
+                                // 4096 quads. 2048 radius overran engine polygon batching at
+                                // 32-unit cells and was reverted 2026-12-22)
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
 // because this file is compiled first and uses them.
