@@ -181,10 +181,38 @@ void(entity e) TF_Wander =
 		return;
 	}
 
-	// Turn toward target, walk
+	// Turn toward target, walk, probing ahead for walls/stalls/counters:
+	// if the way is blocked, steer to whichever side (+-50, then +-100
+	// degrees) probes clear; if nothing is clear, pause and repath.
 	float want = atan2(d_y, d_x) * (180 / M_PI);
-	float dyaw = Anim_Wrap180(want - e.angles_y);
-	e.angles_y += bound(-90 * frametime, dyaw, 90 * frametime);
+	float steer = want;
+	float probe;
+	for (probe = 0; probe < 5; probe++)
+	{
+		float off = 0;
+		if (probe == 1) off = 50;
+		if (probe == 2) off = -50;
+		if (probe == 3) off = 100;
+		if (probe == 4) off = -100;
+		float rad = (want + off) * (M_PI / 180);
+		vector dir = [cos(rad), sin(rad), 0];
+		vector from = e.origin + '0 0 36';
+		tracebox(from, '-14 -14 -18', '14 14 18', from + dir * 56, TRUE, e);
+		if (trace_fraction >= 1)
+		{
+			steer = want + off;
+			break;
+		}
+		if (probe == 4)
+		{
+			// Boxed in: pause here, then pick a fresh waypoint
+			e.tf_state = 1;
+			e.tf_timer = time + 2 + random() * 4;
+			return;
+		}
+	}
+	float dyaw = Anim_Wrap180(steer - e.angles_y);
+	e.angles_y += bound(-120 * frametime, dyaw, 120 * frametime);
 	if (fabs(dyaw) < 60)
 	{
 		makevectors(e.angles);
