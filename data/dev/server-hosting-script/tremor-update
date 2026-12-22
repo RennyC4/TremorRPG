@@ -17,6 +17,19 @@ rcon() {
     /usr/local/bin/tremor-rcon "$@" >/dev/null 2>&1 || true
 }
 
+# Scheduled reboot: restart the server once it has been up this long
+# (checked every updater run; warnings go out before the restart below).
+REBOOT_AFTER_SECONDS=$((12 * 60 * 60))
+
+reboot_due() {
+    local pid uptime
+    pid=$(systemctl show -p MainPID --value tremor.service 2>/dev/null || echo 0)
+    [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$pid" -gt 0 ]] || return 1
+    uptime=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')
+    [[ "$uptime" =~ ^[0-9]+$ ]] || return 1
+    [[ "$uptime" -ge "$REBOOT_AFTER_SECONDS" ]]
+}
+
 # Verify repository branch.
 if [[ "$(runuser -u ubuntu -- git -C "$REPO" branch --show-current)" != "$BRANCH" ]]; then
     log "ERROR: Repository is not on main."
@@ -40,12 +53,20 @@ fi
 
 COUNT=$(runuser -u ubuntu -- git -C "$REPO" rev-list --count HEAD.."origin/$BRANCH")
 
-if [[ "$COUNT" -eq 0 ]]; then
+REBOOT_DUE=0
+if reboot_due; then
+    REBOOT_DUE=1
+    log "Server has been up 12+ hours. Scheduled reboot due."
+fi
+
+if [[ "$COUNT" -eq 0 && "$REBOOT_DUE" -eq 0 ]]; then
     log "Already up to date."
     exit 0
 fi
 
-log "Found $COUNT new commit(s)."
+if [[ "$COUNT" -gt 0 ]]; then
+    log "Found $COUNT new commit(s)."
+fi
 
 # Remember the previous commit before updating.
 OLD_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
@@ -81,8 +102,11 @@ COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse --short=12 HEAD)
 # csprogs.dat is copied by the rsync below either way, but a running
 # server may keep serving its cached/pure copy to connecting clients,
 # and a protocol change needs both progs live together.
+# .bsp maps and world.pk3 (terrain) are loaded at map start and cached by
+# clients, so changing them needs the same restart as the progs.
 CHANGED_FILES=$(runuser -u ubuntu -- git -C "$REPO" diff \
-    --name-only "$OLD_COMMIT" "$NEW_COMMIT" -- data/qwprogs.dat data/csprogs.dat)
+    --name-only "$OLD_COMMIT" "$NEW_COMMIT" -- \
+    data/qwprogs.dat data/csprogs.dat data/world.pk3 'data/*.bsp' 'data/**/*.bsp')
 
 RESTART_REQUIRED=0
 
@@ -96,8 +120,23 @@ if grep -qx 'data/csprogs.dat' <<<"$CHANGED_FILES"; then
     log "csprogs.dat changed. Server restart required."
 fi
 
+if grep -qx 'data/world.pk3' <<<"$CHANGED_FILES"; then
+    RESTART_REQUIRED=1
+    log "world.pk3 changed. Server restart required."
+fi
+
+if grep -q '\.bsp$' <<<"$CHANGED_FILES"; then
+    RESTART_REQUIRED=1
+    log "Map .bsp changed. Server restart required."
+    grep '\.bsp$' <<<"$CHANGED_FILES" | while read -r f; do log "  $f"; done
+fi
+
+if [[ "$REBOOT_DUE" -eq 1 ]]; then
+    RESTART_REQUIRED=1
+fi
+
 if [[ "$RESTART_REQUIRED" -eq 0 ]]; then
-    log "qwprogs.dat and csprogs.dat unchanged. Deploying without restarting."
+    log "Progs, maps and world.pk3 unchanged. Deploying without restarting."
 fi
 
 # Restart only when game logic or client progs have changed.
@@ -113,8 +152,24 @@ restart_on_exit() {
 if [[ "$RESTART_REQUIRED" -eq 1 ]]; then
     trap restart_on_exit EXIT
 
-    log "Announcing update to players."
-    rcon say "Tremor RPG update available! Server restarting in 30 seconds."
+    if [[ "$REBOOT_DUE" -eq 1 && "$COUNT" -eq 0 ]]; then
+        log "Announcing scheduled reboot to players."
+        rcon say "Scheduled server reboot in 5 minutes. Please find a safe spot!"
+        sleep 240
+        rcon say "Scheduled server reboot in 1 minute!"
+        sleep 30
+        rcon say "Server reboot in 30 seconds!"
+    elif [[ "$REBOOT_DUE" -eq 1 ]]; then
+        log "Announcing update + scheduled reboot to players."
+        rcon say "Tremor RPG update + scheduled reboot! Server restarting in 5 minutes."
+        sleep 240
+        rcon say "Server restart in 1 minute!"
+        sleep 30
+        rcon say "Server restart in 30 seconds!"
+    else
+        log "Announcing update to players."
+        rcon say "Tremor RPG update available! Server restarting in 30 seconds."
+    fi
 
     for seconds in 20 10 5 4 3 2 1; do
         case "$seconds" in
@@ -194,7 +249,11 @@ if [[ "$STOPPED" -eq 1 ]]; then
 
     trap - EXIT
 
-    rcon say "Tremor RPG is back online. Update complete!"
+    if [[ "$COUNT" -eq 0 ]]; then
+        rcon say "Tremor RPG is back online. Scheduled reboot complete!"
+    else
+        rcon say "Tremor RPG is back online. Update complete!"
+    fi
 else
     log "No restart necessary. Server remains online."
 fi
