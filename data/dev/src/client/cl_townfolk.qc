@@ -19,7 +19,9 @@
 var float autocvar_tremor_townfolk = 1;
 var float autocvar_tremor_townfolk_count = 8;
 
-#define TF_MAX 22
+#define TF_MAX 30
+#define TF_MILL 4 // extra wanderers at the mill
+#define TF_MILL_CENTRE '-2142 -4028 90'
 #define TF_STANDING 6
 #define TF_TOWN_CENTRE '-2418 -1886 100' // fountain, world coords
 #define TF_SPAWN_DIST 2600
@@ -31,6 +33,9 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_speed;
 .float tf_seed;
 .vector tf_target;
+.float tf_area;     // 0 town, 1 mill
+.float tf_sitting;
+.entity tf_prop;     // carried prop (lumber bundle) or world
 
 entity tf_folk[TF_MAX];
 float tf_active;
@@ -109,12 +114,17 @@ entity(float i) TF_Spawn =
 	else
 	{
 		e.tf_kind = 0;
+		if (i >= TF_MAX - TF_MILL)
+			e.tf_area = 1;
 		mdl = "models/player_m.glb";
 		if (TF_Rand(e.tf_seed) > 0.5)
 			mdl = "models/player_f.glb";
 		precache_model(mdl);
 		setmodel(e, mdl);
-		e.origin = TF_Waypoint(floor(TF_Rand(e.tf_seed + 5) * TF_WAYPOINTS));
+		if (e.tf_area)
+			e.origin = TF_MILL_CENTRE + [(TF_Rand(e.tf_seed + 5) - 0.5) * 700, (TF_Rand(e.tf_seed + 18) - 0.5) * 700, 0];
+		else
+			e.origin = TF_Waypoint(floor(TF_Rand(e.tf_seed + 5) * TF_WAYPOINTS));
 		e.origin_x += (TF_Rand(e.tf_seed + 6) - 0.5) * 160;
 		e.origin_y += (TF_Rand(e.tf_seed + 7) - 0.5) * 160;
 		e.origin_z = TF_GroundZ(e.origin);
@@ -129,6 +139,17 @@ entity(float i) TF_Spawn =
 		e.tf_timer = time + TF_Rand(e.tf_seed + 16) * 6;
 		e.frame = frameforname(e.modelindex, "Idle");
 		e.frame1time = TF_Rand(e.tf_seed + 17) * 3;
+		if (TF_Rand(e.tf_seed + 19) < 0.35)
+		{
+			// Carrying a lumber bundle reads as "worker", not tourist
+			e.tf_prop = spawn();
+			e.tf_prop.classname = "townfolk_prop";
+			e.tf_prop.solid = SOLID_NOT;
+			e.tf_prop.drawmask = MASK_ENGINE;
+			precache_model("models/lumberbundle.glb");
+			setmodel(e.tf_prop, "models/lumberbundle.glb");
+			e.tf_prop.scale = 0.45;
+		}
 	}
 	setorigin(e, e.origin);
 	return e;
@@ -141,6 +162,8 @@ void() TF_Clear =
 	{
 		if (tf_folk[i])
 		{
+			if (tf_folk[i].tf_prop)
+				remove(tf_folk[i].tf_prop);
 			if (tf_folk[i].skeletonindex)
 				skel_delete(tf_folk[i].skeletonindex);
 			remove(tf_folk[i]);
@@ -152,17 +175,51 @@ void() TF_Clear =
 
 void(entity e) TF_Wander =
 {
-	if (e.tf_state == 1) // pausing: idle, face a random-ish direction slowly
+	if (e.tf_state == 1) // pausing: idle/sit, chat with a nearby pausing folk
 	{
-		if (e.frame != frameforname(e.modelindex, "Idle"))
+		string clip = "Idle";
+		if (e.tf_sitting)
+			clip = "Sit";
+		if (e.frame != frameforname(e.modelindex, clip))
 		{
-			e.frame = frameforname(e.modelindex, "Idle");
+			e.frame = frameforname(e.modelindex, clip);
 			e.frame1time = 0;
 		}
 		e.frame1time += frametime;
+		if (!e.tf_sitting)
+		{
+			// Chat pair: face another pausing wanderer nearby
+			float j;
+			for (j = 0; j < TF_MAX; j++)
+			{
+				entity o = tf_folk[j];
+				if (o && o != e && o.tf_kind == 0 && o.tf_state == 1 && !o.tf_sitting)
+				{
+					vector od = o.origin - e.origin;
+					if (vlen(od) < 240)
+					{
+						float wyaw = atan2(od_y, od_x) * (180 / M_PI);
+						e.angles_y += bound(-60 * frametime, Anim_Wrap180(wyaw - e.angles_y), 60 * frametime);
+						break;
+					}
+				}
+			}
+		}
 		if (time >= e.tf_timer)
 		{
-			e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+			e.tf_sitting = FALSE;
+			if (e.tf_area)
+				e.tf_target = TF_MILL_CENTRE + [(random() - 0.5) * 800, (random() - 0.5) * 800, 0];
+			else if (random() < 0.18)
+			{
+				// Bench pause (stone benches in town1.map)
+				e.tf_target = TF_World('-544 176 8');
+				if (random() < 0.5)
+					e.tf_target = TF_World('848 -456 12');
+				e.tf_sitting = TRUE; // sit on arrival (state set below)
+			}
+			else
+				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
 			e.tf_target_x += (random() - 0.5) * 200;
 			e.tf_target_y += (random() - 0.5) * 200;
 			e.tf_state = 0;
@@ -177,7 +234,9 @@ void(entity e) TF_Wander =
 	if (dist < 48 || time >= e.tf_timer)
 	{
 		e.tf_state = 1;
-		e.tf_timer = time + 3 + random() * 9; // pause, look around
+		if (dist >= 48)
+			e.tf_sitting = FALSE; // gave up en route, not at the bench
+		e.tf_timer = time + 3 + random() * 9; // pause, look around / chat / sit
 		return;
 	}
 
@@ -211,12 +270,24 @@ void(entity e) TF_Wander =
 			return;
 		}
 	}
+	// Sidestep the local player instead of walking through them
+	if (localplayer)
+	{
+		vector pd = localplayer.origin - e.origin;
+		pd_z = 0;
+		if (vlen(pd) < 80)
+		{
+			float pyaw = atan2(pd_y, pd_x) * (180 / M_PI);
+			if (fabs(Anim_Wrap180(pyaw - steer)) < 70)
+				steer += (Anim_Wrap180(pyaw - steer) > 0) ? -55 : 55;
+		}
+	}
 	float dyaw = Anim_Wrap180(steer - e.angles_y);
 	e.angles_y += bound(-120 * frametime, dyaw, 120 * frametime);
 	if (fabs(dyaw) < 60)
 	{
 		makevectors(e.angles);
-		e.origin += v_forward * (e.tf_speed * frametime);
+		e.origin += v_forward * (e.tf_speed * (1 + bound(0, weather_level, 1) * 0.7 + bound(0, storm_level, 1) * 0.5) * frametime); // hurry in rain/storm
 	}
 	e.origin_z = TF_GroundZ(e.origin);
 
@@ -238,7 +309,7 @@ void() Townfolk_Update =
 		string wm = world.model;
 		if (substring(wm, strlen(wm) - 3, 3) == "hmp")
 		{
-			float dist = vlen(localplayer.origin - TF_TOWN_CENTRE);
+			float dist = min(vlen(localplayer.origin - TF_TOWN_CENTRE), vlen(localplayer.origin - TF_MILL_CENTRE));
 			if (tf_active)
 			{
 				if (dist < TF_REMOVE_DIST)
@@ -256,13 +327,26 @@ void() Townfolk_Update =
 		return;
 	}
 
-	float count = TF_STANDING + bound(0, autocvar_tremor_townfolk_count, TF_MAX - TF_STANDING);
+	// Day/night + weather: full crowd by day, thin at dawn/dusk, almost
+	// none at night or in a storm (folk head indoors)
+	float act = dn_w_day + 0.7 * (dn_w_dawn + dn_w_dusk) + 0.08 * dn_w_night;
+	act *= (1 - 0.6 * bound(0, weather_level, 1)) * (1 - 0.85 * bound(0, storm_level, 1));
+	float count = floor((TF_STANDING + bound(0, autocvar_tremor_townfolk_count, TF_MAX - TF_STANDING - TF_MILL)) * bound(0.05, act, 1));
+	if (count < 1)
+		count = 1;
 	float i;
 	if (!tf_active)
 	{
-		for (i = 0; i < count; i++)
+		for (i = 0; i < TF_MAX - TF_MILL; i++)
 			tf_folk[i] = TF_Spawn(i);
 		tf_active = TRUE;
+	}
+	// Mill folk spawn when the player is near the mill
+	if (vlen(localplayer.origin - TF_MILL_CENTRE) < TF_SPAWN_DIST)
+	{
+		for (i = TF_MAX - TF_MILL; i < TF_MAX; i++)
+			if (!tf_folk[i])
+				tf_folk[i] = TF_Spawn(i);
 	}
 
 	for (i = 0; i < TF_MAX; i++)
@@ -270,8 +354,13 @@ void() Townfolk_Update =
 		entity e = tf_folk[i];
 		if (!e)
 			continue;
-		if (i >= count)
+		float ismill = (i >= TF_MAX - TF_MILL);
+		if (ismill && vlen(localplayer.origin - TF_MILL_CENTRE) > TF_REMOVE_DIST)
+			continue; // mill folk only exist near the mill (spawned lazily below)
+		if (!ismill && i >= count)
 		{
+			if (e.tf_prop)
+				remove(e.tf_prop);
 			if (e.skeletonindex)
 				skel_delete(e.skeletonindex);
 			remove(e);
@@ -283,7 +372,19 @@ void() Townfolk_Update =
 		else
 			e.frame1time += frametime; // idle loop
 		setorigin(e, e.origin);
-		Anim_Pose(e);
+		// LOD: far folk skip the skeleton build (frame blend only)
+		if (vlen(localplayer.origin - e.origin) < 1400)
+			Anim_Pose(e);
 		addentity(e);
+		if (e.tf_prop)
+		{
+			float tag = gettagindex(e, "mixamorig:RightHand");
+			if (tag > 0)
+			{
+				setorigin(e.tf_prop, gettaginfo(e, tag));
+				e.tf_prop.angles = e.angles;
+				addentity(e.tf_prop);
+			}
+		}
 	}
 };
