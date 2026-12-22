@@ -246,12 +246,12 @@ void(vector centre, float local_waves) Water_DrawPlane =
 	}
 };
 
-// Feed the shader the known BSP water rect for this map (see the note above). Cheap string
-// compares, only writes cvars when the map actually changes.
+// Feed the shader the known BSP water rect for this map (see the note above). Written every
+// frame, deliberately: two cvar_sets are nothing next to the phase cvars Water_Update already
+// writes per frame, and a cache here can go stale across map changes / re-inits and silently
+// kill BSP shore foam while everything else keeps working.
 static void() Water_RectUpdate =
 {
-	if (world.model == water_rect_model)
-		return;
 	water_rect_model = world.model;
 	if (substring(world.model, -3, 3) == "hmp")
 	{	// town fountain surface (world coords): minx miny maxy maxx
