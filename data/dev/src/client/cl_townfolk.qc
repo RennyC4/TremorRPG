@@ -587,6 +587,8 @@ void() TF_Pigeons =
 			e.solid = SOLID_NOT;
 			e.drawmask = MASK_ENGINE;
 			setmodel(e, "models/pigeon.glb");
+			e.scale = 2.1; // model is ~9u tall raw; pigeons read at ~19u
+			e.colormod = '1.25 1.25 1.3';
 			e.origin = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
 			e.origin_z = TF_GroundZ(e.origin);
 			e.frame = frameforname(e.modelindex, "CharacterArmature|Idle");
