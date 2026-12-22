@@ -54,6 +54,7 @@ client/cl_rocks.qc
 client/cl_daynight.qc
 client/cl_sky.qc
 client/cl_birds.qc
+client/cl_townfolk.qc
 client/cl_trail.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
