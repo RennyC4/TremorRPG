@@ -1225,10 +1225,21 @@ void() WaterUpdate =
 		// and cannot drown you: drain only when actually swimming, drown
 		// only with your head under (waterlevel 3).
 		float swimming = (self.waterlevel >= 3) || !(self.flags & FL_ONGROUND);
-		float stamcalc = 0.01 + (self.skill_swim * 0.0025); // stamina calculation
-		if (!swimming)
-			;
-		else if (self.stamina > 0)
+		// Swimming skill stretches stamina: 0 skill drains ~100/s (you
+		// barely swim), 100 skill ~4/s, 300 skill ~1.3/s.
+		float stamcalc = 0.01 + (self.skill_swim * 0.0025);
+		if (swimming && self.stamina <= 0 && self.health > 0)
+		{
+			// Exhausted swimmers sink: no treading water, weak strokes.
+			// Higher Swimming skill sinks slower and keeps more stroke.
+			float sink = 70 - bound(0, self.skill_swim, 300) * 0.15; // 70..25 u/s
+			if (self.velocity_z > -sink)
+				self.velocity_z = -sink;
+			float drag = bound(0, 1 - frametime * (2.5 - bound(0, self.skill_swim, 300) * 0.005), 1);
+			self.velocity_x *= drag;
+			self.velocity_y *= drag;
+		}
+		if (swimming && self.stamina > 0)
 		{
 			if (self.swim_stamina_finished < time)
 			{
