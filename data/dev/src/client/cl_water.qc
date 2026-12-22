@@ -10,6 +10,7 @@
 //
 
 var float autocvar_tremor_water_auto = 1;
+var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 default, 2 strong
 
 // The terrain water plane. world.hmp has water at exactly this height in every section
 // (_defaultwaterheight 4, and every .hms section stores 4), so it is one flat plane.
@@ -102,6 +103,9 @@ void() Water_Init =
 	registercvar("tremor_water_alpha", "0.6");
 	registercvar("tremor_water_sparkle", "1"); // distant glints (High): 0 off, 1 default, 2 strong
 	registercvar("tremor_water_bands", "1"); // Sunshine distance bands: 0 off, 1 default, 2 strong
+	registercvar("tremor_underwater", "1"); // underwater screen effect: 0 off, 1 default, 2 strong
+	registercvar("tremor_underwater_amt", "0"); // eased 0..1, fed by Underwater_Draw
+	registercvar("tremor_underwater_aspect", "1.777"); // width/height, for the vignette
 	registercvar("tremor_water_phase", "0");
 	registercvar("tremor_water_foamphase", "0");
 	registercvar("tremor_water_time", "0");
@@ -538,4 +542,46 @@ void() Water_Update =
 		water_wave_w = water_wave;
 	}
 	water_snap = FALSE;
+};
+
+// ---- Underwater screen effect (glsl/tremor_underwater.glsl) ----------------------------------
+// Metal Gear Solid 2 style: while the CAMERA is under water the finished 3D view is redrawn
+// through a fullscreen quad that samples $currentrender (the same framebuffer copy the High
+// water refraction uses) with a slow two-layer wobble, a slight blur, a teal grade, a vignette
+// and caustic shimmer from above. Camera-based, not player-based: in third person the camera
+// is often above the surface while the player is under, and the effect must match what the
+// camera sees. Drawn after the god rays and before the plaques/HUD, so the HUD stays crisp
+// and project() is untouched. tremor_underwater 0 turns it off (the engine's own
+// v_cshift_water tint still applies, as before).
+float underwater_amt;       // eased 0..1, how submerged the effect is
+
+void(float width, float height) Underwater_Draw =
+{
+	float strength = bound(0, autocvar_tremor_underwater, 2);
+	float target = 0;
+	if (strength > 0 && getstatf(STAT_HEALTH) > 0)
+	{
+		if (pointcontents(getproperty(VF_ORIGIN)) == CONTENT_WATER)
+			target = 1;
+	}
+	float dt = bound(0, frametime, 0.25);
+	// ease in a touch slower than out: dipping under reads as sinking in, surfacing as a blink
+	float rate = (target > underwater_amt) ? 5 : 9;
+	underwater_amt += (target - underwater_amt) * min(1, dt * rate);
+	if (fabs(target - underwater_amt) < 0.002)
+		underwater_amt = target;
+
+	if (underwater_amt <= 0.003)
+		return;
+	if (width < 1 || height < 1)
+		return;
+	cvar_set("tremor_underwater_amt", sprintf("%.3f", underwater_amt * strength));
+	cvar_set("tremor_underwater_aspect", sprintf("%.4f", width / height));
+	// texcoords match $currentrender's UV (origin bottom-left), screen coords are y-down
+	R_BeginPolygon("tremor_underwater", 0, TRUE);
+	R_PolygonVertex([0, 0, 0], [0, 1, 0], '1 1 1', 1);
+	R_PolygonVertex([width, 0, 0], [1, 1, 0], '1 1 1', 1);
+	R_PolygonVertex([width, height, 0], [1, 0, 0], '1 1 1', 1);
+	R_PolygonVertex([0, height, 0], [0, 0, 0], '1 1 1', 1);
+	R_EndPolygon();
 };
