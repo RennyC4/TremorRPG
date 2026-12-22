@@ -1568,7 +1568,13 @@ void() PlayerPreThink =
 			if (self.maxspeed != 225 && !self.crouch)
 				self.maxspeed = 225;
 			if (self.sprinting && !self.crouch && !self.blocking && self.stamina > 0 && (self.flags & FL_ONGROUND))
-				self.maxspeed = 300; // sprint (shift), drains stamina below
+			{
+				// Forward-only (DS-style): velocity mostly along facing.
+				// Backpedal/strafe keep normal speed and don't drain.
+				makevectors(self.angles);
+				if (dotproduct(normalize([self.velocity_x, self.velocity_y, 0]), [v_forward_x, v_forward_y, 0]) > 0.5)
+					self.maxspeed = 300; // sprint (shift), drains stamina below
+			}
 			if (self.maxspeed != 135 && self.blocking)
 				self.maxspeed = 135;
 			if ((self.crouch) && self.maxspeed != 100)
