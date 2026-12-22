@@ -673,3 +673,109 @@ void() TF_React =
 		}
 	}
 };
+
+// Town dogs (Quaternius CC0 Shiba Inu + Husky, models/dog_*.glb):
+// wander waypoints like folk, trot, pause to idle/eat, follow nobody.
+#define TF_DOGS 5
+entity tf_dog[TF_DOGS];
+float tf_dog_init;
+
+void() TF_Dogs =
+{
+	if (!localplayer || !tf_active)
+		return;
+	float i;
+	if (!tf_dog_init)
+	{
+		tf_dog_init = TRUE;
+		for (i = 0; i < TF_DOGS; i++)
+		{
+			entity e = spawn();
+			e.classname = "towndog";
+			e.solid = SOLID_NOT;
+			e.drawmask = MASK_ENGINE;
+			string mdl = "models/dog_shiba.glb";
+			if (i == 1) mdl = "models/dog_husky.glb";
+			if (i >= 3) mdl = "models/cat.glb"; // Quaternius CC0 cat
+			precache_model(mdl);
+			setmodel(e, mdl);
+			e.scale = 1;
+			e.origin = TF_Waypoint(i * 3);
+			e.origin_z = TF_GroundZ(e.origin);
+			e.tf_state = 1;
+			e.tf_timer = time + i * 4;
+			e.tf_speed = 85 + i * 15;
+			e.frame = frameforname(e.modelindex, "Idle");
+			if (i >= 3)
+				e.frame = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Idle");
+			tf_dog[i] = e;
+		}
+	}
+	for (i = 0; i < TF_DOGS; i++)
+	{
+		entity e = tf_dog[i];
+		if (!e)
+			continue;
+		if (e.tf_state == 1)
+		{
+			string clip = "Idle";
+			if (i == 2)
+				clip = "Eating";
+			if (i >= 3)
+				clip = "AnimalArmature|AnimalArmature|AnimalArmature|Idle";
+			if (e.frame != frameforname(e.modelindex, clip))
+			{
+				e.frame = frameforname(e.modelindex, clip);
+				e.frame1time = 0;
+			}
+			e.frame1time += frametime;
+			if (time >= e.tf_timer)
+			{
+				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+				e.tf_state = 0;
+				e.tf_timer = time + 40;
+			}
+		}
+		else
+		{
+			vector d = e.tf_target - e.origin;
+			d_z = 0;
+			if (vlen(d) < 56 || time >= e.tf_timer)
+			{
+				e.tf_state = 1;
+				e.tf_timer = time + 4 + random() * 10;
+			}
+			else
+			{
+				float want = atan2(d_y, d_x) * (180 / M_PI);
+				e.angles_y += bound(-140 * frametime, Anim_Wrap180(want - e.angles_y), 140 * frametime);
+				makevectors(e.angles);
+				vector next = e.origin + v_forward * (e.tf_speed * frametime);
+				float gz = TF_GroundZ(next);
+				if (gz <= e.origin_z + 16)
+				{
+					e.origin = next;
+					e.origin_z = max(gz, e.origin_z - 260 * frametime);
+				}
+				else
+				{
+					e.tf_state = 1;
+					e.tf_timer = time + 2;
+				}
+				string wclip = "Walk";
+				if (i >= 3)
+					wclip = "AnimalArmature|AnimalArmature|AnimalArmature|Walk";
+				if (e.frame != frameforname(e.modelindex, wclip))
+				{
+					e.frame = frameforname(e.modelindex, wclip);
+					e.frame1time = 0;
+				}
+				e.frame1time += frametime * 1.4;
+			}
+		}
+		setorigin(e, e.origin);
+		if (vlen(localplayer.origin - e.origin) < 1600)
+			Anim_Pose(e);
+		addentity(e);
+	}
+};
