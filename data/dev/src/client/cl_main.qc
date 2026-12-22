@@ -969,6 +969,8 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 						return TRUE; // block movement
 				}
 
+				if (scanx == K_LSHIFT)
+					sendevent("Sprint", "f", 1); // hold shift to sprint (stamina drain server-side)
 				if (bind == "+voip")
 					Voice_PTTKey(TRUE); // mic-open yellow state (cl_voice.qc)
 				if (bind == "+moveleft")
@@ -1006,6 +1008,8 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 
 				bind = getkeybind(scanx);
 
+				if (scanx == K_LSHIFT)
+					sendevent("Sprint", "f", 0);
 				if (bind == "+voip")
 					Voice_PTTKey(FALSE);
 				if (bind == "+moveleft")

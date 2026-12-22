@@ -462,7 +462,7 @@ void() CSEv_PlayerJump =
     // Optional minimum stamina cost
     float staminaCost = max(5, 35 - stamcalc);
 
-    if (self.stamina >= staminaCost)
+    if (self.stamina > 0) // DS-style: act on any positive stamina, go negative
     {
         Player_RemoveCrouch();
 		// You should be able to jump out of spell casting
@@ -489,7 +489,8 @@ void() CSEv_PlayerJump =
         self.flags &= ~FL_ONGROUND; // take off: sh_physics.qc follows the ground over crests while FL_ONGROUND is set
         self.weaponframe = 0;
         self.pressedJump = TRUE; // Air melee check
-        self.stamina -= staminaCost;
+        self.stamina = max(-30, self.stamina - staminaCost);
+        self.stamina_spend_finished = time + 0.6;
 		if (self.levitate_finished < time) // do not overwrite levitation state
 			self.anistate = ANISTATE_JUMP;
     }
@@ -538,7 +539,8 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
 		return;
 
-	if (self.stamina >= 25)
+	float dodge_cost = max(5, 25 - (self.skill_endurance * 0.015));
+	if (self.stamina > 0)
 	{
 		// You should be able to dodge out of spell casting
 		if (self.cast_finished > time)
@@ -560,7 +562,8 @@ void(float whichdir) CSEv_PlayerDodge_f =
 			self.potion_use_finished = time;
 		}
 
-		self.stamina -= 25;
+		self.stamina = max(-30, self.stamina - dodge_cost);
+		self.stamina_spend_finished = time + 0.6;
 		self.dodgedir = whichdir;
 		self.stepcounter_hit_finished = 0; // a new dodge supersedes any late counter hit still owed
 		self.stepcounter_attack_active = FALSE;
@@ -597,6 +600,11 @@ void(float whichdir) CSEv_PlayerDodge_f =
 };
 
 // camera toggle from csqc -> ssqc for various reasons
+void(float on) CSEv_Sprint_f =
+{
+	self.sprinting = on;
+};
+
 void(float toggle) CSEv_CameraToggle_f =
 {
 	if (self.menu != MENU_OFF)
@@ -1330,11 +1338,12 @@ void() CSEv_User_StartAttack_ =
         if (requiredStamina < 1)
             requiredStamina = 1; // floor: a swing always costs at least 1 stamina (NEW-2, 2026-12-09)
 
-        if (self.stamina < requiredStamina || self.button4)
+        if (self.stamina <= 0 || self.button4) // DS-style negative stamina
             return;
 
         // Deduct stamina
-        self.stamina -= requiredStamina;
+        self.stamina = max(-30, self.stamina - requiredStamina);
+        self.stamina_spend_finished = time + 0.6;
         self.attack_event_fired = FALSE;
         self.attack_event_next = time;
         self.airmelee_bonus = FALSE; // re-latched below only for a real air-melee swing
@@ -1558,6 +1567,8 @@ void() PlayerPreThink =
 		{
 			if (self.maxspeed != 225 && !self.crouch)
 				self.maxspeed = 225;
+			if (self.sprinting && !self.crouch && !self.blocking && self.stamina > 0 && (self.flags & FL_ONGROUND))
+				self.maxspeed = 300; // sprint (shift), drains stamina below
 			if (self.maxspeed != 135 && self.blocking)
 				self.maxspeed = 135;
 			if ((self.crouch) && self.maxspeed != 100)
@@ -2072,34 +2083,47 @@ void() PlayerPostThink_Game =
 	// of combat. Fireball_OnFireTick (sv_magic.qc) is a no-op once the burn ends.
 	Fireball_OnFireTick(self);
 
-	// stamina regeneration
-	if (self.staminaregen_finished < time)
+	// stamina regeneration (2026-12-22 DS pass): faster base rate, 0.6s
+	// delay after spending, exhausted state, food buff doubles regen
+	if (self.stamina <= 0)
+		self.stamina_exhausted = TRUE;
+	if (self.stamina >= 30)
+		self.stamina_exhausted = FALSE;
+	// sprint drain
+	if (self.sprinting && self.maxspeed > 225 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
+	{
+		self.stamina = max(0, self.stamina - 1); // ~8/s
+		self.stamina_spend_finished = time + 0.6;
+		self.sprint_drain_finished = time + 0.125;
+	}
+	if (self.staminaregen_finished < time && self.stamina_spend_finished < time)
 	{
 		if (!self.blocking)
-			calc = 0.2 - (self.skill_endurance * 0.0005);
+			calc = 0.08 - (self.skill_endurance * 0.0001); // 12.5/s base
 		else
-			calc = 0.4 - (self.skill_endurance * 0.0005);
-		calc = max(calc, 0.05); // never zero or negative (Endurance hard cap 400 would make it 0)
+			calc = 0.16 - (self.skill_endurance * 0.0001); // 6.25/s blocking
+		calc = max(calc, 0.03);
+		if (self.stamina_exhausted)
+			calc *= 2; // half regen until recovered to 30
+		if (self.food_buff_finished > time)
+			calc *= 0.5; // Green Blossom analogue: cooked food doubles regen
 
 		if (self.climbing || self.waterlevel > 1)
 			calc = -1;
 
-		// Check if standing still
 		if (calc != -1)
 		{
-			if (vlen(self.velocity) < 1) // basically not moving
+			if (vlen(self.velocity) < 1)
 			{
-				calc *= 0.6667; // faster regen (1.5x)
-				calc = max(calc, 0.05); // floor still applies after the multiplier (GB-6, 2026-12-09)
+				calc *= 0.6667;
+				calc = max(calc, 0.02);
 			}
-
 			if (self.stamina < 99)
 				self.stamina += 1;
 			else
 				self.stamina = 100;
 		}
-
-		self.staminaregen_finished = time + calc;
+		self.staminaregen_finished = time + max(calc, 0.02);
 	}
 
 	// PVP

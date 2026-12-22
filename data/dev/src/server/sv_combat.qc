@@ -135,9 +135,10 @@ void() DoAttack_ShieldBash =
 	if (self.classname == "player")
 	{
 		float stamcalc = 15 - (self.skill_endurance * 0.015); // calculation, same as regular sword swing
-		if (self.stamina < stamcalc)
+		if (self.stamina <= 0)
 			return;
-		self.stamina -= stamcalc;
+		self.stamina = max(-30, self.stamina - stamcalc);
+		self.stamina_spend_finished = time + 0.6;
 	}
 
 	makevectors (self.angles);
