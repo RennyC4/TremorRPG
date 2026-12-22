@@ -741,7 +741,10 @@ void main ()
 		float shoredist = water_shoredist(p);
 		float depth = 1000.0;
 		if (shoredist < 64.0)
-			depth = wpos.z - water_ground(p);
+			// undisplaced plane height, not wpos.z: at High the wave patch displaces wpos.z
+			// by up to +-10, and a trough in the shallows would push depth <= 0 and punch a
+			// square hole in the water via the soft-edge alpha below
+			depth = WATER_PLANE_Z - water_ground(p);
 #else
 		// BSP water: no baked shore texture (that is Elderfen terrain only, and would be
 		// wrong in the mines / at the town fountain). cl_water.qc instead gives the known
