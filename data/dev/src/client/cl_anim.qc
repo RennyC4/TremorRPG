@@ -2294,7 +2294,7 @@ void(entity e) Anim_Swim =
 	float speed = 0;
 	if (frametime > 0)
 		speed = vlen([d_x, d_y, 0]) / frametime;
-	float moving = bound(0, speed / 120, 1); // 0 treading, 1 full stroke
+	float moving = bound(0, speed / 75, 1); // v4: lean into stroke sooner // 0 treading, 1 full stroke
 
 	e.swim_phase += frametime * (1.9 + moving * 2.6);
 	float ph = e.swim_phase;
