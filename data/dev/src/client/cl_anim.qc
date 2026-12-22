@@ -2304,7 +2304,7 @@ void(entity e) Anim_Swim =
 
 	// Body pitch: near-horizontal when moving, upright-ish treading.
 	// Sign: negative around +Y tips the head forward/down (+X).
-	float body = -(18 + moving * 52) * amt;
+	float body = (18 + moving * 52) * amt; // sign flipped after video review: negative leaned back
 	Anim_TurnBone(s, e.swim_hips, pitchaxis, body * 0.65);
 	Anim_TurnBone(s, e.swim_spine, pitchaxis, body * 0.35);
 	// Head up out of the water
@@ -2316,14 +2316,14 @@ void(entity e) Anim_Swim =
 	// recover under the chest. Phase-shifted sine pair per axis.
 	float reach = (0.5 + 0.5 * sin(ph));        // 0..1 reach
 	float sweep = (0.5 + 0.5 * sin(ph - 1.2));  // lags the reach
-	float armpitch = (-30 - reach * 130) * amt; // arms up/forward at full reach
+	float armpitch = (30 + reach * 120) * amt; // arms up/forward at full reach
 	float armspread = (10 + sweep * 65) * amt;  // out to the sides on the sweep
 	Anim_TurnBone(s, e.swim_larm, pitchaxis, armpitch);
 	Anim_TurnBone(s, e.swim_rarm, pitchaxis, armpitch);
 	Anim_TurnBone(s, e.swim_larm, rollaxis, armspread);
 	Anim_TurnBone(s, e.swim_rarm, rollaxis, -armspread);
 	// Elbows bend on the pull, straighten on the reach
-	float elbow = (-15 - sweep * 55) * amt;
+	float elbow = (15 + sweep * 50) * amt;
 	Anim_TurnBone(s, e.swim_lfore, pitchaxis, elbow);
 	Anim_TurnBone(s, e.swim_rfore, pitchaxis, elbow);
 

@@ -209,7 +209,15 @@ void() Skeleton_ObjectDraw =
 	}
 
 	// build the skeleton, cross-fading between clips (cl_anim.qc)
-	if (self.classname == "player")
+	if (self.classname == "player" && self.waterlevel >= 2 && autocvar_tremor_swim > 0)
+	{
+		// Swimming: plain Idle base so Run legs/arms don't fight the
+		// procedural stroke (Anim_Swim below)
+		self.frame = frameforname(self.modelindex, "Idle");
+		Anim_Pose(self);
+		Anim_Orthonormalize(self);
+	}
+	else if (self.classname == "player")
 	{
 		Anim_PosePlayer(self); // legs and upper body can play separate clips
 		Anim_Orthonormalize(self); // undo matrix-lerp axis shrink before turn/lean/IK/tags
