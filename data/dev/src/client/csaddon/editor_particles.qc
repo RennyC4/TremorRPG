@@ -434,7 +434,7 @@ static void(string descname) loadparticles =
 //Save splices ONLY the edited effect body back into the loaded file text, so
 //comments, unknown keys and all other effects are preserved verbatim.
 //Cross-file guard: descname must be the set particlesfile was loaded from;
-//a changed ca_particleset can never receive the old set's splice. Before
+//a changed tremor_ca_particleset can never receive the old set's splice. Before
 //overwriting, the pre-edit loaded text is written to <path>.bak (sandbox
 //data/data/<path>.bak); if the backup cannot be made, save is aborted.
 //Splice write itself is non-atomic (fopen truncates on fclose in FTE, the
@@ -577,13 +577,13 @@ static void(string newset) particles_switch_set =
 	{
 		if (!saveparticle(particles_loaded_set))
 		{
-			cvar_set("ca_particleset", particles_loaded_set);
+			cvar_set("tremor_ca_particleset", particles_loaded_set);
 			ca_search_text[CA_SLOT_PARTICLE_SET] = particles_loaded_set;
 			particles_set_status("Set switch refused: unsaved edit could not be saved", 2);
 			return;
 		}
 	}
-	cvar_set("ca_particleset", newset);
+	cvar_set("tremor_ca_particleset", newset);
 	ca_search_text[CA_SLOT_PARTICLE_SET] = newset;
 	particles_list_scroll = 0;
 	if (newset == "")
@@ -645,13 +645,13 @@ void(vector mousepos) editor_particles_overlay =
 	if (!particles_init_done)
 	{
 		particles_init_done = TRUE;
-		if (cvar_string("ca_particleset") == "")
-			cvar_set("ca_particleset", "haze");
-		ca_search_text[CA_SLOT_PARTICLE_SET] = cvar_string("ca_particleset");
+		if (cvar_string("tremor_ca_particleset") == "")
+			cvar_set("tremor_ca_particleset", "haze");
+		ca_search_text[CA_SLOT_PARTICLE_SET] = cvar_string("tremor_ca_particleset");
 		ca_search_cursor[CA_SLOT_PARTICLE_SET] = strlen(ca_search_text[CA_SLOT_PARTICLE_SET]);
 		particles_loaded_set = "";
 	}
-	setname = cvar_string("ca_particleset");
+	setname = cvar_string("tremor_ca_particleset");
 
 	//set-name field commit: ca_ui unfocuses on Enter/Esc/click-away and the
 	//frozen API cannot tell them apart, so focus-loss with changed text is
@@ -663,13 +663,13 @@ void(vector mousepos) editor_particles_overlay =
 			particles_set_focus_seen = FALSE;
 			if (ca_search_text[CA_SLOT_PARTICLE_SET] != particles_loaded_set)
 				particles_switch_set(ca_search_text[CA_SLOT_PARTICLE_SET]);
-			setname = cvar_string("ca_particleset");
+			setname = cvar_string("tremor_ca_particleset");
 		}
 	}
 	if (ca_search_focus == CA_SLOT_PARTICLE_SET)
 		particles_set_focus_seen = TRUE;
 
-	//console changed ca_particleset while a set is loaded: reload the new
+	//console changed tremor_ca_particleset while a set is loaded: reload the new
 	//set (saving/refusing per particles_switch_set), never splice old->new
 	if (setname != particles_loaded_set)
 	{

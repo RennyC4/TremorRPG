@@ -18,16 +18,16 @@
 // Skeletal models (players, monsters, allies) blend every pose into their skeleton object. A model
 // without bones falls back to the engine's two-frame blend (.frame2 / .lerpfrac).
 //
-// cl_animblend scales every fade time: 1 = default, 2 = twice as long, 0 = off (old snapping).
+// tremor_animblend scales every fade time: 1 = default, 2 = twice as long, 0 = off (old snapping).
 //
 // Players also get (see the sections further down):
 // - Upper / lower body split: attacks, casts, drinking and blocking play on the upper body while the
-//   legs keep their own movement clip (cl_animsplit, 0 = off).
-// - Spine lean: the spine bends forward when looking down and back when looking up (cl_animlean).
+//   legs keep their own movement clip (tremor_animsplit, 0 = off).
+// - Spine lean: the spine bends forward when looking down and back when looking up (tremor_animlean).
 // - Turning in place: standing still, the legs stay planted while the upper body turns with the aim,
-//   and shuffle around to catch up when the twist gets too big, Halo style (cl_animturn).
+//   and shuffle around to catch up when the twist gets too big, Halo style (tremor_animturn).
 // - Foot IK: on slopes and uneven ground each foot reaches its own ground and the hips go down to let
-//   the lower one reach (cl_footik).
+//   the lower one reach (tremor_footik).
 
 var float autocvar_cl_animblend = 1; // "var" so it stays a cvar, not a constant
 var float autocvar_cl_animsplit = 1; // players: actions on the upper body over the legs' movement, 0 = off
@@ -728,7 +728,7 @@ vector(vector f, vector r, vector u) Anim_AxisY =
 //   (1 - sin(pi * progress)), so the strike keeps its aim. Held actions (casts, Drink, Block): taken out
 //   all the time. Archery keeps its stance, the bow aims with it.
 // - Very deep turns are eased off (the stab and punch wind-ups reach 90 degrees): unchanged up to 3/4 of
-//   cl_animtwist_max, then closing in on cl_animtwist_max. Not for Archery.
+//   tremor_animtwist_max, then closing in on tremor_animtwist_max. Not for Archery.
 //
 // The hips' position (the lunge forward) stays with the legs. w (the upper body weight) scales the turn.
 // The action's full pose is built into a second skeleton object (.upper_skel) to read its hips and chest.
@@ -1104,8 +1104,8 @@ void(entity e) Anim_PosePlayer =
 // players use the pitch the server sends with their yaw (.look_pitch, sv_player.qc Player_PitchQ).
 // The lean fades out during whole-body clips (dodges, jumps, death, sitting, climbing...).
 //
-// cl_animlean: degrees of bend per degree of pitch (0 = off, negative = the other way round)
-// cl_animlean_max: most the spine bends either way, in degrees
+// tremor_animlean: degrees of bend per degree of pitch (0 = off, negative = the other way round)
+// tremor_animlean_max: most the spine bends either way, in degrees
 
 .float look_pitch; // other players' view pitch from the server, degrees, + = looking down
 .float lean_pitch; // the bend in degrees, smoothed
@@ -1231,11 +1231,11 @@ void(entity e) Anim_Lean =
 // difference and Spine / Spine1 / Spine2 turn forward again by the same amount, so the chest, arms, head
 // and everything held face the aim exactly as before. Only the hips and legs are left behind.
 //
-// When the twist goes past cl_animturn_angle the feet shuffle around: the legs turn to face the aim
+// When the twist goes past tremor_animturn_angle the feet shuffle around: the legs turn to face the aim
 // again (faster the bigger the twist) while the feet take turns lifting off the ground, leading with the
 // foot on the side of the turn. The player models have no turn clips, so the steps are made here: the
 // foot in the air is lifted straight up with a two bone IK (knee bends, thigh aims, foot stays flat).
-// Standing twisted for cl_animturn_settle seconds also straightens the legs out with a step.
+// Standing twisted for tremor_animturn_settle seconds also straightens the legs out with a step.
 //
 // Moving, in the air, and during whole-body clips (dodges, jumps, climbing, sitting, death...) the legs
 // catch up with the aim within a few hundredths of a second and the steps fade out.
@@ -1243,13 +1243,13 @@ void(entity e) Anim_Lean =
 // Runs after Anim_PosePlayer (so it works on top of the upper body split and its twist) and before
 // Skeleton_Animate (dodge) and Anim_Lean (spine bend), which both still work as before on top of it.
 //
-// cl_animturn: 1 = on, 0 = off (the legs always face the aim, as before)
-// cl_animturn_angle: degrees the upper body turns away from the legs before the feet shuffle
-// cl_animturn_max: most the upper body ever turns away from the legs (turning faster drags them along)
-// cl_animturn_speed: degrees per second the legs turn while shuffling, plus 3x the twist left
-// cl_animturn_lift: how high the feet lift while shuffling, as a fraction of the leg's length (0 = no steps)
-// cl_animturn_steptime: seconds per step
-// cl_animturn_settle: seconds standing still before a leftover twist straightens out (0 = never)
+// tremor_animturn: 1 = on, 0 = off (the legs always face the aim, as before)
+// tremor_animturn_angle: degrees the upper body turns away from the legs before the feet shuffle
+// tremor_animturn_max: most the upper body ever turns away from the legs (turning faster drags them along)
+// tremor_animturn_speed: degrees per second the legs turn while shuffling, plus 3x the twist left
+// tremor_animturn_lift: how high the feet lift while shuffling, as a fraction of the leg's length (0 = no steps)
+// tremor_animturn_steptime: seconds per step
+// tremor_animturn_settle: seconds standing still before a leftover twist straightens out (0 = never)
 
 var float autocvar_cl_animturn = 1;
 var float autocvar_cl_animturn_angle = 45;
@@ -1654,14 +1654,14 @@ void(entity e) Anim_TurnInPlace =
 // one could sink in). Now, standing or moving on the ground:
 //
 // - Under each ankle a line is traced down to find the real ground there.
-// - The hips go down by as much as the lower foot needs (cl_footik_maxdrop at most), so that leg can
+// - The hips go down by as much as the lower foot needs (tremor_footik_maxdrop at most), so that leg can
 //   reach its ground.
 // - Each leg is bent with a two bone IK (Anim_LegIK) so its ankle sits as high above its own ground as
 //   the clip has it above flat ground. Steps in the run keep their lift, just over the real ground.
 //   Ground further down than the leg can reach: the leg reaches as far as it can.
 // - A foot with no ground under it in range (over a ledge, in a wall) carries on the other foot's
 //   ground: on a steep slope it keeps following the slope, at a ledge it stays level with the ledge.
-// - Feet on the ground turn to lie along the slope (up to cl_footik_tilt degrees). Feet up in a step
+// - Feet on the ground turn to lie along the slope (up to tremor_footik_tilt degrees). Feet up in a step
 //   don't, so the run looks the same.
 //
 // Fades in over 0.15 s on the ground over movement clips and upper body actions, and out in the air
@@ -1671,11 +1671,11 @@ void(entity e) Anim_TurnInPlace =
 // Runs last on the skeleton, after Anim_TurnInPlace (a shuffling foot steps over the real ground),
 // Skeleton_Animate and Anim_Lean. Attachments (weapons, armor, lantern) are placed after it.
 //
-// cl_footik: 1 = on, 0 = off (feet as the clip has them, as before)
-// cl_footik_maxdrop: most the hips go down, as a fraction of the leg's length
-// cl_footik_maxup: most a foot goes up above the origin, as a fraction of the leg's length
-// cl_footik_tilt: most a foot turns to lie along the ground, degrees (0 = feet stay level)
-// cl_footik_dist: other players further than this get no foot IK (0 = no limit)
+// tremor_footik: 1 = on, 0 = off (feet as the clip has them, as before)
+// tremor_footik_maxdrop: most the hips go down, as a fraction of the leg's length
+// tremor_footik_maxup: most a foot goes up above the origin, as a fraction of the leg's length
+// tremor_footik_tilt: most a foot turns to lie along the ground, degrees (0 = feet stay level)
+// tremor_footik_dist: other players further than this get no foot IK (0 = no limit)
 
 var float autocvar_cl_footik = 1;
 var float autocvar_cl_footik_maxdrop = 0.5;
@@ -1994,14 +1994,14 @@ void(entity e) Anim_FootIK =
 // so hats, helmets, hoods and eyes all follow the turned head.
 //
 // The turn is split between mixamorig:Neck and mixamorig:Head, clamped to
-// cl_headtrack_yaw degrees either side and cl_headtrack_pitch degrees up or
+// tremor_headtrack_yaw degrees either side and tremor_headtrack_pitch degrees up or
 // down, and smoothed so changing targets or losing sight eases the head back.
 //
-// cl_headtrack: 1 = on, 0 = off
-// cl_headtrack_dist: targets further than this are ignored (0 = no limit)
-// cl_headtrack_yaw: most the head turns either way from the body's forward, degrees
-// cl_headtrack_pitch: most the head looks up or down, degrees
-// cl_headtrack_speed: how quickly the head follows a target (per second)
+// tremor_headtrack: 1 = on, 0 = off
+// tremor_headtrack_dist: targets further than this are ignored (0 = no limit)
+// tremor_headtrack_yaw: most the head turns either way from the body's forward, degrees
+// tremor_headtrack_pitch: most the head looks up or down, degrees
+// tremor_headtrack_speed: how quickly the head follows a target (per second)
 
 var float autocvar_cl_headtrack = 1;
 var float autocvar_cl_headtrack_dist = 400;

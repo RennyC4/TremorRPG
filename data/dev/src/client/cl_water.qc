@@ -55,7 +55,7 @@ float water_phase;          // wave scroll phase, seconds (tremor_water_phase: s
 // waterlevel is networked), plus one on entry and a slow one while treading water. The shader
 // expands each into a fading ring; a faster swimmer leaves a denser trail, which is how speed
 // reads without a per-emitter strength. On Low/Medium the shader is compiled without the wake
-// code (r_tremor_water_detail is compile-time) and Water_WakeUpdate returns immediately after
+// code (tremor_water_detail is compile-time) and Water_WakeUpdate returns immediately after
 // the rect update, so there is no wake cost at all below High.
 //
 // BSP edge foam/shallows/soft edge (Medium and High): the baked shore texture is Elderfen terrain
@@ -148,7 +148,7 @@ static string(vector v) Water_Vec =
 
 static float() Water_DetailLevel =
 {
-	string ds = cvar_string("r_tremor_water_detail");
+	string ds = cvar_string("tremor_water_detail");
 	return (ds == "") ? 2 : stof(ds); // unset = the shader's High default
 };
 
@@ -165,7 +165,7 @@ static void(string material, float x0, float y0, float x1, float y1) Water_Plane
 
 // Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
 // for every view that should show water. local_waves adds the High-only tessellated wave patch
-// around the player; the minimap passes FALSE and keeps the flat plane.
+// around the player; the tremor_minimap passes FALSE and keeps the flat plane.
 void(vector centre, float local_waves) Water_DrawPlane =
 {
 	float x, y, x0, y0, x1, y1;

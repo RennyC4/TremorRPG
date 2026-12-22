@@ -490,7 +490,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	LocalPlayer_StepSmooth();
 	LocalPlayer_ViewHeightSmooth();
 
-	ca_shell_gate(); // CSAddon: clamp ca_editormode, clean up if developer/ca_show went off (csaddon.qc)
+	ca_shell_gate(); // CSAddon: clamp tremor_ca_editormode, clean up if developer/tremor_ca_show went off (csaddon.qc)
 	if (ca_editor_open())
 		ee_live_pump(); // CSAddon ents queues pump in any editor mode, not just Entities (editor_ents.qc)
 	ca_playtest_tick(); // CSAddon playtest ack timeouts: must run with the editor hidden too (csaddon.qc)
@@ -543,8 +543,8 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 	CameraOrbit_Update(health, atbonfire, getstatf(STAT_MENU)); // hold-to-orbit camera key (cl_camera.qc)
 
-	// The minimap texture, BEFORE the main view: whichever renderscene comes last sets the underwater tint,
-	// and the minimap's camera is up in the air (cl_hud.qc, Minimap_PreRender).
+	// The tremor_minimap texture, BEFORE the main view: whichever renderscene comes last sets the underwater tint,
+	// and the tremor_minimap's camera is up in the air (cl_hud.qc, Minimap_PreRender).
 	float minimap_listener = Minimap_PreRender();
 
 	clearscene(); // clear and update our global screen resolution vars
@@ -628,7 +628,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
 	renderscene(); // does what you think it does
 	if (minimap_listener)
-		Minimap_RestoreListener(); // the minimap rendered first this frame and took the sound listener (cl_hud.qc)
+		Minimap_RestoreListener(); // the tremor_minimap rendered first this frame and took the sound listener (cl_hud.qc)
 	SkyOrb_DrawRays(width, height); // the sun's god rays over the finished 3D view, before any HUD (cl_sky.qc)
 	Underwater_Draw(width, height); // MGS2-style underwater screen effect (cl_water.qc)
 	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)

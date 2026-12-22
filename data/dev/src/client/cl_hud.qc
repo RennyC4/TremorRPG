@@ -149,7 +149,7 @@ float(float entnum) NPC_MarkerType =
 
 // 1 gold "!", 2 gold "?", 3 grey "?" (in progress), 4 grey "!" (unlocks soon),
 // 5 light blue "!" (repeatable only), 6 light blue "?" (repeatable only).
-// Shared by the over-head markers and the minimap markers so they always agree.
+// Shared by the over-head markers and the tremor_minimap markers so they always agree.
 string(float m) NPC_MarkerSymbol =
 {
 	return (m == 2 || m == 3 || m == 6) ? "?" : "!";
@@ -912,13 +912,13 @@ void() Draw_CastingStat =
 // or after moving MINIMAP_REFRESH_DIST units), north up, and that texture is drawn rotated to your
 // facing every frame. Drawing a saved texture is almost free; rendering the world a second time
 // every frame was the framerate cost.
-// "minimap full" also shows buildings (.bsp props), and draws monsters, NPCs, allies and other players as dots. It used to render their
+// "tremor_minimap full" also shows buildings (.bsp props), and draws monsters, NPCs, allies and other players as dots. It used to render their
 // models again, which ran every entity's predraw (animation and movement prediction) twice a frame.
-// Quest NPCs show their "!" / "?" marker on the minimap in both modes (WorldMap_DrawQuestMarkers).
-// "minimap_cache 0" renders the terrain every frame instead, in case render targets misbehave.
+// Quest NPCs show their "!" / "?" marker on the tremor_minimap in both modes (WorldMap_DrawQuestMarkers).
+// "tremor_minimap_cache 0" renders the terrain every frame instead, in case render targets misbehave.
 
 #define MINIMAP_HEIGHT 1500       // camera height above the player
-#define MINIMAP_HALFWIDTH 1500    // world units from the centre of the minimap to its edge
+#define MINIMAP_HALFWIDTH 1500    // world units from the centre of the tremor_minimap to its edge
 #define MINIMAP_RT_SIZE 256       // texture resolution
 #define MINIMAP_RT_FOV 109.4712   // 2 * atan(sqrt 2): renders sqrt 2 wider so rotated corners stay filled
 #define MINIMAP_REFRESH 0.25      // seconds between terrain renders
@@ -933,14 +933,14 @@ float minimap_prerendered; // Minimap_PreRender looked after the texture this fr
 // SetListener (#351) with its velocity argument, which cl_defs.qc's declaration leaves out
 void(vector origin, vector forward, vector right, vector up, float reverbtype, vector velocity) Minimap_SetListener = #351;
 
-.float minimap_drawmask; // drawmask saved while the minimap adds the engine's entities
+.float minimap_drawmask; // drawmask saved while the tremor_minimap adds the engine's entities
 
 void(vector centre, float local_waves) Water_DrawPlane; // cl_water.qc
 
 void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_buildings) WorldMap_RenderTerrain =
 {
 	clearscene();
-	Water_DrawPlane(org, FALSE); // terrain water, flat on the minimap (the engine's own is hidden, see cl_water.qc)
+	Water_DrawPlane(org, FALSE); // terrain water, flat on the tremor_minimap (the engine's own is hidden, see cl_water.qc)
 
 	// Buildings (.bsp props from set_prop) are networked by the engine, not CSQC. addentities(MASK_ENGINE)
 	// adds those, but also every CSQC entity with that drawmask, which would run their predraw (animation,
@@ -970,7 +970,7 @@ void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_bui
 	setviewprop(VF_DRAWWORLD, TRUE);
 	setviewprop(VF_VIEWENTITY, 0);
 
-	// No particles on the minimap. There's no per-view switch for them, so turn the particle cvar off
+	// No particles on the tremor_minimap. There's no per-view switch for them, so turn the particle cvar off
 	// just for this render, if this FTE build has one.
 	float hide_particles = (cvar_type("r_drawparticles") & CVAR_TYPEFLAG_EXISTS);
 	string particles_was = "";
@@ -986,7 +986,7 @@ void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_bui
 		cvar_set("r_drawparticles", particles_was);
 };
 
-// World position -> minimap position, rotated the same way as the map
+// World position -> tremor_minimap position, rotated the same way as the map
 vector(vector worldpos, vector center, float scale) WorldMap_Project =
 {
 	float yaw = view_angles_y * 0.0174533;
@@ -1008,9 +1008,9 @@ void(vector worldpos, vector colour, vector center, float scale, float half_px) 
 	drawfill(p - '1 1', '2 2', colour, 1, 0);
 };
 
-// Quest "!" / "?" over quest NPCs on the minimap, like WoW: same symbol and colour as the
-// over-head marker (NPC_MarkerSymbol/Colour). Drawn in both "on" and "full" minimap modes
-// (the dots are "full" only). NPCs are networked well past the minimap's edge, so the map
+// Quest "!" / "?" over quest NPCs on the tremor_minimap, like WoW: same symbol and colour as the
+// over-head marker (NPC_MarkerSymbol/Colour). Drawn in both "on" and "full" tremor_minimap modes
+// (the dots are "full" only). NPCs are networked well past the tremor_minimap's edge, so the map
 // square itself is the range limit: a marker at the edge is clipped by it, not hidden early.
 void(vector center, float scale, float half_px) WorldMap_DrawQuestMarkers =
 {
@@ -1024,7 +1024,7 @@ void(vector center, float scale, float half_px) WorldMap_DrawQuestMarkers =
 	if (!npc_marker_count)
 		return;
 
-	s = half_px * 2 / 112.5 * 14; // 14px at the minimap's base size, scaled with it
+	s = half_px * 2 / 112.5 * 14; // 14px at the tremor_minimap's base size, scaled with it
 	sz = [s, s];
 
 	drawsetcliparea(center_x - half_px, center_y - half_px, half_px * 2, half_px * 2);
@@ -1075,20 +1075,20 @@ void(vector center, float scale, float half_px) WorldMap_DrawDots =
 	}
 };
 
-// Is the cached minimap texture due for a re-render?
+// Is the cached tremor_minimap texture due for a re-render?
 float() Minimap_Due =
 {
 	return (time - minimap_rendered_time >= MINIMAP_REFRESH || time < minimap_rendered_time ||
 		vlen(vPlayerOrigin - minimap_rendered_origin) >= MINIMAP_REFRESH_DIST);
 };
 
-// Render the terrain into the "minimap" texture, centred on the player
+// Render the terrain into the "tremor_minimap" texture, centred on the player
 void() Minimap_RenderTexture =
 {
 	minimap_rendered_time = time;
 	minimap_rendered_origin = vPlayerOrigin;
 
-	setviewprop(VF_RT_DESTCOLOUR, "minimap", IMGFMT_R8G8B8A8, [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE]);
+	setviewprop(VF_RT_DESTCOLOUR, "tremor_minimap", IMGFMT_R8G8B8A8, [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE]);
 	WorldMap_RenderTerrain([0, 0], [MINIMAP_RT_SIZE, MINIMAP_RT_SIZE], minimap_rendered_origin, 90, MINIMAP_RT_FOV, autocvar_minimap == "full");
 	setviewprop(VF_RT_DESTCOLOUR, ""); // back to drawing on the screen
 };
@@ -1096,7 +1096,7 @@ void() Minimap_RenderTexture =
 // The underwater screen flash (2026-12-07):
 // Every renderscene() sets the engine's underwater colour tint (v_cshift_water) from where ITS camera is
 // (FTE Surf_SetupFrame -> V_SetContentsColor), and the tint that gets shown is whatever the LAST
-// renderscene of the frame left. The minimap used to re-render from the HUD, after the main view, with its
+// renderscene of the frame left. The tremor_minimap used to re-render from the HUD, after the main view, with its
 // camera 1500 units up in the air. So every 0.25 s (or 64 units moved) the "in air" tint won and the
 // underwater tint vanished for a frame: a flash 4+ times a second while swimming under water.
 // So the texture is rendered here instead, at the start of CSQC_UpdateView, before the main view.
@@ -1107,8 +1107,8 @@ float() Minimap_PreRender =
 {
 	minimap_prerendered = FALSE;
 
-	// the same conditions as the HUD's minimap (Player_Screen, cl_player.qc), except that it also keeps
-	// the texture fresh behind menus and while idle, so it's never stale when the minimap comes back
+	// the same conditions as the HUD's tremor_minimap (Player_Screen, cl_player.qc), except that it also keeps
+	// the texture fresh behind menus and while idle, so it's never stale when the tremor_minimap comes back
 	if (!autocvar_minimap_cache)
 		return FALSE;
 	if (autocvar_minimap == "off" || autocvar_minimap == "")
@@ -1126,7 +1126,7 @@ float() Minimap_PreRender =
 	return TRUE;
 };
 
-// After the main renderscene, on a frame Minimap_PreRender rendered: the minimap's render (the first one this
+// After the main renderscene, on a frame Minimap_PreRender rendered: the tremor_minimap's render (the first one this
 // frame) took the sound listener up to its camera, so set it to the main camera, as the engine would have.
 void() Minimap_RestoreListener =
 {
@@ -1156,7 +1156,7 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 	if (autocvar_minimap_cache)
 	{
 		// The texture is normally re-rendered by Minimap_PreRender, before the main view (see there).
-		// This is only a fallback for a frame where that didn't run (e.g. minimap_cache just switched on).
+		// This is only a fallback for a frame where that didn't run (e.g. tremor_minimap_cache just switched on).
 		if (!minimap_prerendered && Minimap_Due())
 			Minimap_RenderTexture();
 
@@ -1168,7 +1168,7 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 		// render targets can only be reached from a shader ($rt: prefix), make one to draw it with
 		if (!minimap_shader_ready)
 		{
-			shaderforname("minimap_rt", "{\nprogram default2d\n{\nmap $rt:minimap\n}\n}");
+			shaderforname("minimap_rt", "{\nprogram default2d\n{\nmap $rt:tremor_minimap\n}\n}");
 			minimap_shader_ready = TRUE;
 		}
 
@@ -1182,9 +1182,9 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 	if (autocvar_minimap == "full")
 		WorldMap_DrawDots(center, scale, half_px);
 
-	WorldMap_DrawQuestMarkers(center, scale, half_px); // "!" / "?" over quest NPCs, both minimap modes
+	WorldMap_DrawQuestMarkers(center, scale, half_px); // "!" / "?" over quest NPCs, both tremor_minimap modes
 
-	// player marker in the middle, sized with the minimap (it was a fixed screen position before)
+	// player marker in the middle, sized with the tremor_minimap (it was a fixed screen position before)
 	float marker_scale = canvas_size_x / 112.5;
 	drawstring(center + [-1.75, -8.25] * marker_scale, ".", [12, 12] * marker_scale, '1 1 1', 1, 0);
 };

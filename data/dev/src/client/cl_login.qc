@@ -1432,7 +1432,7 @@ void() Login_DeleteOverlay =
 // ============================================================
 // LOGIN / SELECT SCREEN ENTRY (Player_Screen, cl_player.qc)
 // MENU_LOGIN = account panel, MENU_CHARSELECT = select/create/delete.
-// No HUD, chat or minimap in either (buff icons stay hidden here too).
+// No HUD, chat or tremor_minimap in either (buff icons stay hidden here too).
 // ============================================================
 void() User_LoginScreen =
 {

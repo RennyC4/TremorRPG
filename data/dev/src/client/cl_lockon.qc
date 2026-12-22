@@ -176,7 +176,7 @@ void() CSQC_LockOn_Update =
     // --- Auto unlock (redundant safety) ---
     if (lock_on_active && (
         !lock_on_target ||
-        wasfreed(lock_on_target) || // removed, e.g. it went out of the server's sv_netcull_dist
+        wasfreed(lock_on_target) || // removed, e.g. it went out of the server's tremor_sv_netcull_dist
         player_health <= 0 ||
         atbonfire ||
         lock_on_target.health <= 0 ||

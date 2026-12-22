@@ -839,13 +839,13 @@ float(entity p, string account) Account_AlreadyOnline =
 };
 
 // The GUID multi-instance check from the old fused login handler, unchanged: with
-// sv_multilogin 0 a second instance from the same computer is dropped. TRUE = dropped.
+// tremor_sv_multilogin 0 a second instance from the same computer is dropped. TRUE = dropped.
 float(entity p) Account_GuidMultiInstance =
 {
 	entity targ;
 
 	p.guid = infokey(p, INFOKEY_P_GUID);
-	if (cvar("sv_multilogin") != 0)
+	if (cvar("tremor_sv_multilogin") != 0)
 		return FALSE;
 	if (p.guid == "")
 		return FALSE; // never treat two clients with a missing GUID as the same computer
@@ -3122,9 +3122,9 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	// GUID LOCK
 	// ========================================================
 	// Characters are bound to the computer that last saved them.
-	// To move a character, wipe the GUID line in its save, or set sv_guidlock 0.
+	// To move a character, wipe the GUID line in its save, or set tremor_sv_guidlock 0.
 
-	if (cvar("sv_guidlock") && file_guid != "" && self.guid != "" && file_guid != self.guid)
+	if (cvar("tremor_sv_guidlock") && file_guid != "" && self.guid != "" && file_guid != self.guid)
 	{
 		Account_AuthResult(self, 1, "This character is locked to another computer");
 		return FALSE;

@@ -73,7 +73,7 @@
 // (FTE's GLSL program cvar table is capped at 64 entries)
 !!cvar4f tremor_water_rect=0 0 0 0
 !!cvarf tremor_water_rectz=0
-!!cvardf r_tremor_water_detail=2
+!!cvardf tremor_water_detail=2
 // skybox orientation, shared with the engine's defaultskybox shader, so the cubemap reflection
 // turns with the sky instead of sitting still while the skybox spins
 !!cvard4 r_glsl_skybox_orientation=0 0 0 0
@@ -84,7 +84,7 @@
 // One pass, no extra scene renders. r_waterstyle 2+ draws the whole scene again for
 // refraction/reflection every frame, which is what costs so much and what upsets particles.
 // This fakes the look instead (at High it also copies the framebuffer once for refraction):
-//  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0, three at 2)
+//  - two scrolling normal-map samples for the waves (one at tremor_water_detail 0, three at 2)
 //  - fresnel mix between the water body colour and a sky colour (reflection)
 //  - Medium/High: a reflection of the real skybox cubemap on top of that sky colour.
 //    The day cubemap is the engine's fallback reflectcube (skyworld, the same texture the skybox
@@ -100,7 +100,7 @@
 //  - the body colour comes from the surface's own texture (a blurred mip), so each water keeps its tint
 // Lighting, sky colour and sun come from tremor_water_* cvars that cl_water.qc sets per time of day.
 //
-// r_tremor_water_detail (Settings > Water Detail; compile-time, changing it rebuilds the shaders):
+// tremor_water_detail (Settings > Water Detail; compile-time, changing it rebuilds the shaders):
 //   0 = Low     one wave layer, no shore detail                                     ~2 texture reads
 //   1 = Medium  two wave layers + near-camera detail, shore/edge foam, foam lines rolling in,
 //               lighter and clearer shallows, a soft edge where the water meets the ground
@@ -402,13 +402,13 @@ void main ()
 
 #ifdef FRAGMENT_SHADER
 
-#if r_tremor_water_detail > 0
+#if tremor_water_detail > 0
 #define HQ_SHORE_FX
 #if defined(SHORE)
 #define HQ_SHORE
 #endif
 #endif
-#if r_tremor_water_detail > 1
+#if tremor_water_detail > 1
 #define HQ_WAKE
 #endif
 
@@ -618,7 +618,7 @@ void main ()
 
 	vec2 uv1 = p * (1.0 / 420.0) + fract(ph * vec2(0.011, 0.007));
 	vec3 n1 = texture2D(s_normalmap, uv1).xyz * 2.0 - 1.0;
-#if r_tremor_water_detail > 0
+#if tremor_water_detail > 0
 	// second layer: smaller, rotated, moving the other way, so the tiling never lines up
 	vec2 uv2 = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * (1.0 / 190.0) + fract(ph * vec2(-0.016, 0.021));
 	vec3 n2 = texture2D(s_normalmap, uv2).xyz * 2.0 - 1.0;
@@ -628,7 +628,7 @@ void main ()
 	vec2 slope = n1.xy / max(n1.z, 0.2) * 1.3;
 	float nlen = length(n1);
 #endif
-#if r_tremor_water_detail > 1
+#if tremor_water_detail > 1
 	// High: a third, fine layer of ripples close to the camera (rotated the other way, faster)
 	vec2 uv3 = vec2(p.x * 0.6 + p.y * 0.8, p.y * 0.6 - p.x * 0.8) * (1.0 / 72.0) + fract(ph * vec2(0.027, -0.019));
 	vec3 n3 = texture2D(s_normalmap, uv3).xyz * 2.0 - 1.0;
@@ -723,7 +723,7 @@ void main ()
 	vec2 dtc = tc + slope * 0.02;
 	vec3 tint = texture2D(s_diffuse, dtc * 0.25, 6.0).rgb;
 	vec3 body = tint * 0.55 + vec3(0.01, 0.025, 0.03);
-#if r_tremor_water_detail > 0
+#if tremor_water_detail > 0
 	// a faint pass of the actual texture near the camera (caustic-ish shimmer)
 	body += texture2D(s_diffuse, dtc).rgb * 0.22 * nearf * (1.0 - fresnel) * (1.0 - 0.45 * band_near);
 #endif
@@ -835,7 +835,7 @@ void main ()
 			// to a scale) so only the thresholded sparkle points below survive far away.
 			spec *= 1.0 - 0.4 * band_amt * band_far;
 			spec = min(spec, 2.0);
-#if r_tremor_water_detail > 1
+#if tremor_water_detail > 1
 			// Distant sparkle (see header): fine normals, negative mip bias, tight power.
 			// Simulated against water_norm.png: ~1-3.5% of pixels glint above 0.1 depending
 			// on sun height, mean contribution ~0.01 - sparse twinkle, not noise. Scroll

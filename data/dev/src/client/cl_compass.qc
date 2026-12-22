@@ -55,8 +55,8 @@ void() Compass_Draw =
 	center_x = g_width - (scale * 65);
 	center_y = scale * 65;
 
-	// view yaw (not getproperty(VF_ANGLES): the minimap changes that when it renders, which made the
-	// compass jump whenever the minimap updated)
+	// view yaw (not getproperty(VF_ANGLES): the tremor_minimap changes that when it renders, which made the
+	// compass jump whenever the tremor_minimap updated)
 	float yaw = angle_normalize360(view_angles_y);
 
 	// =========================================================
@@ -120,10 +120,10 @@ void() Compass_Draw =
 };
 
 // -----------------------------------
-// clock + coordinates, under the minimap
+// clock + coordinates, under the tremor_minimap
 // -----------------------------------
-// Two rows the exact width of the minimap (centre g_width - 65, half width 56.25, bottom edge at 121.25,
-// see the minimap call in cl_player.qc), text centred: the in-game time right under the map, the
+// Two rows the exact width of the tremor_minimap (centre g_width - 65, half width 56.25, bottom edge at 121.25,
+// see the tremor_minimap call in cl_player.qc), text centred: the in-game time right under the map, the
 // coordinates under that. The System / PvP buttons (cl_hud.qc) and the quest tracker (cl_hud_quest.qc)
 // start below these rows.
 #define HUDROW_LEFT 121.25      // left edge, from the right side of the screen

@@ -101,9 +101,9 @@ void(entity npc, entity player) NPC_SendDialogue; // sv_npc.qc
 // Distance culling for networked entities. The overworld is terrain (.hmp): FTE itself only culls entities
 // there at the terrain's "culldistance" (world.hmp sets _culldistance 16384, FTE's default is 4096).
 // That engine cull now only matters for entities the engine draws itself (set_prop buildings).
-// sv_netcull_dist: players, monsters, allies, arrows. 0 = off. Keep it >= 2000 (client lock-on range,
+// tremor_sv_netcull_dist: players, monsters, allies, arrows. 0 = off. Keep it >= 2000 (client lock-on range,
 //   LOCK_ON_DIST in cl_lockon.qc).
-// sv_netcull_scenery_dist: static things (NPCs, trees, ores, torches, bonfires, decor, dropped items).
+// tremor_sv_netcull_scenery_dist: static things (NPCs, trees, ores, torches, bonfires, decor, dropped items).
 //   0 = off (the terrain culldistance still applies). Keep it below the terrain culldistance so this cull happens first.
 // Both are sent to clients as stats, which fade entities out over the last 400 units before the edge
 // (cl_customdefs.qc Net_FadeFactor), so nothing pops in or out.
@@ -116,8 +116,8 @@ float net_scenery_stat;
 
 void() Net_UpdateCullVars =
 {
-	net_cull_dist = cvar("sv_netcull_dist");
-	net_scenery_dist = cvar("sv_netcull_scenery_dist");
+	net_cull_dist = cvar("tremor_sv_netcull_dist");
+	net_scenery_dist = cvar("tremor_sv_netcull_scenery_dist");
 	net_cull_stat = (net_cull_dist > 0) ? net_cull_dist : -1;
 	net_scenery_stat = (net_scenery_dist > 0) ? net_scenery_dist : -1;
 };
@@ -135,7 +135,7 @@ float(entity viewer, float dist) Net_InRangeDist =
 	return (d * d) <= (dist * dist);
 };
 
-// Static scenery version of Net_InRange (sv_netcull_scenery_dist)
+// Static scenery version of Net_InRange (tremor_sv_netcull_scenery_dist)
 float(entity viewer) Net_InRangeScenery =
 {
 	return Net_InRangeDist(viewer, net_scenery_dist);

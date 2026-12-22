@@ -56,7 +56,7 @@ float(void) Fountain_PreDraw =
 
 			if (dist > FOUNTAIN_BEHIND_DIST)
 			{
-				makevectors([0, view_angles_y, 0]); // view yaw, like the compass (VF_ANGLES is changed by the minimap)
+				makevectors([0, view_angles_y, 0]); // view yaw, like the compass (VF_ANGLES is changed by the tremor_minimap)
 				if ((to * v_forward) < dist * -0.2) // more than ~100 degrees off the view direction (horizontally)
 					emit_now = FALSE;
 			}
@@ -361,7 +361,7 @@ float(void) FishNode_PreDraw =
 
 //
 // Bonfire ambient loop: ambientsound() is permanent, so only start it once per bonfire position.
-// The bonfire entity can be sent again (packet loss, or coming back into sv_netcull_dist range)
+// The bonfire entity can be sent again (packet loss, or coming back into tremor_sv_netcull_dist range)
 // and each time used to add another copy of the loop.
 //
 

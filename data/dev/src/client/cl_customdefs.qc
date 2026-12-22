@@ -56,8 +56,8 @@ vector() readvector =
 //
 // Distance fade at the network culling edge (2026-12-03)
 //
-// The server stops sending entities past a distance (sv_netcull_dist for players / monsters / allies / arrows,
-// sv_netcull_scenery_dist for NPCs, trees, ores, torches, decor ... see Net_InRange in sv_customdefs.qc).
+// The server stops sending entities past a distance (tremor_sv_netcull_dist for players / monsters / allies / arrows,
+// tremor_sv_netcull_scenery_dist for NPCs, trees, ores, torches, decor ... see Net_InRange in sv_customdefs.qc).
 // Both distances arrive as stats. Instead of popping in and out at that edge, entities fade over the last
 // NET_FADE_BAND units, so they're already invisible when the server adds or removes them.
 //
@@ -67,7 +67,7 @@ vector() readvector =
 #define NET_FADE_BAND 400
 #define NET_CLASS_DYNAMIC 0
 #define NET_CLASS_SCENERY 1
-#define NET_SCENERY_FALLBACK 4000 // only used before the server's stats arrive (sv_netcull_scenery_dist default)
+#define NET_SCENERY_FALLBACK 4000 // only used before the server's stats arrive (tremor_sv_netcull_scenery_dist default)
 
 .float net_fade; // this frame's fade factor, used for attachments (Skeleton_ObjectDraw)
 
@@ -247,7 +247,7 @@ float(entity armor, entity wearer, string mdl) Armor_Pose =
 // body rig like the armor, so they are drawn with the wearer's own skeleton (Armor_Pose) and follow the
 // head in every clip. They sit 1.2 mm off the face and are only drawn during the blink.
 //
-// cl_blink: 1 = on, 0 = off. cl_blink_dist: other players further than this don't blink (0 = no limit).
+// tremor_blink: 1 = on, 0 = off. tremor_blink_dist: other players further than this don't blink (0 = no limit).
 var float autocvar_cl_blink = 1;
 var float autocvar_cl_blink_dist = 1500;
 

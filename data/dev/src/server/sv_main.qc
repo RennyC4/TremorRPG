@@ -325,10 +325,10 @@ void() worldspawn =
 	Quest_LoadAll();
 
 	// additional cvar setup
-	registercvar("sv_multilogin", "0");
-	registercvar("sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
-	registercvar("sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
-	registercvar("sv_netcull_scenery_dist", "4000"); // same for static scenery (NPCs, trees, torches ...), keep below world.hmp's _culldistance (the terrain's own cull), 0 = off
+	registercvar("tremor_sv_multilogin", "0");
+	registercvar("tremor_sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
+	registercvar("tremor_sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
+	registercvar("tremor_sv_netcull_scenery_dist", "4000"); // same for static scenery (NPCs, trees, torches ...), keep below world.hmp's _culldistance (the terrain's own cull), 0 = off
 	Net_UpdateCullVars();
 	globalstat(STAT_NETCULL_DIST, EV_FLOAT, "net_cull_stat"); // clients fade entities out before these edges
 	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");
@@ -355,12 +355,12 @@ void() worldspawn =
 
 	PM_UpdateVars();
 	PM_RegisterStats();
-	registercvar("sv_expdmultiplier", "0");
-	registercvar("sv_goldmultiplier", "0");
+	registercvar("tremor_sv_expdmultiplier", "0");
+	registercvar("tremor_sv_goldmultiplier", "0");
 
-	multilogin = cvar("sv_multilogin");
-	exp_multiplier = cvar("sv_expdmultiplier");
-	gold_multiplier = cvar("sv_goldmultiplier");
+	multilogin = cvar("tremor_sv_multilogin");
+	exp_multiplier = cvar("tremor_sv_expdmultiplier");
+	gold_multiplier = cvar("tremor_sv_goldmultiplier");
 
 	// Setup MOTD
     float f;
@@ -392,13 +392,13 @@ void() worldspawn =
 // and eases the lighting / fog / sky from it (cl_daynight.qc). The old CSQC_TIMEOFDAY byte is still sent when
 // the dominant state (dawn / day / dusk / night) changes, for the server-lit entities and older code.
 //
-// The time carries on over map changes and restarts: it's saved in the cvar sv_daynight_clock.
+// The time carries on over map changes and restarts: it's saved in the cvar tremor_sv_daynight_clock.
 //
 // Server cvars:
 //   sv_daynight_length    real seconds per game day (default 1200 = 20 min, 1 game hour = 50 s). Min 60.
-//   sv_daynight_settime   set it to an hour (0 .. 24, e.g. 18.5 = 6:30 PM) to jump the clock there. It resets
+//   tremor_sv_daynight_settime   set it to an hour (0 .. 24, e.g. 18.5 = 6:30 PM) to jump the clock there. It resets
 //                         itself to -1 once done.
-//   sv_daynight_clock     the current hour, saved every few seconds (read at map start)
+//   tremor_sv_daynight_clock     the current hour, saved every few seconds (read at map start)
 //   developer > 0         clock stopped at noon (as before, day / night stays out of the way while editing)
 //
 
@@ -472,11 +472,11 @@ void() daynight_think =
 	}
 
 	// admin: jump to an hour
-	settime = cvar("sv_daynight_settime");
+	settime = cvar("tremor_sv_daynight_settime");
 	if (settime >= 0)
 	{
 		DayNight_SetClock(settime);
-		cvar_set("sv_daynight_settime", "-1");
+		cvar_set("tremor_sv_daynight_settime", "-1");
 		print(strcat("Day/night: clock set to ", DN_ClockString(daynight_base), "\n"));
 	}
 
@@ -488,7 +488,7 @@ void() daynight_think =
 
 	if (time >= daynight_next_save)
 	{
-		cvar_set("sv_daynight_clock", ftos(h));
+		cvar_set("tremor_sv_daynight_clock", ftos(h));
 		daynight_next_save = time + 5;
 	}
 
@@ -525,8 +525,8 @@ void(string name, string def) Cvar_EnsureDefault =
 void() spawn_daynight =
 {
 	Cvar_EnsureDefault("sv_daynight_length", ftos(DN_DEFAULT_LENGTH));
-	Cvar_EnsureDefault("sv_daynight_settime", "-1");
-	Cvar_EnsureDefault("sv_daynight_clock", ftos(DN_DEFAULT_START));
+	Cvar_EnsureDefault("tremor_sv_daynight_settime", "-1");
+	Cvar_EnsureDefault("tremor_sv_daynight_clock", ftos(DN_DEFAULT_START));
 
 	if (daynight) // only spawn once
 		return;
@@ -546,7 +546,7 @@ void() spawn_daynight =
 
 	// The clock runs on every map, so the time is right when you come back out of a dungeon.
 	// Only the overworld (.hmp) shows it in its lighting.
-	DayNight_SetClock(cvar("sv_daynight_clock"));
+	DayNight_SetClock(cvar("tremor_sv_daynight_clock"));
 	daynight_rate = DayNight_Rate();
 	timeofday = DN_Phase(daynight_base); // what joining players are told ...
 	daynight_next_save = time + 5;

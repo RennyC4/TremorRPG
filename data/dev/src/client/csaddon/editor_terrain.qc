@@ -34,7 +34,7 @@
 //   in the status warning. Esc cancels an armed stamp; the A click
 //   alone never dirties.
 // - Autosave/backup: dirty terrain idle 120s autosaves (toggle
-//   ca_terrain_autosave, Options). Before TEREDIT_SAVE the loose
+//   tremor_ca_terrain_autosave, Options). Before TEREDIT_SAVE the loose
 //   maps/world/block_*.hms are binary-copied (fread/fwrite - the
 //   engine fcopy builtin truncates its source upstream, never use it) to
 //   editor_backups/terrain-<ts>/ under the fopen sandbox
@@ -48,7 +48,7 @@
 // - Each 1024u section holds only 4 textures (engine limit). Painting a
 //   5th is silently refused by the engine, and TEREDIT_TEX_SETMASK makes
 //   full sections checkerboard-flicker as a warning. That flicker is OFF
-//   by default (ca_terrain_flicker / F key / footer toggle); instead the
+//   by default (tremor_ca_terrain_flicker / F key / footer toggle); instead the
 //   bottom status bar names the section's 4 textures when the cursor
 //   section is full and the selected texture is not one of them.
 // - Grass: tufts come from baked mask/height textures (grass_bake.py),
@@ -614,13 +614,13 @@ void() ter_toggle_flicker =
 {
 	if (autocvar_ca_terrain_flicker)
 	{
-		cvar_set("ca_terrain_flicker", "0");
+		cvar_set("tremor_ca_terrain_flicker", "0");
 		terrain_edit(TEREDIT_TEX_SETMASK, 0);
 		ter_set_status("Full-section flicker OFF: status bar warns instead (F toggles).", 0);
 	}
 	else
 	{
-		cvar_set("ca_terrain_flicker", "1");
+		cvar_set("tremor_ca_terrain_flicker", "1");
 		ter_set_status("Full-section flicker ON: sections that cannot accept the selected texture checkerboard (F toggles).", 1);
 	}
 	ter_sect_sel = "";	//rebuild warning text with the new flicker state
@@ -2410,7 +2410,7 @@ void(vector mousepos) editor_terrain_addentities =
 	float r;
 	vector col;
 	//Engine texmask = checkerboard flicker on sections too full to
-	//accept the selected texture. OFF by default (ca_terrain_flicker,
+	//accept the selected texture. OFF by default (tremor_ca_terrain_flicker,
 	//F key): the bottom status bar warning replaces it. Explicitly
 	//clear the mask when off so toggling off stops it immediately.
 	if (autocvar_ca_terrain_flicker)
@@ -2869,7 +2869,7 @@ void(vector mousepos) ter_draw_left =
 		autocvar_ca_terrain_flicker))
 		ter_toggle_flicker();
 	if (ca_hovered([innerx + bw + gap, fy, 0], [bw, 24 * s, 0]))
-		ca_tooltip("Checkerboard-flicker sections too full (4 textures) to accept the selected paint texture. Off: status bar warns instead. F toggles; ca_terrain_flicker persists.");
+		ca_tooltip("Checkerboard-flicker sections too full (4 textures) to accept the selected paint texture. Off: status bar warns instead. F toggles; tremor_ca_terrain_flicker persists.");
 	fy += 24 * s + gap;
 	bw = (innerw - gap) * 0.5;
 	if (ca_button([innerx, fy, 0], [bw, ca_btn_h(), 0], "Save terrain", FALSE, FALSE))

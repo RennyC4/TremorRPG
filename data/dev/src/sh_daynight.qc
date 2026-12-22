@@ -45,7 +45,7 @@
 // cycle never loads textures or rebuilds the sky shader mid-game.
 
 #define DN_DEFAULT_LENGTH 1200  // real seconds per game day (sv_daynight_length), 1 game hour = 50 s
-#define DN_DEFAULT_START 8      // hour the clock starts at on a fresh server (sv_daynight_clock)
+#define DN_DEFAULT_START 8      // hour the clock starts at on a fresh server (tremor_sv_daynight_clock)
 
 // blend weights for the hour last given to DN_Weights, they add up to 1
 float dn_w_dawn, dn_w_day, dn_w_dusk, dn_w_night;

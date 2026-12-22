@@ -220,11 +220,11 @@ void() settings_lighting =
 		localcmd ("tremor_lighting simple\n");
 };
 
-// Water Detail: r_tremor_water_detail 0 Low / 1 Medium (shore foam) / 2 High (wakes, refraction)
+// Water Detail: tremor_water_detail 0 Low / 1 Medium (shore foam) / 2 High (wakes, refraction)
 // (default High, data/default.cfg and glsl/tremor_water.glsl).
 // default.cfg's seta sets the default at startup, before the water shader script's condition parses.
 // The engine creates a missing autocvar from this default when menu.dat loads, so it must stay the same
-// as default.cfg and the shader's (!!cvardf r_tremor_water_detail=2): a plain "string autocvar_..."
+// as default.cfg and the shader's (!!cvardf tremor_water_detail=2): a plain "string autocvar_..."
 // would create it empty, and the shader would then be built with an empty value.
 // Set with seta, so it's saved with the config. Changing it rebuilds the shaders (the screen may hitch once).
 var float autocvar_r_tremor_water_detail = 2;
@@ -242,11 +242,11 @@ void() settings_waterdetail =
 {
 	float d = settings_waterdetail_level();
 	if (d == 0)
-		localcmd ("seta r_tremor_water_detail 1\n");
+		localcmd ("seta tremor_water_detail 1\n");
 	else if (d == 1)
-		localcmd ("seta r_tremor_water_detail 2\n");
+		localcmd ("seta tremor_water_detail 2\n");
 	else
-		localcmd ("seta r_tremor_water_detail 0\n");
+		localcmd ("seta tremor_water_detail 0\n");
 };
 
 // Grass Distance: tremor_grass_distance (client/cl_grass.qc, glsl/tremor_grass.glsl), how far grass is drawn.
@@ -283,11 +283,11 @@ string autocvar_minimap;
 void() settings_minimap =
 {
 	if (autocvar_minimap == "off" || autocvar_minimap == "")
-		localcmd ("minimap on\n");
+		localcmd ("tremor_minimap on\n");
 	else if (autocvar_minimap == "on")
-		localcmd ("minimap full\n");
+		localcmd ("tremor_minimap full\n");
 	else
-		localcmd ("minimap off\n");
+		localcmd ("tremor_minimap off\n");
 };
 
 // Voice Chat: tremor_voicechat 1 on (default) / 0 entirely off (hear no one, no one

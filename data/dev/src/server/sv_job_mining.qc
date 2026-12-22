@@ -45,7 +45,7 @@ void() mining_oredrop =
 
 	ore.think = mining_ore_think;
 	ore.nextthink = time + 1;
-	Net_CullByDistance(ore); // not sent to clients further than sv_netcull_dist
+	Net_CullByDistance(ore); // not sent to clients further than tremor_sv_netcull_dist
 };
 
 //

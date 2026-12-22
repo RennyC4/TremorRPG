@@ -130,7 +130,7 @@ void() tree_lumberdrop =
 
 	lumber.think = tree_lumberdrop_think;
 	lumber.nextthink = time + 1;
-	Net_CullByDistance(lumber); // not sent to clients further than sv_netcull_dist
+	Net_CullByDistance(lumber); // not sent to clients further than tremor_sv_netcull_dist
 };
 
 void() tree_respawn =

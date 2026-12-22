@@ -122,7 +122,7 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
 {
     float amount = ceil(random_range(goldmin, goldmax));
 
-    gold_multiplier = cvar("sv_goldmultiplier");
+    gold_multiplier = cvar("tremor_sv_goldmultiplier");
     if (gold_multiplier > 0)
         amount *= gold_multiplier;
 

@@ -171,7 +171,7 @@ void(string lootfile, vector pos) Spawn_LootChest =
 
     chest.think = itemchest_think;
     chest.nextthink = time + 1;
-    Net_CullByDistance(chest); // not sent to clients further than sv_netcull_dist
+    Net_CullByDistance(chest); // not sent to clients further than tremor_sv_netcull_dist
 };
 
 // Which parts of the monster changed since the last NPC_CommitState (called right after this)

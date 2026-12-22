@@ -1,12 +1,12 @@
 // csaddon.qc - CSAddon shell: mode tabs, top/bottom bars, ? help overlay,
-// Options panel, input routing and developer/ca_show gating.
+// Options panel, input routing and developer/tremor_ca_show gating.
 // Included LAST of the csaddon files (see cl_progs.src); mode overlays and
 // key handlers live in editor_*.qc, widgets in ca_ui.qc (API frozen).
 //
 // Gating design (one switch, two cvars):
-//   editor open  <=>  developer > 0 AND ca_show != 0.
+//   editor open  <=>  developer > 0 AND tremor_ca_show != 0.
 //   developer alone = engine debug view, no HUD, no shell (cl_main.qc).
-//   ca_show alone   = nothing (input/view are only routed in developer).
+//   tremor_ca_show alone   = nothing (input/view are only routed in developer).
 // The *_editor aliases set BOTH; Close / Esc-close clear BOTH so the game
 // HUD comes back. Toggling either off runs ca_shell_cleanup() exactly once
 // (cursor restored, help/search/drag/mouse state dropped; dirty flags and
@@ -118,7 +118,7 @@ void() ca_close_editor_now =
 {
 	ca_close_armed_until = 0;
 	ca_switch_armed_mode = -1;
-	localcmd("ca_show 0\ndeveloper 0\n");
+	localcmd("tremor_ca_show 0\ndeveloper 0\n");
 	ca_shell_active = FALSE;
 	ca_shell_cleanup();
 };
@@ -172,7 +172,7 @@ void(float mode) ca_request_mode =
 	ca_close_armed_until = 0;
 	ca_search_focus = -1;
 	ca_click_pending = FALSE;	//no stale click into the new mode's panel
-	cvar_set("ca_editormode", ftos(mode));
+	cvar_set("tremor_ca_editormode", ftos(mode));
 	if (ca_any_dirty())
 		ca_warn(3);	//info: unsaved work kept, see * on tabs
 };
@@ -180,11 +180,11 @@ void(float mode) ca_request_mode =
 //--- playtest (Stage 3): throwaway character at the editor camera ---
 //Flow: snapshot mode/camera -> sendevent PlaytestSpawn -> wait for the
 //CSQC_PLAYTEST ack (ee_parse_playtest forwards here) -> only then hide
-//the editor (ca_show 0, developer 0). Return (F9 or ca_playtest_return)
-//sends PlaytestEnd; its ack restores developer 1, ca_show 1, the mode
+//the editor (tremor_ca_show 0, developer 0). Return (F9 or ca_playtest_return)
+//sends PlaytestEnd; its ack restores developer 1, tremor_ca_show 1, the mode
 //and the camera. developer goes back to 1 BEFORE PlaytestEnd is sent
 //because the server gate refuses PlaytestEnd at developer 0 (listen
-//server shares the cvar); ca_show stays 0 until the ack, so the editor
+//server shares the cvar); tremor_ca_show stays 0 until the ack, so the editor
 //never flashes over the playtest body. Caveats: the developer clock
 //is pinned at noon, so playtest starts at noon; the throwaway has no
 //regen skills invested (base regen only) and is never saved.
@@ -262,7 +262,7 @@ void(float state, string msg, vector org, float yaw) ca_playtest_ack =
 		if (ca_pt_state == 1 || ca_pt_state == 0)
 		{
 			ca_pt_state = 2;
-			localcmd("ca_show 0\ndeveloper 0\n");
+			localcmd("tremor_ca_show 0\ndeveloper 0\n");
 			ca_shell_active = FALSE;
 			ca_shell_cleanup();
 			cprint("Playtest: throwaway character (never saved)\nF9 or ca_playtest_return = back to editor\nClock starts at noon, no regen skills");
@@ -533,7 +533,7 @@ void(string name) ca_backups_action =
 };
 
 //Drop every piece of transient shell input state. Called once when the
-//editor closes by ANY route (Close, Esc, ca_show 0, developer 0).
+//editor closes by ANY route (Close, Esc, tremor_ca_show 0, developer 0).
 void() ca_shell_cleanup =
 {
 	ca_help_open = FALSE;
@@ -563,7 +563,7 @@ void() ca_shell_cleanup =
 	}
 };
 
-//ca_editormode is archived, so an old config can hold a renumbered value:
+//tremor_ca_editormode is archived, so an old config can hold a renumbered value:
 //modes were renumbered when cam/menu went away and old 6 was Entities.
 //Anything else invalid (negative, fractional, huge) lands on Options,
 //which cannot edit anything by accident.
@@ -573,11 +573,11 @@ void() ca_clamp_mode =
 	m = autocvar_ca_editormode;
 	if (m == 6)
 	{
-		cvar_set("ca_editormode", ftos(MODE_ENTSEDIT));
+		cvar_set("tremor_ca_editormode", ftos(MODE_ENTSEDIT));
 		return;
 	}
 	if (m < 0 || m >= MODE_COUNT || m != floor(m))
-		cvar_set("ca_editormode", ftos(MODE_OPTIONS));
+		cvar_set("tremor_ca_editormode", ftos(MODE_OPTIONS));
 };
 
 //Per-frame gate, called from CSQC_UpdateView (cl_main.qc) before the
@@ -658,11 +658,11 @@ void(vector mouse) editor_options_overlay =
 		"Terrain autosave (dirty + 120s idle, snapshot first)",
 		autocvar_ca_terrain_autosave))
 	{
-		cvar_set("ca_terrain_autosave", autocvar_ca_terrain_autosave ? "0" : "1");
-		ca_pt_say(sprintf("Terrain autosave %s (ca_terrain_autosave). Autosave snapshots loose blocks to editor_backups/ before saving.", autocvar_ca_terrain_autosave ? "OFF" : "ON"));
+		cvar_set("tremor_ca_terrain_autosave", autocvar_ca_terrain_autosave ? "0" : "1");
+		ca_pt_say(sprintf("Terrain autosave %s (tremor_ca_terrain_autosave). Autosave snapshots loose blocks to editor_backups/ before saving.", autocvar_ca_terrain_autosave ? "OFF" : "ON"));
 	}
 	if (ca_hovered([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0]))
-		ca_tooltip("Autosave dirty terrain after 120s without an edit: snapshots maps/world/block_*.hms to editor_backups/terrain-<ts>/ first, then saves. Manual Save snapshots if the last snapshot is over 300s old. ca_terrain_autosave persists.");
+		ca_tooltip("Autosave dirty terrain after 120s without an edit: snapshots maps/world/block_*.hms to editor_backups/terrain-<ts>/ first, then saves. Manual Save snapshots if the last snapshot is over 300s old. tremor_ca_terrain_autosave persists.");
 	y += rowh;
 	if (ca_button([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
 		ca_any_dirty() ? "Playtest at camera (unsaved work!)" : "Playtest at camera",
@@ -1461,7 +1461,7 @@ void(float mask) wrap_addentities =
 //One-time shell setup. Merged progs: CSQC_Init (cl_main.qc) calls this -
 //the old addon init() below is never called by the engine any more, which
 //is why the *_editor aliases and brush commands silently did not exist.
-//Aliases set developer AND ca_show (both are required, see header).
+//Aliases set developer AND tremor_ca_show (both are required, see header).
 void() ca_shell_init =
 {
 	if (ca_shell_inited)
@@ -1469,13 +1469,13 @@ void() ca_shell_init =
 	ca_shell_inited = TRUE;
 	csfixups();
 	ca_clamp_mode();
-	localcmd(sprintf("alias rtlight_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_LIGHTEDIT));
-	localcmd(sprintf("alias terrain_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_TERRAINEDIT));
-	localcmd(sprintf("alias r_part_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_PARTICLEEDIT));
-	localcmd(sprintf("alias entities_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_ENTSEDIT));
-	localcmd(sprintf("alias brushes_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_BRUSHEDIT));
-	localcmd(sprintf("alias options_editor \"developer 1; ca_show 1; ca_editormode %g\"\n", MODE_OPTIONS));
-	localcmd("alias ca_close \"ca_show 0; developer 0\"\n");
+	localcmd(sprintf("alias rtlight_editor \"developer 1; tremor_ca_show 1; tremor_ca_editormode %g\"\n", MODE_LIGHTEDIT));
+	localcmd(sprintf("alias terrain_editor \"developer 1; tremor_ca_show 1; tremor_ca_editormode %g\"\n", MODE_TERRAINEDIT));
+	localcmd(sprintf("alias r_part_editor \"developer 1; tremor_ca_show 1; tremor_ca_editormode %g\"\n", MODE_PARTICLEEDIT));
+	localcmd(sprintf("alias entities_editor \"developer 1; tremor_ca_show 1; tremor_ca_editormode %g\"\n", MODE_ENTSEDIT));
+	localcmd(sprintf("alias brushes_editor \"developer 1; tremor_ca_show 1; tremor_ca_editormode %g\"\n", MODE_BRUSHEDIT));
+	localcmd(sprintf("alias options_editor \"developer 1; tremor_ca_show 1; tremor_ca_editormode %g\"\n", MODE_OPTIONS));
+	localcmd("alias ca_close \"tremor_ca_show 0; developer 0\"\n");
 	registercommand("ca_playtest", "Playtest: throwaway character at the editor camera (F9 returns)\n");
 	registercommand("ca_playtest_return", "End playtest and return to the CSAddon editor\n");
 

@@ -17,7 +17,7 @@
 //                      spun-down tick, so values above 1 trade a slower first response for less CPU.
 //                      A change takes effect the next time the server spins down.
 //
-// Internal, don't set these by hand: sv_spindown_saved_mintic / sv_spindown_saved_maxtic hold the values to put back,
+// Internal, don't set these by hand: tremor_sv_spindown_saved_mintic / tremor_sv_spindown_saved_maxtic hold the values to put back,
 // and are empty while the server is awake. They're cvars rather than globals so that a map change or the daily restart
 // while spun down still puts the original values back (SpinDown_Init). Don't change sv_mintic / sv_maxtic while the
 // server is spun down: waking up puts back the values from before.
@@ -38,7 +38,7 @@ float spindown_failed;       // the engine wouldn't take the change: don't retry
 
 float() SpinDown_IsDown =
 {
-	return (cvar_string("sv_spindown_saved_mintic") != "");
+	return (cvar_string("tremor_sv_spindown_saved_mintic") != "");
 };
 
 float() SpinDown_Tic =
@@ -84,10 +84,10 @@ float() SpinDown_Restore =
 		return FALSE;
 
 	// cvar_string can point at the cvar's own text, so use the saved values before clearing them
-	cvar_set("sv_mintic", cvar_string("sv_spindown_saved_mintic"));
-	cvar_set("sv_maxtic", cvar_string("sv_spindown_saved_maxtic"));
-	cvar_set("sv_spindown_saved_mintic", "");
-	cvar_set("sv_spindown_saved_maxtic", "");
+	cvar_set("sv_mintic", cvar_string("tremor_sv_spindown_saved_mintic"));
+	cvar_set("sv_maxtic", cvar_string("tremor_sv_spindown_saved_maxtic"));
+	cvar_set("tremor_sv_spindown_saved_mintic", "");
+	cvar_set("tremor_sv_spindown_saved_maxtic", "");
 
 	spindown_frames = 0; // measure the normal tick rate afresh
 	spindown_rate_start = time;
@@ -116,8 +116,8 @@ void() SpinDown_Down =
 		return; // engine without these cvars: leave it alone
 
 	// save first (sv_mintic / sv_maxtic are only changed after old_min / old_max have been used)
-	cvar_set("sv_spindown_saved_maxtic", old_max);
-	cvar_set("sv_spindown_saved_mintic", old_min); // set last: a non-empty saved_mintic means "spun down"
+	cvar_set("tremor_sv_spindown_saved_maxtic", old_max);
+	cvar_set("tremor_sv_spindown_saved_mintic", old_min); // set last: a non-empty saved_mintic means "spun down"
 
 	// sv_maxtic the same as sv_mintic: one fixed tick each time, rather than several shorter catch-up ticks
 	cvar_set("sv_mintic", ftos(tic));
@@ -144,8 +144,8 @@ void() SpinDown_Init =
 	SpinDown_EnsureCvar("sv_spindown", "1");
 	SpinDown_EnsureCvar("sv_spindown_delay", "30");
 	SpinDown_EnsureCvar("sv_spindown_tic", "1");
-	registercvar("sv_spindown_saved_mintic", ""); // empty = awake
-	registercvar("sv_spindown_saved_maxtic", "");
+	registercvar("tremor_sv_spindown_saved_mintic", ""); // empty = awake
+	registercvar("tremor_sv_spindown_saved_maxtic", "");
 
 	// The previous map (or the 24 hour restart) happened while spun down: start this one at the normal rate.
 	// If it's still empty it spins down again after sv_spindown_delay.

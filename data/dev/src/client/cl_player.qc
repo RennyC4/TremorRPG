@@ -1198,7 +1198,7 @@ void() Player_Screen =
 			Draw_Stamina();
 			Draw_Exp();
 			Draw_InCombatorPVP();
-			// The minimap stays up on every menu except the login screen (2026-12-08):
+			// The tremor_minimap stays up on every menu except the login screen (2026-12-08):
 			// same draw as regular gameplay, under the menu panels. This block sits
 			// in the non-login branch, so the login screen never draws it.
 			if (autocvar_minimap != "off" && autocvar_minimap != "")

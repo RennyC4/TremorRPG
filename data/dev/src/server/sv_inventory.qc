@@ -662,7 +662,7 @@ void(string itemname) CSEv_DropItem_s =
 
 	itemchest.think = itemchest_think;
 	itemchest.nextthink = time + 1;
-	Net_CullByDistance(itemchest); // not sent to clients further than sv_netcull_dist
+	Net_CullByDistance(itemchest); // not sent to clients further than tremor_sv_netcull_dist
 
 	sound(self, CHAN_AUTO, "item/drop.wav", 1, ATTN_NORM);
 

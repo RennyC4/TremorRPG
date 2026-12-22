@@ -555,7 +555,7 @@ static float(vector *points, int numpoints, float height) BrushPointsValid =
 	}
 	if (fabs(height) < 1)
 	{
-		brush_msg("Create refused: ca_newbrushheight is (near) zero");
+		brush_msg("Create refused: tremor_ca_newbrushheight is (near) zero");
 		return FALSE;
 	}
 	top = crossproduct(points[2] - points[0], points[1] - points[0]);
@@ -1507,18 +1507,18 @@ static void() brushedit_resettextures =
 		brush_msg(sprintf("Reset texture coords on %i brush(es) (clicked face, or all faces)", changed));
 };
 
-//apply ca_newbrushtexture to the clicked face (or every face if none clicked)
+//apply tremor_ca_newbrushtexture to the clicked face (or every face if none clicked)
 static void() brushedit_settexture =
 {
 	local int sb, model, brush, face, planecount, i, changed;
 	if (!selectedbrushcount)
 	{
-		brush_msg("Set texture: select a brush first (texture = ca_newbrushtexture cvar)");
+		brush_msg("Set texture: select a brush first (texture = tremor_ca_newbrushtexture cvar)");
 		return;
 	}
 	if (!autocvar_ca_newbrushtexture || autocvar_ca_newbrushtexture == "")
 	{
-		brush_msg("Set texture: ca_newbrushtexture is empty");
+		brush_msg("Set texture: tremor_ca_newbrushtexture is empty");
 		return;
 	}
 	changed = 0;
@@ -1764,7 +1764,7 @@ void(vector mousepos) editor_brushes_addentities =
 	if (autocvar_ca_brush_view)
 	{
 		//ortho wireframe view: pan (toolbar arrows / Center) + zoom
-		//(toolbar +/- or ca_brush_viewsize). Editing still traces the
+		//(toolbar +/- or tremor_ca_brush_viewsize). Editing still traces the
 		//real brushes; there is no separate 2D selection model.
 		autocvar_ca_brush_viewsize = bound(128, autocvar_ca_brush_viewsize, 8192);
 		vmn = (vector)getproperty(VF_MIN);
@@ -2316,9 +2316,9 @@ void(vector mousepos) editor_brushes_overlay =
 	if (bt_button(bpos, bsize, "Redo", FALSE, FALSE, "Redo undone brush operation"))
 		brush_redo();
 	y += bh + gap;
-	BTAct(0, "Set texture", FALSE, "Apply ca_newbrushtexture to clicked face / brush")
+	BTAct(0, "Set texture", FALSE, "Apply tremor_ca_newbrushtexture to clicked face / brush")
 	if (bt_button(bpos, bsize, "Set texture", FALSE, FALSE,
-		sprintf("Apply '%s' (ca_newbrushtexture) to clicked face, else whole brush", autocvar_ca_newbrushtexture)))
+		sprintf("Apply '%s' (tremor_ca_newbrushtexture) to clicked face, else whole brush", autocvar_ca_newbrushtexture)))
 		brushedit_settexture();
 	BTAct(1, "Reset tex", FALSE, "Reset texture coords (clicked face / brush)")
 	if (bt_button(bpos, bsize, "Reset tex", FALSE, FALSE, "Reset texture coords (clicked face, else whole brush)"))
@@ -2349,7 +2349,7 @@ void(vector mousepos) editor_brushes_overlay =
 	ca_slider("ca_brush_height", [pos_x + 8 * ca_scale_f, y, 0],
 		[w - 16 * ca_scale_f, bh, 0], "Height", autocvar_ca_newbrushheight, 8, 256, 0);
 	if (ca_hovered([pos_x + 8 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, bh, 0]))
-		ca_tooltip("Paint-create extrusion height (ca_newbrushheight)");
+		ca_tooltip("Paint-create extrusion height (tremor_ca_newbrushheight)");
 	y += bh + gap;
 
 	//view: perspective / ortho X Y Z, zoom + pan (ortho only)
@@ -2536,7 +2536,7 @@ brusheditormodes
 		localcmd(sprintf("menubind 0 %i \"brushedit_create\" \"Paint-create\"\n", i += 8));
 		localcmd(sprintf("menubind 0 %i \"brushedit_slice\" \"Slice\"\n", i += 8));
 		localcmd(sprintf("menubind 0 %i \"brushedit_matchface\" \"Merge with aimed brush\"\n", i += 8));
-		localcmd(sprintf("menubind 0 %i \"brushedit_settexture\" \"Set texture (ca_newbrushtexture)\"\n", i += 8));
+		localcmd(sprintf("menubind 0 %i \"brushedit_settexture\" \"Set texture (tremor_ca_newbrushtexture)\"\n", i += 8));
 		localcmd(sprintf("menubind 0 %i \"brushedit_export_selected\" \"Export selected .map snapshot\"\n", i += 8));
 		localcmd(sprintf("menubind 0 %i \"brushedit_delete\" \"Delete\"\n", i += 8));
 		localcmd(sprintf("menubind 0 %i \"brushedit_subtract\" \"Subtract\"\n", i += 8));
@@ -2550,8 +2550,8 @@ brusheditormodes
 	default:
 		return FALSE;
 	}
-	cvar_set("ca_show", "1");
-	cvar_set("ca_editormode", ftos(MODE_BRUSHEDIT));
+	cvar_set("tremor_ca_show", "1");
+	cvar_set("tremor_ca_editormode", ftos(MODE_BRUSHEDIT));
 	return TRUE;
 };
 

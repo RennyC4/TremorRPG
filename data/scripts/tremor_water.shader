@@ -23,7 +23,7 @@
 //   tremor_water_sparkle 0..3    distant sun/moon glints, High only (default 1, 0 off)
 //   tremor_water_bands 0..2      Sunshine distance bands: clear near, reflection band mid,
 //                                thresholded sparkle far (default 1, 0 off, 2 strong)
-//   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
+//   tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
 //
 // High only: cl_water.qc draws a local tessellated water patch (world-aligned 32-unit grid,
 // vertex-displaced geometric waves, radius 1024 around the player; main view only) with
@@ -40,7 +40,7 @@
 //   textures/tremor_water_shore    distance to the shore (dev/tools/water/water_bake.py)
 // Both are $nearest and read texel by texel; the shader does its own smooth blending, so Texture Filtering
 // (gl_texturemode) can't turn the shore into hard 32-unit blocks.
-// At High (r_tremor_water_detail > 1) each program switches to its #REFRACT variant and adds the
+// At High (tremor_water_detail > 1) each program switches to its #REFRACT variant and adds the
 // $currentrender pass (s_scene) that copies the framebuffer once for screen-space refraction. Below High
 // the script leaves that pass out.
 // Medium and High also switch to #REFLECT: the engine's default reflectcube (the map's forcedsky
@@ -70,9 +70,9 @@ water
 // env/nightsky pass at slot 3 (Medium) / 4 (High, after $currentrender) for the cross-fade.
 tremor_water_plane
 {
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	program tremor_water#SHORE#REFRACT#REFLECT
-elif r_tremor_water_detail > 0
+elif tremor_water_detail > 0
 	program tremor_water#SHORE#REFLECT
 else
 	program tremor_water#SHORE
@@ -95,12 +95,12 @@ endif
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	{
 		map $currentrender
 	}
 endif
-if r_tremor_water_detail > 0
+if tremor_water_detail > 0
 	{
 		tcgen skybox
 		map "$cube:env/nightsky"
@@ -112,9 +112,9 @@ endif
 // Same look as tremor_water_plane, plus the #WAVE vertex displacement / wave normals.
 tremor_water_wave
 {
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	program tremor_water#WAVE#SHORE#REFRACT#REFLECT
-elif r_tremor_water_detail > 0
+elif tremor_water_detail > 0
 	program tremor_water#SHORE#REFLECT
 else
 	program tremor_water#SHORE
@@ -137,12 +137,12 @@ endif
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	{
 		map $currentrender
 	}
 endif
-if r_tremor_water_detail > 0
+if tremor_water_detail > 0
 	{
 		tcgen skybox
 		map "$cube:env/nightsky"
@@ -154,9 +154,9 @@ endif
 // One-sided: Quake BSP water already has faces for both sides.
 *swater4
 {
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	program tremor_water#REFRACT#REFLECT
-elif r_tremor_water_detail > 0
+elif tremor_water_detail > 0
 	program tremor_water#REFLECT
 else
 	program tremor_water
@@ -176,12 +176,12 @@ endif
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	{
 		map $currentrender
 	}
 endif
-if r_tremor_water_detail > 0
+if tremor_water_detail > 0
 	{
 		tcgen skybox
 		map "$cube:env/nightsky"
@@ -191,9 +191,9 @@ endif
 
 *water7_3
 {
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	program tremor_water#REFRACT#REFLECT
-elif r_tremor_water_detail > 0
+elif tremor_water_detail > 0
 	program tremor_water#REFLECT
 else
 	program tremor_water
@@ -213,12 +213,12 @@ endif
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
 	}
-if r_tremor_water_detail > 1
+if tremor_water_detail > 1
 	{
 		map $currentrender
 	}
 endif
-if r_tremor_water_detail > 0
+if tremor_water_detail > 0
 	{
 		tcgen skybox
 		map "$cube:env/nightsky"
