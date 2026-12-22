@@ -7,9 +7,17 @@ Settings > Water Detail sets r_tremor_water_detail:
   Low     (0)  one layer of waves
   Medium  (1)  two layers of waves + near-camera detail, plus shore/edge effects:
                foam along the shore, lines of foam rolling in to the beach, lighter and clearer
-               shallows, and a soft edge where the water meets the ground
+               shallows, a soft edge where the water meets the ground, and a subtle skybox
+               reflection
   High    (2)  Medium + fine ripples near the camera, rain ripples, player wake ripples, distant
-               sun/moon sparkle, and screen-space refraction of the scene behind the water (the default)
+               sun/moon sparkle, geometric waves in a 512-unit patch around the player, and
+               screen-space refraction of the scene behind the water (the default)
+The skybox reflection samples the engine's reflectcube cubemap (the same one the skybox draws), so
+it costs one cubemap read and no extra scene render. By day that is the map's skyworld cubemap
+(data/env/skyworld_*). At night the skybox is the six-face night sky (data/textures/night_*), so
+cl_water.qc points VF_ENVMAP at data/env/nightsky_* instead (copies of the same faces at 1024x1024,
+kept separate from data/env/night_* because that name would replace the night skybox itself).
+tremor_water_auto 0 stops cl_water.qc writing tremor_water_refl, for tuning by hand.
 The default is set in data/default.cfg (seta r_tremor_water_detail "2") so it exists before the shader
 script parses; keep the menu autocvar and the shader's !!cvardf at 2 as well.
 Changing it rebuilds the shaders straight away (no restart). The console works too:

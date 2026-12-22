@@ -11,6 +11,8 @@
 // Tuning cvars (set by cl_water.qc from the time of day and rain; set tremor_water_auto 0 to tune by hand):
 //   tremor_water_light "r g b"   overall water brightness/colour
 //   tremor_water_sky   "r g b"   colour reflected from overhead
+//   tremor_water_refl  0..1      skybox reflection weight, Medium/High (default 0; cl_water.qc
+//                                raises it once the sky cubemap is ready)
 //   tremor_water_sun   "x y z"   direction to the sun/moon, length = highlight strength
 //   tremor_water_rough 0..1      calm .. stormy
 //   tremor_water_alpha 0..1      opacity looking straight down (default 0.6)
@@ -35,6 +37,9 @@
 // At High (r_tremor_water_detail > 1) each program switches to its #REFRACT variant and adds the
 // $currentrender pass (s_scene) that copies the framebuffer once for screen-space refraction. Below High
 // the script keeps the 3-sampler program and leaves that pass out.
+// Medium and High also switch to #REFLECT, which samples the engine's reflectcube cubemap (the skybox
+// cubemap: the map's forcedsky by day, env/nightsky at night) with no extra pass line here. Low leaves it
+// out so its program and sampler layout stay exactly as before.
 // The BSP waters list the shore textures too so every user of the program has the same texture slots.
 
 // Terrain water (world.hmp: _defaultwatertexture "water") is NOT drawn by the engine any more.
@@ -54,10 +59,13 @@ water
 // #SHORE: Medium and High add shore foam/shallows/soft waterline from the baked textures here; BSP water
 // below gets the same from its rect, plus wakes/rain/waves/fresnel/glint on every water.
 // #REFRACT: High only; adds the $currentrender sampler pass at slot 3.
+// #REFLECT: Medium and High; samples the reflectcube cubemap (no script pass, the engine binds it).
 tremor_water_plane
 {
 if r_tremor_water_detail > 1
-	program tremor_water#SHORE#REFRACT
+	program tremor_water#SHORE#REFRACT#REFLECT
+elif r_tremor_water_detail > 0
+	program tremor_water#SHORE#REFLECT
 else
 	program tremor_water#SHORE
 endif
@@ -91,7 +99,9 @@ endif
 tremor_water_wave
 {
 if r_tremor_water_detail > 1
-	program tremor_water#WAVE#SHORE#REFRACT
+	program tremor_water#WAVE#SHORE#REFRACT#REFLECT
+elif r_tremor_water_detail > 0
+	program tremor_water#SHORE#REFLECT
 else
 	program tremor_water#SHORE
 endif
@@ -125,7 +135,9 @@ endif
 *swater4
 {
 if r_tremor_water_detail > 1
-	program tremor_water#REFRACT
+	program tremor_water#REFRACT#REFLECT
+elif r_tremor_water_detail > 0
+	program tremor_water#REFLECT
 else
 	program tremor_water
 endif
@@ -154,7 +166,9 @@ endif
 *water7_3
 {
 if r_tremor_water_detail > 1
-	program tremor_water#REFRACT
+	program tremor_water#REFRACT#REFLECT
+elif r_tremor_water_detail > 0
+	program tremor_water#REFLECT
 else
 	program tremor_water
 endif

@@ -70,6 +70,28 @@ float water_wake_next;          // next ring-buffer slot
 .float wake_next_time;          // earliest cltime for the treading-water emitter
 .float wake_state;              // 0 untracked, 1 tracked dry, 2 tracked in water
 float water_foamphase;      // foam-line phase, seconds (tremor_water_foamphase: see Water_Update)
+float water_refl;           // eased skybox-reflection weight (tremor_water_refl), Medium/High
+float water_refl_w;         // last value written to tremor_water_refl
+float water_refl_next_write;
+float water_refl_delay;     // cltime when the fade-in may start after an envmap/sky change
+string water_envmap_w;      // last VF_ENVMAP value set ("" = engine's forcedsky cubemap)
+float water_envmap_set;     // FALSE until VF_ENVMAP has been applied for this world
+float water_refl_allow;     // last "reflection usable" state (map + skybox), to catch allow changes
+
+// Skybox reflection (Medium and High, glsl/tremor_water.glsl #REFLECT): the shader samples the
+// engine's reflectcube cubemap, which is the same cubemap the skybox draws with. On the overworld
+// by day that is the map's own forcedsky cubemap ("skyworld"), picked automatically when
+// VF_ENVMAP is empty. At night the skybox is the legacy six-face sky (no cubemap), so point
+// VF_ENVMAP at env/nightsky instead (data/env/nightsky_*.png). Dungeons and custom skyboxes keep
+// the reflection off: we can't tell whether a custom skybox loaded a cubemap or the six-face
+// fallback, and a missing one samples as black and would just darken the water.
+//
+// Changing r_skybox rebuilds the sky shader and the night cubemap loads on a worker thread, and
+// CSQC can't see when that finishes, so the weight (tremor_water_refl) drops to 0 on every change
+// and fades back in after a short settle delay. When the weight is 0 the shader skips the cubemap
+// sample entirely, so a loading/missing cubemap never shows.
+#define WATER_REFL_SETTLE 2.5   // seconds after an envmap/sky change before fading in (async load)
+#define WATER_REFL_FADE 0.9     // seconds to get half way to the target weight
 
 void() Water_Init =
 {
@@ -78,6 +100,7 @@ void() Water_Init =
 	registercvar("tremor_water_sky", "0.42 0.62 0.85");
 	registercvar("tremor_water_sun", "0.45 0.25 0.85");
 	registercvar("tremor_water_rough", "0");
+	registercvar("tremor_water_refl", "0"); // skybox reflection weight, Medium/High (0 until ready)
 	registercvar("tremor_water_alpha", "0.6");
 	registercvar("tremor_water_sparkle", "1"); // distant glints (High): 0 off, 1 default, 2 strong
 	registercvar("tremor_water_bands", "1"); // Sunshine distance bands: 0 off, 1 default, 2 strong
@@ -100,6 +123,16 @@ void() Water_Init =
 
 	water_snap = TRUE;
 	water_next_write = 0;
+
+	water_envmap_w = "";
+	water_envmap_set = FALSE;
+	water_refl_allow = 0;
+	water_refl = 0;
+	water_refl_w = 0;
+	water_refl_next_write = 0;
+	water_refl_delay = cltime + WATER_REFL_SETTLE;
+	if (autocvar_tremor_water_auto > 0)
+		cvar_set("tremor_water_refl", "0");
 };
 
 static float(vector a, vector b) Water_Diff =
@@ -227,6 +260,68 @@ static void() Water_RectUpdate =
 		cvar_set("tremor_water_rect", "0 0 0");
 		cvar_set("tremor_water_rectmaxx", "0");
 		cvar_set("tremor_water_rectz", "0");
+	}
+};
+
+// Every frame from Water_Update: pick the reflectcube cubemap and ease the reflection weight.
+static void() Water_ReflectionUpdate =
+{
+	float ishmp = (substring(world.model, -3, 3) == "hmp");
+	string skybox = cvar_string("r_skybox");
+	string wantenv = "";
+	float allow = 0;
+
+	if (ishmp)
+	{
+		if (skybox == "night")
+		{	// dn_skybox_night in cl_daynight.qc (compiled after this file)
+			wantenv = "env/nightsky";
+			allow = TRUE;
+		}
+		else if (skybox == "")
+		{	// dn_skybox_day: day uses the map's forcedsky cubemap (skyworld)
+			wantenv = "";
+			allow = TRUE;
+		}
+	}
+
+	if (!water_envmap_set || wantenv != water_envmap_w || allow != water_refl_allow)
+	{
+		water_envmap_w = wantenv;
+		water_envmap_set = TRUE;
+		water_refl_allow = allow;
+		setproperty(VF_ENVMAP, wantenv);
+		water_refl_delay = cltime + WATER_REFL_SETTLE;
+		water_refl_next_write = cltime;
+		if (autocvar_tremor_water_auto > 0)
+		{
+			water_refl = 0;
+			water_refl_w = 0;
+			cvar_set("tremor_water_refl", "0");
+		}
+	}
+
+	if (autocvar_tremor_water_auto <= 0)
+	{	// hand-tuned: don't touch tremor_water_refl; follow it so auto picks up from here
+		water_refl = bound(0, stof(cvar_string("tremor_water_refl")), 1);
+		water_refl_w = water_refl;
+		return;
+	}
+
+	float target = (allow && cltime >= water_refl_delay) ? 1 : 0;
+	float dt = bound(0, frametime, 0.25);
+	float k = 1 - pow(0.5, dt / WATER_REFL_FADE);
+	water_refl += (target - water_refl) * k;
+	if (water_refl < 0.002)
+		water_refl = 0;
+	else if (water_refl > 0.998)
+		water_refl = 1;
+
+	if (cltime >= water_refl_next_write && fabs(water_refl - water_refl_w) > 0.004)
+	{
+		water_refl_next_write = cltime + 0.1;
+		cvar_set("tremor_water_refl", sprintf("%.3f", water_refl));
+		water_refl_w = water_refl;
 	}
 };
 
@@ -363,6 +458,7 @@ void() Water_Update =
 	cvar_set("tremor_water_phase", sprintf("%.3f", water_phase));
 	cvar_set("tremor_water_foamphase", sprintf("%.3f", water_foamphase));
 	Water_WakeUpdate(); // BSP shore rect (Medium+) and player wake emitters (High only)
+	Water_ReflectionUpdate(); // skybox reflection envmap + weight (Medium+ shader; envmap even on Low)
 
 	if (autocvar_tremor_water_auto <= 0)
 		return;

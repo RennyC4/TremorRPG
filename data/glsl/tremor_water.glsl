@@ -2,10 +2,12 @@
 !!permu FOG
 !!samps diffuse normalmap hmap=1 shore=2
 !!samps =REFRACT scene=3
+!!samps =REFLECT reflectcube
 !!cvar3f tremor_water_light=1 1 1
 !!cvar3f tremor_water_sky=0.42 0.62 0.85
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
 !!cvarf tremor_water_rough=0
+!!cvarf tremor_water_refl=0
 !!cvarf tremor_water_alpha=0.6
 !!cvarf tremor_water_sparkle=1
 !!cvarf tremor_water_bands=1
@@ -65,6 +67,10 @@
 !!cvarf tremor_water_rectmaxx=0
 !!cvarf tremor_water_rectz=0
 !!cvardf r_tremor_water_detail=2
+// skybox orientation, shared with the engine's defaultskybox shader, so the cubemap reflection
+// turns with the sky instead of sitting still while the skybox spins
+!!cvard4 r_glsl_skybox_orientation=0 0 0 0
+!!cvardf r_glsl_skybox_autorotate=1
 
 // Tremor RPG water (scripts/tremor_water.shader).
 //
@@ -73,6 +79,10 @@
 // This fakes the look instead (at High it also copies the framebuffer once for refraction):
 //  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0, three at 2)
 //  - fresnel mix between the water body colour and a sky colour (reflection)
+//  - Medium/High: a subtle reflection of the real skybox cubemap on top of that sky colour.
+//    The cubemap is the engine's fallback reflectcube (the same texture the skybox itself uses),
+//    picked by cl_water.qc: the map's forcedsky cubemap by day and a separate night cubemap at
+//    night. No extra scene render and one extra cubemap read; Low keeps the program without it.
 //  - a sun/moon highlight
 //  - the body colour comes from the surface's own texture (a blurred mip), so each water keeps its tint
 // Lighting, sky colour and sun come from tremor_water_* cvars that cl_water.qc sets per time of day.
@@ -81,7 +91,7 @@
 //   0 = Low     one wave layer, no shore detail                                     ~2 texture reads
 //   1 = Medium  two wave layers + near-camera detail, shore/edge foam, foam lines rolling in,
 //               lighter and clearer shallows, a soft edge where the water meets the ground
-//               (terrain shore textures / BSP rect)                                 ~10 reads near shore
+//               (terrain shore textures / BSP rect), skybox reflection          ~11 reads near shore
 //   2 = High    Medium + a third fine wave layer near the camera, rain ripples when it rains,
 //               player wake ripples (below), distant sun/moon sparkle
 //               (tremor_water_sparkle), screen-space refraction of the scene behind
@@ -89,8 +99,8 @@
 //               and geometric wave displacement in a local tessellated patch (world-aligned
 //               32-unit grid covering a 512-unit radius around the player, with the swells
 //               fixed to world space and fading to zero within 512 units) on the terrain plane
-//               (tremor_water_wave)
-//               (the default)                                                      ~18 reads
+//               (tremor_water_wave), skybox reflection                              ~19 reads
+//               (the default)
 //
 // Distant sparkle (High): the main highlight above is Toksvig-widened so it does NOT sparkle.
 // This adds the opposite on purpose, Mario Sunshine style: a fine normal layer sampled with a
@@ -150,6 +160,7 @@ uniform vec3 cvar_tremor_water_light;	// overall brightness/colour of the water 
 uniform vec3 cvar_tremor_water_sky;		// colour reflected straight up
 uniform vec3 cvar_tremor_water_sun;		// direction to the sun or moon, length = highlight strength
 uniform float cvar_tremor_water_rough;	// 0 calm .. 1 storm (rain)
+uniform float cvar_tremor_water_refl;	// 0 .. 1 skybox reflection weight (cl_water.qc; 0 until the cubemap is ready)
 uniform float cvar_tremor_water_alpha;	// opacity when looking straight down
 uniform float cvar_tremor_water_sparkle;	// distant sun/moon glints, High only: 0 off, 1 default, 2 strong
 uniform float cvar_tremor_water_bands;	// Sunshine distance bands, all detail: 0 off, 1 default, 2 strong
@@ -309,6 +320,27 @@ float water_vground(vec2 w)
 			h = h11 + (1.0 - f.x) * (h01 - h11) + (1.0 - f.y) * (h10 - h11);
 	}
 	return h;
+}
+#endif
+#endif
+
+#ifdef REFLECT
+#ifdef FRAGMENT_SHADER
+// Same rotation the defaultskybox shader applies to the skybox directions (r_bishaders.h): the
+// reflection vector has to go through it too or the reflected clouds/stars stay still while the
+// skybox turns. axis.xyz = spin axis, axis.w = degrees per second when autorotate is on.
+mat3 water_skyrot(vec4 axis)
+{
+	if (bool(r_glsl_skybox_autorotate))
+		axis.w *= e_time;
+	axis.w *= (3.14159265 / 180.0);
+	axis.xyz = normalize(axis.xyz);
+	float s = sin(axis.w);
+	float c = cos(axis.w);
+	float oc = 1.0 - c;
+	return mat3(oc * axis.x * axis.x + c, oc * axis.x * axis.y - axis.z * s, oc * axis.z * axis.x + axis.y * s,
+		oc * axis.x * axis.y + axis.z * s, oc * axis.y * axis.y + c, oc * axis.y * axis.z - axis.x * s,
+		oc * axis.z * axis.x - axis.y * s, oc * axis.y * axis.z + axis.x * s, oc * axis.z * axis.z + c);
 }
 #endif
 #endif
@@ -674,6 +706,23 @@ void main ()
 #endif
 	vec3 sky = mix(horizon, zenith, clamp(abs(R.z) * 1.6, 0.0, 1.0));
 	sky = mix(sky, sky * 0.6, rough);	// rain: duller reflections
+#ifdef REFLECT
+	// Skybox reflection (Medium/High): replace a small part of the fake sky colour with the real
+	// cubemap, so the water mirrors the clouds / sun glow / stars that are actually up there.
+	// cl_water.qc keeps tremor_water_refl at 0 while the cubemap is loading or unavailable, and
+	// when it is 0 the sample is skipped altogether. Subtle on purpose: at most ~1/3 of the sky
+	// colour, less in rain, and scaled down when looking more steeply down.
+	float refl = clamp(cvar_tremor_water_refl, 0.0, 1.0);
+	if (refl > 0.001)
+	{
+		vec3 rc = vec3(R.x, R.y, abs(R.z));	// keep sampling the sky half when seen from below
+		if (r_glsl_skybox_orientation.xyz != vec3(0.0))
+			rc = rc * water_skyrot(r_glsl_skybox_orientation);
+		vec3 skycube = textureCube(s_reflectcube, rc).rgb;
+		float refl_amt = refl * mix(0.34, 0.18, rough) * mix(0.65, 1.0, fresnel);
+		sky = mix(sky, skycube, refl_amt);
+	}
+#endif
 
 	vec3 col;
 	float alpha;
