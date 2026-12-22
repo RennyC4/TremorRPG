@@ -10,6 +10,7 @@
 //
 
 var float autocvar_tremor_water_auto = 1;
+var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 default, 2 strong
 
 // The terrain water plane. world.hmp has water at exactly this height in every section
 // (_defaultwaterheight 4, and every .hms section stores 4), so it is one flat plane.
@@ -22,10 +23,10 @@ var float autocvar_tremor_water_auto = 1;
 // High water detail adds geometric waves in a local tessellated patch around the player.
 // The patch follows the player but its vertices sit on a fixed world grid (WATER_WAVE_CELL
 // units), so the mesh doesn't slide over the world-anchored wave field as the player walks.
-// It is made large enough to contain the whole 1024-unit wave radius; the shader fades the
-// displacement and normals to zero by 1024 units from the player, and the flat boundary meets the
+// It is made large enough to contain the whole 2048-unit wave radius; the shader fades the
+// displacement and normals to zero by 2048 units from the player, and the flat boundary meets the
 // coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
-#define WATER_WAVE_RADIUS 1024
+#define WATER_WAVE_RADIUS 2048
 #define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
@@ -116,6 +117,10 @@ void() Water_Init =
 	}
 	registercvar("tremor_water_rect", "0 0 0 0"); // minx miny maxy maxx
 	registercvar("tremor_water_rectz", "0");
+	registercvar("tremor_underwater", "1"); // underwater screen effect: 0 off, 1 default, 2 strong
+	registercvar("tremor_underwater_amt", "0"); // eased 0..1, fed by Underwater_Draw
+	registercvar("tremor_underwater_wet", "0"); // camera droplets after surfacing, 1..0
+	registercvar("tremor_underwater_aspect", "1.777"); // width/height, for round bubbles/vignette
 	water_wake_next = 0;
 
 	water_snap = TRUE;
@@ -203,6 +208,9 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			Water_PlaneQuad("tremor_water_plane", ox0, gy0, gx0, gy1);
 			Water_PlaneQuad("tremor_water_plane", gx1, gy0, ox1, gy1);
 
+			// One BeginPolygon for the whole patch: at a 2048 radius this is ~16k cells, and
+			// re-specifying the material per cell (Water_PlaneQuad) would cost more than the quads.
+			R_BeginPolygon("tremor_water_wave", 0, FALSE);
 			for (y = 0; y < ny; y++)
 			{
 				y0 = gy0 + y * cell;
@@ -211,7 +219,11 @@ void(vector centre, float local_waves) Water_DrawPlane =
 				{
 					x0 = gx0 + x * cell;
 					x1 = x0 + cell;
-					Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
+					R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
+					R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
+					R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
+					R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
+					R_EndPolygon();
 				}
 			}
 			return;
@@ -538,4 +550,60 @@ void() Water_Update =
 		water_wave_w = water_wave;
 	}
 	water_snap = FALSE;
+};
+
+
+// ---- Underwater screen effect (glsl/tremor_underwater.glsl) ----------------------------------
+// Metal Gear Solid 2 style: while the CAMERA is under water the finished 3D view is redrawn
+// through a fullscreen quad that samples $currentrender (the same framebuffer copy the High
+// water refraction uses) with a slow two-layer wobble, a slight blur, a teal grade, a vignette,
+// caustic shimmer from above and a few rising bubbles. Surfacing leaves camera droplets that
+// streak and fade over ~1.6 s (the other MGS2 tell). Drawn after the god rays and before the
+// plaques/HUD, so the HUD stays crisp and project() is untouched. tremor_underwater 0 turns it
+// all off (the engine's own v_cshift_water tint still applies, as before).
+float underwater_amt;       // eased 0..1, how submerged the effect is
+float underwater_wet;       // 1 on surfacing, decays to 0 (droplets)
+float underwater_was_deep;  // amt got high enough that surfacing should leave droplets
+
+void(float width, float height) Underwater_Draw =
+{
+	float strength = bound(0, autocvar_tremor_underwater, 2);
+	float target = 0;
+	if (strength > 0 && getstatf(STAT_HEALTH) > 0)
+	{
+		if (pointcontents(getproperty(VF_ORIGIN)) == CONTENT_WATER)
+			target = 1;
+	}
+	float dt = bound(0, frametime, 0.25);
+	// ease in a touch slower than out: dipping under reads as sinking in, surfacing as a blink
+	float rate = (target > underwater_amt) ? 5 : 9;
+	underwater_amt += (target - underwater_amt) * min(1, dt * rate);
+	if (fabs(target - underwater_amt) < 0.002)
+		underwater_amt = target;
+	if (underwater_amt > 0.6)
+		underwater_was_deep = TRUE;
+	if (!target && underwater_was_deep && underwater_amt < 0.35)
+	{	// just broke the surface after a real dive: droplets on the camera
+		underwater_wet = 1;
+		underwater_was_deep = FALSE;
+	}
+	if (target)
+		underwater_wet = 0; // back under: the lens is just wet everywhere again
+	else if (underwater_wet > 0)
+		underwater_wet = max(0, underwater_wet - dt / 1.6);
+
+	if (underwater_amt <= 0.003 && underwater_wet <= 0.003)
+		return;
+	if (width < 1 || height < 1)
+		return;
+	cvar_set("tremor_underwater_amt", sprintf("%.3f", underwater_amt * strength));
+	cvar_set("tremor_underwater_wet", sprintf("%.3f", underwater_wet));
+	cvar_set("tremor_underwater_aspect", sprintf("%.4f", width / height));
+	// texcoords match $currentrender's UV (origin bottom-left), screen coords are y-down
+	R_BeginPolygon("tremor_underwater", 0, TRUE);
+	R_PolygonVertex([0, 0, 0], [0, 1, 0], '1 1 1', 1);
+	R_PolygonVertex([width, 0, 0], [1, 1, 0], '1 1 1', 1);
+	R_PolygonVertex([width, height, 0], [1, 0, 0], '1 1 1', 1);
+	R_PolygonVertex([0, height, 0], [0, 0, 0], '1 1 1', 1);
+	R_EndPolygon();
 };

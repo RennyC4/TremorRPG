@@ -110,8 +110,8 @@
 //               (tremor_water_sparkle), screen-space refraction of the scene behind
 //               above-water pixels, on ALL water (terrain plane, town fountain, mines pool),
 //               and geometric wave displacement in a local tessellated patch (world-aligned
-//               32-unit grid covering a 1024-unit radius around the player, with the swells
-//               fixed to world space and fading to zero within 1024 units) on the terrain plane
+//               32-unit grid covering a 2048-unit radius around the player, with the swells
+//               fixed to world space and fading to zero within 2048 units) on the terrain plane
 //               (tremor_water_wave), skybox reflection                              ~19 reads
 //               (the default)
 //
@@ -242,16 +242,16 @@ varying vec4 refr_clip;	// clip-space position for the refracted screen sample
 
 #ifdef WAVE
 // ---- local geometric wave patch (High only, tremor_water_wave) --------------------------------
-// cl_water.qc draws this material over a world-aligned grid covering at least a 1024-unit radius
+// cl_water.qc draws this material over a world-aligned grid covering at least a 2048-unit radius
 // around the player, 32-unit cells displaced here in the vertex shader. The swells are evaluated
 // in world space (so they stay fixed to the water as the player moves); only the radial mask
-// follows the player and fades both displacement and analytic normal to zero by 1024 units.
+// follows the player and fades both displacement and analytic normal to zero by 2048 units.
 // Displacement also fades out in shallows using the terrain height texture, so crests don't lift
 // the plane through the shoreline. Temporal rates are integer cycles per 1000 accumulated phase
 // units (cl_water.qc wraps the phase at 1000), so speed changes and the phase wrap never make
 // the waves jump. Keep these in sync with cl_water.qc.
-#define WATER_WAVE_RADIUS 1024.0
-#define WATER_WAVE_FADE_START 840.0
+#define WATER_WAVE_RADIUS 2048.0
+#define WATER_WAVE_FADE_START 1680.0
 #define WATER_PLANE_Z 4.0
 #define WATER_WAVE_SHORE_LO 1.0
 #define WATER_WAVE_SHORE_HI 16.0

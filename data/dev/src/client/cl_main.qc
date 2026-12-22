@@ -630,6 +630,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	if (minimap_listener)
 		Minimap_RestoreListener(); // the minimap rendered first this frame and took the sound listener (cl_hud.qc)
 	SkyOrb_DrawRays(width, height); // the sun's god rays over the finished 3D view, before any HUD (cl_sky.qc)
+	Underwater_Draw(width, height); // MGS2-style underwater screen effect + surfacing droplets (cl_water.qc)
 	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)
 	Voice_Update(); // voice chat on/off enforcement + who is transmitting (cl_voice.qc), before the HUD draws
 
