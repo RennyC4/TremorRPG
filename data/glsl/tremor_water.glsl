@@ -7,6 +7,7 @@
 !!cvar3f tremor_water_sky=0.42 0.62 0.85
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
 !!cvarf tremor_water_rough=0
+!!cvarf tremor_water_wave=0.12
 !!cvarf tremor_water_refl=0
 !!cvarf tremor_water_alpha=0.6
 !!cvarf tremor_water_sparkle=1
@@ -79,10 +80,14 @@
 // This fakes the look instead (at High it also copies the framebuffer once for refraction):
 //  - two scrolling normal-map samples for the waves (one at r_tremor_water_detail 0, three at 2)
 //  - fresnel mix between the water body colour and a sky colour (reflection)
-//  - Medium/High: a subtle reflection of the real skybox cubemap on top of that sky colour.
+//  - Medium/High: a reflection of the real skybox cubemap on top of that sky colour.
 //    The cubemap is the engine's fallback reflectcube (the same texture the skybox itself uses),
 //    picked by cl_water.qc: the map's forcedsky cubemap by day and a separate night cubemap at
 //    night. No extra scene render and one extra cubemap read; Low keeps the program without it.
+//  - wind and weather (tremor_water_wave, set by cl_water.qc from tremor_wind, rain and storms):
+//    stronger chop on the normal-map waves at every detail level, taller/faster swells on the
+//    High-only geometric waves, and broken crest foam on those swells in strong weather. Calm
+//    weather stays a light breeze; windy spells, rain and thunderstorms get visibly rougher.
 //  - a sun/moon highlight
 //  - the body colour comes from the surface's own texture (a blurred mip), so each water keeps its tint
 // Lighting, sky colour and sun come from tremor_water_* cvars that cl_water.qc sets per time of day.
@@ -160,6 +165,7 @@ uniform vec3 cvar_tremor_water_light;	// overall brightness/colour of the water 
 uniform vec3 cvar_tremor_water_sky;		// colour reflected straight up
 uniform vec3 cvar_tremor_water_sun;		// direction to the sun or moon, length = highlight strength
 uniform float cvar_tremor_water_rough;	// 0 calm .. 1 storm (rain)
+uniform float cvar_tremor_water_wave;	// 0 .. 1 wave energy from wind / rain / storm (cl_water.qc)
 uniform float cvar_tremor_water_refl;	// 0 .. 1 skybox reflection weight (cl_water.qc; 0 until the cubemap is ready)
 uniform float cvar_tremor_water_alpha;	// opacity when looking straight down
 uniform float cvar_tremor_water_sparkle;	// distant sun/moon glints, High only: 0 off, 1 default, 2 strong
@@ -237,11 +243,18 @@ varying vec4 refr_clip;	// clip-space position for the refracted screen sample
 // units (cl_water.qc wraps the phase at 1000), so speed changes and the phase wrap never make
 // the waves jump. Keep these in sync with cl_water.qc.
 #define WATER_WAVE_RADIUS 512.0
-#define WATER_WAVE_FADE_START 360.0
+#define WATER_WAVE_FADE_START 420.0
 #define WATER_PLANE_Z 4.0
 #define WATER_WAVE_SHORE_LO 1.0
-#define WATER_WAVE_SHORE_HI 14.0
-#define WATER_WAVE_NORMAL 2.4
+#define WATER_WAVE_SHORE_HI 16.0
+#define WATER_WAVE_NORMAL 2.8
+#define WATER_WAVE_SUM 10.6
+
+float water_wave_amp()
+{
+	// 0 = light calm breeze, 1 = storm: winds, rain and thunderstorms raise this (cl_water.qc)
+	return mix(0.75, 1.55, clamp(cvar_tremor_water_wave, 0.0, 1.0));
+}
 
 vec3 water_wave(vec2 p)
 {
@@ -252,29 +265,35 @@ vec3 water_wave(vec2 p)
 		return vec3(0.0);
 	mask *= mask;
 
-	float rough = clamp(cvar_tremor_water_rough, 0.0, 1.0);
-	float amp = mix(0.72, 1.25, rough);
+	float amp = water_wave_amp();
 	float ph = cvar_tremor_water_phase;
 	vec3 acc = vec3(0.0);
 
-	// Three swells of different length/direction: height plus analytic gradient (dh/dx, dh/dy).
+	// Four swells of different length/direction: height plus analytic gradient (dh/dx, dh/dy).
+	// The shorter waves are sized to read as visible crests on the 32-unit patch mesh.
 	const vec2 dir0 = vec2(0.943858, 0.330350);
 	float k0 = 6.2831853 / 420.0;
 	float a0 = dot(dir0, p) * k0 + ph * (6.2831853 * 52.0 / 1000.0) + 0.7;
-	acc.x += 3.0 * sin(a0);
-	acc.yz += dir0 * (3.0 * k0 * cos(a0));
+	acc.x += 5.4 * sin(a0);
+	acc.yz += dir0 * (5.4 * k0 * cos(a0));
 
 	const vec2 dir1 = vec2(-0.481919, 0.876216);
-	float k1 = 6.2831853 / 270.0;
+	float k1 = 6.2831853 / 260.0;
 	float a1 = dot(dir1, p) * k1 + ph * (6.2831853 * -74.0 / 1000.0) + 2.1;
-	acc.x += 1.7 * sin(a1);
-	acc.yz += dir1 * (1.7 * k1 * cos(a1));
+	acc.x += 2.9 * sin(a1);
+	acc.yz += dir1 * (2.9 * k1 * cos(a1));
 
 	const vec2 dir2 = vec2(0.707107, -0.707107);
-	float k2 = 6.2831853 / 170.0;
+	float k2 = 6.2831853 / 165.0;
 	float a2 = dot(dir2, p) * k2 + ph * (6.2831853 * 105.0 / 1000.0) + 4.3;
-	acc.x += 0.8 * sin(a2);
-	acc.yz += dir2 * (0.8 * k2 * cos(a2));
+	acc.x += 1.4 * sin(a2);
+	acc.yz += dir2 * (1.4 * k2 * cos(a2));
+
+	const vec2 dir3 = vec2(0.351123, -0.936329);
+	float k3 = 6.2831853 / 125.0;
+	float a3 = dot(dir3, p) * k3 + ph * (6.2831853 * -128.0 / 1000.0) + 1.4;
+	acc.x += 0.9 * sin(a3);
+	acc.yz += dir3 * (0.9 * k3 * cos(a3));
 
 	return acc * (amp * mask);
 }
@@ -353,7 +372,12 @@ void main ()
 	tc = v_texcoord.st;
 #ifdef WAVE
 	float wavez = water_wave(wpos.xy).x;
-	wavez *= smoothstep(WATER_WAVE_SHORE_LO, WATER_WAVE_SHORE_HI, WATER_PLANE_Z - water_vground(wpos.xy));
+	float vdepth = WATER_PLANE_Z - water_vground(wpos.xy);
+	wavez *= smoothstep(WATER_WAVE_SHORE_LO, WATER_WAVE_SHORE_HI, vdepth);
+	// Keep the displacement within the water depth so big storm swells don't push the
+	// troughs under the terrain in shallows.
+	float wcap = max(0.0, (vdepth - 1.0) * 0.8);
+	wavez = clamp(wavez, -wcap, wcap);
 	wpos.z += wavez;
 	// the wave material is only used on the world-space terrain plane (identity model)
 	vec3 localpos = v_position.xyz + vec3(0.0, 0.0, wavez);
@@ -569,6 +593,7 @@ void main ()
 	float ph = cvar_tremor_water_phase;
 	vec2 p = wpos.xy;
 	float rough = clamp(cvar_tremor_water_rough, 0.0, 1.0);
+	float wave_amt = clamp(cvar_tremor_water_wave, 0.0, 1.0);
 
 	// Fade the waves out with distance: less shimmer and aliasing, and a calmer look far away.
 	float nearf = 1.0 - smoothstep(500.0, 4000.0, dist);
@@ -665,7 +690,7 @@ void main ()
 	// Mipmapping averages the normals of a pixel's footprint, so they get shorter where there is more
 	// detail than pixels. Toksvig: use that to widen the highlight, so it doesn't sparkle and shimmer.
 	nlen = clamp(nlen, 0.05, 1.0);
-	float strength = mix(0.12, 0.42, nearf) * (1.0 + rough * 1.5);
+	float strength = mix(0.12, 0.42, nearf) * (1.0 + rough * 1.2 + wave_amt * 1.0);
 	vec2 nslope = slope * strength;
 #ifdef WAVE
 	// geometric swell: analytic normal of the local wave-height field (the surface z = h(x, y)
@@ -673,7 +698,9 @@ void main ()
 	// displacement. Applied on top of the normal-map slope so the swell reads clearly.
 	vec2 wgrad = water_wave(p).yz;
 #ifdef HQ_SHORE
-	wgrad *= smoothstep(WATER_WAVE_SHORE_LO, WATER_WAVE_SHORE_HI, WATER_PLANE_Z - water_ground(p));
+	float wdepth = WATER_PLANE_Z - water_ground(p);
+	wgrad *= smoothstep(WATER_WAVE_SHORE_LO, WATER_WAVE_SHORE_HI, wdepth);
+	wgrad *= clamp((wdepth - 1.0) / 8.0, 0.0, 1.0);
 #endif
 	nslope -= wgrad * WATER_WAVE_NORMAL;
 #endif
@@ -710,8 +737,8 @@ void main ()
 	// Skybox reflection (Medium/High): replace a small part of the fake sky colour with the real
 	// cubemap, so the water mirrors the clouds / sun glow / stars that are actually up there.
 	// cl_water.qc keeps tremor_water_refl at 0 while the cubemap is loading or unavailable, and
-	// when it is 0 the sample is skipped altogether. Subtle on purpose: at most ~1/3 of the sky
-	// colour, less in rain, and scaled down when looking more steeply down.
+	// when it is 0 the sample is skipped altogether. Noticeable but still soft: about half the
+	// sky colour at a grazing angle, less in rain, and scaled down when looking steeply down.
 	float refl = clamp(cvar_tremor_water_refl, 0.0, 1.0);
 	if (refl > 0.001)
 	{
@@ -719,7 +746,7 @@ void main ()
 		if (r_glsl_skybox_orientation.xyz != vec3(0.0))
 			rc = rc * water_skyrot(r_glsl_skybox_orientation);
 		vec3 skycube = textureCube(s_reflectcube, rc).rgb;
-		float refl_amt = refl * mix(0.34, 0.18, rough) * mix(0.65, 1.0, fresnel);
+		float refl_amt = refl * mix(0.56, 0.32, rough) * mix(0.72, 1.0, fresnel);
 		sky = mix(sky, skycube, refl_amt);
 	}
 #endif
@@ -849,6 +876,14 @@ void main ()
 
 		float foam = max(band, lines) * mix(0.55, 1.0, nearf);
 		foam = max(foam, wake_foam * 0.55);	// wake ring fronts foam a little
+#ifdef WAVE
+		// Wind-blown crests: broken foam on the highest swell peaks once wind/rain/storm
+		// build up, so rough weather reads as whitecaps as well as taller, faster swells.
+		float wnorm = water_wave(p).x / (WATER_WAVE_SUM * water_wave_amp());
+		float crest = smoothstep(0.35, 0.85, wnorm) * smoothstep(0.32, 0.80, wave_amt);
+		crest *= smoothstep(0.40, 0.72, noise) * 0.8;
+		foam = max(foam, crest);
+#endif
 		foam = clamp(foam * (1.0 + 0.3 * rough), 0.0, 1.0);
 
 		// soft edge where the water meets the ground, instead of a hard line (the foam runs closer in)

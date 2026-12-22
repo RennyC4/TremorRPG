@@ -17,7 +17,12 @@ it costs one cubemap read and no extra scene render. By day that is the map's sk
 (data/env/skyworld_*). At night the skybox is the six-face night sky (data/textures/night_*), so
 cl_water.qc points VF_ENVMAP at data/env/nightsky_* instead (copies of the same faces at 1024x1024,
 kept separate from data/env/night_* because that name would replace the night skybox itself).
-tremor_water_auto 0 stops cl_water.qc writing tremor_water_refl, for tuning by hand.
+Wind and weather feed tremor_water_wave (0..1, default 0.12), set by cl_water.qc from the wind
+strength (cl_wind.qc), rain (weather_level) and thunderstorms (storm_level). Higher values speed up
+and strengthen the normal-map chop on every water detail level and make the High-only geometric
+swells taller and faster, with broken whitecap foam on the crests in strong weather.
+tremor_water_auto 0 stops cl_water.qc writing tremor_water_refl / tremor_water_rough /
+tremor_water_wave (and the lighting/tint cvars), for tuning by hand.
 The default is set in data/default.cfg (seta r_tremor_water_detail "2") so it exists before the shader
 script parses; keep the menu autocvar and the shader's !!cvardf at 2 as well.
 Changing it rebuilds the shaders straight away (no restart). The console works too:

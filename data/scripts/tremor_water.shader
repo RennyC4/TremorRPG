@@ -14,7 +14,9 @@
 //   tremor_water_refl  0..1      skybox reflection weight, Medium/High (default 0; cl_water.qc
 //                                raises it once the sky cubemap is ready)
 //   tremor_water_sun   "x y z"   direction to the sun/moon, length = highlight strength
-//   tremor_water_rough 0..1      calm .. stormy
+//   tremor_water_rough 0..1      calm .. stormy (rain)
+//   tremor_water_wave  0..1      wave energy from wind/rain/storm (default 0.12; cl_water.qc
+//                                raises it for windy spells, showers and thunderstorms)
 //   tremor_water_alpha 0..1      opacity looking straight down (default 0.6)
 //   tremor_water_sparkle 0..3    distant sun/moon glints, High only (default 1, 0 off)
 //   tremor_water_bands 0..2      Sunshine distance bands: clear near, reflection band mid,
@@ -24,7 +26,9 @@
 // High only: cl_water.qc draws a local tessellated water patch (world-aligned 32-unit grid,
 // vertex-displaced geometric waves, radius 512 around the player; main view only) with
 // tremor_water_wave. The rest of the terrain plane stays the flat 8x8 grid, so the wave cost is
-// confined to the player's neighbourhood.
+// confined to the player's neighbourhood. Swell height, speed, analytic normals and storm-crest
+// foam scale with tremor_water_wave, which follows the wind and weather (cl_water.qc); every
+// detail level also gets stronger normal-map chop as that rises.
 //
 // The extra map passes of the program shaders below are extra textures for the program (s_hmap,
 // s_shore, and at High s_scene), not extra draws. Medium and High use the shore textures on the terrain

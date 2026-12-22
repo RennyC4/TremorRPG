@@ -37,8 +37,10 @@ float sky_moon_up;          // 0 .. 1, the same, and 0 in full daylight
 
 vector water_light, water_sky, water_sun;   // current (eased) values
 float water_rough;
+float water_wave;           // wave energy 0..1 from wind/rain/storm (tremor_water_wave)
 vector water_light_w, water_sky_w, water_sun_w; // last values written to the cvars
 float water_rough_w;
+float water_wave_w;
 float water_snap;           // jump straight to the targets (map load)
 float water_next_write;
 float water_phase;          // wave scroll phase, seconds (tremor_water_phase: see Water_Update)
@@ -100,6 +102,7 @@ void() Water_Init =
 	registercvar("tremor_water_sky", "0.42 0.62 0.85");
 	registercvar("tremor_water_sun", "0.45 0.25 0.85");
 	registercvar("tremor_water_rough", "0");
+	registercvar("tremor_water_wave", "0.12"); // wave energy from wind/rain/storm, 0..1
 	registercvar("tremor_water_refl", "0"); // skybox reflection weight, Medium/High (0 until ready)
 	registercvar("tremor_water_alpha", "0.6");
 	registercvar("tremor_water_sparkle", "1"); // distant glints (High): 0 off, 1 default, 2 strong
@@ -131,6 +134,8 @@ void() Water_Init =
 	water_refl_w = 0;
 	water_refl_next_write = 0;
 	water_refl_delay = cltime + WATER_REFL_SETTLE;
+	water_wave = 0.12;
+	water_wave_w = 0;
 	if (autocvar_tremor_water_auto > 0)
 		cvar_set("tremor_water_refl", "0");
 };
@@ -446,12 +451,19 @@ void() Water_Update =
 	// waves keep moving; the rate then comes from the tremor_water_rough cvar they set by hand.
 	// Written every frame, not through the 10 Hz throttle below: the shader needs them at frame rate.
 	float rough_now;
+	float wave_now;
 	if (autocvar_tremor_water_auto > 0)
+	{
 		rough_now = water_rough; // eased, updated below (a frame behind: unnoticeable)
+		wave_now = water_wave;
+	}
 	else
+	{
 		rough_now = bound(0, stof(cvar_string("tremor_water_rough")), 1);
+		wave_now = bound(0, stof(cvar_string("tremor_water_wave")), 1);
+	}
 	float pdt = bound(0, frametime, 0.25);
-	water_phase += pdt * (1.0 + rough_now * 0.8);
+	water_phase += pdt * (1.0 + rough_now * 0.4 + wave_now * 1.1);
 	if (water_phase >= 1000)
 		water_phase -= 1000;
 	water_foamphase += pdt * (0.28 + 0.14 * rough_now);
@@ -491,12 +503,22 @@ void() Water_Update =
 	if (storm_level > 0)
 		light = light * (1 - 0.25 * storm_level); // thunderstorm: darker still
 
+	// How big the waves are: a light calm baseline plus the wind strength (cl_wind.qc writes
+	// tremor_wind "x y strength"; read here because cl_wind.qc is compiled after this file and
+	// runs after Water_Update, so this is last frame's value), rain, and thunderstorms.
+	// Storms and windy spells make the swells taller and faster (High geometric waves scale by
+	// this in tremor_water.glsl, and the normal-map chop grows with it on every detail level).
+	vector windv = stov(cvar_string("tremor_wind"));
+	float wind01 = bound(0, (windv_z - 0.25) / 1.25, 1); // 0 at calm breeze, 1 in strong storm wind
+	float wave = bound(0, 0.12 + 0.55 * wind01 + 0.28 * weather_level + 0.35 * storm_level, 1);
+
 	if (water_snap)
 	{
 		water_light = light;
 		water_sky = sky;
 		water_sun = sun;
 		water_rough = rough;
+		water_wave = wave;
 	}
 	else
 	{	// ease over a couple of seconds
@@ -505,6 +527,7 @@ void() Water_Update =
 		water_sky = water_sky + (sky - water_sky) * k;
 		water_sun = water_sun + (sun - water_sun) * k;
 		water_rough = water_rough + (rough - water_rough) * k;
+		water_wave = water_wave + (wave - water_wave) * k;
 	}
 
 	if (!water_snap && cltime < water_next_write)
@@ -530,6 +553,11 @@ void() Water_Update =
 	{
 		cvar_set("tremor_water_rough", sprintf("%.3f", water_rough));
 		water_rough_w = water_rough;
+	}
+	if (water_snap || fabs(water_wave - water_wave_w) > 0.004)
+	{
+		cvar_set("tremor_water_wave", sprintf("%.3f", water_wave));
+		water_wave_w = water_wave;
 	}
 	water_snap = FALSE;
 };
