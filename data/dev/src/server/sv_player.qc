@@ -2723,7 +2723,10 @@ void() PutClientInServer =
 	msg_entity = self;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_MOTD);
-	WriteString(MSG_MULTICAST, motd);
+	string fullmotd = motd;
+	if (Holiday_Multiplier() > 1)
+		fullmotd = strcat(motd, "\n^3Holiday event: ", holiday_name, "! +", ftos(bound(0, cvar("tremor_sv_holiday_bonus"), 4) * 100), "% EXP and gold.^7\n");
+	WriteString(MSG_MULTICAST, fullmotd);
 	multicast(self.origin, MULTICAST_ONE_R);
 
 	// Send time of day to players CSQC

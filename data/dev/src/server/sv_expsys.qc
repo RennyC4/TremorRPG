@@ -10,6 +10,51 @@
 .float overflow_time[8]; // last-hit time, as attacker_time (sv_defs.qc)
 .string overflow_name[8]; // attacker loginname at hit time, as attacker_name (sv_defs.qc)
 
+
+// =======================================
+// Holiday bonus events (2026-12-22): automatic on real-world holidays,
+// server-toggleable. tremor_sv_holidays 1 = on (default), 0 = off.
+// tremor_sv_holiday_bonus = extra fraction (0.5 = +50% EXP and gold).
+// Applies to monster EXP/gold and quest EXP; stacks with server
+// multipliers and marriage bonuses. Dates are server local time.
+// =======================================
+string holiday_name;
+float holiday_cached_day;
+float holiday_cached_mult;
+
+string(float month, float day) Holiday_NameFor =
+{
+	if (month == 12 && day >= 24 && day <= 26) return "Christmas";
+	if (month == 12 && day == 31) return "New Year's Eve";
+	if (month == 1 && day == 1) return "New Year's Day";
+	if (month == 10 && day == 31) return "Halloween";
+	if (month == 2 && day == 14) return "Valentine's Day";
+	if (month == 7 && day == 1) return "Canada Day";
+	if (month == 12 && day >= 20 && day <= 23) return "Winter Festival";
+	return "";
+};
+
+float() Holiday_Multiplier =
+{
+	if (cvar("tremor_sv_holidays") <= 0)
+	{
+		holiday_name = "";
+		return 1;
+	}
+	float month = stof(strftime(TRUE, "%m"));
+	float day = stof(strftime(TRUE, "%d"));
+	float key = month * 100 + day;
+	if (key == holiday_cached_day && holiday_cached_mult > 0)
+		return holiday_cached_mult;
+	holiday_cached_day = key;
+	holiday_name = Holiday_NameFor(month, day);
+	if (holiday_name == "")
+		holiday_cached_mult = 1;
+	else
+		holiday_cached_mult = 1 + bound(0, cvar("tremor_sv_holiday_bonus"), 4);
+	return holiday_cached_mult;
+};
+
 // =======================================
 // Player Level-Up System
 // =======================================
@@ -96,6 +141,7 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
     // -----------------------------
     if (exp_multiplier > 0)
         amount *= exp_multiplier;
+    amount *= Holiday_Multiplier();
 
     // Shared Experience: +5% EXP when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
     if (Marriage_SpouseNear(targ))
@@ -125,6 +171,7 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
     gold_multiplier = cvar("tremor_sv_goldmultiplier");
     if (gold_multiplier > 0)
         amount *= gold_multiplier;
+    amount *= Holiday_Multiplier();
 
     // Shared Fortune: +3% monster gold when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc).
     // Monster gold only: non-monster gold (quest rewards, etc.) passes world as the monster,

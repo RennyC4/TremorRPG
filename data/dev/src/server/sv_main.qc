@@ -355,6 +355,8 @@ void() worldspawn =
 
 	PM_UpdateVars();
 	PM_RegisterStats();
+	registercvar("tremor_sv_holidays", "1"); // holiday EXP/gold events, default ON
+	registercvar("tremor_sv_holiday_bonus", "0.5"); // +50% during holidays
 	registercvar("tremor_sv_expdmultiplier", "0");
 	registercvar("tremor_sv_goldmultiplier", "0");
 

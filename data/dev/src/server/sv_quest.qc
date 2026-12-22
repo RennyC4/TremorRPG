@@ -1196,9 +1196,10 @@ void(entity targ, float amount) GiveQuestExperience =
     if (amount <= 0)
         return;
 
-    // Server EXP Multiplier
+    // Server EXP Multiplier + holiday bonus
     if (exp_multiplier > 0)
         amount *= exp_multiplier;
+    amount *= Holiday_Multiplier();
 
     amount = ceil(amount);
 
