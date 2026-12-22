@@ -212,9 +212,12 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			Water_PlaneQuad("tremor_water_plane", ox0, gy0, gx0, gy1);
 			Water_PlaneQuad("tremor_water_plane", gx1, gy0, ox1, gy1);
 
-			// One BeginPolygon for the whole patch: at a 2048 radius this is ~16k cells, and
-			// re-specifying the material per cell (Water_PlaneQuad) would cost more than the quads.
-			R_BeginPolygon("tremor_water_wave", 0, FALSE);
+			// R_BeginPolygon per cell, deliberately: the engine flushes a polygon batch at
+			// 32768 verts (pr_csqc.c PF_R_PolygonEnd) and the flush clears its current shader,
+			// so every later R_EndPolygon without a fresh Begin silently drops its quad.
+			// One Begin for the whole 2048 patch (~16k cells, 64k verts) therefore drew only
+			// the first half and left a hard square edge. Begin per cell is cheap: the engine
+			// only re-specifies state when the shader actually changes.
 			for (y = 0; y < ny; y++)
 			{
 				y0 = gy0 + y * cell;
@@ -223,11 +226,7 @@ void(vector centre, float local_waves) Water_DrawPlane =
 				{
 					x0 = gx0 + x * cell;
 					x1 = x0 + cell;
-					R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
-					R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
-					R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
-					R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
-					R_EndPolygon();
+					Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
 				}
 			}
 			return;
@@ -556,7 +555,7 @@ void() Water_Update =
 
 
 // ---- Underwater screen effect (glsl/tremor_underwater.glsl) ----------------------------------
-// Metal Gear Solid 2 style: while the CAMERA is under water the finished 3D view is redrawn
+// Metal Gear Solid 2 style: while the player (or camera) is under water the finished 3D view is redrawn
 // through a fullscreen quad that samples $currentrender (the same framebuffer copy the High
 // water refraction uses) with a slow two-layer wobble, a slight blur, a teal grade, a vignette,
 // caustic shimmer from above and a few rising bubbles. Surfacing leaves camera droplets that
@@ -573,7 +572,13 @@ void(float width, float height) Underwater_Draw =
 	float target = 0;
 	if (strength > 0 && getstatf(STAT_HEALTH) > 0)
 	{
-		if (pointcontents(getproperty(VF_ORIGIN)) == CONTENT_WATER)
+		// The PLAYER being under is the trigger (waterlevel 3 = head under, networked and
+		// authoritative); the camera contents are a bonus for first-person dips where the
+		// head is not quite under. Camera-only detection missed most third-person dives:
+		// the camera sits 100 back and 20 up, often still above the surface.
+		if (localplayer && localplayer.waterlevel >= 3)
+			target = 1;
+		else if (pointcontents(getproperty(VF_ORIGIN)) == CONTENT_WATER)
 			target = 1;
 	}
 	float dt = bound(0, frametime, 0.25);
