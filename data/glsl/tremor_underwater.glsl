@@ -1,5 +1,5 @@
 !!ver 100 450
-!!samps scene
+!!samps scene=0
 !!cvarf tremor_underwater_amt=0
 !!cvarf tremor_underwater_wet=0
 !!cvarf tremor_underwater_aspect=1.777
