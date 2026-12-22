@@ -1919,14 +1919,9 @@ void() Player_DoAttack =
 	float attack_stamina = getstatf(STAT_ATTACKSTAM);
 	float attackspeed = getstatf(STAT_ATTACKSPEED);
 	float stamcalc = skill_endurance * 0.015; // calculation
-	float stamina_ok = FALSE; // stamina check with blocking exception
-	if (button4) // holding block
-	{
-		if (stamina >= 15)
-			stamina_ok = TRUE;
-	}
-	else if (stamina >= (attack_stamina - stamcalc))
-		stamina_ok = TRUE;
+	// Negative stamina (DS-style): any positive stamina can swing/bash,
+	// the bar just goes negative. Server is authoritative.
+	float stamina_ok = (stamina > 0);
 
 	// Step-dodge / counter context: the press means "counter as soon as the step ends".
 	// The counter window itself (stepdodge_counter) is already open during the step, but
@@ -2076,10 +2071,8 @@ void(float whichdir) Player_PredictDodge =
 		return;
 	if (getstatf(STAT_MENU))
 		return;
-	// STAT_STAMINA is rint()ed server-side: 24.5 shows as 25 while the server's raw check
-	// rejects it. Requiring 26 never predicts a dodge the server will refuse; a real dodge
-	// at 25 still plays from the server echo.
-	if (getstatf(STAT_STAMINA) < 26)
+	// Negative stamina: dodge fires on any positive stamina.
+	if (getstatf(STAT_STAMINA) <= 0)
 		return;
 	if (!(self.flags & FL_ONGROUND))
 		return;
