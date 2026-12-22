@@ -226,7 +226,14 @@ void(vector centre, float local_waves) Water_DrawPlane =
 				{
 					x0 = gx0 + x * cell;
 					x1 = x0 + cell;
-					Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
+					// One material per quadrant: each quadrant is 64x64 cells = 16384 verts,
+					// the batch size the 1024 patch used. A single 65536-vert patch (2048
+					// radius) hits engine batch limits and leaves a square hole near the
+					// player; separate materials force separate batches under the limit.
+					if (y < ny / 2)
+						Water_PlaneQuad((x < nx / 2) ? "tremor_water_wave" : "tremor_water_wave2", x0, y0, x1, y1);
+					else
+						Water_PlaneQuad((x < nx / 2) ? "tremor_water_wave3" : "tremor_water_wave4", x0, y0, x1, y1);
 				}
 			}
 			return;
