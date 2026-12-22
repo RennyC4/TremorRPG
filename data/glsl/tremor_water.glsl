@@ -21,34 +21,56 @@
 !!cvarf tremor_water_foamphase=0
 !!cvarf tremor_water_time=0
 !!cvar3f tremor_water_wavecenter=0 0 0
-!!cvarf tremor_water_waveradius=1024
-!!cvar4f tremor_water_rip0=0 0 -100 4
-!!cvar4f tremor_water_rip1=0 0 -100 4
-!!cvar4f tremor_water_rip2=0 0 -100 4
-!!cvar4f tremor_water_rip3=0 0 -100 4
-!!cvar4f tremor_water_rip4=0 0 -100 4
-!!cvar4f tremor_water_rip5=0 0 -100 4
-!!cvar4f tremor_water_rip6=0 0 -100 4
-!!cvar4f tremor_water_rip7=0 0 -100 4
-!!cvar4f tremor_water_rip8=0 0 -100 4
-!!cvar4f tremor_water_rip9=0 0 -100 4
-!!cvar4f tremor_water_rip10=0 0 -100 4
-!!cvar4f tremor_water_rip11=0 0 -100 4
-!!cvar4f tremor_water_rip12=0 0 -100 4
-!!cvar4f tremor_water_rip13=0 0 -100 4
-!!cvar4f tremor_water_rip14=0 0 -100 4
-!!cvar4f tremor_water_rip15=0 0 -100 4
-!!cvar4f tremor_water_rip16=0 0 -100 4
-!!cvar4f tremor_water_rip17=0 0 -100 4
-!!cvar4f tremor_water_rip18=0 0 -100 4
-!!cvar4f tremor_water_rip19=0 0 -100 4
-!!cvar4f tremor_water_rip20=0 0 -100 4
-!!cvar4f tremor_water_rip21=0 0 -100 4
-!!cvar4f tremor_water_rip22=0 0 -100 4
-!!cvar4f tremor_water_rip23=0 0 -100 4
-// rect = minx miny maxy maxx. FTE caps a program at 64 cvar slots (gl_shader.c cvarnames[64]);
-// the wake emitters pack surfz into rip.w instead of 24 separate ripz cvars to stay well under it,
-// because anything past slot 64 silently never reaches the shader (that is how BSP shore foam dies).
+!!cvar3f tremor_water_rip0=0 0 -100
+!!cvar3f tremor_water_rip1=0 0 -100
+!!cvar3f tremor_water_rip2=0 0 -100
+!!cvar3f tremor_water_rip3=0 0 -100
+!!cvar3f tremor_water_rip4=0 0 -100
+!!cvar3f tremor_water_rip5=0 0 -100
+!!cvar3f tremor_water_rip6=0 0 -100
+!!cvar3f tremor_water_rip7=0 0 -100
+!!cvar3f tremor_water_rip8=0 0 -100
+!!cvar3f tremor_water_rip9=0 0 -100
+!!cvar3f tremor_water_rip10=0 0 -100
+!!cvar3f tremor_water_rip11=0 0 -100
+!!cvar3f tremor_water_rip12=0 0 -100
+!!cvar3f tremor_water_rip13=0 0 -100
+!!cvar3f tremor_water_rip14=0 0 -100
+!!cvar3f tremor_water_rip15=0 0 -100
+!!cvar3f tremor_water_rip16=0 0 -100
+!!cvar3f tremor_water_rip17=0 0 -100
+!!cvar3f tremor_water_rip18=0 0 -100
+!!cvar3f tremor_water_rip19=0 0 -100
+!!cvar3f tremor_water_rip20=0 0 -100
+!!cvar3f tremor_water_rip21=0 0 -100
+!!cvar3f tremor_water_rip22=0 0 -100
+!!cvar3f tremor_water_rip23=0 0 -100
+!!cvarf tremor_water_ripz0=4
+!!cvarf tremor_water_ripz1=4
+!!cvarf tremor_water_ripz2=4
+!!cvarf tremor_water_ripz3=4
+!!cvarf tremor_water_ripz4=4
+!!cvarf tremor_water_ripz5=4
+!!cvarf tremor_water_ripz6=4
+!!cvarf tremor_water_ripz7=4
+!!cvarf tremor_water_ripz8=4
+!!cvarf tremor_water_ripz9=4
+!!cvarf tremor_water_ripz10=4
+!!cvarf tremor_water_ripz11=4
+!!cvarf tremor_water_ripz12=4
+!!cvarf tremor_water_ripz13=4
+!!cvarf tremor_water_ripz14=4
+!!cvarf tremor_water_ripz15=4
+!!cvarf tremor_water_ripz16=4
+!!cvarf tremor_water_ripz17=4
+!!cvarf tremor_water_ripz18=4
+!!cvarf tremor_water_ripz19=4
+!!cvarf tremor_water_ripz20=4
+!!cvarf tremor_water_ripz21=4
+!!cvarf tremor_water_ripz22=4
+!!cvarf tremor_water_ripz23=4
+// rect = minx miny maxy maxx; the sky blend takes the cvar slot the separate maxx used to hold
+// (FTE's GLSL program cvar table is capped at 64 entries)
 !!cvar4f tremor_water_rect=0 0 0 0
 !!cvarf tremor_water_rectz=0
 !!cvardf r_tremor_water_detail=2
@@ -88,8 +110,8 @@
 //               (tremor_water_sparkle), screen-space refraction of the scene behind
 //               above-water pixels, on ALL water (terrain plane, town fountain, mines pool),
 //               and geometric wave displacement in a local tessellated patch (world-aligned
-//               32-unit grid covering a 2048-unit radius around the player, with the swells
-//               fixed to world space and fading to zero within 2048 units) on the terrain plane
+//               32-unit grid covering a 1024-unit radius around the player, with the swells
+//               fixed to world space and fading to zero within 1024 units) on the terrain plane
 //               (tremor_water_wave), skybox reflection                              ~19 reads
 //               (the default)
 //
@@ -116,7 +138,7 @@
 // Player wakes (High, all water): cl_water.qc drops ripple emitters where players move
 // through the water (every 18 units travelled, on entry, and slowly while treading water) into
 // 24 cvars, tremor_water_rip0..23 = "x y birth" on the tremor_water_time clock (cltime modulo an
-// hour), surfz packed in .w, which height-gates each ring
+// hour), plus tremor_water_ripz0..23 = estimated surface height, which height-gates each ring
 // to its own surface. Each expands here into a fading ring that bends the normal and adds a
 // little foam on its front, so a swimmer leaves a V-less trail of overlapping rings behind
 // them. Below High the code is compiled out and CSQC stops feeding the cvars: zero cost.
@@ -161,31 +183,54 @@ uniform float cvar_tremor_water_phase;	// wave scroll phase, seconds, accumulate
 uniform float cvar_tremor_water_foamphase;	// foam-line phase, seconds, accumulated by cl_water.qc
 uniform float cvar_tremor_water_time;	// wake clock, cltime modulo an hour (cl_water.qc)
 uniform vec3 cvar_tremor_water_wavecenter;	// xy centre of the local wave mask, the player (cl_water.qc)
-uniform float cvar_tremor_water_waveradius; // patch radius cl_water.qc actually drew (2048; default 1024 = pre-2048 csprogs, so a stale build fades inside its own patch instead of a hard square edge)
-uniform vec4 cvar_tremor_water_rip0; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip1; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip2; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip3; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip4; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip5; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip6; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip7; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip8; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip9; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip10; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip11; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip12; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip13; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip14; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip15; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip16; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip17; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip18; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip19; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip20; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip21; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip22; // x y birth surfz
-uniform vec4 cvar_tremor_water_rip23; // x y birth surfz
+uniform vec3 cvar_tremor_water_rip0;
+uniform vec3 cvar_tremor_water_rip1;
+uniform vec3 cvar_tremor_water_rip2;
+uniform vec3 cvar_tremor_water_rip3;
+uniform vec3 cvar_tremor_water_rip4;
+uniform vec3 cvar_tremor_water_rip5;
+uniform vec3 cvar_tremor_water_rip6;
+uniform vec3 cvar_tremor_water_rip7;
+uniform vec3 cvar_tremor_water_rip8;
+uniform vec3 cvar_tremor_water_rip9;
+uniform vec3 cvar_tremor_water_rip10;
+uniform vec3 cvar_tremor_water_rip11;
+uniform vec3 cvar_tremor_water_rip12;
+uniform vec3 cvar_tremor_water_rip13;
+uniform vec3 cvar_tremor_water_rip14;
+uniform vec3 cvar_tremor_water_rip15;
+uniform vec3 cvar_tremor_water_rip16;
+uniform vec3 cvar_tremor_water_rip17;
+uniform vec3 cvar_tremor_water_rip18;
+uniform vec3 cvar_tremor_water_rip19;
+uniform vec3 cvar_tremor_water_rip20;
+uniform vec3 cvar_tremor_water_rip21;
+uniform vec3 cvar_tremor_water_rip22;
+uniform vec3 cvar_tremor_water_rip23;
+uniform float cvar_tremor_water_ripz0;
+uniform float cvar_tremor_water_ripz1;
+uniform float cvar_tremor_water_ripz2;
+uniform float cvar_tremor_water_ripz3;
+uniform float cvar_tremor_water_ripz4;
+uniform float cvar_tremor_water_ripz5;
+uniform float cvar_tremor_water_ripz6;
+uniform float cvar_tremor_water_ripz7;
+uniform float cvar_tremor_water_ripz8;
+uniform float cvar_tremor_water_ripz9;
+uniform float cvar_tremor_water_ripz10;
+uniform float cvar_tremor_water_ripz11;
+uniform float cvar_tremor_water_ripz12;
+uniform float cvar_tremor_water_ripz13;
+uniform float cvar_tremor_water_ripz14;
+uniform float cvar_tremor_water_ripz15;
+uniform float cvar_tremor_water_ripz16;
+uniform float cvar_tremor_water_ripz17;
+uniform float cvar_tremor_water_ripz18;
+uniform float cvar_tremor_water_ripz19;
+uniform float cvar_tremor_water_ripz20;
+uniform float cvar_tremor_water_ripz21;
+uniform float cvar_tremor_water_ripz22;
+uniform float cvar_tremor_water_ripz23;
 uniform vec4 cvar_tremor_water_rect; // BSP water rect minx miny maxy maxx (cl_water.qc)
 uniform float cvar_tremor_water_rectz;
 
@@ -197,16 +242,16 @@ varying vec4 refr_clip;	// clip-space position for the refracted screen sample
 
 #ifdef WAVE
 // ---- local geometric wave patch (High only, tremor_water_wave) --------------------------------
-// cl_water.qc draws this material over a world-aligned grid covering at least a 2048-unit radius
+// cl_water.qc draws this material over a world-aligned grid covering at least a 1024-unit radius
 // around the player, 32-unit cells displaced here in the vertex shader. The swells are evaluated
 // in world space (so they stay fixed to the water as the player moves); only the radial mask
-// follows the player and fades both displacement and analytic normal to zero by 2048 units.
+// follows the player and fades both displacement and analytic normal to zero by 1024 units.
 // Displacement also fades out in shallows using the terrain height texture, so crests don't lift
 // the plane through the shoreline. Temporal rates are integer cycles per 1000 accumulated phase
 // units (cl_water.qc wraps the phase at 1000), so speed changes and the phase wrap never make
 // the waves jump. Keep these in sync with cl_water.qc.
-// Radius comes from cl_water.qc (tremor_water_waveradius) so shader and patch size can never
-// disagree: a stale csprogs drawing the old 1024 patch gets a 1024 fade, not a hard edge.
+#define WATER_WAVE_RADIUS 1024.0
+#define WATER_WAVE_FADE_START 840.0
 #define WATER_PLANE_Z 4.0
 #define WATER_WAVE_SHORE_LO 1.0
 #define WATER_WAVE_SHORE_HI 16.0
@@ -223,8 +268,7 @@ vec3 water_wave(vec2 p)
 {
 	vec2 d = p - cvar_tremor_water_wavecenter.xy;
 	float r = length(d);
-	float radius = max(cvar_tremor_water_waveradius, 1.0);
-	float mask = 1.0 - smoothstep(radius * 0.82, radius, r);
+	float mask = 1.0 - smoothstep(WATER_WAVE_FADE_START, WATER_WAVE_RADIUS, r);
 	if (mask <= 0.0)
 		return vec3(0.0);
 	mask *= mask;
@@ -621,30 +665,30 @@ void main ()
 	if (dist < 1700.0)
 	{
 		vec3 wake = vec3(0.0);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip0.xyz, cvar_tremor_water_rip0.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip1.xyz, cvar_tremor_water_rip1.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip2.xyz, cvar_tremor_water_rip2.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip3.xyz, cvar_tremor_water_rip3.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip4.xyz, cvar_tremor_water_rip4.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip5.xyz, cvar_tremor_water_rip5.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip6.xyz, cvar_tremor_water_rip6.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip7.xyz, cvar_tremor_water_rip7.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip8.xyz, cvar_tremor_water_rip8.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip9.xyz, cvar_tremor_water_rip9.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip10.xyz, cvar_tremor_water_rip10.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip11.xyz, cvar_tremor_water_rip11.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip12.xyz, cvar_tremor_water_rip12.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip13.xyz, cvar_tremor_water_rip13.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip14.xyz, cvar_tremor_water_rip14.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip15.xyz, cvar_tremor_water_rip15.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip16.xyz, cvar_tremor_water_rip16.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip17.xyz, cvar_tremor_water_rip17.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip18.xyz, cvar_tremor_water_rip18.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip19.xyz, cvar_tremor_water_rip19.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip20.xyz, cvar_tremor_water_rip20.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip21.xyz, cvar_tremor_water_rip21.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip22.xyz, cvar_tremor_water_rip22.w, cvar_tremor_water_time);
-		wake += water_wake(p, wpos.z, cvar_tremor_water_rip23.xyz, cvar_tremor_water_rip23.w, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip0, cvar_tremor_water_ripz0, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip1, cvar_tremor_water_ripz1, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip2, cvar_tremor_water_ripz2, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip3, cvar_tremor_water_ripz3, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip4, cvar_tremor_water_ripz4, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip5, cvar_tremor_water_ripz5, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip6, cvar_tremor_water_ripz6, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip7, cvar_tremor_water_ripz7, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip8, cvar_tremor_water_ripz8, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip9, cvar_tremor_water_ripz9, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip10, cvar_tremor_water_ripz10, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip11, cvar_tremor_water_ripz11, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip12, cvar_tremor_water_ripz12, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip13, cvar_tremor_water_ripz13, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip14, cvar_tremor_water_ripz14, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip15, cvar_tremor_water_ripz15, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip16, cvar_tremor_water_ripz16, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip17, cvar_tremor_water_ripz17, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip18, cvar_tremor_water_ripz18, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip19, cvar_tremor_water_ripz19, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip20, cvar_tremor_water_ripz20, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip21, cvar_tremor_water_ripz21, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip22, cvar_tremor_water_ripz22, cvar_tremor_water_time);
+		wake += water_wake(p, wpos.z, cvar_tremor_water_rip23, cvar_tremor_water_ripz23, cvar_tremor_water_time);
 		float wake_fade = 1.0 - smoothstep(900.0, 1700.0, dist);
 		slope += wake.xy * wake_fade;
 		wake_foam = clamp(wake.z, 0.0, 1.0) * wake_fade;
@@ -741,10 +785,7 @@ void main ()
 		float shoredist = water_shoredist(p);
 		float depth = 1000.0;
 		if (shoredist < 64.0)
-			// undisplaced plane height, not wpos.z: at High the wave patch displaces wpos.z
-			// by up to +-10, and a trough in the shallows would push depth <= 0 and punch a
-			// square hole in the water via the soft-edge alpha below
-			depth = WATER_PLANE_Z - water_ground(p);
+			depth = wpos.z - water_ground(p);
 #else
 		// BSP water: no baked shore texture (that is Elderfen terrain only, and would be
 		// wrong in the mines / at the town fountain). cl_water.qc instead gives the known
@@ -777,11 +818,6 @@ void main ()
 		float band_boost = band_mid * band_graze * band_sun * (1.0 - rough * 0.6);
 		col = mix(col, sky * 1.18 + light * 0.08, band_boost * 0.35 * band_amt);
 		alpha = mix(alpha, 1.0, band_boost * 0.25 * band_amt);
-		// Horizon blend: far water fades into the horizon colour and goes opaque, so the
-		// plane's far edge never shows as a hard line against the skybox.
-		float horizon_fade = smoothstep(7000.0, 22000.0, dist);
-		col = mix(col, horizon, horizon_fade);
-		alpha = mix(alpha, 1.0, horizon_fade);
 #ifdef HQ_SHORE_FX
 		alpha *= 1.0 - 0.4 * shallow * (1.0 - fresnel);
 #endif

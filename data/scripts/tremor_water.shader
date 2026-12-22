@@ -26,7 +26,7 @@
 //   r_tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
 //
 // High only: cl_water.qc draws a local tessellated water patch (world-aligned 32-unit grid,
-// vertex-displaced geometric waves, radius 2048 around the player; main view only) with
+// vertex-displaced geometric waves, radius 1024 around the player; main view only) with
 // tremor_water_wave. The rest of the terrain plane stays the flat 8x8 grid, so the wave cost is
 // confined to the player's neighbourhood. Swell height, speed, analytic normals and storm-crest
 // foam scale with tremor_water_wave, which follows the wind and weather (cl_water.qc); every
@@ -149,9 +149,6 @@ if r_tremor_water_detail > 0
 	}
 endif
 }
-
-
-
 
 // BSP water (town1.bsp, mines.bsp). Uses the BSP's own texture for the colour.
 // One-sided: Quake BSP water already has faces for both sides.

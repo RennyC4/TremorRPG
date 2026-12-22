@@ -10,7 +10,7 @@ Settings > Water Detail sets r_tremor_water_detail:
                shallows, a soft edge where the water meets the ground, and a subtle skybox
                reflection
   High    (2)  Medium + fine ripples near the camera, rain ripples, player wake ripples, distant
-               sun/moon sparkle, geometric waves in a 2048-unit patch around the player, and
+               sun/moon sparkle, geometric waves in a 1024-unit patch around the player, and
                screen-space refraction of the scene behind the water (the default)
 The skybox reflection samples the engine's reflectcube cubemap (the same one the skybox draws), so
 it costs one cubemap read and no extra scene render. That is the map's skyworld cubemap

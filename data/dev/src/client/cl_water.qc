@@ -10,7 +10,6 @@
 //
 
 var float autocvar_tremor_water_auto = 1;
-var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 default, 2 strong
 
 // The terrain water plane. world.hmp has water at exactly this height in every section
 // (_defaultwaterheight 4, and every .hms section stores 4), so it is one flat plane.
@@ -23,13 +22,11 @@ var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 
 // High water detail adds geometric waves in a local tessellated patch around the player.
 // The patch follows the player but its vertices sit on a fixed world grid (WATER_WAVE_CELL
 // units), so the mesh doesn't slide over the world-anchored wave field as the player walks.
-// It is made large enough to contain the whole 2048-unit wave radius; the shader fades the
-// displacement and normals to zero by 2048 units from the player, and the flat boundary meets the
+// It is made large enough to contain the whole 1024-unit wave radius; the shader fades the
+// displacement and normals to zero by 1024 units from the player, and the flat boundary meets the
 // coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
 #define WATER_WAVE_RADIUS 1024
-#define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates (1024 radius:
-                                // 4096 quads. 2048 radius overran engine polygon batching at
-                                // 32-unit cells and was reverted 2026-12-22)
+#define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
 // because this file is compiled first and uses them.
@@ -50,8 +47,8 @@ float water_phase;          // wave scroll phase, seconds (tremor_water_phase: s
 
 // Player wake ripples (High water detail only, all water: terrain plane, town fountain,
 // mines pool): a ring buffer of ripple emitters fed to the shader through cvars,
-// tremor_water_rip0..23 = "x y birth surfz" (birth on the tremor_water_time clock, cltime modulo
-// an hour; surfz = estimated surface height there, packed into .w to save shader cvar slots), which height-gates
+// tremor_water_rip0..23 = "x y birth" (birth on the tremor_water_time clock, cltime modulo
+// an hour) plus tremor_water_ripz0..23 = estimated surface height there, which height-gates
 // each ring to its own surface. CSQC drops an emitter every WATER_WAKE_STEP units a player
 // travels through the water (local and remote players alike: classname "player" entities,
 // waterlevel is networked), plus one on entry and a slow one while treading water. The shader
@@ -93,8 +90,6 @@ float water_envmap_set;     // FALSE until VF_ENVMAP has been cleared for this w
 // skips the cubemap samples entirely, so a loading/missing cubemap never shows.
 #define WATER_REFL_FADE 0.9     // seconds to get half way to the target weight
 
-string water_rect_model; // world.model the BSP shore rect was last fed for (Water_RectUpdate)
-
 void() Water_Init =
 {
 	// The shader registers these too, whichever runs first wins with the same defaults.
@@ -111,22 +106,17 @@ void() Water_Init =
 	registercvar("tremor_water_foamphase", "0");
 	registercvar("tremor_water_time", "0");
 	registercvar("tremor_water_wavecenter", "0 0 0"); // xy of the local wave patch (the player)
-	registercvar("tremor_water_waveradius", "1024"); // set to WATER_WAVE_RADIUS when the patch draws; shader default matches old builds
 	{
 		float i;
 		for (i = 0; i < WATER_WAKE_COUNT; i++)
 		{
-			registercvar(sprintf("tremor_water_rip%g", i), "0 0 -100 4"); // x y birth surfz
+			registercvar(sprintf("tremor_water_rip%g", i), "0 0 -100");
+			registercvar(sprintf("tremor_water_ripz%g", i), "4");
 		}
 	}
 	registercvar("tremor_water_rect", "0 0 0 0"); // minx miny maxy maxx
 	registercvar("tremor_water_rectz", "0");
-	registercvar("tremor_underwater", "1"); // underwater screen effect: 0 off, 1 default, 2 strong
-	registercvar("tremor_underwater_amt", "0"); // eased 0..1, fed by Underwater_Draw
-	registercvar("tremor_underwater_wet", "0"); // camera droplets after surfacing, 1..0
-	registercvar("tremor_underwater_aspect", "1.777"); // width/height, for round bubbles/vignette
 	water_wake_next = 0;
-	water_rect_model = ""; // force Water_RectUpdate to re-feed the BSP shore rect after (re)init
 
 	water_snap = TRUE;
 	water_next_write = 0;
@@ -169,24 +159,6 @@ static void(string material, float x0, float y0, float x1, float y1) Water_Plane
 	R_EndPolygon();
 };
 
-// One flat water rectangle, subdivided into <=4096-unit quads. A single huge quad
-// (the outer plane rects are up to 32768 units across) gets clipped/interpolated badly
-// at grazing angles and the distant water simply vanishes, leaving skybox at the horizon;
-// 4096 quads are what the flat Medium plane uses and they draw correctly.
-static void(string material, float x0, float y0, float x1, float y1) Water_PlaneRect =
-{
-	float sx, sy, ex, ey;
-	for (sy = y0; sy < y1; sy += 4096)
-	{
-		ey = min(sy + 4096, y1);
-		for (sx = x0; sx < x1; sx += 4096)
-		{
-			ex = min(sx + 4096, x1);
-			Water_PlaneQuad(material, sx, sy, ex, ey);
-		}
-	}
-};
-
 // Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
 // for every view that should show water. local_waves adds the High-only tessellated wave patch
 // around the player; the minimap passes FALSE and keeps the flat plane.
@@ -210,7 +182,6 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			float py = vPlayerOrigin_y;
 			// The shader's radial wave mask follows the player (the patch itself is world-aligned).
 			cvar_set("tremor_water_wavecenter", sprintf("%.2f %.2f 0", px, py));
-			cvar_set("tremor_water_waveradius", sprintf("%g", WATER_WAVE_RADIUS)); // shader fade matches the patch actually drawn
 			float cell = WATER_WAVE_CELL;
 			float ix0 = floor((px - WATER_WAVE_RADIUS) / cell);
 			float ix1 = ceil((px + WATER_WAVE_RADIUS) / cell);
@@ -220,24 +191,18 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			float gy0 = iy0 * cell, gy1 = iy1 * cell;
 			float nx = ix1 - ix0;
 			float ny = iy1 - iy0;
-			float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS * 2; // 32768: plane edge past the horizon band
+			float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS;
 			float ox0 = min(centre_x, px) - outer;
 			float ox1 = max(centre_x, px) + outer;
 			float oy0 = min(centre_y, py) - outer;
 			float oy1 = max(centre_y, py) + outer;
 
 			// Four flat rectangles around the patch square (no overlap, no hole).
-			Water_PlaneRect("tremor_water_plane", ox0, oy0, ox1, gy0);
-			Water_PlaneRect("tremor_water_plane", ox0, gy1, ox1, oy1);
-			Water_PlaneRect("tremor_water_plane", ox0, gy0, gx0, gy1);
-			Water_PlaneRect("tremor_water_plane", gx1, gy0, ox1, gy1);
+			Water_PlaneQuad("tremor_water_plane", ox0, oy0, ox1, gy0);
+			Water_PlaneQuad("tremor_water_plane", ox0, gy1, ox1, oy1);
+			Water_PlaneQuad("tremor_water_plane", ox0, gy0, gx0, gy1);
+			Water_PlaneQuad("tremor_water_plane", gx1, gy0, ox1, gy1);
 
-			// R_BeginPolygon per cell, deliberately: the engine flushes a polygon batch at
-			// 32768 verts (pr_csqc.c PF_R_PolygonEnd) and the flush clears its current shader,
-			// so every later R_EndPolygon without a fresh Begin silently drops its quad.
-			// One Begin for the whole 2048 patch (~16k cells, 64k verts) therefore drew only
-			// the first half and left a hard square edge. Begin per cell is cheap: the engine
-			// only re-specifies state when the shader actually changes.
 			for (y = 0; y < ny; y++)
 			{
 				y0 = gy0 + y * cell;
@@ -266,12 +231,13 @@ void(vector centre, float local_waves) Water_DrawPlane =
 	}
 };
 
-// Feed the shader the known BSP water rect for this map (see the note above). Written every
-// frame, deliberately: two cvar_sets are nothing next to the phase cvars Water_Update already
-// writes per frame, and a cache here can go stale across map changes / re-inits and silently
-// kill BSP shore foam while everything else keeps working.
+// Feed the shader the known BSP water rect for this map (see the note above). Cheap string
+// compares, only writes cvars when the map actually changes.
+string water_rect_model;
 static void() Water_RectUpdate =
 {
+	if (world.model == water_rect_model)
+		return;
 	water_rect_model = world.model;
 	if (substring(world.model, -3, 3) == "hmp")
 	{	// town fountain surface (world coords): minx miny maxy maxx
@@ -346,7 +312,8 @@ static void() Water_ReflectionUpdate =
 static void(vector org, float surfz, float now) Water_WakeSpawn =
 {
 	cvar_set(sprintf("tremor_water_rip%g", water_wake_next),
-		sprintf("%.1f %.1f %.3f %.1f", org_x, org_y, now, surfz));
+		sprintf("%.1f %.1f %.3f", org_x, org_y, now));
+	cvar_set(sprintf("tremor_water_ripz%g", water_wake_next), sprintf("%.1f", surfz));
 	water_wake_next += 1;
 	if (water_wake_next >= WATER_WAKE_COUNT)
 		water_wake_next = 0;
@@ -571,66 +538,4 @@ void() Water_Update =
 		water_wave_w = water_wave;
 	}
 	water_snap = FALSE;
-};
-
-
-// ---- Underwater screen effect (glsl/tremor_underwater.glsl) ----------------------------------
-// Metal Gear Solid 2 style: while the player (or camera) is under water the finished 3D view is redrawn
-// through a fullscreen quad that samples $currentrender (the same framebuffer copy the High
-// water refraction uses) with a slow two-layer wobble, a slight blur, a teal grade, a vignette,
-// caustic shimmer from above and a few rising bubbles. Surfacing leaves camera droplets that
-// streak and fade over ~1.6 s (the other MGS2 tell). Drawn after the god rays and before the
-// plaques/HUD, so the HUD stays crisp and project() is untouched. tremor_underwater 0 turns it
-// all off (the engine's own v_cshift_water tint still applies, as before).
-float underwater_amt;       // eased 0..1, how submerged the effect is
-float underwater_wet;       // 1 on surfacing, decays to 0 (droplets)
-float underwater_was_deep;  // amt got high enough that surfacing should leave droplets
-
-void(float width, float height) Underwater_Draw =
-{
-	float strength = bound(0, autocvar_tremor_underwater, 2);
-	float target = 0;
-	if (strength > 0 && getstatf(STAT_HEALTH) > 0)
-	{
-		// The PLAYER being under is the trigger (waterlevel 3 = head under, networked and
-		// authoritative); the camera contents are a bonus for first-person dips where the
-		// head is not quite under. Camera-only detection missed most third-person dives:
-		// the camera sits 100 back and 20 up, often still above the surface.
-		if (localplayer && localplayer.waterlevel >= 3)
-			target = 1;
-		else if (pointcontents(getproperty(VF_ORIGIN)) == CONTENT_WATER)
-			target = 1;
-	}
-	float dt = bound(0, frametime, 0.25);
-	// ease in a touch slower than out: dipping under reads as sinking in, surfacing as a blink
-	float rate = (target > underwater_amt) ? 5 : 9;
-	underwater_amt += (target - underwater_amt) * min(1, dt * rate);
-	if (fabs(target - underwater_amt) < 0.002)
-		underwater_amt = target;
-	if (underwater_amt > 0.6)
-		underwater_was_deep = TRUE;
-	if (!target && underwater_was_deep && underwater_amt < 0.35)
-	{	// just broke the surface after a real dive: droplets on the camera
-		underwater_wet = 1;
-		underwater_was_deep = FALSE;
-	}
-	if (target)
-		underwater_wet = 0; // back under: the lens is just wet everywhere again
-	else if (underwater_wet > 0)
-		underwater_wet = max(0, underwater_wet - dt / 1.6);
-
-	if (underwater_amt <= 0.003 && underwater_wet <= 0.003)
-		return;
-	if (width < 1 || height < 1)
-		return;
-	cvar_set("tremor_underwater_amt", sprintf("%.3f", underwater_amt * strength));
-	cvar_set("tremor_underwater_wet", sprintf("%.3f", underwater_wet));
-	cvar_set("tremor_underwater_aspect", sprintf("%.4f", width / height));
-	// texcoords match $currentrender's UV (origin bottom-left), screen coords are y-down
-	R_BeginPolygon("tremor_underwater", 0, TRUE);
-	R_PolygonVertex([0, 0, 0], [0, 1, 0], '1 1 1', 1);
-	R_PolygonVertex([width, 0, 0], [1, 1, 0], '1 1 1', 1);
-	R_PolygonVertex([width, height, 0], [1, 0, 0], '1 1 1', 1);
-	R_PolygonVertex([0, height, 0], [0, 0, 0], '1 1 1', 1);
-	R_EndPolygon();
 };
