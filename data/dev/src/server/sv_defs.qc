@@ -2296,6 +2296,7 @@ const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_
 .float stamina_exhausted; // hit 0: regen halved until back to 30
 .float sprinting; // shift held (CSEv_Sprint_f)
 .float sprint_drain_finished;
+.float sprint_attack; // latched at swing start: +15% melee damage
 .float pvp; // player is flagged for pvp
 .float pvpenable_finished; // auto-flag for pvp
 .float pvpenable_count; // counter for saving

@@ -1347,6 +1347,7 @@ void() CSEv_User_StartAttack_ =
         self.attack_event_fired = FALSE;
         self.attack_event_next = time;
         self.airmelee_bonus = FALSE; // re-latched below only for a real air-melee swing
+        self.sprint_attack = (self.sprinting && self.maxspeed > 200); // momentum bonus latch
         // A new swing supersedes any counter-hit grace left from a previous counter.
         self.stepcounter_hit_finished = 0;
         self.stepcounter_attack_active = FALSE;
@@ -1565,8 +1566,8 @@ void() PlayerPreThink =
 			self.maxspeed = 1;
 		else
 		{
-			if (self.maxspeed != 225 && !self.crouch)
-				self.maxspeed = 225;
+			if (self.maxspeed != 200 && !self.crouch)
+				self.maxspeed = 200; // walk (was 225; sprint 300 is now 1.5x)
 			if (self.sprinting && !self.crouch && !self.blocking && self.stamina > 0 && (self.flags & FL_ONGROUND))
 			{
 				// Forward-only (DS-style): velocity mostly along facing.
@@ -2098,7 +2099,7 @@ void() PlayerPostThink_Game =
 	if (self.stamina >= 30)
 		self.stamina_exhausted = FALSE;
 	// sprint drain
-	if (self.sprinting && self.maxspeed > 225 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
+	if (self.sprinting && self.maxspeed > 200 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
 	{
 		self.stamina = max(0, self.stamina - 1); // ~8/s
 		self.stamina_spend_finished = time + 0.6;

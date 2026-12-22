@@ -609,6 +609,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // parry check below, so a parried jump hit does not burn the window.
     if (jump_bonus)
         damage *= 1.75;
+    if (self.classname == "player" && self.sprint_attack)
+        damage *= 1.15; // sprint attack: momentum bonus, latched at swing start
 
     // Block / Parry logic
     // -------------------------------
