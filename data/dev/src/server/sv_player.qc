@@ -5,7 +5,20 @@
 float(entity ePVEnt, float flChanged) Player_SendEntity;
 .float sparm_read_pending;
 
-void() ClientConnect = {SpinDown_ClientJoined();}; // sv_spindown.qc
+void(entity pl) SendMOTD =
+{
+	// MOTD + holiday event line, sent on connect so the LOGIN screen
+	// shows it (not just after entering the world).
+	msg_entity = pl;
+	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+	WriteByte(MSG_MULTICAST, CSQC_MOTD);
+	string fullmotd = motd;
+	if (Holiday_Multiplier() > 1)
+		fullmotd = strcat(motd, "\n^3Holiday event: ", holiday_name, "! +", ftos(bound(0, cvar("tremor_sv_holiday_bonus"), 4) * 100), "% EXP and gold.^7\n");
+	WriteString(MSG_MULTICAST, fullmotd);
+	multicast(pl.origin, MULTICAST_ONE_R);
+};
+void() ClientConnect = {SpinDown_ClientJoined(); SendMOTD(self);}; // sv_spindown.qc
 float(entity player) NPC_PlayerNear;
 void(entity npc, entity player, float farewell) NPC_PlayVoice;
 
@@ -2719,15 +2732,7 @@ void() PutClientInServer =
 	else
 		PlayerSpawn(0);
 
-	// Send MOTD on user entry to CSQC
-	msg_entity = self;
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_MOTD);
-	string fullmotd = motd;
-	if (Holiday_Multiplier() > 1)
-		fullmotd = strcat(motd, "\n^3Holiday event: ", holiday_name, "! +", ftos(bound(0, cvar("tremor_sv_holiday_bonus"), 4) * 100), "% EXP and gold.^7\n");
-	WriteString(MSG_MULTICAST, fullmotd);
-	multicast(self.origin, MULTICAST_ONE_R);
+	SendMOTD(self); // refresh on entry (holiday may have rolled over)
 
 	// Send time of day to players CSQC
 	msg_entity = self;
