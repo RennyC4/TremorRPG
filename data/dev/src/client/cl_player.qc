@@ -224,7 +224,7 @@ void() Skeleton_ObjectDraw =
 		{
 			float spd = vlen([self.velocity_x, self.velocity_y, 0]);
 			if (spd > 205)
-				self.frame1time += frametime * (spd / 200 - 1) * 0.85;
+				self.frame1time += frametime * (spd / 200 - 1) * 1.7; // sprint stride (1.85x cycle at 300)
 		}
 		Anim_PosePlayer(self); // legs and upper body can play separate clips
 		Anim_Orthonormalize(self); // undo matrix-lerp axis shrink before turn/lean/IK/tags
