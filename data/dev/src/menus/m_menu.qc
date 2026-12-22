@@ -145,6 +145,7 @@ name_command bindlist[] =
 	{ "Levitate Up", "+moveup" },
 	{ "Levitate Down", "+movedown" },
 	{ "Attack", "t_attack" },
+	{ "Sprint", "+sprint" },
 	{ "Jump / Dodge", "+t_jump" },
 	{ "Cast Magic", "cast" },
 	{ "Quick Menu: Skills", "show_character" },
