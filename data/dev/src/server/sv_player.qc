@@ -2163,10 +2163,15 @@ void() PlayerPostThink_Game =
 
 	if (self.flags & FL_ONGROUND)
 	{
-		if (self.inair_swing_sfx)
-			self.inair_swing_sfx = FALSE;
-		if (self.inair_wall_sfx)
-			self.inair_wall_sfx = FALSE;
+		// Not while a latched air swing is still owed its landing sweep: resetting
+		// here replayed the weapon sound (and wall FX) on touchdown.
+		if (self.airmelee_until <= time)
+		{
+			if (self.inair_swing_sfx)
+				self.inair_swing_sfx = FALSE;
+			if (self.inair_wall_sfx)
+				self.inair_wall_sfx = FALSE;
+		}
 		if (self.pressedJump)
 			self.pressedJump = FALSE;
 	}

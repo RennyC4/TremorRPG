@@ -519,6 +519,32 @@ void(float damage) Cast_Fireball =
 	fb.fireball_born = time;
 };
 
+void() set_dlight; // sv_misc.qc
+// Faint orange dynamic light flash on a burning target (each DoT tick, where the
+// flame particles draw). A short-lived set_dlight entity: same ENT_DLIGHT path as
+// the town torches, much smaller/dimmer, removed after a third of a second.
+void() Fireball_BurnLightThink =
+{
+	remove(self);
+};
+void(entity ent) Fireball_BurnLight =
+{
+	entity l = spawn();
+	l.classname = "set_dlight";
+	setorigin(l, ent.origin + '0 0 24');
+	l.color = '0.55 0.20 0.04'; // faint orange (town torch is 1 0.333 0 at lev 300)
+	l.light_lev = 150;
+	l.style = 1; // flicker
+	l.spawnflags = 0;
+	l.pflags = 0;
+	l.think = Fireball_BurnLightThink;
+	l.nextthink = time + 0.35;
+	entity oself = self;
+	self = l;
+	set_dlight();
+	self = oself;
+};
+
 void(entity ent) Fireball_OnFireTick =
 {
 	// "On Fire" DoT tick. Called from the player postthink (sv_player.qc) and the
@@ -542,6 +568,7 @@ void(entity ent) Fireball_OnFireTick =
 
 	DoDamage(ent, attacker, ent.onfire_damage, TRUE); // silent: no "You've taken" spam
 	pointparticles(PART_FIREBALL, ent.origin + '0 0 24');
+	Fireball_BurnLight(ent); // faint orange light with the tick flames
 	ent.onfire_tick = time + FIREBALL_DOT_TICK;
 
 	// A burn tick knocks a player off their seat at a bonfire

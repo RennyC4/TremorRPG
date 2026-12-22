@@ -446,8 +446,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         else if (self.attack_type == 3)
             sound(self, CHAN_WEAPON, "club1.wav", 1, ATTN_NORM);
     }
-    if (!(self.flags & FL_ONGROUND))
-        self.inair_swing_sfx = TRUE;
+    if (!(self.flags & FL_ONGROUND) || airmelee)
+        self.inair_swing_sfx = TRUE; // landing sweep included: one swing, one sound
 
 	if (trace_fraction == 1.0) // hit nothing
 	{
