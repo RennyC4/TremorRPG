@@ -563,84 +563,72 @@ void() TF_WindowGlow =
 	}
 };
 
-// Pigeons pecking around the fountain; flush when the player gets close,
-// circle once, land again.
+// Pigeons at the fountain (Quaternius CC0 model): peck/shuffle on the
+// ground, flush and circle when the player gets close, land again.
 #define TF_PIGEONS 7
-vector tf_pig_org[TF_PIGEONS];
-float tf_pig_state[TF_PIGEONS]; // 0 pecking, 1 flying
+entity tf_pig[TF_PIGEONS];
+float tf_pig_state[TF_PIGEONS]; // 0 ground, 1 flying
 float tf_pig_phase[TF_PIGEONS];
 float tf_pig_init;
 
 void() TF_Pigeons =
 {
-	if (!localplayer || dn_w_night > 0.6)
+	if (!localplayer || dn_w_night > 0.6 || !tf_active)
 		return;
 	float i;
 	if (!tf_pig_init)
 	{
 		tf_pig_init = TRUE;
+		precache_model("models/pigeon.glb");
 		for (i = 0; i < TF_PIGEONS; i++)
 		{
-			vector po = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
-			po_z = TF_GroundZ(po);
-			tf_pig_org[i] = po;
+			entity e = spawn();
+			e.classname = "pigeon";
+			e.solid = SOLID_NOT;
+			e.drawmask = MASK_ENGINE;
+			setmodel(e, "models/pigeon.glb");
+			e.origin = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
+			e.origin_z = TF_GroundZ(e.origin);
+			e.frame = frameforname(e.modelindex, "CharacterArmature|Idle");
+			tf_pig[i] = e;
 			tf_pig_phase[i] = TF_Rand(i * 9.3) * 6.28;
 		}
 	}
 	for (i = 0; i < TF_PIGEONS; i++)
 	{
-		vector org = tf_pig_org[i];
-		float dist = vlen(org - localplayer.origin);
+		entity e = tf_pig[i];
+		if (!e)
+			continue;
+		float dist = vlen(e.origin - localplayer.origin);
 		if (tf_pig_state[i] == 0 && dist < 150)
 			tf_pig_state[i] = 1;
-		float flap = 0;
 		if (tf_pig_state[i] == 1)
 		{
-			// circle the fountain, then land
 			tf_pig_phase[i] += frametime * 0.9;
 			vector home = TF_TOWN_CENTRE + [cos(tf_pig_phase[i]) * 260, sin(tf_pig_phase[i]) * 260, 190 + sin(time * 2 + i) * 24];
-			org += (home - org) * bound(0, frametime * 1.6, 1);
-			flap = sin(time * 18 + i * 2) * 7;
+			e.origin += (home - e.origin) * bound(0, frametime * 1.6, 1);
+			e.angles_y = tf_pig_phase[i] * (180 / M_PI) + 90;
+			e.frame1time += frametime * 2.2; // wingbeat-ish
 			if (dist > 420 && random() < frametime * 0.25)
 			{
 				tf_pig_state[i] = 0;
-				org = TF_TOWN_CENTRE + [(random() - 0.5) * 420, (random() - 0.5) * 420, 0];
-				org_z = TF_GroundZ(org);
+				e.origin = TF_TOWN_CENTRE + [(random() - 0.5) * 420, (random() - 0.5) * 420, 0];
+				e.origin_z = TF_GroundZ(e.origin);
 			}
 		}
 		else
 		{
-			// peck and shuffle
 			tf_pig_phase[i] += frametime * (0.6 + TF_Rand(i) * 0.5);
-			org_x += sin(tf_pig_phase[i] * 3.1) * 6 * frametime;
-			org_y += cos(tf_pig_phase[i] * 2.3) * 6 * frametime;
-			org_z = TF_GroundZ(org);
+			e.origin_x += sin(tf_pig_phase[i] * 3.1) * 6 * frametime;
+			e.origin_y += cos(tf_pig_phase[i] * 2.3) * 6 * frametime;
+			e.origin_z = TF_GroundZ(e.origin);
+			e.angles_y = tf_pig_phase[i] * 40;
+			e.frame1time += frametime;
 		}
-		tf_pig_org[i] = org;
-		if (dist > 1600)
-			continue;
-		float peck = 0;
-		if (tf_pig_state[i] == 0)
-			peck = max(0, sin(time * 3.4 + i * 1.7)) * 3;
-		vector col = '0.42 0.44 0.5';
-		if (i % 3 == 1) col = '0.6 0.58 0.55';
-		if (i % 3 == 2) col = '0.3 0.3 0.34';
-		col *= 0.4 + 0.6 * bound(0, dn_w_day + dn_w_dawn + dn_w_dusk, 1);
-		vector fwd = [cos(tf_pig_phase[i]), sin(tf_pig_phase[i]), 0];
-		vector side = [-fwd_y, fwd_x, 0];
-		vector body_c = org + '0 0 7';
-		// body + head + wings
-		TF_Quad(body_c - fwd * 7 - side * 3, body_c + fwd * 7 - side * 3,
-			body_c + fwd * 7 + side * 3, body_c - fwd * 7 + side * 3, col);
-		vector head = body_c + fwd * 8 + [0, 0, 4 - peck];
-		TF_Quad(head - side * 2, head + side * 2, head + side * 2 + '0 0 4', head - side * 2 + '0 0 4', col * 0.8);
-		if (tf_pig_state[i] == 1)
-		{
-			TF_Quad(body_c, body_c - fwd * 5 + side * 13 + [0, 0, flap],
-				body_c - fwd * 8 + side * 13 + [0, 0, flap], body_c - fwd * 3, col * 0.9);
-			TF_Quad(body_c, body_c - fwd * 3, body_c - fwd * 8 - side * 13 + [0, 0, flap],
-				body_c - fwd * 5 - side * 13 + [0, 0, flap], col * 0.9);
-		}
+		setorigin(e, e.origin);
+		if (dist < 1600)
+			Anim_Pose(e);
+		addentity(e);
 	}
 };
 
