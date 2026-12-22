@@ -223,9 +223,15 @@ void() Skeleton_ObjectDraw =
 	Skeleton_Animate();  // dodge rotation on top
 	if (self.classname == "player")
 	{
-		Anim_Lean(self); // bend the spine with the look pitch
-		Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
-		Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
+		if (self.waterlevel >= 2 && autocvar_tremor_swim > 0)
+			Anim_Swim(self); // procedural breaststroke/treading (cl_anim.qc)
+		else
+		{
+			Anim_Swim(self); // eases the swim pose out after leaving water
+			Anim_Lean(self); // bend the spine with the look pitch
+			Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
+			Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
+		}
 	}
 
 	// draw lantern

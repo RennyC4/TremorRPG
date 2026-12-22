@@ -2224,3 +2224,113 @@ void(entity e) Anim_HeadTrack =
 	Anim_TurnBone(s, e.headtrack_neck, pyaxis, -pitch * 0.4);
 	Anim_TurnBone(s, e.headtrack_head, pyaxis, -pitch * 0.6);
 };
+
+// ----------------------------------------------------------------------------
+// Procedural swimming (2026-12-22): no Swim clip on the player models, so
+// drive the Mixamo bones directly on top of the Idle pose. Body pitched
+// forward, breaststroke arm sweep, flutter kick, head up. Works on armor
+// pieces too (shared skeleton). Amount eases in/out with waterlevel so
+// entering/leaving water doesn't pop. Still = treading water (upright,
+// slow sculling); moving = full stroke, rate scales with speed.
+//   tremor_swim 1 = on (default), 0 = off
+// ----------------------------------------------------------------------------
+
+var float autocvar_tremor_swim = 1;
+
+.float swim_amt;    // 0..1 eased in-water amount
+.float swim_phase;  // stroke cycle phase, radians
+.float swim_model;  // modelindex the bones below were found for
+.float swim_hips;
+.float swim_spine;
+.float swim_neck;
+.float swim_larm;
+.float swim_rarm;
+.float swim_lfore;
+.float swim_rfore;
+.float swim_lleg;
+.float swim_rleg;
+.float swim_lshin;
+.float swim_rshin;
+.vector swim_lastorg;
+
+void(entity e) Anim_Swim =
+{
+	float s = e.skeletonindex;
+	if (!s || !e.modelindex)
+		return;
+
+	float target = 0;
+	if (autocvar_tremor_swim > 0 && e.waterlevel >= 2 && e.health > 0)
+		target = 1;
+	e.swim_amt += bound(-frametime * 2.5, target - e.swim_amt, frametime * 2.5);
+	if (e.swim_amt <= 0.01)
+	{
+		e.swim_lastorg = e.origin;
+		return;
+	}
+
+	if (e.swim_model != e.modelindex)
+	{
+		e.swim_model = e.modelindex;
+		e.swim_hips = skel_find_bone(s, "mixamorig:Hips");
+		e.swim_spine = skel_find_bone(s, "mixamorig:Spine1");
+		e.swim_neck = skel_find_bone(s, "mixamorig:Neck");
+		e.swim_larm = skel_find_bone(s, "mixamorig:LeftArm");
+		e.swim_rarm = skel_find_bone(s, "mixamorig:RightArm");
+		e.swim_lfore = skel_find_bone(s, "mixamorig:LeftForeArm");
+		e.swim_rfore = skel_find_bone(s, "mixamorig:RightForeArm");
+		e.swim_lleg = skel_find_bone(s, "mixamorig:LeftUpLeg");
+		e.swim_rleg = skel_find_bone(s, "mixamorig:RightUpLeg");
+		e.swim_lshin = skel_find_bone(s, "mixamorig:LeftLeg");
+		e.swim_rshin = skel_find_bone(s, "mixamorig:RightLeg");
+		e.swim_lastorg = e.origin;
+	}
+	if (!e.swim_hips || !e.swim_larm || !e.swim_rarm)
+		return; // not a Mixamo rig
+
+	// Horizontal speed from origin delta (works for remote players too)
+	vector d = e.origin - e.swim_lastorg;
+	e.swim_lastorg = e.origin;
+	float speed = 0;
+	if (frametime > 0)
+		speed = vlen([d_x, d_y, 0]) / frametime;
+	float moving = bound(0, speed / 120, 1); // 0 treading, 1 full stroke
+
+	e.swim_phase += frametime * (2.2 + moving * 3.2);
+	float ph = e.swim_phase;
+	float amt = e.swim_amt;
+	vector pitchaxis = '0 1 0'; // model faces +X; pitch is around Y
+	vector rollaxis = '1 0 0';
+
+	// Body pitch: near-horizontal when moving, upright-ish treading.
+	// Sign: negative around +Y tips the head forward/down (+X).
+	float body = -(18 + moving * 52) * amt;
+	Anim_TurnBone(s, e.swim_hips, pitchaxis, body * 0.65);
+	Anim_TurnBone(s, e.swim_spine, pitchaxis, body * 0.35);
+	// Head up out of the water
+	Anim_TurnBone(s, e.swim_neck, pitchaxis, -body * 0.55);
+	// Gentle roll with the stroke
+	Anim_TurnBone(s, e.swim_spine, rollaxis, sin(ph) * 6 * moving * amt);
+
+	// Breaststroke arms: reach forward overhead, sweep out and back,
+	// recover under the chest. Phase-shifted sine pair per axis.
+	float reach = (0.5 + 0.5 * sin(ph));        // 0..1 reach
+	float sweep = (0.5 + 0.5 * sin(ph - 1.2));  // lags the reach
+	float armpitch = (-30 - reach * 130) * amt; // arms up/forward at full reach
+	float armspread = (10 + sweep * 65) * amt;  // out to the sides on the sweep
+	Anim_TurnBone(s, e.swim_larm, pitchaxis, armpitch);
+	Anim_TurnBone(s, e.swim_rarm, pitchaxis, armpitch);
+	Anim_TurnBone(s, e.swim_larm, rollaxis, armspread);
+	Anim_TurnBone(s, e.swim_rarm, rollaxis, -armspread);
+	// Elbows bend on the pull, straighten on the reach
+	float elbow = (-15 - sweep * 55) * amt;
+	Anim_TurnBone(s, e.swim_lfore, pitchaxis, elbow);
+	Anim_TurnBone(s, e.swim_rfore, pitchaxis, elbow);
+
+	// Flutter kick: legs alternate, knees lag
+	float kick = (14 + moving * 16) * amt;
+	Anim_TurnBone(s, e.swim_lleg, pitchaxis, sin(ph * 2) * kick);
+	Anim_TurnBone(s, e.swim_rleg, pitchaxis, sin(ph * 2 + M_PI) * kick);
+	Anim_TurnBone(s, e.swim_lshin, pitchaxis, sin(ph * 2 - 0.7) * kick * 0.8);
+	Anim_TurnBone(s, e.swim_rshin, pitchaxis, sin(ph * 2 + M_PI - 0.7) * kick * 0.8);
+};
