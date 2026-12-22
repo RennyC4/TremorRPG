@@ -114,6 +114,9 @@ float(float scanx) Gamepad_LayerKey =
 	case K_GP_Y:
 		sendevent("PlayerShowQuestLog", "");
 		return TRUE;
+	case K_GP_LTHUMB: // LT+L3: crouch (L3 alone is sprint now)
+		sendevent("PlayerCrouch", "");
+		return TRUE;
 	case K_GP_MENU: // Start
 		sendevent("PlayerShowSocial", "");
 		return TRUE;
