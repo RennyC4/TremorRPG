@@ -27,7 +27,10 @@ var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 
 // displacement and normals to zero by 2048 units from the player, and the flat boundary meets the
 // coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
 #define WATER_WAVE_RADIUS 2048
-#define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates
+#define WATER_WAVE_CELL 64      // 64-unit cells: 2048 radius = 4096 quads, the same count the
+                                // working 1024/32 patch used. 32-unit cells at 2048 (16384 quads,
+                                // 65536 verts) overran engine polygon batching and left square holes
+                                // plus missing distant water, however the patch was split.
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
 // because this file is compiled first and uses them.
@@ -226,14 +229,7 @@ void(vector centre, float local_waves) Water_DrawPlane =
 				{
 					x0 = gx0 + x * cell;
 					x1 = x0 + cell;
-					// One material per quadrant: each quadrant is 64x64 cells = 16384 verts,
-					// the batch size the 1024 patch used. A single 65536-vert patch (2048
-					// radius) hits engine batch limits and leaves a square hole near the
-					// player; separate materials force separate batches under the limit.
-					if (y < ny / 2)
-						Water_PlaneQuad((x < nx / 2) ? "tremor_water_wave" : "tremor_water_wave2", x0, y0, x1, y1);
-					else
-						Water_PlaneQuad((x < nx / 2) ? "tremor_water_wave3" : "tremor_water_wave4", x0, y0, x1, y1);
+					Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
 				}
 			}
 			return;
