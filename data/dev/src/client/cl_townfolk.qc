@@ -71,7 +71,9 @@ vector TF_Waypoint(float i) =
 
 float(vector org) TF_GroundZ =
 {
-	traceline(org + '0 0 160', org - '0 0 320', TRUE, world);
+	// Start just above the feet, not high overhead: tracing from +160
+	// snapped folk on top of roofs/awnings they were walking under.
+	traceline(org + '0 0 40', org - '0 0 160', TRUE, world);
 	if (trace_fraction < 1)
 		return trace_endpos_z;
 	return org_z;
@@ -256,8 +258,16 @@ void(entity e) TF_Wander =
 		float rad = (want + off) * (M_PI / 180);
 		vector dir = [cos(rad), sin(rad), 0];
 		vector from = e.origin + '0 0 36';
-		tracebox(from, '-14 -14 -18', '14 14 18', from + dir * 56, TRUE, e);
-		if (trace_fraction >= 1)
+		tracebox(from, '-14 -14 -18', '14 14 18', from + dir * 72, TRUE, e);
+		float blocked = (trace_fraction < 1 || trace_startsolid);
+		if (!blocked)
+		{
+			// knee-height probe for low walls/stalls the waist probe passes over
+			from = e.origin + '0 0 14';
+			tracebox(from, '-14 -14 -10', '14 14 10', from + dir * 72, TRUE, e);
+			blocked = (trace_fraction < 1 || trace_startsolid);
+		}
+		if (!blocked)
 		{
 			steer = want + off;
 			break;
@@ -287,9 +297,23 @@ void(entity e) TF_Wander =
 	if (fabs(dyaw) < 60)
 	{
 		makevectors(e.angles);
-		e.origin += v_forward * (e.tf_speed * (1 + bound(0, weather_level, 1) * 0.7 + bound(0, storm_level, 1) * 0.5) * frametime); // hurry in rain/storm
+		vector next = e.origin + v_forward * (e.tf_speed * (1 + bound(0, weather_level, 1) * 0.7 + bound(0, storm_level, 1) * 0.5) * frametime); // hurry in rain/storm
+		float gz = TF_GroundZ(next);
+		if (gz > e.origin_z + 20)
+		{
+			// Step-up too tall (wall/ledge/roof edge): don't teleport up,
+			// pause and repath instead
+			e.tf_state = 1;
+			e.tf_sitting = FALSE;
+			e.tf_timer = time + 1 + random() * 3;
+			return;
+		}
+		e.origin = next;
+		// Ease down drops instead of snapping
+		e.origin_z = max(gz, e.origin_z - 260 * frametime);
+		if (e.origin_z < gz)
+			e.origin_z = gz;
 	}
-	e.origin_z = TF_GroundZ(e.origin);
 
 	if (e.frame != frameforname(e.modelindex, "Run"))
 	{
