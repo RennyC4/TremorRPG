@@ -832,16 +832,16 @@ void() settings_menu =
 	float width = size_x * 0.5 - 8 * 2;
 
 	cvar_slider([xpos, ypos], [width, 28], [0, 1], "volume", "Volume", "%.2f");
-	ypos += 30;
+	ypos += 27;
 	cvar_slider([xpos, ypos], [width, 28], [0, 1], "musicvolume", "Music Volume", "%.2f");
-	ypos += 30;
+	ypos += 27;
 
 	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Video", MENU_TEXT_1, 1, 0);
 	ypos += 14;
 	my_button("fs_btn", [xpos, ypos], [width, 18], "Fullscreen") ? localcmd("vid_fullscreen 2; vid_restart\n") : 0;
-	ypos += 20;
+	ypos += 19;
 	my_button("wn_btn", [xpos, ypos], [width, 18], "Windowed (resizable)") ? localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n") : 0;
-	ypos += 20;
+	ypos += 19;
 	my_button("tf_btn", [xpos, ypos], [width / 2, 18], "Texture Filtering") ? settings_texturefilter() : 0;
 
 	if (autocvar_gl_texturemode == "nll")
@@ -849,7 +849,7 @@ void() settings_menu =
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "On", MENU_TEXT_1, 1, 0);
 
-	ypos += 20;
+	ypos += 19;
 	my_button("mm_btn", [xpos, ypos], [width / 2, 18], "Mini-Map") ? settings_minimap() : 0;
 
 	if (autocvar_minimap == "off" || autocvar_minimap == "")
@@ -859,14 +859,14 @@ void() settings_menu =
 	if (autocvar_minimap == "full")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
 
-	ypos += 20;
+	ypos += 19;
 	my_button("tl_btn", [xpos, ypos], [width / 2, 18], "Lighting") ? settings_lighting() : 0;
 	if (autocvar_tremor_lighting == "simple" || autocvar_tremor_lighting == "")
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Simple", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
 
-	ypos += 20;
+	ypos += 19;
 	my_button("wd_btn", [xpos, ypos], [width / 2, 18], "Water Detail") ? settings_waterdetail() : 0;
 	float water_detail = settings_waterdetail_level();
 	if (water_detail == 0)
@@ -876,17 +876,17 @@ void() settings_menu =
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "High", MENU_TEXT_1, 1, 0);
 
-	ypos += 20;
+	ypos += 19;
 	my_button("dn_btn", [xpos, ypos], [width / 2, 18], "Damage Numbers") ? settings_damagenumbers() : 0;
 	if (autocvar_tremor_damagenumbers > 0)
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "On", MENU_TEXT_1, 1, 0);
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
 
-	ypos += 22;
+	ypos += 20;
 	settings_grassdistance([xpos, ypos], [width, 28]);
 
-	ypos += 30;
+	ypos += 27;
 	settings_framerate([xpos, ypos], [width, 28]);
 
 	ypos = 24;
