@@ -48,8 +48,8 @@ float water_phase;          // wave scroll phase, seconds (tremor_water_phase: s
 
 // Player wake ripples (High water detail only, all water: terrain plane, town fountain,
 // mines pool): a ring buffer of ripple emitters fed to the shader through cvars,
-// tremor_water_rip0..23 = "x y birth" (birth on the tremor_water_time clock, cltime modulo
-// an hour) plus tremor_water_ripz0..23 = estimated surface height there, which height-gates
+// tremor_water_rip0..23 = "x y birth surfz" (birth on the tremor_water_time clock, cltime modulo
+// an hour; surfz = estimated surface height there, packed into .w to save shader cvar slots), which height-gates
 // each ring to its own surface. CSQC drops an emitter every WATER_WAKE_STEP units a player
 // travels through the water (local and remote players alike: classname "player" entities,
 // waterlevel is networked), plus one on entry and a slow one while treading water. The shader
@@ -91,6 +91,8 @@ float water_envmap_set;     // FALSE until VF_ENVMAP has been cleared for this w
 // skips the cubemap samples entirely, so a loading/missing cubemap never shows.
 #define WATER_REFL_FADE 0.9     // seconds to get half way to the target weight
 
+string water_rect_model; // world.model the BSP shore rect was last fed for (Water_RectUpdate)
+
 void() Water_Init =
 {
 	// The shader registers these too, whichever runs first wins with the same defaults.
@@ -107,12 +109,12 @@ void() Water_Init =
 	registercvar("tremor_water_foamphase", "0");
 	registercvar("tremor_water_time", "0");
 	registercvar("tremor_water_wavecenter", "0 0 0"); // xy of the local wave patch (the player)
+	registercvar("tremor_water_waveradius", "1024"); // set to WATER_WAVE_RADIUS when the patch draws; shader default matches old builds
 	{
 		float i;
 		for (i = 0; i < WATER_WAKE_COUNT; i++)
 		{
-			registercvar(sprintf("tremor_water_rip%g", i), "0 0 -100");
-			registercvar(sprintf("tremor_water_ripz%g", i), "4");
+			registercvar(sprintf("tremor_water_rip%g", i), "0 0 -100 4"); // x y birth surfz
 		}
 	}
 	registercvar("tremor_water_rect", "0 0 0 0"); // minx miny maxy maxx
@@ -122,6 +124,7 @@ void() Water_Init =
 	registercvar("tremor_underwater_wet", "0"); // camera droplets after surfacing, 1..0
 	registercvar("tremor_underwater_aspect", "1.777"); // width/height, for round bubbles/vignette
 	water_wake_next = 0;
+	water_rect_model = ""; // force Water_RectUpdate to re-feed the BSP shore rect after (re)init
 
 	water_snap = TRUE;
 	water_next_write = 0;
@@ -187,6 +190,7 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			float py = vPlayerOrigin_y;
 			// The shader's radial wave mask follows the player (the patch itself is world-aligned).
 			cvar_set("tremor_water_wavecenter", sprintf("%.2f %.2f 0", px, py));
+			cvar_set("tremor_water_waveradius", sprintf("%g", WATER_WAVE_RADIUS)); // shader fade matches the patch actually drawn
 			float cell = WATER_WAVE_CELL;
 			float ix0 = floor((px - WATER_WAVE_RADIUS) / cell);
 			float ix1 = ceil((px + WATER_WAVE_RADIUS) / cell);
@@ -245,7 +249,6 @@ void(vector centre, float local_waves) Water_DrawPlane =
 
 // Feed the shader the known BSP water rect for this map (see the note above). Cheap string
 // compares, only writes cvars when the map actually changes.
-string water_rect_model;
 static void() Water_RectUpdate =
 {
 	if (world.model == water_rect_model)
@@ -324,8 +327,7 @@ static void() Water_ReflectionUpdate =
 static void(vector org, float surfz, float now) Water_WakeSpawn =
 {
 	cvar_set(sprintf("tremor_water_rip%g", water_wake_next),
-		sprintf("%.1f %.1f %.3f", org_x, org_y, now));
-	cvar_set(sprintf("tremor_water_ripz%g", water_wake_next), sprintf("%.1f", surfz));
+		sprintf("%.1f %.1f %.3f %.1f", org_x, org_y, now, surfz));
 	water_wake_next += 1;
 	if (water_wake_next >= WATER_WAKE_COUNT)
 		water_wake_next = 0;
