@@ -484,3 +484,192 @@ void() Townfolk_Emotes =
 		drawstring(scr, e.tf_emote, sz, '1 0.95 0.8', alpha, 0);
 	}
 };
+
+// ----------------------------------------------------------------------------
+// Town life extras (2026-12-22): window glow at night, folk reacting to
+// the player, pigeons at the fountain, swaying banners/laundry.
+// All vertex-colour quads through the bird shader (tremor_bird).
+// ----------------------------------------------------------------------------
+
+void(vector a, vector b, vector c, vector d, vector col) TF_Quad =
+{
+	R_BeginPolygon("tremor_bird", 0, FALSE);
+	R_PolygonVertex(a, '0 0 0', col, 1);
+	R_PolygonVertex(b, '0 0 0', col, 1);
+	R_PolygonVertex(c, '0 0 0', col, 1);
+	R_PolygonVertex(d, '0 0 0', col, 1);
+	R_EndPolygon();
+};
+
+// Warm window quads on shopfronts, lit by night weight. Positions are
+// town1.map local, offset from the shop NPC spots toward the street.
+void() TF_WindowGlow =
+{
+	float night = bound(0, dn_w_night + dn_w_dusk * 0.6, 1);
+	if (night <= 0.03)
+		return;
+	vector col = [1.0, 0.62, 0.25] * (night * 0.9);
+	float i;
+	for (i = 0; i < 8; i++)
+	{
+		vector spot;
+		float yaw;
+		if (i == 0) { spot = '330 300 90'; yaw = 200; }       // Keldran
+		else if (i == 1) { spot = '-1170 -620 90'; yaw = 320; } // Chadvar
+		else if (i == 2) { spot = '1240 -520 90'; yaw = 140; }  // Toliver
+		else if (i == 3) { spot = '700 -420 90'; yaw = 240; }   // Sarzac
+		else if (i == 4) { spot = '-100 520 110'; yaw = 250; }
+		else if (i == 5) { spot = '-620 340 110'; yaw = 330; }
+		else if (i == 6) { spot = '260 -180 110'; yaw = 130; }
+		else { spot = '-480 -340 110'; yaw = 40; }
+		vector c = TF_World(spot);
+		float flick = 0.92 + 0.08 * sin(time * 7 + i * 2.3);
+		vector cc = col * flick;
+		float rad = yaw * (M_PI / 180);
+		vector right = [-sin(rad), cos(rad), 0] * 26;
+		vector up = '0 0 34';
+		TF_Quad(c - right - up, c + right - up, c + right + up, c - right + up, cc);
+	}
+};
+
+// Swaying banners/laundry lines near the fountain: coloured cloth quads
+// on a sagging line, bottom edge swinging with the wind.
+void() TF_Banners =
+{
+	float i, j;
+	for (i = 0; i < 3; i++)
+	{
+		vector a, b;
+		if (i == 0) { a = TF_World('-520 420 190'); b = TF_World('80 460 190'); }
+		else if (i == 1) { a = TF_World('-560 -80 190'); b = TF_World('-40 -160 190'); }
+		else { a = TF_World('120 380 190'); b = TF_World('560 60 190'); }
+		for (j = 0; j < 6; j++)
+		{
+			float f0 = j / 6;
+			float f1 = (j + 0.8) / 6;
+			vector p0 = a + (b - a) * f0;
+			vector p1 = a + (b - a) * f1;
+			p0_z -= sin(f0 * M_PI) * 22;
+			p1_z -= sin(f1 * M_PI) * 22;
+			float sway = sin(time * 1.7 + j * 1.3 + i * 2.1) * (4 + bound(0, weather_level, 1) * 8);
+			vector dir = normalize(b - a);
+			vector side = [-dir_y, dir_x, 0];
+			vector col;
+			if ((j + i) % 3 == 0) col = '0.55 0.18 0.15';
+			else if ((j + i) % 3 == 1) col = '0.75 0.68 0.5';
+			else col = '0.2 0.3 0.5';
+			col *= 0.35 + 0.65 * bound(0, dn_w_day + dn_w_dawn + dn_w_dusk, 1);
+			TF_Quad(p0, p1, p1 + side * sway - '0 0 44', p0 + side * sway - '0 0 44', col);
+		}
+	}
+};
+
+// Pigeons pecking around the fountain; flush when the player gets close,
+// circle once, land again.
+#define TF_PIGEONS 7
+vector tf_pig_org[TF_PIGEONS];
+float tf_pig_state[TF_PIGEONS]; // 0 pecking, 1 flying
+float tf_pig_phase[TF_PIGEONS];
+float tf_pig_init;
+
+void() TF_Pigeons =
+{
+	if (!localplayer || dn_w_night > 0.6)
+		return;
+	float i;
+	if (!tf_pig_init)
+	{
+		tf_pig_init = TRUE;
+		for (i = 0; i < TF_PIGEONS; i++)
+		{
+			vector po = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
+			po_z = TF_GroundZ(po);
+			tf_pig_org[i] = po;
+			tf_pig_phase[i] = TF_Rand(i * 9.3) * 6.28;
+		}
+	}
+	for (i = 0; i < TF_PIGEONS; i++)
+	{
+		vector org = tf_pig_org[i];
+		float dist = vlen(org - localplayer.origin);
+		if (tf_pig_state[i] == 0 && dist < 150)
+			tf_pig_state[i] = 1;
+		float flap = 0;
+		if (tf_pig_state[i] == 1)
+		{
+			// circle the fountain, then land
+			tf_pig_phase[i] += frametime * 0.9;
+			vector home = TF_TOWN_CENTRE + [cos(tf_pig_phase[i]) * 260, sin(tf_pig_phase[i]) * 260, 190 + sin(time * 2 + i) * 24];
+			org += (home - org) * bound(0, frametime * 1.6, 1);
+			flap = sin(time * 18 + i * 2) * 7;
+			if (dist > 420 && random() < frametime * 0.25)
+			{
+				tf_pig_state[i] = 0;
+				org = TF_TOWN_CENTRE + [(random() - 0.5) * 420, (random() - 0.5) * 420, 0];
+				org_z = TF_GroundZ(org);
+			}
+		}
+		else
+		{
+			// peck and shuffle
+			tf_pig_phase[i] += frametime * (0.6 + TF_Rand(i) * 0.5);
+			org_x += sin(tf_pig_phase[i] * 3.1) * 6 * frametime;
+			org_y += cos(tf_pig_phase[i] * 2.3) * 6 * frametime;
+			org_z = TF_GroundZ(org);
+		}
+		tf_pig_org[i] = org;
+		if (dist > 1600)
+			continue;
+		float peck = 0;
+		if (tf_pig_state[i] == 0)
+			peck = max(0, sin(time * 3.4 + i * 1.7)) * 3;
+		vector col = '0.42 0.44 0.5';
+		if (i % 3 == 1) col = '0.6 0.58 0.55';
+		if (i % 3 == 2) col = '0.3 0.3 0.34';
+		col *= 0.4 + 0.6 * bound(0, dn_w_day + dn_w_dawn + dn_w_dusk, 1);
+		vector fwd = [cos(tf_pig_phase[i]), sin(tf_pig_phase[i]), 0];
+		vector side = [-fwd_y, fwd_x, 0];
+		vector body_c = org + '0 0 7';
+		// body + head + wings
+		TF_Quad(body_c - fwd * 7 - side * 3, body_c + fwd * 7 - side * 3,
+			body_c + fwd * 7 + side * 3, body_c - fwd * 7 + side * 3, col);
+		vector head = body_c + fwd * 8 + [0, 0, 4 - peck];
+		TF_Quad(head - side * 2, head + side * 2, head + side * 2 + '0 0 4', head - side * 2 + '0 0 4', col * 0.8);
+		if (tf_pig_state[i] == 1)
+		{
+			TF_Quad(body_c, body_c - fwd * 5 + side * 13 + [0, 0, flap],
+				body_c - fwd * 8 + side * 13 + [0, 0, flap], body_c - fwd * 3, col * 0.9);
+			TF_Quad(body_c, body_c - fwd * 3, body_c - fwd * 8 - side * 13 + [0, 0, flap],
+				body_c - fwd * 5 - side * 13 + [0, 0, flap], col * 0.9);
+		}
+	}
+};
+
+// Folk react to the player passing close: face them, sometimes wave.
+float tf_react_next;
+void() TF_React =
+{
+	if (!localplayer || time < tf_react_next)
+		return;
+	float i;
+	for (i = 0; i < TF_MAX; i++)
+	{
+		entity e = tf_folk[i];
+		if (!e || e.tf_kind != 0)
+			continue;
+		vector d = localplayer.origin - e.origin;
+		if (vlen(d) < 170 && e.tf_state == 1)
+		{
+			float wyaw = atan2(d_y, d_x) * (180 / M_PI);
+			e.angles_y += bound(-90 * frametime, Anim_Wrap180(wyaw - e.angles_y), 90 * frametime);
+			if (random() < frametime * 0.15 && time >= e.tf_emote_until)
+			{
+				e.tf_emote = "*waves*";
+				if (random() < 0.4)
+					e.tf_emote = "Morning!";
+				e.tf_emote_until = time + 2.5;
+				tf_react_next = time + 20; // not every folk, not often
+			}
+		}
+	}
+};
