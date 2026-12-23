@@ -170,6 +170,8 @@ void(string spellname) CSEv_EquipSpell_s =
 .float fireball_born;   // time the projectile was spawned (lifetime check)
 .float fireball_cooldown_finished; // per-player Fireball cooldown (M-6): no re-cast until this time
 .float fireball_trail_finished; // next trail burst + homing scan (0.2s cadence, Fireball_Think)
+.vector cast_aim_angles; // lock-on angles sent with the cast event that started the current charge; Fireball launches 3s later, when v_angle pitch is not the lock-on pitch (see Cast_Fireball)
+.float cast_aim_locked; // cast_aim_angles came from lock-on (ang was not the '0 0 0' unlocked sentinel; same test melee/bow/Thorn use)
 
 void(float damage, vector ang) Cast_Thorn =
 {
@@ -188,7 +190,11 @@ void(float damage, vector ang) Cast_Thorn =
 			makevectors (self.v_angle);
 	}
 	else
-		makevectors (self.angles);
+		// Monster caster: self.angles is vectoangles output (+x=UP, set in
+		// sv_enemy_ai.qc Monster_CastSpell), makevectors wants +x=DOWN.
+		// Same pitch-sign bug as the player lock-on angles; on a slope it
+		// aimed the Thorn away from the target vertically.
+		makevectors ([-self.angles_x, self.angles_y, 0]);
 		
 
 	sound (self, CHAN_WEAPON, "magic/thorn_cast.wav", 1, ATTN_NORM);
@@ -529,11 +535,24 @@ void() Fireball_Think =
 
 void(float damage) Cast_Fireball =
 {
-	// The fireball launches where the caster is looking when the 3s charge finishes
-	// (self.v_angle is the current view angles). Thorn instead takes the lock-on angle
-	// from the attack event, which is only available at cast start, not at fire time;
-	// the slight homing forgives any aim drift during the cast.
-	makevectors(self.v_angle);
+	// Aim: unlocked, launch where the caster is looking when the 3s charge
+	// finishes (self.v_angle), so they can track during the cast. Locked,
+	// v_angle pitch is NOT the lock-on pitch -- lock-on only reports yaw to
+	// the server (VF_CL_VIEWANGLES_Y in cl_lockon.qc; VF_ANGLES is draw-only),
+	// so the pitch was whatever the mouse/fixangle last left, tilting the
+	// fireball up off the target. Thorn/bow/melee avoid this by taking the
+	// lock-on angle from their attack event; Fireball's event arrives at
+	// cast start, so CSEv_DoAttack_Magic_v stores it in cast_aim_angles.
+	// Use its pitch (target elevation at cast start; homing forgives drift)
+	// with the live v_angle yaw, which lock-on keeps tracking all charge.
+	if (self.cast_aim_locked)
+	{
+		makevectors([self.cast_aim_angles_x, self.v_angle_y, 0]);
+		self.angles_x = self.cast_aim_angles_x;
+		self.fixangle = TRUE; // like Thorn/bow/melee: sync the view pitch to the shot
+	}
+	else
+		makevectors(self.v_angle);
 
 	sound(self, CHAN_WEAPON, "magic/fireball_cast.wav", 1, ATTN_NORM);
 
@@ -644,6 +663,8 @@ void() Player_CastMagic = // called from player postthink
 		if (self.deadflag == DEAD_DEAD || self.health <= 0 || !self.loggedin)
 		{
 			self.cast_finished_spell = "";
+			self.cast_aim_angles = '0 0 0';
+			self.cast_aim_locked = FALSE;
 			return;
 		}
 		if (self.cast_finished_spell == "Light Heal")
@@ -723,6 +744,8 @@ void() Player_CastMagic = // called from player postthink
 		}
 		Player_RemoveCrouch();
 		self.cast_finished_spell = ""; // important: always clear this after the spell is fired, or else it'll refire
+		self.cast_aim_angles = '0 0 0';
+		self.cast_aim_locked = FALSE; // consumed by Cast_Fireball above (or fizzled); never carry into the next cast
 	}
 };
 
@@ -751,6 +774,8 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 	{
 		self.cast_finished = time;
 		self.cast_finished_spell = ""; // important: always clear this after the spell is fired, or else it'll refire
+		self.cast_aim_angles = '0 0 0';
+		self.cast_aim_locked = FALSE;
 		self.anistate = ANISTATE_NONE;
 
 		sprint (self, PRINT_HIGH, "^1Spell cancelled!\n");
@@ -811,6 +836,8 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 		{
 			self.cast_finished_spell = self.spell_equipped; // this is cleared once the spell is done casting
 			self.cast_finished = time + FIREBALL_CAST_TIME; // casting time
+			self.cast_aim_angles = ang; // lock-on angles, or '0 0 0' unlocked; Cast_Fireball fires from these 3s later
+			self.cast_aim_locked = (ang != '0 0 0');
 		}
 		else
 			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
