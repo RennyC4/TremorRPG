@@ -1416,6 +1416,8 @@ void() Player_Animate =
 
 		if (levitating)
 			move_speed_scale = 0.5;
+		else if (velspeed > 205)
+			move_speed_scale = 1 + (velspeed - 200) / 100 * 1.2; // sprint: upper body matches legs (2.2x at 300)
 
 		if (levitating)
 			velspeed *= 0.75;
