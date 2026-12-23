@@ -18,6 +18,7 @@ float camorbit_zoom;      // orbit zoom factor: 1 = normal distance/height, 0 = 
 float camorbit_zoom_have; // camorbit_zoom initialised yet (a global with an initialiser is a
                           // constant in fteqcc, so it starts at 1 via the flag below instead)
 float camorbit_was_login; // TRUE while the login screen was up last frame (reset the camera on login, below)
+float camorbit_restore_third; // server asked for third person (saved state) before login finished
 const float CAMORBIT_HOLD_TIME = 0.35; // held at least this long = orbit, shorter = tap (toggle)
 const float CAMORBIT_MOVE_MIN = 14;    // degrees of mouse movement that turn a press into an orbit (was 2: ordinary mouse drift during a tap cancelled the toggle and the orbit zoom flipped the view out and back)
 const float CAMORBIT_PITCH_MIN = -60;  // camera low, looking up (+x is down)
@@ -53,6 +54,27 @@ void() Camera_ToggleMode =
 			sendevent("CameraToggle", "f", 0);
 			camera_mode = FALSE;
 		}
+	}
+};
+
+// The toggle_camera COMMAND (server stuffcmd restoring saved third person on
+// login/transfer, sv_saveload/sv_player). A toggle here races the login reset
+// below and flips the wrong way on transfer, so the command deterministically
+// SETS third person; the key tap (CameraOrbit_KeyUp) still toggles. If login
+// hasn't finished (menu up / not logged in) remember it and apply on leaving
+// the login screen instead of dropping it.
+void() Camera_RestoreThird =
+{
+	if (!getstatf(STAT_LOGGEDIN) || getstatf(STAT_MENU))
+	{
+		camorbit_restore_third = TRUE;
+		return;
+	}
+	camorbit_restore_third = FALSE;
+	if (!camera_mode)
+	{
+		camera_mode = TRUE;
+		sendevent("CameraToggle", "f", 1);
 	}
 };
 
@@ -131,7 +153,17 @@ void(float health, float atbonfire, float player_menu) CameraOrbit_Update =
 	else if (camorbit_was_login)
 	{
 		camorbit_was_login = FALSE;
-		if (camera_mode)
+		if (camorbit_restore_third)
+		{
+			// Server restored saved third person: keep it, don't reset under it.
+			camorbit_restore_third = FALSE;
+			if (!camera_mode)
+			{
+				camera_mode = TRUE;
+				sendevent("CameraToggle", "f", 1);
+			}
+		}
+		else if (camera_mode)
 		{
 			camera_mode = FALSE;
 			sendevent("CameraToggle", "f", 0);

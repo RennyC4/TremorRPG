@@ -33,6 +33,8 @@ void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
 #define SOCIAL_CONFIRM_KICK 3
 #define SOCIAL_CONFIRM_LEADER 4
 #define SOCIAL_CONFIRM_UNFRIEND 5
+#define SOCIAL_CONFIRM_PARTYLEAVE 6
+#define SOCIAL_CONFIRM_PARTYDISBAND 7
 
 #define SOCIAL_PICK_DIST 1250 // same as the name tags (Draw_NameTag_ChatBubble)
 #define SOCIAL_SKILLS 22 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
@@ -855,6 +857,10 @@ void() Social_DoConfirm =
 		sendevent("SocialGuildKick", "s", social_confirm_name);
 	else if (social_confirm == SOCIAL_CONFIRM_LEADER)
 		sendevent("SocialGuildSetLeader", "s", social_confirm_name);
+	else if (social_confirm == SOCIAL_CONFIRM_PARTYLEAVE)
+		sendevent("PartyLeave", "");
+	else if (social_confirm == SOCIAL_CONFIRM_PARTYDISBAND)
+		sendevent("PartyDisband", "");
 	else if (social_confirm == SOCIAL_CONFIRM_UNFRIEND)
 	{
 		sendevent("SocialRemoveFriend", "s", social_confirm_name);
@@ -1870,6 +1876,10 @@ void(vector wsize) Social_DrawConfirm =
 		question = sprintf("Make %s Guild Master? You become an officer.", social_confirm_name);
 	else if (social_confirm == SOCIAL_CONFIRM_UNFRIEND)
 		question = sprintf("Remove %s from your friends?", social_confirm_name);
+	else if (social_confirm == SOCIAL_CONFIRM_PARTYLEAVE)
+		question = "Leave your party?";
+	else if (social_confirm == SOCIAL_CONFIRM_PARTYDISBAND)
+		question = "^1Disband your party? ^7This can't be undone.";
 
 	cpos = [(wsize_x - csize_x) * 0.5, (wsize_y - csize_y) * 0.5];
 
@@ -2616,12 +2626,12 @@ void() Social_DrawPartyFrames =
 
 	// Leave / disband under the frames
 	if (my_button("party_leave", pos, [UI(72), UI(15)], "Leave Party", ""))
-		sendevent("PartyLeave", "");
+		Social_AskConfirm(SOCIAL_CONFIRM_PARTYLEAVE, "");
 	// Leader is us when the leader name is the local player's (server enforces too)
 	if (Party_LocalIsLeader())
 	{
 		if (my_button("party_disband", pos + [UI(76), 0], [UI(74), UI(15)], "Disband", ""))
-			sendevent("PartyDisband", "");
+			Social_AskConfirm(SOCIAL_CONFIRM_PARTYDISBAND, "");
 	}
 };
 
@@ -3098,6 +3108,13 @@ void(float player_menu) Social_DrawOverlays =
 	if (!getstatf(STAT_LOGGEDIN))
 		return;
 	Social_DrawPartyFrames(); // top-left, also while dead: watch the party finish
+	// Party leave/disband confirm floats over the game (the social screen
+	// draws guild confirms itself; don't draw twice there)
+	if (player_menu != MENU_SOCIAL)
+	{
+		if (social_confirm == SOCIAL_CONFIRM_PARTYLEAVE || social_confirm == SOCIAL_CONFIRM_PARTYDISBAND)
+			Social_DrawConfirm([g_width, g_height]);
+	}
 	Social_DrawTargetFrame(); // top-left, under the party frames
 	if (Party_InvitePending())
 		Social_DrawPartyDialog(player_menu);

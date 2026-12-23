@@ -123,8 +123,8 @@ static entity tempent;
 static var searchhandle texturesearch = (searchhandle)-1;
 
 float autocvar_mod_terrain_networked;
-var float autocvar_ca_terrain_flicker = 0;	//1 = engine checkerboard flicker on full sections (default off)
-var float autocvar_ca_terrain_autosave = 1;	//1 = autosave dirty terrain after 120s idle (Options toggle)
+var float autocvar_tremor_ca_terrain_flicker = 0;	//1 = engine checkerboard flicker on full sections (default off)
+var float autocvar_tremor_ca_terrain_autosave = 1;	//1 = autosave dirty terrain after 120s idle (Options toggle)
 float editor_terrain_dirty;	//unsaved terrain edits; cleared only by a real save/reload
 float() editor_terrain_typing =
 {
@@ -579,7 +579,7 @@ void(vector pos, float force) ter_section_probe =
 		ter_short_tex(ter_sect_tex[0]), ter_short_tex(ter_sect_tex[1]),
 		ter_short_tex(ter_sect_tex[2]), ter_short_tex(ter_sect_tex[3]),
 		ter_short_tex(tex[painttex]),
-		autocvar_ca_terrain_flicker ? "on" : "off");
+		autocvar_tremor_ca_terrain_flicker ? "on" : "off");
 };
 //bottom status bar (shell): full-section warning beats grass reminder
 string() ter_grass_reminder;
@@ -612,7 +612,7 @@ float() ter_bottom_status_kind =
 };
 void() ter_toggle_flicker =
 {
-	if (autocvar_ca_terrain_flicker)
+	if (autocvar_tremor_ca_terrain_flicker)
 	{
 		cvar_set("tremor_ca_terrain_flicker", "0");
 		terrain_edit(TEREDIT_TEX_SETMASK, 0);
@@ -1501,7 +1501,7 @@ float() ter_reload_now =
 //are throttled to one per 120s so a 0-chunk save cannot spin.
 void() ter_autosave_tick =
 {
-	if (!autocvar_ca_terrain_autosave)
+	if (!autocvar_tremor_ca_terrain_autosave)
 		return;
 	if (!editor_terrain_dirty)
 		return;
@@ -2413,7 +2413,7 @@ void(vector mousepos) editor_terrain_addentities =
 	//accept the selected texture. OFF by default (tremor_ca_terrain_flicker,
 	//F key): the bottom status bar warning replaces it. Explicitly
 	//clear the mask when off so toggling off stops it immediately.
-	if (autocvar_ca_terrain_flicker)
+	if (autocvar_tremor_ca_terrain_flicker)
 	{
 		if (curtool == ter_tex_paint)
 			terrain_edit(TEREDIT_TEX_SETMASK, tex[painttex]);
@@ -2866,7 +2866,7 @@ void(vector mousepos) ter_draw_left =
 	if (ca_hovered([innerx, fy, 0], [bw, 24 * s, 0]))
 		ca_tooltip("Square brush footprint instead of round.");
 	if (ca_toggle([innerx + bw + gap, fy, 0], [bw, 24 * s, 0], "Flicker full",
-		autocvar_ca_terrain_flicker))
+		autocvar_tremor_ca_terrain_flicker))
 		ter_toggle_flicker();
 	if (ca_hovered([innerx + bw + gap, fy, 0], [bw, 24 * s, 0]))
 		ca_tooltip("Checkerboard-flicker sections too full (4 textures) to accept the selected paint texture. Off: status bar warns instead. F toggles; tremor_ca_terrain_flicker persists.");

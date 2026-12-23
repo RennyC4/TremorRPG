@@ -36,6 +36,13 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_area;     // 0 town, 1 mill
 .float tf_sitting;
 .entity tf_prop;     // carried prop (lumber bundle) or world
+.float tf_nextprobe; // next obstacle-probe time (steering is ~30Hz, not per frame)
+.float tf_steer;     // cached steering yaw between probes
+.float tf_fr_idle;   // cached clip frame indices (frameforname is a string lookup)
+.float tf_fr_run;    // folk: Run, dogs/cats: Walk
+.float tf_fr_sit;    // folk: Sit, dogs: Eating
+.float tf_tag_hand;  // cached mixamorig:RightHand tag for the carried prop
+.float tf_seat_z;    // bench seat height while sitting
 
 entity tf_folk[TF_MAX];
 float tf_active;
@@ -152,7 +159,12 @@ entity(float i) TF_Spawn =
 		e.tf_speed = 55 + TF_Rand(e.tf_seed + 15) * 30; // stroll, units/sec
 		e.tf_state = 1;
 		e.tf_timer = time + TF_Rand(e.tf_seed + 16) * 6;
-		e.frame = frameforname(e.modelindex, "Idle");
+		e.tf_fr_idle = frameforname(e.modelindex, "Idle");
+		e.tf_fr_run = frameforname(e.modelindex, "Run");
+		e.tf_fr_sit = frameforname(e.modelindex, "Sit");
+		e.tf_tag_hand = gettagindex(e, "mixamorig:RightHand");
+		e.tf_nextprobe = time + TF_Rand(e.tf_seed + 20) * 0.033; // stagger probes
+		e.frame = e.tf_fr_idle;
 		e.frame1time = TF_Rand(e.tf_seed + 17) * 3;
 		if (TF_Rand(e.tf_seed + 19) < 0.35)
 		{
@@ -192,15 +204,26 @@ void(entity e) TF_Wander =
 {
 	if (e.tf_state == 1) // pausing: idle/sit, chat with a nearby pausing folk
 	{
-		string clip = "Idle";
+		float clipfr = e.tf_fr_idle;
 		if (e.tf_sitting)
-			clip = "Sit";
-		if (e.frame != frameforname(e.modelindex, clip))
+			clipfr = e.tf_fr_sit;
+		if (e.frame != clipfr)
 		{
-			e.frame = frameforname(e.modelindex, clip);
+			e.frame = clipfr;
 			e.frame1time = 0;
 		}
 		e.frame1time += frametime;
+		if (e.tf_sitting)
+		{
+			// Settle onto the bench itself (exact target, seat height
+			// ~16u: stonebench seat is ~0.45m) instead of sitting
+			// wherever the arrival radius stopped them, at ground level.
+			vector bd = e.tf_target - e.origin;
+			bd_z = 0;
+			if (vlen(bd) > 1)
+				e.origin += bd * bound(0, frametime * 3, 1);
+			e.origin_z += (e.tf_seat_z - e.origin_z) * bound(0, frametime * 3, 1);
+		}
 		if (!e.tf_sitting)
 		{
 			// Chat pair: face another pausing wanderer nearby
@@ -222,6 +245,8 @@ void(entity e) TF_Wander =
 		}
 		if (time >= e.tf_timer)
 		{
+			if (e.tf_sitting)
+				e.origin_z = TF_GroundZ(e.origin); // back down off the bench
 			e.tf_sitting = FALSE;
 			if (e.tf_area)
 				e.tf_target = TF_MILL_CENTRE + [(random() - 0.5) * 800, (random() - 0.5) * 800, 0];
@@ -232,11 +257,17 @@ void(entity e) TF_Wander =
 				if (random() < 0.5)
 					e.tf_target = TF_World('848 -456 12');
 				e.tf_sitting = TRUE; // sit on arrival (state set below)
+				e.tf_seat_z = TF_GroundZ(e.tf_target) + 16;
 			}
 			else
 				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
-			e.tf_target_x += (random() - 0.5) * 200;
-			e.tf_target_y += (random() - 0.5) * 200;
+			if (!e.tf_sitting)
+			{
+				// Jitter street targets so folk don't stack on one spot;
+				// a bench target must stay exact or they sit in the street.
+				e.tf_target_x += (random() - 0.5) * 200;
+				e.tf_target_y += (random() - 0.5) * 200;
+			}
 			e.tf_state = 0;
 			e.tf_timer = time + 45; // give up if blocked that long
 		}
@@ -246,10 +277,13 @@ void(entity e) TF_Wander =
 	vector d = e.tf_target - e.origin;
 	d_z = 0;
 	float dist = vlen(d);
-	if (dist < 48 || time >= e.tf_timer)
+	float arrive = 48;
+	if (e.tf_sitting)
+		arrive = 20; // walk right up to the bench, settle does the rest
+	if (dist < arrive || time >= e.tf_timer)
 	{
 		e.tf_state = 1;
-		if (dist >= 48)
+		if (dist >= arrive)
 			e.tf_sitting = FALSE; // gave up en route, not at the bench
 		e.tf_timer = time + 3 + random() * 9; // pause, look around / chat / sit
 		return;
@@ -260,6 +294,21 @@ void(entity e) TF_Wander =
 	// degrees) probes clear; if nothing is clear, pause and repath.
 	float want = atan2(d_y, d_x) * (180 / M_PI);
 	float steer = want;
+	// Obstacle probes are the expensive part (up to 10 traceboxes):
+	// re-probe at ~30Hz per folk, staggered at spawn, and not at all
+	// beyond 1600u (past the 1400u pose LOD, unseen). Between probes
+	// the cached steer is reused; TF_StepClear below still validates
+	// every actual step, so nobody clips geometry on a stale steer.
+	float pdist = 99999;
+	if (localplayer)
+		pdist = vlen(localplayer.origin - e.origin);
+	if (pdist > 1600)
+		steer = want;
+	else if (time < e.tf_nextprobe)
+		steer = e.tf_steer;
+	else
+	{
+	e.tf_nextprobe = time + 0.033;
 	float probe;
 	for (probe = 0; probe < 5; probe++)
 	{
@@ -289,9 +338,12 @@ void(entity e) TF_Wander =
 		{
 			// Boxed in: pause here, then pick a fresh waypoint
 			e.tf_state = 1;
+			e.tf_sitting = FALSE;
 			e.tf_timer = time + 2 + random() * 4;
 			return;
 		}
+	}
+	e.tf_steer = steer;
 	}
 	// Sidestep the local player instead of walking through them
 	if (localplayer)
@@ -346,9 +398,9 @@ void(entity e) TF_Wander =
 			e.origin_z = gz;
 	}
 
-	if (e.frame != frameforname(e.modelindex, "Run"))
+	if (e.frame != e.tf_fr_run)
 	{
-		e.frame = frameforname(e.modelindex, "Run");
+		e.frame = e.tf_fr_run;
 		e.frame1time = 0;
 	}
 	// Run clip slowed to stroll pace (no Walk clip on player models)
@@ -433,10 +485,9 @@ void() Townfolk_Update =
 		addentity(e);
 		if (e.tf_prop)
 		{
-			float tag = gettagindex(e, "mixamorig:RightHand");
-			if (tag > 0)
+			if (e.tf_tag_hand > 0)
 			{
-				setorigin(e.tf_prop, gettaginfo(e, tag));
+				setorigin(e.tf_prop, gettaginfo(e, e.tf_tag_hand));
 				e.tf_prop.angles = e.angles;
 				addentity(e.tf_prop);
 			}
@@ -536,6 +587,17 @@ void(vector a, vector b, vector c, vector d, vector col) TF_Quad =
 // town1.map local, offset from the shop NPC spots toward the street.
 void() TF_WindowGlow =
 {
+	// Town only: tf_active means near town/mill on the overworld, but
+	// re-check the map in case this runs before Townfolk_Update has
+	// cleared the crowd after a node transfer (glow quads at town
+	// coordinates inside a dungeon otherwise).
+	if (!tf_active || !localplayer)
+		return;
+	string wm = world.model;
+	if (substring(wm, strlen(wm) - 3, 3) != "hmp")
+		return;
+	if (vlen(localplayer.origin - TF_TOWN_CENTRE) > TF_REMOVE_DIST)
+		return;
 	float night = bound(0, dn_w_night + dn_w_dusk * 0.6, 1);
 	if (night <= 0.03)
 		return;
@@ -567,8 +629,11 @@ void() TF_WindowGlow =
 // ground, flush and circle when the player gets close, land again.
 #define TF_PIGEONS 7
 entity tf_pig[TF_PIGEONS];
-float tf_pig_state[TF_PIGEONS]; // 0 ground, 1 flying
+float tf_pig_state[TF_PIGEONS]; // 0 ground, 1 flying, 2 landing (glide down)
 float tf_pig_phase[TF_PIGEONS];
+vector tf_pig_land[TF_PIGEONS]; // landing spot while state 2
+float tf_pig_fr_stand; // cached clip indices (raven.glb: stand/fly)
+float tf_pig_fr_fly;
 float tf_pig_init;
 
 void() TF_Pigeons =
@@ -591,7 +656,11 @@ void() TF_Pigeons =
 			e.colormod = '1 1 1';
 			e.origin = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
 			e.origin_z = TF_GroundZ(e.origin);
-			e.frame = frameforname(e.modelindex, "stand");
+			tf_pig_fr_stand = frameforname(e.modelindex, "stand");
+			tf_pig_fr_fly = frameforname(e.modelindex, "fly");
+			if (tf_pig_fr_fly < 0)
+				tf_pig_fr_fly = tf_pig_fr_stand; // model without a fly clip
+			e.frame = tf_pig_fr_stand;
 			tf_pig[i] = e;
 			tf_pig_phase[i] = TF_Rand(i * 9.3) * 6.28;
 		}
@@ -602,29 +671,64 @@ void() TF_Pigeons =
 		if (!e)
 			continue;
 		float dist = vlen(e.origin - localplayer.origin);
-		if (tf_pig_state[i] == 0 && dist < 150)
-			tf_pig_state[i] = 1;
+		if (tf_pig_state[i] != 1 && dist < 150)
+			tf_pig_state[i] = 1; // flush from ground or mid-landing
 		if (tf_pig_state[i] == 1)
 		{
+			if (e.frame != tf_pig_fr_fly)
+			{
+				e.frame = tf_pig_fr_fly;
+				e.frame1time = 0;
+			}
 			tf_pig_phase[i] += frametime * 0.9;
 			vector home = TF_TOWN_CENTRE + [cos(tf_pig_phase[i]) * 260, sin(tf_pig_phase[i]) * 260, 190 + sin(time * 2 + i) * 24];
 			e.origin += (home - e.origin) * bound(0, frametime * 1.6, 1);
 			e.angles_y = tf_pig_phase[i] * (180 / M_PI) + 90;
-			e.frame1time += frametime * 2.2; // wingbeat-ish
+			e.frame1time += frametime; // fly clip at its own rate
 			if (dist > 420 && random() < frametime * 0.25)
 			{
+				// Glide down to a chosen spot instead of teleporting
+				// from circling flight straight to the ground.
+				tf_pig_state[i] = 2;
+				vector spot = TF_TOWN_CENTRE + [(random() - 0.5) * 420, (random() - 0.5) * 420, 0];
+				spot_z = TF_GroundZ(spot);
+				tf_pig_land[i] = spot;
+			}
+		}
+		else if (tf_pig_state[i] == 2)
+		{
+			vector ld = tf_pig_land[i] - e.origin;
+			float ldist = vlen(ld);
+			if (ldist < 12)
+			{
 				tf_pig_state[i] = 0;
-				e.origin = TF_TOWN_CENTRE + [(random() - 0.5) * 420, (random() - 0.5) * 420, 0];
-				e.origin_z = TF_GroundZ(e.origin);
+				e.origin = tf_pig_land[i];
+				e.frame = tf_pig_fr_stand;
+				e.frame1time = 0;
+			}
+			else
+			{
+				// Descend at a glide pace, slowing near the spot,
+				// facing the direction of travel.
+				float lspeed = bound(60, ldist * 1.2, 220);
+				e.origin += normalize(ld) * min(ldist, lspeed * frametime);
+				e.angles_y = atan2(ld_y, ld_x) * (180 / M_PI);
+				e.frame1time += frametime;
 			}
 		}
 		else
 		{
+			if (e.frame != tf_pig_fr_stand)
+			{
+				e.frame = tf_pig_fr_stand;
+				e.frame1time = 0;
+			}
 			tf_pig_phase[i] += frametime * (0.6 + TF_Rand(i) * 0.5);
 			e.origin_x += sin(tf_pig_phase[i] * 3.1) * 6 * frametime;
 			e.origin_y += cos(tf_pig_phase[i] * 2.3) * 6 * frametime;
 			e.origin_z = TF_GroundZ(e.origin);
-			e.angles_y = tf_pig_phase[i] * 40;
+			// Slow meandering turns, not a continuous spin in place
+			e.angles_y += sin(tf_pig_phase[i] * 0.7) * 25 * frametime;
 			e.frame1time += frametime;
 		}
 		setorigin(e, e.origin);
@@ -695,9 +799,17 @@ void() TF_Dogs =
 			e.tf_state = 1;
 			e.tf_timer = time + i * 4;
 			e.tf_speed = 85 + i * 15;
-			e.frame = frameforname(e.modelindex, "Idle");
+			e.tf_fr_idle = frameforname(e.modelindex, "Idle");
+			e.tf_fr_sit = frameforname(e.modelindex, "Eating");
+			e.tf_fr_run = frameforname(e.modelindex, "Walk");
 			if (i >= 3)
-				e.frame = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Idle");
+			{
+				e.tf_fr_idle = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Idle");
+				e.tf_fr_sit = e.tf_fr_idle;
+				e.tf_fr_run = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Walk");
+			}
+			e.tf_nextprobe = time + i * 0.007; // stagger probes
+			e.frame = e.tf_fr_idle;
 			tf_dog[i] = e;
 		}
 	}
@@ -708,14 +820,12 @@ void() TF_Dogs =
 			continue;
 		if (e.tf_state == 1)
 		{
-			string clip = "Idle";
+			float clipfr = e.tf_fr_idle;
 			if (i == 2)
-				clip = "Eating";
-			if (i >= 3)
-				clip = "AnimalArmature|AnimalArmature|AnimalArmature|Idle";
-			if (e.frame != frameforname(e.modelindex, clip))
+				clipfr = e.tf_fr_sit; // Eating (cats: idle, set at spawn)
+			if (e.frame != clipfr)
 			{
-				e.frame = frameforname(e.modelindex, clip);
+				e.frame = clipfr;
 				e.frame1time = 0;
 			}
 			e.frame1time += frametime;
@@ -738,7 +848,16 @@ void() TF_Dogs =
 			else
 			{
 				float want = atan2(d_y, d_x) * (180 / M_PI);
-				// obstacle probe (same as folk): steer around BSP
+				// Obstacle probe (same as folk), ~30Hz and skipped
+				// beyond 1600u; cached steer between probes, and
+				// TF_StepClear below still validates every step.
+				if (vlen(localplayer.origin - e.origin) > 1600)
+					e.tf_steer = want;
+				else if (time < e.tf_nextprobe)
+					want = e.tf_steer;
+				else
+				{
+				e.tf_nextprobe = time + 0.033;
 				float probe;
 				for (probe = 0; probe < 5; probe++)
 				{
@@ -762,6 +881,8 @@ void() TF_Dogs =
 						e.tf_timer = time + 2 + random() * 4;
 					}
 				}
+				e.tf_steer = want;
+				}
 				e.angles_y += bound(-140 * frametime, Anim_Wrap180(want - e.angles_y), 140 * frametime);
 				makevectors(e.angles);
 				vector next = e.origin + v_forward * (e.tf_speed * frametime);
@@ -776,12 +897,9 @@ void() TF_Dogs =
 					e.tf_state = 1;
 					e.tf_timer = time + 2;
 				}
-				string wclip = "Walk";
-				if (i >= 3)
-					wclip = "AnimalArmature|AnimalArmature|AnimalArmature|Walk";
-				if (e.frame != frameforname(e.modelindex, wclip))
+				if (e.frame != e.tf_fr_run)
 				{
-					e.frame = frameforname(e.modelindex, wclip);
+					e.frame = e.tf_fr_run;
 					e.frame1time = 0;
 				}
 				e.frame1time += frametime * 1.4;
@@ -821,13 +939,13 @@ void() TF_AnimalSounds =
 	if (pick < 0.55 && tf_pig_init)
 	{
 		// a pigeon near the fountain coos, softly
-		e = tf_pig[floor(random() * TF_PIGEONS)];
+		e = tf_pig[min(floor(random() * TF_PIGEONS), TF_PIGEONS - 1)]; // random() can return 1
 		if (e && vlen(e.origin - localplayer.origin) < 1100)
 			pointsound(e.origin + '0 0 16', "animals/pigeon_coo.wav", 0.35, ATTN_NORM);
 	}
 	else if (tf_dog_init)
 	{
-		float i = floor(random() * TF_DOGS);
+		float i = min(floor(random() * TF_DOGS), TF_DOGS - 1); // random() can return 1
 		e = tf_dog[i];
 		if (e && vlen(e.origin - localplayer.origin) < 900)
 		{

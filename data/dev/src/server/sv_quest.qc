@@ -1438,7 +1438,12 @@ void(entity player, string type, string target, float amount) Quest_Event =
 		changed = FALSE;
 
 		if (player.player_quest_status[i] != QUEST_ACTIVE)
-			continue;
+		{
+			// Bank withdraw must also demote a COMPLETE deposit quest
+			// (deposit 100 -> withdraw 100 -> turn in was free).
+			if (!(player.player_quest_status[i] == QUEST_COMPLETE && !strcmp(type, "bank") && !strcmp(target, "withdraw")))
+				continue;
+		}
 
 		quest = Quest_PlayerDefinition(player, i);
 
@@ -1552,7 +1557,15 @@ void(entity player, string type, string target, float amount) Quest_Event =
 
 		if (complete)
 		{
-			player.player_quest_status[i] = QUEST_COMPLETE;
+			if (player.player_quest_status[i] != QUEST_COMPLETE)
+			{
+				player.player_quest_status[i] = QUEST_COMPLETE;
+				status_changed = TRUE;
+			}
+		}
+		else if (player.player_quest_status[i] == QUEST_COMPLETE)
+		{
+			player.player_quest_status[i] = QUEST_ACTIVE; // bank withdraw below target
 			status_changed = TRUE;
 		}
 	}
@@ -1619,6 +1632,10 @@ void(entity player) Quest_SavePlayer =
 	// this function (same pattern as CSEv_Player_SaveChar, sv_saveload.qc). Every
 	// return below leaves it set, so a failed save stays pending and is retried
 	// instead of silently lost.
+
+	// Reset first: every early return below (no file, corrupt file) must not
+	// leave the previous client-slot occupant's quests in memory.
+	player.player_quest_count = 0;
 
 	filename = strcat("chr/", player.loginname, ".qst");
 

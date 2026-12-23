@@ -3062,6 +3062,15 @@ void() ClientDisconnect =
 			{
 				m.attackers[ai] = world;
 				m.attacker_damage[ai] = 0;
+				m.attacker_time[ai] = 0;
+				m.attacker_name[ai] = "";
+			}
+			if (m.overflow_attackers[ai] == self)
+			{
+				m.overflow_attackers[ai] = world;
+				m.overflow_damage[ai] = 0;
+				m.overflow_time[ai] = 0;
+				m.overflow_name[ai] = "";
 			}
 		}
 		if (m.enemy == self) // still chasing this player's frozen entity: give up (run back / walk home)
@@ -3070,6 +3079,7 @@ void() ClientDisconnect =
 
 	// The full save above already wrote inventory and quests. Don't let deferred saves
 	// or stale menu state carry over to whoever gets this client slot next.
+	self.player_quest_count = 0; // next slot occupant inherits no quests
 	self.inv_save_pending = FALSE;
 	self.quest_save_pending = FALSE;
 	self.save_pending_time = 0;
@@ -3326,12 +3336,22 @@ void() CSEv_LogoutToSelect =
 			{
 				m.attackers[ai] = world;
 				m.attacker_damage[ai] = 0;
+				m.attacker_time[ai] = 0;
+				m.attacker_name[ai] = "";
+			}
+			if (m.overflow_attackers[ai] == self)
+			{
+				m.overflow_attackers[ai] = world;
+				m.overflow_damage[ai] = 0;
+				m.overflow_time[ai] = 0;
+				m.overflow_name[ai] = "";
 			}
 		}
 		if (m.enemy == self) // still chasing this player's frozen entity: give up (run back / walk home)
 			Monster_DropTarget(m);
 	}
 
+	self.player_quest_count = 0; // next slot occupant inherits no quests
 	self.inv_save_pending = FALSE;
 	self.quest_save_pending = FALSE;
 	self.save_pending_time = 0;

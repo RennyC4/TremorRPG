@@ -248,8 +248,8 @@ float(entity armor, entity wearer, string mdl) Armor_Pose =
 // head in every clip. They sit 1.2 mm off the face and are only drawn during the blink.
 //
 // tremor_blink: 1 = on, 0 = off. tremor_blink_dist: other players further than this don't blink (0 = no limit).
-var float autocvar_cl_blink = 1;
-var float autocvar_cl_blink_dist = 1500;
+var float autocvar_tremor_blink = 1;
+var float autocvar_tremor_blink_dist = 1500;
 
 .entity eyelid_vfx; // the eyelid patch, drawn only during a blink
 .float blink_next;  // time the next blink starts
@@ -286,7 +286,7 @@ float(entity e) Blink_Stage =
 	float t;
 	float blen = BLINK_CLOSING + BLINK_CLOSED + BLINK_OPENING;
 
-	if (autocvar_cl_blink <= 0)
+	if (autocvar_tremor_blink <= 0)
 		return 0;
 
 	// First time, or the clock went back (new map): the first blink comes a little later, at random

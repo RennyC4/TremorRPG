@@ -27,11 +27,11 @@ int selectedbrushcount;
 var int selectedbrushmodel = 1;	//by default, the worldmodel. this is only really needed for inserts.
 vector facepoints[64];
 
-var float autocvar_ca_brush_view = 0;		//0=normal, 1=x, 2=y, 3=z
-var float autocvar_ca_brush_viewsize = 1024;	//for different views.
-var string	autocvar_ca_newbrushtexture = "metal4_2";
-var float	autocvar_ca_newbrushheight = 64;
-var float	autocvar_ca_grid = 16;
+var float autocvar_tremor_ca_brush_view = 0;		//0=normal, 1=x, 2=y, 3=z
+var float autocvar_tremor_ca_brush_viewsize = 1024;	//for different views.
+var string	autocvar_tremor_ca_newbrushtexture = "metal4_2";
+var float	autocvar_tremor_ca_newbrushheight = 64;
+var float	autocvar_tremor_ca_grid = 16;
 
 #define BRUSH_MAXFACES 64i	//tmp_faces[] size; brushes over this are refused, never truncated
 var string brush_status = "Select a brush (Shift+click adds). Edits are session-only.";
@@ -339,7 +339,7 @@ int(int mod, brushface_t *faces, int numfaces, int contents, float selectnow) br
 	for (f = 0; f < numfaces; f++)
 	{
 		if (!faces[f].shadername || faces[f].shadername == "")
-			faces[f].shadername = autocvar_ca_newbrushtexture;
+			faces[f].shadername = autocvar_tremor_ca_newbrushtexture;
 	}
 	id = brush_create(mod, faces, numfaces, contents);
 	if (!id)
@@ -612,12 +612,12 @@ static int(brushface_t *fa, int famax, vector *points, int numpoints, float heig
 	top = normalize(crossproduct(points[2] - points[0], points[1] - points[0]));
 	fa->planenormal = top;
 	fa->planedist = points[0] * fa->planenormal + height;
-	fa->shadername = autocvar_ca_newbrushtexture;
+	fa->shadername = autocvar_tremor_ca_newbrushtexture;
 	reset_texturecoords(fa);
 	fa++;
 	fa->planenormal = -top;
 	fa->planedist = points[0] * fa->planenormal;
-	fa->shadername = autocvar_ca_newbrushtexture;
+	fa->shadername = autocvar_tremor_ca_newbrushtexture;
 	reset_texturecoords(fa);
 	fa++;
 	count = 2;
@@ -628,7 +628,7 @@ static int(brushface_t *fa, int famax, vector *points, int numpoints, float heig
 			n = 0;
 		fa->planenormal = normalize(crossproduct(points[p] - points[n], top));
 		fa->planedist = points[p] * fa->planenormal;
-		fa->shadername = autocvar_ca_newbrushtexture;
+		fa->shadername = autocvar_tremor_ca_newbrushtexture;
 		reset_texturecoords(fa);
 		fa++;
 		count++;
@@ -643,20 +643,20 @@ vector(vector guess) brush_snappoint =
 	local vector best, disp;
 	if (nogrid)
 		return guess;
-	if (autocvar_ca_grid < 1)
+	if (autocvar_tremor_ca_grid < 1)
 		return guess;
-	bestdist = autocvar_ca_grid * autocvar_ca_grid;
-	best = guess * (1.0 / autocvar_ca_grid);
+	bestdist = autocvar_tremor_ca_grid * autocvar_tremor_ca_grid;
+	best = guess * (1.0 / autocvar_tremor_ca_grid);
 	best_x = rint(best_x);
 	best_y = rint(best_y);
 	best_z = rint(best_z);
-	best *= autocvar_ca_grid;
+	best *= autocvar_tremor_ca_grid;
 	//a grid-snapped point is at most ~0.87*grid away; only a vertex
 	//closer than that (and the nearest such) may win over the grid
 	disp = best - guess;
 	bestdist = disp * disp;
 	for (facenum = 0; facenum < axis.length; facenum++)
-		dists[facenum] = (guess * axis[facenum]) + autocvar_ca_grid;
+		dists[facenum] = (guess * axis[facenum]) + autocvar_tremor_ca_grid;
 	numbrushes = brush_findinvolume(selectedbrushmodel, axis, dists, 6, brushlist, __NULL__, brushlist.length);
 	for (brushnum = 0; brushnum < numbrushes; brushnum++)
 	{
@@ -798,7 +798,7 @@ float() brush_trace =
 	t = mousefar;
 	if (vlen(t - o) > 8192)
 	{
-		if (!autocvar_ca_brush_view)
+		if (!autocvar_tremor_ca_brush_view)
 			t = o + normalize(t - o) * 8192;
 	}
 	traceline(o, t, TRUE, world);
@@ -1205,7 +1205,7 @@ p3p1edge:
 	
 	//any surface without a texture/shader yet should inherit one from some other surface
 	if (!shader)
-		shader = autocvar_ca_newbrushtexture;
+		shader = autocvar_tremor_ca_newbrushtexture;
 	for(f = 0; f < numfaces; f++)
 	{
 		if (!faces[f].shadername)
@@ -1516,7 +1516,7 @@ static void() brushedit_settexture =
 		brush_msg("Set texture: select a brush first (texture = tremor_ca_newbrushtexture cvar)");
 		return;
 	}
-	if (!autocvar_ca_newbrushtexture || autocvar_ca_newbrushtexture == "")
+	if (!autocvar_tremor_ca_newbrushtexture || autocvar_tremor_ca_newbrushtexture == "")
 	{
 		brush_msg("Set texture: tremor_ca_newbrushtexture is empty");
 		return;
@@ -1535,14 +1535,14 @@ static void() brushedit_settexture =
 		for (i = 0; i < planecount; i++)
 		{
 			if (!face || face == i + 1)
-				tmp_faces[i].shadername = autocvar_ca_newbrushtexture;
+				tmp_faces[i].shadername = autocvar_tremor_ca_newbrushtexture;
 		}
 		if (brush_history_edit(model, brush, tmp_faces, planecount, tmp_contents))
 			changed++;
 	}
 	brush_history_end();
 	if (changed)
-		brush_msg(sprintf("Set texture '%s' on %i brush(es)", autocvar_ca_newbrushtexture, changed));
+		brush_msg(sprintf("Set texture '%s' on %i brush(es)", autocvar_tremor_ca_newbrushtexture, changed));
 };
 
 //--- .map snapshot export -------------------------------------------------
@@ -1602,7 +1602,7 @@ static float(filestream fh, int mod, int id) brush_export_one =
 			continue;
 		tex = tmp_faces[f].shadername;
 		if (!tex || tex == "")
-			tex = autocvar_ca_newbrushtexture;
+			tex = autocvar_tremor_ca_newbrushtexture;
 		fputs(fh, sprintf("( %g %g %g ) ( %g %g %g ) ",
 			facepoints[a][0], facepoints[a][1], facepoints[a][2],
 			facepoints[b][0], facepoints[b][1], facepoints[b][2]));
@@ -1760,20 +1760,20 @@ void(vector mousepos) editor_brushes_addentities =
 	displace = '0 0 0';
 	intensity = (sin(gettime(5) * 4) + 1) * 0.05;
 
-	autocvar_ca_brush_view = fabs(autocvar_ca_brush_view) % 4f;
-	if (autocvar_ca_brush_view)
+	autocvar_tremor_ca_brush_view = fabs(autocvar_tremor_ca_brush_view) % 4f;
+	if (autocvar_tremor_ca_brush_view)
 	{
 		//ortho wireframe view: pan (toolbar arrows / Center) + zoom
 		//(toolbar +/- or tremor_ca_brush_viewsize). Editing still traces the
 		//real brushes; there is no separate 2D selection model.
-		autocvar_ca_brush_viewsize = bound(128, autocvar_ca_brush_viewsize, 8192);
+		autocvar_tremor_ca_brush_viewsize = bound(128, autocvar_tremor_ca_brush_viewsize, 8192);
 		vmn = (vector)getproperty(VF_MIN);
 		vsz = (vector)getproperty(VF_SIZE);
-		ang = vectoangles([autocvar_ca_brush_view == 1, autocvar_ca_brush_view == 2, autocvar_ca_brush_view == 3]);
+		ang = vectoangles([autocvar_tremor_ca_brush_view == 1, autocvar_tremor_ca_brush_view == 2, autocvar_tremor_ca_brush_view == 3]);
 		if (vsz_x > vsz_y)
-			fov = [autocvar_ca_brush_viewsize, autocvar_ca_brush_viewsize * (vsz_y / vsz_x), 8192];
+			fov = [autocvar_tremor_ca_brush_viewsize, autocvar_tremor_ca_brush_viewsize * (vsz_y / vsz_x), 8192];
 		else
-			fov = [autocvar_ca_brush_viewsize * (vsz_x / vsz_y), autocvar_ca_brush_viewsize, 8192];
+			fov = [autocvar_tremor_ca_brush_viewsize * (vsz_x / vsz_y), autocvar_tremor_ca_brush_viewsize, 8192];
 		makevectors(ang);
 		if (!bt_vieworg_set)
 		{
@@ -1923,7 +1923,7 @@ void(vector mousepos) editor_brushes_addentities =
 		if (bt_points > 2)
 		{
 			brush_valid_quiet = TRUE;
-			tmp_numfaces = BrushFromPoints(tmp_faces, tmp_faces.length, bt_point, bt_points, autocvar_ca_newbrushheight);
+			tmp_numfaces = BrushFromPoints(tmp_faces, tmp_faces.length, bt_point, bt_points, autocvar_tremor_ca_newbrushheight);
 			brush_valid_quiet = FALSE;
 			if (tmp_numfaces)
 				DrawQCBrushWireframe(tmp_faces, tmp_numfaces, "chop", '1 0 0', 1);
@@ -1931,7 +1931,7 @@ void(vector mousepos) editor_brushes_addentities =
 	}
 	else if (mousetool == BT_CREATEDRAG && bt_points)
 	{
-		displace = displace - axialize(v_forward) * autocvar_ca_grid;
+		displace = displace - axialize(v_forward) * autocvar_tremor_ca_grid;
 		mid = brush_snappoint(bt_point[0]);
 		displace = brush_snappoint(mid + displace) - mid;
 		tmp_faces[0].planenormal = '1 0 0';
@@ -1953,7 +1953,7 @@ void(vector mousepos) editor_brushes_addentities =
 		tmp_faces[4 + (displace_z < 0)].planedist += fabs(displace_z);
 		for (facenum = 0; facenum < tmp_numfaces; facenum++)
 		{
-			tmp_faces[facenum].shadername = autocvar_ca_newbrushtexture;
+			tmp_faces[facenum].shadername = autocvar_tremor_ca_newbrushtexture;
 			reset_texturecoords(&tmp_faces[facenum]);
 		}
 		DrawQCBrushWireframe(tmp_faces, tmp_numfaces, "chop", '1 0 0', 1);
@@ -2038,7 +2038,7 @@ void(vector mousepos) editor_brushes_addentities =
 				brushface_rotate(tmp_faces, tmp_numfaces);
 				brushface_translate(tmp_faces, tmp_numfaces, bt_pivot);
 				makevectors(input_angles);
-				if (autocvar_ca_brush_view)
+				if (autocvar_tremor_ca_brush_view)
 					makevectors(ang);
 			}
 			if (mousetool == BT_MOVETEXTURE)
@@ -2266,7 +2266,7 @@ void(vector mousepos) editor_brushes_overlay =
 	gap = 3 * ca_scale_f;
 	bw = (w - 16 * ca_scale_f - gap) * 0.5;
 	pos = [8 * ca_scale_f, ca_top_h() + 8 * ca_scale_f, 0];
-	size = [w, 6 * ca_row_h() + 14 * (bh + gap) + (autocvar_ca_brush_view ? bh + gap : 0) + 20 * ca_scale_f, 0];
+	size = [w, 6 * ca_row_h() + 14 * (bh + gap) + (autocvar_tremor_ca_brush_view ? bh + gap : 0) + 20 * ca_scale_f, 0];
 	ca_panel(pos, size, "Brushes (prototype)");
 	y = pos_y + ca_row_h() + 6 * ca_scale_f;
 	ca_text([pos_x + 8 * ca_scale_f, y, 0], ca_row_h(),
@@ -2318,7 +2318,7 @@ void(vector mousepos) editor_brushes_overlay =
 	y += bh + gap;
 	BTAct(0, "Set texture", FALSE, "Apply tremor_ca_newbrushtexture to clicked face / brush")
 	if (bt_button(bpos, bsize, "Set texture", FALSE, FALSE,
-		sprintf("Apply '%s' (tremor_ca_newbrushtexture) to clicked face, else whole brush", autocvar_ca_newbrushtexture)))
+		sprintf("Apply '%s' (tremor_ca_newbrushtexture) to clicked face, else whole brush", autocvar_tremor_ca_newbrushtexture)))
 		brushedit_settexture();
 	BTAct(1, "Reset tex", FALSE, "Reset texture coords (clicked face / brush)")
 	if (bt_button(bpos, bsize, "Reset tex", FALSE, FALSE, "Reset texture coords (clicked face, else whole brush)"))
@@ -2335,11 +2335,11 @@ void(vector mousepos) editor_brushes_overlay =
 
 	//grid / snap / height
 	if (bt_button([pos_x + 8 * ca_scale_f, y, 0], [34 * ca_scale_f, bh, 0], "-", FALSE, FALSE, "Halve grid"))
-		autocvar_ca_grid = bound(1, autocvar_ca_grid * 0.5, 256);
+		autocvar_tremor_ca_grid = bound(1, autocvar_tremor_ca_grid * 0.5, 256);
 	ca_text_c([pos_x + 42 * ca_scale_f, y, 0], [w - 84 * ca_scale_f, bh, 0],
-		sprintf("Grid %g", autocvar_ca_grid), CA_TEXT_1);
+		sprintf("Grid %g", autocvar_tremor_ca_grid), CA_TEXT_1);
 	if (bt_button([pos_x + w - 42 * ca_scale_f, y, 0], [34 * ca_scale_f, bh, 0], "+", FALSE, FALSE, "Double grid"))
-		autocvar_ca_grid = bound(1, autocvar_ca_grid * 2, 256);
+		autocvar_tremor_ca_grid = bound(1, autocvar_tremor_ca_grid * 2, 256);
 	y += bh + gap;
 	if (ca_toggle([pos_x + 8 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, bh, 0], "Snap to grid/verts", !nogrid))
 		nogrid = !nogrid;
@@ -2347,7 +2347,7 @@ void(vector mousepos) editor_brushes_overlay =
 		ca_tooltip("Grid + nearest-vertex snap (+brushedit_nogrid hold also disables)");
 	y += bh + gap;
 	ca_slider("ca_brush_height", [pos_x + 8 * ca_scale_f, y, 0],
-		[w - 16 * ca_scale_f, bh, 0], "Height", autocvar_ca_newbrushheight, 8, 256, 0);
+		[w - 16 * ca_scale_f, bh, 0], "Height", autocvar_tremor_ca_newbrushheight, 8, 256, 0);
 	if (ca_hovered([pos_x + 8 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, bh, 0]))
 		ca_tooltip("Paint-create extrusion height (tremor_ca_newbrushheight)");
 	y += bh + gap;
@@ -2358,32 +2358,32 @@ void(vector mousepos) editor_brushes_overlay =
 	{
 		txt = (i == 0) ? "Persp" : (i == 1) ? "Top" : (i == 2) ? "Front" : "Side";
 		bpos = [pos_x + 8 * ca_scale_f + i * (bw + gap), y, 0];
-		if (bt_button(bpos, [bw, bh, 0], txt, autocvar_ca_brush_view == i, FALSE,
+		if (bt_button(bpos, [bw, bh, 0], txt, autocvar_tremor_ca_brush_view == i, FALSE,
 			i ? "Ortho wireframe view (pan/zoom below)" : "Normal perspective view"))
 		{
-			autocvar_ca_brush_view = i;
+			autocvar_tremor_ca_brush_view = i;
 			bt_vieworg_set = FALSE;
 		}
 	}
 	y += bh + gap;
 	bw = (w - 16 * ca_scale_f - 5 * gap) / 6;
 	if (bt_button([pos_x + 8 * ca_scale_f, y, 0], [bw, bh, 0], "-", FALSE, FALSE, "Ortho zoom in"))
-		autocvar_ca_brush_viewsize = bound(128, autocvar_ca_brush_viewsize * 0.5, 8192);
+		autocvar_tremor_ca_brush_viewsize = bound(128, autocvar_tremor_ca_brush_viewsize * 0.5, 8192);
 	if (bt_button([pos_x + 8 * ca_scale_f + (bw + gap), y, 0], [bw, bh, 0], "+", FALSE, FALSE, "Ortho zoom out"))
-		autocvar_ca_brush_viewsize = bound(128, autocvar_ca_brush_viewsize * 2, 8192);
+		autocvar_tremor_ca_brush_viewsize = bound(128, autocvar_tremor_ca_brush_viewsize * 2, 8192);
 	//pan along the ortho view's right/up
-	makevectors(vectoangles([autocvar_ca_brush_view == 1, autocvar_ca_brush_view == 2, autocvar_ca_brush_view == 3]));
+	makevectors(vectoangles([autocvar_tremor_ca_brush_view == 1, autocvar_tremor_ca_brush_view == 2, autocvar_tremor_ca_brush_view == 3]));
 	if (bt_button([pos_x + 8 * ca_scale_f + 2 * (bw + gap), y, 0], [bw, bh, 0], "<", FALSE, FALSE, "Pan ortho view left"))
-		bt_vieworg = bt_vieworg - v_right * autocvar_ca_brush_viewsize * 0.25;
+		bt_vieworg = bt_vieworg - v_right * autocvar_tremor_ca_brush_viewsize * 0.25;
 	if (bt_button([pos_x + 8 * ca_scale_f + 3 * (bw + gap), y, 0], [bw, bh, 0], ">", FALSE, FALSE, "Pan ortho view right"))
-		bt_vieworg = bt_vieworg + v_right * autocvar_ca_brush_viewsize * 0.25;
+		bt_vieworg = bt_vieworg + v_right * autocvar_tremor_ca_brush_viewsize * 0.25;
 	if (bt_button([pos_x + 8 * ca_scale_f + 4 * (bw + gap), y, 0], [bw, bh, 0], "^", FALSE, FALSE, "Pan ortho view up"))
-		bt_vieworg = bt_vieworg + v_up * autocvar_ca_brush_viewsize * 0.25;
+		bt_vieworg = bt_vieworg + v_up * autocvar_tremor_ca_brush_viewsize * 0.25;
 	if (bt_button([pos_x + 8 * ca_scale_f + 5 * (bw + gap), y, 0], [bw, bh, 0], "v", FALSE, FALSE, "Pan ortho view down"))
-		bt_vieworg = bt_vieworg - v_up * autocvar_ca_brush_viewsize * 0.25;
+		bt_vieworg = bt_vieworg - v_up * autocvar_tremor_ca_brush_viewsize * 0.25;
 	makevectors(input_angles);
 	y += bh + gap + 2 * ca_scale_f;
-	if (autocvar_ca_brush_view)
+	if (autocvar_tremor_ca_brush_view)
 	{
 		if (bt_button([pos_x + 8 * ca_scale_f, y, 0], [w - 16 * ca_scale_f, bh, 0],
 			"Ortho: wireframe only - Centre on player", FALSE, FALSE,
@@ -2409,7 +2409,7 @@ void(vector mousepos) editor_brushes_overlay =
 	y += ca_row_h();
 	ca_text([pos_x + 8 * ca_scale_f, y, 0], ca_row_h(),
 		sprintf("Undo %i  Redo %i  Tex %s", history - history_min, history_max - history,
-			autocvar_ca_newbrushtexture), CA_TEXT_2);
+			autocvar_tremor_ca_newbrushtexture), CA_TEXT_2);
 	y += ca_row_h();
 	ca_text([pos_x + 8 * ca_scale_f, y, 0], ca_row_h(),
 		ca_clip(brush_status, w - 16 * ca_scale_f), CA_TEXT_1);
@@ -2802,7 +2802,7 @@ float(float key, float unic, vector mousepos) editor_brushes_key =
 				brush_msg("Paint-create: click at least 3 convex planar points first");
 				return TRUE;
 			}
-			tmp_numfaces = BrushFromPoints(tmp_faces, tmp_faces.length, bt_point, bt_points, autocvar_ca_newbrushheight);
+			tmp_numfaces = BrushFromPoints(tmp_faces, tmp_faces.length, bt_point, bt_points, autocvar_tremor_ca_newbrushheight);
 			if (!tmp_numfaces)
 				return TRUE;	//points kept; Esc clears
 			brush_deselectall();

@@ -935,10 +935,16 @@ void(float maxlen, __inout string text, __inout float cursor_pos) sui_cap_input_
 
 void(string command) _sui_unbind =
 {
-	// findkeysforcommandex returns key names, unbind every key bound to this command
+	// findkeysforcommandex returns key names. Unbind keyboard/mouse keys only:
+	// gamepad binds (gp_*, tremor-gamepad.cfg) share commands with the keyboard
+	// defaults, and rebinding Forward used to silently kill controller movement.
 	float num_binds = tokenize(findkeysforcommandex(command));
 	for (float i = 0; i < num_binds; i++)
+	{
+		if (substring(argv(i), 0, 3) == "gp_")
+			continue;
 		localcmd(sprintf("unbind %s\n", argv(i)));
+	}
 };
 
 void(float scan, string command) _sui_do_keybind =

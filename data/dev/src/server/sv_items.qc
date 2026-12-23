@@ -484,6 +484,24 @@ void(string itemname, float ftype) Food_Eat =
 
 void(float id, string itemname) Player_UseItem =
 {
+	// Fish/food: shared 1s cooldown, no eating while fishing or casting.
+	// (Small Fish was instant unthrottled +5HP/+5stam, macro-eatable.)
+	if (id == 4 || id == 5 || id == 6)
+	{
+		if (self.consumable_finished > time)
+			return;
+		if (Player_IsFishing(self))
+		{
+			sprint(self, PRINT_HIGH, "You can't eat while fishing\n");
+			return;
+		}
+		if (self.anistate == ANISTATE_CASTING || self.anistate == ANISTATE_CASTAOE || self.anistate == ANISTATE_CASTTARGET || self.anistate == ANISTATE_CASTSELF)
+		{
+			sprint(self, PRINT_HIGH, "You can't eat while casting\n");
+			return;
+		}
+		self.consumable_finished = time + 1;
+	}
 	// Potions are not consumed while a fishing cast is out (line in the water or waiting for a bite):
 	// the rod is in hand and the cast is committed, like the other fishing locks (sv_player.qc).
 	// Hotbar and inventory "Use" both end up here, so they are blocked in one place.

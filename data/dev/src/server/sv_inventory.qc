@@ -289,6 +289,9 @@ void(string itemname, float count) Shop_SellItems =
 	if (!NPC_PlayerNear(self))
 		return;
 
+	if (self.npc_last_talk.type != 0) // only regular vendor NPCs buy (mirrors Shop_Buy)
+		return;
+
 	if (!HasItem(self, itemname))
 		return;
 

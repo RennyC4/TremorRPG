@@ -691,6 +691,8 @@ float(string item, float stockprice) Shop_BuyCost =
 	}
 
 	price = stockprice - ceil(getstatf(STAT_SKILL_HAGGLE) * 0.5);
+	if (price < ceil(stockprice * 0.7)) // haggle floor, same as Shop_BuyPrice (sv_inventory.qc)
+		price = ceil(stockprice * 0.7);
 	if (price < 1)
 		price = 1;
 	return price;

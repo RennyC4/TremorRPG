@@ -941,6 +941,8 @@ void() CSEv_PlayerShowGuildBank =
 		if (self.menu != MENU_BANKING)
 			return;
 	}
+	if (!Social_FloodOk(self)) // opening forces bank file reload + checksum
+		return;
 	if (!GBank_Access(self, FALSE))
 		return;
 

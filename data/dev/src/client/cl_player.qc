@@ -786,7 +786,7 @@ void() Skeleton_ObjectDraw =
 	string eyelids = "";
 	if (frametoname(self.modelindex, self.frame) != "Death") // the dead don't blink
 	if (self.entnum == player_localentnum || self.net_fade > 0) // others: only while drawn
-	if (self.entnum == player_localentnum || autocvar_cl_blink_dist <= 0 || vlen(self.origin - vPlayerOrigin) <= autocvar_cl_blink_dist)
+	if (self.entnum == player_localentnum || autocvar_tremor_blink_dist <= 0 || vlen(self.origin - vPlayerOrigin) <= autocvar_tremor_blink_dist)
 		blink = Blink_Stage(self);
 	if (blink)
 		eyelids = Eyelids_Model(self.modelindex, blink); // "" for models without eyelids (monsters...)
@@ -1099,7 +1099,7 @@ void() CSQC_Input_Frame =
 	input_movevalues_y = bound(-350, input_movevalues_y, 350);
 	input_movevalues_z = bound(-350, input_movevalues_z, 350);
 
-	if (autocvar_ca_show)	//when we're using the UI, don't send any attack or jump stuff. these are generally annoying modifiers or so
+	if (autocvar_tremor_ca_show)	//when we're using the UI, don't send any attack or jump stuff. these are generally annoying modifiers or so
 		input_buttons = 0;
 };
 
@@ -1696,13 +1696,41 @@ float(void) Player_PreDraw =
         setorigin(self, self.origin);
 
         self.net_fade = Net_FadeFactor(self, NET_CLASS_DYNAMIC); // fade near the network culling edge
-        Skeleton_ObjectDraw();
+        // Past the culling edge the body isn't drawn (Net_AddEntityFaded
+        // below), so skip the whole pose stack: Anim_PosePlayer's
+        // skel_builds, orthonormalize, turn/lean/foot-IK/head-track and
+        // every attachment placement. Clip state above (Player_Animate /
+        // OtherPlayer_Anistate: frame, frame1time, attack timing) and
+        // origin/yaw interpolation still update every frame, so the
+        // player fades back in mid-clip, not frozen. Attachments are
+        // mask-drawn separately, so fade them out exactly as
+        // Skeleton_ObjectDraw's tail does, and clear the lantern flag
+        // so Lantern_SelectLights doesn't light from a stale origin.
+        if (self.net_fade > 0)
+            Skeleton_ObjectDraw();
+        else
+        {
+            self.lantern_lit = FALSE;
+            if (self.lantern_vfx)  self.lantern_vfx.alpha  = Net_FadedAlpha(0, 0);
+            if (self.arrow_vfx)    self.arrow_vfx.alpha    = Net_FadedAlpha(0, 0);
+            if (self.weapon_vfx)   self.weapon_vfx.alpha   = Net_FadedAlpha(0, 0);
+            if (self.offhand_vfx)  self.offhand_vfx.alpha  = Net_FadedAlpha(0, 0);
+            if (self.armor_vfx)    self.armor_vfx.alpha    = Net_FadedAlpha(0, 0);
+            if (self.helmet_vfx)   self.helmet_vfx.alpha   = Net_FadedAlpha(0, 0);
+            if (self.greaves_vfx)  self.greaves_vfx.alpha  = Net_FadedAlpha(0, 0);
+            if (self.cape_vfx)     self.cape_vfx.alpha     = Net_FadedAlpha(0, 0);
+            if (self.boots_vfx)    self.boots_vfx.alpha    = Net_FadedAlpha(0, 0);
+            if (self.shoulders_vfx) self.shoulders_vfx.alpha = Net_FadedAlpha(0, 0);
+            if (self.gloves_vfx)   self.gloves_vfx.alpha   = Net_FadedAlpha(0, 0);
+            if (self.eyelid_vfx)   self.eyelid_vfx.alpha   = Net_FadedAlpha(0, 0);
+        }
 		FootstepThink(); // Hear other players walking
 		if (self.net_fade > 0)
 			Player_CastingFX();
 
 		float hover_lit = (hover_player != world && self == hover_player);
-		Player_HoverApply(self, hover_lit);
+		if (self.net_fade > 0)
+			Player_HoverApply(self, hover_lit);
 
 		// brighter only for this draw: .effects is the server's (lantern bit etc.) and .abslight is day / night's,
 		// so both are put back after. abslight is what counts on world-lit players (see Hover_ApplyTo).

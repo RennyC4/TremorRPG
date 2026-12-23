@@ -6,7 +6,7 @@ through the engine (r_editlights_save -> maps/<map>.rtlights); dirty is
 cleared only when the .rtlights mtime is seen to change, never on click.*/
 
 /*you probably want to change this if you're running hexen2*/
-var string autocvar_cg_editor_lightmodel = "progs/s_light.spr";
+var string autocvar_tremor_editor_lightmodel = "progs/s_light.spr";
 
 var float autocvar_r_editlights_import_ambient = 0;
 var float autocvar_r_editlights_import_diffuse = 1;
@@ -86,8 +86,8 @@ void() editor_lights_addentities =
 		tempent = spawn();
 	lights_clamp_selected();
 	l = lights_count();
-	precache_model(autocvar_cg_editor_lightmodel); /*just to silence it*/
-	setmodel(tempent, autocvar_cg_editor_lightmodel);
+	precache_model(autocvar_tremor_editor_lightmodel); /*just to silence it*/
+	setmodel(tempent, autocvar_tremor_editor_lightmodel);
 	while(l > 0)
 	{
 		l = l-1.0;

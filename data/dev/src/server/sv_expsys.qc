@@ -208,18 +208,24 @@ void(entity ent, entity killer) MonsterReward =
         entity a;
         float d;
         float atime;
+        string aname;
         if (i < 8)
         {
             a = ent.attackers[i];
             d = ent.attacker_damage[i];
             atime = ent.attacker_time[i];
+            aname = ent.attacker_name[i];
         }
         else
         {
             a = ent.overflow_attackers[i - 8];
             d = ent.overflow_damage[i - 8];
             atime = ent.overflow_time[i - 8];
+            aname = ent.overflow_name[i - 8];
         }
+        // Slot-reuse guard: credit belongs to the named character only.
+        if (a && aname != "" && aname != a.loginname)
+            a = world;
         // Attacker credit expires 120s after the last hit: a poke hours ago
         // (or before a heal-reset/runback) earns no share and does not
         // dilute the real attackers' 10% threshold.
@@ -240,18 +246,23 @@ void(entity ent, entity killer) MonsterReward =
         entity a;
         float d;
         float atime;
+        string aname;
         if (i < 8)
         {
             a = ent.attackers[i];
             d = ent.attacker_damage[i];
             atime = ent.attacker_time[i];
+            aname = ent.attacker_name[i];
         }
         else
         {
             a = ent.overflow_attackers[i - 8];
             d = ent.overflow_damage[i - 8];
             atime = ent.overflow_time[i - 8];
+            aname = ent.overflow_name[i - 8];
         }
+        if (a && aname != "" && aname != a.loginname)
+            continue; // slot reused by another character
         if (!a)
             continue;
         if (atime <= 0 || time - atime > 120)
@@ -268,6 +279,14 @@ void(entity ent, entity killer) MonsterReward =
             continue;
         if (d < total_damage * 0.10)
             continue;
+        {
+            float dup = FALSE;
+            for (float si = 0; si < count; si++)
+                if (sharelist[si] == a)
+                    dup = TRUE;
+            if (dup)
+                continue; // one share per player, even in both arrays
+        }
         sharelist[count] = a;
         count += 1;
         if (d > top_dmg)

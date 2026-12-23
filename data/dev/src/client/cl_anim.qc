@@ -29,10 +29,10 @@
 // - Foot IK: on slopes and uneven ground each foot reaches its own ground and the hips go down to let
 //   the lower one reach (tremor_footik).
 
-var float autocvar_cl_animblend = 1; // "var" so it stays a cvar, not a constant
-var float autocvar_cl_animsplit = 1; // players: actions on the upper body over the legs' movement, 0 = off
-var float autocvar_cl_animlean = 0.5; // players: degrees of spine bend per degree of look pitch, 0 = off
-var float autocvar_cl_animlean_max = 30; // players: most the spine bends either way, in degrees
+var float autocvar_tremor_animblend = 1; // "var" so it stays a cvar, not a constant
+var float autocvar_tremor_animsplit = 1; // players: actions on the upper body over the legs' movement, 0 = off
+var float autocvar_tremor_animlean = 0.5; // players: degrees of spine bend per degree of look pitch, 0 = off
+var float autocvar_tremor_animlean_max = 30; // players: most the spine bends either way, in degrees
 
 #define ANIM_MAXOUT 3
 
@@ -113,7 +113,7 @@ float(string n) Anim_IsMovingClip =
 // How long the fade from oldframe into newframe takes, 0 = snap
 float(entity e, float newframe, float oldframe) Anim_FadeLength =
 {
-	float scale = autocvar_cl_animblend;
+	float scale = autocvar_tremor_animblend;
 	if (scale <= 0)
 		return 0;
 
@@ -738,7 +738,7 @@ vector(vector f, vector r, vector u) Anim_AxisY =
 // The hips' position (the lunge forward) stays with the legs. w (the upper body weight) scales the turn.
 // The action's full pose is built into a second skeleton object (.upper_skel) to read its hips and chest.
 
-var float autocvar_cl_animtwist_max = 65; // most the upper body turns away from the legs, degrees; 0 = no turn at all
+var float autocvar_tremor_animtwist_max = 65; // most the upper body turns away from the legs, degrees; 0 = no turn at all
 
 vector anim_ax0, anim_ax1, anim_ax2; // Anim_BoneAbsAxes result
 vector anim_lc0, anim_lc1, anim_lc2; // the legs' chest, set by Anim_PosePlayer before the upper body is built
@@ -778,7 +778,7 @@ void(entity e, float w) Anim_UpperTwist =
 	float hips = e.upper_hips;
 	float spine = e.upper_spine;
 	float chest = e.upper_chest;
-	float maxturn = autocvar_cl_animtwist_max;
+	float maxturn = autocvar_tremor_animtwist_max;
 	float us, mode, t, t0, t1, t2, dur, g, cyaw, syaw, y, ay, knee, room, d, c, sn, len, ang;
 	string n;
 	vector a0, a1, a2, b0, b1, b2, x0, x1, x2, r0, r1, r2, n0, n1, k, kl, sorg, sf, sr, su;
@@ -945,7 +945,7 @@ void(entity e) Anim_PosePlayer =
 
 	// First frame of a model (no skeleton object yet), a model without bones, or the split switched off:
 	// the whole body plays the clip
-	if (!e.modelindex || e.ablend_model != e.modelindex || !e.skeletonindex || autocvar_cl_animsplit <= 0)
+	if (!e.modelindex || e.ablend_model != e.modelindex || !e.skeletonindex || autocvar_tremor_animsplit <= 0)
 	{
 		Anim_Pose(e);
 		e.upper_w = 0;
@@ -1201,16 +1201,16 @@ void(entity e) Anim_Lean =
 	if (target > 180)
 		target -= 360;
 
-	target = bound(-autocvar_cl_animlean_max, target * autocvar_cl_animlean, autocvar_cl_animlean_max);
+	target = bound(-autocvar_tremor_animlean_max, target * autocvar_tremor_animlean, autocvar_tremor_animlean_max);
 
 	// Follow it smoothly (also hides the network's 2 degree steps)
 	e.lean_pitch += (target - e.lean_pitch) * min(1, frametime * 12);
 
 	// Only over movement clips and upper body actions
-	if (autocvar_cl_animblend <= 0)
+	if (autocvar_tremor_animblend <= 0)
 		rate = 1;
 	else
-		rate = frametime / (0.2 * autocvar_cl_animblend);
+		rate = frametime / (0.2 * autocvar_tremor_animblend);
 
 	if (Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER))
 		e.lean_w = min(1, e.lean_w + rate);
@@ -1256,13 +1256,13 @@ void(entity e) Anim_Lean =
 // tremor_animturn_steptime: seconds per step
 // tremor_animturn_settle: seconds standing still before a leftover twist straightens out (0 = never)
 
-var float autocvar_cl_animturn = 1;
-var float autocvar_cl_animturn_angle = 45;
-var float autocvar_cl_animturn_max = 90;
-var float autocvar_cl_animturn_speed = 180;
-var float autocvar_cl_animturn_lift = 0.12;
-var float autocvar_cl_animturn_steptime = 0.2;
-var float autocvar_cl_animturn_settle = 2;
+var float autocvar_tremor_animturn = 1;
+var float autocvar_tremor_animturn_angle = 45;
+var float autocvar_tremor_animturn_max = 90;
+var float autocvar_tremor_animturn_speed = 180;
+var float autocvar_tremor_animturn_lift = 0.12;
+var float autocvar_tremor_animturn_steptime = 0.2;
+var float autocvar_tremor_animturn_settle = 2;
 
 .float legturn_model;   // modelindex the bones below were found for
 .float legturn_hips;    // mixamorig:Hips
@@ -1493,7 +1493,7 @@ void(entity e) Anim_TurnInPlace =
 	}
 
 	// Switched off, or not a Mixamo rig: the legs face the aim, as before
-	if (autocvar_cl_animturn <= 0 || !e.legturn_hips || !e.legturn_spine0)
+	if (autocvar_tremor_animturn <= 0 || !e.legturn_hips || !e.legturn_spine0)
 	{
 		e.legturn_yaw = yaw;
 		e.legturn_lastyaw = yaw;
@@ -1529,15 +1529,15 @@ void(entity e) Anim_TurnInPlace =
 		// Twisted too far, or twisted and standing still a while: shuffle round
 		if (!e.legturn_shuffle)
 		{
-			if (fabs(d) > autocvar_cl_animturn_angle)
+			if (fabs(d) > autocvar_tremor_animturn_angle)
 				e.legturn_shuffle = TRUE;
-			else if (autocvar_cl_animturn_settle > 0 && e.legturn_still > autocvar_cl_animturn_settle && fabs(d) > 10)
+			else if (autocvar_tremor_animturn_settle > 0 && e.legturn_still > autocvar_tremor_animturn_settle && fabs(d) > 10)
 				e.legturn_shuffle = TRUE;
 		}
 
 		rate = 0;
 		if (e.legturn_shuffle)
-			rate = max(0, autocvar_cl_animturn_speed) + 3 * fabs(d);
+			rate = max(0, autocvar_tremor_animturn_speed) + 3 * fabs(d);
 	}
 	else
 	{
@@ -1559,7 +1559,7 @@ void(entity e) Anim_TurnInPlace =
 		d += step;
 
 	// Never twist further than the most: turning faster than the legs drags them along
-	maxturn = autocvar_cl_animturn_max;
+	maxturn = autocvar_tremor_animturn_max;
 	if (maxturn > 0)
 		d = bound(-maxturn, d, maxturn);
 
@@ -1583,7 +1583,7 @@ void(entity e) Anim_TurnInPlace =
 
 	if (e.legturn_step)
 	{
-		steptime = max(0.05, autocvar_cl_animturn_steptime);
+		steptime = max(0.05, autocvar_tremor_animturn_steptime);
 		e.legturn_phase += frametime / steptime;
 		if (e.legturn_phase >= 1)
 		{
@@ -1618,9 +1618,9 @@ void(entity e) Anim_TurnInPlace =
 		Anim_TurnBone(s, e.legturn_hips, '0 0 1', -d);
 
 	// The foot in the air
-	if (e.legturn_step && autocvar_cl_animturn_lift > 0)
+	if (e.legturn_step && autocvar_tremor_animturn_lift > 0)
 	{
-		lift = autocvar_cl_animturn_lift * sin(M_PI * e.legturn_phase) * Anim_Ease(e.legturn_liftw);
+		lift = autocvar_tremor_animturn_lift * sin(M_PI * e.legturn_phase) * Anim_Ease(e.legturn_liftw);
 
 		// The legs' facing in model space (the model faces +X)
 		rad = -d * (M_PI / 180);
@@ -1682,11 +1682,11 @@ void(entity e) Anim_TurnInPlace =
 // tremor_footik_tilt: most a foot turns to lie along the ground, degrees (0 = feet stay level)
 // tremor_footik_dist: other players further than this get no foot IK (0 = no limit)
 
-var float autocvar_cl_footik = 1;
-var float autocvar_cl_footik_maxdrop = 0.5;
-var float autocvar_cl_footik_maxup = 0.3;
-var float autocvar_cl_footik_tilt = 35;
-var float autocvar_cl_footik_dist = 1500;
+var float autocvar_tremor_footik = 1;
+var float autocvar_tremor_footik_maxdrop = 0.5;
+var float autocvar_tremor_footik_maxup = 0.3;
+var float autocvar_tremor_footik_tilt = 35;
+var float autocvar_tremor_footik_dist = 1500;
 
 .float footik_model;  // modelindex the bones below were found for
 .float footik_hips;   // mixamorig:Hips
@@ -1827,11 +1827,11 @@ float(vector n, float w) Anim_FootTilt =
 {
 	float t;
 
-	if (autocvar_cl_footik_tilt <= 0 || w <= 0)
+	if (autocvar_tremor_footik_tilt <= 0 || w <= 0)
 		return 0;
 	n = normalize(n);
 	t = acos(bound(-1, n_z, 1)) * (180 / M_PI);
-	return min(t, autocvar_cl_footik_tilt) * w;
+	return min(t, autocvar_tremor_footik_tilt) * w;
 };
 
 // How much a foot counts as on the ground (0..1) from its ankle's height above the model's ground (z = 0):
@@ -1879,13 +1879,13 @@ void(entity e) Anim_FootIK =
 
 	// On the ground over a movement clip or an upper body action, near enough to see
 	want = FALSE;
-	if (autocvar_cl_footik > 0 && (e.flags & FL_ONGROUND) && (Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER)))
+	if (autocvar_tremor_footik > 0 && (e.flags & FL_ONGROUND) && (Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER)))
 		want = TRUE;
 	if (want && e.entnum != player_localentnum)
 	{
 		if (e.net_fade <= 0)
 			want = FALSE; // not drawn
-		else if (autocvar_cl_footik_dist > 0 && vlen(e.origin - vPlayerOrigin) > autocvar_cl_footik_dist)
+		else if (autocvar_tremor_footik_dist > 0 && vlen(e.origin - vPlayerOrigin) > autocvar_tremor_footik_dist)
 			want = FALSE;
 	}
 
@@ -1920,8 +1920,8 @@ void(entity e) Anim_FootIK =
 		return;
 	legw = legm * k;
 
-	up = max(0, autocvar_cl_footik_maxup) * legw;
-	down = max(0, autocvar_cl_footik_maxdrop) * legw;
+	up = max(0, autocvar_tremor_footik_maxup) * legw;
+	down = max(0, autocvar_tremor_footik_maxdrop) * legw;
 	reach = down + 0.5 * legw; // the hips' drop and then some: the leg straightens toward ground lower than that
 
 	// The ground under each ankle, relative to the origin (where the clips have the ground)
@@ -2008,11 +2008,11 @@ void(entity e) Anim_FootIK =
 // tremor_headtrack_pitch: most the head looks up or down, degrees
 // tremor_headtrack_speed: how quickly the head follows a target (per second)
 
-var float autocvar_cl_headtrack = 1;
-var float autocvar_cl_headtrack_dist = 400;
-var float autocvar_cl_headtrack_yaw = 75;
-var float autocvar_cl_headtrack_pitch = 30;
-var float autocvar_cl_headtrack_speed = 10;
+var float autocvar_tremor_headtrack = 1;
+var float autocvar_tremor_headtrack_dist = 400;
+var float autocvar_tremor_headtrack_yaw = 75;
+var float autocvar_tremor_headtrack_pitch = 30;
+var float autocvar_tremor_headtrack_speed = 10;
 
 .float headtrack_model; // modelindex the bones/tag below were found for
 .float headtrack_neck;  // mixamorig:Neck
@@ -2020,6 +2020,8 @@ var float autocvar_cl_headtrack_speed = 10;
 .float headtrack_tag;   // tag number (gettaginfo) of mixamorig:Head
 .float headtrack_yaw;   // current yaw offset, degrees (+ = left)
 .float headtrack_pitch; // current pitch offset, degrees (+ = up)
+.float headtrack_nextscan; // next candidate re-scan (staggered, ~0.15s)
+.entity headtrack_target;  // cached target between scans
 
 // Head tracking candidate search state (only used during one Anim_HeadTrack call)
 entity ht_self;
@@ -2070,6 +2072,13 @@ void(entity t) HeadTrack_Consider =
 
 	eye = t.origin + t.view_ofs;
 	d = eye - ht_headw;
+	// Distance cull (default 400) before any traceline: cheap axis
+	// reject first, then exact range, only then LOS below.
+	if (ht_maxdist > 0)
+	{
+		if (fabs(d_x) > ht_maxdist || fabs(d_y) > ht_maxdist || fabs(d_z) > ht_maxdist)
+			return;
+	}
 	dist = vlen(d);
 	if (dist <= 16 || dist >= ht_bestdist)
 		return;
@@ -2113,6 +2122,7 @@ void(entity e) Anim_HeadTrack =
 	{
 		e.headtrack_yaw = 0;
 		e.headtrack_pitch = 0;
+		e.headtrack_target = world;
 		return;
 	}
 
@@ -2124,20 +2134,22 @@ void(entity e) Anim_HeadTrack =
 		e.headtrack_tag = gettagindex(e, "mixamorig:Head");
 		e.headtrack_yaw = 0;
 		e.headtrack_pitch = 0;
+		e.headtrack_target = world;
+		e.headtrack_nextscan = time + (e.entnum % 10) * 0.015; // stagger first scans too
 	}
 
 	if (!e.headtrack_head || !e.headtrack_neck || !e.headtrack_tag)
 		return; // not a Mixamo rig
 
-	if (autocvar_cl_headtrack <= 0)
+	if (autocvar_tremor_headtrack <= 0)
 	{
 		e.headtrack_yaw = 0;
 		e.headtrack_pitch = 0;
 		return;
 	}
 
-	maxyaw = autocvar_cl_headtrack_yaw;
-	maxpitch = autocvar_cl_headtrack_pitch;
+	maxyaw = autocvar_tremor_headtrack_yaw;
+	maxpitch = autocvar_tremor_headtrack_pitch;
 	if (maxyaw <= 0 || maxpitch <= 0)
 	{
 		e.headtrack_yaw = 0;
@@ -2155,24 +2167,52 @@ void(entity e) Anim_HeadTrack =
 	baseyaw = atan2(f_y, f_x) * (180 / M_PI);
 	basepitch = atan2(f_z, sqrt(f_x * f_x + f_y * f_y)) * (180 / M_PI);
 
-	// Find the nearest visible target in front of the body
+	// Find the nearest visible target in front of the body. The full
+	// candidate scan (find loops + a traceline per in-cone candidate)
+	// only re-runs every ~0.15s per player, staggered by entnum so a
+	// crowd doesn't all scan on the same frame; between scans the
+	// cached target is re-aimed at cheaply below and dropped if it
+	// dies / leaves range. Head smoothing hides the scan rate.
 	ht_self = e;
 	ht_headw = gettaginfo(e, e.headtrack_tag);
 	ht_cos = cos(e.angles_y * (M_PI / 180));
 	ht_sin = sin(e.angles_y * (M_PI / 180));
-	ht_maxdist = autocvar_cl_headtrack_dist;
+	ht_maxdist = autocvar_tremor_headtrack_dist;
 	ht_maxyaw = maxyaw + 15; // a little over the head's limit, then clamped below
 	ht_best = world;
 	ht_bestdist = 999999;
 
-	for (entity b = world; (b = find(b, classname, "player"));)
-		HeadTrack_Consider(b);
-	for (entity b = world; (b = find(b, classname, "monster"));)
-		HeadTrack_Consider(b);
-	for (entity b = world; (b = find(b, classname, "npc"));)
-		HeadTrack_Consider(b);
-	for (entity b = world; (b = find(b, classname, "ally"));)
-		HeadTrack_Consider(b);
+	if (time >= e.headtrack_nextscan)
+	{
+		e.headtrack_nextscan = time + 0.15 + (e.entnum % 10) * 0.007;
+		for (entity b = world; (b = find(b, classname, "player"));)
+			HeadTrack_Consider(b);
+		for (entity b = world; (b = find(b, classname, "monster"));)
+			HeadTrack_Consider(b);
+		for (entity b = world; (b = find(b, classname, "npc"));)
+			HeadTrack_Consider(b);
+		for (entity b = world; (b = find(b, classname, "ally"));)
+			HeadTrack_Consider(b);
+		e.headtrack_target = ht_best;
+	}
+	else if (e.headtrack_target && !wasfreed(e.headtrack_target))
+	{
+		// Cached target: keep it only while still a valid, in-range
+		// target in front of the body (no traceline until next scan).
+		if (HeadTrack_TargetOK(e.headtrack_target))
+		{
+			vector cd = (e.headtrack_target.origin + e.headtrack_target.view_ofs) - ht_headw;
+			float cdist = vlen(cd);
+			float cyaw = atan2(cd_y * ht_cos - cd_x * ht_sin, cd_x * ht_cos + cd_y * ht_sin) * (180 / M_PI);
+			if (cdist > 16 && fabs(cyaw) <= ht_maxyaw)
+			{
+				if (ht_maxdist <= 0 || cdist <= ht_maxdist)
+					ht_best = e.headtrack_target;
+			}
+		}
+		if (!ht_best)
+			e.headtrack_target = world;
+	}
 
 	tyaw = 0;
 	tpitch = 0;
@@ -2199,7 +2239,7 @@ void(entity e) Anim_HeadTrack =
 	}
 
 	// Smooth toward the target, or back to the animation when there is none
-	rate = bound(0, frametime * autocvar_cl_headtrack_speed, 1);
+	rate = bound(0, frametime * autocvar_tremor_headtrack_speed, 1);
 	e.headtrack_yaw = bound(-maxyaw, Anim_Wrap180(e.headtrack_yaw + Anim_Wrap180(dyaw - e.headtrack_yaw) * rate), maxyaw);
 	e.headtrack_pitch = bound(-maxpitch, e.headtrack_pitch + (dpitch - e.headtrack_pitch) * rate, maxpitch);
 

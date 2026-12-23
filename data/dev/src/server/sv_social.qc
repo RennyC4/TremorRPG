@@ -4914,6 +4914,8 @@ void() CSEv_PlayerShowSocial =
 	}
 	else if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_MAGIC || self.menu == MENU_QUESTLOG || self.menu == MENU_OFF)
 	{
+		if (!Social_FloodOk(self)) // opening reloads guild/party + cluster pings
+			return;
 		if (self.menu == MENU_OFF)
 			Client_PlaySound(self, "menu/menu_open.wav");
 		else

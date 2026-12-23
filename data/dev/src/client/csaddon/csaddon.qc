@@ -34,8 +34,8 @@
 //
 //FIXME: slice tool is a bit shite and has no way to change points 1+2, only the last one can be freely changed.
 
-var float autocvar_ca_show = 0;
-var float autocvar_ca_editormode = MODE_LIGHTEDIT;
+var float autocvar_tremor_ca_show = 0;
+var float autocvar_tremor_ca_editormode = MODE_LIGHTEDIT;
 
 var vector vidsize = '640 480 0';	//sole definition (ca_ui.qc declares it)
 //curmousepos/mousedown/shiftdown/ctrldown/altdown/mousenear/mousefar are
@@ -146,9 +146,9 @@ void() ca_request_close =
 //needs a confirming second click on the same tab.
 void(float mode) ca_request_mode =
 {
-	if (mode == autocvar_ca_editormode)
+	if (mode == autocvar_tremor_ca_editormode)
 		return;
-	if (autocvar_ca_editormode == MODE_BRUSHEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_BRUSHEDIT)
 	{
 		if (editor_brushes_dirty)
 		{
@@ -161,12 +161,12 @@ void(float mode) ca_request_mode =
 			}
 		}
 	}
-	if (autocvar_ca_editormode == MODE_ENTSEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 	{
 		ee_finish_edit();	//commit any buffered inspector edit before leaving
 		editor_ents_mouse_cancel();	//no box/scatter drag survives the switch
 	}
-	if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 		editor_terrain_cancel_stamp();	//armed stamp/confirm/flicker do not follow modes
 	ca_switch_armed_mode = -1;
 	ca_close_armed_until = 0;
@@ -225,7 +225,7 @@ void() ca_playtest_start =
 		}
 	}
 	ca_pt_dirty_arm = 0;
-	ca_pt_mode = autocvar_ca_editormode;
+	ca_pt_mode = autocvar_tremor_ca_editormode;
 	ca_pt_org = getproperty(VF_ORIGIN);
 	ca_pt_ang = getproperty(VF_ANGLES);
 	ca_pt_state = 1;
@@ -570,7 +570,7 @@ void() ca_shell_cleanup =
 void() ca_clamp_mode =
 {
 	local float m;
-	m = autocvar_ca_editormode;
+	m = autocvar_tremor_ca_editormode;
 	if (m == 6)
 	{
 		cvar_set("tremor_ca_editormode", ftos(MODE_ENTSEDIT));
@@ -588,7 +588,7 @@ void() ca_shell_gate =
 	ca_clamp_mode();
 	if (cvar("developer") > 0)
 	{
-		if (autocvar_ca_show)
+		if (autocvar_tremor_ca_show)
 		{
 			ca_shell_active = TRUE;
 			return;
@@ -604,7 +604,7 @@ float() ca_editor_open =
 {
 	if (cvar("developer") <= 0)
 		return FALSE;
-	return autocvar_ca_show != 0;
+	return autocvar_tremor_ca_show != 0;
 };
 
 //--- Options panel (Phase 3: ca_ui toggles + reference) ---
@@ -656,10 +656,10 @@ void(vector mouse) editor_options_overlay =
 	y += rowh;
 	if (ca_toggle([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0],
 		"Terrain autosave (dirty + 120s idle, snapshot first)",
-		autocvar_ca_terrain_autosave))
+		autocvar_tremor_ca_terrain_autosave))
 	{
-		cvar_set("tremor_ca_terrain_autosave", autocvar_ca_terrain_autosave ? "0" : "1");
-		ca_pt_say(sprintf("Terrain autosave %s (tremor_ca_terrain_autosave). Autosave snapshots loose blocks to editor_backups/ before saving.", autocvar_ca_terrain_autosave ? "OFF" : "ON"));
+		cvar_set("tremor_ca_terrain_autosave", autocvar_tremor_ca_terrain_autosave ? "0" : "1");
+		ca_pt_say(sprintf("Terrain autosave %s (tremor_ca_terrain_autosave). Autosave snapshots loose blocks to editor_backups/ before saving.", autocvar_tremor_ca_terrain_autosave ? "OFF" : "ON"));
 	}
 	if (ca_hovered([16 * ca_scale_f, y, 0], [w - 32 * ca_scale_f, ca_btn_h(), 0]))
 		ca_tooltip("Autosave dirty terrain after 120s without an edit: snapshots maps/world/block_*.hms to editor_backups/terrain-<ts>/ first, then saves. Manual Save snapshots if the last snapshot is over 300s old. tremor_ca_terrain_autosave persists.");
@@ -799,13 +799,13 @@ float() ca_typing_context =
 {
 	if (ca_search_focus >= 0)
 		return TRUE;
-	if (autocvar_ca_editormode == MODE_ENTSEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 		return ee_is_editing();
-	if (autocvar_ca_editormode == MODE_LIGHTEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_LIGHTEDIT)
 		return editor_lights_editing();
-	if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 		return editor_terrain_typing();
-	if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_PARTICLEEDIT)
 		return editor_particles_editing();
 	return FALSE;
 };
@@ -816,15 +816,15 @@ string() ca_mode_hint =
 		return "Shortcuts: Esc, ? or click outside to close";
 	if (!ca_panels_visible)
 		return "Panels hidden (Tab shows them) - ? shortcuts";
-	if (autocvar_ca_editormode == MODE_ENTSEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 		return ee_bottom_hint();
-	if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 		return "Terrain: hold LMB sculpt, Alt+LMB pick Q, Ramp/Road two-click (Esc cancels), +/- radius, [ ] quantity, ( ) percent";
-	if (autocvar_ca_editormode == MODE_LIGHTEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_LIGHTEDIT)
 		return "Lights: click a field to edit, click world to select, i insert, m move, +/- cycle";
-	if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_PARTICLEEDIT)
 		return "Particles: click an effect, edit its text, middle-mouse previews at cursor";
-	if (autocvar_ca_editormode == MODE_BRUSHEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_BRUSHEDIT)
 		return "Brushes: SESSION-ONLY prototype (no map save) - toolbar tools, Export .map snapshot, brushedit_binds lists keys";
 	return "Options: Playtest, terrain autosave, Backups restore/stage - Tab panels - ? shortcuts";
 };
@@ -857,7 +857,7 @@ void() ca_draw_topbar =
 			label = strcat(label, " *");	//per-mode unsaved marker
 		tw = stringwidth(label, FALSE, ca_font()) + 28 * ca_scale_f;
 		if (ca_tab([x, 2 * ca_scale_f, 0], [tw, th - 4 * ca_scale_f, 0],
-			label, autocvar_ca_editormode == ca_tab_modes[i]))
+			label, autocvar_tremor_ca_editormode == ca_tab_modes[i]))
 			ca_request_mode(ca_tab_modes[i]);
 		x += tw + 4 * ca_scale_f;
 	}
@@ -924,12 +924,12 @@ void() ca_draw_bottombar =
 		ca_warn_kind = 0;
 		status = "";
 		kind = 0;
-		if (autocvar_ca_editormode == MODE_ENTSEDIT)
+		if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 		{
 			status = ee_bottom_status();
 			kind = ee_bottom_status_kind();
 		}
-		else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+		else if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 		{
 			status = ter_bottom_status();
 			kind = ter_bottom_status_kind();
@@ -1072,7 +1072,7 @@ void() wrap_renderscene =
 
 	if (ca_checksave)
 	{
-		if (ca_checksave(autocvar_ca_show?autocvar_ca_editormode:0))
+		if (ca_checksave(autocvar_tremor_ca_show?autocvar_tremor_ca_editormode:0))
 		{
 			ca_checksave = __NULL__;
 			localcmd("changelevel . .\n");
@@ -1082,7 +1082,7 @@ void() wrap_renderscene =
 	vidsize = getproperty(VF_SCREENVSIZE);
 
 	/*inactive? then show nothing (developer view, no HUD - cl_main.qc)*/
-	if (!autocvar_ca_show)
+	if (!autocvar_tremor_ca_show)
 	{
 		mousefar = unproject((vidsize*0.5) + '0 0 8192');
 		mousenear = unproject(vidsize*0.5);
@@ -1127,13 +1127,13 @@ void() wrap_renderscene =
 		mousenear = unproject(curmousepos);
 	}
 
-	if (autocvar_ca_editormode == MODE_LIGHTEDIT)
+	if (autocvar_tremor_ca_editormode == MODE_LIGHTEDIT)
 		editor_lights_addentities();
-	else if (autocvar_ca_editormode == MODE_ENTSEDIT)
+	else if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 		editor_ents_addentities();
-	else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+	else if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 		editor_terrain_addentities(curmousepos);
-	else if (autocvar_ca_editormode == MODE_BRUSHEDIT)
+	else if (autocvar_tremor_ca_editormode == MODE_BRUSHEDIT)
 		editor_brushes_addentities(curmousepos);
 
 	perf_renderscene();
@@ -1151,24 +1151,24 @@ void() wrap_renderscene =
 	}
 	if (ca_panels_visible)
 	{
-		if (autocvar_ca_editormode == MODE_OPTIONS)
+		if (autocvar_tremor_ca_editormode == MODE_OPTIONS)
 			editor_options_overlay(curmousepos);
-		else if (autocvar_ca_editormode == MODE_LIGHTEDIT)
+		else if (autocvar_tremor_ca_editormode == MODE_LIGHTEDIT)
 			editor_lights_overlay(curmousepos);
-		else if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
+		else if (autocvar_tremor_ca_editormode == MODE_PARTICLEEDIT)
 			editor_particles_overlay(curmousepos);
-		else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+		else if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 			editor_terrain_overlay(curmousepos);
-		else if (autocvar_ca_editormode == MODE_ENTSEDIT)
+		else if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 			editor_ents_overlay(curmousepos);
-		else if (autocvar_ca_editormode == MODE_BRUSHEDIT)
+		else if (autocvar_tremor_ca_editormode == MODE_BRUSHEDIT)
 			editor_brushes_overlay(curmousepos);
 	}
-	else if (autocvar_ca_editormode == MODE_ENTSEDIT)
+	else if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 		editor_ents_overlay(curmousepos);	//ghost banner only, panels hidden
-	else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+	else if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 		editor_terrain_overlay(curmousepos);	//sculpting continues, list hidden
-	else if (autocvar_ca_editormode == MODE_BRUSHEDIT)
+	else if (autocvar_tremor_ca_editormode == MODE_BRUSHEDIT)
 		editor_brushes_overlay(curmousepos);	//vertex hover state lives in overlay
 	ca_draw_topbar();
 	ca_draw_bottombar();
@@ -1221,7 +1221,7 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 			return TRUE;
 		}
 	}
-	if (autocvar_ca_show)
+	if (autocvar_tremor_ca_show)
 	{
 		if (event == IE_KEYDOWN)
 		{
@@ -1297,22 +1297,22 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 					//legacy panel UIs are hidden: their click regions
 					//must not act invisibly (terrain sculpt still works
 					//via mousedown in its overlay)
-					if (autocvar_ca_editormode == MODE_OPTIONS)
+					if (autocvar_tremor_ca_editormode == MODE_OPTIONS)
 					{
 						mousedown = 1;
 						return TRUE;
 					}
-					if (autocvar_ca_editormode == MODE_LIGHTEDIT)
+					if (autocvar_tremor_ca_editormode == MODE_LIGHTEDIT)
 					{
 						mousedown = 1;
 						return TRUE;
 					}
-					if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+					if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 					{
 						mousedown = 1;
 						return TRUE;
 					}
-					if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
+					if (autocvar_tremor_ca_editormode == MODE_PARTICLEEDIT)
 					{
 						mousedown = 1;
 						return TRUE;
@@ -1329,32 +1329,32 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 				//world wheel: mode handler may claim it below, else the
 				//shell consumes it (no weapon/hotbar switch leak)
 			}
-			if (autocvar_ca_editormode == MODE_OPTIONS)
+			if (autocvar_tremor_ca_editormode == MODE_OPTIONS)
 			{
 				if (editor_options_key(parama, paramb, curmousepos))
 					return TRUE;
 			}
-			else if (autocvar_ca_editormode == MODE_LIGHTEDIT)
+			else if (autocvar_tremor_ca_editormode == MODE_LIGHTEDIT)
 			{
 				if (editor_lights_key(parama, paramb, curmousepos))
 					return TRUE;
 			}
-			else if (autocvar_ca_editormode == MODE_PARTICLEEDIT)
+			else if (autocvar_tremor_ca_editormode == MODE_PARTICLEEDIT)
 			{
 				if (editor_particles_key(parama, paramb, curmousepos))
 					return TRUE;
 			}
-			else if (autocvar_ca_editormode == MODE_TERRAINEDIT)
+			else if (autocvar_tremor_ca_editormode == MODE_TERRAINEDIT)
 			{
 				if (editor_terrain_key(parama, paramb, curmousepos))
 					return TRUE;
 			}
-			else if (autocvar_ca_editormode == MODE_BRUSHEDIT)
+			else if (autocvar_tremor_ca_editormode == MODE_BRUSHEDIT)
 			{
 				if (editor_brushes_key(parama, paramb, curmousepos))
 					return TRUE;
 			}
-			else if (autocvar_ca_editormode == MODE_ENTSEDIT)
+			else if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 			{
 				if (editor_ents_key(parama, paramb, curmousepos))
 					return TRUE;
@@ -1400,7 +1400,7 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 				ca_ui_mouse_up();
 				//entity editor: box select / click pick / scatter commit.
 				//Help is modal: a release under it cancels, never selects.
-				if (autocvar_ca_editormode == MODE_ENTSEDIT)
+				if (autocvar_tremor_ca_editormode == MODE_ENTSEDIT)
 				{
 					if (ca_help_open)
 						editor_ents_mouse_cancel();

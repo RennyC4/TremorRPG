@@ -1903,15 +1903,15 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 		atspd = 1; // stats not here yet: avoid dividing by 0
 
 	if (!atype)
-		dps = (avg + unarmed * 0.055) / atspd;
+		dps = (avg + Skill_DamageBonus(unarmed) * 0.55) / atspd; // server: Skill_DamageBonus * 0.55 (sv_combat.qc)
 	else if (atype == 1)
-		dps = (avg + slash * 0.1) / atspd;
+		dps = (avg + Skill_DamageBonus(slash)) / atspd;
 	else if (atype == 2)
-		dps = (avg + pierce * 0.1) / atspd;
+		dps = (avg + Skill_DamageBonus(pierce)) / atspd;
 	else if (atype == 3)
-		dps = (avg + bash * 0.1) / atspd;
+		dps = (avg + Skill_DamageBonus(bash)) / atspd;
 	else
-		dps = (avg + ((projmin + projmax) * 0.5) + archery * 0.1) / atspd;
+		dps = (avg + ((projmin + projmax) * 0.5) + Skill_DamageBonus(archery)) / atspd;
 
 	string type;
 	if (!atype) type = "Unarmed";
@@ -2227,8 +2227,8 @@ float(float atype, float spd) EqCmp_Speed =
 	if (!atype)
 	{
 		s = 3 - (getstatf(STAT_SKILL_UNARMED) * 0.0145);
-		if (s < 0.1)
-			s = 0.1;
+		if (s < 0.3) // server swing floor is 0.3s (sv_combat.qc), not 0.1
+			s = 0.3;
 		return s;
 	}
 	if (spd <= 0)

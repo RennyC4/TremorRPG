@@ -777,7 +777,7 @@ float(string strCommand) CSQC_ConsoleCommand =
 		sendevent("PlayerShowSocial", "");
 	}
 	if (argv(0) == "toggle_camera") // the camera key itself is handled in CSQC_InputEvent (tap = toggle, hold = orbit)
-		Camera_ToggleMode();
+		Camera_RestoreThird(); // command = server restoring saved third person; key tap toggles (cl_camera.qc)
 	if (argv(0) == "+showscores")
 		showscores = TRUE;
 	else if (argv(0) == "-showscores")

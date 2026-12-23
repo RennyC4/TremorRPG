@@ -2310,7 +2310,8 @@ const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_
 .float food_buff_type; // 1 = Grilled Fish, 2 = Fish Stew
 .float food_buff_paused; // seconds left in the food buff while dead: death pauses the timer (sv_player.qc)
 .float food_buff_client_synced;
-.float cooking_cooldown_finished; // shared one-second cooldown between successful cooking actions
+.float cooking_cooldown_finished;
+.float consumable_finished; // shared 1s cooldown: Small Fish / Grilled Fish / Fish Stew // shared one-second cooldown between successful cooking actions
 .entity user; // mainly used for th_use
 .float was_onground;
 .float climbing; // boolean

@@ -544,7 +544,7 @@ void() Skeleton_Animate =
     }
 
 	// Turn at up to 180 degrees per 0.1s (scaled like the clip fades), in step with the dodge clip fading in/out
-	if (autocvar_cl_animblend <= 0)
+	if (autocvar_tremor_animblend <= 0)
 		self.hips_yaw = yaw;
 	else
 	{
@@ -554,7 +554,7 @@ void() Skeleton_Animate =
 		while (diff < -180)
 			diff += 360;
 
-		float step = frametime * 1800 / autocvar_cl_animblend;
+		float step = frametime * 1800 / autocvar_tremor_animblend;
 		if (fabs(diff) <= step)
 			self.hips_yaw = yaw;
 		else if (diff > 0)
