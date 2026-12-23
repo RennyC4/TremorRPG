@@ -567,13 +567,13 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/sr_house.bsp"
-"origin" "16600 -1400 130"
+"origin" "16600 -1400 160"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/sr_ruins.bsp"
-"origin" "20300 1750 880"
+"origin" "20300 1750 920"
 "angles" "0 0 0"
 }
 
@@ -1815,53 +1815,54 @@ angles "0 45 0"
 "angles" "0 26 0"
 }
 
-// Vista v4 landmarks (Xenoblade vistas) - requires world-expand-v3 terrain
+// Vista v4 landmarks (Xenoblade vistas) - reseated 2026-12-22 vs square-continent pk3 heights + margin;
+// NOTE _culldistance/_drawdist 8192 in world.hmp: vistas only render within 8192u, fog hides far ones
 {
 "classname" "set_prop"
 "model" "bsps/vista_arch.bsp"
-"origin" "19190 805 180"
+"origin" "19190 805 280"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_falls.bsp"
-"origin" "19328 1024 0"
+"origin" "19328 1024 160"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_isle1.bsp"
-"origin" "17600 -3400 950"
+"origin" "17600 -3400 1200"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_isle2.bsp"
-"origin" "20500 15500 1450"
+"origin" "20500 15500 1700"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_isle3.bsp"
-"origin" "-19000 15000 1150"
+"origin" "-19000 15000 1500"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_tree.bsp"
-"origin" "768 -3840 1300"
+"origin" "768 -3840 1450"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_spires.bsp"
-"origin" "-22500 -9500 420"
+"origin" "-22500 -9500 540"
 "angles" "0 0 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/vista_spires.bsp"
-"origin" "21500 -12500 80"
+"origin" "21500 -12500 180"
 "angles" "0 0 0"
 }
 
@@ -1869,6 +1870,6 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/windmill.bsp"
-"origin" "-1000 -3200 90"
+"origin" "-1000 -3200 120"
 "angles" "0 0 0"
 }
