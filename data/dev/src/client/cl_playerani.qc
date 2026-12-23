@@ -1345,6 +1345,8 @@ void() Player_Animate =
 				speed /= attackspeed * 0.5;
 			else
 				speed /= attackspeed * 0.75;
+			if (self.attack_sprint_fast) // sprint swing: clip 1.33x, hit fraction lands 25% sooner
+				speed /= 0.75;
 		}
 
         // Trigger actual attack once per animation

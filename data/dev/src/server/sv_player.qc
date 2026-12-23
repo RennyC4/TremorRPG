@@ -1464,23 +1464,28 @@ void() CSEv_User_StartAttack_ =
                 return;
             }
 
-            // Set cooldown timers
+            // Set cooldown timers. Sprint attack: ground melee comes out 25% faster
+            // (interval x0.75); CSQC plays the clip 1.33x so the hit lands earlier too.
+            // Bow / fishing keep their normal timing.
             if (!nobow)
             {
+                float swing_speed = self.attack_speed;
+                if (self.sprint_attack && self.attack_type != 4 && self.main_hand != "Fishing Rod")
+                    swing_speed *= 0.75;
 				if (self.main_hand == "Fishing Rod")
 						self.melee_finished = time + 9999;
 					else
-						self.melee_finished = time + self.attack_speed;
+						self.melee_finished = time + swing_speed;
 
                 if (self.attack_type != 4)
 				{
 					if (self.main_hand != "Hatchet" && self.main_hand != "Mining Pick" && self.main_hand != "Fishing Rod") // job equippables do not push players
-						self.velocitypush_finished = time + (self.attack_speed / 4);
+						self.velocitypush_finished = time + (swing_speed / 4);
 
 					if (self.main_hand == "Fishing Rod")
 						self.lockview_finished = time + 9999;
 					else
-						self.lockview_finished = time + self.attack_speed; // bows don't lock player view
+						self.lockview_finished = time + swing_speed; // bows don't lock player view
 				}
             }
         }

@@ -2062,7 +2062,12 @@ void() Player_DoAttack =
 				self.attack_confirm_until = time + Attack_ConfirmWindow();
 			}
 		}
-		self.attack_finished = time + attackspeed;
+		// Sprint attack comes out 25% faster (server swing interval x0.75 for ground
+		// melee; walk is 200, sprint 300, so >205 means sprinting). Latch it for the
+		// clip rate in Player_Animate; bow/fishing excluded like the server.
+		self.attack_sprint_fast = (vlen(self.velocity) > 205 && (self.flags & FL_ONGROUND) &&
+			self.attack_type != 4 && self.main_hand != "Fishing Rod" && self.stepdodge_counter < time);
+		self.attack_finished = time + attackspeed * (self.attack_sprint_fast ? 0.75 : 1);
 	}
 };
 

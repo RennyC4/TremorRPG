@@ -48,6 +48,7 @@ vector() readvector =
 .float attack_confirm_base;  // server melee_finished when the attack was sent
 .float attack_confirm_until; // drop the predicted swing if the server hasn't started it by then
 .float attack_confirmed;
+.float attack_sprint_fast; // latched at swing start: sprint melee clip plays 1.33x
 
 // Other players' attack clips
 .float seen_melee_finished; // last melee_finished seen, a change means a new attack
