@@ -857,6 +857,7 @@ float(string key) ee_numeric_key =
 	if (key == "turn_speed") return TRUE;
 	if (key == "respawn_finished") return TRUE;
 	if (key == "dodge_chance") return TRUE;
+	if (key == "dodge_style") return TRUE;
 	if (key == "block_chance") return TRUE;
 	if (key == "blockvalue") return TRUE;
 	if (key == "canbackstab") return TRUE;
@@ -2436,7 +2437,7 @@ float(string key) ee_placed_editable =
 		key == "attack_power_max" || key == "attack_speed" ||
 		key == "attack_length" || key == "attack_type" || key == "speed" ||
 		key == "turn_speed" || key == "respawn_finished" ||
-		key == "dodge_chance" || key == "block_chance" || key == "canbackstab" ||
+		key == "dodge_chance" || key == "dodge_style" || key == "block_chance" || key == "canbackstab" ||
 		key == "sight_range" || key == "ai_leash_dist" || key == "ai_move_dist" ||
 		key == "scale" || key == "alpha" || key == "light_lev" ||
 		key == "style" || key == "spawnflags" || key == "color" ||
@@ -7156,7 +7157,7 @@ static string ee_grp_transform[] = {"origin", "angles", "angle", "scale", "alpha
 static string ee_grp_stats[] = {
 	"level", "max_health", "exp", "exp_min", "gold", "gold_min",
 	"attack_power_min", "attack_power_max", "attack_speed", "attack_length",
-	"speed", "turn_speed", "respawn_finished", "dodge_chance", "sight_range",
+	"speed", "turn_speed", "respawn_finished", "dodge_chance", "dodge_style", "sight_range",
 	"ai_leash_dist", "ai_move_dist", "loottable", "monster_id", "gender",
 	"main_hand", "off_hand", "attack_type", "canbackstab"
 };

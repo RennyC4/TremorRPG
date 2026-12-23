@@ -1343,13 +1343,16 @@ void() monster_ai_update_state =
 				{
 					if (random() < self.dodge_chance)
 					{
-						// Pick a random direction (0 = back, 1 = left, 2 = right), trying the others if it's blocked
-						float dodge_pick = floor(random() * 3);
+						// Pick a random direction (0 = back, 1 = left, 2 = right), trying the others if it's blocked.
+						// dodge_style 1 (wolves/spiders): sidestep only - left/right, never back, and the
+						// Run clip instead of the Dodge roll clip (a rolling wolf/spider looks silly).
+						float sidestep = (self.dodge_style == 1);
+						float dodge_pick = sidestep ? 1 + floor(random() * 2) : floor(random() * 3);
 						float dodge_yaw = 0;
 						float dodge_ok = FALSE;
 						float dodge_try;
 
-						for (dodge_try = 0; dodge_try < 3; dodge_try++)
+						for (dodge_try = 0; dodge_try < (sidestep ? 2 : 3); dodge_try++)
 						{
 							if (!dodge_pick)
 								dodge_yaw = anglemod(self.angles_y + 180);
@@ -1364,7 +1367,7 @@ void() monster_ai_update_state =
 								break;
 							}
 
-							dodge_pick = (dodge_pick + 1) % 3;
+							dodge_pick = sidestep ? (dodge_pick == 1 ? 2 : 1) : (dodge_pick + 1) % 3;
 						}
 
 						// No room anywhere: skip the dodge rather than get stuck against a wall
@@ -1381,10 +1384,10 @@ void() monster_ai_update_state =
 							self.ai_doattack = time;
 
 							self.ai_mode = AI_DODGE;
-							self.anistate = ANISTATE_DODGE;
-							self.dodge_finished = time + 0.8;
+							self.anistate = sidestep ? ANISTATE_RUN : ANISTATE_DODGE;
+							self.dodge_finished = time + (sidestep ? 0.4 : 0.8);
 							self.dodge_cooldown = time + 1.2;
-							self.godmode_finished = time + 0.4; // little more lee-way than player
+							self.godmode_finished = time + (sidestep ? 0.25 : 0.4); // little more lee-way than player; sidestep is shorter
 
 							self.ai_dodge = TRUE;
 							return;
@@ -1404,7 +1407,7 @@ void() monster_ai_update_state =
 			if (attacking && !self.block_checked)
 			{
 				self.block_checked = TRUE;
-				if (!self.blocking && infront(self.enemy) && self.blockvalue > 0)
+				if (!self.blocking && infront(self.enemy) && self.blockvalue > 0 && self.block_chance > 0)
 				{
 					if (random() < self.block_chance)
 					{

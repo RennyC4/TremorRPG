@@ -1359,7 +1359,7 @@ string(string key, string value) Placed_KeyCheck =
 	else if (key == "turn_speed") { lo = 0; hi = 360; }
 	else if (key == "respawn_finished") { lo = 0; hi = 86400; }
 	else if (key == "dodge_chance" || key == "block_chance") { lo = 0; hi = 0.95; }
-	else if (key == "canbackstab") { lo = 0; hi = 1; }
+	else if (key == "canbackstab" || key == "dodge_style") { lo = 0; hi = 1; }
 	else if (key == "sight_range" || key == "ai_leash_dist" || key == "ai_move_dist") { lo = 0; hi = 10000; }
 	else if (key == "scale") { lo = 0.1; hi = 10; }
 	else if (key == "light_lev") { lo = 0; hi = 4000; }
@@ -1383,7 +1383,7 @@ string(string key, string value) Placed_KeyCheck =
 	if (key == "level" || key == "type" || key == "exp" || key == "exp_min" ||
 		key == "gold" || key == "gold_min" || key == "attack_power_min" ||
 		key == "attack_power_max" || key == "attack_type" ||
-		key == "respawn_finished" || key == "canbackstab" ||
+		key == "respawn_finished" || key == "canbackstab" || key == "dodge_style" ||
 		key == "light_lev" || key == "style" || key == "spawnflags" ||
 		key == "part_vfx" || key == "blockvalue" ||
 		key == "spell_power_min" || key == "spell_power_max")

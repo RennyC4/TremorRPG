@@ -2421,6 +2421,7 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float pressedJump;
 .float block_chance; // for monsters
 .float dodge_chance; // for monsters
+.float dodge_style; // monsters: 0 = dodge roll (default), 1 = sidestep only (beasts: lateral hop, Run clip, no roll/block pose)
 .float block_finished;
 .float hatchet_durability;
 .float pick_durability;
