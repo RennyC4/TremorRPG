@@ -526,9 +526,9 @@ void(entity e) Anim_LegsUpdate =
 	}
 
 	// Sprint stride: legs run on their own clock (.leg_time), so the rate
-	// must scale here - walk 200 = 1x, sprint 300 = 2.2x.
+	// must scale here - walk 200 = 1x, sprint 300 = 1.87x.
 	if (velspeed > 205)
-		rate *= 1 + (velspeed - 200) / 100 * 1.2;
+		rate *= 1 + (velspeed - 200) / 100 * 1.02;
 
 	if (velspeed < 5)
 	{
