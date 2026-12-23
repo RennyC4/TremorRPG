@@ -16,3 +16,77 @@ model "bsps/bridge1.bsp"
 origin "-1125 3535 55"
 angles "0 0 0"
 }
+// Vista landmarks (Xenoblade) - moved here 2026-12-22 from decor.ent:
+// structs.ent loads FIRST and is tiny, so vistas spawn even if a stale
+// editor shadow (data/data/area_ents/elderfen/decor.ent) overrides the
+// decor seed, and before the ~5000 tree/monster/decor entities allocate.
+// Cull/drawdist 16384: far vistas are fog silhouettes past ~8k; the last
+// three are near-town copies so landmarks are visible from Elderfen.
+{
+classname "set_prop"
+model "bsps/vista_arch.bsp"
+origin "19190 805 280"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_falls.bsp"
+origin "19328 1024 160"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_isle1.bsp"
+origin "17600 -3400 1200"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_isle2.bsp"
+origin "20500 15500 1700"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_isle3.bsp"
+origin "-19000 15000 1500"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_tree.bsp"
+origin "768 -3840 1450"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_spires.bsp"
+origin "-22500 -9500 540"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_spires.bsp"
+origin "21500 -12500 180"
+angles "0 0 0"
+}
+// Near-town copies (visible from Elderfen / east road):
+// floating isle over Elderfen Lake, spires SW, arch over the east route
+{
+classname "set_prop"
+model "bsps/vista_isle1.bsp"
+origin "1200 -800 1000"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_spires.bsp"
+origin "-5500 -5500 80"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/vista_arch.bsp"
+origin "4200 1500 220"
+angles "0 0 0"
+}

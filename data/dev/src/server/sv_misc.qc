@@ -9,6 +9,11 @@ void() set_prop =
     self.angles = '0 0 0';
     self.solid = SOLID_BSP;
     setmodel(self, self.model);
+    // Link into the world PVS at the .ent origin: setmodel alone does not
+    // guarantee the edict bbox (Heightmap_EdictInFatPVS culls on it) is
+    // placed, so a set_prop could exist yet never be networked/drawn.
+    setorigin(self, self.origin);
+    dprint(sprintf("[set_prop] %s at %v\n", self.model, self.origin));
 
     entity oself = self;
     entity newent;
