@@ -2330,6 +2330,9 @@ const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_
 .float dodge_angle; // for AI dodging
 .float dodge_cooldown; // for AI dodging
 .float dodge_checked; // for AI dodging
+.float block_checked; // AI block decision latched per incoming swing
+.float ai_retreat_until; // archer backing off until this time
+.float archer_decide_finished; // next point-blank fire/retreat decision
 .float cnt;
 .float cnt2;
 .float count;

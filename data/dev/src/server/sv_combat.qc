@@ -908,8 +908,9 @@ void() arrow_touch =
 			self.owner.incombat_finished = other.incombat_finished = time + 30;
 		}
 
-		// --- Parry Detection ---
-		if (other.parry_finished > time)
+		// --- Parry Detection --- (must face the shooter and be blocking;
+		// parrying arrows from behind / not blocking was free negation)
+		if (other.parry_finished > time && other.blocking && check_block(self.owner, other))
 			parry = TRUE;
 
 		// --- Blocking ---
@@ -1003,14 +1004,9 @@ void() arrow_touch =
 			damage -= other.ring2value;
 			damage -= other.necklacevalue;
 
-			// If still blocking and block was not handled, apply minor block reduction.
-			// The successful-block branch above already subtracted the full blockvalue and
-			// set blocked, so this must not run again or block is applied twice.
-			if (!blocked)
-			{
-				if (check_block(self.owner, other) && other.blocking)
-					damage -= ceil(other.blockvalue);
-			}
+			// No fall-through block reduction: if the block branch above
+			// did not run (staggered / low stamina), the shield gives
+			// nothing - it used to subtract full blockvalue for free.
 
 			damage = ceil(max(damage, 1)); // never deal 0 damage
 
@@ -1730,6 +1726,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 jump_bonus = TRUE;
             }
         }
+
+		if (attacker.classname == "player" && attacker.sprint_attack)
+			dmg *= 1.15; // sprint attack momentum, same as direct melee
 
 		// Step-Dodge counter attack damage addition (E33: the attacker's state, not
 		// self's, and ==, not >= — see the direct-melee path above)

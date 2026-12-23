@@ -373,7 +373,7 @@ void() PlayerClimb =
 			if (self.anistate == ANISTATE_JUMP)
 				self.anistate = ANISTATE_NONE;
 			self.velocity = [0, 0];
-			self.velocity_z += climbcalc;
+			self.velocity_z = min(self.velocity_z + climbcalc, 400); // cap: stacking is the climb motor, flood-launch is not
 			self.flags &= ~FL_ONGROUND;
 			self.flags &= ~FL_PARTIALGROUND;
 			if (self.climb_stamina_finished < time)

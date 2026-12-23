@@ -398,6 +398,8 @@ float() monster_ai_move =
     // horizontal direction based on facing
     dir = [cos(deg2rad(self.angles_y)), sin(deg2rad(self.angles_y)), 0];
     dir.z = 0;
+    if (self.ai_retreat_until > time)
+        dir = dir * -1; // archer backpedal: keep facing the target, step away
 
     float move_dist = self.speed;
     if (self.ai_mode == AI_PATROL)
@@ -1396,18 +1398,26 @@ void() monster_ai_update_state =
 			// ---------------------------
 			// Defensive maneuvers: block
 			// ---------------------------
-			if ((self.enemy.melee_finished > time || self.enemy.spellani_finished > time) &&
-				 !self.blocking && infront(self.enemy) && self.blockvalue > 0)
+			// Latch the block decision per incoming swing (same pattern as
+			// dodge_checked): re-rolling every think turned a stated 30%
+			// block chance into ~97% over a swing's duration.
+			if (attacking && !self.block_checked)
 			{
-				if (random() < self.block_chance)
+				self.block_checked = TRUE;
+				if (!self.blocking && infront(self.enemy) && self.blockvalue > 0)
 				{
-					self.blocking = TRUE;
-					self.anistate = ANISTATE_BLOCK;
-					self.block_finished = time + 0.5; // block lasts 0.5s
-					self.nextthink = time + 0.05; // refresh think quickly
-					return; // skip attacks until block ends
+					if (random() < self.block_chance)
+					{
+						self.blocking = TRUE;
+						self.anistate = ANISTATE_BLOCK;
+						self.block_finished = time + 0.5; // block lasts 0.5s
+						self.nextthink = time + 0.05; // refresh think quickly
+						return; // skip attacks until block ends
+					}
 				}
 			}
+			else if (!attacking)
+				self.block_checked = FALSE;
 
 			// ---------------------------
 			// Attack logic
@@ -1425,7 +1435,17 @@ void() monster_ai_update_state =
 				{
 					// Only fire within attack range, otherwise close in first (stops shots from silly
 					// distances, which also kept putting the player back into combat)
-					if (dist > RANGE_MELEE && dist <= Monster_AttackRange() && visible(self.enemy))
+					// Point-blank fuzzy logic: inside 180u an archer usually
+					// backs off instead of firing (arrows hurt a lot), but
+					// ~25% of shot decisions it fires anyway. Decision is
+					// latched per shot, not re-rolled every think.
+					if (dist < 180 && self.archer_decide_finished < time)
+					{
+						self.archer_decide_finished = time + 1.2;
+						if (random() >= 0.25)
+							self.ai_retreat_until = time + 0.9;
+					}
+					if (dist > RANGE_MELEE && dist <= Monster_AttackRange() && visible(self.enemy) && self.ai_retreat_until < time)
 					{
 						if (!self.enemy.incombat)
 							Player_UpdateCombat(self.enemy);
