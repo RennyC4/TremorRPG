@@ -862,13 +862,18 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 
 	// Function keys are reserved: default.cfg no longer binds F1-F12 and DefaultBinds_Migrate
 	// unbinds old configs. Swallow presses and releases instead of letting a stale bind run.
-	// (The playtest F9 return above and the developer/editor gate keep their own handling.)
+	// (The playtest F9 return above and the developer/editor gate keep their own handling; a
+	// key bound to toggle/close the CSAddon editor still passes, so the editor can be reopened
+	// with developer off.)
 	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
 	{
 		if (scanx >= K_F1)
 		{
 			if (scanx <= K_F12)
-				return TRUE;
+			{
+				if (!ca_editor_bind(scanx))
+					return TRUE;
+			}
 		}
 	}
 

@@ -6,7 +6,9 @@
 // Gating design (one switch, two cvars):
 //   editor open  <=>  developer > 0 AND tremor_ca_show != 0.
 //   developer alone = engine debug view, no HUD, no shell (cl_main.qc).
-//   tremor_ca_show alone   = nothing (input/view are only routed in developer).
+//   tremor_ca_show alone = nothing, except a fresh tremor_ca_show 0->1 edge
+//   turns developer back on once (so `tremor_ca_show 1` / a toggle key works
+//   after Close cleared both); setting developer 0 still closes while it stays 1.
 // The *_editor aliases set BOTH; Close / Esc-close clear BOTH so the game
 // HUD comes back. Toggling either off runs ca_shell_cleanup() exactly once
 // (cursor restored, help/search/drag/mouse state dropped; dirty flags and
@@ -15,8 +17,9 @@
 //
 // Input design: editor open = cursor mode. RMB hold = mouse look. Movement
 // binds (+forward/+back/+moveleft/+moveright/+moveup/+movedown/+left/
-// +right/+lookup/+lookdown), +voip and toggleconsole/screenshot pass
-// through to the engine so you can fly around while editing; every other
+// +right/+lookup/+lookdown), +voip, toggleconsole/screenshot and editor
+// toggle/close binds (ca_editor_bind) pass through to the engine so you can
+// fly around while editing and close with a toggle key; every other
 // key/mouse/wheel event the mode handler does not claim is CONSUMED here,
 // so hotbar/attack/jump/menu/chat binds cannot leak into the game. While
 // typing in a text/search field even movement/+voip are consumed. Chat
@@ -47,6 +50,7 @@ float releasedmouse;
 //--- shell state ---
 float ca_shell_active;		//editor was open at the last ca_shell_gate()
 float ca_shell_inited;		//ca_shell_init() ran (aliases/commands registered)
+float ca_show_dev_latched;	//tremor_ca_show already seen on: auto-developer runs once per 0->1
 float ca_warn_kind;		//0 none, 1 close confirm, 2 switch confirm, 3 info
 float ca_warn_until;		//time the bottom-bar warning expires
 float ca_close_armed_until;	//second Close/Esc before this really closes
@@ -586,14 +590,26 @@ void() ca_clamp_mode =
 void() ca_shell_gate =
 {
 	ca_clamp_mode();
-	if (cvar("developer") > 0)
+	if (autocvar_tremor_ca_show)
 	{
-		if (autocvar_tremor_ca_show)
+		//A fresh tremor_ca_show on-edge is enough to reopen the editor:
+		//Close/Esc clear both cvars, and a key can be bound to just
+		//`toggle tremor_ca_show`. Only force developer once per on-edge, so
+		//setting developer 0 still closes the editor while show stays on.
+		if (!ca_show_dev_latched)
+		{
+			ca_show_dev_latched = TRUE;
+			if (cvar("developer") <= 0)
+				cvar_set("developer", "1");
+		}
+		if (cvar("developer") > 0)
 		{
 			ca_shell_active = TRUE;
 			return;
 		}
 	}
+	else
+		ca_show_dev_latched = FALSE;
 	if (ca_shell_active)
 	{
 		ca_shell_active = FALSE;
@@ -1179,13 +1195,35 @@ void() wrap_renderscene =
 	drawcharacter(curmousepos - '4 4', '+', '8 8', '1 1 1', 1);
 };
 
+//Editor toggle/close binds must reach the engine even while the editor
+//has captured input, and from normal gameplay (including F1-F12, which are
+//otherwise swallowed in cl_main.qc). Match tremor_ca_show (also the old
+//ca_show spelling) and the ca_close alias.
+float(string bind) ca_editor_bind_cmd =
+{
+	if (bind == "")
+		return FALSE;
+	bind = strtolower(bind);
+	if (strstrofs(bind, "ca_show", 0) >= 0)
+		return TRUE;
+	if (strstrofs(bind, "ca_close", 0) >= 0)
+		return TRUE;
+	return FALSE;
+};
+float(float key) ca_editor_bind =
+{
+	return ca_editor_bind_cmd(getkeybind(key));
+};
+
 //Binds allowed through to the engine while the editor is open (see header):
-//movement so you can fly the camera, +voip, console, screenshot. Everything
-//else unclaimed is consumed - no hotbar/attack/jump/menu/chat leaks.
+//movement so you can fly the camera, +voip, console, screenshot, editor toggle.
+//Everything else unclaimed is consumed - no hotbar/attack/jump/menu/chat leaks.
 float(float key) ca_pass_bind =
 {
 	local string bind;
 	bind = getkeybind(key);
+	if (ca_editor_bind_cmd(bind))
+		return TRUE;
 	if (bind == "+forward" || bind == "+back")
 		return TRUE;
 	if (bind == "+moveleft" || bind == "+moveright")
@@ -1225,6 +1263,13 @@ float (float event, float parama, float paramb, float devid) wrap_InputEvent =
 	{
 		if (event == IE_KEYDOWN)
 		{
+			//editor toggle/close bind: let the engine run it (before help/mode
+			//handlers and mouse-button swallowing), unless typing text
+			if (!ca_typing_context())
+			{
+				if (ca_editor_bind(parama))
+					return FALSE;
+			}
 			//--- shell keys first (unless typing into a text field) ---
 			if (paramb == '?')
 			{
