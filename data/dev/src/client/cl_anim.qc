@@ -2299,9 +2299,9 @@ void(entity e) Anim_Swim =
 	float speed = 0;
 	if (frametime > 0)
 		speed = vlen([d_x, d_y, 0]) / frametime;
-	float moving = bound(0, speed / 75, 1); // v4: lean into stroke sooner // 0 treading, 1 full stroke
+	float moving = bound(0, speed / 45, 1); // v5: swim speed is low, ramp sooner // v4: lean into stroke sooner // 0 treading, 1 full stroke
 
-	e.swim_phase += frametime * (1.9 + moving * 2.6);
+	e.swim_phase += frametime * (1.4 + moving * 1.8); // v5 calmer
 	float ph = e.swim_phase;
 	float amt = e.swim_amt;
 	vector pitchaxis = '0 1 0'; // model faces +X; pitch is around Y
@@ -2309,7 +2309,7 @@ void(entity e) Anim_Swim =
 
 	// Body pitch: near-horizontal when moving, upright-ish treading.
 	// Sign: negative around +Y tips the head forward/down (+X).
-	float body = (12 + moving * 46) * amt; // v3: less prone, head/shoulders out // sign flipped after video review: negative leaned back
+	float body = (30 + moving * 38) * amt; // v5: prone even treading deep (was upright walking) // v3: less prone, head/shoulders out // sign flipped after video review: negative leaned back
 	Anim_TurnBone(s, e.swim_hips, pitchaxis, body * 0.65);
 	Anim_TurnBone(s, e.swim_spine, pitchaxis, body * 0.35);
 	// Head up out of the water
@@ -2321,7 +2321,7 @@ void(entity e) Anim_Swim =
 	// recover under the chest. Phase-shifted sine pair per axis.
 	float reach = (0.5 + 0.5 * sin(ph));        // 0..1 reach
 	float sweep = (0.5 + 0.5 * sin(ph - 1.2));  // lags the reach
-	float armpitch = (18 + reach * 92) * amt; // v3: no overhead windmill // arms up/forward at full reach
+	float armpitch = (10 + reach * 62) * amt; // v5: no overhead arm // v3: no overhead windmill // arms up/forward at full reach
 	float armspread = (6 + sweep * 42) * amt;  // out to the sides on the sweep
 	Anim_TurnBone(s, e.swim_larm, pitchaxis, armpitch);
 	Anim_TurnBone(s, e.swim_rarm, pitchaxis, armpitch);
