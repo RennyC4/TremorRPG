@@ -1,0 +1,8 @@
+prop_*.glb: Quaternius Fantasy Props MegaKit (Standard free) - check License_Standard.txt in pack; site QAL, free commercial, no asset redistribution
+weapon_*.glb: Quaternius Medieval Weapons Pack - License.txt in pack states CC0 1.0
+Converted: metallic 0, roughness 0.85, textures downscaled 512, colors muted
+zombie_m.glb: Zombie (NormalDemon) free pack, retargeted to player Mixamo anims in Blender - VERIFY license/source before ship
+skeleton_m.glb: fgc skeleton free pack, retargeted to player Mixamo anims - VERIFY license/source
+wolf.glb: wolf free pack, procedural anims authored in Blender - VERIFY license/source
+spider.glb: spider free pack, native anims renamed/duplicated - VERIFY license/source
+REJECTED: Quaternius Animated Monster Pack (CC0 in-pack) dragon/bat/slime/skeleton - chibi cartoon, style clash; Darsh - dark blob, idle only

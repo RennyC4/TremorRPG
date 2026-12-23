@@ -225,6 +225,10 @@ void() worldspawn =
 	precache_model("models/barber_m.glb");
 	precache_model("models/bandit_m.glb");
 	precache_model("models/goblin_m.glb");
+	precache_model("models/zombie_m.glb");
+	precache_model("models/skeleton_m.glb");
+	precache_model("models/wolf.glb");
+	precache_model("models/spider.glb");
 	precache_model("models/guard.glb");
 	precache_model("models/treasure_chest.glb");
 	precache_model("models/bonfire.glb");
