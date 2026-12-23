@@ -142,14 +142,23 @@ string(vector org) CoordZone_At =
 {
 	// Aetherion: floating city test island centred (0,-1024), plaza
 	// z~2616. The z check is essential: its XY footprint overlaps
-	// Elderfen Lake / Elderfen below, which must not trigger it.
+	// the town pond / Elderfen below, which must not trigger it.
 	if (org_z > 2000 && org_x >= -1600 && org_x < 1600 && org_y >= -2624 && org_y < 576)
 		return "Aetherion";
-	// Elderfen Lake: the big lake south-east of Elderfen town.
-	// Water spans x 128..2688, y -2176..1408 (terrain h<4); the
-	// rectangle pads ~384u onto the shores so standing at the
-	// water's edge / fishing still counts as being at the lake.
-	if (org_x >= -256 && org_x < 3072 && org_y >= -2560 && org_y < 1792)
+	// Elderfen Lake: the big lake NORTH of Elderfen, across the
+	// bridge (bridge1 at -1125,3535). Water spans x -8064..3328,
+	// y 8000..14592 (terrain h<4). The pond south-east of town
+	// (x 128..2688, y -2176..1408) is NOT the lake - no zone there.
+	// Three rectangles hug the lake shape (main basin, north-east
+	// bay, south-west inlet arm) padding ~384u onto the shores so
+	// standing at the water's edge / fishing counts, without
+	// claiming the hills south of the lake or the bandit camp
+	// at (-6500,14600) north-west of it.
+	if (org_x >= -7600 && org_x < 3400 && org_y >= 9200 && org_y < 13700)
+		return "Elderfen Lake";
+	if (org_x >= -4200 && org_x < 3400 && org_y >= 13700 && org_y < 14976)
+		return "Elderfen Lake";
+	if (org_x >= -8064 && org_x < -4352 && org_y >= 7616 && org_y < 9600)
 		return "Elderfen Lake";
 	// Towns (safe named places, checked before wilderness regions):
 	// Dunewatch desert outpost (-17664,-10240), Frosthaven village

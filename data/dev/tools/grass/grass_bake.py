@@ -48,6 +48,10 @@ HEIGHT_BASE, HEIGHT_SCALE = -4096.0, 8.0
 # ---------------------------------------------------------------- what grows grass
 GRASS_TEXTURES = ("grass", "grass2")    # terrain texture names that get grass (case-insensitive)
 GRASS2_TEXTURE = "grass2"               # tinted with tremor_grass_tint2 instead of tremor_grass_tint
+DIRT_TEXTURE = "dirt"                   # paths / worn ground: grass is excluded where dirt dominates,
+DIRT_GRASS_FULL, DIRT_GRASS_NONE = 0.35, 0.55   # even if the splat still carries a grass weight
+                                        # (path splat is ~0.64 dirt / 0.38 grass, and the shader's
+                                        # smoothstep(0.15, 0.45, amount) would keep ~84% of tufts)
 SLOPE_FULL, SLOPE_NONE = 0.80, 0.66     # surface normal z: full grass above SLOPE_FULL, none below SLOPE_NONE
 WATER_MARGIN_NONE, WATER_MARGIN_FULL = 1.0, 6.0   # height above the water: none below +1, full from +6
 PROP_CLEAR_BELOW, PROP_CLEAR_ABOVE = -4.0, 1024.0 # no grass where a BSP prop is solid between these heights above the ground
@@ -319,7 +323,7 @@ def main():
         def bil(a):
             return (a[y0, x0] * (1 - ax) * (1 - ay) + a[y0, x0 + 1] * ax * (1 - ay) +
                     a[y0 + 1, x0] * (1 - ax) * ay + a[y0 + 1, x0 + 1] * ax * ay)
-        gw = np.zeros_like(FX); g2 = np.zeros_like(FX)
+        gw = np.zeros_like(FX); g2 = np.zeros_like(FX); dw = np.zeros_like(FX)
         for t in range(4):
             name = s.texname[t]
             if name in grass_names:
@@ -327,6 +331,14 @@ def main():
                 gw += wt
                 if name == GRASS2_TEXTURE:
                     g2 += wt
+            elif name == DIRT_TEXTURE:
+                dw += bil(s.weights[t])
+        # no grass on dirt paths / worn ground, however much grass weight
+        # the splat blend still carries there
+        dt = np.clip((dw - DIRT_GRASS_FULL) / (DIRT_GRASS_NONE - DIRT_GRASS_FULL), 0, 1)
+        keep = 1.0 - dt * dt * (3 - 2 * dt)
+        gw = gw * keep
+        g2 = g2 * keep      # B = g2/gw share must not inflate where dirt thins the grass
         light = bil(s.light)
         # heights / normal / colours: the triangle the sample is in
         gx, gy = FX * 16, FY * 16

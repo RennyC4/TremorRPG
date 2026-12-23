@@ -9178,7 +9178,7 @@ angles "0 136 0"
 }
 {
 classname "misc_tree"
-origin "3744 -6281 467"
+origin "3936 -6281 263"
 angles "0 4 0"
 }
 {
@@ -9216,7 +9216,7 @@ angles "0 68 0"
 }
 {
 classname "misc_tree"
-origin "3363 -5977 586"
+origin "3363 -5977 581"
 angles "0 6 0"
 }
 {
@@ -9307,7 +9307,7 @@ angles "0 53 0"
 }
 {
 classname "misc_tree"
-origin "3649 -5432 252"
+origin "3649 -5432 249"
 angles "0 285 0"
 }
 {
@@ -9636,7 +9636,7 @@ angles "0 276 0"
 {
 classname "misc_tree"
 level "2"
-origin "13650 -4177 791"
+origin "13650 -4113 744"
 angles "0 36 0"
 }
 {
@@ -9842,7 +9842,7 @@ angles "0 359 0"
 {
 classname "misc_tree"
 level "2"
-origin "14530 -3028 279"
+origin "14722 -3028 243"
 angles "0 139 0"
 }
 {
@@ -9989,7 +9989,7 @@ angles "0 171 0"
 }
 {
 classname "misc_tree2"
-origin "12977 -1868 1303"
+origin "12977 -1996 1368"
 angles "0 253 0"
 }
 {
@@ -10031,7 +10031,7 @@ angles "0 316 0"
 }
 {
 classname "misc_tree"
-origin "6650 -1047 760"
+origin "6650 -1047 794"
 angles "0 8 0"
 }
 {
@@ -10068,12 +10068,12 @@ angles "0 97 0"
 }
 {
 classname "misc_tree"
-origin "4915 -562 407"
+origin "4915 -562 490"
 angles "0 40 0"
 }
 {
 classname "misc_tree"
-origin "5083 -697 503"
+origin "5083 -697 507"
 angles "0 240 0"
 }
 {
@@ -10454,13 +10454,13 @@ angles "0 238 0"
 }
 {
 classname "misc_tree2"
-origin "13802 2980 856"
+origin "13546 2980 713"
 angles "0 13 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "15150 2912 945"
+origin "15150 2912 700"
 angles "0 313 0"
 }
 {
@@ -10493,7 +10493,7 @@ angles "0 259 0"
 {
 classname "misc_tree"
 level "2"
-origin "15068 3358 920"
+origin "14876 3358 788"
 angles "0 80 0"
 }
 {
@@ -10528,13 +10528,13 @@ angles "0 101 0"
 {
 classname "misc_tree"
 level "2"
-origin "14799 3539 834"
+origin "14799 3539 832"
 angles "0 48 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "15059 3557 1005"
+origin "15059 3813 1147"
 angles "0 311 0"
 }
 {
@@ -10709,24 +10709,24 @@ angles "0 189 0"
 }
 {
 classname "misc_tree2"
-origin "12901 4449 1263"
+origin "12992 4358 1332"
 angles "0 270 0"
 }
 {
 classname "misc_tree2"
-origin "13216 4423 1322"
+origin "13216 4423 1310"
 angles "0 168 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "15422 4516 720"
+origin "15422 4516 730"
 angles "0 92 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "15937 4483 568"
+origin "15937 4483 602"
 angles "0 182 0"
 }
 {
@@ -10867,13 +10867,13 @@ angles "0 61 0"
 }
 {
 classname "misc_tree2"
-origin "11415 5026 1126"
+origin "11415 5026 1134"
 angles "0 325 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "12029 5029 1128"
+origin "12029 4709 1323"
 angles "0 21 0"
 }
 {
@@ -10885,18 +10885,18 @@ angles "0 310 0"
 {
 classname "misc_tree"
 level "2"
-origin "15590 4946 516"
+origin "15590 4946 489"
 angles "0 162 0"
 }
 {
 classname "misc_tree2"
-origin "16021 5114 665"
+origin "16021 5114 540"
 angles "0 42 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "17125 5002 315"
+origin "17125 5002 139"
 angles "0 335 0"
 }
 {
@@ -10978,13 +10978,13 @@ angles "0 288 0"
 }
 {
 classname "misc_tree2"
-origin "12089 5465 1114"
+origin "12089 5465 1103"
 angles "0 70 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "12674 5426 899"
+origin "12674 5426 890"
 angles "0 273 0"
 }
 {
@@ -11077,7 +11077,7 @@ angles "0 2 0"
 {
 classname "misc_tree"
 level "2"
-origin "13823 5587 914"
+origin "13823 5587 909"
 angles "0 3 0"
 }
 {
@@ -11095,7 +11095,7 @@ angles "0 209 0"
 {
 classname "misc_tree"
 level "2"
-origin "15878 5710 513"
+origin "15878 5710 458"
 angles "0 59 0"
 }
 {
@@ -11187,7 +11187,7 @@ angles "0 75 0"
 {
 classname "misc_tree"
 level "2"
-origin "13664 5898 971"
+origin "13664 5898 975"
 angles "0 30 0"
 }
 {
@@ -11199,7 +11199,7 @@ angles "0 250 0"
 {
 classname "misc_tree"
 level "2"
-origin "15678 5997 481"
+origin "15497 5816 435"
 angles "0 48 0"
 }
 {
@@ -11327,12 +11327,12 @@ angles "0 8 0"
 }
 {
 classname "misc_tree2"
-origin "9913 6191 1025"
+origin "10004 6100 920"
 angles "0 78 0"
 }
 {
 classname "misc_tree2"
-origin "13327 6257 655"
+origin "13418 6348 590"
 angles "0 143 0"
 }
 {
@@ -11342,7 +11342,7 @@ angles "0 193 0"
 }
 {
 classname "misc_tree2"
-origin "17410 6224 499"
+origin "17229 6405 436"
 angles "0 57 0"
 }
 {
@@ -11443,7 +11443,7 @@ angles "0 104 0"
 {
 classname "misc_tree"
 level "2"
-origin "9704 6550 1160"
+origin "9704 6550 1103"
 angles "0 31 0"
 }
 {
@@ -11455,7 +11455,7 @@ angles "0 25 0"
 {
 classname "misc_tree"
 level "2"
-origin "13155 6475 730"
+origin "13155 6475 724"
 angles "0 292 0"
 }
 {
@@ -11467,7 +11467,7 @@ angles "0 265 0"
 {
 classname "misc_tree"
 level "2"
-origin "15747 6613 789"
+origin "15747 6613 825"
 angles "0 34 0"
 }
 {
@@ -11597,13 +11597,13 @@ angles "0 246 0"
 {
 classname "misc_tree"
 level "2"
-origin "9603 6826 1070"
+origin "9603 6826 1066"
 angles "0 42 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "11774 6766 960"
+origin "11774 6766 958"
 angles "0 262 0"
 }
 {
@@ -11621,12 +11621,12 @@ angles "0 347 0"
 {
 classname "misc_tree"
 level "2"
-origin "16509 6933 373"
+origin "16509 6677 538"
 angles "0 76 0"
 }
 {
 classname "misc_tree2"
-origin "17499 6877 387"
+origin "17499 6877 366"
 angles "0 254 0"
 }
 {
@@ -11766,24 +11766,24 @@ angles "0 358 0"
 {
 classname "misc_tree"
 level "2"
-origin "13222 7052 528"
+origin "13086 6916 526"
 angles "0 267 0"
 }
 {
 classname "misc_tree2"
-origin "16526 7132 338"
+origin "16617 7223 430"
 angles "0 199 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "16754 7210 404"
+origin "16754 7082 512"
 angles "0 8 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "17088 7144 383"
+origin "17024 7144 464"
 angles "0 48 0"
 }
 {
@@ -11910,7 +11910,7 @@ angles "0 32 0"
 {
 classname "misc_tree"
 level "2"
-origin "9321 7359 983"
+origin "9321 7359 966"
 angles "0 186 0"
 }
 {
@@ -11934,7 +11934,7 @@ angles "0 0 0"
 {
 classname "misc_tree"
 level "2"
-origin "15325 7497 501"
+origin "15189 7361 646"
 angles "0 275 0"
 }
 {
@@ -12082,25 +12082,25 @@ angles "0 354 0"
 {
 classname "misc_tree"
 level "2"
-origin "13472 7716 427"
+origin "13664 7716 307"
 angles "0 73 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "14076 7854 505"
+origin "13940 7718 286"
 angles "0 219 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "14773 7807 396"
+origin "14773 7807 403"
 angles "0 255 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "15136 7835 636"
+origin "15091 7790 651"
 angles "0 311 0"
 }
 {
@@ -12254,12 +12254,12 @@ angles "0 162 0"
 {
 classname "misc_tree"
 level "4"
-origin "9119 8136 1153"
+origin "9210 8227 789"
 angles "0 335 0"
 }
 {
 classname "misc_tree2"
-origin "9435 8138 1057"
+origin "9435 8138 1068"
 angles "0 34 0"
 }
 {
@@ -12269,7 +12269,7 @@ angles "0 345 0"
 }
 {
 classname "misc_tree2"
-origin "14073 8047 454"
+origin "14209 8183 297"
 angles "0 171 0"
 }
 {
@@ -12391,12 +12391,12 @@ angles "0 343 0"
 {
 classname "misc_tree"
 level "4"
-origin "11146 8375 617"
+origin "11237 8466 673"
 angles "0 345 0"
 }
 {
 classname "misc_tree2"
-origin "12034 8455 514"
+origin "12034 8455 489"
 angles "0 191 0"
 }
 {
@@ -12424,13 +12424,13 @@ angles "0 126 0"
 }
 {
 classname "misc_tree2"
-origin "15282 8329 411"
+origin "15282 8329 449"
 angles "0 120 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "15557 8327 524"
+origin "15557 8327 585"
 angles "0 59 0"
 }
 {
@@ -12441,7 +12441,7 @@ angles "0 95 0"
 {
 classname "misc_tree"
 level "4"
-origin "17526 8302 272"
+origin "17526 8302 237"
 angles "0 226 0"
 }
 {
@@ -12532,13 +12532,13 @@ angles "0 50 0"
 }
 {
 classname "misc_tree2"
-origin "9446 8752 1087"
+origin "9638 8752 1090"
 angles "0 158 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "12118 8599 632"
+origin "12209 8690 634"
 angles "0 264 0"
 }
 {
@@ -12549,13 +12549,13 @@ angles "0 340 0"
 }
 {
 classname "misc_tree2"
-origin "13574 8752 372"
+origin "13574 8752 410"
 angles "0 49 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "15580 8590 583"
+origin "15580 8590 510"
 angles "0 27 0"
 }
 {
@@ -12674,7 +12674,7 @@ angles "0 241 0"
 }
 {
 classname "misc_tree2"
-origin "9391 8939 1121"
+origin "9327 8939 791"
 angles "0 126 0"
 }
 {
@@ -12685,18 +12685,18 @@ angles "0 200 0"
 }
 {
 classname "misc_tree2"
-origin "9853 8863 881"
+origin "9672 9044 1086"
 angles "0 65 0"
 }
 {
 classname "misc_tree2"
-origin "13270 9022 427"
+origin "13078 9022 427"
 angles "0 309 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "13805 9051 474"
+origin "13805 9051 500"
 angles "0 354 0"
 }
 {
@@ -12708,7 +12708,7 @@ angles "0 36 0"
 {
 classname "misc_tree"
 level "4"
-origin "15589 8874 474"
+origin "15589 8874 405"
 angles "0 174 0"
 }
 {
@@ -12868,13 +12868,13 @@ angles "0 329 0"
 {
 classname "misc_tree"
 level "4"
-origin "9464 9258 1273"
+origin "9720 9258 1075"
 angles "0 123 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "15604 9268 315"
+origin "15604 9268 281"
 angles "0 196 0"
 }
 {
@@ -13045,30 +13045,30 @@ angles "0 215 0"
 }
 {
 classname "misc_tree2"
-origin "12294 9657 1298"
+origin "12294 9657 1312"
 angles "0 290 0"
 }
 {
 classname "misc_tree2"
-origin "12654 9643 1192"
+origin "12518 9779 1354"
 angles "0 96 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "13769 9455 755"
+origin "13769 9455 662"
 angles "0 69 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "16961 9545 563"
+origin "16961 9545 565"
 angles "0 344 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "17425 9635 196"
+origin "17425 9635 187"
 angles "0 91 0"
 }
 {
@@ -13188,24 +13188,24 @@ angles "0 186 0"
 }
 {
 classname "misc_tree2"
-origin "12691 9879 1297"
+origin "12646 9834 1371"
 angles "0 103 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "12896 9781 1039"
+origin "12896 9397 749"
 angles "0 181 0"
 }
 {
 classname "misc_tree2"
-origin "13813 9905 958"
+origin "13813 10161 1039"
 angles "0 0 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "14711 9798 452"
+origin "14711 9798 421"
 angles "0 33 0"
 }
 {
@@ -13347,17 +13347,17 @@ angles "0 174 0"
 }
 {
 classname "misc_tree2"
-origin "13042 10197 1036"
+origin "13042 10197 951"
 angles "0 144 0"
 }
 {
 classname "misc_tree2"
-origin "13285 10165 829"
+origin "13285 10165 755"
 angles "0 65 0"
 }
 {
 classname "misc_tree2"
-origin "13571 10049 843"
+origin "13507 10049 741"
 angles "0 110 0"
 }
 {
@@ -13503,7 +13503,7 @@ angles "0 47 0"
 {
 classname "misc_tree"
 level "4"
-origin "13171 10391 993"
+origin "13427 10391 910"
 angles "0 199 0"
 }
 {
@@ -13514,7 +13514,7 @@ angles "0 1 0"
 {
 classname "misc_tree"
 level "4"
-origin "14991 10366 871"
+origin "14991 10366 857"
 angles "0 189 0"
 }
 {
@@ -13625,7 +13625,7 @@ angles "0 208 0"
 }
 {
 classname "misc_tree2"
-origin "13329 10647 870"
+origin "13420 10556 887"
 angles "0 122 0"
 }
 {
@@ -13761,12 +13761,12 @@ angles "0 240 0"
 {
 classname "misc_tree"
 level "4"
-origin "14954 11055 750"
+origin "14954 10863 805"
 angles "0 35 0"
 }
 {
 classname "misc_tree2"
-origin "17198 11126 222"
+origin "17198 11126 198"
 angles "0 79 0"
 }
 {
@@ -13906,7 +13906,7 @@ angles "0 21 0"
 {
 classname "misc_tree"
 level "4"
-origin "11689 11621 976"
+origin "11689 11621 874"
 angles "0 208 0"
 }
 {
@@ -14234,7 +14234,7 @@ angles "0 344 0"
 {
 classname "misc_tree"
 level "4"
-origin "12100 13243 989"
+origin "11908 13243 1054"
 angles "0 323 0"
 }
 {
@@ -14369,7 +14369,7 @@ angles "0 272 0"
 }
 {
 classname "misc_tree2"
-origin "12588 13681 1002"
+origin "12588 13681 873"
 angles "0 292 0"
 }
 {
@@ -14658,7 +14658,7 @@ angles "0 34 0"
 }
 {
 classname "misc_tree2"
-origin "11172 14865 796"
+origin "11217 14910 792"
 angles "0 261 0"
 }
 {
@@ -14734,7 +14734,7 @@ angles "0 42 0"
 {
 classname "misc_tree"
 level "4"
-origin "11717 15565 751"
+origin "11717 15565 731"
 angles "0 142 0"
 }
 {
@@ -14774,7 +14774,7 @@ angles "0 246 0"
 }
 {
 classname "misc_tree2"
-origin "11557 15815 830"
+origin "11466 15724 974"
 angles "0 57 0"
 }
 {
@@ -14877,7 +14877,7 @@ angles "0 21 0"
 {
 classname "misc_tree"
 level "4"
-origin "10008 17905 1391"
+origin "10008 17905 1386"
 angles "0 263 0"
 }
 {
@@ -20828,7 +20828,7 @@ angles "0 63 0"
 {
 classname "misc_tree"
 level "2"
-origin "12455 5173 898"
+origin "12455 5173 896"
 angles "0 323 0"
 }
 {
@@ -20958,7 +20958,7 @@ angles "0 313 0"
 {
 classname "misc_tree"
 level "4"
-origin "17484 8033 292"
+origin "17484 8033 276"
 angles "0 122 0"
 }
 {
@@ -20969,7 +20969,7 @@ angles "0 81 0"
 }
 {
 classname "misc_tree2"
-origin "13388 10905 824"
+origin "13207 11086 454"
 angles "0 196 0"
 }
 {
@@ -21049,7 +21049,7 @@ angles "0 157 0"
 {
 classname "misc_tree"
 level "2"
-origin "15109 5986 287"
+origin "15109 5986 282"
 angles "0 335 0"
 }
 {
@@ -21071,7 +21071,7 @@ angles "0 116 0"
 {
 classname "misc_tree"
 level "2"
-origin "16151 4225 517"
+origin "16151 4353 561"
 angles "0 106 0"
 }
 {
@@ -21219,13 +21219,13 @@ angles "0 5 0"
 {
 classname "misc_tree"
 level "4"
-origin "15195 11113 787"
+origin "15195 10921 766"
 angles "0 112 0"
 }
 {
 classname "misc_tree"
 level "2"
-origin "15462 6668 705"
+origin "15462 6668 710"
 angles "0 335 0"
 }
 {
@@ -21554,7 +21554,7 @@ angles "0 135 0"
 }
 {
 classname "misc_tree2"
-origin "14347 11027 805"
+origin "14347 11027 495"
 angles "0 291 0"
 }
 {
@@ -21735,7 +21735,7 @@ angles "0 116 0"
 {
 classname "misc_tree"
 level "2"
-origin "12224 2658 1153"
+origin "12224 2658 725"
 angles "0 355 0"
 }
 {
@@ -21913,7 +21913,7 @@ angles "0 100 0"
 }
 {
 classname "misc_tree2"
-origin "4914 -3035 1100"
+origin "4914 -3035 731"
 angles "0 158 0"
 }
 {
@@ -22269,7 +22269,7 @@ angles "0 150 0"
 }
 {
 classname "misc_tree2"
-origin "10961 16281 923"
+origin "10961 16281 920"
 angles "0 102 0"
 }
 {
@@ -22447,7 +22447,7 @@ angles "0 15 0"
 {
 classname "misc_tree"
 level "4"
-origin "15781 11407 567"
+origin "15781 11407 499"
 angles "0 352 0"
 }
 {
@@ -23342,7 +23342,7 @@ angles "0 194 0"
 }
 {
 classname "misc_tree2"
-origin "11755 7666 960"
+origin "11755 7666 956"
 angles "0 271 0"
 }
 {
@@ -23388,7 +23388,7 @@ angles "0 330 0"
 {
 classname "misc_tree"
 level "4"
-origin "10881 16753 1043"
+origin "10881 16753 1039"
 angles "0 116 0"
 }
 {
@@ -23549,12 +23549,12 @@ angles "0 39 0"
 }
 {
 classname "misc_tree2"
-origin "13627 10740 895"
+origin "13627 10612 913"
 angles "0 341 0"
 }
 {
 classname "misc_tree"
-origin "5609 701 991"
+origin "5473 565 1020"
 angles "0 114 0"
 }
 {
@@ -23874,7 +23874,7 @@ angles "0 50 0"
 }
 {
 classname "misc_tree2"
-origin "15039 10004 882"
+origin "15039 10004 865"
 angles "0 79 0"
 }
 {
@@ -24813,7 +24813,7 @@ angles "0 154 0"
 {
 classname "misc_tree"
 level "2"
-origin "15818 7049 248"
+origin "15818 7049 260"
 angles "0 92 0"
 }
 {
@@ -25336,7 +25336,7 @@ angles "0 133 0"
 {
 classname "misc_tree"
 level "4"
-origin "16421 11262 738"
+origin "16421 11262 741"
 angles "0 77 0"
 }
 {
@@ -25359,7 +25359,7 @@ angles "0 212 0"
 {
 classname "misc_tree"
 level "4"
-origin "12672 14234 1090"
+origin "12672 14234 894"
 angles "0 302 0"
 }
 {
@@ -25655,7 +25655,7 @@ angles "0 265 0"
 }
 {
 classname "misc_tree2"
-origin "15227 8541 333"
+origin "15227 8541 329"
 angles "0 163 0"
 }
 {
@@ -25715,7 +25715,7 @@ angles "0 348 0"
 }
 {
 classname "misc_tree2"
-origin "11381 12825 1023"
+origin "11381 12825 893"
 angles "0 60 0"
 }
 {
@@ -25906,7 +25906,7 @@ angles "0 235 0"
 {
 classname "misc_tree"
 level "2"
-origin "14030 -229 934"
+origin "14030 -229 946"
 angles "0 105 0"
 }
 {
@@ -26039,7 +26039,7 @@ angles "0 245 0"
 {
 classname "misc_tree"
 level "2"
-origin "17019 5644 495"
+origin "16891 5644 413"
 angles "0 141 0"
 }
 {
@@ -26389,7 +26389,7 @@ angles "0 300 0"
 {
 classname "misc_tree"
 level "2"
-origin "13893 3703 712"
+origin "13893 3703 703"
 angles "0 238 0"
 }
 {
@@ -26760,7 +26760,7 @@ angles "0 235 0"
 }
 {
 classname "misc_tree2"
-origin "5244 -2542 1009"
+origin "5244 -2286 747"
 angles "0 0 0"
 }
 {
@@ -26828,7 +26828,7 @@ angles "0 183 0"
 {
 classname "misc_tree"
 level "4"
-origin "12604 15582 950"
+origin "12604 15582 916"
 angles "0 131 0"
 }
 {
@@ -26884,7 +26884,7 @@ angles "0 1 0"
 }
 {
 classname "misc_tree2"
-origin "8943 1529 1369"
+origin "8943 1529 1336"
 angles "0 121 0"
 }
 {
@@ -27194,7 +27194,7 @@ angles "0 46 0"
 {
 classname "misc_tree"
 level "4"
-origin "12653 11695 1118"
+origin "12653 11695 528"
 angles "0 142 0"
 }
 {
@@ -27210,7 +27210,7 @@ angles "0 93 0"
 }
 {
 classname "misc_tree2"
-origin "7818 -2418 1333"
+origin "7818 -2418 1338"
 angles "0 291 0"
 }
 {
@@ -27324,7 +27324,7 @@ angles "0 21 0"
 {
 classname "misc_tree"
 level "2"
-origin "14220 -2866 533"
+origin "14220 -2866 552"
 angles "0 175 0"
 }
 {
@@ -27607,7 +27607,7 @@ angles "0 25 0"
 {
 classname "misc_tree"
 level "2"
-origin "14360 2792 1044"
+origin "14360 2792 1038"
 angles "0 124 0"
 }
 {
@@ -27646,7 +27646,7 @@ angles "0 198 0"
 }
 {
 classname "misc_tree2"
-origin "5030 -3162 1106"
+origin "4838 -3162 720"
 angles "0 340 0"
 }
 {
@@ -28178,7 +28178,7 @@ angles "0 307 0"
 {
 classname "misc_tree"
 level "2"
-origin "17472 7170 369"
+origin "17472 7170 361"
 angles "0 46 0"
 }
 {
@@ -28194,7 +28194,7 @@ angles "0 93 0"
 {
 classname "misc_tree"
 level "2"
-origin "14336 -3283 193"
+origin "14517 -3464 141"
 angles "0 151 0"
 }
 {
@@ -28916,7 +28916,7 @@ angles "0 240 0"
 }
 {
 classname "misc_tree2"
-origin "11170 10272 1362"
+origin "11170 10272 1352"
 angles "0 15 0"
 }
 {
@@ -28969,7 +28969,7 @@ angles "0 77 0"
 {
 classname "misc_tree"
 level "2"
-origin "14626 6580 758"
+origin "14626 6580 756"
 angles "0 262 0"
 }
 {
@@ -29090,7 +29090,7 @@ angles "0 20 0"
 {
 classname "misc_tree"
 level "2"
-origin "9423 -2762 1382"
+origin "9423 -2762 1380"
 angles "0 64 0"
 }
 {
@@ -29348,7 +29348,7 @@ angles "0 12 0"
 }
 {
 classname "misc_tree2"
-origin "7681 -2195 1246"
+origin "7681 -2195 1242"
 angles "0 33 0"
 }
 {
@@ -29904,7 +29904,7 @@ angles "0 215 0"
 {
 classname "misc_tree"
 level "2"
-origin "14068 -473 973"
+origin "13887 -654 1060"
 angles "0 334 0"
 }
 {
@@ -30032,7 +30032,7 @@ angles "0 5 0"
 {
 classname "misc_tree"
 level "2"
-origin "14755 3987 1013"
+origin "14755 3987 1030"
 angles "0 25 0"
 }
 {
@@ -30642,13 +30642,13 @@ angles "0 345 0"
 }
 {
 classname "misc_tree2"
-origin "12234 10424 1153"
+origin "12234 10552 523"
 angles "0 270 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "15437 11035 839"
+origin "15437 10907 821"
 angles "0 332 0"
 }
 {
@@ -31313,7 +31313,7 @@ angles "0 106 0"
 {
 classname "misc_tree"
 level "4"
-origin "12394 10507 1122"
+origin "12349 10462 544"
 angles "0 181 0"
 }
 {
@@ -31377,7 +31377,7 @@ angles "0 218 0"
 {
 classname "misc_tree"
 level "2"
-origin "17279 6956 451"
+origin "17279 6956 444"
 angles "0 305 0"
 }
 {
@@ -31406,7 +31406,7 @@ angles "0 69 0"
 }
 {
 classname "misc_tree2"
-origin "11652 11409 1227"
+origin "11652 11409 834"
 angles "0 260 0"
 }
 {
@@ -31444,7 +31444,7 @@ angles "0 174 0"
 {
 classname "misc_tree"
 level "2"
-origin "12120 -219 969"
+origin "12120 -219 959"
 angles "0 199 0"
 }
 {
@@ -31774,7 +31774,7 @@ angles "0 45 0"
 }
 {
 classname "misc_tree2"
-origin "10462 17518 1168"
+origin "10462 17518 1165"
 angles "0 110 0"
 }
 {
@@ -31881,7 +31881,7 @@ angles "0 197 0"
 }
 {
 classname "misc_tree2"
-origin "11628 10701 1266"
+origin "11628 10701 898"
 angles "0 5 0"
 }
 {
@@ -32242,7 +32242,7 @@ angles "0 274 0"
 {
 classname "misc_tree"
 level "2"
-origin "13865 193 973"
+origin "13865 193 773"
 angles "0 188 0"
 }
 {
@@ -32557,13 +32557,13 @@ angles "0 265 0"
 {
 classname "misc_tree"
 level "2"
-origin "17034 6317 581"
+origin "16898 6181 541"
 angles "0 217 0"
 }
 {
 classname "misc_tree"
 level "4"
-origin "11157 15578 862"
+origin "11157 15578 860"
 angles "0 128 0"
 }
 {
@@ -32755,7 +32755,7 @@ angles "0 157 0"
 {
 classname "misc_tree"
 level "2"
-origin "14117 3697 819"
+origin "14117 3697 753"
 angles "0 127 0"
 }
 {
@@ -33236,7 +33236,7 @@ angles "0 271 0"
 {
 classname "misc_tree"
 level "4"
-origin "12821 11746 1128"
+origin "12821 11746 541"
 angles "0 139 0"
 }
 {
@@ -33478,7 +33478,7 @@ angles "0 359 0"
 {
 classname "misc_tree"
 level "4"
-origin "13420 9527 577"
+origin "13329 9436 599"
 angles "0 15 0"
 }
 {
@@ -33840,4 +33840,939 @@ classname "misc_tree"
 level "2"
 origin "5257 -15719 295"
 angles "0 253 0"
+}
+
+// Cliff wall fix 2026-12-23 (6893,5091): ledge grove scatter
+{
+classname "misc_tree"
+level "2"
+origin "17547 6574 223"
+angles "0 241 0"
+}
+{
+classname "misc_tree2"
+origin "15967 3683 669"
+angles "0 289 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14956 2718 704"
+angles "0 8 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15493 11231 619"
+angles "0 290 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16840 5162 412"
+angles "0 168 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9055 6846 770"
+angles "0 185 0"
+}
+{
+classname "misc_tree2"
+origin "13349 10466 905"
+angles "0 226 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12513 2584 720"
+angles "0 102 0"
+}
+{
+classname "misc_tree2"
+origin "9117 7493 764"
+angles "0 352 0"
+}
+{
+classname "misc_tree2"
+origin "14113 -2169 1109"
+angles "0 19 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17120 6023 424"
+angles "0 100 0"
+}
+{
+classname "misc_tree"
+origin "4982 -2767 725"
+angles "0 138 0"
+}
+{
+classname "misc_tree2"
+origin "10193 3497 1265"
+angles "0 205 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11527 10226 1407"
+angles "0 147 0"
+}
+{
+classname "misc_tree"
+origin "4179 -3804 419"
+angles "0 47 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14098 198 740"
+angles "0 16 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9214 10041 449"
+angles "0 0 0"
+}
+{
+classname "misc_tree2"
+origin "4577 -2841 543"
+angles "0 17 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8814 1791 978"
+angles "0 53 0"
+}
+{
+classname "misc_tree2"
+origin "9535 2872 761"
+angles "0 359 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13280 11982 156"
+angles "0 68 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11910 10868 515"
+angles "0 234 0"
+}
+{
+classname "misc_tree"
+origin "4577 -3831 743"
+angles "0 270 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15306 3112 765"
+angles "0 84 0"
+}
+{
+classname "misc_tree"
+origin "4299 -3695 474"
+angles "0 101 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15666 2973 518"
+angles "0 156 0"
+}
+{
+classname "misc_tree2"
+origin "16067 3045 189"
+angles "0 94 0"
+}
+{
+classname "misc_tree2"
+origin "9333 2657 722"
+angles "0 350 0"
+}
+{
+classname "misc_tree"
+origin "4476 -3416 438"
+angles "0 63 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9056 9984 449"
+angles "0 323 0"
+}
+{
+classname "misc_tree2"
+origin "10059 3057 1209"
+angles "0 287 0"
+}
+{
+classname "misc_tree2"
+origin "4781 -3238 726"
+angles "0 303 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10890 10739 896"
+angles "0 41 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10833 10581 928"
+angles "0 141 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12176 10661 502"
+angles "0 226 0"
+}
+{
+classname "misc_tree2"
+origin "6348 -1365 1213"
+angles "0 177 0"
+}
+{
+classname "misc_tree2"
+origin "9165 2014 1007"
+angles "0 239 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13814 2643 759"
+angles "0 243 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8835 2110 736"
+angles "0 238 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9739 3175 814"
+angles "0 21 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14301 -67 764"
+angles "0 345 0"
+}
+{
+classname "misc_tree"
+origin "5214 -2283 751"
+angles "0 200 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17214 6648 436"
+angles "0 325 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15549 3424 718"
+angles "0 97 0"
+}
+{
+classname "misc_tree2"
+origin "9393 9725 773"
+angles "0 130 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14159 2496 727"
+angles "0 316 0"
+}
+{
+classname "misc_tree"
+origin "8491 2016 682"
+angles "0 67 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14966 11520 165"
+angles "0 23 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17345 7400 370"
+angles "0 134 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9245 2488 738"
+angles "0 244 0"
+}
+{
+classname "misc_tree2"
+origin "16803 5322 419"
+angles "0 44 0"
+}
+{
+classname "misc_tree2"
+origin "10962 1751 546"
+angles "0 313 0"
+}
+{
+classname "misc_tree2"
+origin "8329 2249 391"
+angles "0 122 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16126 3426 529"
+angles "0 81 0"
+}
+{
+classname "misc_tree2"
+origin "9272 2139 1018"
+angles "0 196 0"
+}
+{
+classname "misc_tree"
+origin "4771 -3400 724"
+angles "0 322 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9381 2274 1030"
+angles "0 318 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17695 7125 184"
+angles "0 313 0"
+}
+{
+classname "misc_tree2"
+origin "14588 2298 698"
+angles "0 110 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16447 9664 832"
+angles "0 6 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15387 2776 463"
+angles "0 280 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10747 13686 457"
+angles "0 254 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8825 7036 563"
+angles "0 277 0"
+}
+{
+classname "misc_tree2"
+origin "13158 10795 507"
+angles "0 0 0"
+}
+{
+classname "misc_tree2"
+origin "10968 13006 482"
+angles "0 13 0"
+}
+{
+classname "misc_tree2"
+origin "14035 -1879 1092"
+angles "0 181 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10891 10905 865"
+angles "0 120 0"
+}
+{
+classname "misc_tree2"
+origin "16799 5697 446"
+angles "0 157 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15689 3645 832"
+angles "0 335 0"
+}
+{
+classname "misc_tree"
+origin "4802 -1067 413"
+angles "0 73 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12473 2276 513"
+angles "0 190 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9587 4611 417"
+angles "0 116 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8953 8319 548"
+angles "0 106 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16007 4717 640"
+angles "0 290 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8825 6519 393"
+angles "0 55 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10830 14523 448"
+angles "0 113 0"
+}
+{
+classname "misc_tree"
+origin "4734 -2512 436"
+angles "0 42 0"
+}
+{
+classname "misc_tree2"
+origin "11006 1226 419"
+angles "0 53 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15319 11263 568"
+angles "0 101 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17250 6314 430"
+angles "0 251 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9432 6558 807"
+angles "0 208 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13252 12381 211"
+angles "0 161 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8782 8160 531"
+angles "0 61 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12515 11957 884"
+angles "0 287 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13510 -1672 1136"
+angles "0 287 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16834 6967 632"
+angles "0 84 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10909 2030 618"
+angles "0 21 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11166 13665 809"
+angles "0 115 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9077 7203 749"
+angles "0 52 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8729 7791 438"
+angles "0 287 0"
+}
+{
+classname "misc_tree2"
+origin "9007 2366 704"
+angles "0 187 0"
+}
+{
+classname "misc_tree2"
+origin "9433 3248 443"
+angles "0 182 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17129 5376 180"
+angles "0 104 0"
+}
+{
+classname "misc_tree"
+origin "5151 837 734"
+angles "0 182 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9634 4292 467"
+angles "0 348 0"
+}
+{
+classname "misc_tree2"
+origin "10544 2587 1178"
+angles "0 85 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13187 8693 696"
+angles "0 276 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16157 10187 782"
+angles "0 5 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16867 5478 413"
+angles "0 112 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10307 3981 1329"
+angles "0 335 0"
+}
+{
+classname "misc_tree2"
+origin "4898 -4066 1088"
+angles "0 313 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9189 6686 773"
+angles "0 30 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8886 9361 412"
+angles "0 303 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15504 2896 499"
+angles "0 304 0"
+}
+{
+classname "misc_tree"
+origin "4658 177 427"
+angles "0 163 0"
+}
+{
+classname "misc_tree2"
+origin "5283 -2836 1056"
+angles "0 132 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13317 9198 710"
+angles "0 352 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17432 5935 176"
+angles "0 342 0"
+}
+{
+classname "misc_tree2"
+origin "8861 8693 444"
+angles "0 243 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17606 7493 209"
+angles "0 143 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11566 10953 874"
+angles "0 75 0"
+}
+{
+classname "misc_tree2"
+origin "12875 2370 497"
+angles "0 337 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13854 2245 412"
+angles "0 96 0"
+}
+{
+classname "misc_tree"
+origin "4584 830 449"
+angles "0 200 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9587 4824 424"
+angles "0 242 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11185 13369 809"
+angles "0 86 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14617 11428 276"
+angles "0 113 0"
+}
+{
+classname "misc_tree"
+origin "5018 241 764"
+angles "0 266 0"
+}
+{
+classname "misc_tree"
+origin "5340 956 763"
+angles "0 71 0"
+}
+{
+classname "misc_tree2"
+origin "10736 2245 849"
+angles "0 242 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15734 8393 556"
+angles "0 340 0"
+}
+{
+classname "misc_tree"
+origin "4173 -3324 170"
+angles "0 246 0"
+}
+{
+classname "misc_tree"
+origin "4178 -4024 464"
+angles "0 232 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12712 2659 741"
+angles "0 166 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12058 10803 497"
+angles "0 348 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12899 -1697 1301"
+angles "0 79 0"
+}
+{
+classname "misc_tree2"
+origin "15856 3344 475"
+angles "0 128 0"
+}
+{
+classname "misc_tree2"
+origin "12960 2647 753"
+angles "0 230 0"
+}
+{
+classname "misc_tree2"
+origin "14285 -236 729"
+angles "0 235 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16867 9700 604"
+angles "0 38 0"
+}
+{
+classname "misc_tree"
+origin "4722 -3668 727"
+angles "0 58 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10210 3655 1273"
+angles "0 249 0"
+}
+{
+classname "misc_tree2"
+origin "13562 -1468 1205"
+angles "0 302 0"
+}
+{
+classname "misc_tree2"
+origin "14280 1802 167"
+angles "0 228 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13233 12181 215"
+angles "0 336 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "13425 11321 156"
+angles "0 135 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11532 11152 864"
+angles "0 118 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15327 8861 247"
+angles "0 287 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "14826 11261 626"
+angles "0 14 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16722 7776 271"
+angles "0 69 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8713 7616 427"
+angles "0 69 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9924 4385 842"
+angles "0 140 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "16866 5009 407"
+angles "0 56 0"
+}
+{
+classname "misc_tree2"
+origin "4778 837 463"
+angles "0 287 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15434 3248 710"
+angles "0 304 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17323 5789 190"
+angles "0 136 0"
+}
+{
+classname "misc_tree2"
+origin "11940 11413 530"
+angles "0 10 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12451 11689 505"
+angles "0 256 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10984 1415 470"
+angles "0 38 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10708 12413 164"
+angles "0 220 0"
+}
+{
+classname "misc_tree2"
+origin "14562 4038 1193"
+angles "0 61 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17364 6751 412"
+angles "0 338 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "8972 1910 964"
+angles "0 243 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15263 2129 168"
+angles "0 357 0"
+}
+{
+classname "misc_tree2"
+origin "9785 5939 827"
+angles "0 222 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "10519 13793 150"
+angles "0 260 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12250 2429 593"
+angles "0 135 0"
+}
+{
+classname "misc_tree2"
+origin "14703 11119 562"
+angles "0 291 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "11128 14113 790"
+angles "0 40 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "15240 11518 200"
+angles "0 55 0"
+}
+{
+classname "misc_tree2"
+origin "16416 9864 857"
+angles "0 129 0"
+}
+{
+classname "misc_tree2"
+origin "14399 4224 1070"
+angles "0 256 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "12923 12096 576"
+angles "0 174 0"
+}
+{
+classname "misc_tree"
+origin "4545 -2351 175"
+angles "0 305 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "9029 2730 422"
+angles "0 338 0"
+}
+{
+classname "misc_tree"
+level "2"
+origin "17325 6472 422"
+angles "0 144 0"
 }
