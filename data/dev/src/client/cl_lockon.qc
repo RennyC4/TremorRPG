@@ -8,7 +8,7 @@ float lock_on_active;
 entity lock_on_target;
 entity lockon_focus; // smoothed tracking entity
 float lockon_smoothness = 5; // higher = faster snapping
-vector lockon_angles; // view convention (+x=DOWN pitch, like view_angles): sent with attack/cast events and PitchUpdate, and drawn via VF_ANGLES. vectoangles pitch (+x=UP) is negated wherever this is set.
+vector lockon_angles; // view convention (+x=DOWN pitch, like view_angles): sent with attack/cast events and PitchUpdate, and drawn via VF_ANGLES. Set ONLY via LockOn_ViewPitch/Yaw below, never vectoangles (see there).
 string spar_opponent; // set by the social spar-state packet; used to authorize spar lock-on
 
 float(entity targ) Monster_Visible;
@@ -42,6 +42,26 @@ float LerpYaw(float current, float target, float smoothness, float dt)
 
     return current + delta * alpha;
 }
+
+
+// View-convention pitch/yaw from a direction, computed directly.
+// Do NOT use vectoangles here: PF_vectoangles scales pitch by the
+// r_meshpitch cvar (engine mathlib VectorAngles meshpitch), which is
+// 1 in data/default.cfg (pitch already +x=DOWN, view convention) but
+// -1 in legacy Quake configs (pitch +x=UP, entity convention). The
+// 2026-12-23 fix negated vectoangles pitch assuming the legacy sign
+// and inverted the camera/melee/fireball pitch for Jeremy (r_meshpitch
+// 1). atan2 is immune to that cvar: target below -> pitch positive
+// (look down), target above -> pitch negative (look up), matching
+// VF_ANGLES, view_angles/v_angle and makevectors (forward_z=-sin(pitch)).
+float(vector dir) LockOn_ViewPitch =
+{
+	return -atan2(dir_z, sqrt(dir_x * dir_x + dir_y * dir_y)) * (180 / M_PI);
+};
+float(vector dir) LockOn_ViewYaw =
+{
+	return atan2(dir_y, dir_x) * (180 / M_PI);
+};
 
 // Short-entity lock-on exception (2026-12-15, Jeremy): normal-height
 // entities (players/bandits, 56-unit hull) use the original lock-on
@@ -157,22 +177,13 @@ void() CSQC_LockOn_Update =
 
         vector dir2 = normalize(LockOn_PitchPoint(lock_on_target) - LockOn_AimOrigin(lock_on_target));
 
-        vector target_ang = vectoangles(dir);
-        vector target_angx = vectoangles(dir2);
-
         // only yaw is smoothed
-        lockon_angles_y = LerpYaw(lockon_angles_y, target_ang_y, lockon_smoothness, frametime);
+        lockon_angles_y = LerpYaw(lockon_angles_y, LockOn_ViewYaw(dir), lockon_smoothness, frametime);
 
-        // keep pitch/roll instantaneous. Pitch sign: vectoangles returns
-        // +x=UP (entity angles), but every consumer of lockon_angles --
-        // VF_ANGLES below, makevectors(ang) in the server melee/bow/Thorn
-        // handlers, and angles_x+fixangle in CSEv_PitchUpdate_v -- uses the
-        // view convention +x=DOWN (like view_angles/v_angle). Negate, or a
-        // target below you aims the swing/shot/spell (and the camera) up
-        // away from it, and a target above aims down. On flat ground the
-        // feet-to-feet pitch is ~0, which hid this for melee/bow/Thorn.
-        lockon_angles_x = -target_angx_x;
-        lockon_angles_z = target_ang_z;
+        // keep pitch instantaneous, view convention via LockOn_ViewPitch
+        // (NOT vectoangles, whose pitch sign depends on r_meshpitch).
+        lockon_angles_x = LockOn_ViewPitch(dir2);
+        lockon_angles_z = 0;
 
         vector new_angles = [lockon_angles_x, lockon_angles_y, 0];
 
@@ -278,17 +289,15 @@ void() CSQC_LockOn_Toggle =
 		lockon_focus.origin = LockOn_FocusPoint(lock_on_target);
 
 		// set initial direction: yaw from the focus point, but pitch from
-		// the pitch point (same as CSQC_LockOn_Update), negated into the
-		// +x=DOWN view convention. This used to take the whole vectoangles
-		// of focus-minus-feet, so PitchUpdate below fixangled the view
-		// pitch up by atan(view_ofs/dist) toward the target's eye height;
+		// the pitch point (same as CSQC_LockOn_Update), in +x=DOWN view
+		// convention. This used to take the whole vectoangles of
+		// focus-minus-feet, so PitchUpdate below fixangled the view pitch
+		// up by atan(view_ofs/dist) toward the target's eye height;
 		// anything firing from v_angle while locked (Fireball, which
 		// launches 3s after the cast event) inherited that upward tilt.
 		vector dir = normalize(lockon_focus.origin - LockOn_AimOrigin(lock_on_target));
 		vector dir2 = normalize(LockOn_PitchPoint(lock_on_target) - LockOn_AimOrigin(lock_on_target));
-		vector ang = vectoangles(dir);
-		vector angx = vectoangles(dir2);
-		lockon_angles = [-angx_x, ang_y, 0];
+		lockon_angles = [LockOn_ViewPitch(dir2), LockOn_ViewYaw(dir), 0];
 
 		sendevent("PitchUpdate", "v", lockon_angles);
 	}
@@ -355,8 +364,7 @@ void() CSQC_LockOn_Cycle =
 		// (it used to send the old target's pitch). Yaw stays the smoothed
 		// lockon_angles_y; CSQC_LockOn_Update lerps it to the new target.
 		vector dir2 = normalize(LockOn_PitchPoint(lock_on_target) - LockOn_AimOrigin(lock_on_target));
-		vector angx = vectoangles(dir2);
-		lockon_angles_x = -angx_x; // +x=DOWN view convention, see CSQC_LockOn_Update
+		lockon_angles_x = LockOn_ViewPitch(dir2); // +x=DOWN view convention, see CSQC_LockOn_Update
 	}
 	sendevent("PitchUpdate", "v", lockon_angles);
 };

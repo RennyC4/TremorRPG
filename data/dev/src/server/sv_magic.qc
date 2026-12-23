@@ -189,12 +189,23 @@ void(float damage, vector ang) Cast_Thorn =
 		else
 			makevectors (self.v_angle);
 	}
+	else if (self.enemy)
+	{
+		// Monster caster: recompute aim from the target directly, in
+		// +x=DOWN view convention for makevectors. Do not derive it from
+		// self.angles: that is vectoangles output (sv_enemy_ai.qc
+		// Monster_CastSpell), whose pitch sign is scaled by r_meshpitch
+		// (1 = view convention, -1 legacy = entity convention), so
+		// negating it -- or not -- is config-dependent. Same trap that
+		// inverted player lock-on pitch 2026-12-23. Aim point/source
+		// match Monster_CastSpell: mid-body from source height 32.
+		vector mdir = (self.enemy.origin + '0 0 28') - (self.origin + '0 0 32');
+		float mpitch = -atan2(mdir_z, sqrt(mdir_x * mdir_x + mdir_y * mdir_y)) * (180 / M_PI);
+		float myaw = atan2(mdir_y, mdir_x) * (180 / M_PI);
+		makevectors ([mpitch, myaw, 0]);
+	}
 	else
-		// Monster caster: self.angles is vectoangles output (+x=UP, set in
-		// sv_enemy_ai.qc Monster_CastSpell), makevectors wants +x=DOWN.
-		// Same pitch-sign bug as the player lock-on angles; on a slope it
-		// aimed the Thorn away from the target vertically.
-		makevectors ([-self.angles_x, self.angles_y, 0]);
+		makevectors ([0, self.angles_y, 0]);
 		
 
 	sound (self, CHAN_WEAPON, "magic/thorn_cast.wav", 1, ATTN_NORM);
