@@ -329,6 +329,8 @@ noref void() CSQC_WorldLoaded =
 	registercommand("chat_open", "Opens the chat input box (Enter)\n");
 	registercommand("chat_slash", "Opens the chat input box with a / typed (for chat commands)\n");
 	registercommand("chat_reply", "Opens the chat input box to whisper the last player who whispered you\n");
+	registercommand("tp", "Cheat teleport: tp x y z (server must have sv_cheats 1)\n");
+	registercommand("teleport", "Cheat teleport: teleport x y z (server must have sv_cheats 1)\n");
 	Hotbar_MigrateBinds(); // keys 1-0 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
 	Chat_MigrateBinds(); // say / say_team prompt keys unbound, Enter and / open the chat (cl_chat.qc)
@@ -665,7 +667,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 float(string strCommand) CSQC_ConsoleCommand =
 {
-	tokenize(strCommand);
+	float cmd_argc = tokenize(strCommand);
 
 	// Chat keys: Enter, "/" (cl_chat.qc). Before the developer check, so chat works in developer mode too -
 	// but not while the CSAddon editor is open, where Enter/"/" belong to editor text fields (csaddon.qc)
@@ -716,6 +718,19 @@ float(string strCommand) CSQC_ConsoleCommand =
 	{
 		if (editor_brushes_command())
 			return TRUE;
+	}
+
+	// Cheat teleport (server gates on sv_cheats 1, sv_player.qc
+	// CSEv_CheatTeleport_v). tp x y z, or tp x y to keep current height.
+	if (argv(0) == "tp" || argv(0) == "teleport")
+	{
+		if (cmd_argc == 4)
+			sendevent("CheatTeleport", "v", [stof(argv(1)), stof(argv(2)), stof(argv(3))]);
+		else if (cmd_argc == 3 && localplayer)
+			sendevent("CheatTeleport", "v", [stof(argv(1)), stof(argv(2)), localplayer.origin_z]);
+		else
+			print("Usage: tp x y z   (server must have sv_cheats 1)\n");
+		return TRUE;
 	}
 
 	// Hotbar slot keys 1-9 and 0 (cl_hotbar.qc)

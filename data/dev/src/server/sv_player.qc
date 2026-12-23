@@ -732,6 +732,41 @@ void() Player_DeveloperBind =
 	}
 };
 
+// Cheat teleport: console "tp x y z" / "teleport x y z" (cl_main.qc).
+// sv_cheats ONLY, same policy as the stat grant above: a live server
+// never sets sv_cheats, so this is inert there. No admin requirement,
+// so local/singleplayer dev works without admins.txt.
+void(vector dest) CSEv_CheatTeleport_v =
+{
+	if (cvar("sv_cheats") <= 0)
+	{
+		sprint(self, PRINT_HIGH, "tp: sv_cheats is off on this server\n");
+		return;
+	}
+	if (!self.loggedin)
+		return;
+	// Reject NaN / absurd destinations (world is ~57k units across).
+	if (dest_x != dest_x || dest_y != dest_y || dest_z != dest_z)
+		return;
+	if (dest_x < -40000 || dest_x > 40000 || dest_y < -40000 || dest_y > 40000 || dest_z < -2000 || dest_z > 8000)
+	{
+		sprint(self, PRINT_HIGH, "tp: destination out of range\n");
+		return;
+	}
+	pointparticles(PART_TELEPORT, self.origin);
+	pointsound(self.origin, "magic/levitate.wav", 1, ATTN_NORM);
+	setorigin(self, dest);
+	self.velocity = '0 0 0';
+	self.fall_maxspeed = 0;
+	self.inair_count = 0;
+	self.pm_landed = FALSE;
+	self.pm_landspeed = 0;
+	self.pm_sliding = FALSE;
+	pointparticles(PART_TELEPORT, dest);
+	pointsound(dest, "magic/levitateend.wav", 1, ATTN_NORM);
+	sprint(self, PRINT_HIGH, sprintf("Teleported to %g %g %g\n", dest_x, dest_y, dest_z));
+};
+
 // called from CSQC ("show_character" console command)
 void() CSEv_ToggleHelmetDisplay =
 {
