@@ -1816,10 +1816,11 @@ angles "0 45 0"
 }
 
 // Windmill (func_rotate blades, spawnflags 1 pitch, speed 18)
+// Moved 2026-12-22 to WNW hill crest visible from (-2564,-902); terrain h~1114
 {
 "classname" "set_prop"
 "model" "bsps/windmill.bsp"
-"origin" "-1000 -3200 120"
+"origin" "-5400 526 1100"
 "angles" "0 0 0"
 }
 
