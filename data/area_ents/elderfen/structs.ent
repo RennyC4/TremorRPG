@@ -75,7 +75,7 @@ angles "0 0 0"
 {
 classname "set_prop"
 model "bsps/vista_isle1.bsp"
-origin "1200 -800 1000"
+origin "1600 -500 1400"
 angles "0 0 0"
 }
 {
