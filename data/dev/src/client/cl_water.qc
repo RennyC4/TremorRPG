@@ -122,8 +122,8 @@ void() Water_Init =
 			registercvar(sprintf("tremor_water_ripz%g", i), "4");
 		}
 	}
-	registercvar("tremor_water_rect", "0 0 0 0"); // minx miny maxy maxx
-	registercvar("tremor_water_rectz", "0");
+	registercvar("tremor_water_rect", "0 0 0"); // minx miny maxy
+	registercvar("tremor_water_rectedge", "0 0 0"); // maxx surface z
 	water_wake_next = 0;
 
 	water_snap = TRUE;
@@ -248,19 +248,19 @@ static void() Water_RectUpdate =
 		return;
 	water_rect_model = world.model;
 	if (substring(world.model, -3, 3) == "hmp")
-	{	// town fountain surface (world coords): minx miny maxy maxx
-		cvar_set("tremor_water_rect", "-2530 -1998 -1774 -2306");
-		cvar_set("tremor_water_rectz", "100");
+	{	// town fountain surface (world coords): rect minx miny maxy, edge maxx surface z
+		cvar_set("tremor_water_rect", "-2530 -1998 -1774");
+		cvar_set("tremor_water_rectedge", "-2306 100 0");
 	}
 	else if (strstrofs(world.model, "mines", 0) >= 0)
-	{	// mines pool surface: minx miny maxy maxx
-		cvar_set("tremor_water_rect", "1536 1984 2432 2112");
-		cvar_set("tremor_water_rectz", "-156");
+	{	// mines pool surface: rect minx miny maxy, edge maxx surface z
+		cvar_set("tremor_water_rect", "1536 1984 2432");
+		cvar_set("tremor_water_rectedge", "2112 -156 0");
 	}
 	else
 	{
-		cvar_set("tremor_water_rect", "0 0 0 0");
-		cvar_set("tremor_water_rectz", "0");
+		cvar_set("tremor_water_rect", "0 0 0");
+		cvar_set("tremor_water_rectedge", "0 0 0");
 	}
 };
 

@@ -69,10 +69,11 @@
 !!cvarf tremor_water_ripz21=4
 !!cvarf tremor_water_ripz22=4
 !!cvarf tremor_water_ripz23=4
-// rect = minx miny maxy maxx; the sky blend takes the cvar slot the separate maxx used to hold
-// (FTE's GLSL program cvar table is capped at 64 entries)
-!!cvar4f tremor_water_rect=0 0 0 0
-!!cvarf tremor_water_rectz=0
+// BSP water rect. FTE's !!cvar4f uploads with glUniform3fv (gl_backend.c), so a vec4 uniform's .w
+// never reaches the shader; two vec3s instead. The table is capped at 64 cvars, so the separate
+// maxx and surface-z scalars share rectedge.
+!!cvar3f tremor_water_rect=0 0 0
+!!cvar3f tremor_water_rectedge=0 0 0
 !!cvardf tremor_water_detail=2
 // skybox orientation, shared with the engine's defaultskybox shader, so the cubemap reflection
 // turns with the sky instead of sitting still while the skybox spins
@@ -231,8 +232,8 @@ uniform float cvar_tremor_water_ripz20;
 uniform float cvar_tremor_water_ripz21;
 uniform float cvar_tremor_water_ripz22;
 uniform float cvar_tremor_water_ripz23;
-uniform vec4 cvar_tremor_water_rect; // BSP water rect minx miny maxy maxx (cl_water.qc)
-uniform float cvar_tremor_water_rectz;
+uniform vec3 cvar_tremor_water_rect;		// BSP water rect minx miny maxy (cl_water.qc)
+uniform vec3 cvar_tremor_water_rectedge;	// maxx surface z
 
 varying vec3 wpos;	// world-space position
 varying vec2 tc;
@@ -794,10 +795,10 @@ void main ()
 		// (rect unset, or a different height) gets none of those, wakes/rain/waves only.
 		float shoredist = 1000.0;
 		float depth = 1000.0;
-		if (cvar_tremor_water_rect.w > cvar_tremor_water_rect.x &&
-		    abs(wpos.z - cvar_tremor_water_rectz) < 20.0)
+		if (cvar_tremor_water_rectedge.x > cvar_tremor_water_rect.x &&
+		    abs(wpos.z - cvar_tremor_water_rectedge.y) < 20.0)
 		{
-			shoredist = min(min(p.x - cvar_tremor_water_rect.x, cvar_tremor_water_rect.w - p.x),
+			shoredist = min(min(p.x - cvar_tremor_water_rect.x, cvar_tremor_water_rectedge.x - p.x),
 			                min(p.y - cvar_tremor_water_rect.y, cvar_tremor_water_rect.z - p.y));
 			depth = shoredist;
 		}
