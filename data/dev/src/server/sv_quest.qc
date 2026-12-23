@@ -1676,9 +1676,12 @@ void(entity player) Quest_SavePlayer =
 	// return below leaves it set, so a failed save stays pending and is retried
 	// instead of silently lost.
 
-	// Reset first: every early return below (no file, corrupt file) must not
-	// leave the previous client-slot occupant's quests in memory.
-	player.player_quest_count = 0;
+	// NOTE: do NOT reset player_quest_count here. Sweep batch 1 (a8af05b)
+	// put a load-time "previous client-slot occupant" reset in this save
+	// function by mistake: every save (login, accept, turn-in, logout)
+	// zeroed the in-memory quest list and wrote an empty .qst, so NPCs
+	// re-offered completed quests forever and no quest could progress.
+	// The reset belongs in Quest_LoadPlayer, before its early returns.
 
 	filename = strcat("chr/", player.loginname, ".qst");
 
@@ -1813,6 +1816,12 @@ void(entity player) Quest_LoadPlayer =
 
 	string loadfile;
 	float from_backup = FALSE;
+
+	// Reset first: every early return below (no file, corrupt file) must not
+	// leave the previous client-slot occupant's quests in memory. (This is
+	// where sweep batch 1 meant to put this; it landed in Quest_SavePlayer
+	// instead and wiped every player's quests on every save - see there.)
+	player.player_quest_count = 0;
 
 	filename = strcat("chr/", player.loginname, ".qst");
 
