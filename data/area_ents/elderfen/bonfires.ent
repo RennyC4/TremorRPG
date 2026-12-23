@@ -8,3 +8,37 @@ classname "set_bonfire"
 origin "-2449 8673 489"
 angles "0 -59 0"
 }
+// Sunken Reach v2 camp
+{
+"classname" "set_bonfire"
+"origin" "16600 -1400 130"
+"angles" "0 0 0"
+}
+
+// World Expand v3 NW Verdant Highlands
+{
+classname "set_bonfire"
+origin "-19422 16433 122"
+angles "0 0 0"
+}
+
+// World Expand v3 NE Frostfall Alps
+{
+classname "set_bonfire"
+origin "18727 17194 555"
+angles "0 0 0"
+}
+
+// World Expand v3 SW Ember Desert
+{
+classname "set_bonfire"
+origin "-19656 -11778 171"
+angles "0 0 0"
+}
+
+// World Expand v3 SE Mire Coast
+{
+classname "set_bonfire"
+origin "19792 -12341 167"
+angles "0 0 0"
+}

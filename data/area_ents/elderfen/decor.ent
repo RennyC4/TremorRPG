@@ -22,3 +22,1845 @@ model "bsps/rocks1.bsp"
 origin "952 9746 0"
 angles "0 45 0"
 }
+
+// Sunken Reach v2
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16280 -46 114"
+"angles" "0 327 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15149 -1845 50"
+"angles" "0 99 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "11495 1798 90"
+"angles" "0 161 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19596 515 197"
+"angles" "0 54 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19148 -2466 387"
+"angles" "0 221 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20082 116 239"
+"angles" "0 222 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19100 3451 403"
+"angles" "0 233 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13046 1694 134"
+"angles" "0 180 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18283 -3328 112"
+"angles" "0 318 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20995 1547 882"
+"angles" "0 172 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21276 -1558 402"
+"angles" "0 32 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17236 -2135 84"
+"angles" "0 138 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15309 285 183"
+"angles" "0 151 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17899 -2140 194"
+"angles" "0 231 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12316 1936 30"
+"angles" "0 287 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14986 1549 69"
+"angles" "0 90 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15774 553 167"
+"angles" "0 358 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19836 -354 242"
+"angles" "0 196 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15878 -328 222"
+"angles" "0 7 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19813 1697 878"
+"angles" "0 138 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18994 595 42"
+"angles" "0 257 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22304 -893 21"
+"angles" "0 173 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14034 1389 144"
+"angles" "0 281 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17868 299 86"
+"angles" "0 124 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18025 338 53"
+"angles" "0 204 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18715 -2942 286"
+"angles" "0 116 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19847 -614 267"
+"angles" "0 97 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9652 1828 25"
+"angles" "0 9 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18802 -1376 175"
+"angles" "0 215 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17012 1311 484"
+"angles" "0 11 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17388 -553 52"
+"angles" "0 292 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19530 -1378 167"
+"angles" "0 101 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13030 1578 149"
+"angles" "0 291 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19797 3152 285"
+"angles" "0 170 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16468 -2781 103"
+"angles" "0 129 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17666 3209 195"
+"angles" "0 210 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18709 -2352 258"
+"angles" "0 84 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12597 1320 145"
+"angles" "0 57 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9205 3322 4"
+"angles" "0 89 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22394 -160 50"
+"angles" "0 87 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15872 -21 147"
+"angles" "0 192 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21252 -983 493"
+"angles" "0 285 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16761 -626 154"
+"angles" "0 265 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15691 1175 165"
+"angles" "0 275 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18177 -1844 172"
+"angles" "0 341 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17599 -71 67"
+"angles" "0 207 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "11268 1674 0"
+"angles" "0 354 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16265 1078 263"
+"angles" "0 140 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17954 2009 374"
+"angles" "0 337 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12101 1574 161"
+"angles" "0 357 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17935 886 218"
+"angles" "0 63 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15475 -92 213"
+"angles" "0 85 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18032 2327 366"
+"angles" "0 114 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18166 2644 283"
+"angles" "0 266 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17760 2722 325"
+"angles" "0 129 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19178 -3089 375"
+"angles" "0 213 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16582 2720 367"
+"angles" "0 253 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21051 483 422"
+"angles" "0 127 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16866 1917 684"
+"angles" "0 204 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19366 -3575 195"
+"angles" "0 51 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15574 -1096 222"
+"angles" "0 341 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21611 -518 611"
+"angles" "0 301 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18108 1221 406"
+"angles" "0 292 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19694 1620 907"
+"angles" "0 349 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18536 1018 321"
+"angles" "0 195 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18911 -1393 164"
+"angles" "0 63 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16434 -699 274"
+"angles" "0 14 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16664 -2511 126"
+"angles" "0 20 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16957 -2314 93"
+"angles" "0 217 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21714 -1275 253"
+"angles" "0 7 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17311 2311 512"
+"angles" "0 172 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19927 2732 560"
+"angles" "0 119 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12905 1482 149"
+"angles" "0 221 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15579 577 154"
+"angles" "0 290 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19941 -814 274"
+"angles" "0 123 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16936 347 87"
+"angles" "0 64 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18135 381 37"
+"angles" "0 289 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12904 1466 149"
+"angles" "0 313 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19974 2247 846"
+"angles" "0 21 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17487 -1961 113"
+"angles" "0 53 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17826 1636 400"
+"angles" "0 254 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19574 -3238 362"
+"angles" "0 51 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21333 1457 781"
+"angles" "0 40 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16195 1050 244"
+"angles" "0 189 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10139 2044 -2"
+"angles" "0 131 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15843 143 201"
+"angles" "0 26 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16779 572 124"
+"angles" "0 254 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14973 -827 67"
+"angles" "0 238 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19349 673 160"
+"angles" "0 211 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15706 -1178 213"
+"angles" "0 121 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_house.bsp"
+"origin" "16600 -1400 130"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_ruins.bsp"
+"origin" "20300 1750 880"
+"angles" "0 0 0"
+}
+
+// World Expand v3 NW Verdant Highlands
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20351 11908 31"
+"angles" "0 200 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-16995 18168 48"
+"angles" "0 73 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23124 21860 42"
+"angles" "0 90 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22110 12486 33"
+"angles" "0 61 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17818 13879 284"
+"angles" "0 322 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23876 21746 40"
+"angles" "0 260 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15429 16205 9"
+"angles" "0 128 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21336 21565 28"
+"angles" "0 44 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19923 14708 112"
+"angles" "0 313 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-16961 17233 30"
+"angles" "0 293 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24264 18569 211"
+"angles" "0 220 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19587 13822 205"
+"angles" "0 75 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-25644 16683 12"
+"angles" "0 52 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19635 16584 113"
+"angles" "0 325 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24332 16342 233"
+"angles" "0 221 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22957 20449 202"
+"angles" "0 29 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23840 16334 290"
+"angles" "0 282 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17794 13414 352"
+"angles" "0 163 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21439 14165 164"
+"angles" "0 319 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18199 14791 125"
+"angles" "0 344 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20676 18485 469"
+"angles" "0 94 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20598 19403 194"
+"angles" "0 203 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21745 14497 132"
+"angles" "0 316 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17405 12826 416"
+"angles" "0 283 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21647 15387 161"
+"angles" "0 124 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21123 14268 142"
+"angles" "0 4 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22640 18422 365"
+"angles" "0 36 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19841 17038 114"
+"angles" "0 83 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17001 16051 100"
+"angles" "0 276 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21960 13162 179"
+"angles" "0 249 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-16282 18065 62"
+"angles" "0 105 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-25324 19434 313"
+"angles" "0 68 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17097 17785 48"
+"angles" "0 358 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20549 12386 92"
+"angles" "0 169 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21069 11864 15"
+"angles" "0 357 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17829 21510 19"
+"angles" "0 27 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19413 14940 81"
+"angles" "0 359 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17105 15219 64"
+"angles" "0 169 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19219 16143 111"
+"angles" "0 278 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18926 21074 147"
+"angles" "0 74 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24908 19731 292"
+"angles" "0 260 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20945 14618 108"
+"angles" "0 218 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18210 19402 231"
+"angles" "0 211 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20082 15768 130"
+"angles" "0 33 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17664 14959 140"
+"angles" "0 317 0"
+}
+
+// World Expand v3 NE Frostfall Alps
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14932 19317 221"
+"angles" "0 107 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19089 12785 319"
+"angles" "0 291 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15431 13192 213"
+"angles" "0 242 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22827 20535 227"
+"angles" "0 62 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22943 19751 377"
+"angles" "0 227 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20209 12771 440"
+"angles" "0 316 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "25605 17525 19"
+"angles" "0 240 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13660 12158 109"
+"angles" "0 289 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16301 17222 332"
+"angles" "0 261 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22279 21957 29"
+"angles" "0 79 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14431 18143 268"
+"angles" "0 106 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17298 20140 443"
+"angles" "0 121 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14156 17197 190"
+"angles" "0 103 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22216 14262 94"
+"angles" "0 345 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13887 18035 214"
+"angles" "0 62 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12631 18353 42"
+"angles" "0 64 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20553 21878 33"
+"angles" "0 75 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19869 11664 559"
+"angles" "0 188 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22030 13967 114"
+"angles" "0 125 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12726 19235 12"
+"angles" "0 342 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13547 15735 63"
+"angles" "0 91 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19634 14035 270"
+"angles" "0 8 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "23640 18150 259"
+"angles" "0 84 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18012 15084 218"
+"angles" "0 260 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18571 21321 126"
+"angles" "0 137 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18954 20280 209"
+"angles" "0 229 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17182 18049 363"
+"angles" "0 222 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22019 19693 603"
+"angles" "0 252 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15352 11938 67"
+"angles" "0 228 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20614 15654 564"
+"angles" "0 319 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20181 18329 756"
+"angles" "0 311 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20975 13156 318"
+"angles" "0 25 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15862 13023 199"
+"angles" "0 68 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13222 17911 92"
+"angles" "0 96 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13688 16172 79"
+"angles" "0 11 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "23587 17640 287"
+"angles" "0 180 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17537 17322 325"
+"angles" "0 119 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14700 19586 160"
+"angles" "0 2 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15645 18429 385"
+"angles" "0 317 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15472 16851 169"
+"angles" "0 358 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15154 21499 8"
+"angles" "0 95 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20035 15748 452"
+"angles" "0 157 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21601 14098 172"
+"angles" "0 135 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20455 13144 259"
+"angles" "0 73 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16654 16187 172"
+"angles" "0 120 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14732 17909 241"
+"angles" "0 313 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "23456 19138 294"
+"angles" "0 113 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14504 19992 90"
+"angles" "0 274 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13990 13885 174"
+"angles" "0 136 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "23298 15362 80"
+"angles" "0 242 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17234 13958 307"
+"angles" "0 158 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "24519 20901 13"
+"angles" "0 249 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22731 21971 52"
+"angles" "0 78 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21951 12679 106"
+"angles" "0 324 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14867 12296 162"
+"angles" "0 302 0"
+}
+
+// World Expand v3 SW Ember Desert
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18956 -7586 270"
+"angles" "0 9 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20969 -13200 126"
+"angles" "0 289 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20161 -5468 304"
+"angles" "0 85 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15561 -11878 31"
+"angles" "0 222 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18375 -11494 80"
+"angles" "0 208 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-26386 -10886 34"
+"angles" "0 32 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24477 -13817 33"
+"angles" "0 219 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24581 -8058 126"
+"angles" "0 227 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24803 -8726 165"
+"angles" "0 324 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-16650 -5815 142"
+"angles" "0 354 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23903 -13205 125"
+"angles" "0 7 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20729 -6188 376"
+"angles" "0 223 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20067 -12971 101"
+"angles" "0 206 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17371 -11487 64"
+"angles" "0 284 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22919 -14380 9"
+"angles" "0 84 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22098 -8747 387"
+"angles" "0 348 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18575 -5632 243"
+"angles" "0 359 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21365 -10057 295"
+"angles" "0 83 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21669 -14217 93"
+"angles" "0 201 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18092 -8487 162"
+"angles" "0 168 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23635 -14035 78"
+"angles" "0 11 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15639 -12520 58"
+"angles" "0 346 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18170 -5849 203"
+"angles" "0 144 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18089 -12235 134"
+"angles" "0 60 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22768 -9993 329"
+"angles" "0 85 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18038 -7209 213"
+"angles" "0 49 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24293 -12041 116"
+"angles" "0 33 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20015 -8665 203"
+"angles" "0 114 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17408 -12353 87"
+"angles" "0 218 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15967 -6498 242"
+"angles" "0 119 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21049 -11795 215"
+"angles" "0 320 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23923 -10744 105"
+"angles" "0 252 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23222 -8506 313"
+"angles" "0 132 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15923 -12819 37"
+"angles" "0 207 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19991 -7870 212"
+"angles" "0 49 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22467 -12841 357"
+"angles" "0 41 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-24498 -10565 125"
+"angles" "0 48 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17225 -14174 41"
+"angles" "0 323 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17675 -13902 78"
+"angles" "0 173 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22653 -14666 44"
+"angles" "0 104 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-26068 -9363 120"
+"angles" "0 333 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15568 -5056 33"
+"angles" "0 124 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22019 -7692 158"
+"angles" "0 232 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15530 -13356 14"
+"angles" "0 144 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-16586 -11413 53"
+"angles" "0 184 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21583 -10864 428"
+"angles" "0 316 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20797 -7471 291"
+"angles" "0 343 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21369 -7680 241"
+"angles" "0 345 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-19084 -13576 72"
+"angles" "0 306 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23940 -10130 81"
+"angles" "0 260 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18704 -6575 259"
+"angles" "0 93 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-18622 -12175 183"
+"angles" "0 31 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22899 -9489 276"
+"angles" "0 241 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22053 -5915 42"
+"angles" "0 55 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17642 -7816 251"
+"angles" "0 132 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-26279 -8780 106"
+"angles" "0 347 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-15933 -5667 165"
+"angles" "0 247 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-26759 -10878 10"
+"angles" "0 197 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20939 -9720 214"
+"angles" "0 292 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-17397 -13413 125"
+"angles" "0 155 0"
+}
+
+// World Expand v3 SE Mire Coast
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14208 -12899 21"
+"angles" "0 56 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18406 -9352 246"
+"angles" "0 316 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19450 -9932 371"
+"angles" "0 104 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20266 -10619 541"
+"angles" "0 122 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17034 -11568 245"
+"angles" "0 231 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18411 -13402 319"
+"angles" "0 137 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22544 -9944 253"
+"angles" "0 56 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17471 -8562 108"
+"angles" "0 243 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22286 -12134 83"
+"angles" "0 152 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20636 -8120 207"
+"angles" "0 247 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22258 -9448 176"
+"angles" "0 218 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22066 -11475 126"
+"angles" "0 223 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14194 -9489 89"
+"angles" "0 115 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16614 -14078 108"
+"angles" "0 257 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16616 -12836 232"
+"angles" "0 193 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16671 -8755 95"
+"angles" "0 154 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19985 -12374 162"
+"angles" "0 356 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19364 -8483 184"
+"angles" "0 64 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16057 -12940 174"
+"angles" "0 172 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22679 -11430 73"
+"angles" "0 2 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16158 -7648 17"
+"angles" "0 99 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19979 -8281 183"
+"angles" "0 155 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20891 -12004 191"
+"angles" "0 210 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15695 -14733 20"
+"angles" "0 338 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18242 -12695 426"
+"angles" "0 335 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15783 -9336 47"
+"angles" "0 198 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22399 -11052 168"
+"angles" "0 71 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16645 -7795 35"
+"angles" "0 324 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "23023 -13634 32"
+"angles" "0 180 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17059 -10946 129"
+"angles" "0 88 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21099 -14348 121"
+"angles" "0 238 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22796 -9489 168"
+"angles" "0 75 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17979 -15984 32"
+"angles" "0 107 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "21990 -12411 95"
+"angles" "0 135 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20281 -9448 354"
+"angles" "0 336 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18009 -8702 149"
+"angles" "0 229 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20994 -10707 464"
+"angles" "0 153 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20551 -5931 113"
+"angles" "0 292 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18126 -13914 201"
+"angles" "0 4 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18738 -15224 131"
+"angles" "0 190 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18538 -11067 185"
+"angles" "0 315 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20549 -13729 143"
+"angles" "0 283 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22787 -12644 35"
+"angles" "0 248 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18016 -9924 174"
+"angles" "0 211 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16772 -12401 362"
+"angles" "0 26 0"
+}
+
+// Vista v4 landmarks (Xenoblade vistas) - requires world-expand-v3 terrain
+{
+"classname" "set_prop"
+"model" "bsps/vista_arch.bsp"
+"origin" "19190 805 180"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_falls.bsp"
+"origin" "19328 1024 0"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_isle1.bsp"
+"origin" "17600 -3400 950"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_isle2.bsp"
+"origin" "20500 15500 1450"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_isle3.bsp"
+"origin" "-19000 15000 1150"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_tree.bsp"
+"origin" "768 -3840 1300"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_spires.bsp"
+"origin" "-22500 -9500 420"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/vista_spires.bsp"
+"origin" "21500 -12500 80"
+"angles" "0 0 0"
+}

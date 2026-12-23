@@ -113,3 +113,3774 @@
 "origin" "3514 11809 190"
 "angles" "0 0 0"
 }
+// Sunken Reach v2
+{
+"classname" "misc_tree"
+"origin" "16673 -2104 80"
+"angles" "0 174 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16227 41 115"
+"angles" "0 150 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19634 342 142"
+"angles" "0 42 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16241 678 218"
+"angles" "0 125 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17188 -2618 192"
+"angles" "0 164 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19522 -1027 142"
+"angles" "0 188 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17424 -2208 161"
+"angles" "0 171 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15791 -916 254"
+"angles" "0 260 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19678 -793 238"
+"angles" "0 115 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16593 -1926 115"
+"angles" "0 16 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18935 -1803 209"
+"angles" "0 8 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19118 3023 399"
+"angles" "0 233 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17655 -2133 188"
+"angles" "0 335 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20757 -592 294"
+"angles" "0 186 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15002 -900 69"
+"angles" "0 119 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16608 1071 332"
+"angles" "0 345 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21419 -1798 293"
+"angles" "0 287 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18455 -2442 259"
+"angles" "0 67 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16858 1056 371"
+"angles" "0 142 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19311 -2638 361"
+"angles" "0 162 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20550 -2824 166"
+"angles" "0 140 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17843 -2190 191"
+"angles" "0 74 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16089 -1431 138"
+"angles" "0 208 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15061 996 96"
+"angles" "0 132 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18234 2163 434"
+"angles" "0 165 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15266 -524 154"
+"angles" "0 241 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17833 -1683 108"
+"angles" "0 190 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18001 2746 317"
+"angles" "0 215 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18337 -2176 249"
+"angles" "0 211 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17668 -3354 60"
+"angles" "0 127 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18783 1885 386"
+"angles" "0 222 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14952 640 50"
+"angles" "0 331 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18473 2681 313"
+"angles" "0 242 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16358 -2889 57"
+"angles" "0 42 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17812 636 164"
+"angles" "0 42 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19806 -1520 382"
+"angles" "0 250 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17419 -2601 126"
+"angles" "0 151 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15346 404 157"
+"angles" "0 207 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21093 627 458"
+"angles" "0 67 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17710 917 270"
+"angles" "0 200 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16257 2406 503"
+"angles" "0 104 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18136 -1481 89"
+"angles" "0 113 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17093 2769 388"
+"angles" "0 223 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19568 -762 225"
+"angles" "0 343 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18754 1668 474"
+"angles" "0 49 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16943 -696 129"
+"angles" "0 347 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16878 364 88"
+"angles" "0 147 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17896 608 137"
+"angles" "0 150 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17993 -2176 205"
+"angles" "0 176 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19500 -1253 150"
+"angles" "0 204 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16434 -189 126"
+"angles" "0 105 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17774 986 295"
+"angles" "0 81 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18406 -1946 203"
+"angles" "0 61 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20182 36 236"
+"angles" "0 204 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21061 364 441"
+"angles" "0 198 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18250 -1830 180"
+"angles" "0 206 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16453 1046 337"
+"angles" "0 279 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19451 -1713 255"
+"angles" "0 195 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18767 -2748 297"
+"angles" "0 274 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17720 324 103"
+"angles" "0 197 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17785 -2228 181"
+"angles" "0 37 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17810 1881 400"
+"angles" "0 107 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16242 -2132 263"
+"angles" "0 162 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17694 -2546 156"
+"angles" "0 310 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18192 -2830 252"
+"angles" "0 158 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14714 1085 121"
+"angles" "0 279 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15572 -291 229"
+"angles" "0 76 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14897 -919 29"
+"angles" "0 310 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16172 -1316 130"
+"angles" "0 60 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15497 1288 143"
+"angles" "0 283 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18955 -2143 270"
+"angles" "0 290 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15826 815 150"
+"angles" "0 192 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20409 -2930 205"
+"angles" "0 117 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21217 763 513"
+"angles" "0 104 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19521 2498 554"
+"angles" "0 343 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20088 -490 276"
+"angles" "0 49 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17941 1756 384"
+"angles" "0 331 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15176 1673 98"
+"angles" "0 312 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18360 1962 331"
+"angles" "0 253 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18377 2226 399"
+"angles" "0 90 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16486 -2883 92"
+"angles" "0 298 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18733 1993 364"
+"angles" "0 176 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18325 1707 389"
+"angles" "0 226 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22215 187 151"
+"angles" "0 163 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16736 -3036 161"
+"angles" "0 145 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18720 -1715 205"
+"angles" "0 250 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21361 -69 299"
+"angles" "0 164 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15085 984 96"
+"angles" "0 118 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18946 -1491 180"
+"angles" "0 313 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20539 808 535"
+"angles" "0 263 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17997 2737 316"
+"angles" "0 229 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19191 -1586 191"
+"angles" "0 306 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20054 -349 221"
+"angles" "0 78 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17859 339 97"
+"angles" "0 297 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19616 3104 306"
+"angles" "0 97 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20417 526 445"
+"angles" "0 122 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16780 -2855 137"
+"angles" "0 204 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17046 -1897 52"
+"angles" "0 284 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21104 572 435"
+"angles" "0 17 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19811 -1752 357"
+"angles" "0 6 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18217 1151 360"
+"angles" "0 159 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19794 2719 543"
+"angles" "0 357 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20927 381 439"
+"angles" "0 73 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18093 -1410 64"
+"angles" "0 318 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17693 111 77"
+"angles" "0 57 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15982 -1050 207"
+"angles" "0 34 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18839 3250 298"
+"angles" "0 90 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19310 -1981 246"
+"angles" "0 239 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15751 386 222"
+"angles" "0 19 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21074 -12 282"
+"angles" "0 261 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20161 67 241"
+"angles" "0 155 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18511 2436 319"
+"angles" "0 253 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18368 -2671 210"
+"angles" "0 77 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18755 -1177 175"
+"angles" "0 48 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18097 -1354 52"
+"angles" "0 187 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19017 -2025 234"
+"angles" "0 3 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22248 -36 123"
+"angles" "0 294 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19162 2810 368"
+"angles" "0 250 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20207 -684 275"
+"angles" "0 25 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19634 2673 537"
+"angles" "0 32 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15041 997 96"
+"angles" "0 37 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20399 -502 299"
+"angles" "0 317 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15278 1016 148"
+"angles" "0 138 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16818 -951 125"
+"angles" "0 231 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15650 237 285"
+"angles" "0 25 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18971 2223 434"
+"angles" "0 220 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15631 -295 215"
+"angles" "0 158 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16506 -1860 127"
+"angles" "0 226 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15748 -443 269"
+"angles" "0 331 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19548 -575 257"
+"angles" "0 310 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18317 -1997 201"
+"angles" "0 323 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16668 501 102"
+"angles" "0 271 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14887 809 59"
+"angles" "0 127 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19296 -1122 174"
+"angles" "0 113 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19463 3066 311"
+"angles" "0 89 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17983 605 114"
+"angles" "0 89 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21015 -138 268"
+"angles" "0 280 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17176 -2925 142"
+"angles" "0 305 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16887 -697 135"
+"angles" "0 74 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16904 -56 67"
+"angles" "0 269 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17778 -3047 149"
+"angles" "0 233 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15285 1411 99"
+"angles" "0 178 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21199 -344 338"
+"angles" "0 87 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15495 491 166"
+"angles" "0 190 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20360 198 338"
+"angles" "0 355 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20391 -181 257"
+"angles" "0 48 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20646 101 288"
+"angles" "0 132 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15362 29 266"
+"angles" "0 275 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19920 -74 201"
+"angles" "0 6 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15138 823 96"
+"angles" "0 5 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19501 368 111"
+"angles" "0 14 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19283 -3046 412"
+"angles" "0 342 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17178 -353 54"
+"angles" "0 182 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17786 -3077 140"
+"angles" "0 152 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17457 -2640 127"
+"angles" "0 30 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20913 428 423"
+"angles" "0 100 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19243 -1127 181"
+"angles" "0 28 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19035 2335 394"
+"angles" "0 351 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20051 -1452 357"
+"angles" "0 193 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21372 504 378"
+"angles" "0 211 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17666 -2722 135"
+"angles" "0 112 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20637 514 428"
+"angles" "0 263 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15744 896 131"
+"angles" "0 21 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19824 -1732 350"
+"angles" "0 333 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19729 -109 192"
+"angles" "0 163 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20464 -2935 200"
+"angles" "0 111 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17896 -1647 98"
+"angles" "0 43 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19860 -102 192"
+"angles" "0 253 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17623 755 242"
+"angles" "0 179 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15888 -910 243"
+"angles" "0 188 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20059 2 237"
+"angles" "0 60 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20105 -626 262"
+"angles" "0 270 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17066 2290 549"
+"angles" "0 264 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19383 2523 486"
+"angles" "0 278 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15828 80 171"
+"angles" "0 121 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15401 76 262"
+"angles" "0 98 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21657 -1145 303"
+"angles" "0 95 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19259 1978 555"
+"angles" "0 179 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20605 -45 258"
+"angles" "0 20 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19455 -2653 363"
+"angles" "0 132 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16892 -1712 127"
+"angles" "0 278 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16952 -365 101"
+"angles" "0 82 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18879 2218 414"
+"angles" "0 16 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17040 -185 54"
+"angles" "0 88 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16735 -693 175"
+"angles" "0 131 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15617 -1141 210"
+"angles" "0 64 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17476 2217 474"
+"angles" "0 199 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19604 -582 269"
+"angles" "0 81 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16290 -2755 50"
+"angles" "0 150 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20554 -2804 159"
+"angles" "0 98 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17476 -2567 133"
+"angles" "0 206 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18009 -1635 107"
+"angles" "0 181 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20413 -388 304"
+"angles" "0 65 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18719 -1448 188"
+"angles" "0 343 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20888 -235 231"
+"angles" "0 316 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18147 -1659 149"
+"angles" "0 278 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17517 209 120"
+"angles" "0 118 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16475 1073 332"
+"angles" "0 3 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21406 415 348"
+"angles" "0 105 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15587 -1620 385"
+"angles" "0 266 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15596 1562 206"
+"angles" "0 167 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21096 371 432"
+"angles" "0 359 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17817 2234 453"
+"angles" "0 264 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16411 -2709 91"
+"angles" "0 54 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18814 2383 361"
+"angles" "0 9 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18171 1485 423"
+"angles" "0 229 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18116 -1570 112"
+"angles" "0 342 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18790 -1875 242"
+"angles" "0 273 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15483 -1003 217"
+"angles" "0 306 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21568 -861 491"
+"angles" "0 37 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22192 -29 149"
+"angles" "0 151 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18809 -1359 171"
+"angles" "0 350 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15133 1223 96"
+"angles" "0 256 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15093 1045 96"
+"angles" "0 16 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15628 818 115"
+"angles" "0 323 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17644 1137 365"
+"angles" "0 252 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16472 -2938 78"
+"angles" "0 165 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16568 -1822 128"
+"angles" "0 209 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18380 -2868 258"
+"angles" "0 229 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15194 1383 96"
+"angles" "0 27 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18783 2974 339"
+"angles" "0 157 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20770 67 269"
+"angles" "0 85 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18653 2046 350"
+"angles" "0 306 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16480 1026 333"
+"angles" "0 252 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18852 -2849 272"
+"angles" "0 115 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16892 254 82"
+"angles" "0 84 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18470 -2518 222"
+"angles" "0 49 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18953 2472 345"
+"angles" "0 56 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17791 1056 314"
+"angles" "0 162 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19911 -1540 389"
+"angles" "0 146 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16112 811 222"
+"angles" "0 347 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17021 -255 63"
+"angles" "0 163 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16613 -1916 117"
+"angles" "0 95 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17535 877 283"
+"angles" "0 33 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15762 -1311 239"
+"angles" "0 297 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19064 -1423 174"
+"angles" "0 77 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20529 -13 265"
+"angles" "0 53 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18410 2906 365"
+"angles" "0 349 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18740 2639 307"
+"angles" "0 185 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17904 2907 341"
+"angles" "0 94 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19005 -2321 296"
+"angles" "0 11 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18484 2009 334"
+"angles" "0 308 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16073 69 131"
+"angles" "0 34 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18451 -3456 110"
+"angles" "0 289 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15583 -1269 187"
+"angles" "0 44 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17157 2495 477"
+"angles" "0 299 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16868 2400 554"
+"angles" "0 47 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19110 -2504 387"
+"angles" "0 134 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17742 2090 452"
+"angles" "0 210 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18651 -1415 181"
+"angles" "0 330 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16448 441 119"
+"angles" "0 8 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17005 -1149 121"
+"angles" "0 71 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16660 -2874 120"
+"angles" "0 291 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17995 -1851 154"
+"angles" "0 326 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18285 -2264 261"
+"angles" "0 44 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18695 1048 331"
+"angles" "0 18 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18848 3261 301"
+"angles" "0 296 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21439 -171 321"
+"angles" "0 179 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17037 1109 377"
+"angles" "0 246 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17636 -35 60"
+"angles" "0 127 0"
+}
+
+// World Expand v3 NW Verdant Highlands
+{
+"classname" "misc_tree2"
+"origin" "-20892 13476 158"
+"angles" "0 244 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20496 13025 157"
+"angles" "0 339 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19195 13156 254"
+"angles" "0 357 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23559 21601 63"
+"angles" "0 53 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16721 11627 214"
+"angles" "0 56 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19773 19989 169"
+"angles" "0 261 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17765 15785 108"
+"angles" "0 346 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22007 17827 284"
+"angles" "0 84 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17908 17354 97"
+"angles" "0 95 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16835 18966 24"
+"angles" "0 238 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17254 11477 306"
+"angles" "0 236 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22363 12912 108"
+"angles" "0 231 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22502 13478 123"
+"angles" "0 46 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18347 15739 105"
+"angles" "0 4 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23546 14492 70"
+"angles" "0 92 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22435 15219 227"
+"angles" "0 173 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20570 14378 70"
+"angles" "0 37 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21868 20994 96"
+"angles" "0 124 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23037 14510 110"
+"angles" "0 162 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25245 16628 42"
+"angles" "0 101 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17751 17992 125"
+"angles" "0 75 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24492 19043 244"
+"angles" "0 209 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-25986 19806 175"
+"angles" "0 68 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20991 21155 41"
+"angles" "0 302 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18444 17790 109"
+"angles" "0 341 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22091 20296 236"
+"angles" "0 4 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18383 20909 119"
+"angles" "0 130 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17253 17038 50"
+"angles" "0 66 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20387 20491 28"
+"angles" "0 238 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19652 11960 109"
+"angles" "0 159 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22639 15075 294"
+"angles" "0 84 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17474 14304 141"
+"angles" "0 159 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21014 21586 37"
+"angles" "0 290 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-15580 18380 29"
+"angles" "0 317 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17515 15296 82"
+"angles" "0 332 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23384 20644 130"
+"angles" "0 125 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19513 17528 131"
+"angles" "0 145 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24837 18221 130"
+"angles" "0 41 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20306 21400 48"
+"angles" "0 310 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23285 21088 136"
+"angles" "0 184 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24711 20824 69"
+"angles" "0 344 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24598 20599 80"
+"angles" "0 108 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22688 17811 314"
+"angles" "0 124 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18665 19767 344"
+"angles" "0 76 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19282 11763 177"
+"angles" "0 107 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23646 19741 377"
+"angles" "0 221 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24884 21514 55"
+"angles" "0 101 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18659 13799 146"
+"angles" "0 314 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21190 20480 69"
+"angles" "0 130 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18601 14714 118"
+"angles" "0 160 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18724 12935 294"
+"angles" "0 137 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24044 14826 112"
+"angles" "0 64 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24998 21805 23"
+"angles" "0 26 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23780 17315 355"
+"angles" "0 180 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17037 13076 400"
+"angles" "0 105 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21938 15577 212"
+"angles" "0 147 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22625 21622 51"
+"angles" "0 311 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16799 12685 377"
+"angles" "0 138 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16181 16360 36"
+"angles" "0 9 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17764 18323 125"
+"angles" "0 184 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22198 14532 242"
+"angles" "0 120 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18624 14480 150"
+"angles" "0 302 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16854 14431 139"
+"angles" "0 265 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21559 14801 148"
+"angles" "0 161 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23829 18037 315"
+"angles" "0 60 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23818 17519 358"
+"angles" "0 253 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21760 18730 380"
+"angles" "0 204 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22432 17689 319"
+"angles" "0 256 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21578 19966 240"
+"angles" "0 172 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25368 20657 51"
+"angles" "0 23 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22714 16075 314"
+"angles" "0 218 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20675 16889 116"
+"angles" "0 333 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19204 18746 246"
+"angles" "0 279 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20576 21295 45"
+"angles" "0 233 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22477 17962 326"
+"angles" "0 173 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22240 19391 343"
+"angles" "0 90 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18730 21849 39"
+"angles" "0 301 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25908 14946 19"
+"angles" "0 294 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-15745 15592 51"
+"angles" "0 193 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19821 17569 117"
+"angles" "0 321 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21032 17301 212"
+"angles" "0 95 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23771 14496 64"
+"angles" "0 131 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17366 13830 253"
+"angles" "0 115 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20690 13632 133"
+"angles" "0 305 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18711 15490 102"
+"angles" "0 29 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22586 17151 378"
+"angles" "0 283 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-26253 19820 127"
+"angles" "0 61 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-26520 18832 85"
+"angles" "0 10 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24062 17072 289"
+"angles" "0 157 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20354 14863 100"
+"angles" "0 322 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18496 20043 253"
+"angles" "0 213 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19398 15315 90"
+"angles" "0 282 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23953 14563 77"
+"angles" "0 2 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19485 21845 35"
+"angles" "0 196 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25363 14851 90"
+"angles" "0 240 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20911 21792 41"
+"angles" "0 220 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17108 11213 284"
+"angles" "0 31 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19296 15765 100"
+"angles" "0 299 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23345 16864 312"
+"angles" "0 46 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24407 21225 68"
+"angles" "0 212 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-25785 14404 21"
+"angles" "0 65 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19521 12334 169"
+"angles" "0 242 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21240 15521 157"
+"angles" "0 334 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19186 17295 126"
+"angles" "0 188 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21573 18897 435"
+"angles" "0 320 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19437 11402 180"
+"angles" "0 156 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24648 18182 159"
+"angles" "0 35 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20423 14010 114"
+"angles" "0 233 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20470 18835 497"
+"angles" "0 93 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22616 14448 210"
+"angles" "0 254 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-25917 18286 32"
+"angles" "0 213 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21904 20251 222"
+"angles" "0 200 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23129 13725 46"
+"angles" "0 95 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17662 14581 110"
+"angles" "0 259 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22430 13887 216"
+"angles" "0 49 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-26303 18788 86"
+"angles" "0 338 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17634 20823 35"
+"angles" "0 191 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-26029 18929 112"
+"angles" "0 294 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22047 18788 344"
+"angles" "0 163 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23016 15564 234"
+"angles" "0 288 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18544 14118 181"
+"angles" "0 97 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25043 17682 85"
+"angles" "0 107 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25658 21041 16"
+"angles" "0 44 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17494 11798 366"
+"angles" "0 339 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19371 13275 237"
+"angles" "0 238 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-25493 18948 172"
+"angles" "0 207 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25186 18603 172"
+"angles" "0 90 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18613 16663 73"
+"angles" "0 287 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20564 17338 120"
+"angles" "0 279 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24516 17405 173"
+"angles" "0 357 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19952 21971 16"
+"angles" "0 105 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18052 14117 271"
+"angles" "0 25 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24161 15053 132"
+"angles" "0 51 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-16513 17384 48"
+"angles" "0 23 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20861 12957 181"
+"angles" "0 12 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17241 16688 48"
+"angles" "0 1 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21950 17456 289"
+"angles" "0 170 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24737 19409 280"
+"angles" "0 199 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-26017 20455 23"
+"angles" "0 159 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25172 14214 26"
+"angles" "0 51 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20583 15363 85"
+"angles" "0 43 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18333 17374 86"
+"angles" "0 160 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23284 19588 294"
+"angles" "0 284 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22932 14335 114"
+"angles" "0 150 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-25087 16175 75"
+"angles" "0 120 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19828 14165 164"
+"angles" "0 358 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20127 16437 120"
+"angles" "0 320 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16090 16905 19"
+"angles" "0 333 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17984 11788 272"
+"angles" "0 245 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21106 16059 123"
+"angles" "0 284 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16752 16424 56"
+"angles" "0 94 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25143 21180 43"
+"angles" "0 202 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20261 20714 33"
+"angles" "0 110 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-25558 17659 42"
+"angles" "0 69 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20630 12889 162"
+"angles" "0 193 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20095 16168 124"
+"angles" "0 176 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17392 20095 18"
+"angles" "0 242 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19853 15217 99"
+"angles" "0 98 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23194 15825 296"
+"angles" "0 333 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19700 15530 105"
+"angles" "0 59 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19243 20297 278"
+"angles" "0 52 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-15746 16056 45"
+"angles" "0 131 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19107 22071 23"
+"angles" "0 97 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22178 16478 373"
+"angles" "0 233 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24784 14739 100"
+"angles" "0 166 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18847 20733 201"
+"angles" "0 64 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18610 20925 183"
+"angles" "0 246 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21275 18381 384"
+"angles" "0 40 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18224 20336 108"
+"angles" "0 0 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24486 15346 193"
+"angles" "0 59 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23776 19433 363"
+"angles" "0 275 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22014 18533 308"
+"angles" "0 268 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19926 19341 233"
+"angles" "0 120 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-20114 14063 148"
+"angles" "0 351 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24177 17740 231"
+"angles" "0 298 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21162 20889 57"
+"angles" "0 260 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18782 15043 95"
+"angles" "0 355 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18002 16662 116"
+"angles" "0 259 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21566 16725 145"
+"angles" "0 206 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24877 15747 168"
+"angles" "0 283 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17124 12152 338"
+"angles" "0 266 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18431 11889 321"
+"angles" "0 149 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18768 18986 236"
+"angles" "0 250 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18362 16993 95"
+"angles" "0 69 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17377 13531 273"
+"angles" "0 270 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17243 16288 134"
+"angles" "0 52 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20027 11493 81"
+"angles" "0 342 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18169 17834 138"
+"angles" "0 139 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22186 18998 325"
+"angles" "0 263 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21474 13195 200"
+"angles" "0 89 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23052 13509 23"
+"angles" "0 334 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23794 21015 75"
+"angles" "0 55 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24613 15766 167"
+"angles" "0 196 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24176 16628 284"
+"angles" "0 56 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-17910 12906 430"
+"angles" "0 244 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23665 17720 322"
+"angles" "0 352 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23954 19777 360"
+"angles" "0 15 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21962 20771 122"
+"angles" "0 14 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23675 20202 186"
+"angles" "0 154 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16152 17646 33"
+"angles" "0 174 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18542 16887 77"
+"angles" "0 225 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21066 17753 213"
+"angles" "0 93 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21938 19908 300"
+"angles" "0 170 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18938 19592 497"
+"angles" "0 164 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-23488 14804 130"
+"angles" "0 274 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24953 20072 193"
+"angles" "0 5 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23705 15428 233"
+"angles" "0 31 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18203 18464 193"
+"angles" "0 204 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18069 11259 326"
+"angles" "0 179 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-16499 15250 22"
+"angles" "0 39 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18056 16258 99"
+"angles" "0 237 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-23145 16671 348"
+"angles" "0 182 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18418 18539 171"
+"angles" "0 227 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-24056 21030 76"
+"angles" "0 157 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19910 21446 53"
+"angles" "0 45 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21303 15054 131"
+"angles" "0 283 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19454 18027 78"
+"angles" "0 84 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19971 11813 110"
+"angles" "0 81 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18167 17538 125"
+"angles" "0 227 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-26938 19520 59"
+"angles" "0 179 0"
+}
+
+// World Expand v3 NE Frostfall Alps
+{
+"classname" "misc_tree2"
+"origin" "15792 13444 209"
+"angles" "0 320 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16447 13196 227"
+"angles" "0 7 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21031 13689 226"
+"angles" "0 115 0"
+}
+{
+"classname" "misc_tree"
+"origin" "13827 11557 43"
+"angles" "0 31 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19991 22327 16"
+"angles" "0 26 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17198 15819 182"
+"angles" "0 218 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18960 17352 545"
+"angles" "0 232 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21405 19848 535"
+"angles" "0 310 0"
+}
+{
+"classname" "misc_tree"
+"origin" "23884 16471 128"
+"angles" "0 162 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19548 12664 347"
+"angles" "0 165 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21031 20246 343"
+"angles" "0 225 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16170 18528 450"
+"angles" "0 10 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14844 20906 47"
+"angles" "0 125 0"
+}
+{
+"classname" "misc_tree"
+"origin" "24254 18037 237"
+"angles" "0 359 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "24550 18758 60"
+"angles" "0 128 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22835 14506 23"
+"angles" "0 186 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19244 20681 219"
+"angles" "0 258 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15350 15126 189"
+"angles" "0 163 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14465 16561 244"
+"angles" "0 330 0"
+}
+{
+"classname" "misc_tree"
+"origin" "23051 18350 419"
+"angles" "0 18 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19188 15200 461"
+"angles" "0 249 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "13837 14879 263"
+"angles" "0 350 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15979 15178 138"
+"angles" "0 334 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14175 16089 179"
+"angles" "0 7 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22516 21727 95"
+"angles" "0 294 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15801 12092 49"
+"angles" "0 101 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16220 13793 277"
+"angles" "0 114 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "23056 20812 178"
+"angles" "0 238 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14116 11802 88"
+"angles" "0 302 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22237 21280 146"
+"angles" "0 120 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21204 21431 157"
+"angles" "0 345 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14398 12602 205"
+"angles" "0 211 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18701 17209 552"
+"angles" "0 145 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14003 12642 242"
+"angles" "0 88 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18257 15419 354"
+"angles" "0 153 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "24996 16621 48"
+"angles" "0 257 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14470 20320 61"
+"angles" "0 82 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18248 17365 431"
+"angles" "0 159 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18209 17918 345"
+"angles" "0 82 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "23829 20240 83"
+"angles" "0 213 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "25061 19616 19"
+"angles" "0 223 0"
+}
+{
+"classname" "misc_tree"
+"origin" "23319 16709 295"
+"angles" "0 166 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18792 16963 557"
+"angles" "0 137 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16920 19034 319"
+"angles" "0 327 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15102 16676 167"
+"angles" "0 299 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22684 17299 455"
+"angles" "0 69 0"
+}
+{
+"classname" "misc_tree"
+"origin" "13119 19036 59"
+"angles" "0 280 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15290 18081 368"
+"angles" "0 215 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16853 13291 255"
+"angles" "0 88 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19226 13770 321"
+"angles" "0 82 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17972 20772 422"
+"angles" "0 284 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19954 14803 387"
+"angles" "0 262 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19261 21889 53"
+"angles" "0 223 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20953 17148 497"
+"angles" "0 312 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14506 20736 40"
+"angles" "0 34 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19319 21559 90"
+"angles" "0 95 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21581 21026 253"
+"angles" "0 64 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14691 13149 286"
+"angles" "0 45 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "23886 21205 20"
+"angles" "0 244 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21999 14769 181"
+"angles" "0 164 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21233 21836 111"
+"angles" "0 281 0"
+}
+{
+"classname" "misc_tree"
+"origin" "24809 19673 58"
+"angles" "0 103 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16463 13482 307"
+"angles" "0 281 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22907 17852 532"
+"angles" "0 91 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15464 20592 85"
+"angles" "0 286 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16038 18191 525"
+"angles" "0 212 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15805 17973 472"
+"angles" "0 178 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18697 13350 336"
+"angles" "0 90 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "13533 17367 34"
+"angles" "0 17 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21054 14918 428"
+"angles" "0 83 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "23515 21099 62"
+"angles" "0 54 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "24410 19815 89"
+"angles" "0 86 0"
+}
+{
+"classname" "misc_tree"
+"origin" "13939 16475 182"
+"angles" "0 176 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21525 17158 542"
+"angles" "0 357 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18157 16452 419"
+"angles" "0 71 0"
+}
+{
+"classname" "misc_tree"
+"origin" "23255 19948 243"
+"angles" "0 71 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17704 12812 102"
+"angles" "0 316 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14952 17065 111"
+"angles" "0 138 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16903 19533 494"
+"angles" "0 30 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15733 21539 64"
+"angles" "0 122 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20017 21379 83"
+"angles" "0 282 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15243 18456 299"
+"angles" "0 286 0"
+}
+{
+"classname" "misc_tree"
+"origin" "24324 16070 62"
+"angles" "0 302 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20311 16110 454"
+"angles" "0 38 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22565 15809 340"
+"angles" "0 253 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15793 12374 112"
+"angles" "0 206 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16871 17691 321"
+"angles" "0 224 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "23989 15780 48"
+"angles" "0 320 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17369 21387 132"
+"angles" "0 298 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20471 17125 378"
+"angles" "0 47 0"
+}
+
+// World Expand v3 SW Ember Desert
+{
+"classname" "misc_tree"
+"origin" "-17555 -8902 97"
+"angles" "0 18 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18568 -6210 267"
+"angles" "0 139 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22939 -13401 284"
+"angles" "0 174 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21775 -5687 114"
+"angles" "0 46 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21030 -13779 67"
+"angles" "0 4 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-16384 -9851 25"
+"angles" "0 208 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18642 -12914 119"
+"angles" "0 224 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19946 -9452 192"
+"angles" "0 346 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-19831 -11887 162"
+"angles" "0 284 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-21963 -7181 57"
+"angles" "0 301 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22519 -10607 484"
+"angles" "0 151 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17331 -12885 86"
+"angles" "0 350 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-25371 -7765 56"
+"angles" "0 48 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-20415 -9077 153"
+"angles" "0 215 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22970 -7241 47"
+"angles" "0 152 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-24006 -14101 40"
+"angles" "0 102 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17518 -5381 90"
+"angles" "0 285 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-18687 -8563 162"
+"angles" "0 260 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-17517 -9502 66"
+"angles" "0 287 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-22163 -12638 251"
+"angles" "0 267 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-21995 -10565 471"
+"angles" "0 225 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22777 -7530 114"
+"angles" "0 306 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-22029 -6314 50"
+"angles" "0 347 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "-15906 -7404 206"
+"angles" "0 157 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18218 -9995 59"
+"angles" "0 237 0"
+}
+
+// World Expand v3 SE Mire Coast
+{
+"classname" "misc_tree"
+"origin" "23022 -11601 30"
+"angles" "0 37 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22262 -6376 33"
+"angles" "0 134 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22944 -13055 30"
+"angles" "0 246 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "24021 -9348 35"
+"angles" "0 190 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19745 -6506 96"
+"angles" "0 198 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21787 -9180 187"
+"angles" "0 66 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16025 -12411 256"
+"angles" "0 307 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14948 -13057 123"
+"angles" "0 27 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20016 -11910 191"
+"angles" "0 345 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20575 -7220 102"
+"angles" "0 24 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17644 -9582 143"
+"angles" "0 342 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15186 -9911 124"
+"angles" "0 3 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21196 -11035 307"
+"angles" "0 201 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18887 -14898 154"
+"angles" "0 106 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21569 -9969 382"
+"angles" "0 204 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16876 -8032 74"
+"angles" "0 175 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20218 -14119 100"
+"angles" "0 199 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18275 -10854 195"
+"angles" "0 298 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21821 -13627 138"
+"angles" "0 197 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21235 -11409 235"
+"angles" "0 33 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22081 -9843 328"
+"angles" "0 352 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19500 -5938 145"
+"angles" "0 76 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22718 -12277 24"
+"angles" "0 302 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18257 -14640 218"
+"angles" "0 157 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17505 -9976 111"
+"angles" "0 238 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18674 -12956 317"
+"angles" "0 152 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19919 -11377 264"
+"angles" "0 4 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20978 -13123 124"
+"angles" "0 121 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14605 -11160 81"
+"angles" "0 263 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21628 -13912 115"
+"angles" "0 236 0"
+}
+{
+"classname" "misc_tree"
+"origin" "23101 -9229 105"
+"angles" "0 114 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19136 -11958 206"
+"angles" "0 182 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15340 -11181 176"
+"angles" "0 13 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19423 -12574 183"
+"angles" "0 334 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17930 -7014 17"
+"angles" "0 350 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20753 -9467 370"
+"angles" "0 336 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18860 -11993 280"
+"angles" "0 97 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21314 -12391 137"
+"angles" "0 62 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20569 -10372 519"
+"angles" "0 304 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14649 -10734 158"
+"angles" "0 233 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15262 -12612 128"
+"angles" "0 319 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20669 -12607 159"
+"angles" "0 216 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14628 -13238 97"
+"angles" "0 70 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20196 -15668 17"
+"angles" "0 112 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20952 -14898 51"
+"angles" "0 270 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20240 -15377 45"
+"angles" "0 270 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15807 -10613 79"
+"angles" "0 16 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20621 -15412 39"
+"angles" "0 203 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19125 -11125 262"
+"angles" "0 278 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19810 -7403 109"
+"angles" "0 7 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17595 -13865 156"
+"angles" "0 295 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16522 -12063 393"
+"angles" "0 158 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18351 -8609 209"
+"angles" "0 272 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14068 -10539 53"
+"angles" "0 225 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18261 -15639 73"
+"angles" "0 234 0"
+}
+{
+"classname" "misc_tree"
+"origin" "13997 -9209 20"
+"angles" "0 355 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17310 -9396 93"
+"angles" "0 60 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21244 -13211 114"
+"angles" "0 225 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18281 -7415 103"
+"angles" "0 329 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21371 -7206 79"
+"angles" "0 82 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14661 -10943 146"
+"angles" "0 230 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18758 -13679 271"
+"angles" "0 181 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20137 -7310 129"
+"angles" "0 309 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22073 -13663 94"
+"angles" "0 84 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21279 -9416 341"
+"angles" "0 99 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14667 -10221 170"
+"angles" "0 284 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21398 -11546 216"
+"angles" "0 137 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14657 -12896 103"
+"angles" "0 231 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17315 -12433 431"
+"angles" "0 246 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17369 -7697 24"
+"angles" "0 55 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16660 -13761 99"
+"angles" "0 163 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19764 -9323 457"
+"angles" "0 22 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21110 -12636 122"
+"angles" "0 156 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16690 -15369 28"
+"angles" "0 251 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18096 -11752 425"
+"angles" "0 52 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20379 -7539 137"
+"angles" "0 209 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21686 -11072 212"
+"angles" "0 246 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20891 -9148 316"
+"angles" "0 344 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22379 -15802 24"
+"angles" "0 156 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20867 -8793 227"
+"angles" "0 219 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18254 -14896 222"
+"angles" "0 168 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15567 -8257 65"
+"angles" "0 266 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20514 -14056 92"
+"angles" "0 124 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20814 -10359 494"
+"angles" "0 63 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22008 -12828 72"
+"angles" "0 75 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14915 -9748 151"
+"angles" "0 356 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16457 -11775 298"
+"angles" "0 288 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21013 -10106 417"
+"angles" "0 359 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16067 -9045 56"
+"angles" "0 87 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21720 -10458 371"
+"angles" "0 186 0"
+}
+{
+"classname" "misc_tree"
+"origin" "21767 -12786 102"
+"angles" "0 304 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19535 -13403 178"
+"angles" "0 280 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21170 -8572 135"
+"angles" "0 3 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14270 -13696 22"
+"angles" "0 148 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15297 -11556 113"
+"angles" "0 191 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21320 -13509 131"
+"angles" "0 35 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20883 -7810 160"
+"angles" "0 288 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19027 -8616 257"
+"angles" "0 6 0"
+}
+{
+"classname" "misc_tree"
+"origin" "23320 -9337 89"
+"angles" "0 94 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16163 -9534 49"
+"angles" "0 213 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15657 -10985 138"
+"angles" "0 105 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19596 -12020 171"
+"angles" "0 39 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20282 -6836 66"
+"angles" "0 293 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17099 -13125 194"
+"angles" "0 151 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17458 -15565 50"
+"angles" "0 164 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18331 -6629 63"
+"angles" "0 249 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18140 -11993 474"
+"angles" "0 76 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21102 -13540 127"
+"angles" "0 180 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19609 -8158 155"
+"angles" "0 273 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22992 -11217 83"
+"angles" "0 40 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19068 -15752 57"
+"angles" "0 189 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19564 -11649 179"
+"angles" "0 117 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21541 -13735 153"
+"angles" "0 69 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17730 -13352 204"
+"angles" "0 174 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21312 -9735 354"
+"angles" "0 266 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "13850 -9639 18"
+"angles" "0 132 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22279 -15435 47"
+"angles" "0 265 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18970 -13309 294"
+"angles" "0 309 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "20382 -12075 152"
+"angles" "0 151 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22030 -8944 91"
+"angles" "0 314 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18183 -7892 145"
+"angles" "0 326 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16060 -11578 257"
+"angles" "0 50 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21172 -8178 131"
+"angles" "0 349 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18703 -8509 165"
+"angles" "0 183 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22921 -13327 36"
+"angles" "0 253 0"
+}
+{
+"classname" "misc_tree"
+"origin" "22833 -9008 98"
+"angles" "0 337 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19977 -14516 150"
+"angles" "0 305 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "19486 -14679 168"
+"angles" "0 202 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20584 -11084 392"
+"angles" "0 287 0"
+}
+{
+"classname" "misc_tree"
+"origin" "15421 -13180 101"
+"angles" "0 201 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "23222 -13057 18"
+"angles" "0 189 0"
+}
+{
+"classname" "misc_tree"
+"origin" "19185 -12305 213"
+"angles" "0 258 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17517 -7882 45"
+"angles" "0 234 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17777 -9283 133"
+"angles" "0 23 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "14091 -11091 21"
+"angles" "0 134 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18204 -8138 144"
+"angles" "0 260 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16120 -13994 118"
+"angles" "0 221 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17526 -8098 74"
+"angles" "0 130 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18802 -14565 205"
+"angles" "0 230 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "24255 -9823 16"
+"angles" "0 156 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "18755 -9578 347"
+"angles" "0 358 0"
+}
+{
+"classname" "misc_tree"
+"origin" "18733 -13213 313"
+"angles" "0 21 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "21525 -13388 145"
+"angles" "0 169 0"
+}
+{
+"classname" "misc_tree"
+"origin" "14753 -11525 60"
+"angles" "0 135 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "22388 -14678 67"
+"angles" "0 272 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "16009 -14255 73"
+"angles" "0 299 0"
+}
+{
+"classname" "misc_tree"
+"origin" "16474 -13290 143"
+"angles" "0 112 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "15491 -10442 85"
+"angles" "0 177 0"
+}
+{
+"classname" "misc_tree"
+"origin" "13876 -9448 19"
+"angles" "0 189 0"
+}
+{
+"classname" "misc_tree2"
+"origin" "17762 -14722 154"
+"angles" "0 165 0"
+}
+
+// Vista v4 floating-island trees
+{
+"classname" "misc_tree"
+"origin" "17380 -3560 976"
+"angles" "0 40 0"
+}
+{
+"classname" "misc_tree"
+"origin" "17860 -3220 976"
+"angles" "0 160 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20340 15380 1472"
+"angles" "0 75 0"
+}
+{
+"classname" "misc_tree"
+"origin" "20680 15660 1472"
+"angles" "0 210 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-19320 14780 1182"
+"angles" "0 20 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18680 15240 1182"
+"angles" "0 300 0"
+}
+{
+"classname" "misc_tree"
+"origin" "-18940 14520 1182"
+"angles" "0 130 0"
+}
