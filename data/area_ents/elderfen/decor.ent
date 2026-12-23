@@ -2302,7 +2302,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "4215 -5917 449"
+"origin" "4215 -5917 411"
 "angles" "0 0 0"
 }
 {
@@ -2362,7 +2362,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "15129 -3592 553"
+"origin" "15174 -3637 601"
 "angles" "0 0 0"
 }
 {
@@ -2470,7 +2470,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "15285 4047 1011"
+"origin" "15285 4047 1045"
 "angles" "0 0 0"
 }
 {
@@ -2506,7 +2506,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "15269 7537 555"
+"origin" "15141 7537 624"
 "angles" "0 0 0"
 }
 {
@@ -3594,13 +3594,13 @@ angles "0 141 0"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "9717 6702 1141"
+origin "9717 6702 1123"
 angles "0 117 0"
 }
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "9811 6624 1161"
+origin "9811 6624 1143"
 angles "0 159 0"
 }
 {
@@ -3612,7 +3612,7 @@ angles "0 24 0"
 {
 classname "misc_model"
 model "models/chair1.glb"
-origin "9692 6800 1094"
+origin "9692 6800 1089"
 angles "0 217 0"
 }
 {
@@ -3623,7 +3623,7 @@ angles "0 14 0"
 }
 {
 classname "set_chest"
-origin "9841 6713 1133"
+origin "9841 6713 1144"
 angles "0 139 0"
 gold "350"
 gold_min "150"
@@ -4092,24 +4092,24 @@ angles "0 138 0"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "12557 14956 1250"
+origin "12557 14956 1106"
 angles "0 332 0"
 }
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "12557 15076 1202"
+origin "12557 15076 1084"
 angles "0 226 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "12566 15017 1231"
+origin "12566 15017 1084"
 angles "0 340 0"
 }
 {
 classname "set_chest"
-origin "12647 15040 1157"
+origin "12647 15040 1004"
 angles "0 174 0"
 gold "800"
 gold_min "350"
@@ -4317,13 +4317,13 @@ angles "0 315 0"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "14890 10225 868"
+origin "14890 10225 864"
 angles "0 89 0"
 }
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "15010 10342 889"
+origin "15010 10342 869"
 angles "0 43 0"
 }
 {
@@ -4335,12 +4335,12 @@ angles "0 45 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "14931 10269 880"
+origin "14931 10269 872"
 angles "0 115 0"
 }
 {
 classname "set_chest"
-origin "15024 10283 901"
+origin "15024 10283 880"
 angles "0 244 0"
 gold "800"
 gold_min "350"
@@ -4737,7 +4737,7 @@ angles "0 29 0"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "14578 8002 362"
+origin "14578 8002 359"
 angles "0 80 0"
 }
 {
@@ -4818,7 +4818,7 @@ angles "0 133 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "11501 4588 1348"
+origin "11501 4588 1343"
 angles "0 296 0"
 }
 {
@@ -5648,7 +5648,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "5727 -1520 1137"
+"origin" "5727 -1520 1203"
 "angles" "0 0 0"
 }
 {
@@ -5672,7 +5672,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "12492 -759 1287"
+"origin" "12492 -759 1281"
 "angles" "0 0 0"
 }
 {
@@ -5684,7 +5684,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "9835 -84 1469"
+"origin" "9835 -84 1463"
 "angles" "0 0 0"
 }
 {
@@ -5720,7 +5720,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "8118 2333 176"
+"origin" "8118 2141 267"
 "angles" "0 0 0"
 }
 {
@@ -5780,7 +5780,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "16158 5038 689"
+"origin" "16158 5038 587"
 "angles" "0 0 0"
 }
 {
@@ -5804,7 +5804,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "14113 6152 662"
+"origin" "14294 6333 501"
 "angles" "0 0 0"
 }
 {
@@ -5852,7 +5852,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "9023 8055 1100"
+"origin" "9023 8055 811"
 "angles" "0 0 0"
 }
 {
@@ -5906,7 +5906,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "11896 10570 1168"
+"origin" "12032 10706 488"
 "angles" "0 0 0"
 }
 {
@@ -5948,7 +5948,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "10691 13501 865"
+"origin" "10691 13501 401"
 "angles" "0 0 0"
 }
 {
@@ -6357,5 +6357,313 @@ angles "0 0 0"
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
 "origin" "15020 29661 24"
+"angles" "0 0 0"
+}
+
+// Cliff wall fix 2026-12-23 (6893,5091): scree/buttress rock formations
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9317 -4721 1539"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "5666 -4614 1106"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "7807 -4566 1416"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "11735 -4079 1489"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "4540 -3949 734"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10303 -3907 1346"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "6025 -3459 1229"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12961 -3472 1349"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9373 -2967 1341"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "4664 -2706 410"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "11959 -2599 1272"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14003 -2577 1148"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10503 -2382 1305"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "8182 -2023 1618"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13179 -1654 1281"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10582 -994 1473"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "6428 -756 1063"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "8133 -783 1434"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "4653 -478 346"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13789 -184 1072"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "5158 692 680"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14204 2437 681"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15458 2480 120"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12500 2948 1092"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10247 3454 1254"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13627 3538 595"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16544 3738 233"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "11759 3921 1256"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9618 4512 398"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14885 5122 845"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17129 5376 148"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "11652 5570 1156"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9939 5677 889"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12858 5814 876"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15663 6388 743"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "8607 6497 232"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17133 6621 479"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13595 7288 458"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "16425 7733 448"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12839 8234 451"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15327 8861 215"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9025 9062 390"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13588 9191 624"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12012 9389 1376"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "9637 10461 199"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12967 10524 452"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10955 11023 753"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "13985 11171 143"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12169 11601 460"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "10693 12488 106"
+"angles" "0 0 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "12400 13836 1078"
 "angles" "0 0 0"
 }
