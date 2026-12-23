@@ -1,1 +1,3 @@
 data/data/motd.txt merge=ours
+*.pk3 binary
+*.bsp binary
