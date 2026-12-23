@@ -1864,3 +1864,11 @@ angles "0 45 0"
 "origin" "21500 -12500 80"
 "angles" "0 0 0"
 }
+
+// Windmill (func_rotate blades, spawnflags 1 pitch, speed 18)
+{
+"classname" "set_prop"
+"model" "bsps/windmill.bsp"
+"origin" "-1000 -3200 90"
+"angles" "0 0 0"
+}
