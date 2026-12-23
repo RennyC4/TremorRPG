@@ -100,7 +100,7 @@ entity(float i) TF_Spawn =
 	e.classname = "townfolk";
 	e.tf_seed = i * 17.31 + 3.7;
 	e.solid = SOLID_NOT;
-	e.drawmask = MASK_ENGINE;
+	e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 
 	if (i < TF_STANDING)
 	{
@@ -160,7 +160,7 @@ entity(float i) TF_Spawn =
 			e.tf_prop = spawn();
 			e.tf_prop.classname = "townfolk_prop";
 			e.tf_prop.solid = SOLID_NOT;
-			e.tf_prop.drawmask = MASK_ENGINE;
+			e.tf_prop.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 			precache_model("models/lumberbundle.glb");
 			setmodel(e.tf_prop, "models/lumberbundle.glb");
 			e.tf_prop.scale = 0.45;
@@ -585,7 +585,7 @@ void() TF_Pigeons =
 			entity e = spawn();
 			e.classname = "pigeon";
 			e.solid = SOLID_NOT;
-			e.drawmask = MASK_ENGINE;
+			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 			setmodel(e, "models/pigeon.glb");
 			e.scale = 2.1; // model is ~9u tall raw; pigeons read at ~19u
 			e.colormod = '1.25 1.25 1.3';
@@ -683,7 +683,7 @@ void() TF_Dogs =
 			entity e = spawn();
 			e.classname = "towndog";
 			e.solid = SOLID_NOT;
-			e.drawmask = MASK_ENGINE;
+			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 			string mdl = "models/dog_shiba.glb";
 			if (i == 1) mdl = "models/dog_husky.glb";
 			if (i >= 3) mdl = "models/cat.glb"; // Quaternius CC0 cat
