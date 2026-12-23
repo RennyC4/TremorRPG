@@ -1,0 +1,2 @@
+Aetherion city textures: derived/upscaled/tinted from ambientCG Rock029 (CC0 1.0,
+https://ambientcg.com/a/Rock029) and existing Tremor town textures.

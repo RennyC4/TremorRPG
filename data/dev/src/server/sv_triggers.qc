@@ -140,6 +140,11 @@ void() trigger_zone_touch =
 
 string(vector org) CoordZone_At =
 {
+	// Aetherion: floating city test island centred (0,-1024), plaza
+	// z~2616. The z check is essential: its XY footprint overlaps
+	// Elderfen Lake / Elderfen below, which must not trigger it.
+	if (org_z > 2000 && org_x >= -1600 && org_x < 1600 && org_y >= -2624 && org_y < 576)
+		return "Aetherion";
 	// Elderfen Lake: the big lake south-east of Elderfen town.
 	// Water spans x 128..2688, y -2176..1408 (terrain h<4); the
 	// rectangle pads ~384u onto the shores so standing at the
@@ -178,7 +183,7 @@ void() CoordZone_Check =
 		// a manually/auto flagged player (see trigger_zone_touch).
 		// Elderfen Lake is a named place, not wilderness: it leaves
 		// the player's pvp state alone.
-		if (zn != "Elderfen Lake" && self.pvp != 1)
+		if (zn != "Elderfen Lake" && zn != "Aetherion" && self.pvp != 1)
 			self.pvp = 2;
 		if (self.music == MUSIC_COMBAT)
 			self.old_music = MUSIC_EXPLORE;
