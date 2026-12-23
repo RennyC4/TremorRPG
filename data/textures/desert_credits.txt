@@ -1,0 +1,3 @@
+Sunscar Waste terrain textures, ambientCG CC0:
+desert_sand = Ground097, cracked = Ground031, desert_rock = Rock029
+https://ambientcg.com/ (CC0 1.0)
