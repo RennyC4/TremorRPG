@@ -283,7 +283,7 @@ void(float state, string msg, vector org, float yaw) ca_playtest_ack =
 	{
 		//ended (or server says not in playtest: body already restored)
 		ca_pt_state = 0;
-		localcmd(sprintf("developer 1\nca_show 1\nca_editormode %g\n", ca_pt_mode));
+		localcmd(sprintf("developer 1\ntremor_ca_show 1\ntremor_ca_editormode %g\n", ca_pt_mode));
 		setviewprop(VF_ORIGIN, ca_pt_org);
 		setviewprop(VF_ANGLES, ca_pt_ang);
 		sendevent("EditorTeleport", "vv", ca_pt_org, ca_pt_ang);
