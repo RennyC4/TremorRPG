@@ -1,11 +1,12 @@
 //
 // /stuck (2026-12-11): gets a player out of terrain or an object they can't move out of.
 //
-//   1. Is the player really stuck? Their hull is inside the world, or boxed in so tightly that no step in any
-//      of 8 directions is possible (flat, or stepped up like the physics does). If not, they're told so and the
-//      command is NOT used up.
-//   2. Stuck: look for the nearest free spot (standing room, ground under it, not in water, room to walk away
-//      from it) around them, first close by, then wider. Move them there.
+//   1. No "are you really stuck?" test (removed 2026-12-22): it kept refusing players who could slide
+//      up/down a slope or shuffle inside a wedge (e.g. between the vista arch and the terrain) but
+//      couldn't actually get out. The 30 minute cooldown + combat lock are the anti-abuse gate.
+//   2. Look for the nearest flat, safe spot (standing room, ground under it, not in water, room to walk
+//      away from it), searching outward and sampling the ground surface in each column so a spot up or
+//      down a slope is found, not just spots level with the player. Move them there.
 //   3. Nothing found: send them to the last bonfire they rested at (any map). If they never rested at one, to
 //      this map's spawn point, where a respawn would put them.
 //
@@ -40,9 +41,13 @@
 #define STK_ARRIVE_WINDOW 180 // a map transfer arrival is only honoured this many seconds after the /stuck
 #define STK_XFER_WAIT 20 // still on this node this long after asking for a map transfer = it didn't happen
 
-#define STK_FREE 0 // not stuck
-#define STK_SOLID 1 // hull inside the world
-#define STK_BOXED 2 // hull free but nowhere to walk
+#define STK_FLAT_NZ 0.6 // ground normal z a rescue spot wants (properly flat, not a slide slope)
+#define STK_OK_NZ 0.45 // fallback rescue spot normal z, still well above the slide range
+#define STK_RESCUE_R 1152 // how far out the flat-spot search goes, units
+#define STK_RESCUE_STEP 48 // rescue search ring spacing, units
+#define STK_RESCUE_MINR 64 // a rescue spot must be at least this far from where they are (not the same wedge)
+#define STK_RESCUE_UP 640 // a rescue spot may be at most this far above the player (no arch/city-top hops)
+#define STK_RESCUE_DOWN 768 // ... or this far below
 
 .float stk_loaded; // chr/<name>.stk was read for this login on this node
 .float stk_day; // UTC day number of the last use, 0 = never
@@ -324,7 +329,7 @@ void(entity p) Stk_Stamp =
 };
 
 // =========================================================
-// STUCK TEST
+// ROOM TO WALK AWAY
 // =========================================================
 
 // Could a player with this hull, standing at org, walk away? Probes 8 directions STK_PROBE units: straight,
@@ -377,20 +382,6 @@ float(entity p, vector org, vector hmin, vector hmax, float mtype) Stk_HasRoom =
 		}
 	}
 	return FALSE;
-};
-
-// Is the player stuck? Uses their own hull (crouched under a low roof isn't stuck) and the world only
-// (MOVE_NOMONSTERS, like PM_Unstick in sh_physics.qc: monsters, NPCs and other players don't count).
-float(entity p) Stk_State =
-{
-	tracebox(p.origin, p.mins, p.maxs, p.origin, MOVE_NOMONSTERS, p);
-	if (trace_startsolid)
-		return STK_SOLID;
-
-	if (!Stk_HasRoom(p, p.origin, p.mins, p.maxs, MOVE_NOMONSTERS))
-		return STK_BOXED;
-
-	return STK_FREE;
 };
 
 // =========================================================
@@ -464,6 +455,107 @@ float(entity p, vector centre, float maxr, float maxdz) Stk_FindSpot =
 					return TRUE;
 			}
 		}
+	}
+	return FALSE;
+};
+
+// Sample the ground in the column at (x, y) and judge it as a rescue spot. The column is probed in
+// height windows above the player (low window first, so the ground beside an arch leg wins over the
+// arch top in the same column; a window that starts inside solid is skipped for the next one up).
+// Returns the ground normal z when the spot is usable (standing room, world/BSP ground, dry, room to
+// walk away, within STK_RESCUE_UP/DOWN of the player), 0 when it isn't. Result spot goes in stk_dest.
+float(entity p, float x, float y) Stk_TryColumn =
+{
+	float w;
+	float top;
+	vector from;
+	vector dest;
+	float nz;
+
+	for (w = 0; w < 3; w++)
+	{
+		if (w == 0)
+			top = p.origin_z + 192;
+		else if (w == 1)
+			top = p.origin_z + 512;
+		else
+			top = p.origin_z + STK_RESCUE_UP + 64;
+
+		from = [x, y, top];
+		tracebox(from, STK_MINS, STK_MAXS, [x, y, p.origin_z - STK_RESCUE_DOWN], MOVE_NORMAL, p);
+		if (trace_startsolid)
+			continue; // this window starts inside the hill/arch: try higher
+		if (trace_fraction >= 1)
+			return 0; // no ground in reach below: a drop, not a rescue
+		if (trace_ent != world)
+		{
+			if (trace_ent.solid != SOLID_BSP)
+				return 0; // a monster, a tree, another player ...
+		}
+
+		dest = trace_endpos;
+		nz = trace_plane_normal_z;
+		if (dest_z > p.origin_z + STK_RESCUE_UP)
+			return 0;
+		if (nz < STK_OK_NZ)
+			return 0; // a slide slope is what they're escaping, not a destination
+		if (pointcontents(dest + '0 0 24') <= CONTENT_WATER)
+			return 0;
+		if (pointcontents(dest + '0 0 48') <= CONTENT_WATER)
+			return 0;
+
+		tracebox(dest + '0 0 1', STK_MINS, STK_MAXS, dest + '0 0 1', MOVE_NORMAL, p);
+		if (trace_startsolid)
+			return 0;
+		if (!Stk_HasRoom(p, dest, STK_MINS, STK_MAXS, MOVE_NORMAL))
+			return 0; // another pit
+
+		stk_dest = dest;
+		return nz;
+	}
+	return 0;
+};
+
+// The rescue search: rings outward from the player, nearest ring with a properly flat spot
+// (normal z >= STK_FLAT_NZ) wins. If no ring out to STK_RESCUE_R has one, the nearest merely-okay
+// spot (STK_OK_NZ) seen on the way is used instead. One pass, so a wedged player pays one search.
+float(entity p) Stk_FindRescue =
+{
+	float r;
+	float i;
+	float ang;
+	float nz;
+	vector cand;
+	vector fallback;
+	float have_fallback;
+
+	have_fallback = FALSE;
+	fallback = '0 0 0';
+
+	for (r = STK_RESCUE_MINR; r <= STK_RESCUE_R; r += STK_RESCUE_STEP)
+	{
+		for (i = 0; i < STK_DIRS; i++)
+		{
+			ang = i * (360 / STK_DIRS) * 0.0174533;
+			cand = p.origin + [cos(ang), sin(ang), 0] * r;
+			nz = Stk_TryColumn(p, cand_x, cand_y);
+			if (nz >= STK_FLAT_NZ)
+				return TRUE; // stk_dest already holds it
+			if (nz > 0)
+			{
+				if (!have_fallback)
+				{
+					have_fallback = TRUE;
+					fallback = stk_dest;
+				}
+			}
+		}
+	}
+
+	if (have_fallback)
+	{
+		stk_dest = fallback;
+		return TRUE;
 	}
 	return FALSE;
 };
@@ -599,7 +691,6 @@ void(entity p) Stuck_PlayerLeft =
 void(entity p) Stuck_Command =
 {
 	float left;
-	float sstate;
 	float found;
 	entity spot;
 	vector dest;
@@ -643,15 +734,12 @@ void(entity p) Stuck_Command =
 		return;
 	}
 
-	sstate = Stk_State(p);
-	if (sstate == STK_FREE)
-	{
-		Social_Notify(p, "^3You don't seem to be stuck. /stuck was not used up.");
-		return;
-	}
-
-	// 1. Free them: the nearest good spot, close by first and then wider
-	found = Stk_FindSpot(p, p.origin, 128, 64);
+	// No stuck test: if they typed it, free them (cooldown + combat lock above are the gate).
+	// 1. The nearest flat, safe spot, searching outward over the actual ground surface; then the
+	//    older level-with-the-player search as a backstop (tight BSP spots the column probe rejects).
+	found = Stk_FindRescue(p);
+	if (!found)
+		found = Stk_FindSpot(p, p.origin, 128, 64);
 	if (!found)
 		found = Stk_FindSpot(p, p.origin, 384, 256);
 	if (found)
@@ -659,7 +747,7 @@ void(entity p) Stuck_Command =
 		dest = stk_dest;
 		Stk_Stamp(p);
 		Stk_MoveTo(p, dest);
-		Social_Notify(p, "^2You were moved to a free spot nearby. ^7/stuck can be used again in 30 minutes.");
+		Social_Notify(p, "^2You were moved to a flat spot nearby. ^7/stuck can be used again in 30 minutes.");
 		Client_PlaySound(p, "menu/btn_login.wav");
 		return;
 	}
