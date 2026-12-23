@@ -672,7 +672,7 @@ void() Player_CastMagic = // called from player postthink
 			}
 			else
 			{
-				self.anistate = ANISTATE_CASTSELF;
+				self.anistate = ANISTATE_CASTAOE;
 				self.spellani_finished = time + 2;
 				Cast_LightsGrace();
 				self.mana -= LIGHTSGRACE_MANA;
