@@ -2002,6 +2002,7 @@ void() PlayerPostThink_Game =
 
 	float calc;
 
+	CoordZone_Check(); // coordinate regions (sv_triggers.qc), throttled inside
 	WaterUpdate();
 	FallDamage_Update();
 	Anistate_Handler();

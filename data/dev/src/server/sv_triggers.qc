@@ -125,6 +125,69 @@ void() trigger_zone_touch =
 		other.music = self.music;
 };
 
+
+// =========================================================
+// COORDINATE ZONES (2026-12-22): big overworld regions defined by
+// XY rectangles in code, no giant trigger brush needed. XY only,
+// so Levitate/flying over the region still counts as being in it.
+// Brush trigger_zones (towns, dungeons) still work as before and
+// overwrite .zonename on touch; coord zones only claim players
+// inside their rectangle and hand back "Elderfen" on exit.
+// Add a region: one more if in CoordZone_At + its pvp/music below.
+// =========================================================
+.float coordzone_next;   // throttle: next coordinate-zone check
+.string coordzone_name;  // coord zone we last put this player in ("" = none)
+
+string(vector org) CoordZone_At =
+{
+	// The Sunscar Waste: the western desert (west coast + southwest).
+	// North-west stays Verdant Highlands, so the top edge stops at y 6000.
+	if (org_x >= -30720 && org_x < -7000 && org_y >= -26624 && org_y < 6000)
+		return "The Sunscar Waste";
+	return "";
+};
+
+void() CoordZone_Check =
+{
+	if (time < self.coordzone_next)
+		return;
+	self.coordzone_next = time + 0.5;
+	if (!self.loggedin || self.playtest)
+		return;
+	string mdl = world.model;
+	float len = strlen(mdl);
+	if (!(len >= 3 && substring(mdl, len - 3, 3) == "hmp"))
+		return; // overworld only; dungeon brush zones own their maps
+	string zn = CoordZone_At(self.origin);
+	if (zn != "")
+	{
+		if (self.zonename != zn)
+		{
+			self.zonename = zn;
+			if (self.zonename_finished < time)
+				self.zonename_finished = time + 3;
+			Quest_Event(self, "visit", zn, 1);
+		}
+		// Wilderness rules, same as a pvp 2 brush zone: never downgrade
+		// a manually/auto flagged player (see trigger_zone_touch).
+		if (self.pvp != 1)
+			self.pvp = 2;
+		if (self.music == MUSIC_COMBAT)
+			self.old_music = MUSIC_EXPLORE;
+		else if (self.music != MUSIC_EXPLORE)
+			self.music = MUSIC_EXPLORE;
+	}
+	else if (self.coordzone_name != "" && self.zonename == self.coordzone_name)
+	{
+		// Left the region and no brush zone has claimed us since.
+		self.zonename = "Elderfen";
+		if (self.zonename_finished < time)
+			self.zonename_finished = time + 3;
+		Quest_Event(self, "visit", "Elderfen", 1);
+	}
+	self.coordzone_name = zn;
+};
+
 void() trigger_zone =
 {
 	self.modelindex = 0;

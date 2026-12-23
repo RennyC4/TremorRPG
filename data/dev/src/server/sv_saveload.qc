@@ -3657,6 +3657,10 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 		{
 			entity zn;
 			float zone_here = FALSE;
+			// Coordinate zones have no trigger_zone entity; a saved
+			// position inside one is legitimate, not a foreign map.
+			if (CoordZone_At(self.origin) == self.zonename)
+				zone_here = TRUE;
 			for (zn = world; (zn = find(zn, classname, "trigger_zone")); )
 			{
 				if (zn.zonename == self.zonename)
