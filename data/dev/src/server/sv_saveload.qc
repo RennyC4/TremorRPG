@@ -3659,7 +3659,17 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 			float zone_here = FALSE;
 			// Coordinate zones have no trigger_zone entity; a saved
 			// position inside one is legitimate, not a foreign map.
+			// Accept any known coord-zone name even if the origin is
+			// just outside its rect: zonename can be up to 0.5s stale
+			// at save time, and logging out on a border must not
+			// teleport the player to spawn on next login. Coord
+			// zones only exist on the overworld, so these names can
+			// never be a foreign map's zone.
 			if (CoordZone_At(self.origin) == self.zonename)
+				zone_here = TRUE;
+			if (self.zonename == "Aetherion" || self.zonename == "Elderfen Lake" ||
+				self.zonename == "Dunewatch" || self.zonename == "Frosthaven" ||
+				self.zonename == "The Sunscar Waste" || self.zonename == "Wilderness")
 				zone_here = TRUE;
 			for (zn = world; (zn = find(zn, classname, "trigger_zone")); )
 			{

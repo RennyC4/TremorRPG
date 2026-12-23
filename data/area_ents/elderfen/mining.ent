@@ -66,12 +66,12 @@ origin "-8432 13039 678"
 {
 classname "misc_ore_copper"
 level "2"
-origin "16976 1598 600"
+origin "16976 1598 1000"
 }
 {
 classname "misc_ore_copper"
 level "2"
-origin "19849 1535 600"
+origin "19849 1535 891"
 }
 {
 classname "misc_ore_copper"
@@ -166,7 +166,7 @@ origin "-21343 16437 600"
 {
 classname "misc_ore_copper"
 level "3"
-origin "20840 19136 600"
+origin "20840 19136 819"
 }
 {
 classname "misc_ore_copper"

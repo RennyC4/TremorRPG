@@ -46,8 +46,7 @@ void() trigger_zone_touch =
 		// the throwaway editor character never transfers: the destination
 		// node has no playtest state for it and its save is refused, so
 		// it would arrive as a broken login (sv_playtest.qc)
-		sprint(other, PRINT_HIGH, "Playtest: map transfer is disabled for the throwaway character\n");
-		return;
+		return; // silent: this touch fires every frame inside a zone
 	}
 
 	// =========================================================
@@ -62,11 +61,7 @@ void() trigger_zone_touch =
 	// =========================================================
 	float old_pvp = other.pvp;
 
-	float was_overworld = (old_pvp == 2);
-	float is_overworld  = (self.pvp == 2 && is_hmp);
-
 	float pvp_changed = (old_pvp != self.pvp);
-	float overworld_changed = (was_overworld != is_overworld);
 
 	// =========================================================
 	// APPLY PVP STATE
@@ -132,18 +127,20 @@ void() trigger_zone_touch =
 // so Levitate/flying over the region still counts as being in it.
 // Brush trigger_zones (towns, dungeons) still work as before and
 // overwrite .zonename on touch; coord zones only claim players
-// inside their rectangle and hand back "Elderfen" on exit.
+// inside their rectangle and hand back "Wilderness" on exit.
 // Add a region: one more if in CoordZone_At + its pvp/music below.
 // =========================================================
 .float coordzone_next;   // throttle: next coordinate-zone check
 .string coordzone_name;  // coord zone we last put this player in ("" = none)
+.string coordzone_pending; // candidate zone awaiting a 2nd consecutive check
+.float coordzone_pending_n; // consecutive checks the candidate has persisted
 
 string(vector org) CoordZone_At =
 {
 	// Aetherion: floating city test island centred (0,-1024), plaza
 	// z~2616. The z check is essential: its XY footprint overlaps
 	// the town pond / Elderfen below, which must not trigger it.
-	if (org_z > 2000 && org_x >= -1600 && org_x < 1600 && org_y >= -2624 && org_y < 576)
+	if (org_z > 2000 && org_x >= -1800 && org_x < 1900 && org_y >= -2700 && org_y < 450)
 		return "Aetherion";
 	// Elderfen Lake: the big lake NORTH of Elderfen, across the
 	// bridge (bridge1 at -1125,3535). Water spans x -8064..3328,
@@ -154,9 +151,12 @@ string(vector org) CoordZone_At =
 	// standing at the water's edge / fishing counts, without
 	// claiming the hills south of the lake or the bandit camp
 	// at (-6500,14600) north-west of it.
-	if (org_x >= -7600 && org_x < 3400 && org_y >= 9200 && org_y < 13700)
+	if (org_x >= -8064 && org_x < 3400 && org_y >= 9200 && org_y < 13700)
 		return "Elderfen Lake";
 	if (org_x >= -4200 && org_x < 3400 && org_y >= 13700 && org_y < 14976)
+		return "Elderfen Lake";
+	// north-west notch of the west arm (bandit camp at y 14600 stays out)
+	if (org_x >= -8064 && org_x < -4200 && org_y >= 13700 && org_y < 14400)
 		return "Elderfen Lake";
 	if (org_x >= -8064 && org_x < -4352 && org_y >= 7616 && org_y < 9600)
 		return "Elderfen Lake";
@@ -186,6 +186,60 @@ void() CoordZone_Check =
 	if (!(len >= 3 && substring(mdl, len - 3, 3) == "hmp"))
 		return; // overworld only; dungeon brush zones own their maps
 	string zn = CoordZone_At(self.origin);
+
+	// Per-zone rules, mirroring brush trigger_zones: towns and
+	// Aetherion are SAFE (pvp 0, town music) and clear flag/incombat
+	// exactly like the Elderfen town brush; the lake and the Sunscar
+	// are wilderness (pvp 2, explore music). Applied every check so
+	// state can never strand; a flagged player (pvp 1) is never
+	// downgraded by a wilderness zone.
+	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion");
+	float zn_music = MUSIC_EXPLORE;
+	if (zn_safe)
+		zn_music = MUSIC_ELDERFEN;
+	if (zn != "")
+	{
+		if (zn_safe)
+		{
+			if (self.pvp || self.pvp_autoflagged || self.incombat)
+			{
+				self.pvp = 0;
+				self.pvp_autoflagged = FALSE;
+				self.incombat = FALSE;
+				self.incombat_finished = time;
+				self.pvpenable_count = 0;
+				self.pvpenable_finished = time;
+			}
+		}
+		else if (self.pvp != 1)
+			self.pvp = 2;
+		if (self.music == MUSIC_COMBAT)
+			self.old_music = zn_music;
+		else if (self.music != zn_music)
+			self.music = zn_music;
+	}
+
+	// Name claim with hysteresis: the candidate zone must persist
+	// for 2 consecutive checks (1s) before it splashes / fires the
+	// quest visit, so oscillating on a border cannot spam either.
+	if (zn == self.coordzone_name)
+	{
+		self.coordzone_pending = "";
+		self.coordzone_pending_n = 0;
+		return;
+	}
+	if (zn == self.coordzone_pending)
+		self.coordzone_pending_n = self.coordzone_pending_n + 1;
+	else
+	{
+		self.coordzone_pending = zn;
+		self.coordzone_pending_n = 1;
+	}
+	if (self.coordzone_pending_n < 2)
+		return;
+	self.coordzone_pending = "";
+	self.coordzone_pending_n = 0;
+
 	if (zn != "")
 	{
 		if (self.zonename != zn)
@@ -195,24 +249,24 @@ void() CoordZone_Check =
 				self.zonename_finished = time + 3;
 			Quest_Event(self, "visit", zn, 1);
 		}
-		// Wilderness rules, same as a pvp 2 brush zone: never downgrade
-		// a manually/auto flagged player (see trigger_zone_touch).
-		// Elderfen Lake is a named place, not wilderness: it leaves
-		// the player's pvp state alone.
-		if (zn != "Elderfen Lake" && zn != "Aetherion" && zn != "Dunewatch" && zn != "Frosthaven" && self.pvp != 1)
+	}
+	else if (self.coordzone_name != "" && self.zonename == self.coordzone_name)
+	{
+		// Left the region and no brush zone has claimed us since:
+		// hand back the wilderness default (name + pvp 2), not
+		// "Elderfen" - Frosthaven/Sunscar/lake exits are nowhere
+		// near Elderfen town. A brush zone (town ring, Elderfen)
+		// overwrites both on touch if we actually arrive there.
+		self.zonename = "Wilderness";
+		if (self.zonename_finished < time)
+			self.zonename_finished = time + 3;
+		Quest_Event(self, "visit", "Wilderness", 1);
+		if (self.pvp != 1)
 			self.pvp = 2;
 		if (self.music == MUSIC_COMBAT)
 			self.old_music = MUSIC_EXPLORE;
 		else if (self.music != MUSIC_EXPLORE)
 			self.music = MUSIC_EXPLORE;
-	}
-	else if (self.coordzone_name != "" && self.zonename == self.coordzone_name)
-	{
-		// Left the region and no brush zone has claimed us since.
-		self.zonename = "Elderfen";
-		if (self.zonename_finished < time)
-			self.zonename_finished = time + 3;
-		Quest_Event(self, "visit", "Elderfen", 1);
 	}
 	self.coordzone_name = zn;
 };

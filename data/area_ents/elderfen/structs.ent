@@ -25,7 +25,7 @@ angles "0 0 0"
 {
 classname "set_prop"
 model "bsps/vista_arch.bsp"
-origin "19190 805 280"
+origin "19300 -600 280"
 angles "0 0 0"
 }
 {
@@ -55,7 +55,7 @@ angles "0 0 0"
 {
 classname "set_prop"
 model "bsps/vista_tree.bsp"
-origin "768 -3840 1450"
+origin "768 -3840 1386"
 angles "0 0 0"
 }
 {
@@ -81,13 +81,13 @@ angles "0 0 0"
 {
 classname "set_prop"
 model "bsps/vista_spires.bsp"
-origin "-5500 -5500 80"
+origin "-5500 -5500 128"
 angles "0 0 0"
 }
 {
 classname "set_prop"
 model "bsps/vista_arch.bsp"
-origin "4200 1500 220"
+origin "4600 1500 220"
 angles "0 0 0"
 }
 
@@ -103,4 +103,59 @@ classname "set_prop"
 model "bsps/frosthaven.bsp"
 origin "15104 14080 230"
 angles "0 0 0"
+}
+
+// Windmill + Aetherion + teleport pads moved here 2026-12-23 from
+// decor.ent (same reason as vistas above: structs loads first and
+// cannot be hidden by a stale decor editor shadow). Windmill moved
+// to the flat crest WNW of town (-6080,-500, terrain h~1600) - it
+// was half-embedded in the cliff face at (-5400,526). Teleport pad
+// raised so its sparkles emit above the town floor (z76), sign
+// reseated on the floor, return destination moved east of the
+// up-pad trigger box so arrivals don't bounce straight back up.
+{
+classname "set_prop"
+model "bsps/windmill.bsp"
+origin "-6080 -500 1586"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/aetherion.bsp"
+origin "0 -1024 2600"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/sign.glb"
+origin "-1430 -2046 74"
+angles "0 0 0"
+}
+{
+classname "trigger_teleport"
+target "aetherion_up"
+spawnflags "1"
+origin "-1500 -2046 118"
+mins "-72 -72 -40"
+maxs "72 72 110"
+}
+{
+classname "info_teleport_destination"
+targetname "aetherion_up"
+origin "0 -2050 2650"
+angles "0 0 0"
+}
+{
+classname "trigger_teleport"
+target "aetherion_down"
+spawnflags "1"
+origin "340 -2050 2660"
+mins "-64 -64 -40"
+maxs "64 64 110"
+}
+{
+classname "info_teleport_destination"
+targetname "aetherion_down"
+origin "-1320 -2046 120"
+angles "0 180 0"
 }

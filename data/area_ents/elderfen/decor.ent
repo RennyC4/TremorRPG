@@ -189,7 +189,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "9652 1828 25"
+"origin" "9652 1828 1590"
 "angles" "0 9 0"
 }
 {
@@ -303,7 +303,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "11268 1674 0"
+"origin" "11268 1674 155"
 "angles" "0 354 0"
 }
 {
@@ -531,7 +531,7 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "10139 2044 -2"
+"origin" "10139 2044 1517"
 "angles" "0 131 0"
 }
 {
@@ -1815,14 +1815,6 @@ angles "0 45 0"
 "angles" "0 26 0"
 }
 
-// Windmill (func_rotate blades, spawnflags 1 pitch, speed 18)
-// Moved 2026-12-22 to WNW hill crest visible from (-2564,-902); terrain h~1114
-{
-"classname" "set_prop"
-"model" "bsps/windmill.bsp"
-"origin" "-5400 526 1100"
-"angles" "0 0 0"
-}
 
 // Content density pass 2026-12-22: rock formations + path signposts over pass3 fill
 {
@@ -3212,7 +3204,7 @@ angles "0 27 0"
 }
 {
 classname "set_chest"
-origin "-25459 -1709 724"
+origin "-25459 -1709 747"
 angles "0 343 0"
 gold "900"
 gold_min "400"
@@ -3329,7 +3321,7 @@ angles "0 267 0"
 }
 {
 classname "set_chest"
-origin "14532 18666 315"
+origin "14532 18666 342"
 angles "0 258 0"
 gold "800"
 gold_min "350"
@@ -3536,7 +3528,7 @@ angles "0 148 0"
 }
 {
 classname "set_chest"
-origin "-14913 9601 950"
+origin "-14913 9601 975"
 angles "0 268 0"
 gold "350"
 gold_min "150"
@@ -3857,7 +3849,7 @@ angles "0 196 0"
 }
 {
 classname "set_chest"
-origin "-21329 -4661 166"
+origin "-21329 -4661 185"
 angles "0 157 0"
 gold "900"
 gold_min "400"
@@ -3890,7 +3882,7 @@ angles "0 134 0"
 }
 {
 classname "set_chest"
-origin "6734 -6536 1045"
+origin "6734 -6536 1071"
 angles "0 270 0"
 gold "250"
 gold_min "80"
@@ -4301,7 +4293,7 @@ angles "0 42 0"
 }
 {
 classname "set_chest"
-origin "23721 -15865 1031"
+origin "23721 -15865 1054"
 angles "0 143 0"
 gold "400"
 gold_min "180"
@@ -4340,7 +4332,7 @@ angles "0 115 0"
 }
 {
 classname "set_chest"
-origin "15024 10283 880"
+origin "15024 10283 909"
 angles "0 244 0"
 gold "800"
 gold_min "350"
@@ -4892,7 +4884,7 @@ angles "0 356 0"
 }
 {
 classname "set_chest"
-origin "-2904 2362 59"
+origin "-2904 2362 91"
 angles "0 306 0"
 gold "250"
 gold_min "80"
@@ -4928,50 +4920,6 @@ classname "misc_model"
 model "models/lantern.glb"
 origin "-815 -8015 138"
 angles "0 182 0"
-}
-
-// Aetherion floating city test 2026-12-22: Dalaran-like island high NE of town
-{
-classname "set_prop"
-model "bsps/aetherion.bsp"
-origin "0 -1024 2600"
-angles "0 0 0"
-}
-// Teleport pad east of Elderfen town -> Aetherion south gate
-{
-classname "misc_model"
-model "models/sign.glb"
-origin "-1430 -2046 68"
-angles "0 0 0"
-}
-{
-classname "trigger_teleport"
-target "aetherion_up"
-spawnflags "1"
-origin "-1500 -2046 90"
-mins "-72 -72 -40"
-maxs "72 72 110"
-}
-{
-classname "info_teleport_destination"
-targetname "aetherion_up"
-origin "0 -2050 2650"
-angles "0 90 0"
-}
-// Return pad on Aetherion plaza (east of arrival) -> Elderfen town east
-{
-classname "trigger_teleport"
-target "aetherion_down"
-spawnflags "1"
-origin "340 -2050 2660"
-mins "-64 -64 -40"
-maxs "64 64 110"
-}
-{
-classname "info_teleport_destination"
-targetname "aetherion_down"
-origin "-1500 -2046 120"
-angles "0 180 0"
 }
 
 // Dunewatch NPCs/props (plaza z86)
