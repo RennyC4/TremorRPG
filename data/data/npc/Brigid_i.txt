@@ -1,0 +1,19 @@
+9
+Health Potion
+60
+Mana Potion
+80
+Mithril Sword
+2240
+Mithril Armor
+6720
+Mithril Shield
+2240
+Mithril Bow
+1680
+Lantern
+80
+Mining Pick
+40
+Scrap Arrow
+10

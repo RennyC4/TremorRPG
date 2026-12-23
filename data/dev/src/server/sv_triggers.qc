@@ -151,6 +151,13 @@ string(vector org) CoordZone_At =
 	// water's edge / fishing still counts as being at the lake.
 	if (org_x >= -256 && org_x < 3072 && org_y >= -2560 && org_y < 1792)
 		return "Elderfen Lake";
+	// Towns (safe named places, checked before wilderness regions):
+	// Dunewatch desert outpost (-17664,-10240), Frosthaven village
+	// (15104,14080). Rects cover plaza + walls (~1250 radius).
+	if (org_x >= -18914 && org_x < -16414 && org_y >= -11490 && org_y < -8990)
+		return "Dunewatch";
+	if (org_x >= 13854 && org_x < 16354 && org_y >= 12830 && org_y < 15330)
+		return "Frosthaven";
 	// The Sunscar Waste: the western desert (west coast + southwest).
 	// North-west stays Verdant Highlands, so the top edge stops at y 6000.
 	if (org_x >= -30720 && org_x < -7000 && org_y >= -26624 && org_y < 6000)
@@ -183,7 +190,7 @@ void() CoordZone_Check =
 		// a manually/auto flagged player (see trigger_zone_touch).
 		// Elderfen Lake is a named place, not wilderness: it leaves
 		// the player's pvp state alone.
-		if (zn != "Elderfen Lake" && zn != "Aetherion" && self.pvp != 1)
+		if (zn != "Elderfen Lake" && zn != "Aetherion" && zn != "Dunewatch" && zn != "Frosthaven" && self.pvp != 1)
 			self.pvp = 2;
 		if (self.music == MUSIC_COMBAT)
 			self.old_music = MUSIC_EXPLORE;

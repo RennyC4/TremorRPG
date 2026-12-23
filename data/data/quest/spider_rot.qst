@@ -1,0 +1,20 @@
+id=spider_rot
+name=The Spider Rot
+
+description=Mire spiders grow bold and fat. Thin them, then return to Omar in Dunewatch.
+
+giver=Omar
+turnin=Omar
+
+zone=elderfen
+
+objective=kill,mire_spider,8,Defeat 8 Mire Spiders
+
+repeatable=0
+level=17
+requires=wolf_menace
+
+reward_exp=4500
+reward_gold=900
+reward_item=Iron Shield
+reward_item_count=1

@@ -90,3 +90,17 @@ model "bsps/vista_arch.bsp"
 origin "4200 1500 220"
 angles "0 0 0"
 }
+
+// Towns 2026-12-23: Dunewatch (Sunscar) + Frosthaven (Frostfall)
+{
+classname "set_prop"
+model "bsps/dunewatch.bsp"
+origin "-17664 -10240 70"
+angles "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/frosthaven.bsp"
+origin "15104 14080 230"
+angles "0 0 0"
+}

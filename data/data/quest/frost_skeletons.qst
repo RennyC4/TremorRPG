@@ -1,0 +1,20 @@
+id=frost_skeletons
+name=Cold Bones
+
+description=Frost skeletons walk the high passes above Frosthaven. Shatter them and return to Erik.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,frost_skeleton,10,Defeat 10 Frost Skeletons
+
+repeatable=0
+level=24
+requires=walking_dead
+
+reward_exp=9000
+reward_gold=1800
+reward_item=Mithril Dagger
+reward_item_count=1

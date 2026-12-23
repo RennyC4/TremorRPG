@@ -1,0 +1,20 @@
+id=walking_dead
+name=The Walking Dead
+
+description=Zombies shamble out of the Mire. Put them back in the ground and report to Erik in Frosthaven, north-east in the Frostfall Alps.
+
+giver=Omar
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,mire_zombie,8,Defeat 8 Mire Zombies
+
+repeatable=0
+level=20
+requires=spider_rot
+
+reward_exp=6500
+reward_gold=1300
+reward_item=Steel Sword
+reward_item_count=1

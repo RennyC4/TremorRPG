@@ -1,0 +1,20 @@
+id=skeleton_captain
+name=The Skeleton Captain
+
+description=Something captains the dead in Frostfall. Find the Skeleton Captain and end its command.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,skeleton_captain,1,Defeat the Skeleton Captain
+
+repeatable=0
+level=30
+requires=frost_skeletons
+
+reward_exp=16000
+reward_gold=3500
+reward_item=Mithril Sword
+reward_item_count=1

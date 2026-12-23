@@ -134,3 +134,14 @@ classname "set_bonfire"
 origin "19633 -15918 35"
 angles "0 0 0"
 }
+
+{
+classname "set_bonfire"
+origin "-17664 -10640 86"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "15104 13680 246"
+angles "0 0 0"
+}

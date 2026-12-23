@@ -4973,3 +4973,103 @@ targetname "aetherion_down"
 origin "-1500 -2046 120"
 angles "0 180 0"
 }
+
+// Dunewatch NPCs/props (plaza z86)
+{
+classname "set_npc"
+model "models/merchant_m.glb"
+netname "Yasmin"
+type "0"
+origin "-18024 -10760 86"
+angles "0 45 0"
+}
+{
+classname "set_npc"
+model "models/wizard_f.glb"
+netname "Omar"
+type "0"
+origin "-17304 -10760 86"
+angles "0 -45 0"
+}
+{
+classname "set_npc"
+model "models/banker_m.glb"
+netname "Sef"
+type "1"
+origin "-17664 -9500 86"
+angles "0 180 0"
+}
+{
+classname "misc_model"
+model "models/prop_anvil.glb"
+origin "-18200 -10000 86"
+angles "0 30 0"
+}
+{
+classname "misc_model"
+model "models/prop_weaponstand.glb"
+origin "-17100 -10000 86"
+angles "0 -30 0"
+}
+{
+classname "misc_model"
+model "models/prop_crate.glb"
+origin "-18000 -9700 86"
+angles "0 10 0"
+}
+{
+classname "misc_model"
+model "models/sign.glb"
+origin "-17664 -11400 86"
+angles "0 0 0"
+}
+
+// Frosthaven NPCs/props (plaza z246)
+{
+classname "set_npc"
+model "models/merchant_m.glb"
+netname "Brigid"
+type "0"
+origin "14744 13560 246"
+angles "0 45 0"
+}
+{
+classname "set_npc"
+model "models/lumberjack_m.glb"
+netname "Erik"
+type "0"
+origin "15464 13560 246"
+angles "0 -45 0"
+}
+{
+classname "set_npc"
+model "models/banker_m.glb"
+netname "Hallvard"
+type "1"
+origin "15104 14820 246"
+angles "0 180 0"
+}
+{
+classname "misc_model"
+model "models/prop_dummy.glb"
+origin "14500 14300 246"
+angles "0 30 0"
+}
+{
+classname "misc_model"
+model "models/prop_cauldron.glb"
+origin "15700 14300 246"
+angles "0 -30 0"
+}
+{
+classname "misc_model"
+model "models/prop_crate.glb"
+origin "14800 14600 246"
+angles "0 10 0"
+}
+{
+classname "misc_model"
+model "models/sign.glb"
+origin "15104 12920 246"
+angles "0 0 0"
+}

@@ -1,0 +1,21 @@
+10
+Health Potion
+60
+Mana Potion
+80
+Steel Sword
+1200
+Steel Armor
+2700
+Steel Shield
+1200
+Lantern
+80
+Mining Pick
+40
+Scrap Arrow
+10
+Sunstone Ore
+400
+Mithril Ore
+150

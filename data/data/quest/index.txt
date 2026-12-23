@@ -13,3 +13,8 @@ mire_coast
 frostfall
 ember_desert
 warden_reach
+wolf_menace
+spider_rot
+walking_dead
+frost_skeletons
+skeleton_captain

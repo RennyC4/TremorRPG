@@ -1,0 +1,5 @@
+turnin=walking_dead
+offer=frost_skeletons
+turnin=frost_skeletons
+offer=skeleton_captain
+turnin=skeleton_captain

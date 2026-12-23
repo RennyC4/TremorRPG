@@ -1,0 +1,19 @@
+id=wolf_menace
+name=Wolf Menace
+
+description=Dire wolves harry the Elderfen wilds. Cull the pack and report to Omar in Dunewatch, far west in the Sunscar Waste.
+
+giver=Sarzac
+turnin=Omar
+
+zone=elderfen
+
+objective=kill,dire_wolf,8,Defeat 8 Dire Wolves
+
+repeatable=0
+level=8
+
+reward_exp=1200
+reward_gold=300
+reward_item=Health Potion
+reward_item_count=2
