@@ -258,6 +258,18 @@ void() worldspawn =
 	precache_sound("monsters/goblin_chief_attack1.wav");
 	precache_sound("monsters/goblin_chief_pain1.wav");
 	precache_sound("monsters/goblin_chief_death1.wav");
+	precache_sound("guard/sight1.wav");
+	precache_sound("guard/sight2.wav");
+	precache_sound("guard/sight3.wav");
+	precache_sound("guard/attack1.wav");
+	precache_sound("guard/attack2.wav");
+	precache_sound("guard/attack3.wav");
+	precache_sound("guard/pain1.wav");
+	precache_sound("guard/pain2.wav");
+	precache_sound("guard/pain3.wav");
+	precache_sound("guard/death1.wav");
+	precache_sound("guard/death2.wav");
+	precache_sound("guard/death3.wav");
 	precache_sound("hittree.wav");
 	precache_sound("treefall.wav");
 	precache_sound("hitore.wav");

@@ -1404,8 +1404,12 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 {
 	if (!targ)
 		return;
-	if (targ.flags & FL_ALLY) // town guards can't be hurt or killed
+	if (targ.flags & FL_ALLY) // town guards can't be hurt or killed, but a hit still makes them grunt
+	{
+		if (!silent)
+			Guard_Voice(targ, 2);
 		return;
+	}
 	if ((attacker.flags & FL_ALLY) && !(targ.flags & FL_MONSTER)) // guards only ever hurt monsters
 		return;
 	if (targ.health <= 0 || targ.deadflag == DEAD_DEAD)

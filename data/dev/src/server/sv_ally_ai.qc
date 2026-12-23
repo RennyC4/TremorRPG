@@ -68,10 +68,36 @@ void(entity e) Combat_NextAttackId;
 .vector guard_trail_prev;          // where it was last think
 .entity guard_look_target;         // player a standing guard is looking at (rescanned at 2Hz, Guard_Stand)
 .float guard_look_finished;        // next Guard_Stand look scan
+.float guard_voice_finished;       // sight/pain voice throttle
+
+// Town guard voice (CC0 recordings, data/sound/guard/): kind 0 sight, 1 attack, 2 pain, 3 death.
+// Sight/pain throttled per guard so a squad doesn't chorus; attack is a coin flip per swing.
+void(entity g, float kind) Guard_Voice =
+{
+	float r;
+	if (kind == 0 || kind == 2)
+	{
+		if (g.guard_voice_finished > time)
+			return;
+		g.guard_voice_finished = time + 4 + random() * 4;
+	}
+	if (kind == 1 && random() < 0.5)
+		return;
+	r = random();
+	if (kind == 0)
+		sound(g, CHAN_VOICE, r < 0.34 ? "guard/sight1.wav" : (r < 0.67 ? "guard/sight2.wav" : "guard/sight3.wav"), 1, ATTN_NORM);
+	else if (kind == 1)
+		sound(g, CHAN_VOICE, r < 0.34 ? "guard/attack1.wav" : (r < 0.67 ? "guard/attack2.wav" : "guard/attack3.wav"), 1, ATTN_NORM);
+	else if (kind == 2)
+		sound(g, CHAN_VOICE, r < 0.34 ? "guard/pain1.wav" : (r < 0.67 ? "guard/pain2.wav" : "guard/pain3.wav"), 1, ATTN_NORM);
+	else
+		sound(g, CHAN_VOICE, r < 0.34 ? "guard/death1.wav" : (r < 0.67 ? "guard/death2.wav" : "guard/death3.wav"), 1, ATTN_NORM);
+};
 
 void() ally_death =
 {
 	// Guards can't die (DoDamage refuses allies). Kept for th_die.
+	Guard_Voice(self, 3);
 	self.goalentity = self.enemy = world; // reset targets
 	self.velocity = '0 0 0'; // slide fix
 	self.solid = SOLID_NOT;
@@ -783,6 +809,8 @@ void() Guard_StartAttack =
 
 	if (self.noise1)
 		sound(self, CHAN_VOICE, self.noise1, 1, ATTN_NORM);
+	else
+		Guard_Voice(self, 1);
 
 	// the hit lands at the same point of the clip the client shows (the clip spans one attack_speed)
 	self.ai_doattack = time + (self.attack_speed * Attack_HitFraction(self.attack_type));
@@ -1052,6 +1080,10 @@ void() ally_ai_think =
 		if (e)
 		{
 			self.enemy = e;
+			if (!self.noise)
+				Guard_Voice(self, 0);
+			else
+				sound(self, CHAN_VOICE, self.noise, 1, ATTN_NORM);
 			self.guard_has_dest = FALSE;
 			self.guard_stuck_time = 0;
 			self.guard_nextattack = time;

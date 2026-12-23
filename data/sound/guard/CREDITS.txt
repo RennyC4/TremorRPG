@@ -1,0 +1,4 @@
+Town guard voice clips, clipped/normalized from CC0 packs:
+- sight/attack: yelling_sounds.zip (1yell4/5/12, 3grunt3/4/5)
+- pain: 5Hit_Sounds.zip (hit1/5/2)
+- death: death_pain_grunts.wav (segments)
