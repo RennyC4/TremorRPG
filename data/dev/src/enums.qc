@@ -17,6 +17,7 @@
 #define ENT_DECOR 13 // misc_model / barrel / func_illusionary, frames advanced client-side (sv_misc.qc / cl_misc.qc)
 #define ENT_BOBBER 14 // fishing bobber, flight simulated client-side, draws the fishing line (sv_job_fishing.qc / cl_misc.qc)
 #define ENT_CHEST 15 // treasure chest (set_chest), lid clip animated client-side (sv_misc.qc / cl_misc.qc)
+#define ENT_TELEPORTPAD 16 // point trigger_teleport, ambient pad sparkles client-side (sv_triggers.qc / cl_misc.qc)
 
 // ENT_CHEST send flags and states
 #define CHEST_SEND_INIT 1 // origin, yaw, scale, modelindex

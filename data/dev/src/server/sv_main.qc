@@ -179,6 +179,7 @@ void() worldspawn =
 	//
 	PART_LEVELUP = particleeffectnum("levelup");
 	PART_TELEPORT = particleeffectnum("tremor_teleport");
+	PART_TELEPORT_PAD = particleeffectnum("tremor_teleport_pad");
 	PART_FOUNTAIN = particleeffectnum("fountain");
 	PART_BONFIRE = particleeffectnum("bonfire");
 	PART_WTORCH1 = particleeffectnum("wtorch1");

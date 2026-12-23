@@ -2625,6 +2625,7 @@ const float ANISTATE_FISHIDLE = 25;
 // Particle defs
 var float PART_LEVELUP;
 var float PART_TELEPORT; // custom teleporter particle effect (haze.cfg)
+var float PART_TELEPORT_PAD; // ambient teleport pad sparkles (haze.cfg)
 var float PART_FOUNTAIN;
 var float PART_BONFIRE;
 var float PART_WTORCH1;

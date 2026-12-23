@@ -347,6 +347,7 @@ noref void() CSQC_WorldLoaded =
 	//
 	PART_LEVELUP = particleeffectnum("levelup");
 	PART_TELEPORT = particleeffectnum("tremor_teleport");
+	PART_TELEPORT_PAD = particleeffectnum("tremor_teleport_pad");
 	PART_FOUNTAIN = particleeffectnum("fountain");
 	PART_BONFIRE = particleeffectnum("cu_flame");
 	PART_WTORCH1 = particleeffectnum("wtorch1");
@@ -862,18 +863,13 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 
 	// Function keys are reserved: default.cfg no longer binds F1-F12 and DefaultBinds_Migrate
 	// unbinds old configs. Swallow presses and releases instead of letting a stale bind run.
-	// (The playtest F9 return above and the developer/editor gate keep their own handling; a
-	// key bound to toggle/close the CSAddon editor still passes, so the editor can be reopened
-	// with developer off.)
+	// (The playtest F9 return above and the developer/editor gate keep their own handling.)
 	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
 	{
 		if (scanx >= K_F1)
 		{
 			if (scanx <= K_F12)
-			{
-				if (!ca_editor_bind(scanx))
-					return TRUE;
-			}
+				return TRUE;
 		}
 	}
 
@@ -2003,6 +1999,24 @@ void(float flIsNew) CSQC_Ent_Update =
 		self.origin_z = readcoord();
 	}
 	
+	//
+	// Teleport pad (point trigger_teleport: ambient sparkles only, no model)
+	//
+	if (flEntType == ENT_TELEPORTPAD)
+	{
+		if (flIsNew == TRUE)
+		{
+			self.classname = "teleportpad";
+			self.solid = SOLID_NOT;
+			self.predraw = TeleportPad_PreDraw;
+			self.drawmask = MASK_ENGINE;
+		}
+		self.origin_x = readcoord();
+		self.origin_y = readcoord();
+		self.origin_z = readcoord();
+		setorigin(self, self.origin);
+	}
+
 	//
 	// Wall Torch 1
 	//

@@ -361,6 +361,20 @@ void() trigger_teleport_touch =
 		pointsound(destorg, "magic/levitateend.wav", 1, ATTN_NORM);
 };
 
+// Ambient pad sparkles are client-side (cl_misc.qc TeleportPad_PreDraw): the
+// server only networks the pad origin, scenery-culled like a fountain.
+float(entity ePVEnt, float flChanged) TeleportPad_SendEntity =
+{
+	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+		return FALSE;
+
+	WriteByte(MSG_ENTITY, ENT_TELEPORTPAD);
+	WriteCoord(MSG_ENTITY, self.origin_x);
+	WriteCoord(MSG_ENTITY, self.origin_y);
+	WriteCoord(MSG_ENTITY, self.origin_z);
+	return TRUE;
+};
+
 void() trigger_teleport =
 {
 	self.modelindex = 0;
@@ -380,6 +394,11 @@ void() trigger_teleport =
 			setsize(self, '-32 -32 -32', '32 32 32');
 		else
 			setsize(self, self.mins, self.maxs);
+
+		// Point pads get the ambient sparkle emitter. Brush triggers don't:
+		// their origin isn't necessarily the pad centre.
+		self.SendEntity = TeleportPad_SendEntity;
+		self.SendFlags = 1;
 	}
 	self.movetype = MOVETYPE_NONE;
 };

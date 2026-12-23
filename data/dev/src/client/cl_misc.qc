@@ -111,6 +111,41 @@ float(void) Fountain_PreDraw =
 };
 
 //
+// Teleport pad ambient effect (ENT_TELEPORTPAD, sv_triggers.qc trigger_teleport)
+// Rising sparkles / beam streaks so a pad reads as magical before you step on
+// it. Client-side only: the server just networks the pad origin once, the
+// departure / arrival burst stays server pointparticles (PART_TELEPORT).
+//
+
+#define TELEPORTPAD_BEHIND_DIST 600 // past this, don't spawn while the pad is well behind the camera
+
+float(void) TeleportPad_PreDraw =
+{
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+
+	if (self.last_update_time < time && fade > 0)
+	{
+		vector to = self.origin - vPlayerOrigin;
+		float dist = vlen(to);
+		float emit_now = TRUE;
+
+		if (dist > TELEPORTPAD_BEHIND_DIST)
+		{
+			makevectors([0, view_angles_y, 0]); // view yaw, like Fountain_PreDraw
+			if ((to * v_forward) < dist * -0.2) // more than ~100 degrees off the view direction (horizontally)
+				emit_now = FALSE;
+		}
+
+		if (emit_now)
+			pointparticles(PART_TELEPORT_PAD, self.origin - '0 0 24', '0 0 0', max(fade, 0.2));
+
+		self.last_update_time = time + 0.15;
+	}
+
+	return PREDRAW_NEXT; // invisible emitter, nothing to draw
+};
+
+//
 // Wall Torch 1
 //
 
