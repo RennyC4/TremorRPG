@@ -65,7 +65,12 @@ void(entity targ) Player_CheckLevelUp =
     // sound, event log, particles and NPC scans once per level. Leftover XP stays as overflow
     // and levels on the next XP gain, so no XP is lost.
     float levels = 0;
-    while (targ.exp >= targ.exp_next)
+    // Hard cap 100 in-session too: load clamps level to 100 but keeps exp,
+    // so levelling past 100 here re-granted +15 SP/+12 HP/+5 mana every
+    // relog. At 100, exp keeps accumulating (renown) but no more grants.
+    if (targ.level >= 100)
+        return;
+    while (targ.exp >= targ.exp_next && targ.level < 100)
     {
         if (levels >= 5)
             break;
@@ -202,17 +207,23 @@ void(entity ent, entity killer) MonsterReward =
     {
         entity a;
         float d;
+        float atime;
         if (i < 8)
         {
             a = ent.attackers[i];
             d = ent.attacker_damage[i];
+            atime = ent.attacker_time[i];
         }
         else
         {
             a = ent.overflow_attackers[i - 8];
             d = ent.overflow_damage[i - 8];
+            atime = ent.overflow_time[i - 8];
         }
-        if (a)
+        // Attacker credit expires 120s after the last hit: a poke hours ago
+        // (or before a heal-reset/runback) earns no share and does not
+        // dilute the real attackers' 10% threshold.
+        if (a && atime > 0 && time - atime <= 120)
             total_damage += d;
     }
 
@@ -228,18 +239,23 @@ void(entity ent, entity killer) MonsterReward =
     {
         entity a;
         float d;
+        float atime;
         if (i < 8)
         {
             a = ent.attackers[i];
             d = ent.attacker_damage[i];
+            atime = ent.attacker_time[i];
         }
         else
         {
             a = ent.overflow_attackers[i - 8];
             d = ent.overflow_damage[i - 8];
+            atime = ent.overflow_time[i - 8];
         }
         if (!a)
             continue;
+        if (atime <= 0 || time - atime > 120)
+            continue; // expired credit (see total_damage loop)
         if (a.classname != "player")
             continue;
         if (!a.loggedin)

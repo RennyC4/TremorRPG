@@ -1152,6 +1152,22 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 
 void(entity targ) Player_CheckLevelUp;
 
+// Attacker credit expires 120s after the last hit (audit fix): stale pokes
+// earn no XP/gold/quest credit and do not dilute the 10% threshold.
+float(entity targ, float i) Combat_AttackerFresh =
+{
+	float atime;
+	if (i < 8)
+		atime = targ.attacker_time[i];
+	else
+		atime = targ.overflow_time[i - 8];
+	if (atime <= 0)
+		return FALSE;
+	if (time - atime > 120)
+		return FALSE;
+	return TRUE;
+};
+
 // Total damage recorded against targ across both attacker arrays (E23/E29).
 float(entity targ) Combat_TotalDamage =
 {
@@ -1170,7 +1186,7 @@ float(entity targ) Combat_TotalDamage =
 			a = targ.overflow_attackers[i - 8];
 			d = targ.overflow_damage[i - 8];
 		}
-		if (a)
+		if (a && Combat_AttackerFresh(targ, i))
 			total += d;
 	}
 	return total;
@@ -1183,12 +1199,12 @@ float(entity targ, entity attacker) Combat_AttackerDamage =
 	{
 		if (i < 8)
 		{
-			if (targ.attackers[i] == attacker)
+			if (targ.attackers[i] == attacker && Combat_AttackerFresh(targ, i))
 				return targ.attacker_damage[i];
 		}
 		else
 		{
-			if (targ.overflow_attackers[i - 8] == attacker)
+			if (targ.overflow_attackers[i - 8] == attacker && Combat_AttackerFresh(targ, i))
 				return targ.overflow_damage[i - 8];
 		}
 	}
@@ -1217,6 +1233,8 @@ entity(entity targ, float total_dmg) Combat_TopLivingAttacker =
 			dmg = targ.overflow_damage[i - 8];
 		}
 		if (!cp)
+			continue;
+		if (!Combat_AttackerFresh(targ, i))
 			continue;
 		if (cp.classname != "player")
 			continue;
@@ -1282,6 +1300,8 @@ void(entity targ, float total_dmg) Combat_QuestKillCredit =
 			aname = targ.overflow_name[i - 8];
 		}
 		if (!cp)
+			continue;
+		if (!Combat_AttackerFresh(targ, i))
 			continue;
 		if (cp.classname != "player")
 			continue;
@@ -1389,7 +1409,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		return;
 	if ((attacker.flags & FL_ALLY) && !(targ.flags & FL_MONSTER)) // guards only ever hurt monsters
 		return;
-	if (targ.health < 1 || targ.deadflag == DEAD_DEAD)
+	if (targ.health <= 0 || targ.deadflag == DEAD_DEAD)
 		return;
 	if (targ.flags & FL_MONSTER && targ.ai_mode == AI_RUNBACK)
 		return;

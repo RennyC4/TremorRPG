@@ -623,7 +623,25 @@ void() Monster_GiveUpTarget =
 	if (Monster_InDungeon())
 		self.ai_mode = AI_RETURN;
 	else
+	{
 		self.ai_mode = AI_RUNBACK;
+		// Runback full-heals: attacker credit from the abandoned fight is
+		// spent, clear it so it cannot pay out on a later kill.
+		{
+			float ai;
+			for (ai = 0; ai < 8; ai++)
+			{
+				self.attackers[ai] = world;
+				self.attacker_damage[ai] = 0;
+				self.attacker_time[ai] = 0;
+				self.attacker_name[ai] = "";
+				self.overflow_attackers[ai] = world;
+				self.overflow_damage[ai] = 0;
+				self.overflow_time[ai] = 0;
+				self.overflow_name[ai] = "";
+			}
+		}
+	}
 	self.avoid_dir = 0;
 	self.avoid_time = 0;
 	self.anistate = ANISTATE_RUN;

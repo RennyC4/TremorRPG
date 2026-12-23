@@ -278,14 +278,25 @@ void(entity p, string account) Login_ReconnectClear =
 // Character names are used to build file paths (chr/<name>.chr), refuse anything that could escape the folder
 float(string name) CharName_IsSafe =
 {
-	if (strstrofs(name, "/", 0) >= 0)
+	// Audit fix: names are file paths AND save-file values (key=value lines),
+	// and admin/social lookups trim + case-fold. A leading/trailing space,
+	// tab, newline, "=" or any control char lets " Alice" impersonate Alice
+	// or truncates in the .acc (CHAR1=Victim\nA reads back as Victim).
+	float len = strlen(name);
+	float i;
+	if (len < 1)
 		return FALSE;
-	if (strstrofs(name, "\\", 0) >= 0)
+	if (substring(name, 0, 1) == " " || substring(name, len - 1, 1) == " ")
 		return FALSE;
-	if (strstrofs(name, ":", 0) >= 0)
-		return FALSE;
-	if (strstrofs(name, "\"", 0) >= 0)
-		return FALSE;
+	for (i = 0; i < len; i++)
+	{
+		string ch = substring(name, i, 1);
+		if (ch == "/" || ch == "\\" || ch == ":" || ch == "\"" || ch == "=")
+			return FALSE;
+		// control chars (tab, newline, CR, etc.) and DEL: str2chr gives the byte
+		if (str2chr(name, i) < 32 || str2chr(name, i) == 127)
+			return FALSE;
+	}
 	if (strstrofs(name, "..", 0) >= 0)
 		return FALSE;
 
@@ -1517,6 +1528,22 @@ void(string charname, string gender_in, float skin_in, float hair_in) CSEv_Creat
 		Account_AuthResult(self, 1, "That character name is banned");
 		return;
 	}
+	// Case-insensitive uniqueness vs online players (admin/social lookups
+	// case-fold, so "alice" must not be creatable while Alice is in game).
+	// Offline case variants cannot be enumerated: QC has no directory
+	// listing, so the file probe below is exact-case only.
+	{
+		entity op;
+		for (op = world; (op = find(op, classname, "player")); )
+		{
+			if (op.loginname != "" && strtolower(op.loginname) == strtolower(charname))
+			{
+				Account_AuthResult(self, 1, "That character name is already taken");
+				Login_FailedAttempt(self);
+				return;
+			}
+		}
+	}
 	// One namespace, and a name with any recoverable save left is still taken.
 	if (Account_FileExists(charname, ".chr") || Account_FileExists(charname, ".chr.bak") ||
 		Account_FileExists(charname, ".acc") || Account_FileExists(charname, ".acc.bak"))
@@ -2566,6 +2593,31 @@ float save_slot_value;
 // unknown names, items in the wrong slot, and items the character is too low a level for
 // (level never drops, so a legitimately equipped item always meets its required_level).
 // A lower-than-real value is left alone: it only hurts the wearer.
+// Return an item to self's inventory (stack or free slot). FALSE if full.
+// Local copy: sv_inventory.qc is later in the build order.
+float(string itemname) Save_ReturnToInventory =
+{
+	float i;
+	if (itemname == "" || itemname == "None" || itemname == "Empty" || itemname == "Unarmed" || itemname == "Plain Clothes")
+		return TRUE; // placeholders: nothing to return
+	for (i = 0; i < self.inv_count; i++)
+	{
+		if (self.inventory[i] == itemname)
+		{
+			self.inventory_count[i] += 1;
+			self.inv_dirty = TRUE;
+			return TRUE;
+		}
+	}
+	if (self.inv_count >= MAX_INVENTORY)
+		return FALSE;
+	self.inventory[self.inv_count] = itemname;
+	self.inventory_count[self.inv_count] = 1;
+	self.inv_count += 1;
+	self.inv_dirty = TRUE;
+	return TRUE;
+};
+
 void(float want_slot, string empty_name) Save_ValidateArmorSlot =
 {
 	if (save_slot_name == "" || save_slot_name == empty_name)
@@ -2588,6 +2640,19 @@ void(float want_slot, string empty_name) Save_ValidateArmorSlot =
 	}
 	if (self.level < save_item_required_level)
 	{
+		// Renown resets level to 1 but keeps gear: return it to inventory
+		// instead of deleting. Inventory full: keep it equipped (stats
+		// still capped below) rather than destroy the item.
+		if (!Save_ReturnToInventory(save_slot_name))
+		{
+			if (save_slot_value > save_item_armor)
+				save_slot_value = save_item_armor;
+			if (save_slot_value < 0)
+				save_slot_value = 0;
+			if (save_item_name != "")
+				save_slot_name = save_item_name;
+			return;
+		}
 		save_slot_name = empty_name;
 		save_slot_value = 0;
 		return;
@@ -2660,8 +2725,12 @@ void() Save_ValidateMainHand =
 	}
 	if (self.level < save_item_required_level)
 	{
-		Save_UnequipMainHand();
-		return;
+		if (Save_ReturnToInventory(self.main_hand))
+		{
+			Save_UnequipMainHand();
+			return;
+		}
+		// inventory full: keep equipped, fall through to stat caps
 	}
 	if (self.attack_power_min > save_item_attack_min)
 		self.attack_power_min = save_item_attack_min;
@@ -2707,8 +2776,12 @@ void() Save_ValidateOffHand =
 	}
 	if (self.level < save_item_required_level)
 	{
-		Save_UnequipOffHand();
-		return;
+		if (Save_ReturnToInventory(self.off_hand))
+		{
+			Save_UnequipOffHand();
+			return;
+		}
+		// inventory full: keep equipped, fall through to stat caps
 	}
 	if (self.blockvalue > save_item_block)
 		self.blockvalue = save_item_block;

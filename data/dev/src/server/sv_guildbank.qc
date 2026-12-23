@@ -953,6 +953,8 @@ void() CSEv_PlayerShowGuildBank =
 // A tab, the log or the settings (Guild Master)
 void(float view) CSEv_GBankView_f =
 {
+	if (view != view)
+		return; // NaN
 	if (!Social_CanAct(self))
 		return;
 	if (self.menu != MENU_GUILDBANK)
@@ -1010,6 +1012,8 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
 	float have;
 	float lantern_was_lit;
 
+	if (amount != amount)
+		return; // NaN would poison stack/bank counts
 	if (!GBank_ActionOk(self))
 		return;
 
@@ -1119,6 +1123,8 @@ void(string itemname, float slot, float amount) CSEv_GBankWithdraw_sff =
 	float have;
 	float left;
 
+	if (slot != slot || amount != amount)
+		return; // NaN index/amount
 	if (!GBank_ActionOk(self))
 		return;
 
@@ -1375,6 +1381,8 @@ void() CSEv_GBankBuyTab =
 
 void(float t, float rank) CSEv_GBankSetTabRank_ff =
 {
+	if (t != t || rank != rank)
+		return;
 	t = floor(t);
 	rank = floor(rank);
 
@@ -1398,6 +1406,8 @@ void(float t, float rank) CSEv_GBankSetTabRank_ff =
 
 void(float rank, float kind, float value) CSEv_GBankSetLimit_fff =
 {
+	if (rank != rank || kind != kind || value != value)
+		return;
 	rank = floor(rank);
 	kind = floor(kind);
 	value = floor(value);
@@ -1430,6 +1440,8 @@ void(float rank, float kind, float value) CSEv_GBankSetLimit_fff =
 
 void(float t, string tname) CSEv_GBankRenameTab_fs =
 {
+	if (t != t)
+		return;
 	t = floor(t);
 
 	if (!GBank_LeaderOk(self))

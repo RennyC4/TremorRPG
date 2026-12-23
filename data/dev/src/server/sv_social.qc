@@ -2444,6 +2444,11 @@ void(string who) CSEv_SocialSparChallenge_s =
 		Social_Notify(self, "^1You must be alive to challenge someone to a spar.");
 		return;
 	}
+	if (self.incombat && self.incombat_finished > time)
+	{
+		Social_Notify(self, "^1You can't spar while in combat.");
+		return;
+	}
 
 	cname = Social_CanonicalName(who);
 	if (cname == "")
@@ -2472,6 +2477,11 @@ void(string who) CSEv_SocialSparChallenge_s =
 	if (e.health <= 0 || e.deadflag != DEAD_NO)
 	{
 		Social_Notify(self, sprintf("^3%s is dead.", cname));
+		return;
+	}
+	if (e.incombat && e.incombat_finished > time)
+	{
+		Social_Notify(self, sprintf("^3%s is in combat.", cname));
 		return;
 	}
 
@@ -2524,6 +2534,12 @@ void(float accept) CSEv_SocialSparAnswer_f =
 	if (e.spar_with != world)
 	{
 		Social_Notify(self, sprintf("^3%s is already in a spar.", challenger));
+		Social_NotifyName(challenger, sprintf("^3%s could not accept your spar challenge.", self.loginname));
+		return;
+	}
+	if ((self.incombat && self.incombat_finished > time) || (e.incombat && e.incombat_finished > time))
+	{
+		Social_Notify(self, "^1You can't spar while either of you is in combat.");
 		Social_NotifyName(challenger, sprintf("^3%s could not accept your spar challenge.", self.loginname));
 		return;
 	}

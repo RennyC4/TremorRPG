@@ -866,9 +866,15 @@ void() CSEv_User_TogglePVP_ =
 		return;
 	}
 
-	// Disable PVP
+	// Disable PVP (not mid-fight: toggling off was instant immunity)
 	if (self.pvp == 1)
 	{
+		if (self.incombat && self.incombat_finished > time)
+		{
+			sprint(self, PRINT_HIGH, "PVP: ^3Can't disable while in combat!\n");
+			Client_PlaySound(self, "menu/btn_generic.wav");
+			return;
+		}
 		self.pvp = 2;
 		sprint(self, PRINT_HIGH, "PVP: ^2Disabled\n");
 		Client_PlaySound(self, "menu/btn_pvp.wav");
