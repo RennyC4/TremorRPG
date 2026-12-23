@@ -323,11 +323,11 @@ void() Skeleton_ObjectDraw =
 				// Swords
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
-				if (self.main_hand == "Short Sword")
+				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword")
 					setmodel(self.weapon_vfx, "models/sword1.glb");
 
 				// Daggers
-				if (self.main_hand == "Rusty Dagger")
+				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger")
 					setmodel(self.weapon_vfx, "models/dagger0.glb");
 
 				// Clubs
@@ -462,11 +462,11 @@ void() Skeleton_ObjectDraw =
 				// Shields
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
-				if (self.off_hand == "Flimsy Buckler")
+				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield")
 					setmodel(self.offhand_vfx, "models/shield1.glb");
 
 				// Bows
-				if (self.off_hand == "Short Bow")
+				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow")
 					setmodel(self.offhand_vfx, "models/bow0.glb");
 			}
 			else

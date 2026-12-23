@@ -1,0 +1,19 @@
+id=verdant_highlands
+name=Highland Trouble
+
+description=New lands have opened beyond Elderfen, and Highland Trouble awaits. Thin their numbers and return to Sarzac.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,verdant_monster,10,Defeat 10 foes
+
+repeatable=0
+level=18
+
+reward_exp=3000
+reward_gold=900
+reward_item=Hardwood
+reward_item_count=1

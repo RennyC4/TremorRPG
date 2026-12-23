@@ -1,0 +1,9 @@
+price=200
+name=Iron Shield
+block=12
+required_level=14
+description=^2Iron Shield^7
+description=
+description=^5Block:^7 12
+description=
+description=^6Required Level:^7 14

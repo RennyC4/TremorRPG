@@ -1,0 +1,19 @@
+id=mire_coast
+name=Things in the Mire
+
+description=New lands have opened beyond Elderfen, and Things in the Mire awaits. Thin their numbers and return to Sarzac.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,mire_monster,10,Defeat 10 foes
+
+repeatable=0
+level=19
+
+reward_exp=3500
+reward_gold=1000
+reward_item=Long Bow
+reward_item_count=1

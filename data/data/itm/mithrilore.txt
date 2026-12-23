@@ -1,0 +1,5 @@
+price=90
+name=Mithril Ore
+description=^2Mithril Ore^7
+description=
+description=Pale, light, and prized by smiths

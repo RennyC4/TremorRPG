@@ -62,3 +62,254 @@ origin "-5414 15121 214"
 classname "misc_ore_copper"
 origin "-8432 13039 678"
 }
+// L17-30 ore tiers: 2=Iron 3=Mithril 4=Sunstone
+{
+classname "misc_ore_copper"
+level "2"
+origin "16976 1598 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "19849 1535 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "19995 154 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "16735 -1220 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "16869 406 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "18200 1520 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "17354 1829 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "16221 -719 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "20359 563 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "17232 2049 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-22979 19126 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-20759 15545 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-21061 19046 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-20196 16168 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-20287 16625 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-18838 19236 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-19082 17500 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-21373 16398 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-21239 18082 600"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-21343 16437 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "20840 19136 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "19512 15337 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "16828 17388 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "20468 17223 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18186 17920 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "20263 17963 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "19587 15759 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18406 15936 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18458 18950 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18211 17866 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-21526 -8947 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-23185 -8973 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-20382 -12206 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-22218 -9718 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-21568 -8984 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-21738 -9346 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-20477 -12190 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-19958 -9106 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-19912 -12205 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-21899 -11508 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "17640 -13675 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "17838 -10088 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "17797 -10015 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "19470 -12623 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "21094 -9409 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "17673 -13725 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "16716 -13059 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "20913 -12760 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "20153 -12305 600"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18328 -13671 600"
+}

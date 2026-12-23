@@ -7,3 +7,9 @@ keldran2
 chadvar1
 investigate_mines
 kill_goblin_chief
+sunken_reach
+verdant_highlands
+mire_coast
+frostfall
+ember_desert
+warden_reach

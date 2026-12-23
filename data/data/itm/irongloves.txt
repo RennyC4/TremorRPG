@@ -1,0 +1,9 @@
+price=150
+name=Iron Gloves
+armor=2
+required_level=14
+description=^2Iron Gloves^7
+description=
+description=^5Armor Power:^7 2
+description=
+description=^6Required Level:^7 14

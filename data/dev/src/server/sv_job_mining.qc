@@ -207,7 +207,7 @@ void() DoJob_Pick =
 
 	particle_org = trace_endpos - v_forward * 16;
 
-	if (trace_ent.classname == "copper ore")
+	if (trace_ent.classname == "copper ore" || trace_ent.classname == "iron ore" || trace_ent.classname == "mithril ore" || trace_ent.classname == "sunstone ore")
 	{
 		float required = 0;
 		float skill = self.skill_mining;
@@ -279,7 +279,11 @@ void() misc_ore_copper =
 	precache_sound("orebreak.wav");
 
 	self.worldlight = TRUE;
-	self.classname = "copper ore";
+	// Tier by entity level key: 0 copper, 2 iron, 3 mithril, 4 sunstone
+	if (self.level == 2) { self.classname = "iron ore"; self.netname = "Iron Ore"; }
+	else if (self.level == 3) { self.classname = "mithril ore"; self.netname = "Mithril Ore"; }
+	else if (self.level >= 4) { self.classname = "sunstone ore"; self.netname = "Sunstone Ore"; }
+	else { self.classname = "copper ore"; self.netname = "Copper Ore"; }
 	self.solid = SOLID_NOT;
 	self.takedamage = DAMAGE_NO;
 	self.health = 0;
@@ -288,7 +292,7 @@ void() misc_ore_copper =
 	self.deadflag = DEAD_DEAD;
 	self.angles_y = random()*360;
 	self.mdl = "models/ore_copper.glb";
-	self.netname = "Copper Ore"; // for item grab
+	self.max_health = self.max_health + self.level * 4; // higher tiers take more hits
 
 	setsize(self, [-16, -16, 0], [16, 16, 48]);
 

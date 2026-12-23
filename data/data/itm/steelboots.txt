@@ -1,0 +1,9 @@
+price=480
+name=Steel Boots
+armor=6
+required_level=22
+description=^2Steel Boots^7
+description=
+description=^5Armor Power:^7 6
+description=
+description=^6Required Level:^7 22

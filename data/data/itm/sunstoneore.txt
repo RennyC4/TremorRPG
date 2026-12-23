@@ -1,0 +1,5 @@
+price=220
+name=Sunstone Ore
+description=^2Sunstone Ore^7
+description=
+description=Warm to the touch, found in the Ember Desert

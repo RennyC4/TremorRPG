@@ -1,0 +1,19 @@
+id=sunken_reach
+name=Into the Sunken Reach
+
+description=New lands have opened beyond Elderfen, and Into the Sunken Reach awaits. Thin their numbers and return to Sarzac.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,sunken_monster,10,Defeat 10 foes
+
+repeatable=0
+level=17
+
+reward_exp=2500
+reward_gold=800
+reward_item=Iron Armor
+reward_item_count=1

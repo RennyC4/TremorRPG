@@ -247,12 +247,10 @@ void() Fishing_Bobber_SearchNode =
 			// mostly fish, seldomly epic rare valuable for selling
 			if (random() < success_chance)
 			{
-				if (targ.level == 0)
-				{
-					item_name = "Small Fish";
-				}
-				else
-					item_name = "Small Fish"; // fallback (or higher tier later)
+				if (targ.level == 1) item_name = "River Trout";
+				else if (targ.level == 2) item_name = "Mire Pike";
+				else if (targ.level >= 3) item_name = "Sunken Bass";
+				else item_name = "Small Fish";
 
 				Quest_Event(self.owner, "fish", strtolower(item_name), 1); // quest tracking
 			}

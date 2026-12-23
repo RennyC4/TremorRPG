@@ -637,10 +637,14 @@ void(float id, string itemname) Player_UseItem =
 		if (self.spell_count > spells_before)
 			RemoveFromInventory(self, itemname, 1);
 	}
-	else if (id == 4) // Small fish - consumable
+	else if (id == 4) // Fish - consumable, heal by tier
 	{
-		self.health += 5;
-		self.stamina += 5;
+		float fish_heal = 5;
+		if (itemname == "River Trout") fish_heal = 15;
+		if (itemname == "Mire Pike") fish_heal = 30;
+		if (itemname == "Sunken Bass") fish_heal = 60;
+		self.health += fish_heal;
+		self.stamina += fish_heal;
 
 		if (self.health > self.max_health) // cap
 			self.health = self.max_health;
@@ -648,7 +652,7 @@ void(float id, string itemname) Player_UseItem =
 			self.stamina = 100;
 
 		Client_PlaySound(self, "eat.wav"); // sound
-		eventlog_print = (strcat("^5", itemname, ":^2 +5 HP +5 Stam"));
+		eventlog_print = sprintf("^5%s:^2 +%g HP +%g Stam", itemname, fish_heal, fish_heal);
 		EventLog(self, eventlog_print);
 
 		RemoveFromInventory(self, itemname, 1);

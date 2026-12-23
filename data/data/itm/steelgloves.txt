@@ -1,0 +1,9 @@
+price=240
+name=Steel Gloves
+armor=3
+required_level=22
+description=^2Steel Gloves^7
+description=
+description=^5Armor Power:^7 3
+description=
+description=^6Required Level:^7 22

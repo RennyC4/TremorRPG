@@ -1,0 +1,5 @@
+price=18
+name=Hardwood
+description=^2Hardwood^7
+description=
+description=Dense oak timber

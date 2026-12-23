@@ -1,4 +1,4 @@
-18
+26
 Short Sword
 200
 Health Potion
@@ -35,3 +35,19 @@ Fishing Rod
 100
 Wedding Band
 2500
+Iron Sword
+400
+Iron Armor
+900
+Iron Greaves
+675
+Iron Boots
+450
+Iron Gloves
+225
+Iron Shoulders
+675
+Iron Shield
+400
+Long Bow
+720

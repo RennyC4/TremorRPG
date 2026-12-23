@@ -1,0 +1,16 @@
+price=240
+name=Long Bow
+attack_type=4
+attack_power_min=8
+attack_power_max=14
+attack_speed=1.6
+attack_stamina=15
+attack_length=64
+required_level=16
+block=0
+description=^2Long Bow^7
+description=
+description=^5Type:^7 Archery
+description=^5Power:^7 8 - 14
+description=
+description=^6Required Level:^7 16

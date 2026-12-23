@@ -1,0 +1,19 @@
+id=ember_desert
+name=Ember Marauders
+
+description=New lands have opened beyond Elderfen, and Ember Marauders awaits. Thin their numbers and return to Sarzac.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,ember_monster,10,Defeat 10 foes
+
+repeatable=0
+level=24
+
+reward_exp=7000
+reward_gold=2000
+reward_item=Sunstone Ore
+reward_item_count=1

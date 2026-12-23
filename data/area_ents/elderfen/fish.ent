@@ -23,3 +23,94 @@ classname "misc_fishing_node"
 level "0"
 origin "-4443 2851 -25"
 }
+// fish tiers 1=Trout 2=Pike 3=Bass
+{
+classname "misc_fishing_node"
+level "3"
+origin "17593 -2764 -30"
+}
+{
+classname "misc_fishing_node"
+level "3"
+origin "17138 -2930 -30"
+}
+{
+classname "misc_fishing_node"
+level "3"
+origin "17758 -2662 -30"
+}
+{
+classname "misc_fishing_node"
+level "3"
+origin "19507 -2676 -30"
+}
+{
+classname "misc_fishing_node"
+level "3"
+origin "19107 -1745 -30"
+}
+{
+classname "misc_fishing_node"
+level "3"
+origin "17775 -2707 -30"
+}
+{
+classname "misc_fishing_node"
+level "2"
+origin "19325 -13276 -30"
+}
+{
+classname "misc_fishing_node"
+level "2"
+origin "20253 -13936 -30"
+}
+{
+classname "misc_fishing_node"
+level "2"
+origin "18608 -13590 -30"
+}
+{
+classname "misc_fishing_node"
+level "2"
+origin "17574 -13788 -30"
+}
+{
+classname "misc_fishing_node"
+level "2"
+origin "17651 -14269 -30"
+}
+{
+classname "misc_fishing_node"
+level "2"
+origin "17575 -12799 -30"
+}
+{
+classname "misc_fishing_node"
+level "1"
+origin "-20229 15328 -30"
+}
+{
+classname "misc_fishing_node"
+level "1"
+origin "-21524 15253 -30"
+}
+{
+classname "misc_fishing_node"
+level "1"
+origin "-20356 14703 -30"
+}
+{
+classname "misc_fishing_node"
+level "1"
+origin "-20469 14417 -30"
+}
+{
+classname "misc_fishing_node"
+level "1"
+origin "-19604 15531 -30"
+}
+{
+classname "misc_fishing_node"
+level "1"
+origin "-20530 15544 -30"
+}

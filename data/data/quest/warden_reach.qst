@@ -1,0 +1,19 @@
+id=warden_reach
+name=Warden of the Reach
+
+description=New lands have opened beyond Elderfen, and Warden of the Reach awaits. Thin their numbers and return to Sarzac.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,sunken_boss,1,Defeat 1 foes
+
+repeatable=0
+level=28
+
+reward_exp=12000
+reward_gold=4000
+reward_item=Steel Sword
+reward_item_count=1

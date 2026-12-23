@@ -1,0 +1,5 @@
+price=90
+name=Sunken Bass
+description=^2Sunken Bass^7
+description=
+description=Consume to regain 60 health and 60 stamina

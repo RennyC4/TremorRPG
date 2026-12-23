@@ -1,0 +1,5 @@
+price=45
+name=Mire Pike
+description=^2Mire Pike^7
+description=
+description=Consume to regain 30 health and 30 stamina

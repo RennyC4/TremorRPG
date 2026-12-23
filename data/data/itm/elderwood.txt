@@ -1,0 +1,5 @@
+price=45
+name=Elderwood
+description=^2Elderwood^7
+description=
+description=Ancient, tight-grained timber

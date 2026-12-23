@@ -1,0 +1,5 @@
+price=35
+name=Iron Ore
+description=^2Iron Ore^7
+description=
+description=A sturdy grey ore from the highlands

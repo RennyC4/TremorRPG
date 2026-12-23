@@ -767,7 +767,7 @@ void(string itemname) CSEv_UseItem_s =
     if (itemname == "Mana Potion")
 		Player_UseItem(2, itemname);
 	// Fish
-	if (itemname == "Small Fish")
+	if (itemname == "Small Fish" || itemname == "River Trout" || itemname == "Mire Pike" || itemname == "Sunken Bass")
 		Player_UseItem(4, itemname);
 	if (itemname == "Grilled Fish")
 		Player_UseItem(5, itemname);

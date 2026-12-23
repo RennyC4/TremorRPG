@@ -1,0 +1,5 @@
+price=110
+name=Frostpine
+description=^2Frostpine^7
+description=
+description=Pale pine that never rots

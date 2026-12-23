@@ -1,0 +1,5 @@
+price=20
+name=River Trout
+description=^2River Trout^7
+description=
+description=Consume to regain 15 health and 15 stamina

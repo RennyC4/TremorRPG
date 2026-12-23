@@ -1,0 +1,9 @@
+price=450
+name=Iron Shoulders
+armor=6
+required_level=14
+description=^2Iron Shoulders^7
+description=
+description=^5Armor Power:^7 6
+description=
+description=^6Required Level:^7 14

@@ -38,8 +38,16 @@ void() CSEv_PlayerSellLumber =
 
     if (lumber_count <= 0)
     {
-        sprint(self, PRINT_HIGH, "You have no Lumber to sell.\n");
-        return;
+        float has_tier = FALSE;
+        float hi;
+        for (hi = 0; hi < self.inv_count; hi++)
+            if (self.inventory[hi] == "Hardwood" || self.inventory[hi] == "Elderwood" || self.inventory[hi] == "Frostpine")
+                has_tier = TRUE;
+        if (!has_tier)
+        {
+            sprint(self, PRINT_HIGH, "You have no Lumber to sell.\n");
+            return;
+        }
     }
 
     // Haggle bonus (NEW-1, 2026-12-09): capped at 50% of the base price,
@@ -72,6 +80,23 @@ void() CSEv_PlayerSellLumber =
     // Give gold and remove lumber
     self.gold += total_gold;
     RemoveFromInventory(self, "Lumber", lumber_count);
+    // Higher wood tiers sell at fixed multiples of the lumber price
+    float ti;
+    for (ti = 0; ti < self.inv_count; ti++)
+    {
+        float mult = 0;
+        if (self.inventory[ti] == "Hardwood") mult = 3;
+        if (self.inventory[ti] == "Elderwood") mult = 8;
+        if (self.inventory[ti] == "Frostpine") mult = 20;
+        if (mult > 0 && self.inventory_count[ti] > 0)
+        {
+            float tier_gold = price_per * mult * self.inventory_count[ti];
+            total_gold += tier_gold;
+            self.gold += tier_gold;
+            RemoveFromInventory(self, self.inventory[ti], self.inventory_count[ti]);
+            ti = -1; // inventory shifted, rescan
+        }
+    }
 
     // Output strings
     string s_count = ftos(lumber_count);
@@ -104,7 +129,10 @@ void() tree_lumberdrop =
 	lumber.solid = SOLID_TRIGGER;
 	lumber.classname = "item";
 	lumber.flags = FL_ITEM;
-	lumber.netname = "Lumber";
+	if (self.level == 2) lumber.netname = "Hardwood";
+	else if (self.level == 3) lumber.netname = "Elderwood";
+	else if (self.level >= 4) lumber.netname = "Frostpine";
+	else lumber.netname = "Lumber";
 	lumber.scale = 0.75;
 	lumber.angles_y = random() * 360;
 	lumber.modelflags = MF_ROTATE;
@@ -329,7 +357,8 @@ void() misc_tree =
 	self.health = self.max_health;
 	self.alpha = 1;
 	self.mdl = "models/tree.glb";
-	self.level = 1;
+	if (!self.level) self.level = 1; // entity level key = tier (2 Hardwood, 3 Elderwood, 4 Frostpine)
+	self.max_health = self.max_health + self.level * 3;
 	self.deadflag = DEAD_DEAD; // Prevent thorn and other spells from hitting me
 	self.tree_id = "tree1";
 

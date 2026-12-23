@@ -1,0 +1,19 @@
+id=frostfall
+name=Cold Steel
+
+description=New lands have opened beyond Elderfen, and Cold Steel awaits. Thin their numbers and return to Sarzac.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,frostfall_monster,10,Defeat 10 foes
+
+repeatable=0
+level=23
+
+reward_exp=6000
+reward_gold=1800
+reward_item=Steel Dagger
+reward_item_count=1

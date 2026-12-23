@@ -1,0 +1,9 @@
+price=320
+name=Steel Shield
+block=19
+required_level=22
+description=^2Steel Shield^7
+description=
+description=^5Block:^7 19
+description=
+description=^6Required Level:^7 22

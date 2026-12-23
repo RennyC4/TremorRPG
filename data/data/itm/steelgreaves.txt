@@ -1,0 +1,9 @@
+price=720
+name=Steel Greaves
+armor=10
+required_level=22
+description=^2Steel Greaves^7
+description=
+description=^5Armor Power:^7 10
+description=
+description=^6Required Level:^7 22
