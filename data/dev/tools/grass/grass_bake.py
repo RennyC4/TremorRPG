@@ -64,19 +64,20 @@ TSF_HASCOLOURS = 1 << 1
 class DataFS:
     def __init__(self, datadir):
         self.datadir = datadir
-        self.pk3 = None
-        p = os.path.join(datadir, "world.pk3")
-        if os.path.isfile(p):
-            self.pk3 = zipfile.ZipFile(p)
-            self.pk3names = {n.lower(): n for n in self.pk3.namelist()}
+        self.pk3s = []  # terrain split across world.pk3, world2.pk3, ... (any *.pk3 auto-loads)
+        for p in sorted(glob.glob(os.path.join(datadir, "world*.pk3"))):
+            zf = zipfile.ZipFile(p)
+            self.pk3s.append((os.path.basename(p), zf, {n.lower(): n for n in zf.namelist()}))
+        self.pk3 = self.pk3s[0][1] if self.pk3s else None
 
     def read(self, name):
         loose = os.path.join(self.datadir, *name.split("/"))
         if os.path.isfile(loose):
             with open(loose, "rb") as f:
                 return f.read(), "loose"
-        if self.pk3 and name.lower() in self.pk3names:
-            return self.pk3.read(self.pk3names[name.lower()]), "world.pk3"
+        for pkname, zf, names in self.pk3s:
+            if name.lower() in names:
+                return zf.read(names[name.lower()]), pkname
         return None, None
 
     def list(self, pattern):
@@ -84,9 +85,9 @@ class DataFS:
         out = set()
         for p in glob.glob(os.path.join(self.datadir, *pattern.split("/"))):
             out.add(os.path.relpath(p, self.datadir).replace("\\", "/"))
-        if self.pk3:
-            rx = re.compile("^" + re.escape(pattern).replace("\\*", "[^/]*") + "$", re.I)
-            for n in self.pk3.namelist():
+        rx = re.compile("^" + re.escape(pattern).replace("\\*", "[^/]*") + "$", re.I)
+        for pkname, zf, names in self.pk3s:
+            for n in zf.namelist():
                 if rx.match(n):
                     out.add(n)
         return sorted(out)

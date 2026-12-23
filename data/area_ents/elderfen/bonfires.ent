@@ -51,7 +51,7 @@ angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "-24567 -20754 604"
+origin "-24567 -20754 615"
 angles "0 0 0"
 }
 {
@@ -61,7 +61,7 @@ angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "9791 6753 724"
+origin "9791 6753 1092"
 angles "0 0 0"
 }
 {
@@ -71,7 +71,7 @@ angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "-14372 -11646 901"
+origin "-14372 -11646 949"
 angles "0 0 0"
 }
 {
@@ -81,12 +81,12 @@ angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "9383 -10639 120"
+origin "9383 -10639 144"
 angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "12597 15080 807"
+origin "12597 15080 1231"
 angles "0 0 0"
 }
 {
@@ -96,7 +96,7 @@ angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "23671 -15825 831"
+origin "23671 -15825 887"
 angles "0 0 0"
 }
 {
