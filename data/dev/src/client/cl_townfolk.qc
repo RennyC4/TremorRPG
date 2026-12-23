@@ -563,7 +563,7 @@ void() TF_WindowGlow =
 	}
 };
 
-// Pigeons at the fountain (Quaternius CC0 model): peck/shuffle on the
+// Ravens at the fountain (CC0 OpenGameArt model, Teh_Bucket): peck/shuffle on the
 // ground, flush and circle when the player gets close, land again.
 #define TF_PIGEONS 7
 entity tf_pig[TF_PIGEONS];
@@ -579,19 +579,19 @@ void() TF_Pigeons =
 	if (!tf_pig_init)
 	{
 		tf_pig_init = TRUE;
-		precache_model("models/pigeon.glb");
+		precache_model("models/raven.glb");
 		for (i = 0; i < TF_PIGEONS; i++)
 		{
 			entity e = spawn();
 			e.classname = "pigeon";
 			e.solid = SOLID_NOT;
 			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
-			setmodel(e, "models/pigeon.glb");
-			e.scale = 2.1; // model is ~9u tall raw; pigeons read at ~19u
-			e.colormod = '1.25 1.25 1.3';
+			setmodel(e, "models/raven.glb");
+			e.scale = 1; // raven pre-scaled in Blender
+			e.colormod = '1 1 1';
 			e.origin = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
 			e.origin_z = TF_GroundZ(e.origin);
-			e.frame = frameforname(e.modelindex, "CharacterArmature|Idle");
+			e.frame = frameforname(e.modelindex, "stand");
 			tf_pig[i] = e;
 			tf_pig_phase[i] = TF_Rand(i * 9.3) * 6.28;
 		}
