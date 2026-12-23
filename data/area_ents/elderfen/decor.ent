@@ -3057,3 +3057,1925 @@ model "models/sign.glb"
 origin "12242 12837 402"
 angles "0 304 0"
 }
+
+// Content pass 2026-12-22: fill-area camps/props/enemies (scaled by zone)
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-21616 -14620 54"
+angles "0 316 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-21697 -14526 62"
+angles "0 97 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-21563 -14490 77"
+angles "0 144 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17898 -1820 200"
+angles "0 76 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17817 -2013 254"
+angles "0 22 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-17894 -1848 206"
+angles "0 283 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "6518 3154 143"
+angles "0 97 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "6586 3353 98"
+angles "0 177 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "6547 3195 135"
+angles "0 129 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "6669 3165 132"
+angles "0 95 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "6641 3250 118"
+angles "0 196 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-5248 -7961 324"
+angles "0 127 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-5128 -7924 327"
+angles "0 253 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-23314 21185 124"
+angles "0 40 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-23321 21142 131"
+angles "0 127 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-23314 21246 111"
+angles "0 309 0"
+}
+{
+classname "set_chest"
+origin "-23297 21229 112"
+angles "0 68 0"
+gold "350"
+gold_min "150"
+loottable "verdant"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19966 13711 235"
+angles "0 144 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19989 13904 254"
+angles "0 19 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "20036 13741 234"
+angles "0 69 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "19956 13795 259"
+angles "0 4 0"
+}
+{
+classname "set_chest"
+origin "20074 13739 247"
+angles "0 228 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-24484 -20790 633"
+angles "0 106 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-24674 -20681 579"
+angles "0 224 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-24553 -20645 591"
+angles "0 214 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-26831 -12976 567"
+angles "0 58 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-26797 -12758 503"
+angles "0 85 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-26913 -12832 533"
+angles "0 344 0"
+}
+{
+classname "set_chest"
+origin "-26768 -12927 546"
+angles "0 104 0"
+gold "900"
+gold_min "400"
+loottable "ember"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-25411 -1584 720"
+angles "0 210 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-25471 -1656 714"
+angles "0 113 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-25528 -1737 706"
+angles "0 27 0"
+}
+{
+classname "set_chest"
+origin "-25459 -1709 710"
+angles "0 343 0"
+gold "900"
+gold_min "400"
+loottable "ember"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-24099 -3650 1038"
+angles "0 95 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-24057 -3841 1083"
+angles "0 2 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-24060 -3743 1071"
+angles "0 314 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "22592 -13503 79"
+angles "0 341 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "22579 -13564 70"
+angles "0 163 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "22641 -13473 78"
+angles "0 227 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "22607 -13564 70"
+angles "0 111 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_house.bsp"
+"origin" "23280 -13182 -9"
+"angles" "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19323 -5444 133"
+angles "0 312 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19423 -5264 159"
+angles "0 93 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "19352 -5388 152"
+angles "0 40 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "19329 -5245 150"
+angles "0 331 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "19307 -5421 137"
+angles "0 58 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14393 18713 292"
+angles "0 193 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14481 18576 360"
+angles "0 294 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "14476 18745 298"
+angles "0 214 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "14423 18798 282"
+angles "0 274 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "14548 18681 332"
+angles "0 267 0"
+}
+{
+classname "set_chest"
+origin "14532 18666 315"
+angles "0 258 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-18621 -13379 100"
+angles "0 305 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-18650 -13443 100"
+angles "0 137 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-18492 -13381 100"
+angles "0 127 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-18566 -13493 102"
+angles "0 47 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "17194 -14964 102"
+angles "0 65 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "17125 -15107 86"
+angles "0 289 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "17180 -15132 90"
+angles "0 187 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "18580 -7757 151"
+angles "0 234 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "18651 -7860 163"
+angles "0 210 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "18485 -7826 162"
+angles "0 319 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "18464 -7737 158"
+angles "0 33 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "18511 -7760 155"
+angles "0 135 0"
+}
+{
+classname "set_chest"
+origin "18575 -7868 163"
+angles "0 265 0"
+gold "400"
+gold_min "180"
+loottable "mire"
+respawn_finished "1800"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_ruins.bsp"
+"origin" "19125 -7528 115"
+"angles" "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-20349 -1448 95"
+angles "0 118 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-20389 -1549 85"
+angles "0 359 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-20310 -1506 108"
+angles "0 127 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-20165 -1469 141"
+angles "0 7 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-20299 -1558 110"
+angles "0 232 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-8375 10425 196"
+angles "0 110 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-8361 10375 197"
+angles "0 164 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-8455 10402 198"
+angles "0 113 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-8425 10375 198"
+angles "0 155 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-21037 -8079 251"
+angles "0 258 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-21055 -8119 257"
+angles "0 271 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-21051 -7950 255"
+angles "0 74 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-21011 -7884 252"
+angles "0 298 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-21112 -7976 250"
+angles "0 125 0"
+}
+{
+classname "set_chest"
+origin "-20993 -8029 261"
+angles "0 56 0"
+gold "900"
+gold_min "400"
+loottable "ember"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-15043 9743 750"
+angles "0 116 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-14868 9586 820"
+angles "0 197 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-14912 9688 805"
+angles "0 148 0"
+}
+{
+classname "set_chest"
+origin "-14913 9601 787"
+angles "0 268 0"
+gold "350"
+gold_min "150"
+loottable "verdant"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-19113 21372 97"
+angles "0 49 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-19027 21482 94"
+angles "0 245 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-19192 21464 91"
+angles "0 308 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-19057 21400 99"
+angles "0 74 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-19223 21453 89"
+angles "0 60 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "15683 4743 203"
+angles "0 68 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "15617 4827 196"
+angles "0 32 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "15701 4675 212"
+angles "0 141 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "9717 6702 738"
+angles "0 117 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "9811 6624 733"
+angles "0 159 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "9799 6792 712"
+angles "0 24 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "9692 6800 729"
+angles "0 217 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "9786 6822 709"
+angles "0 14 0"
+}
+{
+classname "set_chest"
+origin "9841 6713 724"
+angles "0 139 0"
+gold "350"
+gold_min "150"
+loottable "sunken"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17791 10037 267"
+angles "0 224 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17796 10165 279"
+angles "0 38 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-17873 10024 242"
+angles "0 346 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-17815 10155 273"
+angles "0 354 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-17937 10102 250"
+angles "0 294 0"
+}
+{
+classname "set_chest"
+origin "-17827 10024 253"
+angles "0 175 0"
+gold "350"
+gold_min "150"
+loottable "verdant"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19524 3271 258"
+angles "0 217 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "19448 3424 272"
+angles "0 211 0"
+}
+{
+classname "set_chest"
+origin "19495 3274 275"
+angles "0 46 0"
+gold "350"
+gold_min "150"
+loottable "sunken"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "7372 6942 391"
+angles "0 126 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "7401 6860 381"
+angles "0 56 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "7431 6767 363"
+angles "0 106 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "7300 6820 400"
+angles "0 265 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-22324 299 401"
+angles "0 27 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-22365 352 413"
+angles "0 147 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-22506 300 400"
+angles "0 221 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "22912 17477 444"
+angles "0 86 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "22777 17281 421"
+angles "0 50 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "22789 17329 438"
+angles "0 292 0"
+}
+{
+classname "set_chest"
+origin "22900 17323 451"
+angles "0 167 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-14342 -11561 887"
+angles "0 182 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-14323 -11766 911"
+angles "0 168 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-14327 -11546 884"
+angles "0 157 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-14421 -11696 901"
+angles "0 59 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-32 1736 411"
+angles "0 8 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-206 1815 378"
+angles "0 130 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-160 1720 391"
+angles "0 132 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-172 1620 330"
+angles "0 58 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-165 1664 362"
+angles "0 283 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-25400 -6103 688"
+angles "0 301 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-25242 -5998 716"
+angles "0 295 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-25332 -6029 709"
+angles "0 179 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-25396 -5911 739"
+angles "0 345 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-21397 -4709 167"
+angles "0 176 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-21340 -4611 168"
+angles "0 7 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-21442 -4711 154"
+angles "0 196 0"
+}
+{
+classname "set_chest"
+origin "-21329 -4661 166"
+angles "0 157 0"
+gold "900"
+gold_min "400"
+loottable "ember"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "6604 -6455 924"
+angles "0 64 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "6564 -6445 921"
+angles "0 297 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "6679 -6456 945"
+angles "0 165 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "6575 -6478 914"
+angles "0 134 0"
+}
+{
+classname "set_chest"
+origin "6734 -6536 952"
+angles "0 270 0"
+gold "250"
+gold_min "80"
+loottable "bandit3"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-16237 -13178 54"
+angles "0 322 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-16143 -13165 46"
+angles "0 281 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17495 17705 69"
+angles "0 299 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17429 17543 63"
+angles "0 55 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-17444 17689 61"
+angles "0 298 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-17551 17690 82"
+angles "0 115 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_house.bsp"
+"origin" "-16931 17923 25"
+"angles" "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "22883 19931 346"
+angles "0 282 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "23024 20021 287"
+angles "0 220 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-22662 18820 402"
+angles "0 313 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-22674 18877 390"
+angles "0 132 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-22764 18777 378"
+angles "0 335 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-22673 18802 396"
+angles "0 283 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-12261 14846 1044"
+angles "0 350 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-12353 14955 1119"
+angles "0 177 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-12266 14956 1088"
+angles "0 19 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-12433 14948 1134"
+angles "0 79 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "13658 12116 115"
+angles "0 92 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "13571 12276 85"
+angles "0 15 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "13564 12185 87"
+angles "0 207 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "13645 12229 102"
+angles "0 69 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "13519 12101 79"
+angles "0 74 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "9463 -10681 113"
+angles "0 74 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "9468 -10738 111"
+angles "0 163 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "9360 -10672 116"
+angles "0 120 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "9415 -10534 119"
+angles "0 18 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "9366 -10572 119"
+angles "0 10 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "13864 -9564 39"
+angles "0 330 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "13902 -9668 31"
+angles "0 311 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "13986 -9571 40"
+angles "0 285 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "14032 -9472 46"
+angles "0 214 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "13883 -9542 26"
+angles "0 138 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "12557 14956 842"
+angles "0 332 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "12557 15076 808"
+angles "0 226 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "12566 15017 826"
+angles "0 340 0"
+}
+{
+classname "set_chest"
+origin "12647 15040 807"
+angles "0 174 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "18592 20766 264"
+angles "0 126 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "18663 20757 242"
+angles "0 89 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "18746 20641 240"
+angles "0 268 0"
+}
+{
+classname "set_chest"
+origin "18717 20677 252"
+angles "0 27 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-25227 16207 56"
+angles "0 359 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-25207 16258 58"
+angles "0 182 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-25083 16216 78"
+angles "0 231 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-25105 16297 74"
+angles "0 210 0"
+}
+{
+classname "set_chest"
+origin "-25123 16239 67"
+angles "0 316 0"
+gold "350"
+gold_min "150"
+loottable "verdant"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "9484 11666 212"
+angles "0 224 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "9588 11710 206"
+angles "0 96 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "12956 -11738 880"
+angles "0 182 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "12916 -11737 876"
+angles "0 284 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "12944 -11789 878"
+angles "0 340 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "12998 -11694 887"
+angles "0 322 0"
+}
+{
+classname "set_chest"
+origin "13096 -11786 894"
+angles "0 34 0"
+gold "400"
+gold_min "180"
+loottable "mire"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "15780 -3018 200"
+angles "0 13 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "15725 -3079 214"
+angles "0 258 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "15748 -2980 195"
+angles "0 210 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "15720 -2839 179"
+angles "0 303 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-5750 -5118 42"
+angles "0 308 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-5920 -5226 103"
+angles "0 341 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-5819 -5158 75"
+angles "0 307 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-5732 -5101 44"
+angles "0 37 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-5848 -5055 81"
+angles "0 125 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "23761 -15823 857"
+angles "0 319 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "23713 -15948 851"
+angles "0 2 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "23663 -15864 828"
+angles "0 19 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "23723 -15778 844"
+angles "0 42 0"
+}
+{
+classname "set_chest"
+origin "23721 -15865 831"
+angles "0 143 0"
+gold "400"
+gold_min "180"
+loottable "mire"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14903 10269 557"
+angles "0 315 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14890 10225 555"
+angles "0 89 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "15010 10342 572"
+angles "0 43 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "14939 10428 536"
+angles "0 45 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "14931 10269 566"
+angles "0 115 0"
+}
+{
+classname "set_chest"
+origin "15024 10283 572"
+angles "0 244 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "5221 -9685 497"
+angles "0 47 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "5428 -9725 483"
+angles "0 179 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "5326 -9780 488"
+angles "0 223 0"
+}
+{
+classname "set_chest"
+origin "5360 -9711 506"
+angles "0 125 0"
+gold "250"
+gold_min "80"
+loottable "bandit3"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-7279 7897 60"
+angles "0 15 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-7367 7906 65"
+angles "0 346 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "3782 5240 124"
+angles "0 91 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "3733 5429 188"
+angles "0 48 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "3839 5296 155"
+angles "0 193 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "3742 5316 154"
+angles "0 234 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "2496 -7304 370"
+angles "0 297 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "2343 -7350 363"
+angles "0 335 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "2492 -7358 381"
+angles "0 164 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "2528 -7298 369"
+angles "0 10 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "2495 -7326 374"
+angles "0 32 0"
+}
+{
+classname "set_chest"
+origin "2516 -7430 390"
+angles "0 288 0"
+gold "250"
+gold_min "80"
+loottable "bandit3"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-20305 12739 173"
+angles "0 314 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-20347 12689 167"
+angles "0 216 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17723 13703 337"
+angles "0 241 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17811 13580 333"
+angles "0 211 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-17851 13721 327"
+angles "0 4 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-17913 13665 320"
+angles "0 12 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-17878 13685 325"
+angles "0 94 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_ruins.bsp"
+"origin" "-17213 14010 209"
+"angles" "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "13141 -766 1178"
+angles "0 54 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "13104 -876 1148"
+angles "0 83 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "13134 -1006 1138"
+angles "0 185 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "13152 -965 1140"
+angles "0 133 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "16651 13431 294"
+angles "0 321 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "16741 13420 270"
+angles "0 215 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "16671 13445 289"
+angles "0 235 0"
+}
+{
+classname "set_chest"
+origin "16734 13474 278"
+angles "0 107 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_house.bsp"
+"origin" "17284 13814 368"
+"angles" "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "22037 -10140 273"
+angles "0 356 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "22197 -10286 260"
+angles "0 260 0"
+}
+{
+classname "set_chest"
+origin "22141 -10299 262"
+angles "0 269 0"
+gold "400"
+gold_min "180"
+loottable "mire"
+respawn_finished "1800"
+}
+{
+"classname" "set_prop"
+"model" "bsps/sr_ruins.bsp"
+"origin" "22691 -9959 192"
+"angles" "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14017 1593 135"
+angles "0 111 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "13937 1551 144"
+angles "0 225 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "13998 1588 137"
+angles "0 19 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "13962 1569 142"
+angles "0 319 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "16574 17724 345"
+angles "0 19 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "16688 17736 337"
+angles "0 147 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "16635 17662 338"
+angles "0 40 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "16673 17554 305"
+angles "0 116 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "16548 17595 315"
+angles "0 73 0"
+}
+{
+classname "set_chest"
+origin "16653 17598 329"
+angles "0 153 0"
+gold "800"
+gold_min "350"
+loottable "frostfall"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "3740 11792 255"
+angles "0 59 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "3750 11844 260"
+angles "0 49 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "3805 11684 241"
+angles "0 126 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "3770 11829 261"
+angles "0 78 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "3817 11790 264"
+angles "0 73 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-1835 -9971 73"
+angles "0 35 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-1844 -10183 44"
+angles "0 1 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-1770 -10052 47"
+angles "0 135 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-1700 -10063 32"
+angles "0 56 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-1779 -10120 40"
+angles "0 355 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-4495 -11048 498"
+angles "0 149 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-4580 -10887 483"
+angles "0 219 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-4600 -10983 511"
+angles "0 234 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-4670 -11078 546"
+angles "0 186 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-4511 -11002 488"
+angles "0 29 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14578 8002 381"
+angles "0 80 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "14626 8075 364"
+angles "0 97 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "14671 8018 369"
+angles "0 255 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "14636 8143 353"
+angles "0 99 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "18257 1097 389"
+angles "0 211 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "18052 1177 407"
+angles "0 208 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "18106 1102 386"
+angles "0 7 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "15160 -11798 85"
+angles "0 349 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "15265 -11608 116"
+angles "0 234 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "15209 -11674 113"
+angles "0 154 0"
+}
+{
+classname "set_chest"
+origin "15313 -11758 123"
+angles "0 242 0"
+gold "400"
+gold_min "180"
+loottable "mire"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "11439 4700 1031"
+angles "0 301 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "11342 4619 969"
+angles "0 133 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "11501 4588 1024"
+angles "0 296 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "11563 4677 1001"
+angles "0 157 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19626 -16008 25"
+angles "0 295 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "19629 -15788 40"
+angles "0 279 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "19644 -15957 26"
+angles "0 165 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "19555 -15841 42"
+angles "0 115 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "19694 -15953 34"
+angles "0 247 0"
+}
+{
+classname "set_chest"
+origin "19683 -15958 35"
+angles "0 14 0"
+gold "400"
+gold_min "180"
+loottable "mire"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-2946 2312 74"
+angles "0 235 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-2994 2278 63"
+angles "0 277 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-3040 2334 43"
+angles "0 19 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-2888 2376 85"
+angles "0 356 0"
+}
+{
+classname "set_chest"
+origin "-2904 2362 59"
+angles "0 306 0"
+gold "250"
+gold_min "80"
+loottable "bandit3"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-891 -8076 124"
+angles "0 228 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-671 -8083 116"
+angles "0 183 0"
+}
+{
+classname "misc_model"
+model "models/table1.glb"
+origin "-803 -8124 115"
+angles "0 25 0"
+}
+{
+classname "misc_model"
+model "models/chair1.glb"
+origin "-869 -7997 143"
+angles "0 347 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-815 -8015 138"
+angles "0 182 0"
+}

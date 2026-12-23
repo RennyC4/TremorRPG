@@ -1,0 +1,16 @@
+price=1800
+name=Sunstone Bow
+attack_type=4
+attack_power_min=20
+attack_power_max=32
+attack_speed=1.6
+attack_stamina=15
+attack_length=64
+required_level=38
+block=0
+description=^2Sunstone Bow^7
+description=
+description=^5Type:^7 Archery
+description=^5Power:^7 20 - 32
+description=
+description=^6Required Level:^7 38

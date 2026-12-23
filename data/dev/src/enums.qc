@@ -614,33 +614,33 @@ float(string itemname) Item_EquipSlot =
 	// IMPORTANT: capital letters count
 	if (itemname == "Hatchet" || itemname == "Mining Pick" || itemname == "Fishing Rod")
 		return EQUIP_MAINHAND;
-	if (itemname == "Broken Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger")
+	if (itemname == "Broken Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger")
 		return EQUIP_MAINHAND;
 	if (itemname == "Scrap Arrow")
 		return EQUIP_MAINHAND;
 
-	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor")
+	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor")
 		return EQUIP_ARMOR;
 
-	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Long Bow")
+	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow")
 		return EQUIP_OFFHAND;
 
 	if (itemname == "Bandit Hood")
 		return EQUIP_HELMET;
 
-	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves")
+	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves")
 		return EQUIP_GREAVES;
 
 	if (itemname == "Tattered Cape")
 		return EQUIP_CAPE;
 
-	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots")
+	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots")
 		return EQUIP_BOOTS;
 
-	if (itemname == "Padded Shoulders" || itemname == "Iron Shoulders" || itemname == "Steel Shoulders")
+	if (itemname == "Padded Shoulders" || itemname == "Iron Shoulders" || itemname == "Steel Shoulders" || itemname == "Mithril Shoulders" || itemname == "Sunstone Shoulders")
 		return EQUIP_SHOULDERS;
 
-	if (itemname == "Padded Gloves" || itemname == "Iron Gloves" || itemname == "Steel Gloves")
+	if (itemname == "Padded Gloves" || itemname == "Iron Gloves" || itemname == "Steel Gloves" || itemname == "Mithril Gloves" || itemname == "Sunstone Gloves")
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).

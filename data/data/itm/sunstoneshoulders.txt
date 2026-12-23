@@ -1,0 +1,9 @@
+price=5400
+name=Sunstone Shoulders
+armor=19
+required_level=38
+description=^2Sunstone Shoulders^7
+description=
+description=^5Armor Power:^7 19
+description=
+description=^6Required Level:^7 38

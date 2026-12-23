@@ -313,3 +313,325 @@ classname "misc_ore_copper"
 level "3"
 origin "18328 -13671 600"
 }
+
+// Content pass 2026-12-22: fill-area camps/props/enemies (scaled by zone)
+{
+classname "misc_ore_copper"
+level "4"
+origin "-24567 -20754 600"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-26818 -12887 542"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-25509 -1669 706"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-24034 -3713 1072"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-20272 -1494 119"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-14372 -11646 897"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-25370 -6018 716"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-21379 -4621 162"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-22123 -8208 334"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-22032 -15167 148"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-23266 -16453 627"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-17124 1061 190"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-19269 -21493 369"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-19750 -15785 437"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-12369 14918 1119"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-19864 22593 177"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-24076 23016 944"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-14100 10710 912"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-22699 19903 252"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-17467 18784 93"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-15517 14154 427"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-16514 8743 58"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "12597 15080 803"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18667 20717 248"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "15850 16341 341"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "8287 12330 1072"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "18919 12036 461"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "22051 15699 503"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "15988 14443 235"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "11503 13054 723"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "11717 10063 1020"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "8624 14597 619"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "24188 19332 166"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "10302 15726 66"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "16534 20699 318"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "17914 21580 115"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "17234 -15087 101"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "23671 -15825 827"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "10307 -9229 560"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "19633 -15918 31"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "22762 -15164 32"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "20094 -17323 1213"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "24530 -12446 1104"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "23703 -16254 885"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "16709 -9375 30"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "19337 -17191 1164"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "19330 -5355 153"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "16648 4587 133"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "12481 -4309 1240"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "12275 -177 1024"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "19549 3853 364"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "17303 3762 87"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "20975 -2256 31"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "13689 3763 498"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "11924 -2883 1067"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "18041 -4065 67"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "7362 6853 390"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "6684 -6496 948"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "5310 -9671 502"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "-2954 2402 55"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "5375 382 1004"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "4917 -8071 154"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "1756 -6440 68"
+}
+{
+classname "misc_ore_copper"
+level "2"
+origin "2621 -6704 295"
+}

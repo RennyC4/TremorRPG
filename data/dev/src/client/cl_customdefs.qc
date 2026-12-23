@@ -140,7 +140,7 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor")
+	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor")
 	{
 		if (body == "models/player_m.glb")
 			return "models/armor0.glb";
@@ -156,7 +156,7 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves")
+	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves")
 	{
 		if (body == "models/player_m.glb")
 			return "models/greaves0.glb";
@@ -172,7 +172,7 @@ string(string bootsname, float bodymodel) Boots_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots")
+	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots")
 	{
 		if (body == "models/player_m.glb")
 			return "models/boots0.glb";
@@ -188,7 +188,7 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders")
+	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders")
 	{
 		if (body == "models/player_m.glb")
 			return "models/shoulders0.glb";
@@ -204,7 +204,7 @@ string(string glovesname, float bodymodel) Gloves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves")
+	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves")
 	{
 		if (body == "models/player_m.glb")
 			return "models/gloves0.glb";

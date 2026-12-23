@@ -1,0 +1,9 @@
+price=3600
+name=Sunstone Boots
+armor=11
+required_level=38
+description=^2Sunstone Boots^7
+description=
+description=^5Armor Power:^7 11
+description=
+description=^6Required Level:^7 38

@@ -1,0 +1,9 @@
+price=7200
+name=Sunstone Armor
+armor=24
+required_level=38
+description=^2Sunstone Armor^7
+description=
+description=^5Armor Power:^7 24
+description=
+description=^6Required Level:^7 38

@@ -146,14 +146,14 @@ void() Doll_ObjectDraw =
 			setmodel(doll.weapon_vfx, "models/sword0.glb");
 			matched = TRUE;
 		}
-		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword")
+		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword")
 		{
 			setmodel(doll.weapon_vfx, "models/sword1.glb");
 			matched = TRUE;
 		}
 
 		// Daggers
-		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger")
+		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger")
 		{
 			setmodel(doll.weapon_vfx, "models/dagger0.glb");
 			matched = TRUE;

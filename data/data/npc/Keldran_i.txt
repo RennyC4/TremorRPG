@@ -51,3 +51,21 @@ Iron Shield
 400
 Long Bow
 720
+Mithril Armor
+6720
+Mithril Greaves
+5037
+Mithril Shoulders
+5037
+Mithril Boots
+3360
+Mithril Gloves
+1680
+Mithril Shield
+2240
+Mithril Sword
+2240
+Mithril Dagger
+2687
+Mithril Bow
+1680

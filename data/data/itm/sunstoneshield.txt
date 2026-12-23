@@ -1,0 +1,9 @@
+price=2400
+name=Sunstone Shield
+block=38
+required_level=38
+description=^2Sunstone Shield^7
+description=
+description=^5Block:^7 38
+description=
+description=^6Required Level:^7 38

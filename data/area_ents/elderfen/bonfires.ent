@@ -42,3 +42,95 @@ classname "set_bonfire"
 origin "19792 -12341 167"
 angles "0 0 0"
 }
+
+// Content pass 2026-12-22: fill-area camps/props/enemies (scaled by zone)
+{
+classname "set_bonfire"
+origin "-17834 -1884 213"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-24567 -20754 604"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "22680 -13482 80"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "9791 6753 724"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "7362 6853 394"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-14372 -11646 901"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-22728 18759 379"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "9383 -10639 120"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "12597 15080 807"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-25173 16279 67"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "23671 -15825 831"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-7259 7931 63"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-20433 12757 171"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "-17813 13710 335"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "13899 1540 150"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "3798 11723 255"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "15263 -11718 123"
+angles "0 0 0"
+}
+{
+classname "set_bonfire"
+origin "19633 -15918 35"
+angles "0 0 0"
+}

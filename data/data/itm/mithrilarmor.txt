@@ -1,0 +1,9 @@
+price=2688
+name=Mithril Armor
+armor=18
+required_level=30
+description=^2Mithril Armor^7
+description=
+description=^5Armor Power:^7 18
+description=
+description=^6Required Level:^7 30

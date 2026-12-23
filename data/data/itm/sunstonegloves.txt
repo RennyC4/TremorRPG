@@ -1,0 +1,9 @@
+price=1800
+name=Sunstone Gloves
+armor=5
+required_level=38
+description=^2Sunstone Gloves^7
+description=
+description=^5Armor Power:^7 5
+description=
+description=^6Required Level:^7 38
