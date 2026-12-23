@@ -140,6 +140,12 @@ void() trigger_zone_touch =
 
 string(vector org) CoordZone_At =
 {
+	// Elderfen Lake: the big lake south-east of Elderfen town.
+	// Water spans x 128..2688, y -2176..1408 (terrain h<4); the
+	// rectangle pads ~384u onto the shores so standing at the
+	// water's edge / fishing still counts as being at the lake.
+	if (org_x >= -256 && org_x < 3072 && org_y >= -2560 && org_y < 1792)
+		return "Elderfen Lake";
 	// The Sunscar Waste: the western desert (west coast + southwest).
 	// North-west stays Verdant Highlands, so the top edge stops at y 6000.
 	if (org_x >= -30720 && org_x < -7000 && org_y >= -26624 && org_y < 6000)
@@ -170,7 +176,9 @@ void() CoordZone_Check =
 		}
 		// Wilderness rules, same as a pvp 2 brush zone: never downgrade
 		// a manually/auto flagged player (see trigger_zone_touch).
-		if (self.pvp != 1)
+		// Elderfen Lake is a named place, not wilderness: it leaves
+		// the player's pvp state alone.
+		if (zn != "Elderfen Lake" && self.pvp != 1)
 			self.pvp = 2;
 		if (self.music == MUSIC_COMBAT)
 			self.old_music = MUSIC_EXPLORE;
