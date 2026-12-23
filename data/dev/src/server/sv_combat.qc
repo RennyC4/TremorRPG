@@ -611,9 +611,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // far more than a blocked jump slash). Immunity is armed after the
     // parry check below, so a parried jump hit does not burn the window.
     if (jump_bonus)
-        damage *= 1.75;
+        damage *= 1.60;
     if (self.classname == "player" && self.sprint_attack)
-        damage *= 1.15; // sprint attack: momentum bonus, latched at swing start
+        damage *= 1.10; // sprint attack: momentum bonus, latched at swing start
 
     // Block / Parry logic
     // -------------------------------
