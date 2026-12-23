@@ -628,7 +628,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)
 	Townfolk_Update(); // ambient CSQC-local townspeople near Elderfen town (cl_townfolk.qc)
-	TF_WindowGlow(); TF_Pigeons(); TF_React(); TF_Dogs(); TF_AnimalSounds(); // town life extras (cl_townfolk.qc)
+	TF_Pigeons(); TF_React(); TF_Dogs(); TF_AnimalSounds(); // town life extras (cl_townfolk.qc)
 	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
 	renderscene(); // does what you think it does
 	if (minimap_listener)

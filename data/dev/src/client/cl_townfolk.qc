@@ -599,62 +599,10 @@ void() Townfolk_Emotes =
 };
 
 // ----------------------------------------------------------------------------
-// Town life extras (2026-12-22): window glow at night, folk reacting to
-// the player, pigeons at the fountain, swaying banners/laundry.
-// All vertex-colour quads through the bird shader (tremor_bird).
+// Town life extras (2026-12-22): folk reacting to the player,
+// ravens at the fountain. (Window glow removed 2026-12-23 at
+// Jeremy's request - see git history if it comes back.)
 // ----------------------------------------------------------------------------
-
-void(vector a, vector b, vector c, vector d, vector col) TF_Quad =
-{
-	R_BeginPolygon("tremor_bird", 0, FALSE);
-	R_PolygonVertex(a, '0 0 0', col, 1);
-	R_PolygonVertex(b, '0 0 0', col, 1);
-	R_PolygonVertex(c, '0 0 0', col, 1);
-	R_PolygonVertex(d, '0 0 0', col, 1);
-	R_EndPolygon();
-};
-
-// Warm window quads on shopfronts, lit by night weight. Positions are
-// town1.map local, offset from the shop NPC spots toward the street.
-void() TF_WindowGlow =
-{
-	// Town only: tf_active means near town/mill on the overworld, but
-	// re-check the map in case this runs before Townfolk_Update has
-	// cleared the crowd after a node transfer (glow quads at town
-	// coordinates inside a dungeon otherwise).
-	if (!tf_active || !localplayer)
-		return;
-	string wm = world.model;
-	if (substring(wm, strlen(wm) - 3, 3) != "hmp")
-		return;
-	if (vlen(localplayer.origin - TF_TOWN_CENTRE) > TF_REMOVE_DIST)
-		return;
-	float night = bound(0, dn_w_night + dn_w_dusk * 0.6, 1);
-	if (night <= 0.03)
-		return;
-	vector col = [1.0, 0.62, 0.25] * (night * 0.9);
-	float i;
-	for (i = 0; i < 8; i++)
-	{
-		vector spot;
-		float yaw;
-		if (i == 0) { spot = '330 300 90'; yaw = 200; }       // Keldran
-		else if (i == 1) { spot = '-1170 -620 90'; yaw = 320; } // Chadvar
-		else if (i == 2) { spot = '1240 -520 90'; yaw = 140; }  // Toliver
-		else if (i == 3) { spot = '700 -420 90'; yaw = 240; }   // Sarzac
-		else if (i == 4) { spot = '-100 520 110'; yaw = 250; }
-		else if (i == 5) { spot = '-620 340 110'; yaw = 330; }
-		else if (i == 6) { spot = '260 -180 110'; yaw = 130; }
-		else { spot = '-480 -340 110'; yaw = 40; }
-		vector c = TF_World(spot);
-		float flick = 0.92 + 0.08 * sin(time * 7 + i * 2.3);
-		vector cc = col * flick;
-		float rad = yaw * (M_PI / 180);
-		vector right = [-sin(rad), cos(rad), 0] * 26;
-		vector up = '0 0 34';
-		TF_Quad(c - right - up, c + right - up, c + right + up, c - right + up, cc);
-	}
-};
 
 // Ravens at the fountain (CC0 OpenGameArt model, Teh_Bucket): peck/shuffle on the
 // ground, flush and circle when the player gets close, land again.

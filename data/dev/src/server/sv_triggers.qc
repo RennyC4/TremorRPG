@@ -187,15 +187,18 @@ void() CoordZone_Check =
 		return; // overworld only; dungeon brush zones own their maps
 	string zn = CoordZone_At(self.origin);
 
-	// Per-zone rules, mirroring brush trigger_zones: towns and
-	// Aetherion are SAFE (pvp 0, town music) and clear flag/incombat
-	// exactly like the Elderfen town brush; the lake and the Sunscar
-	// are wilderness (pvp 2, explore music). Applied every check so
+	// Per-zone rules, mirroring brush trigger_zones: towns,
+	// Aetherion and Elderfen Lake are SAFE (pvp 0) and clear
+	// flag/incombat exactly like the Elderfen town brush (Jeremy
+	// 2026-12-23: lake is safe; the overlook south of it is NOT
+	// part of the lake zone); the Sunscar is wilderness (pvp 2).
+	// Towns/Aetherion get town music, the lake keeps explore
+	// music. Applied every check so
 	// state can never strand; a flagged player (pvp 1) is never
 	// downgraded by a wilderness zone.
-	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion");
+	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "Elderfen Lake");
 	float zn_music = MUSIC_EXPLORE;
-	if (zn_safe)
+	if (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion")
 		zn_music = MUSIC_ELDERFEN;
 	if (zn != "")
 	{
