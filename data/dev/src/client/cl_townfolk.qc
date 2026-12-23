@@ -200,6 +200,7 @@ void() TF_Clear =
 	tf_active = FALSE;
 };
 
+
 void(entity e) TF_Wander =
 {
 	if (e.tf_state == 1) // pausing: idle/sit, chat with a nearby pausing folk
@@ -448,6 +449,29 @@ void() Townfolk_Update =
 			tf_folk[i] = TF_Spawn(i);
 		tf_active = TRUE;
 	}
+	else
+	{
+		// Refill slots culled by dusk/storm thinning (or count raised):
+		// one per frame, only into slots below target, spawned at a
+		// waypoint away from the player so nobody pops in plain sight.
+		for (i = 0; i < count && i < TF_MAX - TF_MILL; i++)
+		{
+			if (!tf_folk[i] || wasfreed(tf_folk[i]))
+			{
+				entity ne = TF_Spawn(i);
+				if (ne.tf_kind == 0 && vlen(ne.origin - localplayer.origin) < 700)
+				{
+					// move refill to the far side of town
+					vector far = TF_TOWN_CENTRE + (TF_TOWN_CENTRE - localplayer.origin);
+					far_z = TF_GroundZ(far);
+					ne.origin = far;
+					setorigin(ne, ne.origin);
+				}
+				tf_folk[i] = ne;
+				break; // stagger refills
+			}
+		}
+	}
 	// Mill folk spawn when the player is near the mill
 	if (vlen(localplayer.origin - TF_MILL_CENTRE) < TF_SPAWN_DIST)
 	{
@@ -479,11 +503,18 @@ void() Townfolk_Update =
 		else
 			e.frame1time += frametime; // idle loop
 		setorigin(e, e.origin);
-		// LOD: far folk skip the skeleton build (frame blend only)
-		if (vlen(localplayer.origin - e.origin) < 1400)
+		// LOD: far folk use plain frame blend - delete any built skeleton
+		// so a frozen pose doesn't slide, and don't read its hand tag.
+		float tf_dist = vlen(localplayer.origin - e.origin);
+		if (tf_dist < 1400)
 			Anim_Pose(e);
+		else if (e.skeletonindex)
+		{
+			skel_delete(e.skeletonindex);
+			e.skeletonindex = 0;
+		}
 		addentity(e);
-		if (e.tf_prop)
+		if (e.tf_prop && tf_dist < 1400)
 		{
 			if (e.tf_tag_hand > 0)
 			{
@@ -957,3 +988,38 @@ void() TF_AnimalSounds =
 	}
 };
 
+
+// World (re)load: drop every local town entity and flag so nothing stale
+// survives map/node travel. Entities may already be freed by the engine.
+void() Townfolk_Reset =
+{
+	float i;
+	for (i = 0; i < TF_MAX; i++)
+	{
+		if (tf_folk[i] && !wasfreed(tf_folk[i]))
+		{
+			if (tf_folk[i].tf_prop && !wasfreed(tf_folk[i].tf_prop))
+				remove(tf_folk[i].tf_prop);
+			if (tf_folk[i].skeletonindex)
+				skel_delete(tf_folk[i].skeletonindex);
+			remove(tf_folk[i]);
+		}
+		tf_folk[i] = world;
+	}
+	tf_active = FALSE;
+	tf_pig_init = FALSE;
+	tf_dog_init = FALSE;
+	for (i = 0; i < TF_PIGEONS; i++)
+	{
+		if (tf_pig[i] && !wasfreed(tf_pig[i]))
+			remove(tf_pig[i]);
+		tf_pig[i] = world;
+		tf_pig_state[i] = 0;
+	}
+	for (i = 0; i < TF_DOGS; i++)
+	{
+		if (tf_dog[i] && !wasfreed(tf_dog[i]))
+			remove(tf_dog[i]);
+		tf_dog[i] = world;
+	}
+};

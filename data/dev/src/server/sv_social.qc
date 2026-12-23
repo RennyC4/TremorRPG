@@ -2229,6 +2229,16 @@ void(float accept) CSEv_SocialGuildAnswer_f =
 		Social_Notify(self, sprintf("^1The guild <%s> no longer exists.", gname));
 		return;
 	}
+	// The inviter must still be an officer+ of this guild: an invite must
+	// not outlive their authority, nor join a recreated same-name guild.
+	{
+		float im = Guild_MemberSlot(inviter);
+		if (im < 0 || gm_guild[im] != g || gm_rank[im] < GUILD_RANK_OFFICER)
+		{
+			Social_Notify(self, "^1That guild invitation is no longer valid.");
+			return;
+		}
+	}
 	if (Guild_MemberCount(g) >= GUILD_MAX_MEMBERS)
 	{
 		Social_Notify(self, sprintf("^1<%s> is full.", guild_name[g]));
@@ -2610,6 +2620,11 @@ void() CSEv_SocialMarriageTeleport =
 		Social_Notify(self, "^1You can't teleport during a spar.");
 		return;
 	}
+	if (self.incombat && self.incombat_finished > time)
+	{
+		Social_Notify(self, "^1You can't teleport to your spouse in combat.");
+		return;
+	}
 	if (self.spouse == "")
 	{
 		Social_Notify(self, "^1You are not married.");
@@ -2619,6 +2634,16 @@ void() CSEv_SocialMarriageTeleport =
 	if (!s)
 	{
 		Social_Notify(self, sprintf("^1%s is not on this map.", self.spouse));
+		return;
+	}
+	if (s.health <= 0 || s.deadflag != DEAD_NO)
+	{
+		Social_Notify(self, sprintf("^1%s is dead.", s.loginname));
+		return;
+	}
+	if (!Social_SameName(s.spouse, self.loginname))
+	{
+		Social_Notify(self, "^1You are no longer married.");
 		return;
 	}
 	if (!Marriage_IsOverworld())
@@ -4564,6 +4589,22 @@ void(entity p) Party_PlayerLeft =
 	{
 		if (p.pinvite_from != "")
 			Social_NotifyName(p.pinvite_from, sprintf("^3Your party invitation to ^5%s ^7was withdrawn.", pname));
+		if (!transferring)
+		{
+			// Withdraw invites this player sent: accepting a solo invite
+			// after the inviter logs out created a ghost-led party.
+			entity q;
+			for (q = world; (q = find(q, classname, "player")); )
+			{
+				if (q == p)
+					continue;
+				if (!Social_SameName(q.pinvite_from, pname))
+					continue;
+				Party_ClearInvite(q);
+				Social_Notify(q, sprintf("^3%s logged out; their party invitation was withdrawn.", pname));
+			}
+			clusterevent("", pname, "tr_pinvwd", "");
+		}
 		Party_Load();
 		slot = Party_MemberSlot(pname);
 		if (slot >= 0)
@@ -4752,7 +4793,17 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 			}
 		}
 		if (r < 0)
-			return TRUE;
+		{
+			// Cache full: evict the stalest heartbeat instead of dropping
+			// every new remote member forever (slots were never freed).
+			r = 0;
+			for (i = 1; i < PARTY_REMOTE_MAX; i++)
+			{
+				if (prem_time[i] < prem_time[r])
+					r = i;
+			}
+			prem_name[r] = "";
+		}
 		lvl = stof(Social_Part(info, 1));
 		hp = stof(Social_Part(info, 2));
 		maxhp = stof(Social_Part(info, 3));
@@ -4818,6 +4869,19 @@ float(string from, string cmd, string info) Party_ClusterEvent =
 		else
 			text = sprintf("^7Party invitation sent to ^5%s^7.", e.loginname);
 		clusterevent("", e.loginname, "tr_pinvres", strcat(from, ":", text));
+		return TRUE;
+	}
+
+	// Inviter logged out on another node: withdraw their pending invite here.
+	if (cmd == "tr_pinvwd")
+	{
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (!Social_SameName(e.pinvite_from, from))
+				continue;
+			Party_ClearInvite(e);
+			Social_Notify(e, sprintf("^3%s logged out; their party invitation was withdrawn.", from));
+		}
 		return TRUE;
 	}
 

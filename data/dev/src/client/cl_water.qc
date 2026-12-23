@@ -100,9 +100,13 @@ void() Water_Init =
 	registercvar("tremor_water_rough", "0");
 	registercvar("tremor_water_wave", "0.12"); // wave energy from wind/rain/storm, 0..1
 	registercvar("tremor_water_refl", "0"); // skybox reflection weight, Medium/High (0 until ready)
-	registercvar("tremor_water_alpha", "0.6");
-	registercvar("tremor_water_sparkle", "1"); // distant glints (High): 0 off, 1 default, 2 strong
-	registercvar("tremor_water_bands", "1"); // Sunshine distance bands: 0 off, 1 default, 2 strong
+	// 2-arg registercvar can create an EMPTY cvar (see Grass_Cvar); force defaults
+	registercvar("tremor_water_alpha", "0.6", 0);
+	if (cvar_string("tremor_water_alpha") == "") cvar_set("tremor_water_alpha", "0.6");
+	registercvar("tremor_water_sparkle", "1", 0); // distant glints (High): 0 off, 1 default, 2 strong
+	if (cvar_string("tremor_water_sparkle") == "") cvar_set("tremor_water_sparkle", "1");
+	registercvar("tremor_water_bands", "1", 0); // Sunshine distance bands: 0 off, 1 default, 2 strong
+	if (cvar_string("tremor_water_bands") == "") cvar_set("tremor_water_bands", "1");
 	registercvar("tremor_underwater", "1"); // underwater screen effect: 0 off, 1 default, 2 strong
 	registercvar("tremor_underwater_amt", "0"); // eased 0..1, fed by Underwater_Draw
 	registercvar("tremor_underwater_aspect", "1.777"); // width/height, for the vignette

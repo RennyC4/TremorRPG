@@ -102,8 +102,30 @@ float() Player_WeaponChangeBlocked =
 	return FALSE;
 };
 
+// TRUE when gear must not change hands right now: dead, staggered, or
+// mid-cast. Applies to every slot, not just weapons (armor/ring swaps
+// mid-cast/stagger were instant). Prints the reason.
+float() Player_EquipChangeBlocked =
+{
+	if (self.health <= 0 || self.deadflag != DEAD_NO)
+		return TRUE;
+	if (self.stagger_finished > time)
+	{
+		sprint(self, PRINT_HIGH, "You can't change gear while staggered\n");
+		return TRUE;
+	}
+	if (self.spellani_finished > time)
+	{
+		sprint(self, PRINT_HIGH, "You can't change gear while casting\n");
+		return TRUE;
+	}
+	return FALSE;
+};
+
 void(string itemname, float id) Player_EquipItem =
 {
+	if (Player_EquipChangeBlocked())
+		return;
 	string fix_itemname = string_tolower(string_remove_spaces(itemname));
 	string readfile = strcat("itm/", fix_itemname, ".txt");
 
@@ -656,6 +678,11 @@ void(float ignore_switch_cooldown) Player_UnequipMainhand =
         return;
     }
 
+    if (!ignore_switch_cooldown) // nested: && doesn't short-circuit, cleanup must stay silent
+    {
+        if (Player_EquipChangeBlocked())
+            return;
+    }
     if (Player_WeaponChangeBlocked()) // not while fishing
         return;
 
@@ -720,6 +747,8 @@ void() CSEv_User_UnequipOffhand_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.weapon_switch_finished > time)
 		return;
 	if (self.off_hand == "Empty")
@@ -749,6 +778,8 @@ void() CSEv_User_UnequipArmor_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.armorname == "Plain Clothes")
 	{
 		sprint(self, PRINT_HIGH, "Armor is unequipped already\n");
@@ -772,6 +803,8 @@ void() CSEv_User_UnequipArmor_ =
 void() CSEv_User_UnequipHelmet_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
+	if (Player_EquipChangeBlocked())
 		return;
 	if (self.helmetname == "None")
 	{
@@ -797,6 +830,8 @@ void() CSEv_User_UnequipGreaves_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.greavesname == "None" || self.greavesname == "")
 	{
 		sprint(self, PRINT_HIGH, "Greaves are unequipped already\n");
@@ -817,6 +852,8 @@ void() CSEv_User_UnequipGreaves_ =
 void() CSEv_User_UnequipCape_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
+	if (Player_EquipChangeBlocked())
 		return;
 	if (self.capename == "None" || self.capename == "")
 	{
@@ -839,6 +876,8 @@ void() CSEv_User_UnequipBoots_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.bootsname == "None" || self.bootsname == "")
 	{
 		sprint(self, PRINT_HIGH, "Boots are unequipped already\n");
@@ -860,6 +899,8 @@ void() CSEv_User_UnequipShoulders_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.shouldersname == "None" || self.shouldersname == "")
 	{
 		sprint(self, PRINT_HIGH, "Shoulders are unequipped already\n");
@@ -880,6 +921,8 @@ void() CSEv_User_UnequipShoulders_ =
 void() CSEv_User_UnequipGloves_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
+	if (Player_EquipChangeBlocked())
 		return;
 	if (self.glovesname == "None" || self.glovesname == "")
 	{
@@ -903,6 +946,8 @@ void() CSEv_User_UnequipRing1_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.ring1name == "None" || self.ring1name == "")
 	{
 		sprint(self, PRINT_HIGH, "Ring 1 is unequipped already\n");
@@ -924,6 +969,8 @@ void() CSEv_User_UnequipRing2_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
 		return;
+	if (Player_EquipChangeBlocked())
+		return;
 	if (self.ring2name == "None" || self.ring2name == "")
 	{
 		sprint(self, PRINT_HIGH, "Ring 2 is unequipped already\n");
@@ -944,6 +991,8 @@ void() CSEv_User_UnequipRing2_ =
 void() CSEv_User_UnequipNecklace_ =
 {
 	if (!self.loggedin) // character select / login screen: no character to unequip from
+		return;
+	if (Player_EquipChangeBlocked())
 		return;
 	if (self.necklacename == "None" || self.necklacename == "")
 	{

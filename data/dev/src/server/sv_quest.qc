@@ -299,16 +299,20 @@ void(entity q, string value) Quest_AddObjective =
 	//
 
 	p1 = strstrofs(value, ",", 0);
-	if (p1 < 0)
-		return;
-
-	p2 = strstrofs(value, ",", p1 + 1);
-	if (p2 < 0)
-		return;
-
-	p3 = strstrofs(value, ",", p2 + 1);
+	p2 = -1;
+	p3 = -1;
+	if (p1 >= 0)
+		p2 = strstrofs(value, ",", p1 + 1);
+	if (p2 >= 0)
+		p3 = strstrofs(value, ",", p2 + 1);
 	if (p3 < 0)
+	{
+		// Malformed objective: quest must not complete without it.
+		dprint(sprintf("^1Quest %s (%s): malformed objective, disabling quest: %s\n",
+			q.quest_id, q.quest_filename, value));
+		q.quest_invalid = TRUE;
 		return;
+	}
 
 	//
 	// Split fields
@@ -343,6 +347,13 @@ void(entity q, string value) Quest_AddObjective =
 
 	obj = spawn();
 
+	if (type == "" || target == "" || stof(count) <= 0)
+	{
+		dprint(sprintf("^1Quest %s (%s): bad objective fields, disabling quest: %s\n",
+			q.quest_id, q.quest_filename, value));
+		q.quest_invalid = TRUE;
+		return;
+	}
 	obj.objective_type = strtolower(type);
 	obj.objective_target = strtolower(target);
 	obj.objective_count = stof(count);
@@ -683,6 +694,11 @@ void() Quest_LoadAll =
 		// reference, and never appear in an NPC's list.
 		//
 
+		if (!q.quest_invalid && Quest_Find(q.quest_id))
+		{
+			dprint(sprintf("^1Duplicate quest id %s, skipped:^7 %s\n", q.quest_id, filename));
+			q.quest_invalid = TRUE;
+		}
 		if (q.quest_invalid)
 		{
 			dprint(sprintf("^1Invalid quest file, skipped:^7 %s\n", filename));
@@ -709,6 +725,32 @@ void() Quest_LoadAll =
 		if (q.next_quest != "" && !Quest_Find(q.next_quest))
 			dprint(sprintf("^3Quest %s: next=%s does not exist (chain stops here)\n", q.quest_id, q.next_quest));
 	}
+
+	// requires= pointing nowhere silently never offers the quest: drop it
+	// (iterate: dropping one can dangle another's requires).
+	{
+		float dropped = TRUE;
+		while (dropped)
+		{
+			dropped = FALSE;
+			entity prev = world;
+			for (q = quest_list; q; q = q.quest_next)
+			{
+				if (q.required_quest != "" && !Quest_Find(q.required_quest))
+				{
+					dprint(sprintf("^1Quest %s: requires=%s does not exist, disabling quest\n", q.quest_id, q.required_quest));
+					if (prev)
+						prev.quest_next = q.quest_next;
+					else
+						quest_list = q.quest_next;
+					q.quest_invalid = TRUE;
+					dropped = TRUE;
+					break;
+				}
+				prev = q;
+			}
+		}
+	}
 };
 
 //
@@ -728,6 +770,7 @@ void(entity q, string filename) Quest_Load =
 	if (f < 0)
 	{
 		dprint(sprintf("^1Quest_Load: Unable to open %s\n", filename));
+		q.quest_invalid = TRUE; // no phantom definition in quest_list
 		return;
 	}
 

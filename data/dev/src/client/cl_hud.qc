@@ -3,6 +3,7 @@
 //
 
 float cl_helmet_toggle_finished;
+.float nametag_los; // cached name-tag line-of-sight (staggered traces)
 float doll_summary_seen_frame; // framecount UI_DrawPlayerSummary last drew (fresh-entry reset)
 
 vector inventory_scroll_offset;
@@ -567,6 +568,18 @@ void() Draw_NameTag_ChatBubble =
     {
         if (vlen(b.origin - vPlayerOrigin) > 1250) continue;
         if (b.modelindex == 0 || b.netname == "") continue;
+        // LOS: no name tags through walls (PvP position leak), like markers.
+        // Stagger traces by entnum so only a slice runs each frame; cache on ent.
+        if (b.entnum != player_localentnum)
+        {
+            if ((floor(time * 20) + b.entnum) % 4 == 0)
+            {
+                traceline(vPlayerOrigin + [0,0,48], b.origin + [0,0,48], TRUE, world);
+                b.nametag_los = (trace_fraction >= 1);
+            }
+            if (!b.nametag_los)
+                continue;
+        }
 
         // Smoothed draw position
         vector drawPos;

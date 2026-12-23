@@ -374,6 +374,7 @@ noref void() CSQC_WorldLoaded =
 	DayNight_Init(); // smooth day / night from the server's clock (cl_daynight.qc)
 	SkyOrb_Init(); // sun and moon in the sky, following the clock (cl_sky.qc)
 	Birds_Init(); // birds in the overworld sky, client only (cl_birds.qc)
+	Townfolk_Reset(); // drop stale local town folk/ravens/dogs (cl_townfolk.qc)
 };
 
 // timeofday_received, DayNight_ApplyLight and CSQC_DayNight_Update are in cl_daynight.qc
@@ -1466,6 +1467,7 @@ void() CSQC_Parse_Event =
 			quest_expected = MAX_QUESTS;
 
 		quest_count = 0;
+		quest_description_requested = ""; // descriptions cleared below, allow re-request
 
 		//
 		// Clear old quests
@@ -1475,7 +1477,7 @@ void() CSQC_Parse_Event =
 		{
 			quest_log[h].id = "";
 			quest_log[h].name = "";
-			//quest_log[h].description = ""; // crashes, needs it's own packet
+			quest_log[h].description = ""; // stale desc from previous slot occupant; re-requested on view
 
 			quest_log[h].objective_count = 0;
 

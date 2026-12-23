@@ -1389,7 +1389,7 @@ void(vector cam) Birds_Draw =
 	bird_last = cltime;
 	debug = (autocvar_tremor_birds_debug > 0);
 
-	Bird_ScanObstacles();
+	// obstacle scan deferred until activity known (no night scanning)
 
 	// camera and how big things look
 	bird_cam = cam;
@@ -1420,6 +1420,8 @@ void(vector cam) Birds_Draw =
 		wx = 1;
 		bird_leave = FALSE;
 	}
+	if (act >= 0.05 || bird_any)
+		Bird_ScanObstacles(); // skip the 96-ent scan all night
 
 	// flocks: move, and remove the ones that are done
 	active = 0;

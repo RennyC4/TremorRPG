@@ -532,6 +532,27 @@ void(entity p) Renown_Do =
         return;
     if (p.level < RENOWN_MIN_LEVEL)
         return;
+    // No mid-fight / mid-cast / dungeon Renown: it full-heals and resets
+    // stats, so it was a combat escape and a dungeon reset button.
+    if (p.incombat && p.incombat_finished > time)
+    {
+        sprint(p, PRINT_HIGH, "You can't Renown in combat\n");
+        return;
+    }
+    if (p.spellani_finished > time || p.fishcast_finished > time || p.fishing_finished > time)
+    {
+        sprint(p, PRINT_HIGH, "You can't Renown while casting or fishing\n");
+        return;
+    }
+    {
+        string mdl = world.model;
+        float len = strlen(mdl);
+        if (!(len >= 3 && substring(mdl, len - 3, 3) == "hmp"))
+        {
+            sprint(p, PRINT_HIGH, "You can only Renown in the overworld\n");
+            return;
+        }
+    }
 
     // All point-bought skills back to 0 (job skills untouched)
     p.skill_unarmed = 0;
@@ -564,6 +585,18 @@ void(entity p) Renown_Do =
     p.max_mana = 25;
     p.mana = 25;
     p.stamina = 100;
+    // Potion pools were sized off level-100 maxes; clear them and any cast.
+    p.healthpot_heal_remaining = 0;
+    p.healthpot_heal_rate = 0;
+    p.healthpot_finished = 0;
+    p.healthpot_buff_finished = 0;
+    p.manapot_heal_remaining = 0;
+    p.manapot_heal_rate = 0;
+    p.manapot_finished = 0;
+    p.manapot_buff_finished = 0;
+    p.potion_use_finished = 0;
+    p.spellani_finished = 0;
+    p.cancast_finished = 0;
 
     p.renown += 1;
 
