@@ -3192,7 +3192,7 @@ void() User_SkillsScreen =
 	// hotbar from here too. A drag left over from the last time the screen was open is dropped.
 	if (invdrag_seen < framecount - 1)
 		InvDrag_Reset();
-	invdrag_enabled = TRUE;
+	invdrag_enabled = !renown_confirm; // modal: no drags behind the confirm
 
 	// =========================================================
 	// MAIN WINDOW
@@ -3266,7 +3266,7 @@ void() User_SkillsScreen =
 		// SPEND SKILL POINT BUTTON
 		// =====================================================
 
-		if (atbonfire && skillpoints > 0 && !is_passive)
+		if (!renown_confirm && atbonfire && skillpoints > 0 && !is_passive) // modal: SUI clicks hit every overlapping element, a dim alone blocks nothing
 		{
 			sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 
@@ -3302,7 +3302,7 @@ void() User_SkillsScreen =
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		vector renown_btn_size = [UI(90), UI(16)];
 		vector renown_btn_pos = [(UI(250) - renown_btn_size_x) * 0.5, UI(258)];
-		if (level >= RENOWN_MIN_LEVEL)
+		if (level >= RENOWN_MIN_LEVEL && !renown_confirm)
 		{
 			if (my_button("renown", renown_btn_pos, renown_btn_size, "^3Renown", "Start over stronger: level and skills reset, Renown +1"))
 			{
@@ -3326,7 +3326,7 @@ void() User_SkillsScreen =
 	sui_pop_frame();
 
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
-	if (my_button("close", [0, 0], [UI(15), UI(15)], "X", ""))
+	if (!renown_confirm && my_button("close", [0, 0], [UI(15), UI(15)], "X", ""))
 	{
 		renown_confirm = FALSE; // don't reopen the dialog if the screen is opened again
 		sendevent("ShutDownMenus", "");

@@ -171,7 +171,7 @@ void() User_QuestLogScreen =
 		if (q == quest_selected)
 			sui_fill(row-[UI(2),UI(1)], [UI(140),UI(13)], '0.35 0.3 0', 0.5, 0);
 
-		my_button(strcat("quest_",ftos(q)), row, [UI(140),UI(12)], strcat(color,quest_log[q].name), "") ? quest_selected = q : 0;
+		(!quest_abandon_confirm && my_button(strcat("quest_",ftos(q)), row, [UI(140),UI(12)], strcat(color,quest_log[q].name), "")) ? quest_selected = q : 0; // modal: rows inert behind confirm
 
 		row_y += UI(14);
 	}
@@ -320,7 +320,7 @@ void() User_QuestLogScreen =
 		// Abandon Quest
 		//
 
-		if (quest_log[q].status == QUEST_ACTIVE)
+		if (quest_log[q].status == QUEST_ACTIVE && !quest_abandon_confirm)
 			my_button("abandon_quest", [UI(80), detail_size_y - UI(25)], [UI(100), UI(16)], "^1Abandon", "") ? (quest_abandon_confirm = TRUE, quest_abandon_index = q, quest_abandon_id = quest_log[q].id) : 0;
 	}
 
@@ -331,6 +331,11 @@ void() User_QuestLogScreen =
 		vector confirm_pos = [UI(100), UI(100)];
 		vector confirm_size = [UI(250), UI(100)];
 
+		// Dim the log behind the dialog. The dim alone blocks nothing (SUI
+		// clicks hit every overlapping element); row/abandon/close are gated
+		// on !quest_abandon_confirm, which is what makes this modal.
+		sui_set_align([SUI_ALIGN_START,SUI_ALIGN_START]);
+		sui_fill([0,0], [UI(450), UI(325)], '0 0 0', 0.4, 0);
 		sui_push_frame(confirm_pos, confirm_size);
 
 		sui_fill([0,0], confirm_size, MENU_BG_DARK, 0.9, 0);
@@ -362,7 +367,7 @@ void() User_QuestLogScreen =
     //
 
     sui_set_align([SUI_ALIGN_END,SUI_ALIGN_START]);
-	if (my_button("close", [0,0], [UI(15),UI(15)], "X", ""))
+	if (!quest_abandon_confirm && my_button("close", [0,0], [UI(15),UI(15)], "X", ""))
 	{
 		quest_description_requested = "";
 		sendevent("ShutDownMenus","");

@@ -114,7 +114,17 @@ float(string itemname) ItemCache_Index =
 		string val = Item_Value(line);
 
 		if (k == "price")
-			itemcache_price[idx] = stof(val);
+		{
+			float price = stof(val);
+			// Reject NaN/inf/negative: a poisoned price mints or NaNs gold.
+			// !(price >= 0) catches NaN; upper bound catches inf.
+			if (!(price >= 0) || price > 1000000000)
+			{
+				dprint(sprintf("^1ItemCache: invalid price '%s' in itm/%s.txt, using 0\n", val, key));
+				price = 0;
+			}
+			itemcache_price[idx] = price;
+		}
 		else if (k == "name")
 			itemcache_name[idx] = val;
 		else if (k == "attack_type")
@@ -255,9 +265,18 @@ void(string npcname) VendorCache_Load =
 			reason = "truncated (fewer name/price lines than the item count)";
 			break;
 		}
+		float price = stof(line);
+		// Reject NaN/inf/negative stock prices (negative is the
+		// "not sold here" sentinel and would poison sell-cap math)
+		if (!(price >= 0) || price > 1000000000)
+		{
+			failed = TRUE;
+			reason = "invalid (negative/NaN/inf) stock price";
+			break;
+		}
 		vendorcache_npc[vendorcache_count] = npcname;
 		vendorcache_item[vendorcache_count] = name;
-		vendorcache_price[vendorcache_count] = stof(line);
+		vendorcache_price[vendorcache_count] = price;
 		vendorcache_count++;
 	}
 	fclose(f);

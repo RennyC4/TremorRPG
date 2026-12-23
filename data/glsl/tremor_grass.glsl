@@ -281,6 +281,22 @@ void main ()
 	float tip = v_colour.z;
 	vec2 aw = e_origin.xy + anchor;			// exact (1/16 unit steps, origin in GRASS_TILE steps)
 
+	// Distance first: past the fade the tuft is culled below anyway
+	// (scale = fade * ... < 0.05), so don't pay the mask fetch, preview
+	// strokes, hashes or noise for it. Debug mode overrides scale, so it
+	// keeps the full path.
+	float dist = length(anchor - e_eyepos.xy);
+	float maxd = clamp(cvar_tremor_grass_distance, 64.0, GRASS_MAXDIST);
+	float fade = 1.0 - smoothstep(maxd * 0.7, maxd, dist);
+	if (fade <= 0.0 && cvar_tremor_grass_debug <= 0.5)
+	{
+		tc = v_texcoord;
+		gdata = vec4(tip, 0.0, 0.0, 0.0);
+		gdry = 0.0;
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);	// clipped, same as the keep/scale cull below
+		return;
+	}
+
 	vec4 m = grass_mask(aw);
 	if (cvar_tremor_grass_preview > 0.5)
 	{	// CSAddon live preview: apply brush strokes over the baked mask, in order.
@@ -351,9 +367,6 @@ void main ()
 	float r2 = grass_hash(aw + vec2(37.0, 17.0));
 	float patches = grass_noise(aw * (1.0 / 380.0));
 
-	float dist = length(anchor - e_eyepos.xy);
-	float maxd = clamp(cvar_tremor_grass_distance, 64.0, GRASS_MAXDIST);
-	float fade = 1.0 - smoothstep(maxd * 0.7, maxd, dist);
 
 	// far ring drawn (cl_grass.qc draws it exactly when the distance is past GRASS_NEARDIST): blend towards
 	// its thinner, bigger tufts. Tufts it doesn't have are gone by GRASS_LOD1, before the near field ends.

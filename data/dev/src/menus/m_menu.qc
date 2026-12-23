@@ -130,6 +130,18 @@ void(vector pos, vector size, vector minmaxsteps, string cvar_s, string name, st
 	if (current != old) cvar_set(cvar_s, ftos(current));
 };
 
+// cvar_slider + seta on change, so the value survives a crash / window-X
+// (plain cvar_set only persists via the Quit cfg_save). Same pattern as
+// settings_grassdistance / settings_framerate below.
+void(vector pos, vector size, vector minmaxsteps, string cvar_s, string name, string format) settings_slider_seta =
+{
+	float old = cvar(cvar_s);
+	cvar_slider(pos, size, minmaxsteps, cvar_s, name, format);
+	float now = cvar(cvar_s);
+	if (now != old)
+		localcmd(sprintf("seta %s %.3f\n", cvar_s, now));
+};
+
 struct name_command {
 	string name;
 	string command;
@@ -207,18 +219,18 @@ string autocvar_gl_texturemode;
 void() settings_texturefilter =
 {
 	if (autocvar_gl_texturemode == "nll")
-		localcmd ("gl_texturemode lll\n");
+		localcmd ("seta gl_texturemode lll\n");
 	else
-		localcmd ("gl_texturemode nll\n");
+		localcmd ("seta gl_texturemode nll\n");
 };
 
 string autocvar_tremor_lighting;
 void() settings_lighting =
 {
 	if (autocvar_tremor_lighting == "simple")
-		localcmd ("tremor_lighting full\n");
+		localcmd ("seta tremor_lighting full\n");
 	else
-		localcmd ("tremor_lighting simple\n");
+		localcmd ("seta tremor_lighting simple\n");
 };
 
 // Water Detail: tremor_water_detail 0 Low / 1 Medium (shore foam) / 2 High (wakes, refraction)
@@ -293,11 +305,11 @@ string autocvar_tremor_minimap;
 void() settings_minimap =
 {
 	if (autocvar_tremor_minimap == "off" || autocvar_tremor_minimap == "")
-		localcmd ("tremor_minimap on\n");
+		localcmd ("seta tremor_minimap on\n");
 	else if (autocvar_tremor_minimap == "on")
-		localcmd ("tremor_minimap full\n");
+		localcmd ("seta tremor_minimap full\n");
 	else
-		localcmd ("tremor_minimap off\n");
+		localcmd ("seta tremor_minimap off\n");
 };
 
 // Voice Chat: tremor_voicechat 1 on (default) / 0 entirely off (hear no one, no one
@@ -650,6 +662,7 @@ float ar_state; // 0 idle, 1 waiting to retry, 2 reconnect issued
 float ar_was_active;
 float ar_attempt;
 float ar_next_time;
+float ar_deadline; // state 2 give-up time: engine retries "connecting" forever otherwise
 string ar_server;
 float ar_toggle_finished;
 
@@ -690,6 +703,7 @@ void() AutoReconnect_Schedule =
 	if (ar_attempt > 8)
 	{
 		ar_state = 0;
+		cvar_set("tremor_autoreconnect_login", "0");
 		print("^1Auto-reconnect: giving up after 8 attempts.\n");
 		return;
 	}
@@ -725,11 +739,29 @@ void() AutoReconnect_Update =
 				}
 		ar_state = 0;
 		ar_attempt = 0;
+		if (autocvar_tremor_no_autoreconnect != 0)
+			cvar_set("tremor_no_autoreconnect", "0"); // stale one-shot: we're connected again
 		return;
 	}
 
 	if (constate == "connecting")
-		return; // initial connect, cluster transfer, or engine retrying
+	{
+		// Our issued reconnect: the engine retries the connect packet
+		// forever while the server is down, so cap it at 60s, then stop
+		// and clear the one-shot flags so they can't fire on a later,
+		// unrelated session. Initial connects / cluster transfers have
+		// ar_state 0 and are untouched.
+		if (ar_state == 2 && time >= ar_deadline)
+		{
+			ar_state = 0;
+			ar_attempt = 0;
+			cvar_set("tremor_autoreconnect_login", "0");
+			cvar_set("tremor_no_autoreconnect", "1");
+			localcmd("disconnect\n");
+			print("^1Auto-reconnect: server still unreachable after 60 seconds, giving up.\n");
+		}
+		return;
+	}
 
 	// disconnected
 	if (ar_state == 1)
@@ -737,6 +769,7 @@ void() AutoReconnect_Update =
 		if (time >= ar_next_time)
 		{
 			ar_state = 2;
+			ar_deadline = time + 60;
 			cvar_set("tremor_autoreconnect_login", "1");
 			localcmd("reconnect\n");
 			m_toggle(0);
@@ -831,9 +864,9 @@ void() settings_menu =
 	float ypos = 24;
 	float width = size_x * 0.5 - 8 * 2;
 
-	cvar_slider([xpos, ypos], [width, 28], [0, 1], "volume", "Volume", "%.2f");
+	settings_slider_seta([xpos, ypos], [width, 28], [0, 1], "volume", "Volume", "%.2f");
 	ypos += 27;
-	cvar_slider([xpos, ypos], [width, 28], [0, 1], "musicvolume", "Music Volume", "%.2f");
+	settings_slider_seta([xpos, ypos], [width, 28], [0, 1], "musicvolume", "Music Volume", "%.2f");
 	ypos += 27;
 
 	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Video", MENU_TEXT_1, 1, 0);
@@ -897,7 +930,7 @@ void() settings_menu =
 	bind_list("bindlist", [xpos, ypos], [width, 96], binds_scroll);
 	ypos += 96 + 6;
 
-	cvar_slider([xpos, ypos], [width, 28], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
+	settings_slider_seta([xpos, ypos], [width, 28], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
 	ypos += 32;
 
 	// Voice Chat on/off checkbox, modelled on the Show Helmet checkbox (cl_hud.qc):

@@ -1363,7 +1363,7 @@ void() Social_DrawBuffs =
 		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic("rain"), "buff_rain",
 			strcat("^4Rainy Weather\n",
 				"^7Fish bite more often while it rains.\n",
-				sprintf("^7+%g%% fishing catch chance", FISHING_RAIN_BONUS * 100)));
+				sprintf("^7Fish are %g%% likelier to bite", FISHING_RAIN_BONUS * 100))); // relative x1.05 server-side, not +5 points
 		y = y + size_y + gap;
 	}
 	if (food_active)
@@ -1461,7 +1461,7 @@ void() Social_DrawBuffs =
 
 		Social_DrawBuffIcon(fipos, size, Icon_SpellPic("fireball"), "buff_onfire",
 			strcat("^1On Fire\n",
-				"^7You are burning — 3 damage per second.\n",
+				"^7You are burning - damage every second,\n^7scaling with the caster's Offensive Magic.\n",
 				"^7", fdur, " seconds remaining"));
 
 		// Remaining time under the icon, like the duration on a WoW buff
@@ -1672,7 +1672,7 @@ void(vector wsize) Social_DrawGuild =
 		}
 		if (Social_FriendIndex(social_gm_name[selidx]) < 0)
 		{
-			if (!Social_SameName(social_gm_name[selidx], LOGIN_NAME))
+			if (!Social_SameName(social_gm_name[selidx], Social_LocalName())) // character name, LOGIN_NAME is the account
 			{
 				if (my_button("soc_gm_friend", [x, y], [UI(80), UI(16)], "Add Friend", ""))
 					sendevent("SocialAddFriend", "s", social_gm_name[selidx]);
@@ -3133,7 +3133,9 @@ void(float player_menu) Social_DrawOverlays =
 	if (getstatf(STAT_HEALTH) <= 0)
 		return;
 
-	if (player_menu != MENU_SOCIAL)
+	// Guild invite floats over every screen/tab except the Guild tab
+	// itself, which already shows the in-tab copy (Social_DrawNoGuild).
+	if (player_menu != MENU_SOCIAL || social_tab != SOCIAL_TAB_GUILD)
 	{
 		if (Social_InvitePending())
 			Social_DrawInviteDialog(player_menu);

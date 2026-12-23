@@ -340,8 +340,8 @@ void(string itemname, float count) Shop_SellItems =
 
 	Client_PlaySound(self, "menu/menu_buysell.wav"); // sound
 
-	// Latern check
-	if (itemname == "Lantern" && self.lantern)
+	// Lantern check: only extinguish when the whole stack is gone
+	if (itemname == "Lantern" && self.lantern && have - count <= 0)
 	{
 		self.effects &= ~EF_BRIGHTLIGHT;
 		self.lantern = FALSE;
@@ -485,6 +485,12 @@ float(entity targ, string itemname, float count) AddToInventory =
 	if (itemname == "" || itemname == "Unarmed" || itemname == "Empty" || itemname == "None")
 		return FALSE; // that'd be silly
 
+	// Count must be finite, whole and >= 0 (0 allowed: NPC stock lists).
+	// !(count >= 0) also rejects NaN; the upper bound rejects inf.
+	if (!(count >= 0) || count > 1000000)
+		return FALSE;
+	count = floor(count);
+
     // first see if item already exists, then add it
     for (i = 0; i < targ.inv_count; i++)
     {
@@ -493,7 +499,8 @@ float(entity targ, string itemname, float count) AddToInventory =
 			targ.inventory_count[i] += count;
 			targ.inv_dirty = TRUE;
 			Hotbar_MarkDirtyIfBound(targ, itemname); // only if bound (sv_hotbar.qc)
-			Quest_Event(targ, "collect", strtolower(itemname), count); // stacking onto an existing item counts as collecting too
+			if (count > 0)
+				Quest_Event(targ, "collect", strtolower(itemname), count); // stacking onto an existing item counts as collecting too
 			return TRUE;
 		}
     }
@@ -507,7 +514,8 @@ float(entity targ, string itemname, float count) AddToInventory =
         return FALSE;
     }
 
-	Quest_Event(targ, "collect", strtolower(itemname), count); // a fresh stack credits the full count picked up, like the stacking path above
+	if (count > 0)
+		Quest_Event(targ, "collect", strtolower(itemname), count); // a fresh stack credits the full count picked up, like the stacking path above
 
 	targ.inventory[targ.inv_count] = itemname;
 	targ.inventory_count[targ.inv_count] = count;
@@ -522,12 +530,25 @@ void(entity player, string itemname, float count) RemoveFromInventory =
 {
     float i;
 
+    // Count must be finite, whole and >= 0 (0 = no-op). !(count >= 0)
+    // also rejects NaN; the upper bound rejects inf.
+    if (!(count >= 0) || count > 1000000)
+        return;
+    count = floor(count);
+    if (count == 0)
+        return;
+
     for (i = 0; i < player.inv_count; i++)
     {
         if (player.inventory[i] == itemname)
         {
             player.inv_dirty = TRUE;
             Hotbar_MarkDirtyIfBound(player, itemname); // only if bound (sv_hotbar.qc)
+            // Clamp to holdings; a corrupt (NaN/negative) stack reads as 0
+            if (!(player.inventory_count[i] >= 0))
+                player.inventory_count[i] = 0;
+            if (count > player.inventory_count[i])
+                count = player.inventory_count[i];
             player.inventory_count[i] -= count;
             if (player.inventory_count[i] <= 0)
             {
@@ -672,8 +693,8 @@ void(string itemname) CSEv_DropItem_s =
 	string eventlog_print = strcat("Dropped ", ftos(dropcount), " ", itemname, "\n");
 	EventLog(self, eventlog_print);
 
-	// Lantern check
-	if (!strcmp(itemname, "Lantern") && self.lantern)
+	// Lantern check: only extinguish when the whole stack is gone
+	if (!strcmp(itemname, "Lantern") && self.lantern && GetItemCount(self, itemname) - dropcount <= 0)
 	{
 		self.effects &= ~EF_BRIGHTLIGHT;
 		self.lantern = FALSE;

@@ -1029,7 +1029,7 @@ void() User_NPCBuySell =
 		}
 	}
 
-	Shop_Panel(lpos, psize, strcat("^2", LOGIN_NAME, "^7's bags"));
+	Shop_Panel(lpos, psize, strcat("^2", Social_LocalName() != "" ? Social_LocalName() : LOGIN_NAME, "^7's bags")); // character name; LOGIN_NAME is the account
 	if (!n)
 		Social_Text(lpos + [UI(8), UI(24)], "^8Your bags are empty.");
 

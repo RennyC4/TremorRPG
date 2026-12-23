@@ -79,14 +79,16 @@ string(string text) Chat_Clean =
 // May p send a chat line now? Says why not. Counts towards the flood limit.
 float(entity p) Chat_CanTalk =
 {
-	if (stof(infokey(p, INFOKEY_P_ISMUTED)) > 0) // the server's "mute" penalty
-	{
-		Social_Notify(p, "^xFF0You are muted.");
-		return FALSE;
-	}
+	// Flood check first, so rejection notifies (muted etc.) are not an
+	// unflooded amplification path.
 	if (CheckChatFlood(p))
 	{
 		Social_Notify(p, "^1Spam limit reached, please wait.");
+		return FALSE;
+	}
+	if (stof(infokey(p, INFOKEY_P_ISMUTED)) > 0) // the server's "mute" penalty
+	{
+		Social_Notify(p, "^xFF0You are muted.");
 		return FALSE;
 	}
 	return TRUE;
@@ -192,6 +194,10 @@ void(float ctype, string text) CSEv_Chat_fs =
 		return;
 	}
 
+	// Flood/mute gate before guild rejection notifies (amplification)
+	if (!Chat_CanTalk(self))
+		return;
+
 	if (ctype == CHATTYPE_GUILD || ctype == CHATTYPE_OFFICER)
 	{
 		if (self.guildname == "")
@@ -208,9 +214,6 @@ void(float ctype, string text) CSEv_Chat_fs =
 			}
 		}
 	}
-
-	if (!Chat_CanTalk(self))
-		return;
 
 	if (ctype == CHATTYPE_SAY)
 	{

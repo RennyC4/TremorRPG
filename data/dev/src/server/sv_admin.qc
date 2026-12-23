@@ -273,13 +273,15 @@ float(entity admin, string text) Admin_HandleChat =
 	// /kick
 	if (lower == "/kick" || substring(lower, 0, 6) == "/kick ")
 	{
+		// Flood check first: Admin_IsAdmin re-reads admins.txt, and the
+		// rejection notify must not be an unflooded amplification path.
+		if (CheckChatFlood(admin))
+			return TRUE;
 		if (!Admin_IsAdmin(admin.loginname))
 		{
 			Social_Notify(admin, "^1You are not an admin.");
 			return TRUE;
 		}
-		if (CheckChatFlood(admin))
-			return TRUE;
 		if (lower == "/kick")
 		{
 			Social_Notify(admin, "^xFF0Usage: /kick <name> [reason]");
@@ -302,13 +304,15 @@ float(entity admin, string text) Admin_HandleChat =
 	// /ban
 	if (lower == "/ban" || substring(lower, 0, 5) == "/ban ")
 	{
+		// Flood check first: Admin_IsAdmin re-reads admins.txt, and the
+		// rejection notify must not be an unflooded amplification path.
+		if (CheckChatFlood(admin))
+			return TRUE;
 		if (!Admin_IsAdmin(admin.loginname))
 		{
 			Social_Notify(admin, "^1You are not an admin.");
 			return TRUE;
 		}
-		if (CheckChatFlood(admin))
-			return TRUE;
 		if (lower == "/ban")
 		{
 			Social_Notify(admin, "^xFF0Usage: /ban <name> [reason]");
@@ -354,13 +358,15 @@ float(entity admin, string text) Admin_HandleChat =
 	// /unban
 	if (lower == "/unban" || substring(lower, 0, 7) == "/unban ")
 	{
+		// Flood check first: Admin_IsAdmin re-reads admins.txt, and the
+		// rejection notify must not be an unflooded amplification path.
+		if (CheckChatFlood(admin))
+			return TRUE;
 		if (!Admin_IsAdmin(admin.loginname))
 		{
 			Social_Notify(admin, "^1You are not an admin.");
 			return TRUE;
 		}
-		if (CheckChatFlood(admin))
-			return TRUE;
 		if (lower == "/unban")
 		{
 			Social_Notify(admin, "^xFF0Usage: /unban <name>");

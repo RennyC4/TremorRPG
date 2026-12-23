@@ -21,6 +21,7 @@
 string holiday_name;
 float holiday_cached_day;
 float holiday_cached_mult;
+float holiday_cached_bonus; // bonus fraction the cached mult was built from
 
 string(float month, float day) Holiday_NameFor =
 {
@@ -44,14 +45,18 @@ float() Holiday_Multiplier =
 	float month = stof(strftime(TRUE, "%m"));
 	float day = stof(strftime(TRUE, "%d"));
 	float key = month * 100 + day;
-	if (key == holiday_cached_day && holiday_cached_mult > 0)
+	float bonus = bound(0, cvar("tremor_sv_holiday_bonus"), 4);
+	// Refresh the name even on a cache hit: toggling holidays off clears
+	// it, and the MOTD reads it after calling here.
+	holiday_name = Holiday_NameFor(month, day);
+	if (key == holiday_cached_day && bonus == holiday_cached_bonus && holiday_cached_mult > 0)
 		return holiday_cached_mult;
 	holiday_cached_day = key;
-	holiday_name = Holiday_NameFor(month, day);
+	holiday_cached_bonus = bonus;
 	if (holiday_name == "")
 		holiday_cached_mult = 1;
 	else
-		holiday_cached_mult = 1 + bound(0, cvar("tremor_sv_holiday_bonus"), 4);
+		holiday_cached_mult = 1 + bonus;
 	return holiday_cached_mult;
 };
 
@@ -60,10 +65,9 @@ float() Holiday_Multiplier =
 // =======================================
 void(entity targ) Player_CheckLevelUp =
 {
-    // Loop to handle multiple levels if enough XP is gained, capped per call: a huge XP jump
-    // (an inflated save, a big multiplier) used to gain every level in one frame, playing the
-    // sound, event log, particles and NPC scans once per level. Leftover XP stays as overflow
-    // and levels on the next XP gain, so no XP is lost.
+    // Loop to handle multiple levels if enough XP is gained, all the way:
+    // feedback below already fires once for the final level, so a huge XP
+    // jump no longer strands levels until the next XP gain.
     float levels = 0;
     // Hard cap 100 in-session too: load clamps level to 100 but keeps exp,
     // so levelling past 100 here re-granted +15 SP/+12 HP/+5 mana every
@@ -72,8 +76,6 @@ void(entity targ) Player_CheckLevelUp =
         return;
     while (targ.exp >= targ.exp_next && targ.level < 100)
     {
-        if (levels >= 5)
-            break;
         levels += 1;
 
         targ.level += 1;
@@ -484,10 +486,9 @@ void(float which) CSEv_User_AddSkillPoint_f =
     // Increment skill and reduce skill points. Renown bonus (2026-12-08): each point
     // is worth 1 + 0.1 per Renown (1.1 at Renown 1, 1.5 at Renown 5). The skills are
     // floats, like the job skills (+0.1 per action), so the fraction shows and feeds
-    // the combat formulas. A point spent just below the cap can land a little past
-    // it — that overshoot is the bonus working, and Save_SkillCap leaves room for it
-    // so a load doesn't trim it back (sv_saveload.qc).
-    current += 1 + 0.1 * self.renown;
+    // the combat formulas. Clamped at the effective cap: hard caps are hard,
+    // the renown bonus does not overshoot them.
+    current = min(current + 1 + 0.1 * self.renown, effective_cap);
     self.skillpoints -= 1;
 
     // Write back to the proper skill variable

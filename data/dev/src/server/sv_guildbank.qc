@@ -1175,6 +1175,17 @@ void(string itemname, float slot, float amount) CSEv_GBankWithdraw_sff =
 			amount = 2 - have;
 	}
 
+	// Tool cap, same as buying/pickup: 1 Hatchet / 1 Mining Pick total
+	if (itemname == "Hatchet" || itemname == "Mining Pick")
+	{
+		if (HasItem(self, itemname) || self.main_hand == itemname)
+		{
+			Social_Notify(self, sprintf("^1You can only carry 1 %s.", itemname));
+			return;
+		}
+		amount = 1;
+	}
+
 	if (!HasItem(self, itemname))
 	{
 		if (self.inv_count >= MAX_INVENTORY)
