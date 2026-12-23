@@ -1,4 +1,6 @@
 offer=bandit_hunt
 offer=bandit_purge
+offer=bandit_leader
 turnin=bandit_hunt
 turnin=bandit_purge
+turnin=bandit_leader
