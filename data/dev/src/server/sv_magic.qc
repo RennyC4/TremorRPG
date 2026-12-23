@@ -163,7 +163,7 @@ void(string spellname) CSEv_EquipSpell_s =
 #define FIREBALL_DOT_DURATION 5   // "On Fire" duration in seconds
 #define FIREBALL_DOT_TICK 1       // seconds between "On Fire" ticks
 #define FIREBALL_HOMING_RANGE 500 // homing only looks this far ahead of the fireball
-#define FIREBALL_COOLDOWN 2       // seconds after firing before Fireball can be cast again (M-6, 2026-12-08)
+#define FIREBALL_COOLDOWN 0       // seconds after firing before Fireball can be cast again (M-6, 2026-12-08)
 
 // Fireball projectile fields (classname "fireball")
 .float fireball_damage; // base damage (rolled power + Offensive Magic bonus, set at cast)
@@ -231,13 +231,14 @@ void(float damage, vector ang) Cast_Thorn =
 
 		if (!parry)
 		{
-			// armor calculations, armor doesn't help as much compared to melee
-			if (trace_ent.armorvalue / 3 > damage)
+			// armor: total armor / 3 (balance 2026-12-22; chest-only made spells near-true-damage vs geared players)
+			float spellarmor = (trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue) / 3;
+			if (spellarmor > damage)
 				damage = 1;
 			else
-				damage = damage - (trace_ent.armorvalue / 3);
-			// spell resist calculations
-			damage -= (trace_ent.skill_spellresist * 0.1);
+				damage = damage - spellarmor;
+			// spell resist: diminishing returns like offense (was flat 0.1/pt, floored Thorn at resist 100)
+			damage -= Skill_DamageBonus(trace_ent.skill_spellresist);
 			// blocking calculations
 			if (check_block(self, trace_ent) && trace_ent.blocking)
 				damage = damage - (trace_ent.blockvalue / 3);
@@ -396,11 +397,12 @@ void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
 {
 	// Same pipeline as Thorn (Cast_Thorn above): armor and spell resist soak some of
 	// the blast, and a blocking target soaks more. No parry: you can't parry an explosion.
-	if (targ.armorvalue / 3 > damage)
+	float spellarmor = (targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue) / 3;
+	if (spellarmor > damage)
 		damage = 1;
 	else
-		damage = damage - (targ.armorvalue / 3);
-	damage -= (targ.skill_spellresist * 0.1);
+		damage = damage - spellarmor;
+	damage -= Skill_DamageBonus(targ.skill_spellresist);
 	if (check_block(attacker, targ) && targ.blocking)
 		damage = damage - (targ.blockvalue / 3);
 
@@ -412,7 +414,7 @@ void(entity targ, entity attacker) Fireball_Ignite =
 {
 	// Light the target on fire for FIREBALL_DOT_DURATION seconds. Re-igniting refreshes
 	// the duration; it never stacks the per-tick damage.
-	targ.onfire_finished = time + FIREBALL_DOT_DURATION;
+	targ.onfire_finished = time + FIREBALL_DOT_DURATION + 0.5; // +0.5 so the t+5 tick lands (guard is <=time): full 5 ticks
 	targ.onfire_tick = time + FIREBALL_DOT_TICK; // first tick in 1s
 	// On Fire DoT scales with the caster's Offensive Magic (M-6, 2026-12-09):
 	// 3 + 0.05 per point, so at OffMag 100 the burn is 8/s (40 over 5s) instead of 3/s (15).

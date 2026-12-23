@@ -357,7 +357,7 @@ void() PlayerClimb =
 		return;
 
 	float climbcalc = 50 + (self.skill_climb * 0.35); // speed calculation
-	float stamcalc = 0.01 + (self.skill_climb * 0.0005); // stamina calculation
+	float stamcalc = max(0.05, 0.01 + (self.skill_climb * 0.0005)); // stamina interval, floored: max 20/s drain at 0 skill (was 100/s)
 
 	if (trace_ent.solid == SOLID_BSP)
 	{
@@ -1231,9 +1231,8 @@ void() WaterUpdate =
 		// and cannot drown you: drain only when actually swimming, drown
 		// only with your head under (waterlevel 3).
 		float swimming = (self.waterlevel >= 3) || !(self.flags & FL_ONGROUND);
-		// Swimming skill stretches stamina: 0 skill drains ~100/s (you
-		// barely swim), 100 skill ~4/s, 300 skill ~1.3/s.
-		float stamcalc = 0.01 + (self.skill_swim * 0.0025);
+		// Swimming skill stretches stamina: 0 skill drains 20/s, 20/s max at 0 skill, 100 skill ~4/s, 300 skill ~1.3/s.
+		float stamcalc = max(0.05, 0.01 + (self.skill_swim * 0.0025)); // floored: max 20/s drain at 0 skill (was 100/s)
 		if (swimming && self.stamina <= 0 && self.health > 0)
 		{
 			// Exhausted swimmers sink: no treading water, weak strokes.
@@ -2090,7 +2089,7 @@ void() PlayerPostThink_Game =
 		// health regeneration
 		if (self.healthregen_finished < time)
 		{
-			calc = max(60 - (self.skill_healthregen * 0.25), 1.0); // never zero or negative (Health Regen hard cap 240 would make it 0)
+			calc = max(12 - (self.skill_healthregen * 0.04375), 1.5); // balance 2026-12-22: smooth curve, no 10x cliff at cap (5/min base, 40/min at 240)
 			if (self.health < self.max_health)
 				self.health += 1;
 			else
@@ -2112,7 +2111,7 @@ void() PlayerPostThink_Game =
 	// mana regeneration
 	if (self.manaregen_finished < time)
 	{
-		calc = 60 - (self.skill_manaregen * 0.25);
+		calc = max(12 - (self.skill_manaregen * 0.04375), 1.5); // balance 2026-12-22: 5/min base, 18.5/min at 200, 40/min at 240, no cliff
 		// Companion's Blessing: +5% mana regeneration when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
 		if (Marriage_SpouseNear(self))
 			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration

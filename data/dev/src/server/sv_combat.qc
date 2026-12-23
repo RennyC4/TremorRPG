@@ -379,24 +379,27 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // calculate base damage
     float damage = ceil(random_range(self.attack_power_min, self.attack_power_max));
 
-    // add skill scaling (diminishing returns via Skill_DamageBonus, 2026-12-09)
+    // Skill scaling (diminishing returns via Skill_DamageBonus), scaled by
+    // attack interval (balance 2026-12-22): a flat per-hit bonus made fast
+    // weapons (dagger 0.4s, unarmed 0.3s) dominate and slow ones (club
+    // 1.5s, bow 1.6s) worthless at high skill. Bonus x interval = constant
+    // DPS contribution regardless of weapon speed. Cleave uses this same
+    // damage roll, so it inherits the scaling.
     if (!self.attack_type) // unarmed
     {
-        damage += (Skill_DamageBonus(self.skill_unarmed) * 0.55);
         self.attack_speed = 3 - (self.skill_unarmed * 0.0145);
-        // NEW-2 (2026-12-09): floor raised 0.1s -> 0.3s. At 0.1s a
-        // skill-200 player punched 10x/s for ~120 DPS, ~5x any weapon.
         if (self.attack_speed < 0.3)
             self.attack_speed = 0.3;
+        damage += (Skill_DamageBonus(self.skill_unarmed) * 0.55 * self.attack_speed);
     }
     else if (self.attack_type == 1) // slash
-        damage += Skill_DamageBonus(self.skill_slash);
+        damage += Skill_DamageBonus(self.skill_slash) * self.attack_speed;
     else if (self.attack_type == 2) // pierce
-        damage += Skill_DamageBonus(self.skill_pierce);
+        damage += Skill_DamageBonus(self.skill_pierce) * self.attack_speed;
     else if (self.attack_type == 3) // bashing
-        damage += Skill_DamageBonus(self.skill_bash);
+        damage += Skill_DamageBonus(self.skill_bash) * self.attack_speed;
     else
-        damage += Skill_DamageBonus(self.skill_archery);
+        damage += Skill_DamageBonus(self.skill_archery) * self.attack_speed;
 
     // Food buff on the base damage: this covers the slash cleave (DoRadiusDamage) as well as direct hits
     damage = Food_ScaleDamage(self, damage);
@@ -578,7 +581,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     {
         bs_damage = Skill_DamageBonus(self.skill_backstab);
         if (self.attack_type == 2)
-            bs_damage += ceil(Skill_DamageBonus(self.skill_pierce) / 1.5);
+            bs_damage += ceil(Skill_DamageBonus(self.skill_pierce) * self.attack_speed / 1.5);
         if (bs_damage < 1)
             bs_damage = 1;
         backstab = TRUE;
@@ -881,7 +884,7 @@ void() arrow_touch =
 
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
-		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery);
+		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery) * 1.6; // interval-scaled like melee (bow 1.6s)
 		damage = Food_ScaleDamage(self.owner, damage);
 
 		// --- PVP Check ---
@@ -1744,7 +1747,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		{
 			bs_damage = Skill_DamageBonus(attacker.skill_backstab);
 			if (attacker.attack_type == 2)
-				bs_damage += ceil(Skill_DamageBonus(attacker.skill_pierce) / 1.5);
+				bs_damage += ceil(Skill_DamageBonus(attacker.skill_pierce) * attacker.attack_speed / 1.5);
 			if (bs_damage < 1)
 				bs_damage = 1;
 			backstab = TRUE;

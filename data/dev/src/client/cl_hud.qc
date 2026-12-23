@@ -1916,15 +1916,15 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 		atspd = 1; // stats not here yet: avoid dividing by 0
 
 	if (!atype)
-		dps = (avg + Skill_DamageBonus(unarmed) * 0.55) / atspd; // server: Skill_DamageBonus * 0.55 (sv_combat.qc)
+		dps = (avg + Skill_DamageBonus(unarmed) * 0.55 * atspd) / atspd; // server: bonus interval-scaled (sv_combat.qc)
 	else if (atype == 1)
-		dps = (avg + Skill_DamageBonus(slash)) / atspd;
+		dps = (avg + Skill_DamageBonus(slash) * atspd) / atspd;
 	else if (atype == 2)
-		dps = (avg + Skill_DamageBonus(pierce)) / atspd;
+		dps = (avg + Skill_DamageBonus(pierce) * atspd) / atspd;
 	else if (atype == 3)
-		dps = (avg + Skill_DamageBonus(bash)) / atspd;
+		dps = (avg + Skill_DamageBonus(bash) * atspd) / atspd;
 	else
-		dps = (avg + ((projmin + projmax) * 0.5) + Skill_DamageBonus(archery)) / atspd;
+		dps = (avg + ((projmin + projmax) * 0.5) + Skill_DamageBonus(archery) * atspd) / atspd;
 
 	string type;
 	if (!atype) type = "Unarmed";
@@ -2229,14 +2229,14 @@ float(string offhand) EqCmp_IsBow =
 	return FALSE;
 };
 
-// Seconds per attack as the server uses it: arrows 2 (Player_EquipItem), unarmed-type items (fists, fishing rod)
+// Seconds per attack as the server uses it: arrows 1.6 (Player_EquipItem), unarmed-type items (fists, fishing rod)
 // from the Unarmed skill on every swing (sv_combat.qc), anything else the item's attack_speed
 float(float atype, float spd) EqCmp_Speed =
 {
 	float s;
 
 	if (atype == 4)
-		return 2;
+		return 1.6;
 	if (!atype)
 	{
 		s = 3 - (getstatf(STAT_SKILL_UNARMED) * 0.0145);

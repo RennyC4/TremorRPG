@@ -2738,10 +2738,10 @@ void() Save_ValidateMainHand =
 		self.attack_power_max = save_item_attack_max;
 	if (self.attack_power_min > self.attack_power_max)
 		self.attack_power_min = self.attack_power_max;
-	// Bows/arrows (type 4) always attack at speed 2 (sv_items.qc); anything else uses
+	// Bows/arrows (type 4) always attack at speed 1.6 (sv_items.qc); anything else uses
 	// the file's speed.
 	if (save_item_attack_type == 4)
-		self.attack_speed = 2;
+		self.attack_speed = 1.6;
 	else if (self.attack_speed < save_item_attack_speed)
 		self.attack_speed = save_item_attack_speed;
 	if (self.attack_stamina < save_item_attack_stamina)

@@ -204,7 +204,7 @@ void(string itemname, float id) Player_EquipItem =
 		self.attack_type = attack_type_e;
 		self.attack_power_min = attack_power_min_e;
 		self.attack_power_max = attack_power_max_e;
-		self.attack_speed = (attack_type_e == 4) ? 2 : attack_speed_e;
+		self.attack_speed = (attack_type_e == 4) ? 1.6 : attack_speed_e; // bow interval (balance 2026-12-22, was 2)
 		self.attack_stamina = attack_stamina_e;
 		self.attack_length = attack_length_e;
 

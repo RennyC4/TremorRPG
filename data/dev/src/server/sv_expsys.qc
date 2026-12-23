@@ -122,6 +122,8 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
     if (lvl_diff <= 0)
     {
         lvl_mod = 1.0 + (-lvl_diff * 0.05);
+        if (lvl_mod > 1.25) // balance 2026-12-22: cap underlevel bonus (was uncapped, L1 leech got 92% of chief XP)
+            lvl_mod = 1.25;
     }
     // Monster is slightly lower (≤ 2 levels) → no penalty
     else if (lvl_diff <= 2)
@@ -174,6 +176,31 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
 void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
 {
     float amount = ceil(random_range(goldmin, goldmax));
+
+    // Level-gap modifier, same curve as GiveExperience (balance 2026-12-22):
+    // monster gold only (quest gold passes world and is untouched). Gold had
+    // no level modifier at all, so high-level players farmed low-level
+    // monsters at full rate forever and leeches got full gold.
+    if (monster != world)
+    {
+        float lvl_diff = targ.level - monster.level;
+        float lvl_mod;
+        if (lvl_diff <= 0)
+        {
+            lvl_mod = 1.0 + (-lvl_diff * 0.05);
+            if (lvl_mod > 1.25)
+                lvl_mod = 1.25;
+        }
+        else if (lvl_diff <= 2)
+            lvl_mod = 1.0;
+        else
+        {
+            lvl_mod = 1.0 / (1.0 + ((lvl_diff - 2) * 0.5));
+            if (lvl_mod < 0.05)
+                lvl_mod = 0.05;
+        }
+        amount *= lvl_mod;
+    }
 
     gold_multiplier = cvar("tremor_sv_goldmultiplier");
     if (gold_multiplier > 0)
