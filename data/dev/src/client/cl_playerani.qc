@@ -814,12 +814,26 @@ void() Player_Animate =
 	{
 		if (self.flags & FL_ONGROUND)
 		{
-			if (self.frame != frameforname(self.modelindex, "Archery"))
+			// Archery is server-driven (no local prediction, cl_player.qc): the
+			// predicted-swing flag must not survive into it. It used to: after the
+			// server cleared anistate to NONE, the generic attack section below
+			// saw anim_attacking with attack_type 4 (no frame branch) and reset
+			// frame1time to 0 every frame, freezing the archery pose forever.
+			self.anim_attacking = FALSE;
+			// Restart on a new shot too: back-to-back shots can arrive with no
+			// rendered NONE gap (lost/coalesced update), and frame alone would
+			// leave the clip holding its final pose with attack_triggered set,
+			// so the next arrow would never be sent. A changed melee_finished
+			// is a new shot (same signal OtherPlayer_Anistate uses).
+			if (self.frame != frameforname(self.modelindex, "Archery") ||
+				self.melee_finished != self.seen_melee_finished)
 			{
+				self.seen_melee_finished = self.melee_finished;
 				self.attack_triggered = FALSE;
 				self.frame1time = 0;
 				self.frame = frameforname(self.modelindex, "Archery");
 				self.anim_state = ANIM_ARCHERY;
+				duration = frameduration(self.modelindex, self.frame);
 			}
 			speed = 1;
 
@@ -845,6 +859,19 @@ void() Player_Animate =
 		}
 		else
 			self.anistate = ANISTATE_NONE;
+	}
+
+	// Archery watchdog: the pose may never outlive the server state (shot
+	// finished, airborne cancel above, weapon swap, lost NONE update). Drop
+	// to Idle so locomotion/attack sections below own the frame again.
+	if (self.anim_state == ANIM_ARCHERY && self.anistate != ANISTATE_ARCHERY)
+	{
+		self.anim_attacking = FALSE;
+		self.attack_triggered = FALSE;
+		self.frame = frameforname(self.modelindex, "Idle");
+		self.frame1time = 0;
+		self.anim_state = ANIM_IDLE;
+		duration = frameduration(self.modelindex, self.frame);
 	}
 
 	// -----------------------------
@@ -1293,7 +1320,7 @@ void() Player_Animate =
     	self.anim_attacking = FALSE;
     	self.attack_triggered = FALSE;
     	self.attack_finished = time; // allow an immediate retry
-    	if (self.anim_state == ANIM_SLASH || self.anim_state == ANIM_STAB || self.anim_state == ANIM_PUNCH || self.anim_state == ANIM_SMASH || self.anim_state == ANIM_FISHCAST)
+    	if (self.anim_state == ANIM_SLASH || self.anim_state == ANIM_STAB || self.anim_state == ANIM_PUNCH || self.anim_state == ANIM_SMASH || self.anim_state == ANIM_FISHCAST || self.anim_state == ANIM_ARCHERY)
     	{
     		self.frame = frameforname(self.modelindex, "Idle");
     		self.frame1time = 0;
@@ -1303,7 +1330,7 @@ void() Player_Animate =
 
     if (self.anim_attacking || self.anistate == ANISTATE_PUNCH || self.anistate == ANISTATE_SLASH || self.anistate == ANISTATE_STAB || self.anistate == ANISTATE_SMASH)
     {
-		if (self.anim_state != ANIM_SLASH && self.anim_state != ANIM_STAB && self.anim_state != ANIM_PUNCH && self.anim_state != ANIM_SMASH && self.anim_state != ANIM_FISHCAST) // && self.anim_state != ANIM_ARCHERY)
+		if (self.anim_state != ANIM_SLASH && self.anim_state != ANIM_STAB && self.anim_state != ANIM_PUNCH && self.anim_state != ANIM_SMASH && self.anim_state != ANIM_FISHCAST && self.anim_state != ANIM_ARCHERY)
 		{
 			if (!self.attack_type)
 			{

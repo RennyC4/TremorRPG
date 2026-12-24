@@ -2054,7 +2054,12 @@ void() Player_DoAttack =
 			// for a counter the server refused (stale client gates, stamina rounding,
 			// menu-close lock, a hit/stagger race), and every clip that does play is
 			// backed by a server counter swing that accepts its hit event.
-			if (self.stepdodge_counter < time)
+			// Archery is not locally predicted either: its clip only starts from
+			// the server's ANISTATE_ARCHERY (cl_playerani.qc), which sends the
+			// arrow at 50%. Predicting it set anim_attacking with attack_type 4,
+			// which the generic attack section has no frame branch for, and the
+			// pose froze after the shot when anistate returned to NONE.
+			if (self.stepdodge_counter < time && self.attack_type != 4)
 			{
 				self.anim_attacking = TRUE;
 				self.attack_confirmed = FALSE;

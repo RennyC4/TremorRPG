@@ -1521,6 +1521,7 @@ void() CSEv_User_StartAttack_ =
             else
             {
                 print("Error: Unknown attack_type in User_StartAttack\n");
+                self.stamina = min(100, self.stamina + requiredStamina); // refused: refund
                 return;
             }
 
@@ -1547,6 +1548,12 @@ void() CSEv_User_StartAttack_ =
 					else
 						self.lockview_finished = time + swing_speed; // bows don't lock player view
 				}
+            }
+            else
+            {
+                // No bow / airborne bow press refused: no anistate, no cooldown,
+                // and the stamina deducted above comes back.
+                self.stamina = min(100, self.stamina + requiredStamina);
             }
         }
     }
@@ -1575,6 +1582,16 @@ void() Anistate_Handler =
 		if (self.fishing_finished > time)
 			self.anistate = ANISTATE_FISHIDLE;
 		return;
+	}
+
+	// Archery watchdog: a shot is 1.6s (sv_items.qc). If melee_finished was
+	// extended far past that while ANISTATE_ARCHERY (parry/block timers, a
+	// fishing 9999 leaking across a swap), the pose and the attack gate would
+	// stick; cap it so the state always returns to NONE and firing works.
+	if (self.anistate == ANISTATE_ARCHERY && self.melee_finished > time + 2.5)
+	{
+		self.anistate = ANISTATE_NONE;
+		self.melee_finished = time;
 	}
 
 	// Tied to melee_finished
@@ -3158,7 +3175,7 @@ void() ClientDisconnect =
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
-	Social_PlayerLeft(self); // friends / guild members see them go, social state cleared for the next client (sv_social.qc)
+	Social_PlayerLeft(self, TRUE); // disconnect: may be a map transfer, party removal deferred to the arrival check (sv_social.qc)
 
 	// A cast/combat state left running would carry over to whoever gets this slot next
 	// (and, since character select, to the next character entered after a logout).
@@ -3430,7 +3447,7 @@ void() CSEv_LogoutToSelect =
 	self.cooking_cooldown_finished = 0;
 	Hotbar_Clear(self);
 	self.cluster_transferring = FALSE; // logout-to-select leaves for good, even mid-transfer
-	Social_PlayerLeft(self); // offline notices + social state cleared
+	Social_PlayerLeft(self, FALSE); // logout-to-select: leaves for good, party removal immediate
 
 	bprint(PRINT_HIGH, self.netname);
 	bprint(PRINT_HIGH, " has left the zone\n");
