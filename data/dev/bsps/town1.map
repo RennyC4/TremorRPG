@@ -5278,7 +5278,7 @@
 // entity 88
 {
 "classname" "misc_model"
-"origin" "720 -352 56"
+"origin" "720 -400 56"
 "model" "models/candle.glb"
 }
 // entity 89
@@ -6342,7 +6342,7 @@
 // entity 168
 {
 "classname" "light"
-"origin" "720 -352 56"
+"origin" "720 -400 56"
 "light" "100"
 "color" "255 85 0"
 "style" "1"
@@ -8460,37 +8460,19 @@
 // entity 272
 {
 "classname" "set_dlight"
-"origin" "720 -352 56"
+"origin" "720 -400 72"
 "style" "1"
 "color" "0.6666667 0.44313726 0"
-"light_lev" "190"
+"light_lev" "80"
 "angle" "90"
 }
 // entity 273
-{
-"classname" "set_dlight"
-"origin" "408 272 64"
-"style" "1"
-"color" "0.6666667 0.44313726 0"
-"light_lev" "190"
-"angle" "90"
-}
-// entity 274
-{
-"classname" "set_dlight"
-"origin" "416 376 64"
-"style" "1"
-"color" "0.6666667 0.44313726 0"
-"light_lev" "190"
-"angle" "90"
-}
-// entity 275
 {
 "classname" "misc_walltorch2"
 "origin" "-224 -680 104"
 "angle" "180"
 }
-// entity 276
+// entity 274
 {
 "classname" "set_dlight"
 "origin" "-232 -680 136"
@@ -8499,70 +8481,52 @@
 "light_lev" "222"
 "angle" "180"
 }
-// entity 277
-{
-"classname" "set_dlight"
-"origin" "520 -352 80"
-"style" "1"
-"color" "1 0.6666667 0"
-"light_lev" "215"
-"angle" "90"
-}
-// entity 278
-{
-"classname" "set_dlight"
-"origin" "328 -688 80"
-"style" "1"
-"color" "1 0.6666667 0"
-"light_lev" "215"
-"angle" "90"
-}
-// entity 279
+// entity 275
 {
 "classname" "misc_walltorch2"
 "origin" "0 -840 120"
 "angle" "270"
 }
-// entity 280
+// entity 276
 {
 "classname" "set_dlight"
 "origin" "0 -848 152"
 "style" "1"
 "color" "1 0.33333334 0"
-"light_lev" "222"
+"light_lev" "300"
 "angle" "270"
 }
-// entity 281
+// entity 277
 {
 "classname" "misc_walltorch2"
 "origin" "-776 -576 132"
 "angle" "180"
 }
-// entity 282
+// entity 278
 {
 "classname" "set_dlight"
 "origin" "-784 -576 164"
 "style" "1"
 "color" "1 0.33333334 0"
-"light_lev" "222"
+"light_lev" "300"
 "angle" "180"
 }
-// entity 283
+// entity 279
 {
 "classname" "set_dlight"
-"origin" "744 -504 56"
+"origin" "744 -504 72"
 "style" "1"
 "color" "0.6666667 0.44313726 0"
-"light_lev" "190"
+"light_lev" "80"
 "angle" "90"
 }
-// entity 284
+// entity 280
 {
 "classname" "misc_walltorch1"
 "origin" "1016 344 240"
 "angle" "180"
 }
-// entity 285
+// entity 281
 {
 "classname" "set_dlight"
 "origin" "992 344 256"
@@ -8572,13 +8536,13 @@
 "angle" "180"
 "spawnflags" "1"
 }
-// entity 286
+// entity 282
 {
 "classname" "misc_walltorch1"
 "origin" "560 456 240"
 "angle" "90"
 }
-// entity 287
+// entity 283
 {
 "classname" "set_dlight"
 "origin" "560 480 256"
@@ -8587,4 +8551,13 @@
 "light_lev" "125"
 "angle" "90"
 "spawnflags" "1"
+}
+// entity 284
+{
+"classname" "set_dlight"
+"origin" "-512 -696 144"
+"style" "1"
+"color" "1 0.33333334 0"
+"light_lev" "222"
+"angle" "180"
 }
