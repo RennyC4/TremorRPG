@@ -1,0 +1,102 @@
+name: Release game
+
+# Publishes a launcher release from main: compiles fresh progs from the QC in
+# the repo, then runs tools/make_release.py (content-addressed assets +
+# manifest.json, uploaded with the built-in GITHUB_TOKEN - no local gh login).
+# Players pick it up from /releases/latest the next time they open the launcher.
+#
+# Run it from the Actions tab ("Release game" -> Run workflow) and give a
+# version like 2026.12.23.1. NEVER delete old releases afterwards: unchanged
+# files in the manifest keep pointing at assets in earlier releases.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Game version, e.g. 2026.12.23.1 (tag becomes v<version>)'
+        required: true
+        type: string
+      notes:
+        description: 'Release notes shown in the launcher (optional)'
+        required: false
+        type: string
+        default: ''
+      compile_progs:
+        description: 'Compile qwprogs/csprogs/menu from repo QC (recommended; off = ship repo .dat files as-is)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+# Two releases at once would fight over "latest"; queue instead of cancelling.
+concurrency:
+  group: game-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate version
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+            echo "::error::Version must look like 2026.12.23 or 2026.12.23.1, got '$VERSION'"
+            exit 1
+          fi
+
+      # fteqcc is built from upstream FTE source, pinned to the revision the
+      # local Linux compiler was built from. Direct gcc of the qclib sources
+      # (the same file list as upstream's CMake fteqcc target) avoids pulling
+      # in the whole engine/plugin build.
+      - name: Build fteqcc
+        if: inputs.compile_progs
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc zlib1g-dev
+          git clone --filter=blob:none --sparse https://github.com/fte-team/fteqw /tmp/fteqw
+          cd /tmp/fteqw
+          git checkout -q f09ac7cccd2d713ddf881d3f1324703082c2cfe4
+          git sparse-checkout set engine/qclib
+          gcc -O2 -w -o /tmp/fteqcc \
+            engine/qclib/qcctui.c engine/qclib/comprout.c engine/qclib/hash.c \
+            engine/qclib/qcc_cmdlib.c engine/qclib/qcc_pr_comp.c \
+            engine/qclib/qcc_pr_lex.c engine/qclib/qccmain.c \
+            engine/qclib/qcd_main.c engine/qclib/decomp.c \
+            engine/qclib/packager.c -lm -lz
+          ls -la /tmp/fteqcc
+
+      # Fresh dats from the QC being released, so code and data can never
+      # drift (repo .dat files lag behind QC pushes). Any compile error
+      # fails the release before anything is uploaded.
+      - name: Compile progs
+        if: inputs.compile_progs
+        working-directory: data/dev/src
+        run: |
+          for s in sv cl m; do
+            echo "== ${s}_progs.src"
+            /tmp/fteqcc -max_strings 8388608 -srcfile "${s}_progs.src"
+          done
+          ls -la ../../qwprogs.dat ../../csprogs.dat ../../menu.dat
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > /tmp/notes.txt
+          else
+            printf 'Tremor RPG %s\n\nOpen the launcher and let it update, then play.\n' "$VERSION" > /tmp/notes.txt
+          fi
+          python3 tools/make_release.py . \
+            --repo "${{ github.repository }}" \
+            --version "$VERSION" \
+            --notes-file /tmp/notes.txt \
+            --out release-out
+          echo "### Tremor RPG $VERSION published" >> "$GITHUB_STEP_SUMMARY"
+          echo "Launcher players get it from /releases/latest on next open." >> "$GITHUB_STEP_SUMMARY"
