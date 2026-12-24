@@ -184,6 +184,7 @@ void(entity e, float kind) Monster_Voice =
 .vector lunge_from;             // runtime: leap start origin
 .vector lunge_to;               // runtime: leap landing origin (ground)
 void(float cooldown) Monster_CancelLunge; // defined with the lunge helpers below
+void(entity e) Monster_SnapToGround; // defined below; monster_death needs it
 
 void(float flIsNew) Monster_SendFlags;
 void() monster_ai_think;
@@ -213,6 +214,20 @@ void(entity targ) Player_UpdateCombat =
 
 void() monster_death =
 {
+	// Killed mid-leap (wolf lunge) or otherwise airborne: land the corpse
+	// before anything else. The leap is parametric setorigin with
+	// FL_ONGROUND possibly still set, and death zeroing velocity left the
+	// body hanging mid-air forever (Jeremy 2026-12-24). Snap drops it to
+	// the floor under it (arc height 56 < snap trace 128), or clears
+	// FL_ONGROUND over a drop so MOVETYPE_STEP gravity takes it. Loot
+	// spawns after, at the landed origin.
+	if (self.lunge_state == 2 || !(self.flags & FL_ONGROUND))
+	{
+		self.movetype = MOVETYPE_STEP;
+		self.ai_snap_valid = FALSE;
+		Monster_SnapToGround(self);
+	}
+
 	if (self.loottable != "")
 		Spawn_LootChest(self.loottable, self.origin);
 
@@ -225,7 +240,7 @@ void() monster_death =
 	self.radius_candamage = FALSE;
 	self.anistate = ANISTATE_DEATH;
 	self.spell_cast_finished = 0; // a cast never outlives the caster
-	self.lunge_state = 0; // nor a lunge (no snap: the corpse stays where it fell)
+	self.lunge_state = 0; // nor a lunge (corpse already landed above)
 	self.lunge_hit = FALSE;
 
 	self.think = monster_respawn;
