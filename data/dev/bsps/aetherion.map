@@ -2388,3 +2388,115 @@
 ( 84.85 -1264.85 386.00 ) ( 10.00 -1180.00 516.00 ) ( 120.00 -1180.00 386.00 ) city_roof [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 0.25 0.25
 }
 }
+{
+"classname" "light"
+"origin" "900 0 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "779.423 450 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "450 779.423 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "5.51091e-14 900 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "-450 779.423 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "-779.423 450 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "-900 1.10218e-13 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "-779.423 -450 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "-450 -779.423 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "-1.65327e-13 -900 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "450 -779.423 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "light"
+"origin" "779.423 -450 260"
+"light" "220"
+"color" "0.65 0.75 1"
+"wait" "3"
+}
+{
+"classname" "set_dlight"
+"origin" "386.846 163.556 220"
+"style" "1"
+"color" "0.6 0.7 1"
+"light_lev" "500"
+}
+{
+"classname" "set_dlight"
+"origin" "-163.556 386.846 220"
+"style" "1"
+"color" "0.6 0.7 1"
+"light_lev" "500"
+}
+{
+"classname" "set_dlight"
+"origin" "-386.846 -163.556 220"
+"style" "1"
+"color" "0.6 0.7 1"
+"light_lev" "500"
+}
+{
+"classname" "set_dlight"
+"origin" "163.556 -386.846 220"
+"style" "1"
+"color" "0.6 0.7 1"
+"light_lev" "500"
+}
