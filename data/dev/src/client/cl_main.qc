@@ -730,12 +730,34 @@ float(string strCommand) CSQC_ConsoleCommand =
 	// CSEv_CheatTeleport_v). tp x y z, or tp x y to keep current height.
 	if (argv(0) == "tp" || argv(0) == "teleport")
 	{
-		if (cmd_argc == 4)
-			sendevent("CheatTeleport", "v", [stof(argv(1)), stof(argv(2)), stof(argv(3))]);
-		else if (cmd_argc == 3 && localplayer)
-			sendevent("CheatTeleport", "v", [stof(argv(1)), stof(argv(2)), localplayer.origin_z]);
+		// Accept "tp -6080 -500 1586" and "tp -6080, -500, 1586":
+		// tokenize splits on commas too, so collect numeric tokens
+		// and skip bare "," separators.
+		float tp_n = 0;
+		vector tp_dest = '0 0 0';
+		float tp_i;
+		for (tp_i = 1; tp_i < cmd_argc; tp_i++)
+		{
+			string tp_tok = argv(tp_i);
+			if (tp_tok == "," || tp_tok == "")
+				continue;
+			if (tp_n == 0)
+				tp_dest_x = stof(tp_tok);
+			else if (tp_n == 1)
+				tp_dest_y = stof(tp_tok);
+			else if (tp_n == 2)
+				tp_dest_z = stof(tp_tok);
+			tp_n++;
+		}
+		if (tp_n == 3)
+			sendevent("CheatTeleport", "v", tp_dest);
+		else if (tp_n == 2 && localplayer)
+		{
+			tp_dest_z = localplayer.origin_z;
+			sendevent("CheatTeleport", "v", tp_dest);
+		}
 		else
-			print("Usage: tp x y z   (server must have sv_cheats 1)\n");
+			print("Usage: tp x y z   e.g. tp -6080 -500 1586   (server must have sv_cheats 1)\n");
 		return TRUE;
 	}
 
