@@ -137,11 +137,11 @@ angles "0 0 0"
 
 {
 classname "set_bonfire"
-origin "-17664 -10640 86"
+origin "-17664 -10640 68"
 angles "0 0 0"
 }
 {
 classname "set_bonfire"
-origin "15104 13680 246"
+origin "15104 13680 165"
 angles "0 0 0"
 }
