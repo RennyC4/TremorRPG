@@ -156,7 +156,6 @@ void() CSQC_DrawMonsterPlaques;
 
 void() Hud_UpdateScores;
 void(vector virtmin, vector virtsize) Hud_Scoreboard;
-static void(float seat, vector mn, vector sz) renderscene_helper;
 
 void() CSQC_Precache =
 {

@@ -7,9 +7,16 @@ publishes it as a GitHub release. Only files that changed since the previous rel
 every file is stored once as a content-addressed asset (<sha256 prefix>-<name>), and unchanged
 files keep pointing at the asset from the release that first uploaded them.
 
-Requires: Python 3.8+, the GitHub CLI (`gh`, already logged in: `gh auth login`).
+Requires: Python 3.8+, the GitHub CLI (`gh`, already logged in: `gh auth login`,
+or GH_TOKEN set - that is how .github/workflows/release.yml runs it in CI,
+with the repo root as GAME_ROOT and progs compiled fresh from data/dev/src).
 
     python make_release.py C:\\TremorRPG --repo YourUser/TremorRPG --version 2026.12.12 --notes-file notes.txt
+
+The main release is created as a DRAFT and only published (as "latest") after
+every asset and manifest.json are uploaded, so the launcher can never fetch a
+manifest that points at assets that are not there yet. Re-running the same
+version resumes: assets already uploaded at the right size are skipped.
 
 GAME_ROOT is the folder that contains tremorrpg.exe and data\\ .
 Use --dry-run to build the manifest and see what would be uploaded without touching GitHub.
@@ -50,7 +57,7 @@ DEFAULT_EXCLUDES = [
     "tremor.service", "CONTROLLER.md", "SERVER-DEPLOY.md",  # server/dev docs, not player files
     "*.log", "*.part", "*.bak", "*.tmp",
     "fte.cfg", "*/fte.cfg", "config.cfg", "*/config.cfg",
-    ".git/*", "*/.git/*", ".gitignore", "*/.gitignore", ".gitattributes",
+    ".git", ".git/*", "*/.git/*", ".gitignore", "*/.gitignore", ".gitattributes",
     ".launcher/*", "*/.launcher/*",
     "release-out/*",
     "TremorRPGLauncher.exe*",
@@ -120,7 +127,10 @@ def ensure_release(repo, tag, title, notes, latest):
     if release_assets(repo, tag) is not None:
         return
     args = ["release", "create", tag, "--repo", repo, "--title", title, "--notes", notes]
-    args.append("--latest" if latest else "--prerelease")
+    # Main release starts as a draft: it must not become "latest" (where the
+    # launcher looks for manifest.json) until all assets are uploaded.
+    # Extra-file chunk releases are prereleases so they never become latest.
+    args.append("--draft" if latest else "--prerelease")
     run_gh(*args)
 
 
@@ -282,8 +292,13 @@ def main():
                 print("  %d/%d" % (min(i + UPLOAD_BATCH, len(todo)), len(todo)))
 
         run_gh("release", "upload", main_tag, "--repo", a.repo, "--clobber", manifest_path)
-        # make sure the main release is the 'latest' one (the manifest is fetched from /releases/latest)
-        run_gh("release", "edit", main_tag, "--repo", a.repo, "--latest", "--prerelease=false")
+        # Everything is up: publish the draft as the 'latest' release (the
+        # manifest is fetched from /releases/latest). Also refreshes
+        # title/notes when re-running an existing version.
+        run_gh("release", "edit", main_tag, "--repo", a.repo,
+               "--draft=false", "--latest", "--prerelease=false",
+               "--title", "Tremor RPG %s" % a.version,
+               "--notes", notes or "Tremor RPG " + a.version)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
