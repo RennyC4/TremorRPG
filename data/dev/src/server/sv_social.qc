@@ -2700,6 +2700,7 @@ void() CSEv_SocialMarriageTeleport =
 		return;
 	}
 	setorigin(self, dest);
+	Bonfire_StandUp(self); // sitting at a bonfire stands up on teleport
 	self.oldorigin = dest;
 	self.velocity = '0 0 0';
 	self.fall_maxspeed = 0;

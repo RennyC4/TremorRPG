@@ -780,6 +780,7 @@ void(vector dest) CSEv_CheatTeleport_v =
 	pointparticles(PART_TELEPORT, self.origin);
 	pointsound(self.origin, "magic/levitate.wav", 1, ATTN_NORM);
 	setorigin(self, dest);
+	Bonfire_StandUp(self);
 	self.oldorigin = dest;
 	self.velocity = '0 0 0';
 	self.fall_maxspeed = 0;
@@ -1037,22 +1038,34 @@ entity() Player_FindChestUse =
 
 // Burning knocks you off your seat at a bonfire (Fireball_OnFireTick, sv_magic.qc): the same stand-up as pressing F in
 // Player_Use below, without waiting out bonfire_finished.
-void(entity p) Bonfire_ForceStand =
+// Clear bonfire sitting state without a message/save: teleports (spouse, pads,
+// tp cheat, /stuck) stand you up at the destination instead of arriving seated
+// with MOVETYPE_NONE + crouch hull + SIT anim and no way to move (2026-12-23).
+// Rest benefits were already granted on sitting; bonfire_finished keeps the
+// 1s input-bleed guard, cooking menu auto-closes when !bonfire (postthink).
+void(entity p) Bonfire_StandUp =
 {
-	entity oldself = self;
-	self = p;
+	entity oldself;
 
-	Player_RemoveCrouch(); // remove crouch
-	self.movetype = MOVETYPE_WALK; // start movement
-	EventLog(self, "^1The flames force you to your feet!\n");
+	if (!p.bonfire)
+		return;
+	oldself = self;
+	self = p;
+	Player_RemoveCrouch();
+	self.movetype = MOVETYPE_WALK;
 	self.anistate = ANISTATE_NONE;
 	self.bonfire = FALSE;
 	self.bonfire_finished = time + 1; // fixes input bleed
 	self.pvp_autoflagged = FALSE;
 	self.pvpenable_count = 0;
-	CSEv_Player_SaveChar(self, 0); // full save
-
 	self = oldself;
+};
+
+void(entity p) Bonfire_ForceStand =
+{
+	Bonfire_StandUp(p);
+	EventLog(p, "^1The flames force you to your feet!\n");
+	CSEv_Player_SaveChar(p, 0); // full save
 };
 
 // Bonfires are triggers now (you walk through the flames and catch fire, bonfire_touch in sv_npc.qc) and a trace never hits

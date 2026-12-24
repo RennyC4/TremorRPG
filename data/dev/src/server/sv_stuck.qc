@@ -565,6 +565,7 @@ float(entity p) Stk_FindRescue =
 void(entity p, vector dest) Stk_MoveTo =
 {
 	setorigin(p, dest);
+	Bonfire_StandUp(p);
 	p.velocity = '0 0 0';
 	p.fall_maxspeed = 0;
 	p.inair_count = 0;

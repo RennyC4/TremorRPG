@@ -421,6 +421,8 @@ void() trigger_teleport_touch =
 		pointsound(srcorg, "magic/levitate.wav", 1, ATTN_NORM);
 
 	setorigin(other, destorg);
+	if (other.classname == "player")
+		Bonfire_StandUp(other);
 	other.velocity = '0 0 0';
 	other.angles = dest.angles;
 	other.fixangle = TRUE;
