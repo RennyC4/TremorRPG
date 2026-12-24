@@ -26,6 +26,15 @@ string(string name) Icon_Key =
 
 string(string key) Icon_ItemPic =
 {
+	// Name-derived keys for the pike/bass dishes are longer than their picture files
+	if (key == "mirepikestew")
+		key = "pikestew";
+	if (key == "sunkenbassfeast")
+		key = "bassfeast";
+	if (key == "recipe-mirepikestew")
+		key = "recipe-pikestew";
+	if (key == "recipe-sunkenbassfeast")
+		key = "recipe-bassfeast";
 	if (strstrofs(ICON_ITEM_PICS, strcat(" ", key, " "), 0) != -1)
 		return strcat("gfx/icons/item_", key, ".png");
 	return "gfx/icons/item_unknown.png";

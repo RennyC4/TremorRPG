@@ -1,0 +1,6 @@
+price=70
+name=Mire Pike Stew
+description=^2Mire Pike Stew^7
+description=
+description=A hearty meal. Eat it for +10% melee and
+description=ranged damage for 5 minutes.
