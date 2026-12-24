@@ -3,7 +3,7 @@ weapon_*.glb: Quaternius Medieval Weapons Pack - License.txt in pack states CC0 
 Converted: metallic 0, roughness 0.85, textures downscaled 512, colors muted
 zombie_m.glb: Zombie (NormalDemon) free pack, retargeted to player Mixamo anims in Blender - VERIFY license/source before ship
 skeleton_m.glb: fgc skeleton free pack, retargeted to player Mixamo anims - VERIFY license/source
-wolf.glb: wolf free pack, procedural anims authored in Blender - VERIFY license/source
+wolf.glb: Grey Wolf from "Fantasy Creatures" / Beasts by danielgruginski (algumacoisaqq), CC0 1.0 - https://github.com/danielgruginski/Beasts - rebuilt from source scripts in Blender 2026-12-23, coat darkened/desaturated, texture 512, metallic 0 roughness 0.92, root motion stripped, clips renamed to Tremor set (Idle/Walk/Run/Death/Impact/Stunned/Punch/Slash/Stab/Smash/Block/Dodge/Archery/CastTarget/Lunge). Replaces old 696-tri wolf of unverified provenance.
 spider.glb: spider free pack, native anims renamed/duplicated - VERIFY license/source
 REJECTED: Quaternius Animated Monster Pack (CC0 in-pack) dragon/bat/slime/skeleton - chibi cartoon, style clash; Darsh - dark blob, idle only
 prop_anvil/prop_weaponstand/prop_dummy/prop_cauldron/prop_marketstall/prop_signpost/prop_grindstone/prop_well.glb: "50 Medieval Props - Free 3D Pack" by agentonair (itch.io), CC0 1.0 - https://agentonair.itch.io/50-medieval-props-free-3d-pack - rescaled, origin base-centre, metallic 0, textures 512

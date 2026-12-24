@@ -2487,6 +2487,7 @@ const float ANISTATE_IMPACT = 22;
 const float ANISTATE_JUMP = 23;
 const float ANISTATE_FISHCAST = 24;
 const float ANISTATE_FISHIDLE = 25;
+const float ANISTATE_LUNGE = 26; // beast leap attack (telegraph+leap+bite, sv_enemy_ai.qc)
 
 //.float armorvalue; (this is already defined)
 

@@ -165,6 +165,26 @@ void(entity e, float kind) Monster_Voice =
 .float spell_cast_finished;    // runtime: > time while a cast is in progress
 .float spell_cooldown_finished; // runtime: next cast may start at this time (0 = never cast this life)
 
+// Beast lunge (2026-12-23, Jeremy: dire wolf attack range poor, needs to jump
+// at the player and bite): opt-in per spawn, unset = never lunges, so only
+// beasts with a Lunge clip use it (wolves now; spiders can opt in later).
+//   "lunge" "1"                 enable
+//   "lunge_range" "340"         max distance to start (0/unset = 340)
+//   "lunge_cooldown" "6"        seconds between lunges (0/unset = 6)
+// Telegraph crouch -> traced leap arc -> contact bite -> recovery. The whole
+// move plays the model's Lunge clip over LUNGE_TIME seconds (client sync).
+.float lunge;
+.float lunge_range;
+.float lunge_cooldown;
+.float lunge_cooldown_finished; // runtime: next lunge may start at this time
+.float lunge_state;             // runtime: 0 none, 1 telegraph, 2 leap, 3 recovery
+.float lunge_phase_finished;    // runtime: current phase ends at this time
+.float lunge_leap_time;         // runtime: leap duration (distance / speed)
+.float lunge_hit;               // runtime: bite already fired this leap
+.vector lunge_from;             // runtime: leap start origin
+.vector lunge_to;               // runtime: leap landing origin (ground)
+void(float cooldown) Monster_CancelLunge; // defined with the lunge helpers below
+
 void(float flIsNew) Monster_SendFlags;
 void() monster_ai_think;
 void() monster_respawn;
@@ -205,6 +225,8 @@ void() monster_death =
 	self.radius_candamage = FALSE;
 	self.anistate = ANISTATE_DEATH;
 	self.spell_cast_finished = 0; // a cast never outlives the caster
+	self.lunge_state = 0; // nor a lunge (no snap: the corpse stays where it fell)
+	self.lunge_hit = FALSE;
 
 	self.think = monster_respawn;
 	self.nextthink = time + self.respawn_finished;
@@ -723,6 +745,7 @@ void(float cooldown) Monster_CancelCast =
 void() Monster_GiveUpTarget =
 {
 	Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
+	Monster_CancelLunge(MONSTER_SPELL_FIZZLE_COOLDOWN);
 	self.angles_x = 0;
 	self.oldenemy = self.enemy;
 	self.enemy = world;
@@ -812,6 +835,7 @@ void(entity leaving) Dungeon_ResetIfEmpty =
 
 		self = m;
 		Monster_CancelCast(0);
+		Monster_CancelLunge(0);
 		setorigin(m, m.saveorigin);
 		m.angles = m.saveangles;
 		m.idealangles_y = m.saveangles_y;
@@ -937,6 +961,304 @@ float() Monster_UpdateCast =
 	self.ai_attacktriggered = TRUE;
 	self.ai_doattack = time;
 	Player_UpdateCombat(self.enemy);
+	return TRUE;
+};
+
+// ---- Beast lunge helpers ----
+// Telegraph 0.45s (crouch, slow tracking: strafing breaks the aim), leap
+// 0.5s along a traced arc, bite on contact/landing, then rooted recovery
+// (longer on a miss, so whiffing is punishable). Phases sum to ~1.5s, the
+// length the client plays the Lunge clip over. Cooldown + range band +
+// telegraph are the anti-spam; the leap itself is committed (no homing).
+#define LUNGE_TELEGRAPH_TIME 0.45
+#define LUNGE_LEAP_TIME 0.5
+#define LUNGE_ARC_HEIGHT 56
+#define LUNGE_RECOVERY_HIT 0.4
+#define LUNGE_RECOVERY_MISS 0.65
+#define LUNGE_BITE_RADIUS 68
+#define LUNGE_DAMAGE_MULT 1.25
+
+float() Monster_LungeRange =
+{
+	if (self.lunge_range > 0)
+		return self.lunge_range;
+	return 340;
+};
+
+float() Monster_LungeCooldown =
+{
+	if (self.lunge_cooldown > 0)
+		return self.lunge_cooldown;
+	return 6;
+};
+
+// Cancel a lunge (stagger interrupt, give-up, death, respawn). The cooldown
+// still applies so interrupting the telegraph is a reward, not a lockout.
+void(float cooldown) Monster_CancelLunge =
+{
+	if (!self.lunge_state)
+		return;
+	if (self.lunge_state == 2)
+		Monster_SnapToGround(self); // interrupted mid-leap: land where we are
+	self.lunge_state = 0;
+	self.lunge_hit = FALSE;
+	if (self.lunge_cooldown_finished < time + cooldown)
+		self.lunge_cooldown_finished = time + cooldown;
+};
+
+// Landing spot for a leap at the enemy: stop a body-length short of them,
+// seated on the floor there. Returns FALSE (no lunge) when there is no
+// standable, dry floor near the enemy's height (ledge, deep water, roof).
+float(vector dir) Monster_LungeLanding =
+{
+	vector land = self.enemy.origin - dir * 44;
+	tracebox(land + '0 0 64', self.mins, self.maxs, land - '0 0 128', MOVE_NOMONSTERS, self);
+	if (trace_startsolid || trace_fraction >= 1)
+		return FALSE;
+	land_z = trace_endpos_z;
+	if (land_z > self.origin_z + 96)
+		return FALSE; // target up on a ledge/roof: chase, don't leap into the wall
+	if (land_z < self.origin_z - 160)
+		return FALSE; // target far below: no cliff-diving lunges
+	if (pointcontents(land + '0 0 24') == CONTENT_WATER)
+		return FALSE; // waist-deep landing
+	self.lunge_to = land;
+	return TRUE;
+};
+
+// Is the leap arc from 'from' to lunge_to clear of walls/trees/props?
+// Sampled hull traces along the arc (players/monsters ignored: the bite
+// contact check handles bodies). This is the no-clipping-through-walls gate,
+// checked before the telegraph and again at leap start.
+float(vector from) Monster_LungePathClear =
+{
+	vector prev = from;
+	float i;
+	for (i = 1; i <= 5; i++)
+	{
+		float t = i / 5;
+		vector pos = from + (self.lunge_to - from) * t;
+		pos_z = pos_z + sin(t * 3.14159265) * LUNGE_ARC_HEIGHT;
+		tracebox(prev, self.mins, self.maxs, pos, MOVE_NOMONSTERS, self);
+		if (trace_startsolid || trace_fraction < 1)
+			return FALSE;
+		prev = pos;
+	}
+	return TRUE;
+};
+
+// Fire the bite through the normal melee pipeline (armor/block/parry/sounds
+// all apply), with the lunge damage bonus and a slightly longer reach so a
+// contact at the edge of the bite radius still connects. Synchronous, so
+// the borrowed fields are restored before anything else can read them.
+void() Monster_LungeBite =
+{
+	self.lunge_hit = TRUE;
+	if (!self.enemy)
+		return;
+	if (self.enemy.health <= 0)
+		return;
+	self.angles_y = vectoyaw(self.enemy.origin - self.origin);
+	Monster_Voice(self, 1);
+	float save_len = self.attack_length;
+	float save_min = self.attack_power_min;
+	float save_max = self.attack_power_max;
+	self.attack_length = LUNGE_BITE_RADIUS + 16;
+	self.attack_power_min = ceil(save_min * LUNGE_DAMAGE_MULT);
+	self.attack_power_max = ceil(save_max * LUNGE_DAMAGE_MULT);
+	CSEv_DoAttack_Melee_v(self.angles);
+	self.attack_length = save_len;
+	self.attack_power_min = save_min;
+	self.attack_power_max = save_max;
+	if (self.enemy)
+		Player_UpdateCombat(self.enemy);
+};
+
+// Try to start a lunge at the current enemy. Returns TRUE when the
+// telegraph started (caller skips melee/chase this think).
+float(float dist) Monster_TryStartLunge =
+{
+	if (!self.lunge)
+		return FALSE;
+	if (self.lunge_state)
+		return FALSE;
+	if (!self.enemy)
+		return FALSE;
+	if (self.blocking)
+		return FALSE;
+	if (self.waterlevel >= 2)
+		return FALSE;
+	if (!(self.flags & FL_ONGROUND))
+		return FALSE;
+	float min_range = self.attack_length + 90;
+	if (min_range < 170)
+		min_range = 170;
+	if (dist < min_range || dist > Monster_LungeRange())
+		return FALSE;
+	if (fabs(self.enemy.origin_z - self.origin_z) > 96)
+		return FALSE;
+	if (!visible(self.enemy))
+		return FALSE;
+	if (fabs(angle_diff(self.angles_y, vectoyaw(self.enemy.origin - self.origin))) >= 30)
+		return FALSE;
+	if (self.lunge_cooldown_finished > time)
+		return FALSE;
+
+	vector dir = self.enemy.origin - self.origin;
+	dir_z = 0;
+	dir = normalize(dir);
+	if (!Monster_LungeLanding(dir))
+	{
+		self.lunge_cooldown_finished = time + 1; // bad landing: retry shortly, keep chasing
+		return FALSE;
+	}
+	if (!Monster_LungePathClear(self.origin))
+	{
+		self.lunge_cooldown_finished = time + 1; // wall/tree in the arc: chase around instead
+		return FALSE;
+	}
+
+	self.lunge_state = 1;
+	self.lunge_hit = FALSE;
+	self.lunge_phase_finished = time + LUNGE_TELEGRAPH_TIME;
+	self.anistate = ANISTATE_LUNGE;
+	self.attack_seq = (self.attack_seq + 1) % 256; // restart the Lunge clip client-side
+	self.ai_attacktriggered = TRUE; // no stale melee hit may fire out of the lunge
+	self.ai_doattack = time;
+	self.ai_mode = AI_ATTACK;
+	Player_UpdateCombat(self.enemy);
+	Monster_Voice(self, 0); // snarl telegraph (sight set, full volume)
+	return TRUE;
+};
+
+// Advance an in-progress lunge. Returns TRUE while lunging (caller returns:
+// no dodge/block/melee/movement until it lands and recovers). Stagger
+// interrupts before this runs (see monster_ai_update_state stagger branch).
+float() Monster_UpdateLunge =
+{
+	if (!self.lunge_state)
+		return FALSE;
+
+	// Target gone mid-lunge: land/recover where we are, short cooldown.
+	if (!self.enemy || self.enemy.health <= 0 || self.enemy.bonfire == TRUE)
+	{
+		Monster_CancelLunge(2);
+		self.anistate = ANISTATE_NONE;
+		return TRUE;
+	}
+
+	self.anistate = ANISTATE_LUNGE;
+	self.ai_mode = AI_ATTACK;
+
+	if (self.lunge_state == 1) // telegraph: crouch, track slowly
+	{
+		TurnToTarget(self.turn_speed / 2);
+		if (time < self.lunge_phase_finished)
+			return TRUE;
+		// Leap start: aim is locked here (no homing after this). Re-check
+		// the landing/arc against where the target actually is now; a
+		// target that broke line of sight or got a wall between us makes
+		// the beast whiff in place instead of clipping through.
+		vector dir = self.enemy.origin - self.origin;
+		dir_z = 0;
+		if (vlen(dir) < 1)
+			dir = [cos(deg2rad(self.angles_y)), sin(deg2rad(self.angles_y)), 0];
+		else
+			dir = normalize(dir);
+		self.angles_y = vectoyaw(dir);
+		self.lunge_from = self.origin;
+		if (!Monster_LungeLanding(dir) || !Monster_LungePathClear(self.origin))
+		{
+			self.lunge_state = 3;
+			self.lunge_phase_finished = time + LUNGE_RECOVERY_MISS;
+			self.melee_finished = self.lunge_phase_finished;
+			self.lunge_cooldown_finished = time + Monster_LungeCooldown();
+			return TRUE;
+		}
+		self.lunge_state = 2;
+		self.lunge_leap_time = LUNGE_LEAP_TIME;
+		self.lunge_phase_finished = time + LUNGE_LEAP_TIME;
+		self.flags &= ~FL_ONGROUND;
+		self.velocity = '0 0 0';
+		self.ai_snap_valid = FALSE;
+		sound(self, CHAN_AUTO, "jump.wav", 0.7, ATTN_NORM);
+		self.nextthink = time + 0.05;
+		return TRUE;
+	}
+
+	if (self.lunge_state == 2) // leap: parametric arc, hull-traced per step
+	{
+		float t = 1 - (self.lunge_phase_finished - time) / self.lunge_leap_time;
+		if (t < 0)
+			t = 0;
+		if (t > 1)
+			t = 1;
+		vector pos = self.lunge_from + (self.lunge_to - self.lunge_from) * t;
+		pos_z = pos_z + sin(t * 3.14159265) * LUNGE_ARC_HEIGHT;
+		tracebox(self.origin, self.mins, self.maxs, pos, MOVE_NOMONSTERS, self);
+		if (trace_startsolid || trace_fraction < 1)
+		{
+			// Something moved into the arc (door, prop): stop short of it,
+			// drop to the floor, miss recovery. Never clip through.
+			if (!trace_startsolid)
+				setorigin(self, trace_endpos);
+			Monster_SnapToGround(self);
+			self.lunge_state = 3;
+			self.lunge_phase_finished = time + LUNGE_RECOVERY_MISS;
+			self.melee_finished = self.lunge_phase_finished;
+			self.lunge_cooldown_finished = time + Monster_LungeCooldown();
+			return TRUE;
+		}
+		setorigin(self, pos);
+		self.ai_snap_valid = FALSE;
+
+		// Bite on contact, once, mid-leap
+		if (!self.lunge_hit)
+		{
+			vector d = self.enemy.origin - self.origin;
+			float hd = sqrt(d_x * d_x + d_y * d_y);
+			if (hd < LUNGE_BITE_RADIUS)
+			{
+				if (fabs(d_z) < 64)
+					Monster_LungeBite();
+			}
+		}
+
+		if (t < 1)
+		{
+			self.nextthink = time + 0.05;
+			return TRUE;
+		}
+		// Landing
+		setorigin(self, self.lunge_to);
+		Monster_SnapToGround(self);
+		if (!self.lunge_hit)
+		{
+			vector d2 = self.enemy.origin - self.origin;
+			float hd2 = sqrt(d2_x * d2_x + d2_y * d2_y);
+			if (hd2 < LUNGE_BITE_RADIUS + 12)
+			{
+				if (fabs(d2_z) < 64)
+					Monster_LungeBite();
+			}
+		}
+		self.lunge_state = 3;
+		if (self.lunge_hit)
+			self.lunge_phase_finished = time + LUNGE_RECOVERY_HIT;
+		else
+			self.lunge_phase_finished = time + LUNGE_RECOVERY_MISS;
+		self.melee_finished = self.lunge_phase_finished;
+		self.lunge_cooldown_finished = time + Monster_LungeCooldown();
+		return TRUE;
+	}
+
+	// Recovery: rooted, punishable, clip tail plays out
+	if (time < self.lunge_phase_finished)
+		return TRUE;
+	self.lunge_state = 0;
+	self.lunge_hit = FALSE;
+	self.anistate = ANISTATE_NONE;
+	self.ai_mode = AI_CHASE;
 	return TRUE;
 };
 
@@ -1067,6 +1389,7 @@ void() monster_ai_update_state =
         else
         {
             Monster_CancelCast(MONSTER_SPELL_INTERRUPT_COOLDOWN); // stagger/guard-break interrupts a cast
+            Monster_CancelLunge(MONSTER_SPELL_INTERRUPT_COOLDOWN); // stagger interrupts a lunge telegraph/leap
             self.ai_attacktriggered = TRUE;
             self.ai_doattack = time;
 
@@ -1449,6 +1772,10 @@ void() monster_ai_update_state =
 		if (Monster_UpdateCast())
 			return;
 
+		// Beast lunge: committed while telegraphing/leaping/recovering
+		if (Monster_UpdateLunge())
+			return;
+
 		// ---------------------------
 		// Turn to target if not staggered
 		// ---------------------------
@@ -1574,6 +1901,11 @@ void() monster_ai_update_state =
 				// the range band with LOS, on its long cooldown; melee stays
 				// primary up close and it chases while the spell recharges.
 				if (Monster_TryStartCast(dist))
+					return;
+
+				// Beast lunge (wolves): leap+bite from mid range instead of
+				// chasing all the way into a short-reach bite
+				if (Monster_TryStartLunge(dist))
 					return;
 
 				// Ranged attack
@@ -1770,6 +2102,8 @@ void() monster_ai_think =
 		self.godmode_finished = time + 1;
 	if (self.blocking && time >= self.block_finished)
 		self.blocking = FALSE;
+	if (self.lunge_state && self.lunge_phase_finished < time - 2)
+		Monster_CancelLunge(2); // lunge state may never lock a live monster
 	if (self.ai_mode != AI_RUNBACK && self.takedamage == DAMAGE_NO)
 		self.takedamage = DAMAGE_AIM;
 

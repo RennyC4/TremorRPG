@@ -394,11 +394,19 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     // 1.5s, bow 1.6s) worthless at high skill. Bonus x interval = constant
     // DPS contribution regardless of weapon speed. Cleave uses this same
     // damage roll, so it inherits the scaling.
-    if (!self.attack_type) // unarmed
+    if (!self.attack_type) // unarmed (players) / beast bite (monsters)
     {
-        self.attack_speed = 3 - (self.skill_unarmed * 0.0145);
-        if (self.attack_speed < 0.3)
-            self.attack_speed = 0.3;
+        // The unarmed attack-speed curve is a PLAYER rule. It used to run
+        // for monsters too, clobbering every attack_type 0 spawn's
+        // attack_speed to 3.0 after its first hit (wolves 1.1, spiders
+        // 1.3, zombies 2.0 all became 3s between attacks, and the client
+        // stretched their clips to match) - the dire wolf's poor attack.
+        if (self.classname == "player")
+        {
+            self.attack_speed = 3 - (self.skill_unarmed * 0.0145);
+            if (self.attack_speed < 0.3)
+                self.attack_speed = 0.3;
+        }
         damage += (Skill_DamageBonus(self.skill_unarmed) * 0.55 * self.attack_speed);
     }
     else if (self.attack_type == 1) // slash
@@ -429,7 +437,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         makevectors(self.angles);
 
     vector source = self.origin + '0 0 32';
-    if ((airmelee && self.attack_type != 1) || self.attack_type == 1)
+    if ((airmelee && self.attack_type != 1) || self.attack_type == 1 || (self.flags & FL_MONSTER))
         // Direct air attacks (dagger/club/unarmed) swept a hair-thin ray from
         // feet+32: at jump apex (~46u base, up to ~110u with Acrobatics) a
         // level-aimed ray passes clean over a 56u-tall target, and 16u of
@@ -443,6 +451,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         // feet+32 ray on a slope or step, whiffed a swing that visually
         // connected. The box only opens the gate; the cleave still decides
         // who is hit, so reach/facing/LOS rules are unchanged.
+        // Monsters get the box for every attack type (2026-12-23): a beast
+        // bite on the thin ray whiffed on slopes/steps and 16u of lateral
+        // offset, which read as the wolf having no attack range at all.
         tracebox(source, [-14, -14, -28], [14, 14, 28], source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
     else
         traceline(source, source + v_forward * self.attack_length, MOVE_TRIGGERS, self);

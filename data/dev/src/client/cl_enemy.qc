@@ -42,6 +42,7 @@
 .float pc_archery;
 .float pc_casttarget;
 .float pc_impact;
+.float pc_lunge;
 
 void() PoseCache_Fill =
 {
@@ -64,6 +65,7 @@ void() PoseCache_Fill =
 	self.pc_archery = frameforname(self.modelindex, "Archery");
 	self.pc_casttarget = frameforname(self.modelindex, "CastTarget");
 	self.pc_impact = frameforname(self.modelindex, "Impact");
+	self.pc_lunge = frameforname(self.modelindex, "Lunge");
 };
 
 // Anim_SetClip() (cl_anim.qc) with the frameforname lookup already cached
@@ -216,6 +218,8 @@ float() Monster_CombatPose =
 		return TRUE;
 	if (self.anistate == ANISTATE_IMPACT)
 		return TRUE;
+	if (self.anistate == ANISTATE_LUNGE)
+		return TRUE;
 	return FALSE;
 };
 
@@ -332,6 +336,24 @@ void() Monster_Animate =
 	{
 		Pose_SetClip(self.pc_impact);
 		Anim_PlayOnce(1);
+		return;
+	}
+
+	if (self.anistate == ANISTATE_LUNGE)
+	{
+		// Beast leap (sv_enemy_ai.qc): telegraph+leap+bite+recovery is
+		// ~1.5s server-side, so play the whole Lunge clip over 1.5s.
+		// Models without a Lunge clip fall back to their bite (Punch).
+		float lunge_clip = self.pc_lunge;
+		if (lunge_clip < 0)
+			lunge_clip = self.pc_punch;
+		if (self.frame != lunge_clip || self.attack_restart)
+		{
+			self.frame = lunge_clip;
+			self.frame1time = 0;
+			self.attack_restart = FALSE;
+		}
+		Anim_PlayOnce(frameduration(self.modelindex, self.frame) / 1.5);
 		return;
 	}
 
