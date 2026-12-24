@@ -3883,103 +3883,243 @@ origin "-815 -8015 138"
 angles "0 182 0"
 }
 
-// Dunewatch NPCs/props (plaza z86)
+// Dunewatch NPCs/guards/props (towns v2 2026-12-23, plaza z86)
 {
 classname "set_npc"
 model "models/merchant_m.glb"
 netname "Yasmin"
 type "0"
-origin "-18024 -10760 86"
-angles "0 45 0"
+origin "-18024 -10665 150"
+angles "0 270 0"
 }
 {
 classname "set_npc"
 model "models/wizard_f.glb"
 netname "Omar"
 type "0"
-origin "-17304 -10760 86"
-angles "0 -45 0"
+origin "-17044 -9845 150"
+angles "0 270 0"
 }
 {
 classname "set_npc"
 model "models/banker_m.glb"
 netname "Sef"
 type "1"
-origin "-17664 -9500 86"
+origin "-17664 -9460 150"
+angles "0 270 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Dunewatch Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+ai_move_dist "1"
+origin "-17774 -11260 150"
+angles "0 270 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Dunewatch Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+ai_move_dist "1"
+origin "-17554 -11260 150"
+angles "0 270 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Dunewatch Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+origin "-17444 -10540 150"
 angles "0 180 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Dunewatch Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+origin "-17884 -9680 150"
+angles "0 270 0"
 }
 {
 classname "misc_model"
 model "models/prop_anvil.glb"
-origin "-18200 -10000 86"
+origin "-17144 -9810 150"
 angles "0 30 0"
 }
 {
 classname "misc_model"
 model "models/prop_weaponstand.glb"
-origin "-17100 -10000 86"
+origin "-16944 -9810 150"
 angles "0 -30 0"
 }
 {
 classname "misc_model"
 model "models/prop_crate.glb"
-origin "-18000 -9700 86"
+origin "-18184 -10695 150"
 angles "0 10 0"
 }
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "-17664 -11400 86"
+origin "-17664 -11220 150"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "-17914 -10695 150"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "-17414 -10860 150"
 angles "0 0 0"
 }
 
-// Frosthaven NPCs/props (plaza z246)
+// Frosthaven NPCs/guards/props (towns v2 2026-12-23, plaza z246)
 {
 classname "set_npc"
 model "models/merchant_m.glb"
 netname "Brigid"
 type "0"
-origin "14744 13560 246"
-angles "0 45 0"
+origin "14744 13655 310"
+angles "0 270 0"
 }
 {
 classname "set_npc"
 model "models/lumberjack_m.glb"
 netname "Erik"
 type "0"
-origin "15464 13560 246"
-angles "0 -45 0"
+origin "14484 14475 310"
+angles "0 270 0"
 }
 {
 classname "set_npc"
 model "models/banker_m.glb"
 netname "Hallvard"
 type "1"
-origin "15104 14820 246"
+origin "15104 14860 310"
+angles "0 270 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Frosthaven Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+ai_move_dist "1"
+origin "14994 13060 310"
+angles "0 270 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Frosthaven Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+ai_move_dist "1"
+origin "15214 13060 310"
+angles "0 270 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Frosthaven Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+origin "15324 13780 310"
 angles "0 180 0"
+}
+{
+classname "set_ally"
+model "models/guard.glb"
+displayname "Frosthaven Guard"
+level "50"
+max_health "500"
+attack_power_min "200"
+attack_power_max "400"
+attack_type "1"
+speed "25"
+sight_range "700"
+origin "14884 14640 310"
+angles "0 270 0"
 }
 {
 classname "misc_model"
 model "models/prop_dummy.glb"
-origin "14500 14300 246"
+origin "15624 14510 310"
 angles "0 30 0"
 }
 {
 classname "misc_model"
 model "models/prop_cauldron.glb"
-origin "15700 14300 246"
+origin "15824 14510 310"
 angles "0 -30 0"
 }
 {
 classname "misc_model"
 model "models/prop_crate.glb"
-origin "14800 14600 246"
+origin "14584 13625 310"
 angles "0 10 0"
 }
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "15104 12920 246"
+origin "15104 13100 310"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/barrel.glb"
+origin "14904 13460 310"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/lantern.glb"
+origin "15354 13460 310"
 angles "0 0 0"
 }
 

@@ -2440,11 +2440,6 @@
 // World Expand v3 NE Frostfall Alps
 {
 "classname" "misc_tree2"
-"origin" "15792 13444 209"
-"angles" "0 320 0"
-}
-{
-"classname" "misc_tree2"
 "origin" "16447 13196 227"
 "angles" "0 7 0"
 }
@@ -13989,11 +13984,6 @@ angles "0 294 0"
 classname "misc_tree2"
 origin "10006 14637 120"
 angles "0 137 0"
-}
-{
-classname "misc_tree2"
-origin "14473 14611 263"
-angles "0 110 0"
 }
 {
 classname "misc_tree2"
