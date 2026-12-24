@@ -459,6 +459,9 @@ void() worldspawn =
 	precache_sound("guard/death1.wav");
 	precache_sound("guard/death2.wav");
 	precache_sound("guard/death3.wav");
+	precache_sound("guard/idle1.wav");
+	precache_sound("guard/idle2.wav");
+	precache_sound("guard/idle3.wav");
 	precache_sound("hittree.wav");
 	precache_sound("treefall.wav");
 	precache_sound("hitore.wav");

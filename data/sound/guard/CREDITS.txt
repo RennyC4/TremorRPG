@@ -1,4 +1,13 @@
-Town guard voice clips, clipped/normalized from CC0 packs:
-- sight/attack: yelling_sounds.zip (1yell4/5/12, 3grunt3/4/5)
-- pain: 5Hit_Sounds.zip (hit1/5/2)
-- death: death_pain_grunts.wav (segments)
+Town guard voice (replaced 2026-12-23, tough-man set). All source
+recordings are CC0 (public domain); no generated/synthesized sounds.
+Clips trimmed, pitched down, EQ'd (chest/low emphasis), loudness
+matched to the monster set, mono 44.1 kHz 16-bit WAV.
+
+sight1-3: "Male Grunt/Yelling sounds" by HaelDB, CC0
+  https://opengameart.org/content/male-gruntyelling-sounds
+  (3yell10 / 3yell12 / 2yell11, deepest vocalists, pitched down 0.75x)
+
+attack1-3, pain1-3, death1-3, idle1-3:
+  "Voice - Male Grunts and Screams" by MrFossy, CC0
+  https://freesound.org/people/MrFossy/packs/30826/
+  (PainGrunts / DeathScream recordings, pitched down 0.72-0.78x)

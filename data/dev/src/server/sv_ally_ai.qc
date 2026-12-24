@@ -69,8 +69,9 @@ void(entity e) Combat_NextAttackId;
 .entity guard_look_target;         // player a standing guard is looking at (rescanned at 2Hz, Guard_Stand)
 .float guard_look_finished;        // next Guard_Stand look scan
 .float guard_voice_finished;       // sight/pain voice throttle
+.float guard_idle_finished;        // idle grunt timer
 
-// Town guard voice (CC0 recordings, data/sound/guard/): kind 0 sight, 1 attack, 2 pain, 3 death.
+// Town guard voice (CC0 recordings, data/sound/guard/): kind 0 sight, 1 attack, 2 pain, 3 death, 4 idle.
 // Sight/pain throttled per guard so a squad doesn't chorus; attack is a coin flip per swing.
 void(entity g, float kind) Guard_Voice =
 {
@@ -90,8 +91,10 @@ void(entity g, float kind) Guard_Voice =
 		sound(g, CHAN_VOICE, r < 0.34 ? "guard/attack1.wav" : (r < 0.67 ? "guard/attack2.wav" : "guard/attack3.wav"), 1, ATTN_NORM);
 	else if (kind == 2)
 		sound(g, CHAN_VOICE, r < 0.34 ? "guard/pain1.wav" : (r < 0.67 ? "guard/pain2.wav" : "guard/pain3.wav"), 1, ATTN_NORM);
-	else
+	else if (kind == 3)
 		sound(g, CHAN_VOICE, r < 0.34 ? "guard/death1.wav" : (r < 0.67 ? "guard/death2.wav" : "guard/death3.wav"), 1, ATTN_NORM);
+	else
+		sound(g, CHAN_VOICE, r < 0.34 ? "guard/idle1.wav" : (r < 0.67 ? "guard/idle2.wav" : "guard/idle3.wav"), 0.35, ATTN_IDLE);
 };
 
 void() ally_death =
@@ -527,6 +530,16 @@ void(float yaw) Guard_Stand =
 	}
 
 	self.guard_look_target = best;
+	// Occasional quiet grunt when a player is nearby (tough-man idle, anti-spam 18-40s, 50% chance)
+	if (best)
+	{
+		if (self.guard_idle_finished <= time)
+		{
+			self.guard_idle_finished = time + 18 + random() * 22;
+			if (random() < 0.5)
+				Guard_Voice(self, 4);
+		}
+	}
 	self.idealangles_y = yaw;
 	self.goalentity = best; // TurnToTarget faces goalentity if set, else idealangles
 	TurnToTarget(self.turn_speed / 2);
