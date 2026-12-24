@@ -46,7 +46,10 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_nextpose;  // next Anim_Pose time (pose rate capped by distance)
 .vector tf_step_to;  // validated movement segment end (trace budget)
 .float tf_step_gz;   // ground z at segment end
+.vector tf_step_from; // segment start (for exact z interpolation)
+.float tf_step_gz0;  // ground z at segment start
 .float tf_nextchat;  // next chat-pair scan time
+.float tf_nextground; // next periodic re-ground check (standing/pausing)
 
 entity tf_folk[TF_MAX];
 float tf_active;
@@ -85,9 +88,39 @@ float(vector org) TF_GroundZ =
 	// Start just above the feet, not high overhead: tracing from +160
 	// snapped folk on top of roofs/awnings they were walking under.
 	traceline(org + '0 0 40', org - '0 0 160', TRUE, world);
+	if (trace_startsolid)
+	{
+		// Feet buried (e.g. seated on terrain before the town BSP
+		// arrived, then the plaza floor materialised over them):
+		// scan up for the first empty point and trace down from
+		// there, so the surface they are sunk in is found instead
+		// of returning org+40 and staying stuck forever.
+		float up;
+		for (up = 80; up <= 280; up += 40)
+		{
+			traceline(org + [0, 0, up], org - '0 0 160', TRUE, world);
+			if (!trace_startsolid)
+				break;
+		}
+	}
 	if (trace_fraction < 1)
 		return trace_endpos_z;
 	return org_z;
+};
+
+// Periodic re-ground for folk who are not walking (standing folk are
+// seated once at spawn; if the town BSP had not arrived yet they were
+// seated on the terrain under the plaza and stayed sunk). 1Hz per
+// folk, staggered: ~30 traces/sec total, nothing like the old
+// per-frame traces. Never while sitting (seat height is deliberate).
+void(entity e) TF_Reground =
+{
+	if (time < e.tf_nextground)
+		return;
+	e.tf_nextground = time + 1;
+	float gz = TF_GroundZ(e.origin);
+	if (fabs(gz - e.origin_z) > 2)
+		e.origin_z = gz;
 };
 
 // Hard movement validation: can a hull of half-extent `half`/`height`
@@ -215,6 +248,10 @@ entity(float i) TF_Spawn =
 		}
 	}
 	e.tf_step_to = e.origin;
+	e.tf_step_from = e.origin;
+	e.tf_step_gz0 = e.origin_z;
+	e.tf_step_gz = e.origin_z;
+	e.tf_nextground = time + TF_Rand(e.tf_seed + 23); // stagger re-ground
 	setorigin(e, e.origin);
 	return e;
 };
@@ -262,6 +299,8 @@ void(entity e) TF_Wander =
 				e.origin += bd * bound(0, frametime * 3, 1);
 			e.origin_z += (e.tf_seat_z - e.origin_z) * bound(0, frametime * 3, 1);
 		}
+		if (!e.tf_sitting)
+			TF_Reground(e); // paused folk must not stay sunk/floating
 		if (!e.tf_sitting && time >= e.tf_nextchat)
 		{
 			e.tf_nextchat = time + 0.25; // chat scan 4Hz, not per frame
@@ -322,6 +361,8 @@ void(entity e) TF_Wander =
 	if (dist < arrive || time >= e.tf_timer)
 	{
 		e.tf_step_to = e.origin;
+		if (!e.tf_sitting)
+			e.origin_z = TF_GroundZ(e.origin); // land exactly, no mid-ease sink
 		e.tf_state = 1;
 		if (dist >= arrive)
 			e.tf_sitting = FALSE; // gave up en route, not at the bench
@@ -437,9 +478,15 @@ void(entity e) TF_Wander =
 				vector slidex = [next_x, e.origin_y, e.origin_z];
 				vector slidey = [e.origin_x, next_y, e.origin_z];
 				if (TF_StepClear(e.origin, slidex, 14, 56))
+				{
 					next = slidex;
+					gz = TF_GroundZ(next); // slide endpoint, not the blocked one
+				}
 				else if (TF_StepClear(e.origin, slidey, 14, 56))
+				{
 					next = slidey;
+					gz = TF_GroundZ(next);
+				}
 				else
 				{
 					e.tf_state = 1;
@@ -451,6 +498,8 @@ void(entity e) TF_Wander =
 			}
 			e.tf_step_to = next;
 			e.tf_step_gz = gz;
+			e.tf_step_from = e.origin;
+			e.tf_step_gz0 = e.origin_z;
 			seg = e.tf_step_to - e.origin;
 			seg_z = 0;
 		}
@@ -459,11 +508,19 @@ void(entity e) TF_Wander =
 		{
 			float step = min(seglen, spd * frametime);
 			e.origin += seg * (step / seglen);
-			// Ease toward the segment ground height instead of snapping
-			float wantz = e.origin_z + (e.tf_step_gz - e.origin_z) * (step / seglen);
+			// Exact linear ground interpolation along the segment:
+			// the old exponential ease lagged uphill (feet sunk into
+			// slopes/steps) and floated downhill.
+			vector segtot = e.tf_step_to - e.tf_step_from;
+			segtot_z = 0;
+			vector segdone = e.origin - e.tf_step_from;
+			segdone_z = 0;
+			float wantz = e.tf_step_gz;
+			if (vlen(segtot) > 0)
+				wantz = e.tf_step_gz0 + (e.tf_step_gz - e.tf_step_gz0) * bound(0, vlen(segdone) / vlen(segtot), 1);
+			// Uphill: on the ground exactly. Downhill: fall cap so
+			// ledge drops read as a step down, not a teleport.
 			e.origin_z = max(wantz, e.origin_z - 260 * frametime);
-			if (e.origin_z < wantz)
-				e.origin_z = wantz;
 		}
 	}
 	else
@@ -581,7 +638,11 @@ void() Townfolk_Update =
 			setorigin(e, e.origin);
 		}
 		else
-			e.frame1time += frametime; // idle loop (origin fixed at spawn)
+		{
+			e.frame1time += frametime; // idle loop
+			TF_Reground(e); // spawn seating may predate the town BSP
+			setorigin(e, e.origin);
+		}
 		// LOD: far folk use plain frame blend - delete any built skeleton
 		// so a frozen pose doesn't slide, and don't read its hand tag.
 		// Draw cull 1800: past that folk are fogged specks, skip the
@@ -882,6 +943,10 @@ void() TF_Dogs =
 			e.tf_nextpose = time + i * 0.004; // stagger poses
 			e.frame = e.tf_fr_idle;
 			e.tf_step_to = e.origin;
+			e.tf_step_from = e.origin;
+			e.tf_step_gz0 = e.origin_z;
+			e.tf_step_gz = e.origin_z;
+			e.tf_nextground = time + i * 0.2; // stagger re-ground
 			tf_dog[i] = e;
 		}
 	}
@@ -892,6 +957,7 @@ void() TF_Dogs =
 			continue;
 		if (e.tf_state == 1)
 		{
+			TF_Reground(e); // paused dogs/cats must not stay sunk
 			float clipfr = e.tf_fr_idle;
 			if (i == 2)
 				clipfr = e.tf_fr_sit; // Eating (cats: idle, set at spawn)
@@ -914,6 +980,8 @@ void() TF_Dogs =
 			d_z = 0;
 			if (vlen(d) < 56 || time >= e.tf_timer)
 			{
+				e.origin_z = TF_GroundZ(e.origin); // land exactly
+				e.tf_step_to = e.origin;
 				e.tf_state = 1;
 				e.tf_timer = time + 4 + random() * 10;
 			}
@@ -968,6 +1036,8 @@ void() TF_Dogs =
 					{
 						e.tf_step_to = next;
 						e.tf_step_gz = gz;
+						e.tf_step_from = e.origin;
+						e.tf_step_gz0 = e.origin_z;
 						seg = e.tf_step_to - e.origin;
 						seg_z = 0;
 					}
@@ -983,7 +1053,14 @@ void() TF_Dogs =
 				{
 					float step = min(seglen, e.tf_speed * frametime);
 					e.origin += seg * (step / seglen);
-					float wantz = e.origin_z + (e.tf_step_gz - e.origin_z) * (step / seglen);
+					// Exact linear ground interpolation (see folk)
+					vector segtot = e.tf_step_to - e.tf_step_from;
+					segtot_z = 0;
+					vector segdone = e.origin - e.tf_step_from;
+					segdone_z = 0;
+					float wantz = e.tf_step_gz;
+					if (vlen(segtot) > 0)
+						wantz = e.tf_step_gz0 + (e.tf_step_gz - e.tf_step_gz0) * bound(0, vlen(segdone) / vlen(segtot), 1);
 					e.origin_z = max(wantz, e.origin_z - 260 * frametime);
 				}
 				if (e.frame != e.tf_fr_run)
