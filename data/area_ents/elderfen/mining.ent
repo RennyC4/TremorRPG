@@ -121,7 +121,7 @@ origin "-21061 19046 492"
 {
 classname "misc_ore_copper"
 level "2"
-origin "-20196 16168 125"
+origin "-20372 16244 125"
 }
 {
 classname "misc_ore_copper"

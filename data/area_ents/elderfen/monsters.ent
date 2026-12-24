@@ -6595,7 +6595,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "19024 20956 302"
+origin "18944 20817 316"
 angles "0 169 0"
 displayname "Frost Goblin"
 monster_id "frostfall_monster"
