@@ -659,10 +659,10 @@ float(void) Decor_IsSmall =
 
 // Hanging lantern / candle flames (2026-12-24): these used to come from
 // haze.cfg r_effect model associations ("laternceil" [sic], candle,
-// candelabra, barrel bugs), which the engine only emits for statics and
+// candelabra), which the engine only emits for statics and
 // engine-networked entities -- NOT for CSQC addentity decor. The ENT_DECOR
 // conversion (2026-12-23) therefore silently killed every hanging lantern
-// flame (and candle/candelabra/barrel effects) while the models kept
+// flame (and candle/candelabra effects) while the models kept
 // drawing. Emit the same effects here instead. The engine's r_effect rate
 // is count * frametime per frame, so emitting every interval seconds with
 // count multiplier = interval reproduces the original density; the small
@@ -688,8 +688,7 @@ void(void) Decor_EmitFx =
 			self.decor_fx = particleeffectnum("candle");
 		else if (m == "models/candelabra.glb")
 			self.decor_fx = particleeffectnum("candelabra");
-		else if (m == "models/barrel.glb")
-			self.decor_fx = particleeffectnum("barrel");
+		// barrels intentionally get no particles (Jeremy, 2026-12-24)
 		self.decor_fx_time = time + random() * self.decor_fx_interval; // stagger, no synced bursts
 	}
 	if (self.decor_fx <= 0)
