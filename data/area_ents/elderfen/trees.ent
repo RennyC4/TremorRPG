@@ -13817,7 +13817,7 @@ angles "0 147 0"
 {
 classname "misc_tree"
 level "2"
-origin "-6634 14163 258"
+origin "-6750 13980 259"
 angles "0 183 0"
 }
 {
@@ -13851,7 +13851,7 @@ angles "0 185 0"
 {
 classname "misc_tree"
 level "2"
-origin "-6194 14298 172"
+origin "-5940 14460 150"
 angles "0 143 0"
 }
 {
