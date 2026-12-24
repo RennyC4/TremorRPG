@@ -753,9 +753,34 @@ void(vector dest) CSEv_CheatTeleport_v =
 		sprint(self, PRINT_HIGH, "tp: destination out of range\n");
 		return;
 	}
+	// Destination inside solid geometry: setorigin there makes the
+	// engine unstick the player back to oldorigin, so tp printed
+	// success while the character never moved (Aetherion pad coords
+	// inside the town east hillside, 2026-12-23). Lift until the hull
+	// is clear; if still solid, refuse honestly instead of lying.
+	tracebox(dest, self.mins, self.maxs, dest, MOVE_NORMAL, self);
+	if (trace_startsolid)
+	{
+		float lift;
+		for (lift = 64; lift <= 512; lift += 64)
+		{
+			tracebox(dest + [0, 0, lift], self.mins, self.maxs,
+				dest + [0, 0, lift], MOVE_NORMAL, self);
+			if (!trace_startsolid)
+				break;
+		}
+		if (trace_startsolid)
+		{
+			sprint(self, PRINT_HIGH, "tp: destination is inside solid geometry\n");
+			return;
+		}
+		dest_z += lift;
+		sprint(self, PRINT_HIGH, sprintf("tp: destination was solid, lifted %g units\n", lift));
+	}
 	pointparticles(PART_TELEPORT, self.origin);
 	pointsound(self.origin, "magic/levitate.wav", 1, ATTN_NORM);
 	setorigin(self, dest);
+	self.oldorigin = dest;
 	self.velocity = '0 0 0';
 	self.fall_maxspeed = 0;
 	self.inair_count = 0;

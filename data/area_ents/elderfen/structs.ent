@@ -117,7 +117,12 @@ angles "0 0 0"
 // contents solid at local 694,0,80). Moved outside the east wall,
 // north of the gate axis: pad (-1106,-1790) terrain h81, sign
 // (-1106,-1662), return (-926,-1790) east of the trigger box.
-// Verified empty (contents -2) at all heights in town1 BSP tree.
+// CORRECTION 2026-12-23 night: contents convention was inverted
+// (CONTENTS_EMPTY=-1, SOLID=-2); pad/return/sign were inside the
+// east hillside solid and tp there silently unstuck to old origin.
+// Moved east of the wall: pad (-560,-1790) terrain h112, sign
+// (-560,-1662) h120, return (-380,-1790) h125 - hull1 clipnode
+// verified clear over the full trigger footprint.
 {
 classname "set_prop"
 model "bsps/windmill.bsp"
@@ -133,14 +138,14 @@ angles "0 0 0"
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "-1106 -1662 84"
+origin "-560 -1662 124"
 angles "0 0 0"
 }
 {
 classname "trigger_teleport"
 target "aetherion_up"
 spawnflags "1"
-origin "-1106 -1790 96"
+origin "-560 -1790 128"
 mins "-72 -72 -40"
 maxs "72 72 110"
 }
@@ -161,7 +166,7 @@ maxs "64 64 110"
 {
 classname "info_teleport_destination"
 targetname "aetherion_down"
-origin "-926 -1790 116"
+origin "-380 -1790 140"
 angles "0 180 0"
 }
 
