@@ -50,6 +50,12 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_step_gz0;  // ground z at segment start
 .float tf_nextchat;  // next chat-pair scan time
 .float tf_nextground; // next periodic re-ground check (standing/pausing)
+.float tf_life;      // 0 active, 1 leaving, 2 entering, 3 at door waiting unseen, 4 hidden indoors
+.vector tf_exit;     // door/edge this folk enters and leaves by
+.vector tf_home;     // standing spot (kind 1)
+.float tf_home_yaw;
+.float tf_nextvis;   // next camera-visibility check (2Hz)
+.float tf_seen;      // cached: camera can see them right now
 
 entity tf_folk[TF_MAX];
 float tf_active;
@@ -81,6 +87,62 @@ vector TF_Waypoint(float i) =
 	if (i == 7) return TF_World('-256 -700 40');  // south street guard post
 	if (i == 8) return TF_World('1000 -450 24');  // towards Toliver/barber
 	return TF_World('-224 880 40');               // north gate guard post
+};
+
+// Door fronts (town1.map local, just outside the swinging panels) and
+// town edges: folk enter/leave through these instead of blinking.
+#define TF_EXITS 6
+vector TF_Exit(float i) =
+{
+	if (i == 0) return TF_World('422 -392 24');   // town hall door
+	if (i == 1) return TF_World('688 -128 24');   // store door
+	if (i == 2) return TF_World('-1072 -392 24'); // bank door
+	if (i == 3) return TF_World('1072 -600 24');  // barber door
+	if (i == 4) return TF_World('-224 880 40');   // north gate
+	return TF_World('-256 -760 40');              // south street edge
+};
+
+// Can the camera actually see this spot? Frustum (generous 80deg half
+// angle, so peripheral vision counts) + line of sight + draw distance.
+// Spawn/despawn only ever happens when this is FALSE, or after walking
+// to a door (Jeremy 2026-12-23: no blinking in/out at dawn/dusk).
+float(vector org, float height) TF_Seen =
+{
+	vector cam = getproperty(VF_ORIGIN);
+	if (vlen(cam) < 1)
+		cam = localplayer.origin + '0 0 48';
+	vector d = org + [0, 0, height] - cam;
+	float dist = vlen(d);
+	if (dist > 1800)
+		return FALSE; // past the folk draw cull anyway
+	if (dist > 90)
+	{
+		float p = view_angles_x * (M_PI / 180);
+		float y = view_angles_y * (M_PI / 180);
+		vector fwd = [cos(p) * cos(y), cos(p) * sin(y), -sin(p)];
+		if ((d * fwd) < dist * 0.17) // outside ~80deg half-angle
+			return FALSE;
+	}
+	traceline(cam, org + [0, 0, height], TRUE, world);
+	if (trace_fraction < 0.98)
+		return FALSE; // behind a building/wall
+	return TRUE;
+};
+
+// Safe to appear/vanish here: unseen AND not just behind the player's
+// shoulder (turning round a split second later would still catch the
+// blink). Close spots only count when a wall actually blocks the view.
+float(vector org, float height) TF_SafeHide =
+{
+	if (TF_Seen(org, height))
+		return FALSE;
+	vector cam = getproperty(VF_ORIGIN);
+	if (vlen(cam) < 1)
+		cam = localplayer.origin + '0 0 48';
+	if (vlen(org - cam) > 350)
+		return TRUE;
+	traceline(cam, org + [0, 0, height], TRUE, world);
+	return (trace_fraction < 0.98);
 };
 
 float(vector org) TF_GroundZ =
@@ -269,6 +331,14 @@ entity(float i) TF_Spawn =
 	e.tf_step_gz0 = e.origin_z;
 	e.tf_step_gz = e.origin_z;
 	e.tf_nextground = time + TF_Rand(e.tf_seed + 23); // stagger re-ground
+	e.tf_life = 0;
+	e.tf_home = e.origin;
+	e.tf_home_yaw = e.angles_y;
+	if (e.tf_area)
+		e.tf_exit = TF_MILL_CENTRE + [(TF_Rand(e.tf_seed + 24) - 0.5) * 900, -520, 0];
+	else
+		e.tf_exit = TF_Exit(floor(TF_Rand(e.tf_seed + 24) * TF_EXITS));
+	e.tf_exit_z = TF_GroundZ(e.tf_exit);
 	setorigin(e, e.origin);
 	return e;
 };
@@ -338,7 +408,25 @@ void(entity e) TF_Wander =
 				}
 			}
 		}
-		if (time >= e.tf_timer)
+		if ((e.tf_life == 1 || e.tf_life == 2) && time >= e.tf_timer)
+		{
+			e.tf_state = 0; // was boxed in / step-up pause: try again
+			e.tf_timer = time + 45;
+			e.tf_step_to = e.origin;
+			return;
+		}
+		if (e.tf_life == 3)
+		{
+			// Waiting at the door to slip inside unobserved
+			if (time >= e.tf_nextvis)
+			{
+				e.tf_nextvis = time + 0.5;
+				if (TF_SafeHide(e.origin, 48))
+					e.tf_life = 4;
+			}
+			return;
+		}
+		if (time >= e.tf_timer && e.tf_life == 0)
 		{
 			if (e.tf_sitting)
 				e.origin_z = TF_GroundZ(e.origin); // back down off the bench
@@ -375,8 +463,26 @@ void(entity e) TF_Wander =
 	float arrive = 48;
 	if (e.tf_sitting)
 		arrive = 20; // walk right up to the bench, settle does the rest
+	if (e.tf_life == 1 && dist < 64)
+	{
+		// Reached the door/edge: step inside only when unobserved.
+		// If watched, wait at the door (idle, facing it) and keep
+		// checking - never vanish in plain sight.
+		e.tf_step_to = e.origin;
+		e.origin_z = TF_GroundZ(e.origin);
+		e.tf_state = 1;
+		e.tf_sitting = FALSE;
+		e.tf_timer = time + 3600; // held by lifecycle, not wander timer
+		if (TF_SafeHide(e.origin, 48))
+			e.tf_life = 4; // indoors / gone
+		else
+			e.tf_life = 3;
+		return;
+	}
 	if (dist < arrive || time >= e.tf_timer)
 	{
+		if (e.tf_life == 2)
+			e.tf_life = 0; // walked in from the door, now just folk
 		e.tf_step_to = e.origin;
 		if (!e.tf_sitting)
 			e.origin_z = TF_GroundZ(e.origin); // land exactly, no mid-ease sink
@@ -554,6 +660,7 @@ void(entity e) TF_Wander =
 
 float tf_world_next;
 float tf_world_ok;
+float tf_transition_next; // one folk arrives/leaves at a time, staggered
 void() Townfolk_Update =
 {
 	// Only on the overworld, near town, toggle on
@@ -587,48 +694,149 @@ void() Townfolk_Update =
 	}
 
 	// Day/night + weather: full crowd by day, thin at dawn/dusk, almost
-	// none at night or in a storm (folk head indoors)
+	// none at night or in a storm (folk head indoors). The count is a
+	// target only: nobody blinks to reach it. Wanderers walk to a
+	// door/edge and slip inside unobserved; standing folk (no walk
+	// clip) wait until the camera can't see them; arrivals walk in
+	// from a door the camera can't see. One transition every few
+	// seconds, so dusk empties the street gradually, like real folk
+	// heading home, instead of the whole crowd popping at once.
 	float act = dn_w_day + 0.7 * (dn_w_dawn + dn_w_dusk) + 0.08 * dn_w_night;
 	act *= (1 - 0.6 * bound(0, weather_level, 1)) * (1 - 0.85 * bound(0, storm_level, 1));
 	float count = floor((TF_STANDING + bound(0, autocvar_tremor_townfolk_count, TF_MAX - TF_STANDING - TF_MILL)) * bound(0.05, act, 1));
 	if (count < 1)
 		count = 1;
+	float millcount = floor(TF_MILL * bound(0, act, 1));
 	float i;
 	if (!tf_active)
 	{
+		// First spawn happens at TF_SPAWN_DIST, past the 1800 draw
+		// cull, so setting the initial crowd is never seen.
 		for (i = 0; i < TF_MAX - TF_MILL; i++)
-			tf_folk[i] = TF_Spawn(i);
-		tf_active = TRUE;
-	}
-	else
-	{
-		// Refill slots culled by dusk/storm thinning (or count raised):
-		// one per frame, only into slots below target, spawned at a
-		// waypoint away from the player so nobody pops in plain sight.
-		for (i = 0; i < count && i < TF_MAX - TF_MILL; i++)
 		{
-			if (!tf_folk[i] || wasfreed(tf_folk[i]))
-			{
-				entity ne = TF_Spawn(i);
-				if (ne.tf_kind == 0 && vlen(ne.origin - localplayer.origin) < 700)
-				{
-					// move refill to the far side of town
-					vector far = TF_TOWN_CENTRE + (TF_TOWN_CENTRE - localplayer.origin);
-					far_z = TF_GroundZ(far);
-					ne.origin = far;
-					setorigin(ne, ne.origin);
-				}
-				tf_folk[i] = ne;
-				break; // stagger refills
-			}
+			tf_folk[i] = TF_Spawn(i);
+			if (i >= count)
+				tf_folk[i].tf_life = 4;
 		}
+		tf_active = TRUE;
+		tf_transition_next = time + 4;
 	}
-	// Mill folk spawn when the player is near the mill
+	// Mill folk spawn when the player is near the mill (also past draw cull)
 	if (vlen(localplayer.origin - TF_MILL_CENTRE) < TF_SPAWN_DIST)
 	{
 		for (i = TF_MAX - TF_MILL; i < TF_MAX; i++)
 			if (!tf_folk[i])
+			{
 				tf_folk[i] = TF_Spawn(i);
+				if (i - (TF_MAX - TF_MILL) >= millcount)
+					tf_folk[i].tf_life = 4;
+			}
+	}
+
+	// Staggered lifecycle transitions toward the target count
+	if (time >= tf_transition_next)
+	{
+		tf_transition_next = time + 3 + random() * 5;
+		float done = FALSE;
+		// Pass 1: invisible transitions (standing folk unseen, arrivals
+		// at an unseen door) - free, do those first
+		for (i = 0; i < TF_MAX && !done; i++)
+		{
+			entity e = tf_folk[i];
+			if (!e)
+				continue;
+			float desired;
+			if (i >= TF_MAX - TF_MILL)
+				desired = (i - (TF_MAX - TF_MILL) < millcount);
+			else
+				desired = (i < count);
+			if (!desired && e.tf_life == 0 && e.tf_kind == 1 && TF_SafeHide(e.origin, 48))
+			{
+				e.tf_life = 4; // slipped away unobserved
+				done = TRUE;
+			}
+			else if (desired && e.tf_life == 4)
+			{
+				if (e.tf_kind == 1)
+				{
+					if (TF_SafeHide(e.tf_home, 48))
+					{
+						e.origin = e.tf_home;
+						e.angles_y = e.tf_home_yaw;
+						e.tf_life = 0;
+						done = TRUE;
+					}
+				}
+				else
+				{
+					// Walk in from a door/edge the camera can't see
+					// (their own if possible, else any unseen door;
+					// if every door is watched, wait for a later slot)
+					float canenter = TF_SafeHide(e.tf_exit, 48);
+					if (!canenter && !e.tf_area)
+					{
+						float x;
+						for (x = 0; x < TF_EXITS; x++)
+							if (TF_SafeHide(TF_Exit(x), 48))
+							{
+								e.tf_exit = TF_Exit(x);
+								e.tf_exit_z = TF_GroundZ(e.tf_exit);
+								canenter = TRUE;
+								break;
+							}
+					}
+					if (canenter)
+					{
+					e.origin = e.tf_exit;
+					e.tf_step_to = e.origin;
+					e.tf_step_from = e.origin;
+					e.tf_step_gz0 = e.origin_z;
+					e.tf_step_gz = e.origin_z;
+					if (e.tf_area)
+						e.tf_target = TF_MILL_CENTRE + [(random() - 0.5) * 700, (random() - 0.5) * 700, 0];
+					else
+						e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+					e.tf_sitting = FALSE;
+					e.tf_state = 0;
+					e.tf_timer = time + 45;
+					e.tf_life = 2;
+					done = TRUE;
+					}
+				}
+			}
+		}
+		// Pass 2: a wanderer heads home (visible walk to the door is
+		// the point - they only vanish once inside/unseen)
+		for (i = 0; i < TF_MAX && !done; i++)
+		{
+			entity e = tf_folk[i];
+			if (!e || e.tf_kind != 0 || e.tf_life != 0)
+				continue;
+			float desired;
+			if (i >= TF_MAX - TF_MILL)
+				desired = (i - (TF_MAX - TF_MILL) < millcount);
+			else
+				desired = (i < count);
+			if (!desired)
+			{
+				if (TF_SafeHide(e.origin, 48))
+					e.tf_life = 4; // already unobserved: no need to walk
+				else
+				{
+					e.tf_target = e.tf_exit;
+					e.tf_sitting = FALSE;
+					e.tf_state = 0;
+					e.tf_timer = time + 45;
+					e.tf_step_to = e.origin;
+					e.tf_life = 1;
+				}
+				done = TRUE;
+			}
+		}
+		// Arrivals whose door is watched simply wait for a later slot:
+		// a folk popping into a doorway in plain sight is exactly the
+		// blink this replaces. Standing folk likewise stay put while
+		// watched, even past their schedule.
 	}
 
 	for (i = 0; i < TF_MAX; i++)
@@ -638,17 +846,9 @@ void() Townfolk_Update =
 			continue;
 		float ismill = (i >= TF_MAX - TF_MILL);
 		if (ismill && vlen(localplayer.origin - TF_MILL_CENTRE) > TF_REMOVE_DIST)
-			continue; // mill folk only exist near the mill (spawned lazily below)
-		if (!ismill && i >= count)
-		{
-			if (e.tf_prop)
-				remove(e.tf_prop);
-			if (e.skeletonindex)
-				skel_delete(e.skeletonindex);
-			remove(e);
-			tf_folk[i] = world;
-			continue;
-		}
+			continue; // mill folk only exist near the mill (spawned lazily above)
+		if (e.tf_life == 4)
+			continue; // indoors: no wander, pose or draw
 		if (e.tf_kind == 0)
 		{
 			TF_Wander(e);
@@ -725,7 +925,7 @@ void() Townfolk_Emotes =
 		for (j = 0; j < TF_MAX; j++)
 		{
 			entity e = tf_folk[(start + j) % TF_MAX];
-			if (e && vlen(e.origin - localplayer.origin) < 900)
+			if (e && e.tf_life == 0 && vlen(e.origin - localplayer.origin) < 900)
 			{
 				e.tf_emote = TF_EmoteLine(floor(random() * 16));
 				e.tf_emote_until = time + 4;
@@ -789,8 +989,12 @@ vector(float seed) TF_RavenSpot =
 
 void() TF_Pigeons =
 {
-	if (!localplayer || dn_w_night > 0.6 || !tf_active)
+	if (!localplayer || !tf_active)
 		return;
+	// Night roost without blinking: at dusk each raven (staggered
+	// threshold) flushes and flies off to roost, vanishing only once
+	// far/unseen; at dawn they fly back in and glide down. States:
+	// 0 ground, 1 circling, 2 landing, 3 roosting hidden, 4 flying home.
 	float i;
 	if (!tf_pig_init)
 	{
@@ -836,8 +1040,52 @@ void() TF_Pigeons =
 			return;
 		}
 		float dist = vlen(e.origin - localplayer.origin);
+		float roost = (dn_w_night > 0.45 + i * 0.05);
+		if (roost && (tf_pig_state[i] == 0 || tf_pig_state[i] == 2))
+			tf_pig_state[i] = 4; // dusk: head home, don't blink out
+		if (!roost && tf_pig_state[i] == 3 && time >= e.tf_nextvis)
+		{
+			// Dawn return: start high and far, fly in visibly
+			e.tf_nextvis = time + 6 + i * 4; // stagger the flock
+			e.origin = TF_TOWN_CENTRE + [-1100 - i * 120, 900, 620];
+			tf_pig_state[i] = 2;
+			tf_pig_land[i] = TF_RavenSpot(random() * 100 + i);
+		}
+		if (tf_pig_state[i] == 3)
+		{
+			if (roost)
+				e.tf_nextvis = time + 6 + i * 5; // dawn return stagger
+			continue; // roosting: no pose/draw
+		}
+		if (tf_pig_state[i] == 4)
+		{
+			if (e.frame != tf_pig_fr_fly)
+			{
+				e.frame = tf_pig_fr_fly;
+				e.frame1time = 0;
+			}
+			vector roostpt = TF_TOWN_CENTRE + [-1100 - i * 120, 900, 620];
+			vector rd = roostpt - e.origin;
+			e.origin += normalize(rd) * min(vlen(rd), 340 * frametime);
+			e.angles_y = atan2(rd_y, rd_x) * (180 / M_PI);
+			e.frame1time += frametime;
+			setorigin(e, e.origin);
+			if (vlen(rd) < 60 || !TF_Seen(e.origin, 0))
+			{
+				tf_pig_state[i] = 3;
+				e.tf_nextvis = time + i * 4; // dawn stagger offset
+			}
+			else if (dist < 1600)
+			{
+				TF_Pose(e, dist);
+				addentity(e);
+			}
+			continue;
+		}
 		if (tf_pig_state[i] != 1 && dist < 150)
 			tf_pig_state[i] = 1; // flush from ground or mid-landing
+		if (roost && tf_pig_state[i] == 1)
+			tf_pig_state[i] = 4;
 		if (tf_pig_state[i] == 1)
 		{
 			if (e.frame != tf_pig_fr_fly)
@@ -920,7 +1168,7 @@ void() TF_React =
 	for (i = 0; i < TF_MAX; i++)
 	{
 		entity e = tf_folk[i];
-		if (!e || e.tf_kind != 0)
+		if (!e || e.tf_kind != 0 || e.tf_life != 0)
 			continue;
 		vector d = localplayer.origin - e.origin;
 		if (vlen(d) < 170 && e.tf_state == 1)
@@ -988,14 +1236,59 @@ void() TF_Dogs =
 			e.tf_step_gz0 = e.origin_z;
 			e.tf_step_gz = e.origin_z;
 			e.tf_nextground = time + i * 0.2; // stagger re-ground
+			e.tf_life = 0;
+			e.tf_exit = TF_Exit(floor(TF_Rand(i * 13.7 + 2) * TF_EXITS));
+			e.tf_exit_z = TF_GroundZ(e.tf_exit);
+			e.tf_nextvis = time + 5 + i * 7; // staggered schedule checks
 			tf_dog[i] = e;
 		}
 	}
+	// Schedule: dogs head indoors at night/storm (one stays out),
+	// cats are night creatures and stay. Same rule as folk: walk to
+	// a door/edge, vanish only unseen, walk back in at dawn.
+	float dogact = dn_w_day + 0.7 * (dn_w_dawn + dn_w_dusk) + 0.08 * dn_w_night;
+	dogact *= (1 - 0.6 * bound(0, weather_level, 1)) * (1 - 0.85 * bound(0, storm_level, 1));
 	for (i = 0; i < TF_DOGS; i++)
 	{
 		entity e = tf_dog[i];
 		if (!e)
 			continue;
+		float desired = TRUE;
+		if (i < 3)
+			desired = (dogact > 0.25 + i * 0.3); // staggered thresholds
+		if (time >= e.tf_nextvis)
+		{
+			e.tf_nextvis = time + 6;
+			if (!desired && e.tf_life == 0)
+			{
+				if (TF_SafeHide(e.origin, 16))
+					e.tf_life = 4;
+				else
+				{
+					e.tf_target = e.tf_exit;
+					e.tf_state = 0;
+					e.tf_timer = time + 45;
+					e.tf_step_to = e.origin;
+					e.tf_life = 1;
+				}
+			}
+			else if (desired && e.tf_life == 4 && TF_SafeHide(e.tf_exit, 16))
+			{
+				e.origin = e.tf_exit;
+				e.tf_step_to = e.origin;
+				e.tf_step_from = e.origin;
+				e.tf_step_gz0 = e.origin_z;
+				e.tf_step_gz = e.origin_z;
+				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+				e.tf_state = 0;
+				e.tf_timer = time + 45;
+				e.tf_life = 2;
+			}
+			else if (e.tf_life == 3 && TF_SafeHide(e.origin, 16))
+				e.tf_life = 4;
+		}
+		if (e.tf_life == 4)
+			continue; // indoors
 		if (e.tf_state == 1)
 		{
 			TF_Reground(e); // paused dogs/cats must not stay sunk
@@ -1008,19 +1301,38 @@ void() TF_Dogs =
 				e.frame1time = 0;
 			}
 			e.frame1time += frametime;
-			if (time >= e.tf_timer)
+			if (time >= e.tf_timer && e.tf_life == 0)
 			{
 				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
 				e.tf_state = 0;
 				e.tf_timer = time + 40;
+			}
+			else if (time >= e.tf_timer && (e.tf_life == 1 || e.tf_life == 2))
+			{
+				e.tf_state = 0; // boxed-in pause over, keep heading
+				e.tf_timer = time + 45;
+				e.tf_step_to = e.origin;
 			}
 		}
 		else
 		{
 			vector d = e.tf_target - e.origin;
 			d_z = 0;
-			if (vlen(d) < 56 || time >= e.tf_timer)
+			if (e.tf_life == 1 && vlen(d) < 64)
 			{
+				e.origin_z = TF_GroundZ(e.origin);
+				e.tf_step_to = e.origin;
+				e.tf_state = 1;
+				e.tf_timer = time + 3600;
+				if (TF_SafeHide(e.origin, 16))
+					e.tf_life = 4;
+				else
+					e.tf_life = 3; // wait at the door unobserved
+			}
+			else if (vlen(d) < 56 || time >= e.tf_timer)
+			{
+				if (e.tf_life == 2)
+					e.tf_life = 0;
 				e.origin_z = TF_GroundZ(e.origin); // land exactly
 				e.tf_step_to = e.origin;
 				e.tf_state = 1;
@@ -1155,7 +1467,7 @@ void() TF_AnimalSounds =
 	{
 		float i = min(floor(random() * TF_DOGS), TF_DOGS - 1); // random() can return 1
 		e = tf_dog[i];
-		if (e && vlen(e.origin - localplayer.origin) < 900)
+		if (e && e.tf_life == 0 && vlen(e.origin - localplayer.origin) < 900)
 		{
 			if (i >= 3)
 				pointsound(e.origin + '0 0 16', "animals/cat_meow.wav", 0.4, ATTN_NORM);
