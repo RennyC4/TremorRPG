@@ -238,14 +238,34 @@ float(void) Bonfire_PreDraw =
 	self.view_ofs = [0, 0, 46];
 
     // Only for local player, and only while grounded: the server refuses
-    // bonfire use mid-air (bonfire_use, sv_npc.qc), so don't prompt for it
-    for (entity e = world; (e = find(e, classname,"player")); )
-	{
-		float dist = vlen(e.origin - self.origin);
-		float grounded = ((e.flags & FL_ONGROUND) || e.pm_sliding) && !e.climbing && e.levitate_finished <= time;
-		if (grounded && dist <= (USEDISTANCE * 1.13) && e.entnum == player_localentnum && visible_ofs(e) && is_facing(e, self))
-			Draw_BonfireUse = TRUE;
-	}
+    // bonfire use mid-air (bonfire_use, sv_npc.qc), so don't prompt for it.
+    // Batch C: this used to scan every player entity per bonfire per frame,
+    // and with no short-circuit && in QuakeC the visible_ofs() trace and
+    // is_facing() ran unconditionally for each of them. Now: the cached
+    // localplayer only, nested cheap-to-expensive (distance, grounded,
+    // facing, trace last), and only while the bonfire is inside the fade
+    // edge at all (the prompt range is 81u, far inside it).
+    if (fade > 0)
+    {
+        if (localplayer)
+        {
+            if (!wasfreed(localplayer))
+            {
+                if (vlen(localplayer.origin - self.origin) <= (USEDISTANCE * 1.13))
+                {
+                    float grounded = ((localplayer.flags & FL_ONGROUND) || localplayer.pm_sliding) && !localplayer.climbing && localplayer.levitate_finished <= time;
+                    if (grounded)
+                    {
+                        if (is_facing(localplayer, self))
+                        {
+                            if (visible_ofs(localplayer))
+                                Draw_BonfireUse = TRUE;
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Net_AddEntityFaded(self, fade);
     return PREDRAW_NEXT;
@@ -265,32 +285,65 @@ float(void) Dlight_PreDraw =
 // NPCs
 //
 
+.float npc_scan_next; // next nearest-player scan time (staggered, batch C)
+
 float(void) NPC_PreDraw =
 {
-	// Face the nearest visible player within range (checking every player in turn made the last one win)
-	entity nearest = world;
-	float nearest_dist = 125;
-	for (entity b = world; (b = find(b, classname, "player"));) 
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+	if (fade <= 0)
+		return PREDRAW_NEXT; // past the edge: not drawn, no scans/traces/particles (frame1time resumes on return)
+
+	// Face the nearest visible player within range (checking every player in
+	// turn made the last one win). Batch C: the scan used to run per NPC per
+	// frame, and `dist <= nearest_dist && visible_ofs(b)` traced for every
+	// player regardless of distance (no short-circuit && in QuakeC). Now the
+	// scan is staggered per NPC (~5-10Hz, goalentity cached between scans,
+	// TurnToTarget still smooths the turn every frame) and the trace is
+	// nested inside the distance check.
+	if (time >= self.npc_scan_next)
 	{
-		float dist = vlen(b.origin - self.origin);
-		if (dist <= nearest_dist && visible_ofs(b))
+		self.npc_scan_next = time + 0.1 + (self.entnum % 5) * 0.02;
+		entity nearest = world;
+		float nearest_dist = 125;
+		for (entity b = world; (b = find(b, classname, "player"));)
 		{
-			nearest = b;
-			nearest_dist = dist;
+			float dist = vlen(b.origin - self.origin);
+			if (dist <= nearest_dist)
+			{
+				if (visible_ofs(b))
+				{
+					nearest = b;
+					nearest_dist = dist;
+				}
+			}
 		}
+		self.goalentity = nearest;
 	}
-	self.goalentity = nearest;
-	if (nearest)
+	if (self.goalentity)
+	{
+		if (wasfreed(self.goalentity))
+			self.goalentity = world;
+	}
+	if (self.goalentity)
 		TurnToTarget(0.75);
 	else
 		TurnToTarget(0.35);
 
-    // Only for local player
-    for (entity e = world; (e = find(e, classname,"player")); )
+	// "Press F" prompt, local player only: cached localplayer instead of a
+	// full player scan per NPC per frame, nested distance -> facing -> trace
+	if (localplayer)
 	{
-		float dist = vlen(e.origin - self.origin);
-		if (dist <= (USEDISTANCE * 1.13) && e.entnum == player_localentnum && visible_ofs(e) && is_facing(e, self))
-			Draw_NPCUse = TRUE;
+		if (!wasfreed(localplayer))
+		{
+			if (vlen(localplayer.origin - self.origin) <= (USEDISTANCE * 1.13))
+			{
+				if (is_facing(localplayer, self))
+				{
+					if (visible_ofs(localplayer))
+						Draw_NPCUse = TRUE;
+				}
+			}
+		}
 	}
 
 	// Wizard particles
@@ -304,14 +357,10 @@ float(void) NPC_PreDraw =
 	}
 
 	// animate
-	float speed = 1;
-	speed *= frametime;
+	self.frame1time += frametime;
 
-
-    self.frame1time += speed;
-
-    Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
-    return PREDRAW_NEXT;
+	Net_AddEntityFaded(self, fade);
+	return PREDRAW_NEXT;
 };
 
 //
@@ -738,26 +787,45 @@ void() FishingLines_Draw =
 
 .float chest_state; // CHEST_* (enums.qc)
 .float chest_time0;
+.float chest_fr_model; // cached clip indices for this modelindex (batch C)
+.float chest_fr_open;
+.float chest_fr_close;
+.float chest_fr_closed;
 
 float(void) Chest_PreDraw =
 {
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
+	if (fade <= 0)
+		return PREDRAW_NEXT; // past the edge: not drawn; frame is derived from chest_time0 on return
+
 	float elapsed = time - self.chest_time0;
 	if (elapsed < 0)
 		elapsed = 0;
 
+	if (self.modelindex)
+	{
+		if (self.chest_fr_model != self.modelindex)
+		{
+			self.chest_fr_model = self.modelindex;
+			self.chest_fr_open = frameforname(self.modelindex, "Open");
+			self.chest_fr_close = frameforname(self.modelindex, "Close");
+			self.chest_fr_closed = frameforname(self.modelindex, "Closed");
+		}
+	}
+
 	if (self.chest_state == CHEST_OPENING || self.chest_state == CHEST_OPEN)
 	{
-		self.frame = frameforname(self.modelindex, "Open");
+		self.frame = self.chest_fr_open;
 		self.frame1time = min(elapsed, 0.9); // hold the open pose
 	}
 	else if (self.chest_state == CHEST_CLOSING)
 	{
-		self.frame = frameforname(self.modelindex, "Close");
+		self.frame = self.chest_fr_close;
 		self.frame1time = min(elapsed, 0.7);
 	}
 	else
 	{
-		self.frame = frameforname(self.modelindex, "Closed");
+		self.frame = self.chest_fr_closed;
 		self.frame1time = 0;
 	}
 	self.lerpfrac = 0;
@@ -767,19 +835,20 @@ float(void) Chest_PreDraw =
 	// origin-to-origin and the wide CHEST_USE_DOT horizontal cone, pitch
 	// free, so the prompt never promises an F press the server will refuse
 	// (the old 81u/22-degree prompt vs 72u eye-ray collect did exactly that).
+	// Batch C: cached localplayer instead of scanning every player per chest
+	// per frame; distance -> facing -> trace, nested (no short-circuit &&)
 	if (self.chest_state == CHEST_CLOSED || self.chest_state == CHEST_OPEN)
 	{
-		for (entity e = world; (e = find(e, classname, "player")); )
+		if (localplayer)
 		{
-			float dist = vlen(e.origin - self.origin);
-			if (dist <= CHEST_USE_RANGE)
+			if (!wasfreed(localplayer))
 			{
-				if (e.entnum == player_localentnum)
+				if (vlen(localplayer.origin - self.origin) <= CHEST_USE_RANGE)
 				{
-					if (is_facing_dot(e, self, CHEST_USE_DOT))
+					if (is_facing_dot(localplayer, self, CHEST_USE_DOT))
 					{
 						// same world-only LOS as the server: eye to chest middle
-						traceline(e.origin + e.view_ofs, self.origin + [0, 0, 16], TRUE, e);
+						traceline(localplayer.origin + localplayer.view_ofs, self.origin + [0, 0, 16], TRUE, localplayer);
 						if (trace_fraction >= 1)
 							Draw_ChestUse = TRUE;
 					}
@@ -788,6 +857,6 @@ float(void) Chest_PreDraw =
 		}
 	}
 
-	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY));
+	Net_AddEntityFaded(self, fade);
 	return PREDRAW_NEXT;
 };

@@ -281,20 +281,53 @@ void main ()
 	float tip = v_colour.z;
 	vec2 aw = e_origin.xy + anchor;			// exact (1/16 unit steps, origin in GRASS_TILE steps)
 
-	// Distance first: past the fade the tuft is culled below anyway
-	// (scale = fade * ... < 0.05), so don't pay the mask fetch, preview
-	// strokes, hashes or noise for it. Debug mode overrides scale, so it
-	// keeps the full path.
+	// Cheap culls first (2026-12-23 framerate cook): past the fade, density-
+	// culled, LOD-shrunk (the 3/4 of near tufts the far ring replaces) or
+	// behind the camera, the tuft is culled below anyway, so don't pay the
+	// mask fetch, preview strokes or noise for it. All exact (they only cull
+	// what the keep/scale test at the bottom culled) apart from the frustum
+	// one, which uses the tuft's xy at eye height with wide margins. Debug
+	// mode overrides keep/scale, so it keeps the full path. Preview strokes
+	// only change the mask, so they don't affect these tests either.
 	float dist = length(anchor - e_eyepos.xy);
 	float maxd = clamp(cvar_tremor_grass_distance, 64.0, GRASS_MAXDIST);
 	float fade = 1.0 - smoothstep(maxd * 0.7, maxd, dist);
-	if (fade <= 0.0 && cvar_tremor_grass_debug <= 0.5)
+	// far ring drawn (cl_grass.qc draws it exactly when the distance is past GRASS_NEARDIST): blend towards
+	// its thinner, bigger tufts. Tufts it doesn't have are gone by GRASS_LOD1, before the near field ends.
+	float lod = (maxd > GRASS_NEARDIST) ? smoothstep(GRASS_LOD0, GRASS_LOD1, dist) : 0.0;
+	float lodkeep = grass_lodkeep(anchor);
+	float lodshrink = mix(1.0 - lod, 1.0, lodkeep);
+	float r1 = grass_hash(aw);
+
+	if (cvar_tremor_grass_debug <= 0.5)
 	{
-		tc = v_texcoord;
-		gdata = vec4(tip, 0.0, 0.0, 0.0);
-		gdry = 0.0;
-		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);	// clipped, same as the keep/scale cull below
-		return;
+		// keep <= density; scale = fade * lodshrink * (<=1.35) * (<=1) * (<=1.15).
+		// The density test is what makes tremor_grass_density cut vertex work.
+		bool culled = (fade <= 0.0)
+			|| (r1 >= clamp(cvar_tremor_grass_density, 0.0, 1.0))
+			|| (fade * lodshrink * 1.5525 < 0.05);
+		if (!culled && dist > 320.0)
+		{	// behind / well outside the view (in a light pass: outside that
+			// light's frustum, where the tuft contributes nothing either)
+			vec4 clip = m_modelviewprojection * vec4(anchor, e_eyepos.z, 1.0);
+			culled = (clip.w < -384.0)
+				|| (abs(clip.x) > 1.6 * clip.w + 256.0)
+				|| (abs(clip.y) > 1.6 * clip.w + 256.0);
+		}
+		if (culled)
+		{
+			tc = v_texcoord;
+			gdata = vec4(tip, 0.0, 0.0, 0.0);
+			gdry = 0.0;
+			gl_Position = vec4(2.0, 2.0, 2.0, 1.0);	// clipped, same as the keep/scale cull below
+			#ifdef RTLIGHT
+				lightvector = vec3(0.0);
+				#if defined(PCF) || defined(SPOT) || defined(CUBE)
+					vtexprojcoord = vec4(0.0);
+				#endif
+			#endif
+			return;
+		}
 	}
 
 	vec4 m = grass_mask(aw);
@@ -363,16 +396,25 @@ void main ()
 				m.r *= 1.0 - f * min(-st.w, 1.0);	// remove
 		}
 	}
-	float r1 = grass_hash(aw);
+	if (cvar_tremor_grass_debug <= 0.5 && m.r <= 0.12)
+	{	// amount = m.r * (0.75 + 0.5 * patches <= 1.25) stays <= 0.15, so
+		// keep is 0: no grass here (paths, sand, rock, water, buildings).
+		// After the preview strokes, which can raise m.r.
+		tc = v_texcoord;
+		gdata = vec4(tip, 0.0, 0.0, 0.0);
+		gdry = 0.0;
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		#ifdef RTLIGHT
+			lightvector = vec3(0.0);
+			#if defined(PCF) || defined(SPOT) || defined(CUBE)
+				vtexprojcoord = vec4(0.0);
+			#endif
+		#endif
+		return;
+	}
 	float r2 = grass_hash(aw + vec2(37.0, 17.0));
 	float patches = grass_noise(aw * (1.0 / 380.0));
 
-
-	// far ring drawn (cl_grass.qc draws it exactly when the distance is past GRASS_NEARDIST): blend towards
-	// its thinner, bigger tufts. Tufts it doesn't have are gone by GRASS_LOD1, before the near field ends.
-	float lod = (maxd > GRASS_NEARDIST) ? smoothstep(GRASS_LOD0, GRASS_LOD1, dist) : 0.0;
-	float lodkeep = grass_lodkeep(anchor);
-	float lodshrink = mix(1.0 - lod, 1.0, lodkeep);
 	float growxy = mix(1.0, GRASS_LODGROW_XY, lod * lodkeep);
 	float growz = mix(1.0, GRASS_LODGROW_Z, lod * lodkeep);
 
@@ -382,9 +424,7 @@ void main ()
 
 	tc = v_texcoord;
 	gdata = vec4(tip, m.g, m.b, r2);
-	// drier patches a few hundred units across, and a little of it per tuft
-	gdry = clamp(smoothstep(0.35, 0.8, grass_noise(aw * (1.0 / 700.0) + vec2(19.0, 7.0))) * 0.75
-			+ grass_hash(aw + vec2(71.0, 3.0)) * 0.35, 0.0, 1.0);
+	gdry = 0.0;	// filled in below, only for tufts that are actually drawn
 	if (cvar_tremor_grass_debug > 2.5)	// diagnostics: show the raw mask (3) or the cvar uniforms (4) as colours
 		gdata = (cvar_tremor_grass_debug < 3.5) ? vec4(m.rgb, 1.0) : vec4(cvar_tremor_grass_density, cvar_tremor_grass_distance / 1024.0, 0.0, 1.0);
 
@@ -402,6 +442,9 @@ void main ()
 	}
 	else
 	{
+		// drier patches a few hundred units across, and a little of it per tuft
+		gdry = clamp(smoothstep(0.35, 0.8, grass_noise(aw * (1.0 / 700.0) + vec2(19.0, 7.0))) * 0.75
+				+ grass_hash(aw + vec2(71.0, 3.0)) * 0.35, 0.0, 1.0);
 		vec2 xy = anchor + (v_position.xy - anchor) * (scale * growxy);	// model space x/y at rest
 		float ground = grass_ground(e_origin.xy + xy);
 		if (cvar_tremor_grass_debug > 1.5)

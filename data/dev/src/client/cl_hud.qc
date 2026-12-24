@@ -114,6 +114,13 @@ float LOCKON_SCALE_SPEED  = 8;
 
 .float plaque_alpha;
 .float lockon_reticle_scale;
+.float plaque_los;      // cached plaque line-of-sight (staggered traces, batch C)
+.float plaque_los_next; // next plaque LOS trace time
+.string plaque_lvl;     // cached level text ("?" or ftos(level)), rebuilt on change
+.float plaque_lvl_val;  // monster level plaque_lvl was built for
+.float plaque_lvl_plyr; // player level plaque_lvl was built for
+.float marker_los;      // cached quest-marker line-of-sight (staggered traces)
+.float marker_los_next; // next marker LOS trace time
 
 float(entity targ) Monster_Visible =
 {
@@ -177,23 +184,35 @@ void() CSQC_DrawNPCMarkers =
 
 	for (npc = world; (npc = find(npc, classname, "npc")); )
 	{
-		m = NPC_MarkerType(npc.entnum);
-		if (!m)
-			continue;
-
+		// Cheap rejects first (batch C): distance, then frustum via project(),
+		// then the marker-table scan, and the LOS trace last of all -- it used
+		// to run for every marked NPC in range every frame, on screen or not.
+		// LOS is cached per NPC and re-traced staggered (~5-8Hz), so a marker
+		// can linger/vanish up to ~0.2s late at a wall edge.
 		dist = vlen(npc.origin - vPlayerOrigin);
 		if (dist > 1500)
 			continue;
 
 		head = npc.origin + [0, 0, 82 + sin(time * 3) * 2]; // above the head, gentle bob
 
-		// hidden behind walls and terrain
-		traceline(vPlayerOrigin + [0, 0, getstatf(STAT_VIEWHEIGHT)], head, TRUE, world);
-		if (trace_fraction < 1)
-			continue;
-
 		scr = project(head);
 		if (scr_z <= 0)
+			continue;
+		if (scr_x < -64 || scr_x > g_width + 64 || scr_y < -64 || scr_y > g_height + 64)
+			continue;
+
+		m = NPC_MarkerType(npc.entnum);
+		if (!m)
+			continue;
+
+		// hidden behind walls and terrain (cached, staggered by entnum)
+		if (time >= npc.marker_los_next)
+		{
+			traceline(vPlayerOrigin + [0, 0, getstatf(STAT_VIEWHEIGHT)], head, TRUE, world);
+			npc.marker_los = (trace_fraction >= 1);
+			npc.marker_los_next = time + 0.12 + (npc.entnum % 5) * 0.03;
+		}
+		if (!npc.marker_los)
 			continue;
 
 		s = bound(14, 32 * (300 / max(dist, 1)), 32) * UI_Scale(); // bigger up close
@@ -227,8 +246,43 @@ void() CSQC_DrawMonsterPlaques =
         if (dist > MONSTER_PLAQUE_DIST)
             continue;
 
-        // ---- Visibility test (from camera to head)
-        float visible = Monster_Visible(mon);
+        // ---- Frustum first (batch C): project before any trace, so
+        // off-screen/behind-camera monsters cost no LOS trace at all.
+        // On-screen LOS is cached per monster
+        // and re-traced staggered (~5-10Hz; the lock-on target every frame),
+        // instead of one trace per monster per frame.
+        // ---- TRUE HEAD POSITION (prevents sinking into body)
+        vector head_pos;
+        head_pos = mon.origin;
+        head_pos_z += mon.maxs_z + 48;
+
+        vector plaque_coord = project(head_pos);
+        float onscreen = TRUE;
+        if (plaque_coord_z <= 0)
+            onscreen = FALSE;
+        else if (plaque_coord_x < -64 || plaque_coord_x > g_width + 64 ||
+                 plaque_coord_y < -64 || plaque_coord_y > g_height + 64)
+            onscreen = FALSE;
+
+        // Off-screen: keep the last LOS result so alpha doesn't decay just
+        // for looking away (turning back shows the plaque at once, re-traced
+        // within the stagger interval); only the trace and draw are skipped.
+        float visible = mon.plaque_los;
+        if (onscreen)
+        {
+            float trace_now = (time >= mon.plaque_los_next);
+            if (lock_on_active)
+            {
+                if (lock_on_target == mon)
+                    trace_now = TRUE;
+            }
+            if (trace_now)
+            {
+                mon.plaque_los = Monster_Visible(mon);
+                mon.plaque_los_next = time + 0.1 + (mon.entnum % 5) * 0.025;
+            }
+            visible = mon.plaque_los;
+        }
 
         if (!mon.plaque_alpha)
             mon.plaque_alpha = 0;
@@ -240,17 +294,10 @@ void() CSQC_DrawMonsterPlaques =
 
         if (mon.plaque_alpha < 0.02)
             continue;
+        if (!onscreen)
+            continue; // fading out off-screen: nothing to draw at stale coords
 
         float alpha = mon.plaque_alpha;
-
-        // ---- TRUE HEAD POSITION (prevents sinking into body)
-        vector head_pos;
-        head_pos = mon.origin;
-        head_pos_z += mon.maxs_z + 48;
-
-        vector plaque_coord = project(head_pos);
-        if (plaque_coord_z <= 0)
-            continue;
 
         // Centering
         plaque_coord_x -= 25;
@@ -281,7 +328,14 @@ void() CSQC_DrawMonsterPlaques =
         // -------------------
         // LEVEL (fixed position)
         // -------------------
-        string lvl_display = (mon.level >= plyr_level + 6) ? "?" : ftos(mon.level);
+        // Level text cached: ftos() per plaque per frame was pure string churn
+        if (mon.plaque_lvl_val != mon.level || mon.plaque_lvl_plyr != plyr_level || mon.plaque_lvl == "")
+        {
+            mon.plaque_lvl_val = mon.level;
+            mon.plaque_lvl_plyr = plyr_level;
+            mon.plaque_lvl = (mon.level >= plyr_level + 6) ? "?" : ftos(mon.level);
+        }
+        string lvl_display = mon.plaque_lvl;
         vector level_pos = plaque_coord + [48, 6, 0];
 
         drawstring(level_pos + [1,1,0], lvl_display,

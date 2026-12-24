@@ -1,15 +1,38 @@
 //
 // Ally animation handler
 //
+// Pose rate tiers + cached clip indices: see cl_enemy.qc (Pose_Due,
+// PoseCache_Fill). Ally_Animate() runs every frame so clip time stays
+// wall-clock; Anim_Pose() (the skel_build work) is capped by distance,
+// with combat clips bumped a tier and full rate under 1000u in combat.
+//
 
 .float ally_walk; // patrolling: Walk clip instead of Run, sent with the animation byte (ALLY_ANIM_WALK, cl_main.qc)
 
+// Combat clip playing: bumped a pose tier (full rate up close)
+float() Ally_CombatPose =
+{
+	if (self.anistate == ANISTATE_PUNCH)
+		return TRUE;
+	if (self.anistate == ANISTATE_SLASH)
+		return TRUE;
+	if (self.anistate == ANISTATE_STAB)
+		return TRUE;
+	if (self.anistate == ANISTATE_SMASH)
+		return TRUE;
+	if (self.anistate == ANISTATE_ARCHERY)
+		return TRUE;
+	if (self.anistate == ANISTATE_BLOCK)
+		return TRUE;
+	if (self.anistate == ANISTATE_IMPACT)
+		return TRUE;
+	return FALSE;
+};
+
 // Play an attack clip over exactly one server attack cycle (attack_speed).
 // Keep the final frame visible until the server changes the animation state.
-void(string clipname) Ally_PlayAttack =
+void(float clip) Ally_PlayAttack =
 {
-	float clip = frameforname(self.modelindex, clipname);
-
 	if (self.frame != clip)
 	{
 		self.frame = clip;
@@ -33,9 +56,11 @@ void() Ally_Animate =
 {
 	float speed = 1; // default base speed
 
+	PoseCache_Fill();
+
 	if (self.anistate == ANISTATE_DEATH)
 	{
-		Anim_SetClip("Death");
+		Pose_SetClip(self.pc_death);
 		Anim_PlayOnce(1);
 		return;
 	}
@@ -51,64 +76,65 @@ void() Ally_Animate =
 
 	if (self.anistate == ANISTATE_BLOCK)
 	{
-		Anim_SetClip("Block");
+		Pose_SetClip(self.pc_block);
 		Anim_PlayOnce(speed);
 		return;
 	}
 
 	if (self.anistate == ANISTATE_PUNCH)
 	{
-		Ally_PlayAttack("Punch");
+		Ally_PlayAttack(self.pc_punch);
 		return;
 	}
 
 	if (self.anistate == ANISTATE_SLASH)
 	{
-		Ally_PlayAttack("Slash");
+		Ally_PlayAttack(self.pc_slash);
 		return;
 	}
 
 	if (self.anistate == ANISTATE_STAB)
 	{
-		Ally_PlayAttack("Stab");
+		Ally_PlayAttack(self.pc_stab);
 		return;
 	}
 
 	if (self.anistate == ANISTATE_SMASH)
 	{
-		Ally_PlayAttack("Smash");
+		Ally_PlayAttack(self.pc_smash);
 		return;
 	}
 
 	if (self.anistate == ANISTATE_ARCHERY)
 	{
-		Ally_PlayAttack("Archery");
+		Ally_PlayAttack(self.pc_archery);
 		return;
 	}
 
 	if (self.anistate == ANISTATE_IMPACT)
 	{
-		Anim_SetClip("Impact");
+		Pose_SetClip(self.pc_impact);
 		Anim_PlayOnce(1);
 		return;
 	}
 
 	// Looping clips: these keep running time, as before
 	if (self.anistate == ANISTATE_STUNNED)
-		self.frame = frameforname(self.modelindex, "Stunned");
+		self.frame = self.pc_stunned;
 	else if (self.anistate == ANISTATE_NONE)
-		self.frame = frameforname(self.modelindex, "Idle");
+		self.frame = self.pc_idle;
 	else if (self.anistate == ANISTATE_RUN)
 	{
 		// Patrolling: Walk clip (models without one run)
-		float walkclip = -1;
 		if (self.ally_walk)
-			walkclip = frameforname(self.modelindex, "Walk");
-
-		if (walkclip >= 0)
-			self.frame = walkclip;
+		{
+			if (self.pc_walk >= 0)
+				self.frame = self.pc_walk;
+			else
+				self.frame = self.pc_run;
+		}
 		else
-			self.frame = frameforname(self.modelindex, "Run");
+			self.frame = self.pc_run;
 	}
 
 	self.frame1time += frametime;
@@ -119,14 +145,20 @@ float(void) Ally_PreDraw =
 	// interpolate stuff first to get proper angles/origin
 	entity_interpolate(self);
 
-	// animate, then blend the pose (this also gives allies a skeleton object)
+	float fade = Net_FadeFactor(self, NET_CLASS_DYNAMIC); // fade near the network culling edge
+	if (fade <= 0)
+		return PREDRAW_NEXT; // past the edge: body isn't drawn, no animate/pose work (no attachments to park, unlike monsters)
+
+	// animate every frame (clip time is wall-clock), blend the pose at the
+	// tier rate (this also gives allies a skeleton object)
 	Ally_Animate();
-	Anim_Pose(self);
+	if (Pose_Due(vlen(self.origin - vPlayerOrigin), Ally_CombatPose()))
+		Anim_Pose(self);
 
 	// Allies have swords + shields already on their model (TODO: Remove them?)
 	//Skeleton_ObjectDraw();
 
-	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_DYNAMIC)); // fade near the network culling edge
+	Net_AddEntityFaded(self, fade);
 
 	return PREDRAW_NEXT;
 };

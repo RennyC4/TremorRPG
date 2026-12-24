@@ -25,10 +25,13 @@
 //                                thresholded sparkle far (default 1, 0 off, 2 strong)
 //   tremor_water_detail 0/1/2  Settings > Water Detail: 0 Low, 1 Medium, 2 High (default); recompiles shaders
 //
-// High only: cl_water.qc draws a local tessellated water patch (world-aligned 32-unit grid,
-// vertex-displaced geometric waves, radius 1024 around the player; main view only) with
-// tremor_water_wave. The rest of the terrain plane stays the flat 8x8 grid, so the wave cost is
-// confined to the player's neighbourhood. Swell height, speed, analytic normals and storm-crest
+// High only: cl_water.qc draws a local tessellated water patch (world-aligned grid, 32-unit
+// cells within 512 of the player and 64-unit cells in the ring to radius 1024,
+// vertex-displaced geometric waves; main view only) with tremor_water_wave. The rest of the
+// terrain plane stays the flat 8x8 grid, so the wave cost is confined to the player's
+// neighbourhood. Inland, where ground probes find no low ground near the player, cl_water.qc
+// skips the patch, and further inland the whole plane, so the $currentrender copy below only
+// runs when water (terrain or BSP) is actually drawn. Swell height, speed, analytic normals and storm-crest
 // foam scale with tremor_water_wave, which follows the wind and weather (cl_water.qc); every
 // detail level also gets stronger normal-map chop as that rises.
 //

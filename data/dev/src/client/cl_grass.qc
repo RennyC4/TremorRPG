@@ -24,7 +24,10 @@
 // Cvars:
 //   tremor_grass 0/1          off / on (default 1)
 //   tremor_grass_density 0..1 fraction of the tufts drawn (default 1)
-//   tremor_grass_distance     how far it's drawn, 64 .. 4096 (default 4096); above 1280 the far ring is drawn too
+//   tremor_grass_distance     how far it's drawn, 64 .. 4096 (default 3072, lowered from 4096 in the
+//                             2026-12-23 framerate cook: the 3072..4096 ring is fogged to invisibility
+//                             and was ~half the far field's vertex work; the slider still goes to 4096);
+//                             above 1280 the far ring is drawn too
 //   tremor_grass_tint "r g b" / tremor_grass_tint2 "r g b"   colour on grass / grass2
 //
 // Grass switches itself off (with one console message) if gl_compress is on, d_mipcap doesn't start at 0 or
@@ -97,7 +100,7 @@ void() Grass_Init =
 	// The shader reads these as uniforms; an empty one reads as 0 (density 0 hides every tuft, tint 0 is black).
 	Grass_Cvar("tremor_grass", "1");
 	Grass_Cvar("tremor_grass_density", "1");
-	Grass_Cvar("tremor_grass_distance", "4096");
+	Grass_Cvar("tremor_grass_distance", "3072"); // was 4096, see the header note
 	Grass_Cvar("tremor_grass_tint", "0.31 0.31 0.11");
 	Grass_Cvar("tremor_grass_tint2", "0.57 0.53 0.36");
 	Grass_Cvar("tremor_grass_debug", "0");
@@ -195,6 +198,9 @@ void(vector vieworg) Grass_Draw =
 
 	if (autocvar_tremor_grass <= 0)
 		return;
+	if (cvar("tremor_grass_density") <= 0)
+	if (autocvar_tremor_grass_debug <= 0)
+		return; // density 0 hides every tuft in the shader; don't submit the fields at all
 	if (substring(world.model, -strlen(GRASS_MAP), strlen(GRASS_MAP)) != GRASS_MAP)
 		return; // dungeons and other maps have no baked grass
 

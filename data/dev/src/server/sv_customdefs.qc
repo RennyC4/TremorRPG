@@ -107,10 +107,22 @@ void(entity npc, entity player) NPC_SendDialogue; // sv_npc.qc
 //   0 = off (the terrain culldistance still applies). Keep it below the terrain culldistance so this cull happens first.
 // Both are sent to clients as stats, which fade entities out over the last 400 units before the edge
 // (cl_customdefs.qc Net_FadeFactor), so nothing pops in or out.
+// Send-once (tremor_sv_sendonce_scenery, default 1): truly static CSQC scenery whose client predraw
+// fades out at the scenery edge (trees/ore, wall torches, fountains - sv_misc.qc) skips the distance
+// check in SendEntity entirely. The engine then sends it once when it first enters a client's PVS
+// (and again on PVS re-entry / packet loss / state change) instead of retrying a FALSE return every
+// snapshot for every far-away tree in the 16384 terrain PVS. The client keeps the entity and fades
+// it, so what is drawn is unchanged; editor remove/respawn still works because PVSF_NOREMOVE is NOT
+// set (remove sends CSQC_Remove as before). Set the cvar to 0 to restore per-snapshot distance gating.
 #define STAT_NETCULL_DIST 109 // must match cl_customdefs.qc
 #define STAT_NETCULL_SCENERY 110
 float net_cull_dist;
 float net_scenery_dist;
+float net_cull_dist2; // squared, precomputed: these checks run per entity per client per snapshot
+float net_scenery_dist2;
+float net_prop_dist; // rock props: 2x scenery (Net_CustomizePropInRange below)
+float net_prop_dist2;
+float net_sendonce_scenery; // tremor_sv_sendonce_scenery: static CSQC scenery is sent once (sv_misc.qc)
 float net_cull_stat; // what clients see: the distance, or -1 when that cull is off (0 would mean "stats not here yet")
 float net_scenery_stat;
 
@@ -118,11 +130,24 @@ void() Net_UpdateCullVars =
 {
 	net_cull_dist = cvar("tremor_sv_netcull_dist");
 	net_scenery_dist = cvar("tremor_sv_netcull_scenery_dist");
+	net_cull_dist2 = net_cull_dist * net_cull_dist;
+	net_scenery_dist2 = net_scenery_dist * net_scenery_dist;
+	net_prop_dist = net_scenery_dist * 2;
+	net_prop_dist2 = net_prop_dist * net_prop_dist;
+	net_sendonce_scenery = cvar("tremor_sv_sendonce_scenery");
 	net_cull_stat = (net_cull_dist > 0) ? net_cull_dist : -1;
 	net_scenery_stat = (net_scenery_dist > 0) ? net_scenery_dist : -1;
 };
 
-// TRUE if 'self' is within 'dist' of 'viewer' (0 = no limit)
+// TRUE if 'self' is within 'dist' of 'viewer' (0 = no limit).
+// Axis-first reject: most entities this is called for are far away (the
+// terrain PVS is 16384, the cull distances 2500-8000), so one axis usually
+// settles it without the full squared distance. Nested ifs, not && / ||:
+// this codebase's fteqcc flags don't short-circuit, so a compound condition
+// would still pay for every part. The named-distance versions below are
+// single functions (no call chain) for the same reason: a SendEntity that
+// returns FALSE is retried every snapshot, and customizeentityforclient
+// runs every snapshot regardless, so the reject path is the hot path.
 float(entity viewer, float dist) Net_InRangeDist =
 {
 	if (dist <= 0)
@@ -131,27 +156,89 @@ float(entity viewer, float dist) Net_InRangeDist =
 		return TRUE; // world = demo (MVD) recording, which should see everything
 	if (viewer == self)
 		return TRUE; // never hide a player from themselves
-	vector d = self.origin - viewer.origin;
-	return (d * d) <= (dist * dist);
+	float dx = self.origin_x - viewer.origin_x;
+	if (dx > dist)
+		return FALSE;
+	if (dx < -dist)
+		return FALSE;
+	float dy = self.origin_y - viewer.origin_y;
+	if (dy > dist)
+		return FALSE;
+	if (dy < -dist)
+		return FALSE;
+	float dz = self.origin_z - viewer.origin_z;
+	return (dx * dx + dy * dy + dz * dz) <= (dist * dist);
 };
 
 // Static scenery version of Net_InRange (tremor_sv_netcull_scenery_dist)
 float(entity viewer) Net_InRangeScenery =
 {
-	return Net_InRangeDist(viewer, net_scenery_dist);
+	if (net_scenery_dist <= 0)
+		return TRUE;
+	if (!viewer)
+		return TRUE; // world = demo (MVD) recording, which should see everything
+	if (viewer == self)
+		return TRUE;
+	float dx = self.origin_x - viewer.origin_x;
+	if (dx > net_scenery_dist)
+		return FALSE;
+	if (dx < -net_scenery_dist)
+		return FALSE;
+	float dy = self.origin_y - viewer.origin_y;
+	if (dy > net_scenery_dist)
+		return FALSE;
+	if (dy < -net_scenery_dist)
+		return FALSE;
+	float dz = self.origin_z - viewer.origin_z;
+	return (dx * dx + dy * dy + dz * dz) <= net_scenery_dist2;
 };
 
 // TRUE if 'self' should be networked to 'viewer' (players, monsters, allies, arrows)
 float(entity viewer) Net_InRange =
 {
-	return Net_InRangeDist(viewer, net_cull_dist);
+	if (net_cull_dist <= 0)
+		return TRUE;
+	if (!viewer)
+		return TRUE; // world = demo (MVD) recording, which should see everything
+	if (viewer == self)
+		return TRUE; // never hide a player from themselves
+	float dx = self.origin_x - viewer.origin_x;
+	if (dx > net_cull_dist)
+		return FALSE;
+	if (dx < -net_cull_dist)
+		return FALSE;
+	float dy = self.origin_y - viewer.origin_y;
+	if (dy > net_cull_dist)
+		return FALSE;
+	if (dy < -net_cull_dist)
+		return FALSE;
+	float dz = self.origin_z - viewer.origin_z;
+	return (dx * dx + dy * dy + dz * dz) <= net_cull_dist2;
 };
 
 // customizeentityforclient version for regular (non-CSQC) entities: self = entity, other = client.
 // Engine entities can't be faded client-side, so they use the larger scenery distance to keep the pop far away.
+// Same check as Net_InRangeScenery inlined: the engine calls this for every
+// decor / barrel / rock / dropped item, per client, every snapshot, before
+// any PVS cull, so it must not pay for a second function call.
 float() Net_CustomizeInRange =
 {
-	return Net_InRangeScenery(other);
+	if (net_scenery_dist <= 0)
+		return TRUE;
+	if (!other)
+		return TRUE; // world = demo (MVD) recording, which should see everything
+	float dx = self.origin_x - other.origin_x;
+	if (dx > net_scenery_dist)
+		return FALSE;
+	if (dx < -net_scenery_dist)
+		return FALSE;
+	float dy = self.origin_y - other.origin_y;
+	if (dy > net_scenery_dist)
+		return FALSE;
+	if (dy < -net_scenery_dist)
+		return FALSE;
+	float dz = self.origin_z - other.origin_z;
+	return (dx * dx + dy * dy + dz * dz) <= net_scenery_dist2;
 };
 
 // Rock props (set_prop bsps/rocks1.bsp, ~770 of them): engine-networked
@@ -161,9 +248,22 @@ float() Net_CustomizeInRange =
 // as fading CSQC scenery, still half the old radius (~1/4 the count).
 float() Net_CustomizePropInRange =
 {
-	if (net_scenery_dist <= 0)
+	if (net_prop_dist <= 0)
 		return TRUE;
-	return Net_InRangeDist(other, net_scenery_dist * 2);
+	if (!other)
+		return TRUE; // world = demo (MVD) recording, which should see everything
+	float dx = self.origin_x - other.origin_x;
+	if (dx > net_prop_dist)
+		return FALSE;
+	if (dx < -net_prop_dist)
+		return FALSE;
+	float dy = self.origin_y - other.origin_y;
+	if (dy > net_prop_dist)
+		return FALSE;
+	if (dy < -net_prop_dist)
+		return FALSE;
+	float dz = self.origin_z - other.origin_z;
+	return (dx * dx + dy * dy + dz * dz) <= net_prop_dist2;
 };
 
 // Distance culling for a regular (non-CSQC) entity such as a dropped item.

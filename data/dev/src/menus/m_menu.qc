@@ -267,7 +267,7 @@ void() settings_waterdetail =
 // model is drawn out to the chosen distance, which costs more GPU time the further it goes.
 // The default here must match Grass_Init's, so the cvar is right even before a game has been started.
 // Saved with seta (cl_grass.qc creates it without the archive flag), only when the value changes.
-var float autocvar_tremor_grass_distance = 4096;
+var float autocvar_tremor_grass_distance = 3072;
 void(vector pos, vector size) settings_grassdistance =
 {
 	float old = autocvar_tremor_grass_distance;

@@ -88,6 +88,9 @@ void(vector vieworg) Rocks_Draw =
 {
 	if (autocvar_tremor_rocks <= 0)
 		return;
+	if (cvar("tremor_rocks_density") <= 0)
+	if (cvar("tremor_rocks_debug") <= 0)
+		return; // density 0 hides every stone in the shader; don't submit the field at all
 	if (substring(world.model, -strlen(ROCK_MAP), strlen(ROCK_MAP)) != ROCK_MAP)
 		return; // dungeons and other maps have no baked mask
 

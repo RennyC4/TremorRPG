@@ -21,13 +21,30 @@ var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 
 #define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
 
 // High water detail adds geometric waves in a local tessellated patch around the player.
-// The patch follows the player but its vertices sit on a fixed world grid (WATER_WAVE_CELL
-// units), so the mesh doesn't slide over the world-anchored wave field as the player walks.
-// It is made large enough to contain the whole 1024-unit wave radius; the shader fades the
-// displacement and normals to zero by 1024 units from the player, and the flat boundary meets the
-// coarse outer plane without a seam. Keep in sync with tremor_water.glsl.
+// The patch follows the player but its vertices sit on a fixed world grid, so the mesh doesn't
+// slide over the world-anchored wave field as the player walks. It is made large enough to
+// contain the whole 1024-unit wave radius; the shader fades the displacement and normals to
+// zero by 1024 units from the player, and the flat boundary meets the coarse outer plane
+// without a seam. Keep in sync with tremor_water.glsl.
+//
+// Framerate cook (2026-12-23): the patch used to be a uniform 64x64 grid of 32-unit cells =
+// 4,096 polygon submissions every frame, everywhere, even deep inland where the plane is
+// buried under the terrain (and its $currentrender framebuffer copy still ran at High).
+// Now: 32-unit cells only within WATER_WAVE_INNER of the patch centre, 64-unit cells in the
+// ring out to the edge (the shortest swell is 125 units long and small; the analytic normals
+// in the fragment shader carry the detail), with the ring cells touching the inner square
+// split into 3 triangles around the shared-edge midpoint so there are no T-junction cracks.
+// ~1,920 polygons before the behind-camera cull in Water_DrawPlane, ~half that in practice.
+// And when ground probes say there is no low ground (so no water surface) near the player,
+// the patch is skipped, and when there is none within WATER_PROBE_PLANE_R either, the whole
+// plane is skipped, which also skips the High framebuffer copy unless BSP water (fountain,
+// mines pool) is drawn. See Water_ProbeUpdate.
 #define WATER_WAVE_RADIUS 1024
-#define WATER_WAVE_CELL 32      // 32-unit cells, snapped to world coordinates
+#define WATER_WAVE_CELL 32      // inner cell size, snapped to world coordinates
+#define WATER_WAVE_INNER 512    // half-size of the 32-unit-cell square; multiple of 64
+#define WATER_PROBE_GROUND 96   // ground below this (water plane is 4) counts as "water may be here"
+#define WATER_PROBE_PLANE_R 5120 // probe radius for skipping the whole plane
+#define WATER_PROBE_PATCH_R 1024 // probe radius for skipping just the wave patch
 
 // The sun and moon (cl_sky.qc, SkyOrb_Update, which runs before Water_Update every frame). Declared here
 // because this file is compiled first and uses them.
@@ -156,15 +173,115 @@ static float() Water_DetailLevel =
 	return (ds == "") ? 2 : stof(ds); // unset = the shader's High default
 };
 
-// One flat water quad. texcoords = world / 64, the same as the engine's terrain water.
-static void(string material, float x0, float y0, float x1, float y1) Water_PlaneQuad =
+// Behind-camera cull for the main view (local_waves): a quad whose centre is
+// further behind the camera plane than its own radius can't be visible.
+// Water casts no shadows and isn't reflected, so nothing else needs it.
+// The minimap view passes local_waves FALSE and never culls (its "camera"
+// is overhead and the flat plane is the map's water).
+vector water_cam;       // main-view camera origin, set by Water_DrawPlane
+vector water_fwd;       // main-view forward, same
+float water_cull;       // TRUE only for the main view
+
+static float(float cx, float cy, float radius) Water_Behind =
 {
-	R_BeginPolygon(material, 0, FALSE);
+	if (!water_cull)
+		return FALSE;
+	// centre relative to the camera, at the water plane's height
+	float dx = cx - water_cam_x;
+	float dy = cy - water_cam_y;
+	float dz = WATER_PLANE_Z - water_cam_z;
+	return (dx * water_fwd_x + dy * water_fwd_y + dz * water_fwd_z < -radius - 64);
+};
+
+// One flat water quad inside an already-begun R_BeginPolygon batch.
+// texcoords = world / 64, the same as the engine's terrain water.
+static void(float x0, float y0, float x1, float y1) Water_Quad =
+{
+	if (Water_Behind((x0 + x1) * 0.5, (y0 + y1) * 0.5,
+		sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) * 0.5))
+		return;
 	R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
 	R_PolygonVertex([x1, y0, WATER_PLANE_Z], [x1 / 64, y0 / 64, 0], '1 1 1', 1);
 	R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
 	R_PolygonVertex([x0, y1, WATER_PLANE_Z], [x0 / 64, y1 / 64, 0], '1 1 1', 1);
 	R_EndPolygon();
+};
+
+// One flat water triangle inside an already-begun batch (patch ring transition).
+static void(float x0, float y0, float x1, float y1, float x2, float y2) Water_Tri =
+{
+	if (Water_Behind((x0 + x1 + x2) / 3, (y0 + y1 + y2) / 3, 64))
+		return;
+	R_PolygonVertex([x0, y0, WATER_PLANE_Z], [x0 / 64, y0 / 64, 0], '1 1 1', 1);
+	R_PolygonVertex([x1, y1, WATER_PLANE_Z], [x1 / 64, y1 / 64, 0], '1 1 1', 1);
+	R_PolygonVertex([x2, y2, WATER_PLANE_Z], [x2 / 64, y2 / 64, 0], '1 1 1', 1);
+	R_EndPolygon();
+};
+
+// Inland check (framerate cook, 2026-12-23): is there low ground - so possibly
+// a water surface - near the player? Cached ground probes: tracelines straight
+// down on a grid, refreshed at most every 0.75 s and only after moving 384
+// units, so ~150 traces a second at most while travelling, none standing
+// still. A probe that hits a roof or a bridge reads high, which only matters
+// if every probe around a real shore does; the 512-unit patch grid and the
+// WATER_PROBE_GROUND threshold (92 units above the plane) leave wide margins,
+// and a missed patch only loses the geometric waves - the flat plane still
+// draws whenever water is anywhere within WATER_PROBE_PLANE_R. BSP water
+// (town fountain, mines pool) is drawn by the engine and never touched here.
+// Low camera (shore, swimming, underwater) and very high camera (vistas,
+// Aetherion: distant sea on the horizon) always keep the plane.
+float water_probe_next;
+vector water_probe_centre;
+float water_patch_needed;   // set by the first Water_ProbeUpdate, which always runs on the first draw
+float water_plane_needed;
+
+static float(float x, float y) Water_ProbeGround =
+{
+	traceline([x, y, 4096], [x, y, -512], MOVE_NOMONSTERS, world);
+	return trace_endpos_z; // -512 (no hit) counts as low, the safe side
+};
+
+static void(vector centre) Water_ProbeUpdate =
+{
+	float dx = centre_x - water_probe_centre_x;
+	float dy = centre_y - water_probe_centre_y;
+	if (cltime < water_probe_next)
+	if (dx * dx + dy * dy < 384 * 384)
+		return;
+	water_probe_next = cltime + 0.75;
+	water_probe_centre = centre;
+
+	float px = vPlayerOrigin_x;
+	float py = vPlayerOrigin_y;
+	float patch = FALSE;
+	float plane = FALSE;
+	float gx, gy;
+	// patch grid: 512 spacing over the patch square
+	for (gy = -WATER_PROBE_PATCH_R; gy <= WATER_PROBE_PATCH_R; gy += 512)
+	for (gx = -WATER_PROBE_PATCH_R; gx <= WATER_PROBE_PATCH_R; gx += 512)
+	{
+		if (Water_ProbeGround(px + gx, py + gy) < WATER_PROBE_GROUND)
+			patch = TRUE;
+	}
+	// plane grid: 1024 spacing out to WATER_PROBE_PLANE_R (the inner probes
+	// above already cover the middle, but repeating a few is cheaper than
+	// the bookkeeping to skip them)
+	for (gy = -WATER_PROBE_PLANE_R; gy <= WATER_PROBE_PLANE_R; gy += 1024)
+	for (gx = -WATER_PROBE_PLANE_R; gx <= WATER_PROBE_PLANE_R; gx += 1024)
+	{
+		if (gx * gx + gy * gy > WATER_PROBE_PLANE_R * WATER_PROBE_PLANE_R)
+			continue;
+		if (Water_ProbeGround(px + gx, py + gy) < WATER_PROBE_GROUND)
+			plane = TRUE;
+	}
+	if (patch)
+		plane = TRUE;
+	// the wave patch is 1024 units of geometric detail at z=4: from high
+	// above the plane it is invisible even over a lake
+	if (vPlayerOrigin_z > 768)
+		patch = FALSE;
+	water_patch_needed = patch;
+	water_plane_needed = plane;
 };
 
 // Queue the water plane around 'centre'. Call after clearscene() and before renderscene(),
@@ -179,10 +296,27 @@ void(vector centre, float local_waves) Water_DrawPlane =
 	if (substring(world.model, -3, 3) != "hmp")
 		return; // only the terrain world has the plane; BSP water draws itself
 
-	// High main view only: a finer world-aligned mesh around the player (the local wave
+	water_cull = local_waves;
+	if (local_waves)
+	{
+		water_cam = centre;
+		makevectors(getproperty(VF_ANGLES));
+		water_fwd = v_forward;
+		Water_ProbeUpdate(centre);
+		// no water anywhere near: skip the plane and, at High, the
+		// $currentrender framebuffer copy its material would trigger.
+		// Shore/swim/underwater (low camera) and vista heights keep it.
+		if (!water_plane_needed)
+		if (centre_z >= 160)
+		if (centre_z <= 1536)
+			return;
+	}
+
+	// High main view only: a graded world-aligned mesh around the player (the local wave
 	// patch) and four coarse flat quads covering the rest of the world plane around it.
 	// The patch moves with the player and never tessellates the distant water.
 	if (local_waves)
+	if (water_patch_needed)
 	{
 		if (Water_DetailLevel() >= 2)
 		{
@@ -190,15 +324,12 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			float py = vPlayerOrigin_y;
 			// The shader's radial wave mask follows the player (the patch itself is world-aligned).
 			cvar_set("tremor_water_wavecenter", sprintf("%.2f %.2f 0", px, py));
-			float cell = WATER_WAVE_CELL;
-			float ix0 = floor((px - WATER_WAVE_RADIUS) / cell);
-			float ix1 = ceil((px + WATER_WAVE_RADIUS) / cell);
-			float iy0 = floor((py - WATER_WAVE_RADIUS) / cell);
-			float iy1 = ceil((py + WATER_WAVE_RADIUS) / cell);
-			float gx0 = ix0 * cell, gx1 = ix1 * cell;
-			float gy0 = iy0 * cell, gy1 = iy1 * cell;
-			float nx = ix1 - ix0;
-			float ny = iy1 - iy0;
+			// patch square snapped to the 64-unit ring grid, so the inner
+			// 32-unit square and the ring share exact edges
+			float pcx = floor(px / 64) * 64;
+			float pcy = floor(py / 64) * 64;
+			float gx0 = pcx - WATER_WAVE_RADIUS, gx1 = pcx + WATER_WAVE_RADIUS;
+			float gy0 = pcy - WATER_WAVE_RADIUS, gy1 = pcy + WATER_WAVE_RADIUS;
 			float outer = WATER_PLANE_CELL * WATER_PLANE_CELLS;
 			float ox0 = min(centre_x, px) - outer;
 			float ox1 = max(centre_x, px) + outer;
@@ -206,26 +337,65 @@ void(vector centre, float local_waves) Water_DrawPlane =
 			float oy1 = max(centre_y, py) + outer;
 
 			// Four flat rectangles around the patch square (no overlap, no hole).
-			Water_PlaneQuad("tremor_water_plane", ox0, oy0, ox1, gy0);
-			Water_PlaneQuad("tremor_water_plane", ox0, gy1, ox1, oy1);
-			Water_PlaneQuad("tremor_water_plane", ox0, gy0, gx0, gy1);
-			Water_PlaneQuad("tremor_water_plane", gx1, gy0, ox1, gy1);
+			R_BeginPolygon("tremor_water_plane", 0, FALSE);
+			Water_Quad(ox0, oy0, ox1, gy0);
+			Water_Quad(ox0, gy1, ox1, oy1);
+			Water_Quad(ox0, gy0, gx0, gy1);
+			Water_Quad(gx1, gy0, ox1, gy1);
 
-			for (y = 0; y < ny; y++)
+			R_BeginPolygon("tremor_water_wave", 0, FALSE);
+			// inner square: 32-unit cells
+			for (y = -WATER_WAVE_INNER; y < WATER_WAVE_INNER; y += WATER_WAVE_CELL)
+			for (x = -WATER_WAVE_INNER; x < WATER_WAVE_INNER; x += WATER_WAVE_CELL)
+				Water_Quad(pcx + x, pcy + y, pcx + x + WATER_WAVE_CELL, pcy + y + WATER_WAVE_CELL);
+			// ring: 64-unit cells out to the patch edge. Cells touching the
+			// inner square are split into 3 triangles fanned from the
+			// midpoint of the shared edge, matching the inner cells' edge
+			// vertices exactly (no T-junction cracks in the displaced mesh).
+			float i, j;
+			for (j = -WATER_WAVE_RADIUS / 64; j < WATER_WAVE_RADIUS / 64; j += 1)
+			for (i = -WATER_WAVE_RADIUS / 64; i < WATER_WAVE_RADIUS / 64; i += 1)
 			{
-				y0 = gy0 + y * cell;
-				y1 = y0 + cell;
-				for (x = 0; x < nx; x++)
-				{
-					x0 = gx0 + x * cell;
-					x1 = x0 + cell;
-					Water_PlaneQuad("tremor_water_wave", x0, y0, x1, y1);
+				float in_i = (i >= -WATER_WAVE_INNER / 64) && (i < WATER_WAVE_INNER / 64);
+				float in_j = (j >= -WATER_WAVE_INNER / 64) && (j < WATER_WAVE_INNER / 64);
+				if (in_i && in_j)
+					continue; // inner square, drawn above
+				x0 = pcx + i * 64;
+				x1 = x0 + 64;
+				y0 = pcy + j * 64;
+				y1 = y0 + 64;
+				if (i == -WATER_WAVE_INNER / 64 - 1 && in_j)
+				{	// left of the inner square: shared edge is x1
+					Water_Tri(x1, (y0 + y1) * 0.5, x0, y0, x1, y0);
+					Water_Tri(x1, (y0 + y1) * 0.5, x0, y1, x0, y0);
+					Water_Tri(x1, (y0 + y1) * 0.5, x1, y1, x0, y1);
 				}
+				else if (i == WATER_WAVE_INNER / 64 && in_j)
+				{	// right: shared edge is x0
+					Water_Tri(x0, (y0 + y1) * 0.5, x1, y0, x0, y0);
+					Water_Tri(x0, (y0 + y1) * 0.5, x1, y1, x1, y0);
+					Water_Tri(x0, (y0 + y1) * 0.5, x0, y1, x1, y1);
+				}
+				else if (j == -WATER_WAVE_INNER / 64 - 1 && in_i)
+				{	// below: shared edge is y1
+					Water_Tri((x0 + x1) * 0.5, y1, x0, y1, x0, y0);
+					Water_Tri((x0 + x1) * 0.5, y1, x1, y0, x0, y0);
+					Water_Tri((x0 + x1) * 0.5, y1, x1, y1, x1, y0);
+				}
+				else if (j == WATER_WAVE_INNER / 64 && in_i)
+				{	// above: shared edge is y0
+					Water_Tri((x0 + x1) * 0.5, y0, x0, y0, x1, y0);
+					Water_Tri((x0 + x1) * 0.5, y0, x1, y1, x1, y0);
+					Water_Tri((x0 + x1) * 0.5, y0, x0, y1, x1, y1);
+				}
+				else
+					Water_Quad(x0, y0, x1, y1);
 			}
 			return;
 		}
 	}
 
+	R_BeginPolygon("tremor_water_plane", 0, FALSE);
 	for (y = -WATER_PLANE_CELLS; y < WATER_PLANE_CELLS; y++)
 	{
 		y0 = cy + y * WATER_PLANE_CELL;
@@ -234,7 +404,7 @@ void(vector centre, float local_waves) Water_DrawPlane =
 		{
 			x0 = cx + x * WATER_PLANE_CELL;
 			x1 = x0 + WATER_PLANE_CELL;
-			Water_PlaneQuad("tremor_water_plane", x0, y0, x1, y1);
+			Water_Quad(x0, y0, x1, y1);
 		}
 	}
 };

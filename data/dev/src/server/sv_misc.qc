@@ -199,6 +199,9 @@ void() set_prop =
 
 float(entity ePVEnt, float flChanged) Dlight_SendEntity =
 {
+	// NOT send-once: Dlight_PreDraw addentity()s unconditionally (no fade),
+	// so sending every dlight in the PVS would hand the client every light
+	// in 16384 units. Keep the distance gate (cheap axis reject now).
 	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
@@ -230,8 +233,13 @@ void() set_dlight =
 
 float(entity ePVEnt, float flChanged) Fountain_SendEntity =
 {
-	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
-		return FALSE;
+	// Send-once static scenery (sv_customdefs.qc): sent once per PVS entry,
+	// the client fades it out at the scenery edge (Fountain_PreDraw).
+	if (!net_sendonce_scenery)
+	{
+		if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+			return FALSE;
+	}
 
 	WriteByte(MSG_ENTITY, ENT_FOUNTAIN);
 	WriteCoord(MSG_ENTITY, self.origin_x);
@@ -255,8 +263,13 @@ void() part_fountain =
 
 float(entity ePVEnt, float flChanged) WallTorch1_SendEntity =
 {
-	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
-		return FALSE;
+	// Send-once static scenery (sv_customdefs.qc): sent once per PVS entry,
+	// the client fades it out at the scenery edge (WallTorch1_PreDraw).
+	if (!net_sendonce_scenery)
+	{
+		if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+			return FALSE;
+	}
 
 	WriteByte(MSG_ENTITY, ENT_WALLTORCH1);
 	WriteCoord(MSG_ENTITY, self.origin_x);
@@ -290,8 +303,13 @@ void() misc_walltorch1 =
 
 float(entity ePVEnt, float flChanged) WallTorch2_SendEntity =
 {
-	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
-		return FALSE;
+	// Send-once static scenery (sv_customdefs.qc): sent once per PVS entry,
+	// the client fades it out at the scenery edge (WallTorch2_PreDraw).
+	if (!net_sendonce_scenery)
+	{
+		if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
+			return FALSE;
+	}
 
 	WriteByte(MSG_ENTITY, ENT_WALLTORCH2);
 	WriteCoord(MSG_ENTITY, self.origin_x);
@@ -427,9 +445,19 @@ void() misc_model =
 
 float(entity ePVEnt, float flChanged) ResNode_SendEntity =
 {
-	// Scenery distance: clients fade it out before this edge (Net_FadeFactor), the terrain's own cull is further
-	if (!Net_InRangeScenery(ePVEnt))
-		return FALSE;
+	// Send-once static scenery (sv_customdefs.qc): no distance check, so a
+	// far-away tree is sent once when it enters the client's PVS instead of
+	// failing this check every snapshot until the player walks within the
+	// scenery distance. The client fades it out at that edge
+	// (ResNode_PreDraw early-outs past it), state changes (fall / respawn)
+	// still go out whenever they happen, and editor remove/respawn is
+	// unaffected (no PVSF_NOREMOVE: remove still sends CSQC_Remove).
+	if (!net_sendonce_scenery)
+	{
+		// Scenery distance: clients fade it out before this edge (Net_FadeFactor), the terrain's own cull is further
+		if (!Net_InRangeScenery(ePVEnt))
+			return FALSE;
+	}
 
 	WriteByte(MSG_ENTITY, ENT_RESNODE);
 	WriteByte(MSG_ENTITY, flChanged & (RN_SEND_INIT | RN_SEND_STATE));
@@ -501,6 +529,9 @@ float(entity player, string itemname) GetItemCount;
 
 float(entity ePVEnt, float flChanged) Chest_SendEntity =
 {
+	// NOT send-once: Chest_PreDraw does its frame lookup and "Press F"
+	// player scan/trace before the fade check, so far chests would cost
+	// client CPU every frame. Chests are few; keep the distance gate.
 	if (!Net_InRangeScenery(ePVEnt))
 		return FALSE;
 

@@ -163,21 +163,74 @@ void main ()
 	float cls = floor(v_colour.z + 0.5);
 	vec2 aw = e_origin.xy + centre;			// exact (1/16 unit steps, origin in ROCK_TILE steps)
 
-	vec4 m = rock_mask(aw);
-	float r1 = rock_hash(aw);
-	float r2 = rock_hash(aw + vec2(53.0, 29.0));
-	// stones lie in clumps: big soft patches, and smaller clusters inside them
-	float clumps = rock_noise(aw * (1.0 / 420.0)) * 0.6 + rock_noise(aw * (1.0 / 90.0) + vec2(7.0, 3.0)) * 0.6;
-
+	// Early-outs first (2026-12-23 framerate cook): most of the field is
+	// beyond its class reach, behind the camera or density-culled, and it
+	// used to pay the mask fetch (4 texels), two hashes and two noises
+	// (8 more hashes) before finding that out. The checks below are exact
+	// (they only cull what the keep/scale test at the bottom culled), apart
+	// from the frustum one, which uses the stone's xy at eye height with
+	// wide margins. Debug mode overrides keep/scale, so it skips them all.
 	// each class has its own reach; tremor_rocks_distance scales them all down together
 	float reach = (cls < 0.5) ? ROCK_REACH0 : (cls < 1.5) ? ROCK_REACH1 : (cls < 2.5) ? ROCK_REACH2 : ROCK_MAXDIST;
 	reach *= clamp(cvar_tremor_rocks_distance, 64.0, ROCK_MAXDIST) / ROCK_MAXDIST;
 	float dist = length(centre - e_eyepos.xy);
 	float fade = 1.0 - smoothstep(reach * 0.6, reach, dist);
-
 	// how many of each class show where the ground is fully stony: all the gravel and pebbles, most stones,
 	// a few big rocks (and those only where it's quite stony)
 	float share = (cls < 0.5) ? 1.0 : (cls < 1.5) ? 0.85 : (cls < 2.5) ? 0.6 : 0.16;
+	float r1 = rock_hash(aw);
+
+	if (cvar_tremor_rocks_debug <= 0.5)
+	{
+		// scale = fade * (<=1.2) * (<=1), so fade <= 0.04 always ends scale < 0.05;
+		// keep <= density * share, so r1 past that always ends r1 >= keep.
+		// The density test is what makes tremor_rocks_density cut vertex work.
+		bool culled = (fade <= 0.04)
+			|| (r1 >= clamp(cvar_tremor_rocks_density, 0.0, 1.0) * share);
+		if (!culled && dist > 320.0)
+		{	// behind / well outside the view (in a light pass: outside that
+			// light's frustum, where the stone contributes nothing either)
+			vec4 clip = m_modelviewprojection * vec4(centre, e_eyepos.z, 1.0);
+			culled = (clip.w < -320.0)
+				|| (abs(clip.x) > 1.6 * clip.w + 192.0)
+				|| (abs(clip.y) > 1.6 * clip.w + 192.0);
+		}
+		if (culled)
+		{
+			rnorm = vec3(0.0, 0.0, 1.0);
+			rdata = vec4(0.0);
+			rpos = vec3(0.0);
+			gl_Position = vec4(2.0, 2.0, 2.0, 1.0);	// clipped, same as the keep/scale cull below
+			#ifdef RTLIGHT
+				lightvector = vec3(0.0);
+				#if defined(PCF) || defined(SPOT) || defined(CUBE)
+					vtexprojcoord = vec4(0.0);
+				#endif
+			#endif
+			return;
+		}
+	}
+
+	vec4 m = rock_mask(aw);
+	if (cvar_tremor_rocks_debug <= 0.5 && m.r <= 0.057)
+	{	// amount = m.r * (0.55 + clumps <= 1.2) stays <= 0.1, so keep is 0:
+		// no stone here whatever the clump noise says (grass/dirt-free ground)
+		rnorm = vec3(0.0, 0.0, 1.0);
+		rdata = vec4(0.0);
+		rpos = vec3(0.0);
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		#ifdef RTLIGHT
+			lightvector = vec3(0.0);
+			#if defined(PCF) || defined(SPOT) || defined(CUBE)
+				vtexprojcoord = vec4(0.0);
+			#endif
+		#endif
+		return;
+	}
+	float r2 = rock_hash(aw + vec2(53.0, 29.0));
+	// stones lie in clumps: big soft patches, and smaller clusters inside them
+	float clumps = rock_noise(aw * (1.0 / 420.0)) * 0.6 + rock_noise(aw * (1.0 / 90.0) + vec2(7.0, 3.0)) * 0.6;
+
 	float amount = m.r * (0.55 + clumps);
 	if (cls > 2.5)
 		amount *= smoothstep(0.45, 0.8, m.r);
