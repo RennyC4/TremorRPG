@@ -758,6 +758,18 @@ float tf_pig_fr_stand; // cached clip indices (raven.glb: stand/fly)
 float tf_pig_fr_fly;
 float tf_pig_init;
 
+// Perch spot on a ring around the fountain (150-240u out): outside the
+// basin, on the plaza where they can be seen. The old square scatter
+// put raven 0 in the far corner (TF_Rand(0) is 0) and others in the basin.
+vector(float seed) TF_RavenSpot =
+{
+	float ang = TF_Rand(seed * 3.1 + 1.7) * 6.2832;
+	float rad = 150 + TF_Rand(seed * 5.7 + 4.3) * 90;
+	vector spot = TF_TOWN_CENTRE + [cos(ang) * rad, sin(ang) * rad, 0];
+	spot_z = TF_GroundZ(spot);
+	return spot;
+};
+
 void() TF_Pigeons =
 {
 	if (!localplayer || dn_w_night > 0.6 || !tf_active)
@@ -774,10 +786,11 @@ void() TF_Pigeons =
 			e.solid = SOLID_NOT;
 			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 			setmodel(e, "models/raven.glb");
-			e.scale = 1; // raven pre-scaled in Blender
+			e.scale = 1; // raven pre-scaled in Blender (0.40m long, feet at origin)
 			e.colormod = '1 1 1';
-			e.origin = TF_TOWN_CENTRE + [(TF_Rand(i * 3.1) - 0.5) * 420, (TF_Rand(i * 5.7) - 0.5) * 420, 0];
-			e.origin_z = TF_GroundZ(e.origin);
+			e.origin = TF_RavenSpot(i + 1);
+			e.tf_nextpose = time + i * 0.004; // stagger poses
+			e.tf_nextchat = time + i * 0.036; // stagger ground traces
 			tf_pig_fr_stand = frameforname(e.modelindex, "stand");
 			tf_pig_fr_fly = frameforname(e.modelindex, "fly");
 			if (tf_pig_fr_fly < 0)
@@ -790,8 +803,21 @@ void() TF_Pigeons =
 	for (i = 0; i < TF_PIGEONS; i++)
 	{
 		entity e = tf_pig[i];
-		if (!e)
-			continue;
+		if (!e || wasfreed(e))
+		{
+			// Engine freed a raven (map/node travel without a reset):
+			// drop the flock and respawn clean next frame.
+			float j;
+			for (j = 0; j < TF_PIGEONS; j++)
+			{
+				if (tf_pig[j] && !wasfreed(tf_pig[j]))
+					remove(tf_pig[j]);
+				tf_pig[j] = world;
+				tf_pig_state[j] = 0;
+			}
+			tf_pig_init = FALSE;
+			return;
+		}
 		float dist = vlen(e.origin - localplayer.origin);
 		if (tf_pig_state[i] != 1 && dist < 150)
 			tf_pig_state[i] = 1; // flush from ground or mid-landing
@@ -812,9 +838,7 @@ void() TF_Pigeons =
 				// Glide down to a chosen spot instead of teleporting
 				// from circling flight straight to the ground.
 				tf_pig_state[i] = 2;
-				vector spot = TF_TOWN_CENTRE + [(random() - 0.5) * 420, (random() - 0.5) * 420, 0];
-				spot_z = TF_GroundZ(spot);
-				tf_pig_land[i] = spot;
+				tf_pig_land[i] = TF_RavenSpot(random() * 100 + i);
 			}
 		}
 		else if (tf_pig_state[i] == 2)
@@ -1081,10 +1105,11 @@ void() TF_Dogs =
 	}
 };
 
-// Ambient animal sounds (real CC0/public-domain recordings, clipped):
-// pigeon coo (Wikimedia Commons, public domain), dog bark + cat meow
-// (BigSoundBank, CC0). Sparing by design: one global cooldown, low
-// volume, only when the animal is reasonably near, quieter at night.
+// Ambient animal sounds (real CC0 recordings, clipped): dog bark +
+// cat meow (BigSoundBank, CC0). Ravens are silent for now - they were
+// cooing like pigeons, and there is no raven caw recording in the repo.
+// Sparing by design: one global cooldown, low volume, only when the
+// animal is reasonably near, quieter at night.
 float tf_snd_next;
 float tf_snd_init;
 void() TF_AnimalSounds =
@@ -1094,7 +1119,6 @@ void() TF_AnimalSounds =
 	if (!tf_snd_init)
 	{
 		tf_snd_init = TRUE;
-		precache_sound("animals/pigeon_coo.wav");
 		precache_sound("animals/dog_bark.wav");
 		precache_sound("animals/cat_meow.wav");
 		tf_snd_next = time + 20 + random() * 30;
@@ -1103,16 +1127,8 @@ void() TF_AnimalSounds =
 		return;
 	// next sound in 35-90s (longer at night): ambience, not a zoo
 	tf_snd_next = time + 35 + random() * 55 + dn_w_night * 60;
-	float pick = random();
 	entity e = world;
-	if (pick < 0.55 && tf_pig_init)
-	{
-		// a pigeon near the fountain coos, softly
-		e = tf_pig[min(floor(random() * TF_PIGEONS), TF_PIGEONS - 1)]; // random() can return 1
-		if (e && vlen(e.origin - localplayer.origin) < 1100)
-			pointsound(e.origin + '0 0 16', "animals/pigeon_coo.wav", 0.35, ATTN_NORM);
-	}
-	else if (tf_dog_init)
+	if (tf_dog_init)
 	{
 		float i = min(floor(random() * TF_DOGS), TF_DOGS - 1); // random() can return 1
 		e = tf_dog[i];
