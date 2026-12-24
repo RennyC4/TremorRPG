@@ -631,6 +631,9 @@ float(void) ResNode_PreDraw =
 .float decor_speed;
 .float decor_time0;
 .float decor_small; // cached: model is small indoor furniture (see below), -1 = unchecked
+.float decor_fx; // cached r_effect particle number (below), -1 = none, 0 = unchecked
+.float decor_fx_interval; // seconds between emissions for decor_fx
+.float decor_fx_time; // next emission time
 
 // Town FPS (2026-12-23): Elderfen's 67 misc_model/barrel decor are ~567k
 // tris submitted per frame (chair/table/candle/barrel are ~10k tris each),
@@ -654,11 +657,57 @@ float(void) Decor_IsSmall =
 	return self.decor_small > 0;
 };
 
+// Hanging lantern / candle flames (2026-12-24): these used to come from
+// haze.cfg r_effect model associations ("laternceil" [sic], candle,
+// candelabra, barrel bugs), which the engine only emits for statics and
+// engine-networked entities -- NOT for CSQC addentity decor. The ENT_DECOR
+// conversion (2026-12-23) therefore silently killed every hanging lantern
+// flame (and candle/candelabra/barrel effects) while the models kept
+// drawing. Emit the same effects here instead. The engine's r_effect rate
+// is count * frametime per frame, so emitting every interval seconds with
+// count multiplier = interval reproduces the original density; the small
+// effects use a longer interval so each emission spawns at least one
+// particle (pointparticles has no fractional remainder state). Same
+// behind-camera / distance LOD as wall torches (Torch_EmitLOD, kill switch
+// tremor_torch_lod 0). The lantern light itself is separate set_dlight map
+// entities and was never affected. With tremor_sv_decor_csqc 0 the old
+// engine path emits r_effect again and this code never runs (no double).
+void(void) Decor_EmitFx =
+{
+	if (!self.decor_fx)
+	{
+		string m = modelnameforindex(self.modelindex);
+		self.decor_fx = -1;
+		self.decor_fx_interval = 0.5;
+		if (m == "models/lanternceil.glb")
+		{
+			self.decor_fx = particleeffectnum("laternceil"); // haze.cfg spelling
+			self.decor_fx_interval = 0.1;
+		}
+		else if (m == "models/candle.glb")
+			self.decor_fx = particleeffectnum("candle");
+		else if (m == "models/candelabra.glb")
+			self.decor_fx = particleeffectnum("candelabra");
+		else if (m == "models/barrel.glb")
+			self.decor_fx = particleeffectnum("barrel");
+		self.decor_fx_time = time + random() * self.decor_fx_interval; // stagger, no synced bursts
+	}
+	if (self.decor_fx <= 0)
+		return;
+	if (time < self.decor_fx_time)
+		return;
+	self.decor_fx_time = time + self.decor_fx_interval;
+	float lod = Torch_EmitLOD();
+	if (lod > 0)
+		pointparticles(self.decor_fx, self.origin, '0 0 0', self.decor_fx_interval * lod);
+};
+
 float(void) Decor_PreDraw =
 {
 	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY);
 	if (fade <= 0)
 		return PREDRAW_NEXT; // past cull edge: skip anim/fade work
+	Decor_EmitFx(); // lantern/candle flames (r_effect does not fire for CSQC decor)
 	if (Decor_IsSmall())
 	{
 		if (autocvar_tremor_decor_noshadow > 0)
