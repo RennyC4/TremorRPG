@@ -102,7 +102,11 @@ void() set_prop =
     entlen = (int)memgetval(header, 2);
     memfree(header);
 
-    if (bspversion != 29 || entofs < 12 || entlen <= 0 || entofs > filesize || entlen > filesize - entofs)
+    // BSP29 (version 29) and BSP2 ("BSP2" magic, little-endian int
+    // 844124994) share the header layout: version/magic, then lump
+    // table of {offset,length} pairs, entities first (bspfile.h).
+    // banditcamp/frosthaven/dunewatch are BSP2 (clipnode limits).
+    if ((bspversion != 29 && bspversion != 844124994) || entofs < 12 || entlen <= 0 || entofs > filesize || entlen > filesize - entofs)
     {
         dprint(sprintf("[set_prop] Invalid or unsupported BSP entity lump: %s (version %i, offset %i, length %i)\n", self.model, bspversion, entofs, entlen));
         fclose(fh);
