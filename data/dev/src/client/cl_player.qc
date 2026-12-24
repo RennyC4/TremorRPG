@@ -1468,7 +1468,7 @@ void() Player_Screen =
 
 			preText  = "Press ";
 			keyText  = strcat("<", keyName, ">");
-			postText = " to open the treasure chest ...";
+			postText = Draw_ChestOpen ? " to collect the treasure ..." : " to open the treasure chest ...";
 
 			twTotal = stringwidth(strcat(preText, keyText, postText), 0, [12,12]);
 			twPre   = stringwidth(preText, 0, [12,12]);
@@ -1489,6 +1489,7 @@ void() Player_Screen =
 			drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
 
 			Draw_ChestUse = FALSE;
+			Draw_ChestOpen = FALSE;
 		}
 			
 		// player_idle is computed at the top of Player_Screen (see there).

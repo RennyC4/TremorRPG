@@ -315,6 +315,7 @@ void() worldspawn =
 	precache_model("models/spider.glb");
 	precache_model("models/guard.glb");
 	precache_model("models/treasure_chest.glb");
+	precache_model("models/treasure_chest_empty.glb"); // looted/open-empty variant (cl_main.qc)
 	precache_model("models/bonfire.glb");
 	precache_model("models/tree.glb");
 	precache_model("models/tree2.glb");

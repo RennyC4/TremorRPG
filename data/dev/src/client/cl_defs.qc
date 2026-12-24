@@ -2811,6 +2811,7 @@ float User_DoJump;
 float Draw_BonfireUse;
 float Draw_NPCUse;
 float Draw_ChestUse;
+float Draw_ChestOpen; // prompt is for an open chest with loot left, not a closed one
 
 // buttons
 float button4;

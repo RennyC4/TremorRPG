@@ -868,7 +868,12 @@ void() FishingLines_Draw =
 //
 // Treasure chest (ENT_CHEST, sv_misc.qc Chest_SendEntity). The lid is a
 // skeletal clip in the model (Closed / Open / Close); the server sends the
-// state and how long ago it started, the clip plays here.
+// state and how long ago it started, the clip plays here. The model's bind
+// pose is OPEN with the coin pile showing, so the Closed clip must be
+// applied every frame while closed (and the model set via setmodel in
+// cl_main.qc, or the skeleton never initialises and it stays in bind pose).
+// CHEST_OPEN_EMPTY swaps to treasure_chest_empty.glb (same model minus the
+// coin/gem pile) so a looted chest actually looks empty.
 //
 
 .float chest_state; // CHEST_* (enums.qc)
@@ -877,6 +882,8 @@ void() FishingLines_Draw =
 .float chest_fr_open;
 .float chest_fr_close;
 .float chest_fr_closed;
+.string chest_model; // base model path from the server (empty variant derived from it)
+.float chest_empty_model; // currently showing the empty-interior variant
 
 float(void) Chest_PreDraw =
 {
@@ -896,13 +903,26 @@ float(void) Chest_PreDraw =
 			self.chest_fr_open = frameforname(self.modelindex, "Open");
 			self.chest_fr_close = frameforname(self.modelindex, "Close");
 			self.chest_fr_closed = frameforname(self.modelindex, "Closed");
+			if (self.chest_fr_open < 0)
+				self.chest_fr_open = 0;
+			if (self.chest_fr_close < 0)
+				self.chest_fr_close = 0;
+			if (self.chest_fr_closed < 0)
+				self.chest_fr_closed = 0;
 		}
 	}
 
-	if (self.chest_state == CHEST_OPENING || self.chest_state == CHEST_OPEN)
+	if (self.chest_state == CHEST_OPENING)
 	{
 		self.frame = self.chest_fr_open;
-		self.frame1time = min(elapsed, 0.9); // hold the open pose
+		// Open clip is 1.4s; the server grants loot at 0.9s, so play it
+		// faster and reach the full open pose as the loot lands
+		self.frame1time = min(elapsed * (1.4 / 0.9), 1.4);
+	}
+	else if (self.chest_state == CHEST_OPEN || self.chest_state == CHEST_OPEN_EMPTY)
+	{
+		self.frame = self.chest_fr_open;
+		self.frame1time = 1.4; // hold the fully open pose
 	}
 	else if (self.chest_state == CHEST_CLOSING)
 	{
@@ -936,7 +956,10 @@ float(void) Chest_PreDraw =
 						// same world-only LOS as the server: eye to chest middle
 						traceline(localplayer.origin + localplayer.view_ofs, self.origin + [0, 0, 16], TRUE, localplayer);
 						if (trace_fraction >= 1)
+						{
 							Draw_ChestUse = TRUE;
+							Draw_ChestOpen = (self.chest_state == CHEST_OPEN);
+						}
 					}
 				}
 			}

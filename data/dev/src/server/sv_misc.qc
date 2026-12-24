@@ -621,14 +621,17 @@ void(entity e, float state) ResNode_Init =
 // Keys: loottable (ltb/<name>.ltb), respawn_finished (seconds until it
 // closes and refills, default 900), gold / gold_min (coin range, default
 // none), model (default models/treasure_chest.glb), angles (yaw = facing).
-// First opener loots; anything they cannot carry stays inside and anyone
-// can collect it with F until the respawn timer closes the chest.
+// Closed until opened. First opener loots; anything they cannot carry
+// stays inside (CHEST_OPEN, treasure visible) and anyone can collect it
+// with F. Once nothing is left it is CHEST_OPEN_EMPTY (empty interior, no
+// prompt) until the respawn timer closes and refills it.
 // Respawn state is in-memory only: a server restart resets every chest.
 //
 
 .float chest_state; // CHEST_* (enums.qc)
 .float chest_state_time;
 .float chest_gold_given;
+.float chest_respawn_time; // absolute time the open chest closes/refills (survives OPEN -> OPEN_EMPTY)
 .entity chest_opener;
 
 float(entity targ, string itemname, float count) AddToInventory; // sv_inventory.qc, compiled after this file
@@ -674,6 +677,19 @@ void(entity e, float state) Chest_SetState =
 	e.chest_state = state;
 	e.chest_state_time = time;
 	e.SendFlags |= CHEST_SEND_STATE;
+};
+
+float(entity chest) Chest_HasLoot =
+{
+	entity e;
+	if (!chest.chest_gold_given && chest.gold > 0)
+		return TRUE;
+	for (e = world; (e = find(e, classname, "chestloot"));)
+	{
+		if (e.owner == chest)
+			return TRUE;
+	}
+	return FALSE;
 };
 
 // Hand the chest's contents (chestloot entities from Loot_FillChest, plus
@@ -763,10 +779,12 @@ void() Chest_RestoreThink =
 		self.think = chest_think;
 		self.nextthink = self.chest_state_time + 0.9; // lid clip length
 	}
-	else if (self.chest_state == CHEST_OPEN)
+	else if (self.chest_state == CHEST_OPEN || self.chest_state == CHEST_OPEN_EMPTY)
 	{
 		self.think = chest_think;
-		self.nextthink = self.chest_state_time + self.respawn_finished;
+		self.nextthink = self.chest_respawn_time;
+		if (self.nextthink <= time)
+			self.nextthink = time + 0.1;
 	}
 	else if (self.chest_state == CHEST_CLOSING)
 	{
@@ -805,19 +823,21 @@ void() chest_use =
 	}
 	else if (self.chest_state == CHEST_OPEN)
 	{
-		// say so when there is nothing left, instead of a silent no-op F press
-		float has_loot = !self.chest_gold_given && self.gold > 0;
-		entity e = find(world, classname, "chestloot");
-		while (e && !has_loot)
+		if (Chest_HasLoot(self))
 		{
-			if (e.owner == self)
-				has_loot = TRUE;
-			e = find(e, classname, "chestloot");
-		}
-		if (has_loot)
 			Chest_Collect(self, player);
+			if (!Chest_HasLoot(self))
+				Chest_SetState(self, CHEST_OPEN_EMPTY); // respawn deadline unchanged
+		}
 		else
+		{
+			Chest_SetState(self, CHEST_OPEN_EMPTY);
 			sprint(player, PRINT_HIGH, "The chest is empty.\n");
+		}
+	}
+	else if (self.chest_state == CHEST_OPEN_EMPTY)
+	{
+		sprint(player, PRINT_HIGH, "The chest is empty.\n");
 	}
 
 	Chest_RestoreThink();
@@ -827,7 +847,7 @@ void() chest_think =
 {
 	if (self.chest_state == CHEST_OPENING)
 	{
-		Chest_SetState(self, CHEST_OPEN);
+		self.chest_respawn_time = time + self.respawn_finished;
 		// loot goes to the opener if they are still here to take it;
 		// otherwise it waits inside for whoever presses F next
 		if (self.chest_opener && self.chest_opener.loggedin && self.chest_opener.health > 0)
@@ -836,10 +856,14 @@ void() chest_think =
 				Chest_Collect(self, self.chest_opener);
 		}
 		self.chest_opener = world;
+		if (Chest_HasLoot(self))
+			Chest_SetState(self, CHEST_OPEN);
+		else
+			Chest_SetState(self, CHEST_OPEN_EMPTY);
 		self.think = chest_think;
-		self.nextthink = time + self.respawn_finished;
+		self.nextthink = self.chest_respawn_time;
 	}
-	else if (self.chest_state == CHEST_OPEN)
+	else if (self.chest_state == CHEST_OPEN || self.chest_state == CHEST_OPEN_EMPTY)
 	{
 		// respawn: clear anything left inside and close the lid
 		entity e = find(world, classname, "chestloot");
@@ -857,6 +881,8 @@ void() chest_think =
 	}
 	else if (self.chest_state == CHEST_CLOSING)
 	{
+		self.chest_respawn_time = 0;
+		self.chest_gold_given = FALSE;
 		Chest_SetState(self, CHEST_CLOSED);
 		self.think = __NULL__;
 	}

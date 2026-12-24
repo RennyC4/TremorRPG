@@ -160,6 +160,7 @@ void(vector virtmin, vector virtsize) Hud_Scoreboard;
 void() CSQC_Precache =
 {
 	precache_model("models/lantern.glb");
+	precache_model("models/treasure_chest_empty.glb"); // looted chest variant, swapped in CSQC_Ent_Update
 	precache_model("models/sword0.glb");
 	precache_model("models/sword1.glb");
 	precache_model("models/dagger0.glb");
@@ -2430,18 +2431,43 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.predraw = Chest_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			self.worldlight = TRUE;
+			self.chest_state = CHEST_CLOSED;
+			self.chest_time0 = time;
+			self.chest_model = "";
+			self.chest_empty_model = FALSE;
+			self.chest_fr_model = 0;
 			if (timeofday_received)
 				DayNight_ApplyLight(self);
 		}
 
 		if (chest_flags & CHEST_SEND_INIT)
 		{
+			float chest_mdl;
 			self.origin_x = readcoord();
 			self.origin_y = readcoord();
 			self.origin_z = readcoord();
 			self.angles_y = readshort() / 100;
 			self.scale = readfloat();
-			self.modelindex = readshort();
+			chest_mdl = readshort();
+			// setmodel, not a bare modelindex assignment: the bare form
+			// left the skeleton uninitialised and the chest rendered in
+			// its bind pose (lid open, treasure showing) whatever state
+			// the server sent. Same lesson as ENT_RESNODE/ENT_DECOR.
+			if (chest_mdl != self.modelindex || self.chest_model == "")
+			{
+				self.chest_model = modelnameforindex(chest_mdl);
+				self.chest_empty_model = FALSE;
+				if (chest_mdl)
+					setmodel(self, self.chest_model);
+				else
+					setmodel(self, __NULL__);
+				self.frame = 0;
+				self.frame1time = 0;
+				self.frame2 = 0;
+				self.frame2time = 0;
+				self.lerpfrac = 0;
+				self.chest_fr_model = 0; // re-lookup clips for the new model
+			}
 			setorigin(self, self.origin);
 		}
 
@@ -2449,6 +2475,23 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.chest_state = readbyte();
 			self.chest_time0 = time - readbyte() / 10;
+			// Empty interior once looted (default model only; a custom
+			// chest model has no empty variant and keeps its own look)
+			if (self.chest_model == "models/treasure_chest.glb")
+			{
+				if (self.chest_state == CHEST_OPEN_EMPTY && !self.chest_empty_model)
+				{
+					setmodel(self, "models/treasure_chest_empty.glb");
+					self.chest_empty_model = TRUE;
+					self.chest_fr_model = 0;
+				}
+				else if (self.chest_state != CHEST_OPEN_EMPTY && self.chest_empty_model)
+				{
+					setmodel(self, self.chest_model);
+					self.chest_empty_model = FALSE;
+					self.chest_fr_model = 0;
+				}
+			}
 		}
 	}
 

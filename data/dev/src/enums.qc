@@ -27,8 +27,9 @@
 #define CHEST_SEND_STATE 2 // state, time since the state started
 #define CHEST_CLOSED 0
 #define CHEST_OPENING 1
-#define CHEST_OPEN 2
+#define CHEST_OPEN 2 // lid open, loot still inside
 #define CHEST_CLOSING 3
+#define CHEST_OPEN_EMPTY 4 // lid open, looted: empty interior until respawn closes/refills it
 
 // ENT_RESNODE send flags and states
 #define RN_SEND_INIT 1 // origin, yaw / roll, scale
