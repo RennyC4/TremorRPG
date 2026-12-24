@@ -397,7 +397,7 @@ void main ()
 		vec4 specs = texture2D(s_specular, tc)*factor_spec;
 		#ifdef ORM
 			#define occlusion specs.r
-			#define roughness clamp(specs.g, 0.04, 1.0)
+			#define roughness clamp(max(specs.g, 0.85), 0.04, 1.0) // Tremor foliage: matte leaves, no sun sparkle even if specular tex is black
 			#define metalness specs.b
 			#define gloss 1.0 //sqrt(1.0-roughness)
 			#define ambientrgb (specrgb+col.rgb)

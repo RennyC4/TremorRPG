@@ -13,7 +13,10 @@
 //   tremor_wind_speed      how fast it moves (default 1)
 //
 // These replace the shaders FTE generates from tree.glb's own material (double-sided, PBR metal 0 /
-// roughness 0.5), except that the leaves are alpha TESTED (cutoff 0.5), not alpha blended.
+// roughness 0.5), except that the leaves are alpha TESTED (cutoff 0.5), not alpha blended, and
+// roughness is raised to 0.9: fte_specularfactor is ORM order (occlusion, roughness, metalness),
+// so the old "1 0 0.5 1" meant roughness 0 (clamped 0.04, mirror) and metalness 0.5 -- white sun
+// sparkles on every leaf card. Leaves are matte: roughness 0.9, metalness 0.
 // Blended surfaces don't write depth and FTE doesn't sort them back to front per tree, so far trees
 // drew over near ones (and a tree's own leaf cards overlapped in the wrong order). The leaf texture's
 // alpha is ~all 0 or 255, so testing looks the same, writes depth, and needs no sorting at all.
@@ -32,7 +35,7 @@ models/tree.glb/1/tree-branches-mix-diffuse.002
 		map $diffuse
 	}
 	fte_basefactor 1 1 1 1
-	fte_specularfactor 1 0 0.5 1
+	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
 
 	bemode rtlight
@@ -43,7 +46,7 @@ models/tree.glb/1/tree-branches-mix-diffuse.002
 			blendfunc add
 		}
 		fte_basefactor 1 1 1 1
-		fte_specularfactor 1 0 0.5 1
+		fte_specularfactor 1 0.9 0 1
 		fte_fullbrightfactor 0 0 0 1
 	}
 }
@@ -57,7 +60,7 @@ tree-branches-mix-diffuse.002
 		map $diffuse
 	}
 	fte_basefactor 1 1 1 1
-	fte_specularfactor 1 0 0.5 1
+	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
 
 	bemode rtlight
@@ -68,7 +71,7 @@ tree-branches-mix-diffuse.002
 			blendfunc add
 		}
 		fte_basefactor 1 1 1 1
-		fte_specularfactor 1 0 0.5 1
+		fte_specularfactor 1 0.9 0 1
 		fte_fullbrightfactor 0 0 0 1
 	}
 }

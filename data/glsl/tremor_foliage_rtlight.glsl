@@ -347,14 +347,14 @@ void main ()
 	vec3 bumps = vec3(0.0,0.0,1.0);
 #endif
 #ifdef SPECULAR
-	vec4 specs = texture2D(s_specular, tcbase);
+	vec4 specs = texture2D(s_specular, tcbase)*factor_spec; // Tremor: match base pass (ORM factor was ignored here)
 #endif
 
 	#define dielectricSpecular 0.04
 	#ifdef SPECULAR
 		#ifdef ORM	//pbr-style occlusion+roughness+metalness
 			#define occlusion specs.r
-			#define roughness clamp(specs.g, 0.04, 1.0)
+			#define roughness clamp(max(specs.g, 0.85), 0.04, 1.0) // Tremor foliage: matte leaves, no sun sparkle even if specular tex is black
 			#define metalness specs.b
 			#define gloss 1.0 //sqrt(1.0-roughness)
 			#define ambientrgb (specrgb+col.rgb)
