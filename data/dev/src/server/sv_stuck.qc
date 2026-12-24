@@ -59,7 +59,8 @@
 .float stk_xfer_deadline; // server time after which an unfinished transfer request is given up, 0 = none
 .float stk_sitting; // was resting at a bonfire last frame (to spot the moment they sit down)
 
-vector stk_dest; // result of Stk_TrySpot / Stk_FindSpot
+// stk_dest (result of Stk_TrySpot / Stk_FindSpot) is defined in sv_customdefs.qc:
+// the spouse teleport in sv_social.qc, which compiles before this file, reuses the search.
 
 // =========================================================
 // HELPERS

@@ -2668,22 +2668,54 @@ void() CSEv_SocialMarriageTeleport =
 		return;
 	}
 
-	// Land beside the spouse, on their side towards us, so we never stack on top of them
-	dir = self.origin - s.origin;
-	dir_z = 0;
-	if (vlen(dir) < 1)
-		dir = '1 0 0';
-	else
-		dir = normalize(dir);
-	dest = s.origin + dir * 64;
-	// Don't land inside a wall: trace there with our own hull, the same pattern the
-	// camera uses. The trace runs 24 units above the feet so the hull starts clear of
-	// flat ground; on a block, stop at the wall.
-	tracebox(s.origin + '0 0 24', self.mins, self.maxs, dest + '0 0 24', MOVE_NOMONSTERS, s);
-	if (trace_fraction < 1)
-		dest = trace_endpos - '0 0 24';
+	// Land beside the spouse, never inside anything. The old code traced one
+	// spot 64 units towards us with MOVE_NOMONSTERS, which ignores every
+	// non-BSP solid -- trees, barrels, chests, other players -- so a spouse
+	// standing by a tree teleported us straight into the trunk (2026-12-23).
+	// Reuse the /stuck spot search instead (sv_stuck.qc): rings around the
+	// spouse, nearest first, each candidate checked with the full standing
+	// hull against everything solid (MOVE_NORMAL), dropped onto world/BSP
+	// ground that can be stood on, out of water, with room to walk away.
+	// A spouse mid-levitate, swimming far from shore, or boxed in a doorway
+	// with no clear ring spot refuses gracefully and keeps the cooldown.
+	// Level spots first, so a roof a ring closer never beats the ground a
+	// ring further out; the raised pass only runs when the spouse is on a
+	// slope/stairs with nothing level clear beside them.
+	if (!Stk_FindSpot(self, s.origin, 256, 0))
+	{
+		if (!Stk_FindSpot(self, s.origin, 256, 128))
+		{
+			Social_Notify(self, sprintf("^1No clear spot beside ^5%s^7. Try again once they've moved.", s.loginname));
+			return;
+		}
+	}
+	dest = stk_dest;
+	// Belt and braces, like the tp cheat: never setorigin into solid, and
+	// oldorigin must point at the clear destination or the engine's unstick
+	// would drag us back to wherever we teleported from.
+	tracebox(dest, [-16, -16, 0], [16, 16, 56], dest, MOVE_NORMAL, self);
+	if (trace_startsolid)
+	{
+		Social_Notify(self, sprintf("^1No clear spot beside ^5%s^7. Try again once they've moved.", s.loginname));
+		return;
+	}
 	setorigin(self, dest);
+	self.oldorigin = dest;
 	self.velocity = '0 0 0';
+	self.fall_maxspeed = 0;
+	self.inair_count = 0;
+	self.pm_landed = FALSE;
+	self.pm_landspeed = 0;
+	self.pm_sliding = FALSE;
+	// Face the spouse we just arrived beside
+	dir = s.origin - dest;
+	dir_z = 0;
+	if (vlen(dir) >= 1)
+	{
+		self.angles_y = atan2(dir_y, dir_x) * 57.29578;
+		self.v_angle_y = self.angles_y;
+		self.fixangle = TRUE;
+	}
 
 	// Stamp the teleport (UTC wall clock) and save immediately: the cooldown must
 	// survive a crash or relog, and the save also keeps the new position

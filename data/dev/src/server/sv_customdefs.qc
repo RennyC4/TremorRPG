@@ -505,6 +505,8 @@ float(entity e) CheckChatFlood; // sv_chat.qc: TRUE = too fast, drop the line (s
 void(entity targ, float type) CSEv_Player_SaveChar; // sv_saveload.qc: full character save (sv_expsys.qc renown is compiled before sv_saveload.qc)
 float(entity p) Marriage_DaysMarried; // sv_social.qc: days this player has been married (0 if unmarried)
 float(entity p) Marriage_TeleportCooldownLeft; // sv_social.qc: seconds until the spouse teleport is available again, 0 = ready
+vector stk_dest; // sv_stuck.qc: result of Stk_TrySpot / Stk_FindSpot (defined here: sv_social.qc compiles first)
+float(entity p, vector centre, float maxr, float maxdz) Stk_FindSpot; // sv_stuck.qc: nearest clear standing spot around centre, result in stk_dest
 
 //
 // Chat (2026-12-07): see sv_chat.qc and enums.qc
