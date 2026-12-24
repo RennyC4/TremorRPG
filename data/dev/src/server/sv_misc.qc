@@ -167,6 +167,15 @@ void() set_prop =
             continue;
         }
 
+        // Map "angle" key: engine map load maps it to angles_y, but
+        // parseentitydata only sets fields by name and there was no
+        // .angle field, so BSP-child decor (barber signs, benches,
+        // candelabra) spawned unrotated. Convert it here; if the
+        // engine already mapped it, .angle stays 0 and this is a no-op.
+        if (newent.angle != 0)
+            if (newent.angles_y == 0)
+                newent.angles_y = newent.angle;
+
         // Fix up inline model names.
         if (substring(newent.model, 0, 1) == "*")
             newent.model = sprintf("%s:%s", newent.model, oself.model);
@@ -481,6 +490,9 @@ void() misc_model_think =
 
 void() misc_model =
 {
+    if (self.angle != 0)
+        if (self.angles_y == 0)
+            self.angles_y = self.angle;
     PrecacheModelOnce(self.model);
     setmodel(self, self.model);
 	setsize(self, [0,0,0],[0,0,0]);

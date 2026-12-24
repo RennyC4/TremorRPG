@@ -3282,10 +3282,12 @@ void(float id) CSEv_SocialEmote_f =
 // back in the same frame (REV-checked, atomic), then broadcasts "tr_psync"
 // so the other nodes reload and resend their players' party frames. That
 // is what lets a party survive map transfers and span maps: membership and
-// leadership live in the file, not on one node. Parties are session-only
-// in effect: disconnect / logout-to-select removes you (leader passes,
-// a party of one disbands), and a fresh login removes a stale entry left
-// by a crash, so the file never accumulates ghosts. A map transfer is NOT
+// leadership live in the file, not on one node. Logout-to-select /
+// /party leave removes you at once (leader passes, a party of one
+// disbands); a disconnect is deferred to the arrival check below, and a
+// fresh login keeps an entry left by a crash or a transfer-reconnect,
+// so leaving a dungeon never kicks a member or the leader. A map
+// transfer is NOT
 // a disconnect for this purpose, even though the old node drops the
 // client (ClientDisconnect) once the new node accepts them: the
 // cluster_transferring flag (SetTransferParms, sv_player.qc) exempts the
@@ -3717,6 +3719,31 @@ float(string pname) Party_RemoteSlot =
 			return i;
 	}
 	return -1;
+};
+
+// Refresh a remote member's heartbeat time (creating the cache slot if
+// needed): tr_pres/tr_online arrival evidence for Party_TransferCheck.
+void(string pname) Party_RemoteTouch =
+{
+	float r;
+	float i;
+
+	r = Party_RemoteSlot(pname);
+	if (r < 0)
+	{
+		for (i = 0; i < PARTY_REMOTE_MAX; i++)
+		{
+			if (prem_name[i] == "")
+			{
+				r = i;
+				break;
+			}
+		}
+	}
+	if (r < 0)
+		return;
+	prem_name[r] = pname;
+	prem_time[r] = time;
 };
 
 // Send one player their party frames (CSQC_PARTY). Throttled by the caller;
@@ -4472,14 +4499,16 @@ void(entity p) Party_BroadcastState =
 	clusterevent("", p.loginname, "tr_pstate", info);
 };
 
-// Character loaded (Social_PlayerLoaded). fresh = a real login: a registry
-// entry for this character is stale (disconnect removes you), so drop it.
-// A map transfer (fresh FALSE) keeps the party, which is the point.
+// Character loaded (Social_PlayerLoaded). Membership is kept on BOTH a
+// map transfer (fresh FALSE) and a fresh login: a normal logout removes
+// you immediately (Party_PlayerLeft), so an entry still present at login
+// means a crash, a server restart, or a transfer whose arrival was
+// treated as a fresh login (reconnect during the load) - all cases where
+// kicking the member (the leader included) is the bug Jeremy reported
+// leaving the mines. Ghost entries are reaped by Party_TransferCheck on
+// the node they left, not here.
 void(entity p, float fresh) Party_PlayerLoaded =
 {
-	float slot;
-	float idx;
-	string roster;
 
 	p.pinvite_from = "";
 	p.pinvite_party = "";
@@ -4492,30 +4521,27 @@ void(entity p, float fresh) Party_PlayerLoaded =
 	p.cluster_transferring = FALSE; // arrived (or fresh login): no transfer pending on this node
 
 	Party_Load();
-	slot = Party_MemberSlot(p.loginname);
-	if (slot >= 0 && fresh)
-	{
-		idx = pmem_party[slot];
-		roster = Party_RosterNames(idx);
-		Party_RemoveName(p.loginname);
-		if (Party_Commit())
-			Party_NotifyNames(roster, sprintf("^5%s ^7has left the party.", p.loginname));
-		Party_Load();
-	}
 	Party_SendState(p, TRUE);
 	Party_BroadcastState(p);
 	// Other local members' frames now show this player same-map again
 	Party_RefreshLocal();
 };
 
-// Deferred arrival check for a member who left this node by map transfer.
+// Deferred arrival check for a member who left this node by map transfer
+// (or by a disconnect that may have been one - see Party_PlayerLeft).
 // The membership is kept (below), so if the transfer never completes -
 // client quit/crashed mid-transfer, destination died - the entry would be
-// a ghost. This thinker fires once, PARTY_TRANSFER_GRACE after the old
-// node dropped them: a member who arrived is heartbeating tr_pstate from
-// the new node (or is back on this node), anything else is removed like a
-// disconnect. self.netname = character, self.party_id = party at leaving.
+// a ghost. This thinker fires PARTY_TRANSFER_GRACE after the old node
+// dropped them: a member who arrived is heartbeating tr_pstate from the
+// new node (or is back on this node). A single stale heartbeat is NOT
+// proof they never arrived (slow load, missed cluster event, heartbeat
+// suppression while the party was all-local on the destination), so a
+// stale check pings the cluster (tr_ping -> tr_pres refreshes prem_time)
+// and retries; only PARTY_TRANSFER_RETRIES unanswered checks remove
+// them, like a disconnect. self.netname = character, self.party_id =
+// party at leaving, self.health = retries used.
 #define PARTY_TRANSFER_GRACE 30 // seconds to arrive + load on the new node
+#define PARTY_TRANSFER_RETRIES 6 // extra 10s ping/recheck rounds before reaping
 void() Party_TransferCheck =
 {
 	float slot;
@@ -4543,11 +4569,18 @@ void() Party_TransferCheck =
 			r = Party_RemoteSlot(self.netname);
 			if (r >= 0)
 			{
-				if (time - prem_time[r] < 10)
+				if (time - prem_time[r] < 15)
 				{
 					remove(self); // heartbeating from another node: arrived
 					return;
 				}
+			}
+			if (self.health < PARTY_TRANSFER_RETRIES)
+			{
+				self.health = self.health + 1;
+				clusterevent("", Social_NodeToken(), "tr_ping", self.netname);
+				self.nextthink = time + 10;
+				return;
 			}
 			roster = Party_RosterNames(idx);
 			Party_RemoveName(self.netname);
@@ -4567,8 +4600,14 @@ void() Party_TransferCheck =
 // leaves; the clustertransfer() query is the belt to its braces (it
 // returns the destination while a transfer is in flight, null otherwise).
 // A transferring member keeps their membership and leadership; the
-// deferred check above reaps it only if they never arrive.
-void(entity p) Party_PlayerLeft =
+// deferred check above reaps it only if they never arrive. defer (a
+// plain ClientDisconnect, not logout-to-select) gets the same deferred
+// treatment even when neither the flag nor the query fired: a transfer
+// whose detection missed must not kick the member, and a genuine quit
+// is reaped by the same check once the pings go unanswered. The cost
+// is a quit member's frame lingering ~90s; logout-to-select and
+// /party leave still remove immediately.
+void(entity p, float defer) Party_PlayerLeft =
 {
 	float slot;
 	float idx;
@@ -4610,7 +4649,7 @@ void(entity p) Party_PlayerLeft =
 		if (slot >= 0)
 		{
 			idx = pmem_party[slot];
-			if (transferring)
+			if (transferring || defer)
 			{
 				entity check = spawn();
 				check.classname = "party_transfer_check";
@@ -5260,7 +5299,7 @@ void(string pname) Social_PurgeDeletedCharacter =
 };
 
 // The player is leaving this node (logout, or moving to another map)
-void(entity p) Social_PlayerLeft =
+void(entity p, float defer_party) Social_PlayerLeft =
 {
 	entity e;
 	float m;
@@ -5352,7 +5391,7 @@ void(entity p) Social_PlayerLeft =
 	// deliberately does not save again on a transfer (stale snapshot), so the seconds between
 	// that save and arrival are not counted. The new node restarts the clock in
 	// Social_PlayerLoaded.
-	Party_PlayerLeft(p); // disconnect / logout removes you; a map transfer keeps the party (see Party_PlayerLeft)
+	Party_PlayerLeft(p, defer_party); // logout removes you now; disconnect/transfer keeps the party until the arrival check decides
 	Chat_PlayerLeft(p); // sv_chat.qc
 };
 
@@ -5540,6 +5579,8 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 	// Answer to tr_ping / tr_gwho: from is online on another node. info = asker:level:zone
 	if (cmd == "tr_pres")
 	{
+		// Arrival evidence for Party_TransferCheck, whoever asked
+		Party_RemoteTouch(from);
 		r = Social_FindPlayer(Social_Part(info, 0));
 		if (r)
 			Social_SendPresence(r, from, TRUE, stof(Social_Part(info, 1)), Social_Rest(info, 2));
@@ -5569,6 +5610,7 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 	{
 		if (Social_FindPlayer(from))
 			return; // they're here: this node told its players already (or they're still leaving it)
+		Party_RemoteTouch(from); // arrival evidence for Party_TransferCheck
 
 		for (e = world; (e = find(e, classname, "player")); )
 		{

@@ -468,6 +468,7 @@ void(entity p) Save_MarkHotbar =
 .float pinvite_wait_time; // invited someone on another map node: says "not online" if no node answers
 .string pinvite_wait_name;
 .float party_next_update; // next throttled party-frame state send (Social_Think)
+.float angle; // map "angle" key: parseentitydata (set_prop BSP children) has no angles_y mapping for it, so sv_misc converts it
 .float cluster_transferring; // deadline (server time) set by SetTransferParms, 0 = not transferring: this node's ClientDisconnect is a map transfer, not a logout (sv_player.qc ClientDisconnect, sv_social.qc Party_PlayerLeft)
 .string party_last_sig; // signature of the last party state sent, so unchanged frames aren't resent
 .string party_bcast_sig; // last tr_pstate heartbeat sent to other nodes, so unchanged state isn't rebroadcast every second
@@ -478,7 +479,7 @@ void(entity p) Save_MarkHotbar =
 void(entity p, float fresh) Social_PlayerLoaded; // sv_social.qc: character loaded (fresh = login, FALSE = map change)
 void(entity p) Social_NewCharacter; // sv_social.qc: brand new character
 void(entity p) Social_PurgeNewCharacter; // sv_social.qc: name-reuse purge only, no online notices (character select creation)
-void(entity p) Social_PlayerLeft; // sv_social.qc: logout / leaving the map
+void(entity p, float defer_party) Social_PlayerLeft; // sv_social.qc: logout (defer FALSE) / disconnect (defer TRUE: may be a map transfer)
 float(string a, string b) Social_SameName; // sv_social.qc: case-insensitive name compare
 entity(string pname) Social_FindPlayer; // sv_social.qc: player in world by character name, world if none
 void(string pname) Social_PurgeDeletedCharacter; // sv_social.qc: guild purge for a deleted character name
