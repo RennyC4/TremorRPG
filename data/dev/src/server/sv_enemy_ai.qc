@@ -52,6 +52,102 @@ float() Monster_InDungeon =
 .float ai_sight_finished; // next idle/patrol/return sight scan (throttled to 0.25s, see monster_ai_update_state)
 .vector ai_snap_origin;   // origin Monster_SnapToGround last settled this monster at
 .float ai_snap_valid;     // ai_snap_origin holds a settled spot (skip the trace while still there)
+.float ai_voice_finished; // pain-voice throttle (Monster_Voice)
+.float ai_idlevoice_finished; // next idle vocalisation check
+float() AI_NearestPlayerDist; // defined below (player-origin cache)
+
+// Monster voice (2026-12-23): one set per monster_id, kind 0 sight/aggro,
+// 1 attack, 2 pain, 3 death, 4 idle (quiet sight varnt, ATTN_IDLE).
+// The .ent noise* fields were wrong for every new enemy (goblins making
+// bandit sounds, undead/wolves/spiders making goblin sounds), so the set
+// is chosen here by monster_id and cannot drift per-spawn again. Unknown
+// ids fall back to their noise* fields. All files precached in sv_main
+// worldspawn; credits in data/sound/monsters/CREDITS.txt.
+string(entity e) Monster_VoiceSet =
+{
+	string id = strtolower(e.monster_id);
+	if (id == "bandit") return "";
+	if (id == "bandit_leader") return "bandit_leader_";
+	if (id == "goblin") return "goblin_";
+	if (id == "goblin_chief") return "goblin_chief_";
+	if (id == "frostfall_monster") return "frost_goblin_";
+	if (id == "mire_monster") return "mire_goblin_";
+	if (id == "verdant_monster") return "highland_goblin_";
+	if (id == "ember_monster") return "marauder_";
+	if (id == "sunken_monster") return "raider_";
+	if (id == "sunken_boss") return "warden_";
+	if (id == "mire_zombie") return "zombie_";
+	if (id == "drowned_zombie") return "drowned_zombie_";
+	if (id == "frost_skeleton") return "skeleton_";
+	if (id == "skeleton_captain") return "skeleton_captain_";
+	if (id == "dire_wolf") return "wolf_";
+	if (id == "highland_wolf") return "highland_wolf_";
+	if (id == "mire_spider") return "spider_";
+	if (id == "reach_spider") return "reach_spider_";
+	return "__none__";
+};
+
+void(entity e, float kind) Monster_Voice =
+{
+	string setname = Monster_VoiceSet(e);
+	string ev;
+	string varnt = "1";
+	float vol = 1;
+	float attn = ATTN_NORM;
+	if (kind == 2)
+	{
+		if (e.ai_voice_finished > time)
+			return;
+		e.ai_voice_finished = time + 1.4;
+	}
+	if (kind == 1 && random() < 0.35)
+		return; // not every swing grunts
+	if (setname == "__none__")
+	{
+		if (kind == 0 || kind == 4)
+		{
+			if (e.noise)
+				sound(e, CHAN_VOICE, e.noise, kind == 4 ? 0.5 : 1, kind == 4 ? ATTN_IDLE : ATTN_NORM);
+		}
+		else if (kind == 1)
+		{
+			if (e.noise1)
+				sound(e, CHAN_VOICE, e.noise1, 1, ATTN_NORM);
+		}
+		else if (kind == 2)
+		{
+			if (e.noise2)
+				sound(e, CHAN_VOICE, e.noise2, 1, ATTN_NORM);
+		}
+		else if (e.noise3)
+			sound(e, CHAN_VOICE, e.noise3, 1, ATTN_NORM);
+		return;
+	}
+	if (kind == 0 || kind == 4)
+		ev = "sight";
+	else if (kind == 1)
+		ev = "attack";
+	else if (kind == 2)
+		ev = "pain";
+	else
+		ev = "death";
+	// two variants for sight/pain (and bandit/goblin attack/death);
+	// goblin chief keeps its single existing set
+	if (setname != "goblin_chief_")
+	{
+		if (kind == 0 || kind == 2 || kind == 4 || setname == "" || setname == "goblin_")
+		{
+			if (random() < 0.5)
+				varnt = "2";
+		}
+	}
+	if (kind == 4)
+	{
+		vol = 0.5;
+		attn = ATTN_IDLE;
+	}
+	sound(e, CHAN_VOICE, strcat("monsters/", setname, ev, varnt, ".wav"), vol, attn);
+};
 
 // Monster spellcasting (2026-12-15, Goblin Chief Thorn): opt-in per spawn via
 // map/.ent keys, unset = never casts, so bandits/regular goblins are unaffected.
@@ -223,8 +319,7 @@ void() monster_ai_attack =
 {
 	if (self.melee_finished < time && self.stagger_finished < time)
 	{
-		if (self.noise1)
-			sound (self, CHAN_VOICE, self.noise1, 1, ATTN_NORM);
+		Monster_Voice(self, 1);
 		if (self.enemy)
 			self.enemy.incombat_finished = time + 15;
 
@@ -1018,6 +1113,18 @@ void() monster_ai_update_state =
         }
         } // ai_mode != AI_RETURN (patrol wander only; return movement is below)
 
+		// Idle vocalisation: sparse, quiet, short-range, only with a player
+		// near enough to hear it (ATTN_IDLE). 9-23s per monster, 55% chance.
+		if (self.ai_idlevoice_finished < time)
+		{
+			self.ai_idlevoice_finished = time + 9 + random() * 14;
+			if (random() < 0.55)
+			{
+				if (AI_NearestPlayerDist() < 1100)
+					Monster_Voice(self, 4);
+			}
+		}
+
 		// Detect nearby players (not for a few seconds after a respawn / finished run-back: ai_spot_finished).
 		// Being hit still makes it fight back, that goes through DoDamage.
 		// A returning dungeon monster re-aggros normally, except while it is
@@ -1085,8 +1192,7 @@ void() monster_ai_update_state =
 			if (targ.flags & FL_NOTARGET)
 				continue;
 
-			if (self.noise)
-				sound(self, CHAN_VOICE, self.noise, 1, ATTN_NORM);
+			Monster_Voice(self, 0);
 
 			self.enemy = targ;
 			self.ai_mode = AI_CHASE;

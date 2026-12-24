@@ -1,0 +1,70 @@
+Monster voice sounds (added 2026-12-23). All source recordings are CC0
+(public domain dedication); no generated/synthesized sounds. Files were
+trimmed, pitch-shifted, EQ'd and loudness-matched to the existing monster
+set, and converted to mono 44.1 kHz 16-bit WAV.
+
+Goblin sets (goblin_*2, frost_goblin_*, mire_goblin_*, highland_goblin_*):
+  "Goblins Sound Pack" by artisticdude, CC0
+  https://opengameart.org/content/goblins-sound-pack
+  Regional sets are pitch/EQ variants (frost brighter/higher, mire
+  lower/darker, highland neutral).
+
+Zombie sets (zombie_*, drowned_zombie_*):
+  "Zombies Sound Pack" by artisticdude, CC0
+  https://opengameart.org/content/zombies-sound-pack
+  "Zombie / Skeleton / Monster Voice Effects" by ArcadeParty, CC0
+  https://opengameart.org/node/88025
+  "Zombie moan 1" and "Zombie gargles" by Breviceps, CC0
+  https://freesound.org/people/Breviceps/sounds/445993/
+  https://freesound.org/people/Breviceps/sounds/445983/
+  Drowned set is pitched down and low-passed (wet/muffled).
+
+Skeleton sets (skeleton_*, skeleton_captain_*):
+  "Rattling Bones.wav" by spookymodem, CC0
+  https://freesound.org/people/spookymodem/sounds/202102/
+  "Falling Bones.wav" by spookymodem, CC0
+  https://freesound.org/people/spookymodem/sounds/202091/
+  "Skeleton bones (game).wav" by cribbler, CC0
+  https://freesound.org/people/cribbler/sounds/381859/
+  Captain set is pitched down (larger bones).
+
+Wolf sets (wolf_*, highland_wolf_*):
+  "Dog Snarl Grunt Grumble" by qubodup, CC0 (real dog recordings)
+  https://opengameart.org/content/dog-snarl-grunt-grumble
+  "Dog sounds" by pauliuw, CC0 (bark/whine recordings)
+  https://opengameart.org/content/dog-sounds
+  "wolves.wav" by Paresh, CC0 (real wolves howling, Wolf Haven
+  International; idle/sight variant segment)
+  https://freesound.org/people/Paresh/sounds/158780/
+  Dire wolf set is pitched down; highland wolf near-natural pitch.
+
+Spider sets (spider_*, reach_spider_*):
+  "Madagascar Hissing Cockroach, Short Hiss" by TheKingOfGeeks360, CC0
+  https://freesound.org/people/TheKingOfGeeks360/sounds/758900/
+  "chitter.wav" by taure, CC0
+  https://freesound.org/people/taure/sounds/387068/
+  "Insect Animal Growl Chitter" by SecureSubset, CC0
+  https://freesound.org/people/SecureSubset/sounds/800277/
+  "80 CC0 creature SFX" by rubberduck, CC0 (bug_* clips)
+  https://opengameart.org/content/80-cc0-creature-sfx
+  Reach spider set is pitched down (larger).
+
+Humanoid sets (marauder_*, raider_*, bandit_leader_*, bandit *2):
+  "Monster Sound Effects 2" by Ogrebane, CC0
+  https://opengameart.org/content/monster-sound-effects-2
+  "Monster Sound Pack, Volume 1" by Ogrebane, CC0
+  https://opengameart.org/content/monster-sound-pack-volume-1
+  "Zombie / Skeleton / Monster Voice Effects" by ArcadeParty, CC0
+  https://opengameart.org/node/88025
+  Marauder pitched down/harsher, raider near-natural, bandit leader
+  pitched down (deeper human voice). Regular bandits keep the original
+  human sight1/attack1/pain1/death1 set.
+
+Warden set (warden_*):
+  "80 CC0 creature SFX" by rubberduck, CC0 (monster_*/troll_* clips,
+  pitched down for a deep boss voice)
+  https://opengameart.org/content/80-cc0-creature-sfx
+
+Pre-existing sets (bandit sight1/attack1/pain1/death1, goblin_*1,
+goblin_chief_*1) were already in the repo before this batch; provenance
+unchanged.

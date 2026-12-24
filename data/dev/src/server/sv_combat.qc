@@ -1387,8 +1387,7 @@ void(entity targ, entity attacker) DoDeath =
     // Play death animation / sound
     if (targ.th_die)
     {
-        if (targ.noise3)
-            sound(targ, CHAN_VOICE, targ.noise3, 1, ATTN_NORM);
+        Monster_Voice(targ, 3);
 
         targ.think = targ.th_die;
         targ.nextthink = time;
@@ -1548,8 +1547,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	// monsters
 	if (targ.flags & FL_MONSTER)
 	{
-		if (targ.noise2)
-			sound(targ, CHAN_VOICE, targ.noise2, 1, ATTN_NORM);
+		Monster_Voice(targ, 2);
 
 		targ.goalentity = targ.enemy = attacker;
 	}
