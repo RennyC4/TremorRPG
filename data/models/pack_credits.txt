@@ -6,3 +6,6 @@ skeleton_m.glb: fgc skeleton free pack, retargeted to player Mixamo anims - VERI
 wolf.glb: wolf free pack, procedural anims authored in Blender - VERIFY license/source
 spider.glb: spider free pack, native anims renamed/duplicated - VERIFY license/source
 REJECTED: Quaternius Animated Monster Pack (CC0 in-pack) dragon/bat/slime/skeleton - chibi cartoon, style clash; Darsh - dark blob, idle only
+prop_anvil/prop_weaponstand/prop_dummy/prop_cauldron/prop_marketstall/prop_signpost/prop_grindstone/prop_well.glb: "50 Medieval Props - Free 3D Pack" by agentonair (itch.io), CC0 1.0 - https://agentonair.itch.io/50-medieval-props-free-3d-pack - rescaled, origin base-centre, metallic 0, textures 512
+prop_crate.glb: "Wooden Crate 01" by James Ray Cock, Poly Haven, CC0 1.0 - https://polyhaven.com/a/wooden_crate_01 - rescaled, metallic 0, textures 512
+barbersign.glb: original Blender build for Tremor RPG (no CC0 candidate found)
