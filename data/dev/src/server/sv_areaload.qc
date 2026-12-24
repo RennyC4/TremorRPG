@@ -190,12 +190,12 @@ void() LoadArea_Elderfen =
 	setprop_count = 0;
 	setprop_has_windmill = setprop_has_aetherion = setprop_has_dunewatch = setprop_has_frosthaven = 0;
 	LoadEntityFile("area_ents/elderfen/structs.ent", 0); // structures
-	// Loud (print, not dprint) one-glance check: 24 set_props in the
+	// Loud (print, not dprint) one-glance check: 25 set_props in the
 	// seed structs.ent (town/mill/bridge, 11 vistas, Dunewatch,
 	// Frosthaven, 7 windmills, Aetherion). Fewer = a stale editor shadow
 	// at data/data/area_ents/elderfen/structs.ent is overriding the
 	// seed, or the server wasn't restarted after pulling.
-	print(sprintf("[structs] %g set_props spawned (seed structs.ent has 24) windmill=%g/7 aetherion=%g dunewatch=%g frosthaven=%g - any 0 = stale structs.ent: delete data\\data\\area_ents\\elderfen\\structs.ent shadow if present, git checkout origin/main -- data/area_ents/elderfen/structs.ent, restart server\n", setprop_count, setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setprop_has_frosthaven));
+	print(sprintf("[structs] %g set_props spawned (seed structs.ent has 25) windmill=%g/7 aetherion=%g dunewatch=%g frosthaven=%g - any 0 = stale structs.ent: delete data\\data\\area_ents\\elderfen\\structs.ent shadow if present, git checkout origin/main -- data/area_ents/elderfen/structs.ent, restart server\n", setprop_count, setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setprop_has_frosthaven));
 	LoadEntityFile("area_ents/elderfen/trees.ent", 1); // trees
 	LoadEntityFile("area_ents/elderfen/monsters.ent", 2); // monsters
 	LoadEntityFile("area_ents/elderfen/mining.ent", 3); // mining nodes

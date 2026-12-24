@@ -207,3 +207,12 @@ model "bsps/windmill.bsp"
 origin "-6464 -22720 1552"
 angles "0 168 0"
 }
+// Bandit camp (Leader camp, gate south facing approach). BSP local
+// origin = camp centre, local z0 = world z300; palisade/floor seated
+// per-point from terrain in generator. No decor/trees within 400u.
+{
+classname "set_prop"
+model "bsps/banditcamp.bsp"
+origin "-6500 14600 300"
+angles "0 0 0"
+}
