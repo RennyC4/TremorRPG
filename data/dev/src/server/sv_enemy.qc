@@ -371,15 +371,15 @@ void() monster_respawn =
 void() set_monster =
 {
 	if (self.model)
-		precache_model(self.model); // model
+		PrecacheModelOnce(self.model); // model, once per map (sv_main.qc)
 	if (self.noise)
-		precache_sound(self.noise); // sight sound
+		PrecacheSoundOnce(self.noise); // sight sound
 	if (self.noise1)
-		precache_sound(self.noise1); // attack sound
+		PrecacheSoundOnce(self.noise1); // attack sound
 	if (self.noise2)
-		precache_sound(self.noise2); // pain sound
+		PrecacheSoundOnce(self.noise2); // pain sound
 	if (self.noise3)
-		precache_sound(self.noise3); // death sound
+		PrecacheSoundOnce(self.noise3); // death sound
 
 	self.solid = SOLID_SLIDEBOX;
 	self.movetype = MOVETYPE_STEP;
@@ -417,8 +417,28 @@ void() set_monster =
 
 	self.flags |= FL_FINDABLE_NONSOLID;
 	
-	movetofloor(self); // big drop from the mapper's origin (can be anywhere above the terrain)
-	Monster_SnapToGround(self); // settle onto the floor and make FL_ONGROUND agree, so it can't spawn hovering
+	// Seat on the floor. Try the AI's box settle first: it seats exactly
+	// where respawn / run-back arrival seat (they only ever snap), and for
+	// the ~390 of 468 Elderfen monsters whose floor is within its reach
+	// (origin+16 down to origin-128) that makes the old 10000-unit
+	// movetofloor traceline redundant. Fall back to the old
+	// movetofloor+snap whenever the snap did not settle the monster on
+	// world geometry: airborne (floor further below, e.g. the +128
+	// origins), resting on another entity (ai_snap_valid stays FALSE), or
+	// origin unmoved (startsolid in a slope/wall, or already exactly
+	// seated - indistinguishable, so take the old path and stay exact).
+	// One deliberate difference: on a slope steep enough that the box-max
+	// ground is >16 above the centre-line ground (18 Elderfen monsters),
+	// the old path left the monster at the centre-line seat with its
+	// uphill corners buried, while snap-first seats it on the box-max -
+	// the same seat its respawn already used.
+	vector spawnorg = self.origin;
+	Monster_SnapToGround(self);
+	if (!self.ai_snap_valid || self.origin == spawnorg)
+	{
+		movetofloor(self); // big drop from the mapper's origin (can be anywhere above the terrain)
+		Monster_SnapToGround(self); // settle onto the floor and make FL_ONGROUND agree, so it can't spawn hovering
+	}
 
 	// Stash the spawn spot AFTER the drop, so it is on the ground and not wherever the mapper placed it (those
 	// were 4-60 units up). Run-back measures its arrival in 3D to this spot, so a spot more than ~75 up could

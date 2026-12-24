@@ -128,6 +128,7 @@ entity rain_tracer;         // passed to traceline: its hitcontentsmaski makes t
 entity rain_snd_ent;
 var float rain_snd_vol = -1; // volume last given to the rain sound, -1 = not playing
 float rain_snd_kick;        // next time sound() is issued again (NOREPLACE: restarts it only if it stopped)
+float rain_snd_precached; // rain loop queued with the loader (first audible rain)
 float rain_snd_seq;         // tremor_snd_restart_seq last seen
 
 // building stand-ins
@@ -417,6 +418,12 @@ void(float vol) Rain_Sound =
 		return;
 	}
 
+	if (!rain_snd_precached)
+	{
+		rain_snd_precached = TRUE;
+		precache_sound(RAIN_SOUND);
+	}
+
 	if (rain_snd_vol < 0 || cltime >= rain_snd_kick)
 	{
 		// NOREPLACE: does nothing while it's still playing, restarts it if something stopped it
@@ -469,7 +476,8 @@ void() Weather_Init =
 	rain_fx_splashdrop_night = particleeffectnum("tremor_rain_splashdrop_night");
 	rain_fx_ripple = particleeffectnum("tremor_rain_ripple");
 
-	precache_sound(RAIN_SOUND);
+	// Load-time (2026-12-23): the rain loop (1.1MB) is queued on the
+	// first audible rain (Rain_Sound), not every world load.
 
 	if (!rain_tracer)
 		rain_tracer = spawn();

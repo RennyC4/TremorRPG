@@ -193,17 +193,24 @@ void() CSQC_Precache =
 	precache_model("models/fishrod.glb");
 	precache_model("models/walltorch1.glb");
 	precache_model("models/walltorch2.glb");
-	precache_model("models/fishschool.glb");
-	precache_model("models/helmet0.glb"); // Bandit Hood: cloth bones for its mantle and point (cl_cloth.qc)
 	precache_model("models/cape0.glb"); // Tattered Cape (cl_cloth.qc)
 
 	precache_sound ("ambience/fountain.wav");
 	precache_sound("bonfire1.wav");
-	precache_sound("bonfire2.wav");
 	precache_sound("lowhealth.wav");
 	precache_sound("lowmana.wav");
-	precache_sound("inwater.wav"); // underwater loop (cl_player.qc)
 	precache_sound("jump.wav");
+
+	// Load-time (2026-12-23): precache only queues async loader work (FIFO,
+	// 4 workers), so order is priority. The two biggest conditional models
+	// and the two big conditional loops go last, behind everything the
+	// login screen and a fresh character need first: fishschool (10.9MB,
+	// only at fishing spots), helmet0 (13.4MB, only a worn Bandit Hood),
+	// bonfire2 (10.6MB, only near a bonfire), inwater (2.2MB, underwater).
+	precache_model("models/fishschool.glb");
+	precache_model("models/helmet0.glb"); // Bandit Hood: cloth bones for its mantle and point (cl_cloth.qc)
+	precache_sound("bonfire2.wav");
+	precache_sound("inwater.wav"); // underwater loop (cl_player.qc)
 };
 
 void() CSQC_Ent_Remove =
@@ -343,10 +350,13 @@ noref void() CSQC_WorldLoaded =
 
 	DefaultBinds_Migrate(); // F1-F12 unbound from old configs (default.cfg)
 
-	CSQC_Precache();
-	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
+	// Load-time (2026-12-23): precaches queue FIFO on the loader workers,
+	// so queue what the first screen needs first. Login (frame + both body
+	// models for character select) used to sit behind ~109MB of gear GLBs.
 	Login_Precache(); // login screen ambience textures (cl_login.qc)
 	Voice_Precache(); // mic icon (cl_voice.qc)
+	CSQC_Precache();
+	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
 	Voice_WorldLoaded(); // re-apply the Voice Chat on/off switch on join (cl_voice.qc)
 	last_input_time = time + 15; // reset idle cam on map change
 	

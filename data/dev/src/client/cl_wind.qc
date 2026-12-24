@@ -62,7 +62,8 @@ float wind_dry_set;         // a direction has been picked for this spell
 entity wind_snd_ent;
 var float wind_snd_vol = -1; // volume last given to the wind sound, -1 = not playing
 float wind_snd_kick;        // next time sound() is issued again (NOREPLACE: restarts it only if it stopped)
-float wind_snd_seq;         // tremor_snd_restart_seq last seen
+float wind_snd_seq;
+float wind_snd_precached; // wind loop queued with the loader (first audible wind)         // tremor_snd_restart_seq last seen
 
 void() Wind_Init =
 {
@@ -70,7 +71,8 @@ void() Wind_Init =
 	registercvar("tremor_wind", "0.8 0.6 0.25");
 	registercvar("tremor_wind_auto", "1");
 
-	precache_sound(WIND_SOUND);
+	// Load-time (2026-12-23): the wind loop (1.1MB) is queued on the
+	// first audible wind (Wind_Sound), not every world load.
 
 	if (!wind_snd_ent)
 		wind_snd_ent = spawn();
@@ -108,6 +110,12 @@ void(float vol) Wind_Sound =
 			wind_snd_vol = -1;
 		}
 		return;
+	}
+
+	if (!wind_snd_precached)
+	{
+		wind_snd_precached = TRUE;
+		precache_sound(WIND_SOUND);
 	}
 
 	if (wind_snd_vol < 0 || cltime >= wind_snd_kick)

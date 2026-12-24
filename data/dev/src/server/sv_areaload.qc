@@ -57,7 +57,7 @@ string(string filename) ReadFileToString =
 // 4 fish, 5 decor, 6 bonfires. placed.ent is NOT registered here; it is
 // owned by sv_placed.qc.
 void(float file_id, string filename, string data) AreaEdit_FileBegin;
-void(float file_id, entity e, float start, float end, string block, float datalen) AreaEdit_Register;
+void(float file_id, entity e, float start, float end, float datalen) AreaEdit_Register;
 
 void(string filename, float file_id) LoadEntityFile =
 {
@@ -167,8 +167,11 @@ void(string filename, float file_id) LoadEntityFile =
                 continue;
             }
 
-            AreaEdit_Register(file_id, e, pos + start, pos + next,
-                substring(chunk, start, next - start), datalen);
+            // No block substring here: the editor slices block/keys
+            // from the retained raw text on first use
+            // (Area_Materialize), so load pays neither the per-entity
+            // chunk scan + copy nor the key parsing.
+            AreaEdit_Register(file_id, e, pos + start, pos + next, datalen);
             cpos = next;
 
             ent_count++;

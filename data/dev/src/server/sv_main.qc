@@ -152,6 +152,88 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_PM_MAXSPEED, EV_FLOAT, maxspeed); // player physics prediction
 };
 
+// Precache dedupe (load-time batch 2): the engine precache list resets on
+// every map load, but QC globals persist across maps in the same progs, so
+// worldspawn bumps precache_gen once per map and spawn functions precache
+// only the first time they run in that generation. Before this, every one
+// of the 6116 trees / 468 monsters / 441 set_props re-precached the same
+// handful of models and sounds (~27.8k precache calls per Elderfen load).
+// Fixed-name classes (misc_tree, misc_ore_copper, ...) keep a per-class
+// generation flag next to their spawn function; variable-name spawns
+// (set_prop, misc_model, set_chest, set_monster) go through the name
+// caches below. precache_gen == 0 means worldspawn has not run yet, so
+// nothing may be skipped then. Mid-map spawns (editor reload, CSAddon
+// placed ents) keep the current generation, which is correct: the
+// precache list they were already added to is still the live one.
+float precache_gen;
+
+#define PRECACHE_ONCE_MAX 256 // Elderfen alone reaches ~123 distinct models (86 are town1/mill inline *N models)
+string precache_once_models[PRECACHE_ONCE_MAX];
+float precache_once_model_gens[PRECACHE_ONCE_MAX];
+float precache_once_model_count;
+string precache_once_sounds[PRECACHE_ONCE_MAX];
+float precache_once_sound_gens[PRECACHE_ONCE_MAX];
+float precache_once_sound_count;
+
+void(string name) PrecacheModelOnce =
+{
+	float i;
+
+	if (!name || precache_gen == 0)
+	{
+		precache_model(name); // preserve the old call exactly, never cache it
+		return;
+	}
+	for (i = 0; i < precache_once_model_count; i++)
+	{
+		if (precache_once_models[i] == name)
+		{
+			if (precache_once_model_gens[i] == precache_gen)
+				return; // already precached on this map
+			precache_once_model_gens[i] = precache_gen;
+			precache_model(name);
+			return;
+		}
+	}
+	if (precache_once_model_count < PRECACHE_ONCE_MAX)
+	{
+		precache_once_models[precache_once_model_count] = name;
+		precache_once_model_gens[precache_once_model_count] = precache_gen;
+		precache_once_model_count++;
+	}
+	// Cache full: precache uncached, exactly as before this dedupe.
+	precache_model(name);
+};
+
+void(string name) PrecacheSoundOnce =
+{
+	float i;
+
+	if (!name || precache_gen == 0)
+	{
+		precache_sound(name);
+		return;
+	}
+	for (i = 0; i < precache_once_sound_count; i++)
+	{
+		if (precache_once_sounds[i] == name)
+		{
+			if (precache_once_sound_gens[i] == precache_gen)
+				return;
+			precache_once_sound_gens[i] = precache_gen;
+			precache_sound(name);
+			return;
+		}
+	}
+	if (precache_once_sound_count < PRECACHE_ONCE_MAX)
+	{
+		precache_once_sounds[precache_once_sound_count] = name;
+		precache_once_sound_gens[precache_once_sound_count] = precache_gen;
+		precache_once_sound_count++;
+	}
+	precache_sound(name);
+};
+
 void() worldspawn =
 {
 	developer_cached = cvar("developer"); // before the first StartFrame / player think
@@ -208,6 +290,8 @@ void() worldspawn =
 	PART_FIREBALL = particleeffectnum("fireball");
 	PART_FIREBALL_EXPLODE = particleeffectnum("fireball_explode");
 	//
+
+	precache_gen++; // new map, new engine precache list: spawn-function dedupe flags reset (see above)
 
 	precache_model("models/player_m.glb");
 	precache_model("models/player_f.glb");

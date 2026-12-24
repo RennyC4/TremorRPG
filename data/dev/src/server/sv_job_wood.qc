@@ -342,12 +342,19 @@ void() DoJob_Hatchet =
 // misc_tree1 - regular tree
 //
 
+float misc_tree_precache_gen; // precache_gen (sv_main.qc) this class last precached in
+
 void() misc_tree =
 {
-	precache_model("models/tree.glb");
-	precache_model("models/lumberbundle.glb");
-	precache_sound("hittree.wav");
-	precache_sound("treefall.wav");
+	// First tree of the map precaches, the other ~4250 skip (sv_main.qc).
+	if (precache_gen == 0 || misc_tree_precache_gen != precache_gen)
+	{
+		misc_tree_precache_gen = precache_gen;
+		precache_model("models/tree.glb");
+		precache_model("models/lumberbundle.glb");
+		precache_sound("hittree.wav");
+		precache_sound("treefall.wav");
+	}
 
 	self.solid = SOLID_SLIDEBOX;
 	self.worldlight = TRUE;
@@ -365,10 +372,17 @@ void() misc_tree =
 	setmodel(self, "models/tree.glb");
 	setsize(self, [-16, -16, 0], [16, 16, 100]);
 
-	// terrain check
+	// Terrain seat: lift clear of the slope, then box-drop onto the highest
+	// ground under the trunk. Kept on purpose (load-time batch 2): the .ent
+	// z is the terrain height at the centre, so skipping the drop would sink
+	// every tree by the slope across its 32x32 box - median 6u, 282 trees
+	// more than 16u (measured against the current heightmap). The setorigin
+	// that used to sit between the lift and the drop only re-linked the
+	// edict; droptofloor traces from .origin and re-links on success, so it
+	// is now only needed when the drop fails and the tree stays at +64.
 	self.origin_z += 64;
-	setorigin(self, self.origin);
-	droptofloor();
+	if (!droptofloor())
+		setorigin(self, self.origin);
 
 	ResNode_Init(self, RN_STANDING); // networked as a CSQC entity (sv_misc.qc)
 };
@@ -377,12 +391,18 @@ void() misc_tree =
 // misc_tree2 - dead tree
 //
 
+float misc_tree2_precache_gen;
+
 void() misc_tree2 =
 {
-	precache_model("models/tree2.glb");
-	precache_model("models/lumberbundle.glb");
-	precache_sound("hittree.wav");
-	precache_sound("treefall.wav");
+	if (precache_gen == 0 || misc_tree2_precache_gen != precache_gen)
+	{
+		misc_tree2_precache_gen = precache_gen;
+		precache_model("models/tree2.glb");
+		precache_model("models/lumberbundle.glb");
+		precache_sound("hittree.wav");
+		precache_sound("treefall.wav");
+	}
 
 	self.solid = SOLID_SLIDEBOX;
 	self.worldlight = TRUE;
@@ -399,10 +419,10 @@ void() misc_tree2 =
 	setmodel(self, "models/tree2.glb");
 	setsize(self, [-12, -12, 0], [12, 12, 100]);
 
-	// terrain check
+	// Terrain seat, as misc_tree above (median sink if skipped: 5u, 41 over 16u).
 	self.origin_z += 64;
-	setorigin(self, self.origin);
-	droptofloor();
+	if (!droptofloor())
+		setorigin(self, self.origin);
 
 	ResNode_Init(self, RN_STANDING); // networked as a CSQC entity (sv_misc.qc)
 };

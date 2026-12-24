@@ -167,6 +167,7 @@ float bird_sweeps_done;
 entity bird_probe;                  // scratch entity for reading a model's bounds
 
 float bird_any;                     // anything alive (so switching off clears only once)
+float bird_snd_precached;           // bird calls queued with the loader (first eligible Birds_Draw)
 float bird_last;                    // cltime of the last update
 float bird_next_spawn;
 float bird_flush_next;              // no flushed flock before this
@@ -272,17 +273,13 @@ void(float f) Bird_FreeFlock =
 	}
 };
 
-// From CSQC_WorldLoaded
-void() Birds_Init =
+
+// Queue the bird calls once, on the first frame birds can actually appear.
+void() Birds_PrecacheSounds =
 {
-	float k;
-	entity e;
-
-	Grass_Cvar("tremor_birds", "1");
-	Grass_Cvar("tremor_birds_density", "1");
-	Grass_Cvar("tremor_birds_volume", "1");
-	Grass_Cvar("tremor_birds_debug", "0");
-
+	if (bird_snd_precached)
+		return;
+	bird_snd_precached = TRUE;
 	precache_sound(BIRD_SND_CHIRP1);
 	precache_sound(BIRD_SND_CHIRP2);
 	precache_sound(BIRD_SND_CHIRP3);
@@ -298,6 +295,23 @@ void() Birds_Init =
 	precache_sound(BIRD_SND_HAWK2);
 	precache_sound(BIRD_SND_FLUSH1);
 	precache_sound(BIRD_SND_FLUSH2);
+};
+
+// From CSQC_WorldLoaded
+void() Birds_Init =
+{
+	float k;
+	entity e;
+
+	Grass_Cvar("tremor_birds", "1");
+	Grass_Cvar("tremor_birds_density", "1");
+	Grass_Cvar("tremor_birds_volume", "1");
+	Grass_Cvar("tremor_birds_debug", "0");
+
+	// Load-time (2026-12-23): the 15 calls are 4.3MB of wav queued on
+	// every world load, dungeons and tremor_birds 0 included. They are
+	// queued on the first eligible Birds_Draw instead (Birds_PrecacheSounds),
+	// still seconds before the first flock can call (bird_next_spawn).
 
 	for (k = 0; k < BIRD_FLOCKS; k++)
 	{
@@ -1384,6 +1398,8 @@ void(vector cam) Birds_Draw =
 		bird_have_plast = FALSE;
 		return;
 	}
+
+	Birds_PrecacheSounds();
 
 	dt = bound(0, cltime - bird_last, 0.1);
 	bird_last = cltime;

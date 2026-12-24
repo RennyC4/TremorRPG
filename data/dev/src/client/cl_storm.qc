@@ -59,6 +59,7 @@ var float autocvar_tremor_lightning_light = 1;
 
 // storm_level (current storm strength 0 .. 1, eased here) is declared in cl_weather.qc, which uses it first
 float storm_snap_until;
+float storm_snd_precached;  // thunder queued with the loader (first storm, Storm_Update)
 float storm_flash;          // current flash brightness on the world, 0 .. ~1.2 (read by cl_daynight.qc)
 float storm_screen_flash;   // the same for the screen wash, also weighed by the flash cvar
 
@@ -287,9 +288,8 @@ void() Storm_Init =
 {
 	float b;
 
-	precache_sound(THUNDER_SND_NEAR);
-	precache_sound(THUNDER_SND_MID);
-	precache_sound(THUNDER_SND_FAR);
+	// Load-time (2026-12-23): thunder (1.0MB) is queued on the first
+	// frame a storm is actually up (Storm_Update), not every world load.
 
 	for (b = 0; b < BOLT_MAX; b++)
 	{
@@ -315,6 +315,14 @@ void() Storm_Update =
 		target = 0;
 	else
 		target = bound(0, getstatf(STAT_STORM), 1);
+
+	if (target > 0 && !storm_snd_precached)
+	{
+		storm_snd_precached = TRUE;
+		precache_sound(THUNDER_SND_NEAR);
+		precache_sound(THUNDER_SND_MID);
+		precache_sound(THUNDER_SND_FAR);
+	}
 
 	if (cltime < storm_snap_until)
 		storm_level = target;

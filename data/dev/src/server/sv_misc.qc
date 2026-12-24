@@ -7,9 +7,10 @@
 // 441 rocks1.bsp props = 441 file opens re-reading the same 201-byte
 // lump each load. Lump text is cached for the life of the server
 // (BSPs do not change under a running server; an editor reload of
-// decor.ent reuses the same lump, which is correct). precache_model
-// is NOT skipped on a cache hit - the precache list resets per map
-// load while this cache persists.
+// decor.ent reuses the same lump, which is correct). The precache is
+// deduped separately, per map generation (PrecacheModelOnce, sv_main.qc):
+// the precache list resets per map load while this lump cache persists,
+// so the first set_prop of each model on a map still precaches it.
 #define SETPROP_LUMP_CACHE_MAX 64
 string setprop_lump_models[SETPROP_LUMP_CACHE_MAX];
 string setprop_lump_data[SETPROP_LUMP_CACHE_MAX];
@@ -18,7 +19,7 @@ float setprop_lump_count;
 
 void() set_prop =
 {
-    precache_model(self.model);
+    PrecacheModelOnce(self.model); // 433 rocks1.bsp props precache it once per map
 
     self.angles = '0 0 0';
     self.solid = SOLID_BSP;
@@ -158,7 +159,7 @@ void() set_prop =
             newent.model = sprintf("%s:%s", newent.model, oself.model);
 
         if (newent.model)
-            precache_model(newent.model);
+            PrecacheModelOnce(newent.model);
 
         newent.origin += oself.origin;
         callfunction(self.classname);
@@ -244,12 +245,18 @@ float(entity ePVEnt, float flChanged) WallTorch1_SendEntity =
 	return TRUE;
 };
 
+float misc_walltorch1_precache_gen; // precache_gen (sv_main.qc) last precached in
+
 void() misc_walltorch1 =
 {
 	self.SendEntity = WallTorch1_SendEntity;
 	self.SendFlags = 1;
 
-	precache_model("models/walltorch1.glb");
+	if (precache_gen == 0 || misc_walltorch1_precache_gen != precache_gen)
+	{
+		misc_walltorch1_precache_gen = precache_gen;
+		precache_model("models/walltorch1.glb");
+	}
 	setmodel(self, "models/walltorch1.glb");
 	setorigin (self, self.origin);
 };
@@ -273,12 +280,18 @@ float(entity ePVEnt, float flChanged) WallTorch2_SendEntity =
 	return TRUE;
 };
 
+float misc_walltorch2_precache_gen;
+
 void() misc_walltorch2 =
 {
 	self.SendEntity = WallTorch2_SendEntity;
 	self.SendFlags = 1;
 
-	precache_model("models/walltorch2.glb");
+	if (precache_gen == 0 || misc_walltorch2_precache_gen != precache_gen)
+	{
+		misc_walltorch2_precache_gen = precache_gen;
+		precache_model("models/walltorch2.glb");
+	}
 	setmodel(self, "models/walltorch2.glb");
 	setorigin (self, self.origin);
 };
@@ -287,9 +300,15 @@ void() misc_walltorch2 =
 // misc_barrel - decor object
 //
 
+float misc_barrel_precache_gen;
+
 void() misc_barrel =
 {
-	precache_model("models/barrel.glb");
+	if (precache_gen == 0 || misc_barrel_precache_gen != precache_gen)
+	{
+		misc_barrel_precache_gen = precache_gen;
+		precache_model("models/barrel.glb");
+	}
 
 	self.solid = SOLID_SLIDEBOX;
 	self.worldlight = TRUE;
@@ -333,7 +352,7 @@ void() misc_model_think =
 
 void() misc_model =
 {
-    precache_model(self.model);
+    PrecacheModelOnce(self.model);
     setmodel(self, self.model);
 	setsize(self, [0,0,0],[0,0,0]);
 
@@ -693,7 +712,7 @@ void() set_chest =
 	if (self.scale <= 0)
 		self.scale = 1;
 
-	precache_model(self.model);
+	PrecacheModelOnce(self.model);
 	setmodel(self, self.model);
 	setsize(self, [-22, -16, 0], [22, 16, 32]);
 	self.solid = SOLID_SLIDEBOX;

@@ -3,8 +3,13 @@
 // Companion to sv_placed.qc (which owns placed.ent). This file owns the
 // repo Elderfen entity files: structs/trees/monsters/mining/fish/decor/
 // bonfires .ent. sv_areaload.qc registers every block here (file_id, raw
-// file text, block span, normalized keys) BEFORE its spawnfunc runs, and
-// stamps .area_id on the live entity. Edits are spliced into the raw
+// file text, block span) BEFORE its spawnfunc runs, and stamps .area_id
+// on the live entity. The raw block text and normalized keys are NOT
+// built at load (7527 substring copies + 55.7k lines of key parsing on
+// every map load, editor or not): Area_Materialize slices/parses them
+// from the retained raw text on first editor use, so toggling developer
+// on mid-map still gets the full editor, and a load that never opens
+// the editor never pays for it. Edits are spliced into the raw
 // text at the block span and the COMPLETE file is written back to the QC
 // data/ sandbox shadow (repo data/data/area_ents/elderfen/<file>.ent),
 // preserving the file's existing style and comments outside the edited
@@ -44,8 +49,9 @@
 // (and on a stale-digest reload). A stale rev is refused and a fresh
 // list is sent, so two editor views cannot silently overwrite each other.
 //
-// Digest stale guard: the SHA-256 of each file's raw text is kept from
-// load / last write. Before any write the file is re-read (shadow first,
+// Digest stale guard: the SHA-256 of each file's raw text is computed
+// lazily on the first write check (not at load). Before any write the
+// file is re-read (shadow first,
 // seed fallback, exactly as load) and digests compared; a mismatch means
 // a hand edit landed under us, so the mutation is refused, that file's
 // records + live entities are reloaded from disk, and a fresh list is
@@ -83,7 +89,7 @@ typedef struct
 	string path;
 	string name;
 	string raw;		// complete current file text (as last read/written)
-	string digest;	// SHA-256 hex of raw
+	string digest;	// SHA-256 hex of raw, "" = not computed yet (lazy, Area_DigestOk)
 	float loaded;
 } area_file_t;
 
@@ -103,8 +109,8 @@ typedef struct
 	string classname;
 	vector org;		// record origin (as in the block)
 	vector ang;		// record angles pitch yaw roll (as in the block)
-	string keys;	// normalized inner key text (see header)
-	string block;	// raw block text, style/comments intact, no trailing \n
+	string keys;	// normalized inner key text (see header), "" until materialized
+	string block;	// raw block text, style/comments intact, no trailing \n; "" until materialized
 	entity ent;		// live entity, world if despawned/deleted
 	float deleted;
 	float readonly;	// set_prop
@@ -304,8 +310,10 @@ void(float file_id, string filename, string data) AreaEdit_FileBegin =
 	{
 		float i;
 		float slash;
+		float n;
 		slash = -1;
-		for (i = 0; i < strlen(filename); i++)
+		n = strlen(filename);
+		for (i = 0; i < n; i++)
 		{
 			if (filename[i] == '/')
 				slash = i;
@@ -313,16 +321,23 @@ void(float file_id, string filename, string data) AreaEdit_FileBegin =
 		area_files[file_id].name = substring(filename, slash + 1, -1);
 	}
 	area_files[file_id].raw = data;
-	area_files[file_id].digest = digest_hex("SHA2-256", data);
+	// No SHA-256 here: hashing 869KB of .ent text at every map load for
+	// an editor-only stale check. Area_DigestOk computes the baseline
+	// from raw on first use; "" is the not-computed sentinel (a hex
+	// digest is never empty).
+	area_files[file_id].digest = "";
 	area_files[file_id].loaded = TRUE;
 };
 
 // Called with the parsed-but-not-yet-spawned entity, before callfunction.
-// block is the raw [start,end) text pre-sliced by the caller and datalen
-// is the whole file length: substring/strlen on the full file string
-// here scanned the entire .ent file twice per entity (load-time bug
-// 2026-12-23, see LoadEntityFile chunking in sv_areaload.qc).
-void(float file_id, entity e, float start, float end, string block, float datalen) AreaEdit_Register =
+// Only the numeric record is stored: no block substring copy and no key
+// normalization at load (see header). datalen is the whole file length,
+// for the span bounds check. Area_Materialize builds block/keys from
+// area_files[file_id].raw + [start,end) on first editor use; a real
+// block/keys is never "" (the block holds at least the classname line),
+// so "" is a safe not-materialized sentinel.
+static float area_materialized; // block/keys built for all current records
+void(float file_id, entity e, float start, float end, float datalen) AreaEdit_Register =
 {
 	area_rec_t *rec;
 	if (file_id < 0 || file_id >= AREA_FILES)
@@ -356,13 +371,85 @@ void(float file_id, entity e, float start, float end, string block, float datale
 	rec->classname = e.classname;
 	rec->org = e.origin;
 	rec->ang = e.angles;
-	rec->block = block;
-	rec->keys = Area_NormalizeKeys(rec->block);
+	rec->block = "";
+	rec->keys = "";
 	rec->ent = e;
 	rec->deleted = FALSE;
 	rec->readonly = (e.classname == "set_prop");
 	e.area_id = rec->id;
 	area_count++;
+	area_materialized = FALSE; // new record has no block/keys yet
+};
+
+// Build block + keys for every record that lacks them, from the raw
+// file text retained at load. Editor-only, first use: Area_SendList /
+// Area_MutationRec call this once the developer gate passes, so map
+// load (live server included) skips 7527 block copies and 55.7k lines
+// of key parsing. Slicing goes through a forward 8KB chunk window per
+// file, never substring(raw, ...) per record: substring scans its
+// whole argument in FTE, so per-record slices of trees.ent would
+// rescan 456KB 6116 times (the 2026-12-23 load-time bug class). One
+// file's records are in span order within area_recs[] - registration
+// order, preserved by reload compaction/append and splice span shifts
+// - so the window only moves forward. Records registered after a
+// materialize (Area_ReloadFile) clear area_materialized in
+// AreaEdit_Register and are built by the next call; existing
+// block/keys (edited/tombstone records) are never overwritten.
+void() Area_Materialize =
+{
+	float file_id;
+	float i;
+	if (area_materialized)
+		return;
+	area_materialized = TRUE;
+	for (file_id = 0; file_id < AREA_FILES; file_id++)
+	{
+		string raw;
+		float rawlen;
+		string chunk;
+		float chunk_start;
+		float chunk_end;
+		raw = area_files[file_id].raw;
+		if (raw == "")
+			continue;
+		rawlen = strlen(raw);
+		chunk = "";
+		chunk_start = 0;
+		chunk_end = 0;
+		for (i = 0; i < area_count; i++)
+		{
+			area_rec_t *rec;
+			rec = &area_recs[i];
+			if (rec->file_id != file_id)
+				continue;
+			if (rec->block == "")
+			{
+				if (rec->start < chunk_start || rec->end > chunk_end)
+				{
+					chunk_start = rec->start;
+					chunk_end = chunk_start + 8192;
+					if (chunk_end < rec->end)
+						chunk_end = rec->end;
+					if (chunk_end > rawlen)
+						chunk_end = rawlen;
+					chunk = substring(raw, chunk_start, chunk_end - chunk_start);
+				}
+				rec->block = substring(chunk, rec->start - chunk_start, rec->end - rec->start);
+			}
+			if (rec->keys == "")
+				rec->keys = Area_NormalizeKeys(rec->block);
+		}
+	}
+};
+
+// A record's normalized keys, parsing them from its block if needed.
+// Callers on editor paths materialize first; this keeps any other read
+// correct without paying for keys at load.
+string(area_rec_t *rec) Area_RecKeys =
+{
+	if (rec->keys == "" && rec->block != "")
+		rec->keys = Area_NormalizeKeys(rec->block);
+	return rec->keys;
 };
 
 area_rec_t*(float id) Area_Find =
@@ -405,7 +492,7 @@ float(area_rec_t *rec) Area_WireRecBytes =
 	clen = strlen(rec->classname);
 	if (clen > AREA_WIRE_CLASS)
 		clen = AREA_WIRE_CLASS;
-	return AREA_REC_BASE + clen + strlen(Area_WireKeys(rec->keys));
+	return AREA_REC_BASE + clen + strlen(Area_WireKeys(Area_RecKeys(rec)));
 };
 
 float(string ack, string csv) Area_ListHeaderBytes =
@@ -469,6 +556,8 @@ void(entity player, string ack) Area_SendList =
 		total = 0;
 		csv = "";
 	}
+	else
+		Area_Materialize(); // first editor use builds block/keys, not map load
 	player.area_list_ack = ack;
 	player.area_list_csv = csv;
 	player.area_list_total = total;
@@ -567,7 +656,7 @@ float(entity player) Area_SendChunk =
 			flags |= 1;
 		if (rec->deleted)
 			flags |= 2;
-		keys = Area_WireKeys(rec->keys);
+		keys = Area_WireKeys(Area_RecKeys(rec));
 		WriteFloat(MSG_MULTICAST, rec->id);
 		WriteByte(MSG_MULTICAST, rec->file_id);
 		WriteString(MSG_MULTICAST, substring(rec->classname, 0, AREA_WIRE_CLASS));
@@ -813,8 +902,7 @@ void(float file_id) Area_ReloadFile =
 					removeinstant(e);
 					continue;
 				}
-				AreaEdit_Register(file_id, e, pos + start, pos + end,
-					substring(chunk, start, end - start), datalen);
+				AreaEdit_Register(file_id, e, pos + start, pos + end, datalen);
 				oself = self;
 				self = e;
 				callfunction(e.classname);
@@ -830,6 +918,8 @@ void(float file_id) Area_ReloadFile =
 float(float file_id) Area_DigestOk =
 {
 	string data;
+	if (area_files[file_id].digest == "")
+		area_files[file_id].digest = digest_hex("SHA2-256", area_files[file_id].raw);
 	data = ReadFileToString(area_files[file_id].path);
 	if (digest_hex("SHA2-256", data) == area_files[file_id].digest)
 		return TRUE;
@@ -881,7 +971,7 @@ float(area_rec_t *rec, float start, float end, string replacement) Area_SpliceWr
 	}
 	delta = strlen(replacement) - (end - start);
 	area_files[file_id].raw = newraw;
-	area_files[file_id].digest = digest_hex("SHA2-256", newraw);
+	area_files[file_id].digest = ""; // baseline recomputed lazily in Area_DigestOk
 	for (i = 0; i < area_count; i++)
 	{
 		if (area_recs[i].file_id != file_id)
@@ -919,6 +1009,7 @@ area_rec_t*(float rev, float id) Area_MutationRec =
 	}
 	if (!Area_FloodOk(self))
 		return 0;
+	Area_Materialize(); // mutations splice rec->block; build it if the list never did
 	if (rev != area_rev)
 	{
 		Area_SendList(self, sprintf("Area: stale rev %g (current %g), list refreshed - retry", rev, area_rev));
@@ -995,7 +1086,7 @@ void(float rev, float id, string key, string value) CSEv_AreaSetKey_ffss =
 		Area_SendList(self, why);
 		return;
 	}
-	why = Placed_PairCheck(rec->keys, key, value);
+	why = Placed_PairCheck(Area_RecKeys(rec), key, value);
 	if (why != "")
 	{
 		Area_SendList(self, why);
@@ -1042,7 +1133,7 @@ void(float rev, float id, vector org, float yaw) CSEv_AreaMove_ffvf =
 	ang_y = Placed_NormYaw(yaw);
 	newblock = Area_BlockSetKey(rec->block, "origin", sprintf("%v", org));
 	newblock = Area_BlockSetKey(newblock, "angles", sprintf("%v", ang));
-	if (Placed_GetKey(rec->keys, "angle") != "")
+	if (Placed_GetKey(Area_RecKeys(rec), "angle") != "")
 		newblock = Area_BlockSetKey(newblock, "angle", sprintf("%g", ang_y));
 	if (!Area_SpliceWrite(rec, rec->start, rec->end, newblock))
 	{

@@ -43,6 +43,8 @@ var float autocvar_tremor_grass_debug = 0;   // see Grass_Draw: prints the grass
 
 entity grass_ent;
 entity grass_far_ent;       // the far ring, only drawn when tremor_grass_distance > GRASS_NEARDIST
+float grass_precached;      // near model queued with the loader (Grass_Init / first Grass_Draw)
+float grass_far_precached;  // far model queued (only when tremor_grass_distance > GRASS_NEARDIST)
 float grass_next_check;
 float grass_blocked;        // a texture setting would corrupt the baked height texture, see Grass_SettingsOK
 float grass_warned;
@@ -110,16 +112,63 @@ void() Grass_Init =
 			Grass_Cvar(sprintf("tremor_grass_stroke%g", gi), "0 0 0 0");
 	}
 
-	precache_model(GRASS_MODEL);
-	precache_model(GRASS_FAR_MODEL);
-
-	grass_ent = Grass_SetupEnt(grass_ent, GRASS_MODEL);
-	grass_ent.classname = "grass_field";
-	grass_far_ent = Grass_SetupEnt(grass_far_ent, GRASS_FAR_MODEL);
-	grass_far_ent.classname = "grass_field_far";
+	// Load-time (2026-12-23): the near + far fields are 8.4MB + 16.2MB of
+	// IQM. Only queue them when this map can draw grass and grass is on
+	// (far only when the distance setting uses it); a dungeon load or
+	// tremor_grass 0 used to queue both anyway. precache_model only queues
+	// async loader work, but setmodel blocks until the model is loaded, so
+	// entity setup is deferred to the first Grass_Draw (Grass_EnsureEnts),
+	// by which time the queued load has had the rest of world load to run.
+	// Toggling grass on / raising the distance mid-map still works: the
+	// first eligible Grass_Draw queues and sets up whatever is missing.
+	if (autocvar_tremor_grass > 0)
+	if (substring(world.model, -strlen(GRASS_MAP), strlen(GRASS_MAP)) == GRASS_MAP)
+	{
+		if (!grass_precached)
+		{
+			precache_model(GRASS_MODEL);
+			grass_precached = TRUE;
+		}
+		if (cvar("tremor_grass_distance") > GRASS_NEARDIST)
+		if (!grass_far_precached)
+		{
+			precache_model(GRASS_FAR_MODEL);
+			grass_far_precached = TRUE;
+		}
+	}
 
 	grass_next_check = 0;
 	grass_warned = FALSE;
+};
+
+// Queue (if Grass_Init didn't) and set up the grass entities on first use.
+// setmodel blocks until its model finishes loading, so this runs on the
+// first eligible frame rather than in CSQC_WorldLoaded (see Grass_Init).
+void() Grass_EnsureEnts =
+{
+	if (!grass_precached)
+	{
+		precache_model(GRASS_MODEL);
+		grass_precached = TRUE;
+	}
+	if (!grass_ent || wasfreed(grass_ent))
+	{
+		grass_ent = Grass_SetupEnt(grass_ent, GRASS_MODEL);
+		grass_ent.classname = "grass_field";
+	}
+	if (cvar("tremor_grass_distance") > GRASS_NEARDIST)
+	{
+		if (!grass_far_precached)
+		{
+			precache_model(GRASS_FAR_MODEL);
+			grass_far_precached = TRUE;
+		}
+		if (!grass_far_ent || wasfreed(grass_far_ent))
+		{
+			grass_far_ent = Grass_SetupEnt(grass_far_ent, GRASS_FAR_MODEL);
+			grass_far_ent.classname = "grass_field_far";
+		}
+	}
 };
 
 // Every frame from CSQC_UpdateView, with the final camera position, before renderscene().
@@ -148,8 +197,6 @@ void(vector vieworg) Grass_Draw =
 		return;
 	if (substring(world.model, -strlen(GRASS_MAP), strlen(GRASS_MAP)) != GRASS_MAP)
 		return; // dungeons and other maps have no baked grass
-	if (!grass_ent || wasfreed(grass_ent))
-		return;
 
 	if (cltime >= grass_next_check)
 	{
@@ -162,6 +209,9 @@ void(vector vieworg) Grass_Draw =
 		}
 	}
 	if (grass_blocked)
+		return;
+	Grass_EnsureEnts(); // after the blocked check: never load a field that won't draw
+	if (!grass_ent || wasfreed(grass_ent))
 		return;
 
 	// snap to the pattern so the tufts don't slide; z isn't used (the shader puts them on the ground)

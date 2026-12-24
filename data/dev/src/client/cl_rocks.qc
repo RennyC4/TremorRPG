@@ -32,6 +32,7 @@ var float autocvar_tremor_rocks = 1;
 #define ROCK_MAP "world.hmp"        // the textures are baked for this map only
 
 entity rock_ent;
+float rock_precached;       // stone field queued with the loader (Rocks_Init / first Rocks_Draw)
 float rock_next_check;
 float rock_blocked;         // a texture setting would corrupt the baked height texture, see Grass_SettingsOK
 float rock_warned;
@@ -45,22 +46,41 @@ void() Rocks_Init =
 	Grass_Cvar("tremor_rocks_distance", "1536");
 	Grass_Cvar("tremor_rocks_debug", "0");
 
-	precache_model(ROCK_MODEL);
-
-	if (!rock_ent)
-		rock_ent = spawn();
-	else if (wasfreed(rock_ent))
-		rock_ent = spawn();
-	setmodel(rock_ent, ROCK_MODEL);
-	rock_ent.classname = "rock_field";
-	rock_ent.drawmask = 0;                  // only drawn by Rocks_Draw, never by addentities()
-	rock_ent.renderflags = RF_NOSHADOW;     // no shadows from it (the material keeps it out of them too)
-	rock_ent.angles = '0 0 0';              // the shader relies on no rotation and no scale
-	rock_ent.scale = 1;
-	rock_ent.solid = SOLID_NOT;
+	// Load-time (2026-12-23): same as the grass (cl_grass.qc). The stone
+	// field is 15.5MB of IQM; only queue it when this map can draw stones
+	// and stones are on, and defer the blocking setmodel to the first
+	// Rocks_Draw. Toggling tremor_rocks on mid-map still works.
+	if (autocvar_tremor_rocks > 0)
+	if (substring(world.model, -strlen(ROCK_MAP), strlen(ROCK_MAP)) == ROCK_MAP)
+	if (!rock_precached)
+	{
+		precache_model(ROCK_MODEL);
+		rock_precached = TRUE;
+	}
 
 	rock_next_check = 0;
 	rock_warned = FALSE;
+};
+
+// Queue (if Rocks_Init didn't) and set up the stone entity on first use.
+void() Rocks_EnsureEnt =
+{
+	if (!rock_precached)
+	{
+		precache_model(ROCK_MODEL);
+		rock_precached = TRUE;
+	}
+	if (!rock_ent || wasfreed(rock_ent))
+	{
+		rock_ent = spawn();
+		setmodel(rock_ent, ROCK_MODEL);
+		rock_ent.classname = "rock_field";
+		rock_ent.drawmask = 0;                  // only drawn by Rocks_Draw, never by addentities()
+		rock_ent.renderflags = RF_NOSHADOW;     // no shadows from it (the material keeps it out of them too)
+		rock_ent.angles = '0 0 0';              // the shader relies on no rotation and no scale
+		rock_ent.scale = 1;
+		rock_ent.solid = SOLID_NOT;
+	}
 };
 
 // Every frame from CSQC_UpdateView, with the final camera position, before renderscene().
@@ -70,10 +90,6 @@ void(vector vieworg) Rocks_Draw =
 		return;
 	if (substring(world.model, -strlen(ROCK_MAP), strlen(ROCK_MAP)) != ROCK_MAP)
 		return; // dungeons and other maps have no baked mask
-	if (!rock_ent)
-		return;
-	if (wasfreed(rock_ent))
-		return;
 
 	if (cltime >= rock_next_check)
 	{
@@ -87,6 +103,9 @@ void(vector vieworg) Rocks_Draw =
 		}
 	}
 	if (rock_blocked)
+		return;
+	Rocks_EnsureEnt(); // after the blocked check: never load a field that won't draw
+	if (!rock_ent || wasfreed(rock_ent))
 		return;
 
 	// snap to the pattern so the stones don't slide; z isn't used (the shader puts them on the ground)

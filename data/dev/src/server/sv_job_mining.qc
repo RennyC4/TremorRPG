@@ -270,13 +270,19 @@ void() DoJob_Pick =
 //
 // misc_ore_copper
 //
+float misc_ore_precache_gen; // precache_gen (sv_main.qc) this class last precached in
+
 void() misc_ore_copper =
 {
 	float respawn_time = 1 + random()*300;
 
-	precache_model("models/ore_copper.glb");
-	precache_sound("hitore.wav");
-	precache_sound("orebreak.wav");
+	if (precache_gen == 0 || misc_ore_precache_gen != precache_gen)
+	{
+		misc_ore_precache_gen = precache_gen;
+		precache_model("models/ore_copper.glb");
+		precache_sound("hitore.wav");
+		precache_sound("orebreak.wav");
+	}
 
 	self.worldlight = TRUE;
 	// Tier by entity level key: 0 copper, 2 iron, 3 mithril, 4 sunstone
@@ -296,9 +302,12 @@ void() misc_ore_copper =
 
 	setsize(self, [-16, -16, 0], [16, 16, 48]);
 
+	// Terrain seat, as misc_tree (sv_job_wood.qc): skipping the box-drop
+	// would sink ore by the slope across its box, median 5u. The pre-drop
+	// setorigin only re-linked the edict, so it now runs only on drop failure.
 	self.origin_z += 64;
-	setorigin(self, self.origin);
-	droptofloor();
+	if (!droptofloor())
+		setorigin(self, self.origin);
 
 	self.think = ore_respawn;
 	self.nextthink = time + respawn_time;
