@@ -149,14 +149,46 @@ float(void) TeleportPad_PreDraw =
 // Wall Torch 1
 //
 
+// Town FPS (2026-12-23): wall torches emitted at full count every 0.1s out to
+// the 4000u scenery fade edge, in any direction -- 7 in Elderfen town alone,
+// ~250 alive particles each (haze.cfg wtorch1), most of them behind the
+// camera or inside a building. Same behind-camera rule as bonfire/fountain
+// (no visual change: emission resumes the frame you turn back, particles are
+// short-lived), plus a count LOD past 1200u where the flame is a few pixels
+// (flagged visual: far torch flames get thinner, tremor_torch_lod 0 = old).
+var float autocvar_tremor_torch_lod = 1; // 0 = full-count torch particles at any distance/direction
+
+float(void) Torch_EmitLOD = // count multiplier, 0 = don't emit this tick
+{
+	vector to = self.origin - vPlayerOrigin;
+	float dist = vlen(to);
+	if (autocvar_tremor_torch_lod <= 0)
+		return 1;
+	if (dist > 600)
+	{
+		makevectors([0, view_angles_y, 0]); // view yaw, like Fountain_PreDraw
+		if ((to * v_forward) < dist * -0.2) // well behind the camera
+			return 0;
+	}
+	if (dist > 2400)
+		return 0.25;
+	if (dist > 1200)
+		return 0.5;
+	return 1;
+};
+
 float(void) WallTorch1_PreDraw =
 {
 	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
 
 	if (self.last_update_time < time && fade > 0)
 	{
-		makevectors(self.angles);
-		pointparticles(PART_WTORCH1, self.origin + v_forward * 18 + v_up * 22);
+		float lod = Torch_EmitLOD();
+		if (lod > 0)
+		{
+			makevectors(self.angles);
+			pointparticles(PART_WTORCH1, self.origin + v_forward * 18 + v_up * 22, '0 0 0', lod);
+		}
 		self.last_update_time = time + 0.1;
 	}
 
@@ -174,8 +206,12 @@ float(void) WallTorch2_PreDraw =
 
 	if (self.last_update_time < time && fade > 0)
 	{
-		makevectors(self.angles);
-		pointparticles(PART_WTORCH1, self.origin + v_forward * 2 + v_up * 38);
+		float lod = Torch_EmitLOD();
+		if (lod > 0)
+		{
+			makevectors(self.angles);
+			pointparticles(PART_WTORCH1, self.origin + v_forward * 2 + v_up * 38, '0 0 0', lod);
+		}
 		self.last_update_time = time + 0.1;
 	}
 
@@ -300,7 +336,12 @@ float(void) NPC_PreDraw =
 	// scan is staggered per NPC (~5-10Hz, goalentity cached between scans,
 	// TurnToTarget still smooths the turn every frame) and the trace is
 	// nested inside the distance check.
-	if (time >= self.npc_scan_next)
+	float npc_dist = vlen(self.origin - vPlayerOrigin);
+	// Town FPS: the face-player scan only ever matches within 125u and the
+	// turn is invisible past ~1600u, but both ran out to the 4000u fade edge
+	// for every NPC. 250u scan gate leaves room for a sprinting player to
+	// enter the 125u ring between scans (0.1-0.18s stagger).
+	if (npc_dist < 250 && time >= self.npc_scan_next)
 	{
 		self.npc_scan_next = time + 0.1 + (self.entnum % 5) * 0.02;
 		entity nearest = world;
@@ -324,10 +365,13 @@ float(void) NPC_PreDraw =
 		if (wasfreed(self.goalentity))
 			self.goalentity = world;
 	}
-	if (self.goalentity)
-		TurnToTarget(0.75);
-	else
-		TurnToTarget(0.35);
+	if (npc_dist < 1600)
+	{
+		if (self.goalentity)
+			TurnToTarget(0.75);
+		else
+			TurnToTarget(0.35);
+	}
 
 	// "Press F" prompt, local player only: cached localplayer instead of a
 	// full player scan per NPC per frame, nested distance -> facing -> trace
@@ -346,12 +390,22 @@ float(void) NPC_PreDraw =
 		}
 	}
 
-	// Wizard particles
-	if (self.part_vfx == 1)
+	// Wizard particles (behind-camera / far skip like the torches: the
+	// effect carries its own light, so emitting unseen still costs)
+	if (self.part_vfx == 1 && npc_dist < 2000)
 	{
 		if (self.last_update_time < time)
 		{
-			pointparticles(PART_WIZARD_F, self.origin);
+			float emit_now = TRUE;
+			if (npc_dist > 600)
+			{
+				vector to = self.origin - vPlayerOrigin;
+				makevectors([0, view_angles_y, 0]);
+				if ((to * v_forward) < npc_dist * -0.2)
+					emit_now = FALSE;
+			}
+			if (emit_now)
+				pointparticles(PART_WIZARD_F, self.origin);
 			self.last_update_time = time + 0.1;
 		}
 	}
@@ -543,7 +597,8 @@ float(void) ResNode_PreDraw =
 {
 	if (!self.modelindex || self.rn_state == RN_HIDDEN)
 		return PREDRAW_NEXT;
-	if (Net_FadeFactor(self, NET_CLASS_SCENERY) <= 0)
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY);
+	if (fade <= 0)
 		return PREDRAW_NEXT; // past cull edge: skip anim/fade work
 
 	float e = time - self.rn_time0;
@@ -561,7 +616,7 @@ float(void) ResNode_PreDraw =
 	else if (self.rn_state == RN_FADING)
 		self.alpha = max(0.1, 0.95 - 0.5 * e);
 
-	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
+	Net_AddEntityFaded(self, fade);
 	return PREDRAW_NEXT;
 };
 
@@ -575,11 +630,42 @@ float(void) ResNode_PreDraw =
 .float decor_frame0;
 .float decor_speed;
 .float decor_time0;
+.float decor_small; // cached: model is small indoor furniture (see below), -1 = unchecked
+
+// Town FPS (2026-12-23): Elderfen's 67 misc_model/barrel decor are ~567k
+// tris submitted per frame (chair/table/candle/barrel are ~10k tris each),
+// and every caster is re-rendered into the sun shadowmap. Small indoor
+// furniture shadows are invisible in practice (indoors, or a few pixels
+// outdoors), so those models get EF_NOSHADOW; barrels/benches/signs and
+// anything unlisted keep casting. Flagged visual default; kill switch
+// tremor_decor_noshadow 0 restores every shadow live.
+var float autocvar_tremor_decor_noshadow = 1;
+
+float(void) Decor_IsSmall =
+{
+	if (self.decor_small)
+		return self.decor_small > 0;
+	string m = modelnameforindex(self.modelindex);
+	self.decor_small = -1;
+	if (m == "models/chair1.glb" || m == "models/table1.glb" || m == "models/candle.glb" ||
+	    m == "models/candelabra.glb" || m == "models/bed.glb" || m == "models/chainceil.glb" ||
+	    m == "models/lanternceil.glb")
+		self.decor_small = 1;
+	return self.decor_small > 0;
+};
 
 float(void) Decor_PreDraw =
 {
-	if (Net_FadeFactor(self, NET_CLASS_SCENERY) <= 0)
+	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY);
+	if (fade <= 0)
 		return PREDRAW_NEXT; // past cull edge: skip anim/fade work
+	if (Decor_IsSmall())
+	{
+		if (autocvar_tremor_decor_noshadow > 0)
+			self.effects |= EF_NOSHADOW;
+		else
+			self.effects &= ~EF_NOSHADOW;
+	}
 	float spd = fabs(self.decor_speed);
 	float range = self.decor_last - self.decor_first + 1;
 	float e = time - self.decor_time0;
@@ -592,7 +678,7 @@ float(void) Decor_PreDraw =
 		self.frame = self.decor_frame0;
 		self.frame1time = max(e, 0);
 		self.lerpfrac = 0;
-		Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
+		Net_AddEntityFaded(self, fade);
 		return PREDRAW_NEXT;
 	}
 
@@ -620,7 +706,7 @@ float(void) Decor_PreDraw =
 		self.lerpfrac = 1 - min(1, self.frame1time / blend);
 	}
 
-	Net_AddEntityFaded(self, Net_FadeFactor(self, NET_CLASS_SCENERY)); // fade near the network culling edge
+	Net_AddEntityFaded(self, fade);
 	return PREDRAW_NEXT;
 };
 

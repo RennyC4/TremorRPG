@@ -162,6 +162,23 @@ void(entity e, float dist) TF_Pose =
 		interval = 1.0 / 15;
 	else if (dist > 600)
 		interval = 1.0 / 30;
+	// Town FPS: well behind the camera nobody sees the pose rate (same rule
+	// as Pose_Due for monsters/allies, cl_enemy.qc). At the fountain roughly
+	// half the 26 folk/animals/ravens are behind you at any yaw, all posing
+	// at the near 60Hz tier. Bounded by 10Hz, so turning round shows at most
+	// a 100ms stale pose; movement/draw/shadow are untouched.
+	if (dist > 300 && interval < 1.0 / 10 && localplayer)
+	{
+		vector to = e.origin - localplayer.origin;
+		to_z = 0;
+		float hd = vlen(to);
+		if (hd > 300)
+		{
+			makevectors([0, view_angles_y, 0]); // view yaw, like Fountain_PreDraw
+			if ((to * v_forward) < hd * -0.2)
+				interval = 1.0 / 10;
+		}
+	}
 	e.tf_nextpose = time + interval;
 	Anim_Pose(e);
 };
@@ -1012,16 +1029,22 @@ void() TF_Dogs =
 			else
 			{
 				float want = atan2(d_y, d_x) * (180 / M_PI);
-				// Obstacle probe (same as folk), ~30Hz and skipped
-				// beyond 1600u; cached steer between probes, and
-				// TF_StepClear below still validates every step.
-				if (vlen(localplayer.origin - e.origin) > 1600)
+				// Obstacle probe (same as folk), skipped beyond 1600u;
+				// cached steer between probes, and TF_StepClear below
+				// still validates every step. Probe rate tiers by
+				// distance like the folk (was flat 30Hz to 1600u).
+				float dog_pdist = vlen(localplayer.origin - e.origin);
+				if (dog_pdist > 1600)
 					e.tf_steer = want;
 				else if (time < e.tf_nextprobe)
 					want = e.tf_steer;
 				else
 				{
 				e.tf_nextprobe = time + 0.033;
+				if (dog_pdist > 1200)
+					e.tf_nextprobe = time + 0.125;
+				else if (dog_pdist > 700)
+					e.tf_nextprobe = time + 0.067;
 				float probe;
 				for (probe = 0; probe < 5; probe++)
 				{

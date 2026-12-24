@@ -1,145 +1,86 @@
+// Bonfires are sparse (Jeremy 2026-12-23): one per town, dungeon/POI
+// approaches, and rare overworld camps. Minimum spacing ~5000u;
+// thinned from 27 to 12. Camp props of removed fires were removed
+// with them (chests kept as wilderness loot).
+
+// Elderfen town
 {
 classname "set_bonfire"
 origin "-2986 -1825 90"
 angles "0 0 0"
 }
+
+// Elderfen Lake (north route / dungeon approach) - the one lake bonfire
 {
 classname "set_bonfire"
 origin "-2449 8673 489"
 angles "0 -59 0"
 }
-// Sunken Reach v2 camp
+
+// Sunken Reach house camp
 {
 "classname" "set_bonfire"
 "origin" "16600 -1400 130"
 "angles" "0 0 0"
 }
 
-// World Expand v3 NW Verdant Highlands
+// Verdant Highlands (rare overworld)
 {
 classname "set_bonfire"
 origin "-19422 16433 122"
 angles "0 0 0"
 }
 
-// World Expand v3 NE Frostfall Alps
+// Frostfall Alps (rare overworld)
 {
 classname "set_bonfire"
 origin "18727 17194 555"
 angles "0 0 0"
 }
 
-// World Expand v3 SW Ember Desert
-{
-classname "set_bonfire"
-origin "-19656 -11778 171"
-angles "0 0 0"
-}
-
-// World Expand v3 SE Mire Coast
+// Mire Coast (rare overworld)
 {
 classname "set_bonfire"
 origin "19792 -12341 167"
 angles "0 0 0"
 }
 
-// Content pass 2026-12-22: fill-area camps/props/enemies (scaled by zone)
+// west road (rare overworld)
 {
 classname "set_bonfire"
 origin "-17834 -1884 213"
 angles "0 0 0"
 }
+
+// far Sunscar (rare overworld)
 {
 classname "set_bonfire"
 origin "-24567 -20754 664"
 angles "0 0 0"
 }
-{
-classname "set_bonfire"
-origin "22680 -13482 80"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "9791 6753 1123"
-angles "0 0 0"
-}
+
+// east highlands (rare overworld)
 {
 classname "set_bonfire"
 origin "7362 6853 394"
 angles "0 0 0"
 }
-{
-classname "set_bonfire"
-origin "-14372 -11646 954"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "-22728 18759 379"
-angles "0 0 0"
-}
+
+// south Mire approach (rare overworld)
 {
 classname "set_bonfire"
 origin "9383 -10639 115"
 angles "0 0 0"
 }
-{
-classname "set_bonfire"
-origin "12416 14899 1292"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "-25173 16279 67"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "23671 -15825 1006"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "-7259 7931 63"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "-20433 12757 171"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "-17813 13710 335"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "13899 1540 97"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "3798 11723 255"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "15263 -11718 123"
-angles "0 0 0"
-}
-{
-classname "set_bonfire"
-origin "19633 -15918 35"
-angles "0 0 0"
-}
 
+// Dunewatch town
 {
 classname "set_bonfire"
 origin "-17664 -10640 166"
 angles "0 0 0"
 }
+
+// Frosthaven town
 {
 classname "set_bonfire"
 origin "15104 13680 326"

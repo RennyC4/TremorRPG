@@ -2191,30 +2191,6 @@ origin "-24060 -3743 1402"
 angles "0 314 0"
 }
 {
-classname "misc_model"
-model "models/barrel.glb"
-origin "22592 -13503 79"
-angles "0 341 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "22579 -13564 70"
-angles "0 163 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "22519 -13445 77"
-angles "0 227 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "22607 -13564 70"
-angles "0 111 0"
-}
-{
 "classname" "set_prop"
 "model" "bsps/sr_house.bsp"
 "origin" "23280 -13182 -9"
@@ -2545,36 +2521,6 @@ origin "15701 4675 581"
 angles "0 141 0"
 }
 {
-classname "misc_model"
-model "models/barrel.glb"
-origin "9717 6702 1123"
-angles "0 117 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "9811 6624 1143"
-angles "0 159 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "9634 6701 1101"
-angles "0 24 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "9692 6800 1089"
-angles "0 217 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "9676 6745 1107"
-angles "0 14 0"
-}
-{
 classname "set_chest"
 origin "9688 6624 1125"
 angles "0 139 0"
@@ -2711,30 +2657,6 @@ gold "800"
 gold_min "350"
 loottable "frostfall"
 respawn_finished "1800"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-14342 -11561 942"
-angles "0 182 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-14323 -11766 961"
-angles "0 168 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "-14327 -11546 938"
-angles "0 157 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "-14452 -11728 956"
-angles "0 59 0"
 }
 {
 classname "misc_model"
@@ -2907,30 +2829,6 @@ angles "0 220 0"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "-22662 18820 402"
-angles "0 313 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-22674 18877 390"
-angles "0 132 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "-22876 18833 418"
-angles "0 335 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "-22744 18873 376"
-angles "0 283 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
 origin "-12261 14846 1188"
 angles "0 350 0"
 }
@@ -3043,24 +2941,6 @@ origin "13883 -9542 26"
 angles "0 138 0"
 }
 {
-classname "misc_model"
-model "models/barrel.glb"
-origin "12557 14956 1106"
-angles "0 332 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "12557 15076 1084"
-angles "0 226 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "12566 15017 1084"
-angles "0 340 0"
-}
-{
 classname "set_chest"
 origin "12647 15040 1004"
 angles "0 174 0"
@@ -3095,30 +2975,6 @@ gold "800"
 gold_min "350"
 loottable "frostfall"
 respawn_finished "1800"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-25227 16207 56"
-angles "0 359 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "-25313 16192 49"
-angles "0 182 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "-25083 16216 78"
-angles "0 231 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "-25143 16390 72"
-angles "0 210 0"
 }
 {
 classname "set_chest"
@@ -3223,30 +3079,6 @@ origin "-5848 -5055 108"
 angles "0 125 0"
 }
 {
-classname "misc_model"
-model "models/barrel.glb"
-origin "23761 -15823 1083"
-angles "0 319 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "23713 -15948 1036"
-angles "0 2 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "23558 -16008 980"
-angles "0 19 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "23706 -15986 1031"
-angles "0 42 0"
-}
-{
 classname "set_chest"
 origin "23584 -15934 992"
 angles "0 143 0"
@@ -3323,18 +3155,6 @@ respawn_finished "1800"
 }
 {
 classname "misc_model"
-model "models/table1.glb"
-origin "-7343 7789 67"
-angles "0 15 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "-7367 7906 65"
-angles "0 346 0"
-}
-{
-classname "misc_model"
 model "models/barrel.glb"
 origin "3782 5240 124"
 angles "0 91 0"
@@ -3395,48 +3215,6 @@ gold "250"
 gold_min "80"
 loottable "bandit3"
 respawn_finished "1800"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-20305 12739 173"
-angles "0 314 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "-20347 12689 167"
-angles "0 216 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-17723 13703 337"
-angles "0 241 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-17811 13580 333"
-angles "0 211 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "-17971 13756 330"
-angles "0 4 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "-17913 13665 320"
-angles "0 12 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "-17922 13747 328"
-angles "0 94 0"
 }
 {
 "classname" "set_prop"
@@ -3531,30 +3309,6 @@ respawn_finished "1800"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "14017 1593 46"
-angles "0 111 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "13945 1382 132"
-angles "0 225 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "13998 1588 51"
-angles "0 19 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "13884 1376 134"
-angles "0 319 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
 origin "16574 17724 345"
 angles "0 19 0"
 }
@@ -3590,36 +3344,6 @@ gold "800"
 gold_min "350"
 loottable "frostfall"
 respawn_finished "1800"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "3740 11792 255"
-angles "0 59 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "3750 11844 260"
-angles "0 49 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "3827 11561 226"
-angles "0 126 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "3770 11829 261"
-angles "0 78 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "3829 11834 270"
-angles "0 73 0"
 }
 {
 classname "misc_model"
@@ -3724,24 +3448,6 @@ origin "18106 1102 386"
 angles "0 7 0"
 }
 {
-classname "misc_model"
-model "models/barrel.glb"
-origin "15160 -11798 85"
-angles "0 349 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "15265 -11608 116"
-angles "0 234 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "15204 -11619 112"
-angles "0 154 0"
-}
-{
 classname "set_chest"
 origin "15403 -11715 135"
 angles "0 242 0"
@@ -3773,36 +3479,6 @@ classname "misc_model"
 model "models/chair1.glb"
 origin "11563 4677 1400"
 angles "0 157 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "19626 -16008 25"
-angles "0 295 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "19629 -15788 40"
-angles "0 279 0"
-}
-{
-classname "misc_model"
-model "models/table1.glb"
-origin "19518 -16036 29"
-angles "0 165 0"
-}
-{
-classname "misc_model"
-model "models/chair1.glb"
-origin "19555 -15841 42"
-angles "0 115 0"
-}
-{
-classname "misc_model"
-model "models/lantern.glb"
-origin "19746 -15898 26"
-angles "0 247 0"
 }
 {
 classname "set_chest"
