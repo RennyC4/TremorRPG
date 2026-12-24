@@ -45,6 +45,9 @@ DEFAULT_EXCLUDES = [
     "data/screenshots/*",
     "data/downloads/*",
     "data/demos/*",
+    "*.bsp.json", "*.bsp.geometry.obj", "*.bsp.lm_*.png",  # qbsp/light sidecars, never loaded by the game
+    "data/data/area_ents/*",  # editor shadow ents: shipping these would override the seed ents for every player
+    "tremor.service", "CONTROLLER.md", "SERVER-DEPLOY.md",  # server/dev docs, not player files
     "*.log", "*.part", "*.bak", "*.tmp",
     "fte.cfg", "*/fte.cfg", "config.cfg", "*/config.cfg",
     ".git/*", "*/.git/*", ".gitignore", "*/.gitignore", ".gitattributes",
@@ -169,6 +172,22 @@ def main():
                 continue
             found.append((rel, full))
     found.sort()
+
+    # Refuse to publish a release that is missing the files players need to see the world.
+    # (A stale/incomplete game folder here is how players end up with no windmills/towns.)
+    REQUIRED = [
+        "tremorrpg.exe", "data/csprogs.dat", "data/menu.dat", "data/qwprogs.dat",
+        "data/world.pk3", "data/world2.pk3",
+        "data/bsps/windmill.bsp", "data/bsps/aetherion.bsp",
+        "data/bsps/dunewatch.bsp", "data/bsps/frosthaven.bsp", "data/bsps/town1.bsp",
+        "data/area_ents/elderfen/structs.ent", "data/area_ents/elderfen/trees.ent",
+        "data/area_ents/elderfen/monsters.ent", "data/area_ents/elderfen/decor.ent",
+    ]
+    have = {rel for rel, _ in found}
+    missing = [r for r in REQUIRED if r not in have]
+    if missing:
+        sys.exit("Refusing to publish: required game files missing from %s:\n  %s"
+                 % (root, "\n  ".join(missing)))
     print("Hashing %d files..." % len(found))
 
     def hash_one(item):
