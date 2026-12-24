@@ -1995,7 +1995,7 @@ angles "0 22 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-17894 -1848 206"
+origin "-17831 -1719 177"
 angles "0 283 0"
 }
 {
@@ -2205,7 +2205,7 @@ angles "0 163 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "22641 -13473 78"
+origin "22519 -13445 77"
 angles "0 227 0"
 }
 {
@@ -2559,7 +2559,7 @@ angles "0 159 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "9799 6792 1105"
+origin "9634 6701 1101"
 angles "0 24 0"
 }
 {
@@ -2571,12 +2571,12 @@ angles "0 217 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "9786 6822 1093"
+origin "9676 6745 1107"
 angles "0 14 0"
 }
 {
 classname "set_chest"
-origin "9841 6713 1144"
+origin "9688 6624 1125"
 angles "0 139 0"
 gold "350"
 gold_min "150"
@@ -2652,7 +2652,7 @@ angles "0 126 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "7401 6860 381"
+origin "7468 6980 373"
 angles "0 56 0"
 }
 {
@@ -2664,7 +2664,7 @@ angles "0 106 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "7300 6820 400"
+origin "7248 6837 411"
 angles "0 265 0"
 }
 {
@@ -2733,7 +2733,7 @@ angles "0 157 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-14421 -11696 956"
+origin "-14452 -11728 956"
 angles "0 59 0"
 }
 {
@@ -2919,13 +2919,13 @@ angles "0 132 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "-22764 18777 378"
+origin "-22876 18833 418"
 angles "0 335 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-22673 18802 396"
+origin "-22744 18873 376"
 angles "0 283 0"
 }
 {
@@ -2997,7 +2997,7 @@ angles "0 163 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "9360 -10672 108"
+origin "9248 -10734 110"
 angles "0 120 0"
 }
 {
@@ -3009,7 +3009,7 @@ angles "0 18 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "9366 -10572 119"
+origin "9272 -10608 111"
 angles "0 10 0"
 }
 {
@@ -3105,7 +3105,7 @@ angles "0 359 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "-25207 16258 58"
+origin "-25313 16192 49"
 angles "0 182 0"
 }
 {
@@ -3117,12 +3117,12 @@ angles "0 231 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-25105 16297 74"
+origin "-25143 16390 72"
 angles "0 210 0"
 }
 {
 classname "set_chest"
-origin "-25123 16239 67"
+origin "-25198 16116 64"
 angles "0 316 0"
 gold "350"
 gold_min "150"
@@ -3243,18 +3243,18 @@ angles "0 2 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "23663 -15864 1004"
+origin "23558 -16008 980"
 angles "0 19 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "23723 -15778 1043"
+origin "23706 -15986 1031"
 angles "0 42 0"
 }
 {
 classname "set_chest"
-origin "23721 -15865 1054"
+origin "23584 -15934 992"
 angles "0 143 0"
 gold "400"
 gold_min "180"
@@ -3330,7 +3330,7 @@ respawn_finished "1800"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "-7279 7897 60"
+origin "-7343 7789 67"
 angles "0 15 0"
 }
 {
@@ -3429,7 +3429,7 @@ angles "0 211 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "-17851 13721 327"
+origin "-17971 13756 330"
 angles "0 4 0"
 }
 {
@@ -3441,7 +3441,7 @@ angles "0 12 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-17878 13685 325"
+origin "-17922 13747 328"
 angles "0 94 0"
 }
 {
@@ -3543,7 +3543,7 @@ angles "0 111 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "13937 1551 82"
+origin "13945 1382 132"
 angles "0 225 0"
 }
 {
@@ -3555,7 +3555,7 @@ angles "0 19 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "13962 1569 68"
+origin "13884 1376 134"
 angles "0 319 0"
 }
 {
@@ -3612,7 +3612,7 @@ angles "0 49 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "3805 11684 241"
+origin "3827 11561 226"
 angles "0 126 0"
 }
 {
@@ -3624,7 +3624,7 @@ angles "0 78 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "3817 11790 264"
+origin "3829 11834 270"
 angles "0 73 0"
 }
 {
@@ -3744,12 +3744,12 @@ angles "0 234 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "15209 -11674 113"
+origin "15204 -11619 112"
 angles "0 154 0"
 }
 {
 classname "set_chest"
-origin "15313 -11758 123"
+origin "15403 -11715 135"
 angles "0 242 0"
 gold "400"
 gold_min "180"
@@ -3795,7 +3795,7 @@ angles "0 279 0"
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "19644 -15957 26"
+origin "19518 -16036 29"
 angles "0 165 0"
 }
 {
@@ -3807,12 +3807,12 @@ angles "0 115 0"
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "19694 -15953 47"
+origin "19746 -15898 26"
 angles "0 247 0"
 }
 {
 classname "set_chest"
-origin "19683 -15958 48"
+origin "19720 -15809 34"
 angles "0 14 0"
 gold "400"
 gold_min "180"
