@@ -347,6 +347,20 @@ void() monster_respawn =
 	self.last_origin = '0 0 0';
 	self.ai_spot_finished = time + 5; // 5 s before it can notice a player
 
+	// Clear player-combat bonus state: edicts are reused, and a stale
+	// stepcounter/airmelee/food/skill field from a previous occupant
+	// must never buff a monster's hits (L3 bandit 53-damage report
+	// 2026-12-23; def was 14-20).
+	self.anistate = ANISTATE_NONE;
+	self.stepcounter_attack_active = FALSE;
+	self.stepcounter_hit_finished = 0;
+	self.inair_count = 0;
+	self.sprint_attack = FALSE;
+	self.food_buff_finished = 0;
+	self.food_damage_bonus = 0;
+	self.skill_slash = self.skill_pierce = self.skill_bash = 0;
+	self.skill_archery = self.skill_backstab = self.skill_unarmed = 0;
+
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1;
 	
@@ -415,6 +429,20 @@ void() set_monster =
 	self.saveorigin = self.origin + '0 0 16';
 	self.saveangles = self.angles; // spawn facing for dungeon empty-reset
 	
+	// Clear player-combat bonus state: edicts are reused, and a stale
+	// stepcounter/airmelee/food/skill field from a previous occupant
+	// must never buff a monster's hits (L3 bandit 53-damage report
+	// 2026-12-23; def was 14-20).
+	self.anistate = ANISTATE_NONE;
+	self.stepcounter_attack_active = FALSE;
+	self.stepcounter_hit_finished = 0;
+	self.inair_count = 0;
+	self.sprint_attack = FALSE;
+	self.food_buff_finished = 0;
+	self.food_damage_bonus = 0;
+	self.skill_slash = self.skill_pierce = self.skill_bash = 0;
+	self.skill_archery = self.skill_backstab = self.skill_unarmed = 0;
+
 	self.think = monster_ai_think;
 	self.nextthink = time + 0.1 + random()*1; // stagger start think
 	

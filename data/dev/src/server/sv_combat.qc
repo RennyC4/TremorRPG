@@ -1727,20 +1727,20 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         float jump_bonus = FALSE;
         if (jumpattack)
         {
-            if (targ.jumpattack_hit_finished <= time)
+            if (attacker.classname == "player" && targ.jumpattack_hit_finished <= time)
             {
-                dmg *= 1.75;
+                dmg *= 1.60; // unified with direct path (was 1.75 cleave-only)
                 jump_bonus = TRUE;
             }
         }
 
 		if (attacker.classname == "player" && attacker.sprint_attack)
-			dmg *= 1.15; // sprint attack momentum, same as direct melee
+			dmg *= 1.10; // sprint attack momentum, unified with direct path (was 1.15)
 
 		// Step-Dodge counter attack damage addition (E33: the attacker's state, not
 		// self's, and ==, not >= — see the direct-melee path above)
-		if (attacker.anistate == ANISTATE_STEPCOUNTER || attacker.stepcounter_attack_active)
-			dmg *= 1.50;
+		if (attacker.classname == "player" && (attacker.anistate == ANISTATE_STEPCOUNTER || attacker.stepcounter_attack_active))
+			dmg *= 1.50; // player-only: stale anistate on a reused edict must not buff monsters
 
 		// -------------------------------
 		// Backstab check
