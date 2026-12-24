@@ -123,6 +123,13 @@ angles "0 0 0"
 // Moved east of the wall: pad (-560,-1790) terrain h112, sign
 // (-560,-1662) h120, return (-380,-1790) h125 - hull1 clipnode
 // verified clear over the full trigger footprint.
+// 2026-12-23 night: Jeremy moved the pad under the world tree
+// (vista_tree origin 768,-3840,1386, trunk centre, roots r~320,
+// canopy overhead). Pad NW of trunk (450,-3522) terrain h1331,
+// sign north (450,-3394) h1334 facing approach, return NE
+// (578,-3394) h1319 outside the +-72 trigger box, facing trunk.
+// Hull contents verified clear (EMPTY=-1/SOLID=-2); nearest
+// monster 3909u, no bonfire/decor conflicts.
 {
 classname "set_prop"
 model "bsps/windmill.bsp"
@@ -138,14 +145,14 @@ angles "0 0 0"
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "-560 -1662 124"
-angles "0 0 0"
+origin "450 -3394 1338"
+angles "0 90 0"
 }
 {
 classname "trigger_teleport"
 target "aetherion_up"
 spawnflags "1"
-origin "-560 -1790 128"
+origin "450 -3522 1347"
 mins "-72 -72 -40"
 maxs "72 72 110"
 }
@@ -166,8 +173,8 @@ maxs "64 64 110"
 {
 classname "info_teleport_destination"
 targetname "aetherion_down"
-origin "-380 -1790 140"
-angles "0 180 0"
+origin "578 -3394 1335"
+angles "0 -45 0"
 }
 
 // Windmills on high crests 2026-12-23 (Jeremy: up top high on hills /
