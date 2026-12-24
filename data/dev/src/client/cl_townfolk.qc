@@ -56,6 +56,8 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_home_yaw;
 .float tf_nextvis;   // next camera-visibility check (2Hz)
 .float tf_seen;      // cached: camera can see them right now
+.float tf_stuck_time; // progress watchdog deadline while walking
+.vector tf_stuck_org; // origin at last watchdog check
 
 entity tf_folk[TF_MAX];
 float tf_active;
@@ -84,9 +86,9 @@ vector TF_Waypoint(float i) =
 	if (i == 4) return TF_World('384 120 24');    // Keldran shop front
 	if (i == 5) return TF_World('-1000 -500 24'); // towards Chadvar/bank
 	if (i == 6) return TF_World('700 -300 26');   // towards Sarzac
-	if (i == 7) return TF_World('-256 -700 40');  // south street guard post
+	if (i == 7) return TF_World('-336 -700 32');  // south street (old -256 spot was atop the gate arch, seat 124)
 	if (i == 8) return TF_World('1000 -450 24');  // towards Toliver/barber
-	return TF_World('-224 880 40');               // north gate guard post
+	return TF_World('-144 880 28');               // north gate, offset from the guard at -224 880
 };
 
 // Door fronts (town1.map local, just outside the swinging panels) and
@@ -98,8 +100,8 @@ vector TF_Exit(float i) =
 	if (i == 1) return TF_World('688 -128 24');   // store door
 	if (i == 2) return TF_World('-1072 -392 24'); // bank door
 	if (i == 3) return TF_World('1072 -600 24');  // barber door
-	if (i == 4) return TF_World('-224 880 40');   // north gate
-	return TF_World('-256 -760 40');              // south street edge
+	if (i == 4) return TF_World('-144 880 28');   // north gate (offset from guard)
+	return TF_World('-256 -860 16');              // south street edge, past the gate arch
 };
 
 // Can the camera actually see this spot? Frustum (generous 80deg half
@@ -170,21 +172,6 @@ float(vector org) TF_GroundZ =
 	return org_z;
 };
 
-// Periodic re-ground for folk who are not walking (standing folk are
-// seated once at spawn; if the town BSP had not arrived yet they were
-// seated on the terrain under the plaza and stayed sunk). 1Hz per
-// folk, staggered: ~30 traces/sec total, nothing like the old
-// per-frame traces. Never while sitting (seat height is deliberate).
-void(entity e) TF_Reground =
-{
-	if (time < e.tf_nextground)
-		return;
-	e.tf_nextground = time + 1;
-	float gz = TF_GroundZ(e.origin);
-	if (fabs(gz - e.origin_z) > 2)
-		e.origin_z = gz;
-};
-
 // Hard movement validation: can a hull of half-extent `half`/`height`
 // move from `from` to `to` without entering BSP? Probes steer, this
 // guarantees the actual step (turn lag / sidesteps included) never clips.
@@ -196,6 +183,97 @@ float(vector from, vector to, float half, float height) TF_StepClear =
 	if (trace_startsolid)
 		return FALSE;
 	return trace_fraction >= 1;
+};
+
+// Stuck sweep (2026-12-24): random spawn/target jitter squares overlap
+// buildings, the fountain and roofs - 22% of folk spawn samples were
+// hull-embedded, several deterministic spawns sat inside walls or on
+// roofs (seat 344-368), and a folk spawned inside geometry can never
+// step out (every step starts solid). Every spawn, target and exit is
+// now validated: hull empty at the seat, seat near the intended height
+// (not a roof, arch top or hillside, not water), ground not a cliff.
+float(vector org, float half, float height) TF_SpotClear =
+{
+	vector p = org;
+	p_z = TF_GroundZ(org);
+	if (p_z < 16)
+		return FALSE; // water / below the world
+	if (p_z > org_z + 28)
+		return FALSE; // roof, arch top, hillside above the intended spot
+	if (p_z < org_z - 64)
+		return FALSE; // pit far below the intended spot
+	if (!TF_StepClear(p, p, half, height))
+		return FALSE; // hull inside geometry
+	if (fabs(TF_GroundZ(p + '24 0 0') - p_z) > 20)
+		return FALSE;
+	if (fabs(TF_GroundZ(p - '24 0 0') - p_z) > 20)
+		return FALSE;
+	if (fabs(TF_GroundZ(p + '0 24 0') - p_z) > 20)
+		return FALSE;
+	if (fabs(TF_GroundZ(p - '0 24 0') - p_z) > 20)
+		return FALSE;
+	return TRUE;
+};
+
+// Nearest validated spot to `org` (rings of 8), seated on the ground.
+// Falls back to the original spot seated, if nothing nearby is clear.
+vector(vector org, float half, float height, float maxrad) TF_ClearSpot =
+{
+	vector p = org;
+	p_z = TF_GroundZ(org);
+	if (TF_SpotClear(org, half, height))
+		return p;
+	float r;
+	float k;
+	for (r = 32; r <= maxrad; r += 32)
+	{
+		for (k = 0; k < 8; k++)
+		{
+			float rad = k * (M_PI / 4);
+			vector cand = org + [cos(rad) * r, sin(rad) * r, 0];
+			if (TF_SpotClear(cand, half, height))
+			{
+				cand_z = TF_GroundZ(cand);
+				return cand;
+			}
+		}
+	}
+	return p;
+};
+
+// Periodic re-ground for folk who are not walking (standing folk are
+// seated once at spawn; if the town BSP had not arrived yet they were
+// seated on the terrain under the plaza and stayed sunk). 1Hz per
+// folk, staggered: ~30 traces/sec total, nothing like the old
+// per-frame traces. Never while sitting (seat height is deliberate).
+// Also the unstick net: if the hull is inside geometry (spawned before
+// the town BSP arrived, then it materialised around them), relocate to
+// the nearest clear spot - a small pop beats standing in a wall forever.
+void(entity e, float half, float height) TF_Reground =
+{
+	if (time < e.tf_nextground)
+		return;
+	e.tf_nextground = time + 1;
+	if (!TF_StepClear(e.origin, e.origin, half, height))
+	{
+		vector p = TF_ClearSpot(e.origin, half, height, 256);
+		vector d = p - e.origin;
+		d_z = 0;
+		if (vlen(d) > 1)
+		{
+			e.origin = p;
+			e.tf_step_to = e.origin;
+			e.tf_step_from = e.origin;
+			e.tf_step_gz0 = e.origin_z;
+			e.tf_step_gz = e.origin_z;
+			e.tf_stuck_org = e.origin;
+			e.tf_stuck_time = time + 6;
+			return;
+		}
+	}
+	float gz = TF_GroundZ(e.origin);
+	if (fabs(gz - e.origin_z) > 2)
+		e.origin_z = gz;
 };
 
 // Pose at a capped rate by distance (near 60Hz, mid 30Hz, far 15Hz,
@@ -271,8 +349,7 @@ entity(float i) TF_Spawn =
 		if (i == 5) { mdl = "models/merchant_m.glb"; spot = '-700 -40 40'; yaw = 20; }
 		precache_model(mdl);
 		setmodel(e, mdl);
-		e.origin = TF_World(spot);
-		e.origin_z = TF_GroundZ(e.origin);
+		e.origin = TF_ClearSpot(TF_World(spot), 14, 56, 96);
 		e.angles = [0, yaw, 0];
 		e.scale = 0.96 + TF_Rand(e.tf_seed) * 0.08;
 		// clothing tint so they don't clone the real shopkeepers
@@ -297,7 +374,7 @@ entity(float i) TF_Spawn =
 			e.origin = TF_Waypoint(floor(TF_Rand(e.tf_seed + 5) * TF_WAYPOINTS));
 		e.origin_x += (TF_Rand(e.tf_seed + 6) - 0.5) * 160;
 		e.origin_y += (TF_Rand(e.tf_seed + 7) - 0.5) * 160;
-		e.origin_z = TF_GroundZ(e.origin);
+		e.origin = TF_ClearSpot(e.origin, 14, 56, 256);
 		e.angles = [0, TF_Rand(e.tf_seed + 8) * 360, 0];
 		e.scale = 0.95 + TF_Rand(e.tf_seed + 9) * 0.1;
 		e.glowmod = Appearance_Glowmod(floor(TF_Rand(e.tf_seed + 10) * APPEARANCE_SKINS),
@@ -338,7 +415,10 @@ entity(float i) TF_Spawn =
 		e.tf_exit = TF_MILL_CENTRE + [(TF_Rand(e.tf_seed + 24) - 0.5) * 900, -520, 0];
 	else
 		e.tf_exit = TF_Exit(floor(TF_Rand(e.tf_seed + 24) * TF_EXITS));
-	e.tf_exit_z = TF_GroundZ(e.tf_exit);
+	e.tf_exit = TF_ClearSpot(e.tf_exit, 14, 56, 160);
+	e.tf_exit_z = e.tf_exit_z;
+	e.tf_stuck_org = e.origin;
+	e.tf_stuck_time = time + 6;
 	setorigin(e, e.origin);
 	return e;
 };
@@ -366,6 +446,8 @@ void(entity e) TF_Wander =
 {
 	if (e.tf_state == 1) // pausing: idle/sit, chat with a nearby pausing folk
 	{
+		e.tf_stuck_org = e.origin; // progress watchdog only runs while walking
+		e.tf_stuck_time = time + 6;
 		float clipfr = e.tf_fr_idle;
 		if (e.tf_sitting)
 			clipfr = e.tf_fr_sit;
@@ -387,7 +469,7 @@ void(entity e) TF_Wander =
 			e.origin_z += (e.tf_seat_z - e.origin_z) * bound(0, frametime * 3, 1);
 		}
 		if (!e.tf_sitting)
-			TF_Reground(e); // paused folk must not stay sunk/floating
+			TF_Reground(e, 14, 56); // paused folk must not stay sunk/floating
 		if (!e.tf_sitting && time >= e.tf_nextchat)
 		{
 			e.tf_nextchat = time + 0.25; // chat scan 4Hz, not per frame
@@ -450,6 +532,9 @@ void(entity e) TF_Wander =
 				// a bench target must stay exact or they sit in the street.
 				e.tf_target_x += (random() - 0.5) * 200;
 				e.tf_target_y += (random() - 0.5) * 200;
+				// Jitter squares overlap buildings/fountain: a target
+				// inside a wall means 45s of pushing against it.
+				e.tf_target = TF_ClearSpot(e.tf_target, 14, 56, 192);
 			}
 			e.tf_state = 0;
 			e.tf_timer = time + 45; // give up if blocked that long
@@ -491,6 +576,40 @@ void(entity e) TF_Wander =
 			e.tf_sitting = FALSE; // gave up en route, not at the bench
 		e.tf_timer = time + 3 + random() * 9; // pause, look around / chat / sit
 		return;
+	}
+
+	// Progress watchdog: steering is local, so a folk can corner-trap
+	// against a building/fountain for the full 45s give-up. If they
+	// have barely moved in 6s of walking, repath now instead.
+	if (time >= e.tf_stuck_time)
+	{
+		vector moved = e.origin - e.tf_stuck_org;
+		moved_z = 0;
+		e.tf_stuck_org = e.origin;
+		e.tf_stuck_time = time + 6;
+		if (vlen(moved) < 24)
+		{
+			e.tf_step_to = e.origin;
+			e.tf_sitting = FALSE;
+			if (e.tf_life == 1)
+			{
+				// Heading for a door they cannot reach: try another
+				if (e.tf_area)
+					e.tf_exit = TF_MILL_CENTRE + [(random() - 0.5) * 900, -520, 0];
+				else
+					e.tf_exit = TF_Exit(floor(random() * TF_EXITS));
+				e.tf_exit = TF_ClearSpot(e.tf_exit, 14, 56, 160);
+				e.tf_exit_z = e.tf_exit_z;
+				e.tf_target = e.tf_exit;
+				e.tf_timer = time + 45;
+			}
+			else
+			{
+				e.tf_state = 1; // pause, then a fresh waypoint
+				e.tf_timer = time + 1 + random() * 2;
+			}
+			return;
+		}
 	}
 
 	// Turn toward target, walk, probing ahead for walls/stalls/counters:
@@ -796,6 +915,7 @@ void() Townfolk_Update =
 						e.tf_target = TF_MILL_CENTRE + [(random() - 0.5) * 700, (random() - 0.5) * 700, 0];
 					else
 						e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+					e.tf_target = TF_ClearSpot(e.tf_target, 14, 56, 192);
 					e.tf_sitting = FALSE;
 					e.tf_state = 0;
 					e.tf_timer = time + 45;
@@ -857,7 +977,7 @@ void() Townfolk_Update =
 		else
 		{
 			e.frame1time += frametime; // idle loop
-			TF_Reground(e); // spawn seating may predate the town BSP
+			TF_Reground(e, 14, 56); // spawn seating may predate the town BSP
 			setorigin(e, e.origin);
 		}
 		// LOD: far folk use plain frame blend - delete any built skeleton
@@ -981,10 +1101,11 @@ float tf_pig_init;
 vector(float seed) TF_RavenSpot =
 {
 	float ang = TF_Rand(seed * 3.1 + 1.7) * 6.2832;
-	float rad = 150 + TF_Rand(seed * 5.7 + 4.3) * 90;
+	// 215-275u: plaza (seat 76). The old 150-240 ring put most ravens
+	// on the fountain rim (seat 108) or in the basin wall.
+	float rad = 215 + TF_Rand(seed * 5.7 + 4.3) * 60;
 	vector spot = TF_TOWN_CENTRE + [cos(ang) * rad, sin(ang) * rad, 0];
-	spot_z = TF_GroundZ(spot);
-	return spot;
+	return TF_ClearSpot(spot, 8, 16, 96);
 };
 
 void() TF_Pigeons =
@@ -1214,8 +1335,7 @@ void() TF_Dogs =
 			precache_model(mdl);
 			setmodel(e, mdl);
 			e.scale = 1;
-			e.origin = TF_Waypoint(i * 3);
-			e.origin_z = TF_GroundZ(e.origin);
+			e.origin = TF_ClearSpot(TF_Waypoint((i * 3) % TF_WAYPOINTS), 12, 30, 160);
 			e.tf_state = 1;
 			e.tf_timer = time + i * 4;
 			e.tf_speed = 85 + i * 15;
@@ -1237,8 +1357,10 @@ void() TF_Dogs =
 			e.tf_step_gz = e.origin_z;
 			e.tf_nextground = time + i * 0.2; // stagger re-ground
 			e.tf_life = 0;
-			e.tf_exit = TF_Exit(floor(TF_Rand(i * 13.7 + 2) * TF_EXITS));
-			e.tf_exit_z = TF_GroundZ(e.tf_exit);
+			e.tf_exit = TF_ClearSpot(TF_Exit(floor(TF_Rand(i * 13.7 + 2) * TF_EXITS)), 12, 30, 160);
+			e.tf_exit_z = e.tf_exit_z;
+			e.tf_stuck_org = e.origin;
+			e.tf_stuck_time = time + 6;
 			e.tf_nextvis = time + 5 + i * 7; // staggered schedule checks
 			tf_dog[i] = e;
 		}
@@ -1279,7 +1401,7 @@ void() TF_Dogs =
 				e.tf_step_from = e.origin;
 				e.tf_step_gz0 = e.origin_z;
 				e.tf_step_gz = e.origin_z;
-				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+				e.tf_target = TF_ClearSpot(TF_Waypoint(floor(random() * TF_WAYPOINTS)), 12, 30, 192);
 				e.tf_state = 0;
 				e.tf_timer = time + 45;
 				e.tf_life = 2;
@@ -1291,7 +1413,9 @@ void() TF_Dogs =
 			continue; // indoors
 		if (e.tf_state == 1)
 		{
-			TF_Reground(e); // paused dogs/cats must not stay sunk
+			e.tf_stuck_org = e.origin;
+			e.tf_stuck_time = time + 6;
+			TF_Reground(e, 12, 30); // paused dogs/cats must not stay sunk
 			float clipfr = e.tf_fr_idle;
 			if (i == 2)
 				clipfr = e.tf_fr_sit; // Eating (cats: idle, set at spawn)
@@ -1303,7 +1427,7 @@ void() TF_Dogs =
 			e.frame1time += frametime;
 			if (time >= e.tf_timer && e.tf_life == 0)
 			{
-				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
+				e.tf_target = TF_ClearSpot(TF_Waypoint(floor(random() * TF_WAYPOINTS)), 12, 30, 192);
 				e.tf_state = 0;
 				e.tf_timer = time + 40;
 			}
@@ -1340,6 +1464,31 @@ void() TF_Dogs =
 			}
 			else
 			{
+				// Progress watchdog, same as folk: corner-trapped
+				// dogs/cats repath in 6s, not after the 40s give-up.
+				if (time >= e.tf_stuck_time)
+				{
+					vector moved = e.origin - e.tf_stuck_org;
+					moved_z = 0;
+					e.tf_stuck_org = e.origin;
+					e.tf_stuck_time = time + 6;
+					if (vlen(moved) < 24)
+					{
+						e.tf_step_to = e.origin;
+						if (e.tf_life == 1)
+						{
+							e.tf_exit = TF_ClearSpot(TF_Exit(floor(random() * TF_EXITS)), 12, 30, 160);
+							e.tf_exit_z = e.tf_exit_z;
+							e.tf_target = e.tf_exit;
+							e.tf_timer = time + 45;
+						}
+						else
+						{
+							e.tf_state = 1;
+							e.tf_timer = time + 1 + random() * 2;
+						}
+					}
+				}
 				float want = atan2(d_y, d_x) * (180 / M_PI);
 				// Obstacle probe (same as folk), skipped beyond 1600u;
 				// cached steer between probes, and TF_StepClear below
