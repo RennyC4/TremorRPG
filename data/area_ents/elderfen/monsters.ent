@@ -28,6 +28,9 @@ main_hand "Rusty Dagger"
 attack_type "2"
 dodge_chance "0.35"
 loottable "bandit2" // bandit rusty knife loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "400"
 }
 {
 classname "set_monster"
@@ -58,11 +61,14 @@ gender "Male"
 main_hand "Broken Sword"
 attack_type "1"
 dodge_chance "0.1"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "400"
 }
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-503 269 252"
+origin "108 -252 219"
 angles "0 0 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -88,6 +94,9 @@ gender "Male"
 main_hand "Broken Sword"
 attack_type "1"
 dodge_chance "0.1"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "400"
 }
 {
 classname "set_monster"
@@ -115,11 +124,13 @@ attack_length "64"
 turn_speed "30"
 canbackstab "1"
 gender "Male"
-ai_move_dist "500"
+ai_move_dist "256"
 main_hand "Wood Club"
 attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -285,7 +296,6 @@ attack_type "1"
 dodge_chance "0.1"
 loottable "bandit" // bandit short sword loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -323,7 +333,7 @@ loottable "bandit4" // bandit bow loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-1434 730 276"
+origin "-3732 132 159"
 angles "0 0 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -349,6 +359,9 @@ gender "Male"
 main_hand "Broken Sword"
 attack_type "1"
 dodge_chance "0.1"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "400"
 }
 {
 classname "set_monster"
@@ -550,7 +563,8 @@ attack_type "4"
 sight_range "600"
 dodge_chance "0.5"
 loottable "bandit4" // bandit bow loot table
-}{
+}
+{
 // Bandit Leader camp (quest bandit_leader, Sarzac L10) - northern wilderness near L10-11 bandits
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -658,8 +672,6 @@ sight_range "600"
 dodge_chance "0.3"
 loottable "bandit4"
 }
-
-// L17-30 zone content (2026-12-22)
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -695,7 +707,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -906,7 +917,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -1467,7 +1477,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -1678,7 +1687,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -2379,7 +2387,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "mire"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -2415,7 +2422,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "mire"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -2493,8 +2499,6 @@ spell_cooldown "10"
 spell_cast_time "1.6"
 loottable "sunken_boss"
 }
-
-// Content pass 2026-12-22: fill-area camps/props/enemies (scaled by zone)
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -2778,7 +2782,6 @@ attack_type "1"
 dodge_chance "0.1"
 loottable "bandit" // bandit short sword loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -2813,7 +2816,6 @@ attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -2821,14 +2823,14 @@ origin "-5236 -7866 441"
 angles "0 32 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "148"
-level "14"
-exp "215"
-exp_min "162"
-gold "78"
-gold_min "67"
-attack_power_min "40" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "54" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+max_health "85"
+level "9"
+exp "110"
+exp_min "80"
+gold "38"
+gold_min "28"
+attack_power_min "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "37" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "80"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -2845,41 +2847,9 @@ main_hand "Wood Club"
 attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
-}
-{
-classname "set_monster"
-model "models/bandit_m.glb"
-origin "-5708 -7713 370"
-angles "0 101 0"
-displayname "Bandit"
-monster_id "bandit" // quest lookup
-max_health "81"
-level "9"
-exp "100"
-exp_min "72"
-gold "30"
-gold_min "22"
-attack_power_min "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-respawn_finished "80"
-speed "25"
-noise "monsters/sight1.wav" // sight sound
-noise1 "monsters/attack1.wav" // attack sound
-noise2 "monsters/pain1.wav" // pain sound
-noise3 "monsters/death1.wav" // death sound
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-gender "Male"
-ai_move_dist "800"
-main_hand "Short Sword"
-off_hand "Broken Buckler"
-blockvalue "4"
-block_chance "0.3"
-attack_type "1"
-dodge_chance "0.1"
-loottable "bandit" // bandit short sword loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -2888,14 +2858,14 @@ origin "-4935 -7471 453"
 angles "0 353 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "129"
-level "13"
-exp "172"
-exp_min "130"
-gold "65"
-gold_min "56"
-attack_power_min "37" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "50" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+max_health "85"
+level "9"
+exp "110"
+exp_min "80"
+gold "38"
+gold_min "28"
+attack_power_min "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "37" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "80"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -2912,6 +2882,9 @@ main_hand "Wood Club"
 attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -3303,7 +3276,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -3445,7 +3417,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -3762,7 +3733,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -3869,7 +3839,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -4047,7 +4016,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "mire"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -4084,7 +4052,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "mire"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -4155,7 +4122,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -4287,7 +4253,6 @@ attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -4323,7 +4288,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -4499,7 +4463,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "verdant"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -4570,7 +4533,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "verdant"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -4852,7 +4814,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -4993,7 +4954,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -5160,7 +5120,6 @@ attack_type "1"
 dodge_chance "0.1"
 loottable "bandit" // bandit short sword loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -5266,7 +5225,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -5338,7 +5296,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -5448,51 +5405,18 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-253 1483 412"
-angles "0 59 0"
-displayname "Bandit"
-monster_id "bandit" // quest lookup
-max_health "110"
-level "12"
-exp "138"
-exp_min "104"
-gold "54"
-gold_min "47"
-attack_power_min "33" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "45" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-respawn_finished "80"
-speed "25"
-noise "monsters/sight1.wav" // sight sound
-noise1 "monsters/attack1.wav" // attack sound
-noise2 "monsters/pain1.wav" // pain sound
-noise3 "monsters/death1.wav" // death sound
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-scale "1.08"
-gender "Male"
-main_hand "Wood Club"
-attack_type "3"
-dodge_chance "0.4"
-loottable "bandit3" // bandit wood club loot table
-}
-
-{
-classname "set_monster"
-model "models/bandit_m.glb"
 origin "304 1486 496"
 angles "0 252 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "78"
-level "8"
-exp "100"
-exp_min "72"
-gold "30"
-gold_min "22"
-attack_power_min "26" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "35" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+max_health "46"
+level "5"
+exp "70"
+exp_min "38"
+gold "16"
+gold_min "9"
+attack_power_min "17" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "23" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "80"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -5511,38 +5435,9 @@ block_chance "0.3"
 attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
-}
-{
-classname "set_monster"
-model "models/bandit_m.glb"
-origin "58 2024 467"
-angles "0 2 0"
-displayname "Bandit"
-monster_id "bandit" // quest lookup
-max_health "111"
-level "12"
-exp "138"
-exp_min "104"
-gold "54"
-gold_min "47"
-attack_power_min "33" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "45" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-respawn_finished "80"
-speed "25"
-noise "monsters/sight1.wav" // sight sound
-noise1 "monsters/attack1.wav" // attack sound
-noise2 "monsters/pain1.wav" // pain sound
-noise3 "monsters/death1.wav" // death sound
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-scale "1.08"
-gender "Male"
-main_hand "Wood Club"
-attack_type "3"
-dodge_chance "0.4"
-loottable "bandit3" // bandit wood club loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -5687,7 +5582,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -5925,7 +5819,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -6137,7 +6030,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "verdant"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -6279,7 +6171,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -6772,7 +6663,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -6915,7 +6805,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -7126,7 +7015,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -7162,7 +7050,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -7205,14 +7092,14 @@ origin "-5681 -4749 237"
 angles "0 241 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "75"
-level "8"
-exp "100"
-exp_min "72"
-gold "30"
-gold_min "22"
-attack_power_min "25" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "33" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+max_health "55"
+level "6"
+exp "88"
+exp_min "51"
+gold "24"
+gold_min "15"
+attack_power_min "20" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "80"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -7231,40 +7118,10 @@ block_chance "0.3"
 attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
-
-{
-classname "set_monster"
-model "models/bandit_m.glb"
-origin "-5875 -5333 236"
-angles "0 234 0"
-displayname "Bandit"
-monster_id "bandit" // quest lookup
-max_health "108"
-level "11"
-exp "110"
-exp_min "83"
-gold "45"
-gold_min "39"
-attack_power_min "34" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "45" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-respawn_finished "80"
-speed "25"
-noise "monsters/sight1.wav" // sight sound
-noise1 "monsters/attack1.wav" // attack sound
-noise2 "monsters/pain1.wav" // pain sound
-noise3 "monsters/death1.wav" // death sound
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-gender "Male"
-main_hand "Wood Club"
-attack_type "3"
-dodge_chance "0.4"
-loottable "bandit3" // bandit wood club loot table
-}
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -7511,7 +7368,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -7543,7 +7399,6 @@ attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -7644,7 +7499,6 @@ attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -7711,7 +7565,6 @@ attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -7910,7 +7763,6 @@ sight_range "600"
 dodge_chance "0.3"
 loottable "bandit4"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -8016,7 +7868,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "verdant"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -8122,7 +7973,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "verdant"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -8228,7 +8078,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -8335,7 +8184,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -8512,7 +8360,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -8619,7 +8466,6 @@ attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -8683,7 +8529,6 @@ attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
 }
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
@@ -8881,7 +8726,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -8987,7 +8831,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -9275,14 +9118,14 @@ origin "-3123 2291 152"
 angles "0 118 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "74"
-level "8"
-exp "100"
-exp_min "72"
-gold "30"
-gold_min "22"
-attack_power_min "24" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "33" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+max_health "55"
+level "6"
+exp "88"
+exp_min "51"
+gold "24"
+gold_min "15"
+attack_power_min "20" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "27" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "80"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -9301,107 +9144,9 @@ block_chance "0.3"
 attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
-}
-{
-classname "set_monster"
-model "models/bandit_m.glb"
-origin "-2603 2492 216"
-angles "0 267 0"
-displayname "Bandit"
-monster_id "bandit" // quest lookup
-max_health "124"
-level "13"
-exp "172"
-exp_min "130"
-gold "65"
-gold_min "56"
-attack_power_min "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "48" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-respawn_finished "80"
-speed "25"
-noise "monsters/sight1.wav" // sight sound
-noise1 "monsters/attack1.wav" // attack sound
-noise2 "monsters/pain1.wav" // pain sound
-noise3 "monsters/death1.wav" // death sound
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-scale "1.08"
-gender "Male"
-main_hand "Wood Club"
-attack_type "3"
-dodge_chance "0.4"
-loottable "bandit3" // bandit wood club loot table
-}
-{
-classname "set_monster"
-model "models/bandit_m.glb"
-origin "-2650 1996 263"
-angles "0 41 0"
-displayname "Bandit"
-monster_id "bandit"
-max_health "87"
-level "10"
-exp "120"
-exp_min "85"
-gold "35"
-gold_min "25"
-attack_power_min "28"
-attack_power_max "38"
-respawn_finished "300"
-speed "25"
-noise "monsters/sight1.wav"
-noise1 "monsters/attack1.wav"
-noise2 "monsters/pain1.wav"
-noise3 "monsters/death1.wav"
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-gender "Male"
-main_hand "Scrap Arrow"
-off_hand "Short Bow"
-attack_type "4"
-sight_range "600"
-dodge_chance "0.3"
-loottable "bandit4"
-}
-
-{
-classname "set_monster"
-model "models/bandit_m.glb"
-origin "-904 -8573 173"
-angles "0 236 0"
-displayname "Bandit"
-monster_id "bandit" // quest lookup
-max_health "81"
-level "9"
-exp "100"
-exp_min "72"
-gold "30"
-gold_min "22"
-attack_power_min "26" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "36" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-respawn_finished "80"
-speed "25"
-noise "monsters/sight1.wav" // sight sound
-noise1 "monsters/attack1.wav" // attack sound
-noise2 "monsters/pain1.wav" // pain sound
-noise3 "monsters/death1.wav" // death sound
-attack_speed "2"
-attack_length "64"
-turn_speed "30"
-canbackstab "1"
-gender "Male"
-ai_move_dist "800"
-main_hand "Short Sword"
-off_hand "Broken Buckler"
-blockvalue "4"
-block_chance "0.3"
-attack_type "1"
-dodge_chance "0.1"
-loottable "bandit" // bandit short sword loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -9436,6 +9181,9 @@ block_chance "0.3"
 attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -9444,14 +9192,14 @@ origin "-475 -8067 226"
 angles "0 347 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
-max_health "134"
-level "13"
-exp "172"
-exp_min "130"
-gold "65"
-gold_min "56"
-attack_power_min "39" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
-attack_power_max "52" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+max_health "78"
+level "8"
+exp "100"
+exp_min "72"
+gold "30"
+gold_min "22"
+attack_power_min "26" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
+attack_power_max "35" // +10 (2026-12-08): matches the greaves/cape/boots/shoulders/gloves armor added 2026-12-07
 respawn_finished "80"
 speed "25"
 noise "monsters/sight1.wav" // sight sound
@@ -9468,6 +9216,9 @@ main_hand "Wood Club"
 attack_type "3"
 dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -9683,7 +9434,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-7117 -5970 235"
+origin "-15464 -6928 163"
 angles "0 313 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -11009,8 +10760,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
-// --- New monster models: wolf/spider/zombie/skeleton ---
 {
 classname "set_monster"
 model "models/wolf.glb"
@@ -11018,14 +10767,14 @@ origin "-1044 1770 317"
 angles "0 0 0"
 displayname "Dire Wolf"
 monster_id "dire_wolf"
-max_health "68"
-level "8"
-exp "132"
-exp_min "92"
-gold "14"
-gold_min "7"
-attack_power_min "21"
-attack_power_max "28"
+max_health "48"
+level "5"
+exp "90"
+exp_min "63"
+gold "10"
+gold_min "5"
+attack_power_min "15"
+attack_power_max "20"
 respawn_finished "420"
 speed "29"
 noise "monsters/wolf_sight1.wav"
@@ -11043,6 +10792,9 @@ dodge_style "1"
 block_chance "0"
 blockvalue "0"
 loottable "wolf"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -11117,14 +10869,14 @@ origin "-4719 -8140 416"
 angles "0 0 0"
 displayname "Dire Wolf"
 monster_id "dire_wolf"
-max_health "89"
-level "11"
-exp "159"
-exp_min "111"
-gold "17"
-gold_min "9"
-attack_power_min "26"
-attack_power_max "35"
+max_health "68"
+level "8"
+exp "132"
+exp_min "92"
+gold "14"
+gold_min "7"
+attack_power_min "21"
+attack_power_max "28"
 respawn_finished "420"
 speed "29"
 noise "monsters/wolf_sight1.wav"
@@ -11142,6 +10894,9 @@ dodge_style "1"
 block_chance "0"
 blockvalue "0"
 loottable "wolf"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -11179,51 +10934,18 @@ loottable "wolf"
 {
 classname "set_monster"
 model "models/wolf.glb"
-origin "-492 2120 234"
-angles "0 0 0"
-displayname "Dire Wolf"
-monster_id "dire_wolf"
-max_health "71"
-level "8"
-exp "132"
-exp_min "92"
-gold "14"
-gold_min "7"
-attack_power_min "22"
-attack_power_max "30"
-respawn_finished "420"
-speed "29"
-noise "monsters/wolf_sight1.wav"
-noise1 "monsters/wolf_attack1.wav"
-noise2 "monsters/wolf_pain1.wav"
-noise3 "monsters/wolf_death1.wav"
-attack_speed "1.1"
-attack_length "58"
-turn_speed "30"
-canbackstab "1"
-gender "Male"
-attack_type "0"
-dodge_chance "0.2"
-dodge_style "1"
-block_chance "0"
-blockvalue "0"
-loottable "wolf"
-}
-{
-classname "set_monster"
-model "models/wolf.glb"
 origin "-6508 -5693 301"
 angles "0 0 0"
 displayname "Dire Wolf"
 monster_id "dire_wolf"
-max_health "75"
-level "9"
-exp "141"
-exp_min "98"
-gold "15"
-gold_min "8"
-attack_power_min "23"
-attack_power_max "32"
+max_health "60"
+level "7"
+exp "115"
+exp_min "80"
+gold "12"
+gold_min "6"
+attack_power_min "18"
+attack_power_max "25"
 respawn_finished "420"
 speed "29"
 noise "monsters/wolf_sight1.wav"
@@ -11241,6 +10963,9 @@ dodge_style "1"
 block_chance "0"
 blockvalue "0"
 loottable "wolf"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -11373,6 +11098,9 @@ dodge_style "1"
 block_chance "0"
 blockvalue "0"
 loottable "wolf"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -11381,14 +11109,14 @@ origin "-1728 -8064 212"
 angles "0 0 0"
 displayname "Dire Wolf"
 monster_id "dire_wolf"
-max_health "78"
-level "9"
-exp "141"
-exp_min "98"
-gold "15"
-gold_min "8"
-attack_power_min "24"
-attack_power_max "33"
+max_health "60"
+level "7"
+exp "115"
+exp_min "80"
+gold "12"
+gold_min "6"
+attack_power_min "18"
+attack_power_max "25"
 respawn_finished "420"
 speed "29"
 noise "monsters/wolf_sight1.wav"
@@ -11406,6 +11134,9 @@ dodge_style "1"
 block_chance "0"
 blockvalue "0"
 loottable "wolf"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
@@ -11546,14 +11277,14 @@ origin "-5247 -7042 305"
 angles "0 0 0"
 displayname "Dire Wolf"
 monster_id "dire_wolf"
-max_health "74"
-level "9"
-exp "141"
-exp_min "98"
-gold "15"
-gold_min "8"
-attack_power_min "23"
-attack_power_max "31"
+max_health "60"
+level "7"
+exp "115"
+exp_min "80"
+gold "12"
+gold_min "6"
+attack_power_min "18"
+attack_power_max "25"
 respawn_finished "420"
 speed "29"
 noise "monsters/wolf_sight1.wav"
@@ -11571,6 +11302,9 @@ dodge_style "1"
 block_chance "0"
 blockvalue "0"
 loottable "wolf"
+ai_move_dist "256"
+ai_leash_dist "400"
+sight_range "350"
 }
 {
 classname "set_monster"
