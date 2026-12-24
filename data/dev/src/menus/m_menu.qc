@@ -696,10 +696,20 @@ float() AutoReconnect_TerminalReason =
 	return FALSE;
 };
 
-void() AutoReconnect_Cancel =
+// Clear every timer with the state: a stale ar_next_time/ar_deadline left
+// behind by a cancel, give-up, manual connect or successful reconnect must
+// never be read by a later session (it displayed as a negative countdown).
+void() AutoReconnect_Reset =
 {
 	ar_state = 0;
 	ar_attempt = 0;
+	ar_next_time = 0;
+	ar_deadline = 0;
+};
+
+void() AutoReconnect_Cancel =
+{
+	AutoReconnect_Reset();
 	cvar_set("tremor_no_autoreconnect", "1");
 	cvar_set("tremor_autoreconnect_login", "0");
 	localcmd("disconnect\n");
@@ -712,7 +722,7 @@ void() AutoReconnect_Schedule =
 	ar_attempt = ar_attempt + 1;
 	if (ar_attempt > 8)
 	{
-		ar_state = 0;
+		AutoReconnect_Reset();
 		cvar_set("tremor_autoreconnect_login", "0");
 		print("^1Auto-reconnect: giving up after 8 attempts.\n");
 		return;
@@ -727,6 +737,7 @@ void() AutoReconnect_Schedule =
 	if (ar_attempt >= 5)
 		delay = 30;
 	ar_state = 1;
+	ar_deadline = 0;
 	ar_next_time = time + delay;
 	current_menu = MENU_MAIN;
 	m_toggle(1); // make sure the Cancel overlay is reachable
@@ -747,8 +758,7 @@ void() AutoReconnect_Update =
 					ar_was_active = TRUE;
 					ar_server = strcat(servername, "");
 				}
-		ar_state = 0;
-		ar_attempt = 0;
+		AutoReconnect_Reset();
 		if (autocvar_tremor_no_autoreconnect != 0)
 			cvar_set("tremor_no_autoreconnect", "0"); // stale one-shot: we're connected again
 		return;
@@ -756,15 +766,27 @@ void() AutoReconnect_Update =
 
 	if (constate == "connecting")
 	{
+		// A connect attempt is already in progress while we were still
+		// counting down (engine/manual reconnect beat our timer): the
+		// countdown is over. Promote to state 2 instead of returning
+		// early every frame, which left ar_next_time in the past and
+		// the overlay counting into negative seconds forever.
+		if (ar_state == 1)
+		{
+			ar_state = 2;
+			ar_next_time = 0;
+			ar_deadline = time + 60;
+			cvar_set("tremor_autoreconnect_login", "1");
+		}
 		// Our issued reconnect: the engine retries the connect packet
 		// forever while the server is down, so cap it at 60s, then stop
 		// and clear the one-shot flags so they can't fire on a later,
 		// unrelated session. Initial connects / cluster transfers have
 		// ar_state 0 and are untouched.
-		if (ar_state == 2 && time >= ar_deadline)
+		if (ar_state == 2)
+		if (time >= ar_deadline)
 		{
-			ar_state = 0;
-			ar_attempt = 0;
+			AutoReconnect_Reset();
 			cvar_set("tremor_autoreconnect_login", "0");
 			cvar_set("tremor_no_autoreconnect", "1");
 			localcmd("disconnect\n");
@@ -779,6 +801,7 @@ void() AutoReconnect_Update =
 		if (time >= ar_next_time)
 		{
 			ar_state = 2;
+			ar_next_time = 0;
 			ar_deadline = time + 60;
 			cvar_set("tremor_autoreconnect_login", "1");
 			localcmd("reconnect\n");
@@ -792,10 +815,18 @@ void() AutoReconnect_Update =
 		// A server that is simply still down never lands here: the engine
 		// keeps retrying the connect packet while "connecting".
 		ar_state = 0;
+		ar_next_time = 0;
+		ar_deadline = 0;
 		if (AutoReconnect_TerminalReason())
+		{
+			ar_attempt = 0;
 			return;
+		}
 		if (autocvar_tremor_autoreconnect == 0)
+		{
+			ar_attempt = 0;
 			return;
+		}
 		AutoReconnect_Schedule();
 		return;
 	}
@@ -821,6 +852,7 @@ void() AutoReconnect_Update =
 void(vector screensize) AutoReconnect_Draw =
 {
 	string msg;
+	float remaining;
 	if (ar_state == 0)
 		return;
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
@@ -829,7 +861,15 @@ void(vector screensize) AutoReconnect_Draw =
 	sui_border_box([0, 0], [300, 74], 2, MENU_BORDER, 0.9, 0);
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	if (ar_state == 1)
-		msg = sprintf("Connection lost. Reconnecting in %g...", ceil(ar_next_time - time));
+	{
+		// Never display a negative countdown, whatever state/time
+		// combination got us here: overdue means "now" (0), and the
+		// next AutoReconnect_Update fires or promotes the attempt.
+		remaining = ar_next_time - time;
+		if (remaining < 0)
+			remaining = 0;
+		msg = sprintf("Connection lost. Reconnecting in %g...", ceil(remaining));
+	}
 	else
 		msg = "Reconnecting...";
 	sui_text([0, 8], MENU_TEXT_SMALL, msg, MENU_TEXT_1, 1, 0);
@@ -1149,7 +1189,7 @@ void() connect_mainserver =
 			print ("^1Empty File:^7 data/server.txt\n");
 			return;
 		}
-		ar_state = 0;
+		AutoReconnect_Reset();
 		cvar_set("tremor_no_autoreconnect", "0");
 		cvar_set("tremor_autoreconnect_login", "0");
 		localcmd(sprintf("connect %s\n", server_ip));
@@ -1284,7 +1324,7 @@ void() connect_customserver =
 	}
 
 	srv_error = "";
-	ar_state = 0;
+	AutoReconnect_Reset();
 	cvar_set("tremor_no_autoreconnect", "0");
 	cvar_set("tremor_autoreconnect_login", "0");
 	localcmd(sprintf("connect %s\n", addr));
