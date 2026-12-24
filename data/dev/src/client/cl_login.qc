@@ -647,7 +647,7 @@ void() Login_BackgroundDraw =
 	login_bg_size = [g_width * (1 + LOGIN_BG_OVERSCAN * 2), g_height * (1 + LOGIN_BG_OVERSCAN * 2)];
 	login_bg_pos = [0 - LOGIN_BG_OVERSCAN * g_width + pan_x, 0 - LOGIN_BG_OVERSCAN * g_height + pan_y];
 
-	sui_pic(login_bg_pos, login_bg_size, "textures/login.jpg", '1 1 1', 1, 0);
+	sui_pic(login_bg_pos, login_bg_size, "textures/login.png", '1 1 1', 1, 0);
 };
 
 // Warm light behind the character's face and upper body, pulsing very

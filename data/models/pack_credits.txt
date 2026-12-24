@@ -1,4 +1,4 @@
-prop_*.glb: Quaternius Fantasy Props MegaKit (Standard free) - check License_Standard.txt in pack; site QAL, free commercial, no asset redistribution
+prop_anvil/prop_weaponstand/prop_crate/prop_dummy/prop_cauldron/barbersign.glb: original models built in Blender for Tremor RPG 2026-12-23 (procedural textures, metallic 0) - replaces never-uploaded Quaternius Fantasy Props MegaKit references (QAL no-redistribute caution)
 weapon_*.glb: Quaternius Medieval Weapons Pack - License.txt in pack states CC0 1.0
 Converted: metallic 0, roughness 0.85, textures downscaled 512, colors muted
 zombie_m.glb: Zombie (NormalDemon) free pack, retargeted to player Mixamo anims in Blender - VERIFY license/source before ship
