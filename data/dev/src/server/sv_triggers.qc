@@ -22,7 +22,14 @@ void() trigger_zone_touch =
 			if (Monster_InDungeon())
 				other.ai_mode = AI_RETURN;
 			else
+			{
 				other.ai_mode = AI_RUNBACK;
+				other.takedamage = DAMAGE_NO;
+				other.alpha = 0.25;
+				other.effects |= EF_ADDITIVE;
+			}
+			other.stagger_finished = 0; // stagger must not freeze the trip home
+			other.blocking = FALSE;
 			other.anistate = ANISTATE_RUN;
 
 			// clear movement states

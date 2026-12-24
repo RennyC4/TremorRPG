@@ -90,8 +90,15 @@ float(entity attacker, entity defender) check_backstab =
 // view should set lockview_finished only when this returns TRUE.
 float(entity targ, float duration) Combat_TryStagger =
 {
+	// Run-back monsters are invulnerable (DoDamage) and must keep moving
+	// home: staggering one froze it in the dizzy pose while party hits
+	// kept refreshing the stagger (2026-12-23 stuck bandit).
+	if ((targ.flags & FL_MONSTER) && targ.ai_mode == AI_RUNBACK)
+		return FALSE;
 	if (time < targ.stagger_immune_finished)
 		return FALSE;
+	if (duration > 5)
+		duration = 5; // watchdog: no stagger may lock anyone longer
 	targ.stagger_finished = time + duration;
 	targ.stagger_immune_finished = targ.stagger_finished + 0.5;
 	return TRUE;
@@ -106,6 +113,8 @@ float(entity targ, float duration) Combat_TryStagger =
 // (the original GB-1 goal). Returns TRUE always.
 float(entity targ, float duration) Combat_ParryStagger =
 {
+	if ((targ.flags & FL_MONSTER) && targ.ai_mode == AI_RUNBACK)
+		return FALSE;
 	float stun_end = time + duration;
 	if (targ.stagger_finished < stun_end)
 		targ.stagger_finished = stun_end;

@@ -871,9 +871,10 @@ void() Guard_DoHit =
 		damage -= targ.blockvalue;
 		sound(targ, CHAN_AUTO, "shield1.wav", 1, ATTN_NORM);
 	}
-	else if (self.attack_type != 2) // daggers don't stagger
+	else if (self.attack_type != 2 && targ.ai_mode != AI_RUNBACK) // daggers don't stagger; run-back must keep moving home
 	{
 		targ.stagger_finished = time + 0.8;
+		targ.stagger_immune_finished = targ.stagger_finished + 0.5;
 		if (targ.melee_finished > time)
 			targ.melee_finished = time;
 	}

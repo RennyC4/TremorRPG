@@ -726,11 +726,19 @@ void() Monster_GiveUpTarget =
 	self.angles_x = 0;
 	self.oldenemy = self.enemy;
 	self.enemy = world;
+	// A stagger/block must never carry into the trip home: the stagger
+	// branch returns before run-back movement, so a staggered run-back
+	// monster stood dizzy and invulnerable while hits refreshed it.
+	self.stagger_finished = 0;
+	self.blocking = FALSE;
 	if (Monster_InDungeon())
 		self.ai_mode = AI_RETURN;
 	else
 	{
 		self.ai_mode = AI_RUNBACK;
+		self.takedamage = DAMAGE_NO; // invulnerable from give-up, not just once movement starts
+		self.alpha = 0.25;
+		self.effects |= EF_ADDITIVE;
 		// Runback full-heals: attacker credit from the abandoned fight is
 		// spent, clear it so it cannot pay out on a later kill.
 		{
@@ -1048,16 +1056,27 @@ void() monster_ai_update_state =
     // ---------------------------
     if (self.stagger_finished > time)
     {
-        Monster_CancelCast(MONSTER_SPELL_INTERRUPT_COOLDOWN); // stagger/guard-break interrupts a cast
-        self.ai_attacktriggered = TRUE;
-        self.ai_doattack = time;
-
-        if (self.impact_frame > time)
-            self.anistate = ANISTATE_IMPACT;
+        if (self.ai_mode == AI_RUNBACK)
+        {
+            // Never let a stagger freeze run-back (invulnerable + dizzy +
+            // hits refreshing it = stuck bandit, 2026-12-23). Clear and
+            // fall through to the run-back movement below.
+            self.stagger_finished = 0;
+            self.blocking = FALSE;
+        }
         else
-            self.anistate = ANISTATE_STUNNED;
+        {
+            Monster_CancelCast(MONSTER_SPELL_INTERRUPT_COOLDOWN); // stagger/guard-break interrupts a cast
+            self.ai_attacktriggered = TRUE;
+            self.ai_doattack = time;
 
-        return;
+            if (self.impact_frame > time)
+                self.anistate = ANISTATE_IMPACT;
+            else
+                self.anistate = ANISTATE_STUNNED;
+
+            return;
+        }
     }
     self.impact_frame = time + 1; // impact frame timing
 
@@ -1303,10 +1322,19 @@ void() monster_ai_update_state =
             tracebox(self.saveorigin, self.mins, self.maxs, self.saveorigin, MOVE_NORMAL, self);
             if (trace_startsolid || trace_fraction < 1)
             {
-                self.think = monster_ai_think;
-                self.nextthink = time + 1;
-                return;
+                // Blocked arrival (player camped on the spawn, geometry):
+                // wait briefly, but never sit invulnerable forever - after
+                // 10s arrive anyway and let the ground snap sort it out.
+                if (!self.stuck_time)
+                    self.stuck_time = time;
+                if (time - self.stuck_time < 10)
+                {
+                    self.think = monster_ai_think;
+                    self.nextthink = time + 1;
+                    return;
+                }
             }
+            self.stuck_time = 0;
 
             setorigin(self, self.saveorigin + v_up * 5);
             self.enemy = world;
@@ -1732,6 +1760,18 @@ void() monster_ai_think =
 	// monster_death runs on the very next think.
 	if (self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
+
+	// Watchdog: no combat state may lock a live monster forever, whatever
+	// set it (stale edict fields, interrupted timers, state combos).
+	// Longest legit stagger is the 4.5s guard-break; dodge godmode 0.4s.
+	if (self.stagger_finished > time + 5)
+		self.stagger_finished = time + 5;
+	if (self.godmode_finished > time + 1)
+		self.godmode_finished = time + 1;
+	if (self.blocking && time >= self.block_finished)
+		self.blocking = FALSE;
+	if (self.ai_mode != AI_RUNBACK && self.takedamage == DAMAGE_NO)
+		self.takedamage = DAMAGE_AIM;
 
 	// Settle before the sleep check. An idle / sleeping monster never runs monster_ai_move, so one left
 	// above the floor (spawn, respawn, knockback) used to hover until it next decided to walk, then
