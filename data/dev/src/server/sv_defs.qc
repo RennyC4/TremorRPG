@@ -2274,6 +2274,8 @@ const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_
 .float turn_speed; // how fast monsters/npcs can turn
 .float music; // what track to play for the client
 .float old_music; // store old track
+.float music_hunted; // a living monster is hunting this player (combat music gate, sv_player.qc)
+.float music_hunted_next; // throttle for the hunted scan
 .string zonename; // name of zone player is in
 .float zonename_finished; // display on csqc hud
 .float melee_finished;

@@ -2206,8 +2206,36 @@ void() PlayerPostThink_Game =
 			self.manapot_buff_finished = time; // pool spent, buff icon off
 	}
 
+	// Combat music gate: a safe zone (Elderfen Lake, towns) clears the
+	// PvP incombat flag on entry, which used to wipe combat music
+	// mid-PvE-fight until the monster's next hit re-flagged it (Jeremy
+	// 2026-12-24). Music therefore also counts a living monster still
+	// hunting this player as "in combat"; zone touches meanwhile only
+	// update old_music, so the correct zone track resumes when the
+	// fight really ends (monster dead / leashed / gave up). Scan is
+	// throttled - it only runs while combat music is up or flagged.
+	if (self.music == MUSIC_COMBAT || self.incombat)
+	{
+		if (time >= self.music_hunted_next)
+		{
+			entity hm;
+			self.music_hunted_next = time + 0.5;
+			self.music_hunted = FALSE;
+			for (hm = world; (hm = find(hm, classname, "monster")); )
+			{
+				if (hm.enemy == self && hm.health > 0 && hm.deadflag == DEAD_NO && hm.ai_mode != AI_RUNBACK && hm.ai_mode != AI_RETURN)
+				{
+					self.music_hunted = TRUE;
+					break;
+				}
+			}
+		}
+	}
+	else
+		self.music_hunted = FALSE;
+
 	// not in combat
-	if (!self.incombat)
+	if (!self.incombat && !self.music_hunted)
 	{
 		// health regeneration
 		if (self.healthregen_finished < time)
