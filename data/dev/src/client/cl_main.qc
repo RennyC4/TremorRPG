@@ -852,6 +852,14 @@ float(string strCommand) CSQC_ConsoleCommand =
 
 float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 {
+	// Windows XInput digital thumb keys arrive Y-inverted (cl_gamepad.qc): remap before
+	// anything (menus, on-screen keyboard, binds) sees them. gp_orig_scanx remembers the
+	// engine key so gameplay can execute the remapped bind manually instead of letting
+	// the engine run the original inverted one.
+	float gp_orig_scanx = scanx;
+	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
+		scanx = Gamepad_RemapY(scanx);
+
 	// Shared on-screen keyboard (sui_keyboard.qc): modal controller text entry, plus the
 	// releases of keys it consumed, before chat / SUI / gameplay input.
 	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP || evtype == IE_FOCUS)
@@ -1055,6 +1063,12 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				if (Gamepad_UIKey(scanx, ui_active, player_menu))
 					return TRUE;
 
+				if (gp_orig_scanx != scanx)
+				{
+					if (bind != "")
+						Gamepad_ThumbDown(scanx, bind);
+					return TRUE; // engine would run the inverted original bind
+				}
 				return FALSE;
 			}
 			case IE_KEYUP:
@@ -1081,6 +1095,11 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				if (bind == "+button4")
 					button4 = FALSE;
 
+				if (gp_orig_scanx != scanx)
+				{
+					Gamepad_ThumbUp(scanx);
+					return TRUE;
+				}
 				return FALSE;
 			}
 			case IE_MOUSEDELTA:

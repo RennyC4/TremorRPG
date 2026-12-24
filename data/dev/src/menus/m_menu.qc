@@ -340,6 +340,7 @@ void() settings_minimap =
 var float autocvar_tremor_voicechat = 1;
 var float autocvar_tremor_voicechat_micamp = 1;
 var float autocvar_tremor_mic_alwayson = 0;
+var float autocvar_tremor_gamepad_inverty = 0; // cl_gamepad.qc reads this in csprogs
 float voice_toggle_finished; // click cooldown, like the Show Helmet checkbox (cl_hud.qc)
 float mic_toggle_finished;   // same, for the Mic Always On checkbox
 
@@ -373,6 +374,15 @@ void() settings_micalwayson =
 	else
 		localcmd("seta tremor_mic_alwayson 1\n");
 	localcmd("tr_voip_apply\n");
+	localsound("menu/menu_next.wav");
+};
+
+void() settings_gamepad_inverty =
+{
+	if (autocvar_tremor_gamepad_inverty != 0)
+		localcmd("seta tremor_gamepad_inverty 0\n");
+	else
+		localcmd("seta tremor_gamepad_inverty 1\n");
 	localsound("menu/menu_next.wav");
 };
 
@@ -932,6 +942,21 @@ void() settings_menu =
 
 	settings_slider_seta([xpos, ypos], [width, 28], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
 	ypos += 32;
+
+	// Invert left-stick Y (cl_gamepad.qc). Windows XInput thumb keys are corrected
+	// there by default; this is the player preference on top of that.
+	{
+		float inv_on = (autocvar_tremor_gamepad_inverty != 0);
+		float inv_hovered = sui_is_hovered("gamepad_inverty");
+		vector inv_box_color = inv_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
+		sui_fill([xpos, ypos + 2], [9, 9], inv_box_color, inv_on ? 1 : 0.9, 0);
+		sui_border_box([xpos, ypos + 2], [9, 9], 1, inv_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Invert Pad Y", '1 1 1', 1, 0);
+		sui_action_element([xpos, ypos], [width, 13], "gamepad_inverty", sui_noop);
+		if (sui_is_clicked("gamepad_inverty"))
+			settings_gamepad_inverty();
+		ypos += 16;
+	}
 
 	// Voice Chat on/off checkbox, modelled on the Show Helmet checkbox (cl_hud.qc):
 	// gold box when on, blue-grey when off. See settings_voicechat above.

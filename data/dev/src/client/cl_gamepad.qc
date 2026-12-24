@@ -20,9 +20,69 @@ const float GP_ORBIT_SPEED = 120;	// camera orbit, degrees per second at full ri
 const float GP_ORBIT_DEADZONE = 0.19;	// matches the engine's joyyawthreshold / joypitchthreshold default
 const float GP_EAT_MAX = 8;
 
+var float autocvar_tremor_gamepad_inverty = 0; // settings: invert left-stick Y (movement)
 float gp_lt_held;	// left trigger held: the hotbar 5-10 / menu shortcut layer is active
 float gp_eat[8];	// pad keys whose press we consumed. Their release is consumed too, so a bind's -command
 			// (e.g. -t_jump) is never sent without its +command, or the other way round
+
+// FTE's Windows XInput path generates the digital thumb-direction keys with Y inverted
+// (in_win.c: sThumbLY is positive UP, but LY < -16364 sets the LEFT_THUMB_UP bit; same for
+// the right stick). The analog axes are correct, and SDL (Linux) is correct, so only the
+// digital keys on Windows need swapping. tremor_gamepad_inverty flips it back for players
+// who prefer inverted movement. A player who already worked around it by swapping the
+// gp_lthumb_up/down binds themselves is detected and left alone (no double inversion).
+string gp_thumb_held[2]; // manual +command currently held for remapped thumb up/down
+
+float() Gamepad_SwapY =
+{
+	float swap;
+	swap = (cvar_string("sys_platform") == "Win");
+	if (autocvar_tremor_gamepad_inverty)
+		swap = !swap;
+	if (getkeybind(K_GP_LTHUMB_UP) == "+back")
+	{
+		if (getkeybind(K_GP_LTHUMB_DOWN) == "+forward")
+			swap = FALSE; // binds already swapped by hand
+	}
+	return swap;
+};
+
+float(float scanx) Gamepad_RemapY =
+{
+	if (!Gamepad_SwapY())
+		return scanx;
+	if (scanx == K_GP_LTHUMB_UP)
+		return K_GP_LTHUMB_DOWN;
+	if (scanx == K_GP_LTHUMB_DOWN)
+		return K_GP_LTHUMB_UP;
+	if (scanx == K_GP_RTHUMB_UP)
+		return K_GP_RTHUMB_DOWN;
+	if (scanx == K_GP_RTHUMB_DOWN)
+		return K_GP_RTHUMB_UP;
+	return scanx;
+};
+
+// Execute/release the bind of a remapped thumb key ourselves (returning FALSE would run
+// the engine bind of the ORIGINAL, inverted key). +commands typed via localcmd are the
+// engine's continuous-down form; the matching -command clears them.
+void(float scanx, string bind) Gamepad_ThumbDown =
+{
+	float slot;
+	slot = (scanx == K_GP_LTHUMB_DOWN || scanx == K_GP_RTHUMB_DOWN) ? 1 : 0;
+	gp_thumb_held[slot] = bind;
+	localcmd(strcat(bind, "\n"));
+};
+
+void(float scanx) Gamepad_ThumbUp =
+{
+	float slot;
+	string bind;
+	slot = (scanx == K_GP_LTHUMB_DOWN || scanx == K_GP_RTHUMB_DOWN) ? 1 : 0;
+	bind = gp_thumb_held[slot];
+	gp_thumb_held[slot] = "";
+	if (substring(bind, 0, 1) == "+")
+		localcmd(strcat("-", substring(bind, 1, strlen(bind) - 1), "\n"));
+};
 
 // K_GP_DPAD_UP (816) .. K_GP_RTHUMB_RIGHT (839): every controller button, including the stick directions
 float(float scanx) Gamepad_IsKey =
@@ -76,6 +136,8 @@ void() Gamepad_Reset =
 	gp_lt_held = FALSE;
 	for (i = 0; i < GP_EAT_MAX; i++)
 		gp_eat[i] = 0;
+	Gamepad_ThumbUp(K_GP_LTHUMB_UP); // focus lost: never leave manual movement held
+	Gamepad_ThumbUp(K_GP_LTHUMB_DOWN);
 };
 
 // LT layer: what each button does while the left trigger is held. These mirror the keyboard
