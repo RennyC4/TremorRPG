@@ -1483,7 +1483,7 @@ void() TF_Dogs =
 			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 			string mdl = "models/dog_shiba.glb";
 			if (i == 1) mdl = "models/dog_husky.glb";
-			if (i >= 3) mdl = "models/cat.glb"; // Quaternius CC0 cat
+			if (i >= 3) mdl = "models/cat.glb"; // Maine Coon, Grab3D CC0
 			precache_model(mdl);
 			setmodel(e, mdl);
 			e.scale = 1;
@@ -1494,12 +1494,6 @@ void() TF_Dogs =
 			e.tf_fr_idle = frameforname(e.modelindex, "Idle");
 			e.tf_fr_sit = frameforname(e.modelindex, "Eating");
 			e.tf_fr_run = frameforname(e.modelindex, "Walk");
-			if (i >= 3)
-			{
-				e.tf_fr_idle = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Idle");
-				e.tf_fr_sit = e.tf_fr_idle;
-				e.tf_fr_run = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Walk");
-			}
 			e.tf_nextprobe = time + i * 0.007; // stagger probes
 			e.tf_nextpose = time + i * 0.004; // stagger poses
 			e.frame = e.tf_fr_idle;
@@ -1590,7 +1584,7 @@ void() TF_Dogs =
 			TF_Reground(e, 12, 30); // paused dogs/cats must not stay sunk
 			float clipfr = e.tf_fr_idle;
 			if (i == 2)
-				clipfr = e.tf_fr_sit; // Eating (cats: idle, set at spawn)
+				clipfr = e.tf_fr_sit; // Eating (dogs + cats)
 			if (e.frame != clipfr)
 			{
 				e.frame = clipfr;
