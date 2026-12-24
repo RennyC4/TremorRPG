@@ -274,8 +274,13 @@ entity() Guard_FindEnemy =
 	if (!self.guard_zone)
 		self.guard_anchor = self.origin; // the fight starts here
 
-	for (m = find(world, classname, "monster"); m; m = find(m, classname, "monster"))
+	// findradius (area grid), not find(classname): that rescans all
+	// ~8k edicts per guard scan. Radius covers both response ranges;
+	// the per-monster checks below still decide.
+	for (m = findradius(self.origin, max(self.sight_range, GUARD_TOWN_RESPONSE)); m; m = m.chain)
 	{
+		if (m.classname != "monster")
+			continue;
 		if (!Guard_ValidEnemy(m))
 			continue;
 		if (m == self.guard_ignore && self.guard_ignore_finished > time)
@@ -1060,13 +1065,14 @@ void() ally_ai_think =
 	// Nested ifs: && doesn't short-circuit here, so a guard with an enemy used to scan the players anyway
 	if (!self.enemy)
 	{
-		if (!AI_PlayerNearby(max(AI_WAKE_DIST, self.sight_range)))
+		float nearest = AI_NearestPlayerDist();
+		if (nearest > max(AI_WAKE_DIST, self.sight_range))
 		{
 			self.ai_mode = AI_IDLE;
 			self.anistate = ANISTATE_NONE;
 			Ally_SendFlags(FALSE);
 			NPC_CommitState(self);
-			self.nextthink = time + 1 + random() * 0.5;
+			self.nextthink = time + AI_SleepInterval(nearest);
 			return;
 		}
 	}

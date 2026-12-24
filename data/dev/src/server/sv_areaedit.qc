@@ -55,7 +55,7 @@
 // Flood limit is separate from Place* (.area_next, 0.15s).
 
 #define AREA_FILES 7
-#define AREA_MAX 512 // ~71 ents in the current files; each record is ~16 globals, keep the table lean
+#define AREA_MAX 16384 // seed .ent files total ~8k ents (trees alone 6172); cap must cover all or editor registration silently drops the rest
 #define AREA_CHUNK 16
 // FTE reliable/backbuf messages are capped at ~1024-1200 bytes including
 // the QW svcfte_cgamepacket wrapper. Keep every list packet under 1000
@@ -110,8 +110,12 @@ typedef struct
 	float readonly;	// set_prop
 } area_rec_t;
 
-static area_rec_t area_recs[AREA_MAX];
+// Memalloc'd, NOT a static array: 16384 records as globals blew
+// -max_globals (259556) and Jeremy's fteqcc.ini only raises
+// -max_strings. Allocated once on first register (CSAddon lesson).
+static area_rec_t *area_recs;
 static float area_count;
+static float area_max_warned;
 static float area_next_id; // 0 until first register, then >= 1
 static float area_rev;
 
@@ -322,9 +326,17 @@ void(float file_id, entity e, float start, float end, string data) AreaEdit_Regi
 		print("Area: refusing record with out-of-bounds block span\n");
 		return;
 	}
+	if (!area_recs)
+		area_recs = memalloc(sizeof(area_rec_t) * AREA_MAX);
+	if (!area_recs)
+		return; // spawning never depends on registration
 	if (area_count >= AREA_MAX)
 	{
-		print("Area: AREA_MAX reached, extra .ent entities are not editable\n");
+		if (!area_max_warned)
+		{
+			area_max_warned = TRUE;
+			print("Area: AREA_MAX reached, extra .ent entities are not editable\n");
+		}
 		return;
 	}
 	if (area_next_id < 1)

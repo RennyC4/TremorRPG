@@ -1535,17 +1535,66 @@ void() monster_ai_update_state =
         Monster_GiveUpTarget();
 };
 
+// Player origins, cached for 0.5s. find(classname,"player") rescans
+// every edict (~8k now the .ent loader spawns the whole world), and
+// every sleeping monster/guard called it each wake check:
+// ~473 monsters / 1.25s x 8k edicts = ~3M classname compares/sec.
+// Players move <=300u/s, so 0.5s-stale origins (<=150u) are well
+// inside the wake margins (sight_range + 500).
+#define AI_PLAYER_CACHE_MAX 32
+static vector ai_player_org[AI_PLAYER_CACHE_MAX];
+static float ai_player_n;
+static float ai_player_cache_time;
+
+void() AI_RefreshPlayerCache =
+{
+	if (time < ai_player_cache_time)
+		return;
+	ai_player_cache_time = time + 0.5;
+	ai_player_n = 0;
+	for (entity p = world; (p = find(p, classname, "player")); )
+	{
+		if (ai_player_n >= AI_PLAYER_CACHE_MAX)
+			break;
+		ai_player_org[ai_player_n] = p.origin;
+		ai_player_n++;
+	}
+};
+
+// Distance to the nearest player (cached origins), 1000000000 if none
+float() AI_NearestPlayerDist =
+{
+	AI_RefreshPlayerCache();
+	float best = 1000000000;
+	float i;
+	for (i = 0; i < ai_player_n; i++)
+	{
+		vector d = ai_player_org[i] - self.origin;
+		float dd = d * d;
+		if (dd < best)
+			best = dd;
+	}
+	if (best >= 1000000000)
+		return 1000000000;
+	return sqrt(best);
+};
+
 // Is any logged in player within 'dist' of self?
 float(float dist) AI_PlayerNearby =
 {
-	vector d;
-	for (entity p = world; (p = find(p, classname, "player")); )
-	{
-		d = p.origin - self.origin;
-		if ((d * d) <= dist * dist)
-			return TRUE;
-	}
-	return FALSE;
+	return AI_NearestPlayerDist() <= dist;
+};
+
+// Sleep interval by nearest-player distance: far monsters wake-check
+// rarely (a sprinting player needs ~13s to cover 8000->1600), near
+// ones keep the old ~1s responsiveness. No behaviour change in range.
+float(float nearest) AI_SleepInterval =
+{
+	if (nearest > 8000)
+		return 4 + random();
+	if (nearest > 4000)
+		return 2 + random() * 0.5;
+	return 1 + random() * 0.5;
 };
 
 #define AI_WAKE_DIST 3000 // allies (guards) with no player this close sleep (no movement, no network updates)
@@ -1582,7 +1631,8 @@ void() monster_ai_think =
 	{
 		if (self.ai_mode == AI_IDLE || self.ai_mode == AI_PATROL)
 		{
-			if (!AI_PlayerNearby(max(MONSTER_WAKE_DIST, self.sight_range + 500)))
+			float nearest = AI_NearestPlayerDist();
+			if (nearest > max(MONSTER_WAKE_DIST, self.sight_range + 500))
 			{
 				if (!Monster_InDungeon())
 					self.health = self.max_health; // what idle regeneration would get to anyway (overworld only; dungeon damage sticks)
@@ -1590,7 +1640,7 @@ void() monster_ai_think =
 				self.anistate = ANISTATE_NONE;
 				Monster_SendFlags(FALSE);
 				NPC_CommitState(self);
-				self.nextthink = time + 1 + random() * 0.5;
+				self.nextthink = time + (Monster_InDungeon() ? 1 + random() * 0.5 : AI_SleepInterval(nearest));
 				return;
 			}
 		}

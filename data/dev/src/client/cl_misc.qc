@@ -494,6 +494,8 @@ float(void) ResNode_PreDraw =
 {
 	if (!self.modelindex || self.rn_state == RN_HIDDEN)
 		return PREDRAW_NEXT;
+	if (Net_FadeFactor(self, NET_CLASS_SCENERY) <= 0)
+		return PREDRAW_NEXT; // past cull edge: skip anim/fade work
 
 	float e = time - self.rn_time0;
 	if (e < 0)
@@ -527,6 +529,8 @@ float(void) ResNode_PreDraw =
 
 float(void) Decor_PreDraw =
 {
+	if (Net_FadeFactor(self, NET_CLASS_SCENERY) <= 0)
+		return PREDRAW_NEXT; // past cull edge: skip anim/fade work
 	float spd = fabs(self.decor_speed);
 	float range = self.decor_last - self.decor_first + 1;
 	float e = time - self.decor_time0;

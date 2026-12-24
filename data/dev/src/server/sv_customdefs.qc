@@ -154,6 +154,18 @@ float() Net_CustomizeInRange =
 	return Net_InRangeScenery(other);
 };
 
+// Rock props (set_prop bsps/rocks1.bsp, ~770 of them): engine-networked
+// with only the terrain _culldistance 16384 before, so ~130 BSP entities
+// were sent/drawn around town. Cull at 2x the scenery distance (8000
+// default): engine entities can't fade, so keep the pop twice as far
+// as fading CSQC scenery, still half the old radius (~1/4 the count).
+float() Net_CustomizePropInRange =
+{
+	if (net_scenery_dist <= 0)
+		return TRUE;
+	return Net_InRangeDist(other, net_scenery_dist * 2);
+};
+
 // Distance culling for a regular (non-CSQC) entity such as a dropped item.
 // The compiler flags customizeentityforclient as deprecated (F326) because CSQC entities should use
 // SendEntity instead, which the CSQC entities here do. For plain engine entities (loot chests, ore,
@@ -163,6 +175,10 @@ float() Net_CustomizeInRange =
 void(entity e) Net_CullByDistance =
 {
 	e.customizeentityforclient = Net_CustomizeInRange;
+};
+void(entity e) Net_CullPropByDistance =
+{
+	e.customizeentityforclient = Net_CustomizePropInRange;
 };
 #pragma warning enable F326
 

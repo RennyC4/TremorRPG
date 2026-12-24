@@ -13,6 +13,10 @@ void() set_prop =
     // guarantee the edict bbox (Heightmap_EdictInFatPVS culls on it) is
     // placed, so a set_prop could exist yet never be networked/drawn.
     setorigin(self, self.origin);
+    // Small rock props get a distance cull; buildings/vistas/towns keep
+    // the engine terrain cull so landmarks stay visible (sv_customdefs.qc).
+    if (self.model == "bsps/rocks1.bsp")
+        Net_CullPropByDistance(self);
     setprop_count++;
     if (self.model == "bsps/windmill.bsp") setprop_has_windmill = 1;
     if (self.model == "bsps/aetherion.bsp") setprop_has_aetherion = 1;
