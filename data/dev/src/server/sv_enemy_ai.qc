@@ -292,7 +292,16 @@ float(entity e, vector pos) Monster_CanStepTo =
     if (trace_startsolid && trace_ent != world)
         tracebox(pos + '0 0 18', e.mins, e.maxs, pos - '0 0 48', MOVE_NOMONSTERS, e);
     if (trace_startsolid)
-        return TRUE; // the box already touches the floor (uphill side of a slope)
+    {
+        // The box already touches the floor (uphill side of a slope) - or
+        // the destination hull is inside a wall/rock, which also reports
+        // startsolid and used to accept the step, embedding the monster
+        // in geometry (Warden-in-the-wall report 2026-12-23). Floor
+        // contact only touches the bottom of the box: a hull raised by
+        // the step height is clear of the floor but still inside a wall.
+        tracebox(pos + '0 0 18', e.mins, e.maxs, pos + '0 0 18', MOVE_NOMONSTERS, e);
+        return !trace_startsolid;
+    }
     if (trace_fraction >= 1)
     {
         // No floor in reach: normally a ledge / hole. But if this monster is currently perched on
@@ -426,7 +435,7 @@ float() monster_ai_move =
     float moved = FALSE;
 
     tracebox(self.origin, self.mins, self.maxs, newpos, 0, self);
-    if (trace_fraction == 1)
+    if (trace_fraction == 1 && !trace_startsolid)
         moved = TRUE;
     if (moved)
     {
@@ -454,7 +463,7 @@ float() monster_ai_move =
         float step_up = (self.waterlevel >= 2) ? 32 : 18;
         vector step_pos = self.origin + [0, 0, step_up];
         tracebox(step_pos, self.mins, self.maxs, step_pos + dir * move_dist, 0, self);
-        if (trace_fraction == 1)
+        if (trace_fraction == 1 && !trace_startsolid)
         {
             if (Monster_CanStepTo(self, step_pos + dir * move_dist))
             {
@@ -472,7 +481,7 @@ float() monster_ai_move =
             vector slide_pos = self.origin + slide_dir * move_dist;
             tracebox(self.origin, self.mins, self.maxs, slide_pos, 0, self);
 
-            if (trace_fraction == 1)
+            if (trace_fraction == 1 && !trace_startsolid)
             {
                 if (Monster_CanStepTo(self, slide_pos))
                 {
