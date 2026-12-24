@@ -41,6 +41,10 @@ float chat_input_scroll; // first character shown when the line is wider than th
 float chat_input_type; // CHATTYPE_* the line goes to
 string chat_input_target; // whisper target for CHATTYPE_WHISPER, strzoned
 float chat_input_opened; // time the box opened (see ChatInput_InputEvent)
+float chat_pending_type; // queued open for when a menu finishes closing (0 = none)
+string chat_pending_target; // strzoned
+string chat_pending_text; // strzoned
+float chat_pending_until; // give up if the menu never closes
 
 float chat_sticky_type; // channel the box opens on, 0 = Say
 string chat_sticky_target; // strzoned
@@ -227,16 +231,38 @@ void(string t) ChatInput_Replace =
 
 void(float ctype, string target, string t) ChatInput_Open =
 {
-	if (chat_input_active)
-		return;
 	if (!ChatInput_Allowed())
 		return;
 
+	// Already open (e.g. right-click Whisper while typing): retarget the box
+	// instead of silently doing nothing; typed text is kept unless t replaces it
+	if (!chat_input_active)
+		ChatInput_SetText(t);
+	else if (t != "")
+		ChatInput_SetText(t);
 	chat_input_active = TRUE;
 	chat_input_opened = time;
 	chat_hist_pos = -1;
 	ChatInput_SetType(ctype, target);
-	ChatInput_SetText(t);
+};
+
+// Open once menus have closed. The friends-list Whisper button sends
+// ShutDownMenus to the server, but STAT_MENU only clears when the stat
+// replicates back -- calling ChatInput_Open in the same frame always saw
+// MENU_SOCIAL and silently refused, so Whisper appeared to do nothing.
+void(float ctype, string target, string t) ChatInput_OpenAfterMenus =
+{
+	if (ChatInput_Allowed())
+	{
+		ChatInput_Open(ctype, target, t);
+		return;
+	}
+	if (!getstatf(STAT_LOGGEDIN))
+		return;
+	chat_pending_type = ctype;
+	chat_pending_target = Chat_SetStr(chat_pending_target, target);
+	chat_pending_text = Chat_SetStr(chat_pending_text, t);
+	chat_pending_until = time + 5;
 };
 
 void() ChatInput_Close =
@@ -876,6 +902,34 @@ void() ChatInput_BeginFrame =
 {
 	float ch;
 	float scan;
+	float ptype;
+	string ptarget;
+	string ptext;
+
+	// Queued open (friends-list Whisper): fire as soon as the menu stat clears
+	if (chat_pending_type)
+	{
+		if (!getstatf(STAT_LOGGEDIN) || time > chat_pending_until)
+		{
+			chat_pending_type = 0;
+			chat_pending_target = Chat_SetStr(chat_pending_target, "");
+			chat_pending_text = Chat_SetStr(chat_pending_text, "");
+		}
+		else if (ChatInput_Allowed())
+		{
+			ptype = chat_pending_type;
+			ptarget = chat_pending_target;
+			ptext = chat_pending_text;
+			chat_pending_type = 0;
+			chat_pending_target = "";
+			chat_pending_text = "";
+			ChatInput_Open(ptype, ptarget, ptext);
+			if (ptarget != "")
+				strunzone(ptarget);
+			if (ptext != "")
+				strunzone(ptext);
+		}
+	}
 
 	if (!chat_input_active)
 		SuiKeyboard_CloseTarget("chat_input"); // never leave the overlay up for a closed box

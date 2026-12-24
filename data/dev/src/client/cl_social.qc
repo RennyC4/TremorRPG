@@ -966,9 +966,11 @@ void(vector wsize) Social_DrawFriendMenu =
 	{
 		if (my_button("soc_frmenu_whisper", [pad, y], bsize, "Whisper", ""))
 		{
-			// The chat box lives on the game view, like the right-click menu's Whisper
+			// The chat box lives on the game view, like the right-click menu's Whisper.
+			// Queued: STAT_MENU is still MENU_SOCIAL this frame (ShutDownMenus is a
+			// server round-trip), so a direct open was silently refused.
 			sendevent("ShutDownMenus", "");
-			ChatInput_Open(CHATTYPE_WHISPER, social_friend_menu_name, "");
+			ChatInput_OpenAfterMenus(CHATTYPE_WHISPER, social_friend_menu_name, "");
 			social_friend_menu_open = FALSE;
 		}
 	}
