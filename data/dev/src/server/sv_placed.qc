@@ -87,6 +87,8 @@
 // id 9 (set_prop) is deliberately not placeable live: set_prop spawns BSP
 // sub-entities with no parent link, so move/delete would orphan children.
 // It stays available as a local map-list insert + export in the editor.
+// id 32 (func_bob) is likewise map-only: its brush geometry lives in
+// the .map, so it is a local map-list insert + export, never placed live.
 struct
 {
 	string label;
@@ -158,6 +160,8 @@ struct
 		"\"classname\" \"info_teleport_destination\"\n\"targetname\" \"tp1\"\n"},
 	{"Teleport trigger", "trigger_teleport",
 		"\"classname\" \"trigger_teleport\"\n\"target\" \"tp1\"\n\"spawnflags\" \"0\"\n"},
+	{"func_bob (brush platform)", "func_bob",
+		"\"classname\" \"func_bob\"\n\"angle\" \"-1\"\n\"height\" \"32\"\n\"count\" \"4\"\n"},
 };
 
 typedef struct
@@ -188,8 +192,8 @@ float(float tmpl) Placed_TemplateOk =
 		return FALSE;
 	if (tmpl >= placed_templates.length)
 		return FALSE;
-	if (tmpl == 9)
-		return FALSE; // set_prop: local insert/export only (see header)
+	if (tmpl == 9 || tmpl == 32)
+		return FALSE; // set_prop/func_bob: local insert/export only (see header)
 	return TRUE;
 };
 

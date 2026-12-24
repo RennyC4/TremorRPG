@@ -390,3 +390,294 @@ void() func_rotate =
 	else
 		self.rotate_state = ROTATE_CLOSED;
 };
+
+//
+// func_bob - brush entity that gently bobs back and forth (progs_dump,
+// adapted from Arcane Dimensions; Jeremy, 2026-12-24). Smooth sine
+// motion on a MOVETYPE_PUSH pusher, so a player standing on it is
+// carried. Works as a map brush entity (dungeons), as a set_prop BSP
+// child (overworld buildings), or with a model key naming a .bsp.
+//
+// Map keys (progs_dump compatible):
+//   angle    direction of travel: -1 = up (default when absent/0),
+//            -2 = down, 360 = east (+x), other values = yaw in degrees
+//            for horizontal travel. Use 360, not 0, for east.
+//   height   peak displacement from the placed position, in units
+//            (default 4; total travel is 2 * height)
+//   count    seconds for one full back-and-forth cycle
+//            (default 2, minimum 1)
+//   delay    starting delay in seconds before motion begins
+//            (default 0; -1 = random phase, to desync neighbours)
+//   waitmin  speed-up scale (progs_dump default 1)
+//   waitmin2 slow-down scale (progs_dump default 0.75); when waitmin
+//            is set, waitmin2/waitmin shapes the sine (see below)
+//   spawnflags 4 = NONSOLID (decor only, carries nobody)
+// Tremor aliases / extras:
+//   speed    alias for count (cycle period in seconds), used only
+//            when count is not set
+//   phase    starting point in the cycle, 0..1 (0 = placed position
+//            moving toward +height, 0.25 = peak, 0.5 = placed moving
+//            back, 0.75 = trough)
+//   axis     "x", "y" or "z": travel axis, overrides angle
+//   start_off 1 = start stopped; trigger it (targetname) to toggle
+//   spawnflags 1 = START_OFF (same as start_off 1)
+//
+// Example (floating platform, +/-32u, 4s cycle):
+//   { "classname" "func_bob" "angle" "-1" "height" "32" "count" "4" }
+//
+// Blocked behaviour: no crush damage, ever (same rule as func_rotate
+// doors). The sine phase runs on absolute time and the velocity has
+// a correction term toward the sine path, so a body blocking the
+// brush just stalls it briefly and it eases back onto its path -
+// no drift, no snap, no trap.
+//
+.float height;
+.float phase;
+.float waitmin;
+.float waitmin2;
+.float start_off;
+.string axis;
+.vector bob_base;	// placed origin (centre of the oscillation)
+.vector bob_dir;	// unit travel direction
+.float bob_period;	// seconds per cycle
+.float bob_amp;		// peak displacement (= height)
+.float bob_t0;		// time the current run started (phase origin)
+.float bob_phase0;	// phase at bob_t0, in cycles
+.float bob_on;		// currently bobbing
+.float bob_shape;	// sine shaping exponent (1 = pure sine)
+
+#define FUNC_BOB_START_OFF 1
+#define FUNC_BOB_NONSOLID  4
+#define FUNC_BOB_TICK      0.05
+
+// Shaped sine: sign(s) * |s|^shape. shape < 1 dwells near the
+// extremes, shape > 1 dwells near the centre. Pure sine at 1.
+float(float s) func_bob_shape_sin =
+{
+	if (self.bob_shape == 1)
+		return s;
+	if (s >= 0)
+		return pow(s, self.bob_shape);
+	return -pow(-s, self.bob_shape);
+};
+
+// Current cycle phase in radians, from absolute time so multiple
+// bobbers with the same keys stay in sync and blocking cannot
+// accumulate drift.
+float() func_bob_phase_rad =
+{
+	local float cycles;
+	cycles = self.bob_phase0 + (time - self.bob_t0) / self.bob_period;
+	return cycles * 6.2831853;
+};
+
+// Set velocity for right now: sine derivative plus a correction
+// toward where the sine path says the brush should be. The
+// correction is what recovers position after a block (pusher
+// physics rolls the move back, so without it the brush would
+// keep a permanent offset from its path).
+void() func_bob_set_velocity =
+{
+	local float rad, s, c, omega, shaped, dshaped;
+	local vector target, vel;
+
+	rad = func_bob_phase_rad();
+	s = sin(rad);
+	c = cos(rad);
+	omega = 6.2831853 / self.bob_period;
+	shaped = func_bob_shape_sin(s);
+	// d/dt shaped(sin(rad)) = shape * |s|^(shape-1) * c * omega;
+	// at s=0 with shape<1 that spikes, so clamp the factor.
+	dshaped = c * omega;
+	if (self.bob_shape != 1)
+	{
+		local float f;
+		f = self.bob_shape * pow(fabs(s) + 0.05, self.bob_shape - 1);
+		if (f > 3)
+			f = 3;
+		dshaped = dshaped * f;
+	}
+	target = self.bob_base + self.bob_dir * (self.bob_amp * shaped);
+	vel = self.bob_dir * (self.bob_amp * dshaped) + (target - self.origin) * 2;
+	// Cap correction speed so recovery after a long block is an
+	// ease, not a launch (and a rider is never flung).
+	if (vlen(vel) > self.bob_amp * omega * 2 + 64)
+		vel = normalize(vel) * (self.bob_amp * omega * 2 + 64);
+	self.velocity = vel;
+};
+
+void() func_bob_think =
+{
+	if (!self.bob_on)
+		return;
+	func_bob_set_velocity();
+	self.think = func_bob_think;
+	self.nextthink = self.ltime + FUNC_BOB_TICK;
+};
+
+// Pusher blocked: ltime (and therefore think) can freeze while
+// blocked, so refresh velocity here too - the sine reverses on
+// schedule and frees the blocker instead of squeezing forever.
+// No damage: bobbing geometry is never a crush weapon.
+void() func_bob_blocked =
+{
+	if (self.bob_on)
+		func_bob_set_velocity();
+};
+
+void() func_bob_start =
+{
+	self.bob_on = TRUE;
+	self.bob_t0 = time;
+	func_bob_set_velocity();
+	self.think = func_bob_think;
+	self.nextthink = self.ltime + FUNC_BOB_TICK;
+};
+
+void() func_bob_use =
+{
+	if (self.bob_on)
+	{
+		// Freeze where it is; remember the phase so toggling
+		// back on resumes the cycle instead of jumping.
+		self.bob_phase0 = self.bob_phase0 +
+			(time - self.bob_t0) / self.bob_period;
+		self.bob_on = FALSE;
+		self.velocity = '0 0 0';
+		self.think = func_rotate_noop;
+		self.nextthink = 0;
+	}
+	else
+		func_bob_start();
+};
+
+void() func_bob =
+{
+	local float dir_yaw, is_child, is_engine_brush;
+
+	if (!self.model)
+	{
+		dprint("func_bob: missing brush model\n");
+		remove(self);
+		return;
+	}
+
+	// Period: count (progs_dump), else speed alias, else 2s.
+	self.bob_period = self.count;
+	if (self.bob_period == 0)
+		self.bob_period = self.speed;
+	if (self.bob_period == 0)
+		self.bob_period = 2;
+	if (self.bob_period < 1)
+		self.bob_period = 1; // progs_dump minimum cycle
+
+	self.bob_amp = self.height;
+	if (self.bob_amp == 0)
+		self.bob_amp = 4; // progs_dump default intensity
+	if (self.bob_amp < 0)
+		self.bob_amp = -self.bob_amp;
+
+	// Sine shaping from waitmin/waitmin2, only when the mapper
+	// actually set waitmin (unset = pure sine, the Tremor default).
+	self.bob_shape = 1;
+	if (self.waitmin > 0)
+	{
+		local float w2;
+		w2 = self.waitmin2;
+		if (w2 == 0)
+			w2 = 0.75; // progs_dump default
+		self.bob_shape = w2 / self.waitmin;
+		if (self.bob_shape < 0.4)
+			self.bob_shape = 0.4;
+		if (self.bob_shape > 2.5)
+			self.bob_shape = 2.5;
+	}
+
+	// Travel direction. Three spawn paths feed angle differently:
+	// engine map load maps "angle" to angles_y (.angle stays 0, model
+	// is an inline "*n"); set_prop children get .angle as written and
+	// angles_y = angle + the building's yaw (model rewritten to
+	// "*n:bsps/<building>.bsp"); .ent/placed spawns set both fields
+	// exactly as written. The model name tells the paths apart.
+	is_child = (strstrofs(self.model, ":", 0) >= 0);
+	is_engine_brush = (substring(self.model, 0, 1) == "*" && !is_child);
+	self.bob_dir = '0 0 1'; // default: up/down
+	if (self.axis == "x")
+		self.bob_dir = '1 0 0';
+	else if (self.axis == "y")
+		self.bob_dir = '0 1 0';
+	else if (self.axis == "z")
+		self.bob_dir = '0 0 1';
+	else if (self.angle == -1)
+		self.bob_dir = '0 0 1';
+	else if (self.angle == -2)
+		self.bob_dir = '0 0 -1';
+	else if (self.angle != 0)
+	{
+		// Horizontal: a set_prop child's bob direction rotates with
+		// its building (angles_y already includes that yaw); other
+		// spawns use the angle key itself.
+		dir_yaw = is_child ? self.angles_y : self.angle;
+		self.bob_dir = [cos(deg2rad(dir_yaw)), sin(deg2rad(dir_yaw)), 0];
+	}
+	else if (is_engine_brush && self.angles_y == -1)
+	{
+		self.bob_dir = '0 0 1';
+		self.angles_y = 0;
+	}
+	else if (is_engine_brush && self.angles_y == -2)
+	{
+		self.bob_dir = '0 0 -1';
+		self.angles_y = 0;
+	}
+	else if (is_engine_brush && self.angles_y != 0)
+	{
+		// Engine-loaded horizontal angle (angles_y is the direction,
+		// not a brush rotation - same convention as func_door).
+		dir_yaw = self.angles_y;
+		self.bob_dir = [cos(deg2rad(dir_yaw)), sin(deg2rad(dir_yaw)), 0];
+		self.angles_y = 0;
+	}
+	// Brush orientation for set_prop children: angles_y had the
+	// direction angle folded in; remove it, keeping building yaw.
+	// Other spawns keep angles_y as their brush orientation.
+	if (is_child && self.angle != 0)
+		self.angles_y -= self.angle;
+
+	setmodel(self, self.model);
+	if (self.spawnflags & FUNC_BOB_NONSOLID)
+		self.solid = SOLID_NOT;
+	else
+		self.solid = SOLID_BSP;
+	self.movetype = MOVETYPE_PUSH;
+	self.bob_base = self.origin;
+
+	// Starting phase: explicit phase key, else random for delay -1.
+	self.bob_phase0 = self.phase;
+	if (self.delay == -1)
+		self.bob_phase0 += random();
+	// Sit on the sine path from the first frame (phase 0 = base).
+	setorigin(self, self.bob_base +
+		self.bob_dir * (self.bob_amp *
+			func_bob_shape_sin(sin(self.bob_phase0 * 6.2831853))));
+
+	self.use = func_bob_use;
+	self.blocked = func_bob_blocked;
+
+	if ((self.spawnflags & FUNC_BOB_START_OFF) || self.start_off)
+	{
+		self.bob_on = FALSE;
+		self.velocity = '0 0 0';
+		return;
+	}
+	if (self.delay > 0)
+	{
+		// progs_dump starting delay: sit still, then start.
+		self.bob_on = FALSE;
+		self.velocity = '0 0 0';
+		self.think = func_bob_start;
+		self.nextthink = self.ltime + self.delay;
+		return;
+	}
+	func_bob_start();
+};

@@ -439,6 +439,7 @@ struct
 	{"set_chest",			"models/treasure_chest.glb",	'1 0.8 0',	'-22 -16 0',	'22 16 32'},
 	{"set_bonfire",			"models/bonfire.glb",		'1 0.5 0',	'-16 -16 0',	'16 16 80'},
 	{"set_prop",			0,				'0.6 0.3 1',	'-32 -32 0',	'32 32 64'},
+	{"func_bob",			0,				'0 0.8 0.8',	'-32 -32 0',	'32 32 32'}, //brush entity: bobbing platform (sv_funcs.qc)
 	{"misc_tree",			"models/tree.glb",		'0 0.7 0',	'-16 -16 0',	'16 16 100'},
 	{"misc_tree2",			"models/tree2.glb",		'0.4 0.6 0.2',	'-12 -12 0',	'12 12 100'},
 	{"misc_ore_copper",		"models/ore_copper.glb",	'0.8 0.5 0.2',	'-16 -16 0',	'16 16 48'},
@@ -605,6 +606,7 @@ struct
 	{"Ceiling chain",		"classname misc_model model models/chainceil.glb angle 0"},
 	{"Teleport destination",	"classname info_teleport_destination targetname tp1 angle 0"},
 	{"Teleport trigger",		"classname trigger_teleport target tp1 spawnflags 0 angle 0"},
+	{"func_bob (brush platform)",	"classname func_bob angle -1 height 32 count 4"}, //id 32: map-list insert only, like set_prop (brush geometry lives in the .map)
 };
 
 //undo/redo: snapshot = reforment() text of the entity, "" = slot empty/deleted
@@ -877,6 +879,12 @@ float(string key) ee_numeric_key =
 	if (key == "frame") return TRUE;
 	if (key == "wait") return TRUE;
 	if (key == "delay") return TRUE;
+	if (key == "height") return TRUE; //func_bob
+	if (key == "count") return TRUE;
+	if (key == "phase") return TRUE;
+	if (key == "waitmin") return TRUE;
+	if (key == "waitmin2") return TRUE;
+	if (key == "start_off") return TRUE;
 	return FALSE;
 };
 
@@ -2201,7 +2209,7 @@ void(int tmpl, vector o, vector t) ee_palette_pick =
 	ee_ensure_tempent();
 	if (editfieldtype)
 		ee_finish_edit();
-	if (tmpl == 9)
+	if (tmpl == 9 || tmpl == 32) //set_prop / func_bob: brush entities, local insert only
 	{
 		ee_insert_template(tmpl, o, t);
 		return;
@@ -4441,7 +4449,7 @@ void() ee_prefabs_load =
 			ang = [stof(argv(6)), stof(argv(7)), stof(argv(8))];
 			//validate like the server batch check: a bad tmpl/src or
 			//huge rel/ang would refuse the whole stamp at click time
-			if (tmpl < 0 || tmpl >= ee_templates.length || tmpl == 9 || src <= 0)
+			if (tmpl < 0 || tmpl >= ee_templates.length || tmpl == 9 || tmpl == 32 || src <= 0)
 			{
 				skipped++;
 				continue;
