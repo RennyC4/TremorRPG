@@ -2103,19 +2103,19 @@ respawn_finished "1800"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "-24484 -20790 722"
+origin "-24676 -21110 721"
 angles "0 106 0"
 }
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "-24674 -20681 641"
+origin "-24866 -21001 697"
 angles "0 224 0"
 }
 {
 classname "misc_model"
 model "models/chair1.glb"
-origin "-24553 -20645 653"
+origin "-24745 -20965 689"
 angles "0 214 0"
 }
 {

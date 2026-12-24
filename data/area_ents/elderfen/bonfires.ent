@@ -20,21 +20,21 @@ angles "0 -59 0"
 // Sunken Reach house camp
 {
 "classname" "set_bonfire"
-"origin" "16600 -1400 130"
+"origin" "16520 -1350 176"
 "angles" "0 0 0"
 }
 
 // Verdant Highlands (rare overworld)
 {
 classname "set_bonfire"
-origin "-19422 16433 122"
+origin "-19422 16385 122"
 angles "0 0 0"
 }
 
 // Frostfall Alps (rare overworld)
 {
 classname "set_bonfire"
-origin "18727 17194 555"
+origin "18780 17194 558"
 angles "0 0 0"
 }
 
@@ -55,7 +55,7 @@ angles "0 0 0"
 // far Sunscar (rare overworld)
 {
 classname "set_bonfire"
-origin "-24567 -20754 664"
+origin "-24759 -21074 703"
 angles "0 0 0"
 }
 
