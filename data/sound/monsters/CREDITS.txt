@@ -3,7 +3,7 @@ Monster voice sounds (added 2026-12-23). All source recordings are CC0
 trimmed, pitch-shifted, EQ'd and loudness-matched to the existing monster
 set, and converted to mono 44.1 kHz 16-bit WAV.
 
-Goblin sets (goblin_*2, frost_goblin_*, mire_goblin_*, highland_goblin_*):
+Goblin sets (frost_goblin_*, mire_goblin_*, highland_goblin_*):
   "Goblins Sound Pack" by artisticdude, CC0
   https://opengameart.org/content/goblins-sound-pack
   Regional sets are pitch/EQ variants (frost brighter/higher, mire
@@ -49,7 +49,7 @@ Spider sets (spider_*, reach_spider_*):
   https://opengameart.org/content/80-cc0-creature-sfx
   Reach spider set is pitched down (larger).
 
-Humanoid sets (marauder_*, raider_*, bandit_leader_*, bandit *2):
+Humanoid sets (marauder_*, raider_*, bandit_leader_*):
   "Monster Sound Effects 2" by Ogrebane, CC0
   https://opengameart.org/content/monster-sound-effects-2
   "Monster Sound Pack, Volume 1" by Ogrebane, CC0
@@ -67,4 +67,6 @@ Warden set (warden_*):
 
 Pre-existing sets (bandit sight1/attack1/pain1/death1, goblin_*1,
 goblin_chief_*1) were already in the repo before this batch; provenance
-unchanged.
+unchanged. Bandit *2 and goblin_*2 variant clips are pitch/tempo-shifted
+versions of those original *1 clips (same voice, slight variation), so
+the rotation never switches vocalist mid-fight.
