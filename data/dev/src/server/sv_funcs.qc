@@ -34,13 +34,16 @@ void() func_illusionary =
 void() func_rotate_noop = {};
 void(float opening) func_rotate_move;
 
-// Continuous rotation is think-driven, NOT avelocity-only: a
-// MOVETYPE_PUSH entity with nextthink 0 never runs pusher physics in
-// FTE, so avelocity alone left the windmill sails frozen (2026-12-23).
-// Door mode keeps avelocity + finish think (that path runs).
+// Continuous rotation: avelocity drives it, think keeps it alive.
+// A MOVETYPE_PUSH entity with nextthink 0 never runs pusher physics
+// in FTE, so avelocity alone left the windmill sails frozen
+// (2026-12-23). But advancing angles in think + setorigin each
+// 0.05s killed client interpolation: sails turned, stopped, turned
+// (Jeremy, 2026-12-23). So: avelocity integrates in pusher physics
+// every server tic (same path door mode uses), think only
+// reschedules and wraps angles - no setorigin, no angle jumps.
 void() func_rotate_spin =
 {
-	self.angles = self.angles + self.rotate_axis * (self.speed * 0.05);
 	// wrap each component to keep angles bounded
 	if (self.angles_x >= 360) self.angles_x -= 360;
 	if (self.angles_x < 0) self.angles_x += 360;
@@ -48,7 +51,7 @@ void() func_rotate_spin =
 	if (self.angles_y < 0) self.angles_y += 360;
 	if (self.angles_z >= 360) self.angles_z -= 360;
 	if (self.angles_z < 0) self.angles_z += 360;
-	setorigin(self, self.origin); // relink so PVS/networking sees the new angles
+	self.avelocity = self.rotate_axis * self.speed; // reassert
 	self.think = func_rotate_spin;
 	self.nextthink = time + 0.05;
 };
@@ -150,14 +153,14 @@ void() func_rotate =
 	else if (self.spawnflags & FUNC_ROTATE_ROLL)
 		self.rotate_axis = '0 0 1';
 
-	// Continuous rotation: think-driven (see func_rotate_spin).
+	// Continuous rotation: avelocity + keep-alive think (see func_rotate_spin).
 	if (!(self.spawnflags & FUNC_ROTATE_DOOR))
 	{
 		if (self.speed == 0)
 			self.speed = 100;
-		if (self.speed < 30)
-			self.speed = 30; // 18 deg/s in windmill.map read as static; 30 = 12s/rev, clearly moving
-		self.avelocity = '0 0 0'; // think drives angles; avoid double-speed if engine integrates too
+		if (self.speed < 45)
+			self.speed = 45; // 18 deg/s in windmill.map read as static, 30 still slow; 45 = 8s/rev
+		self.avelocity = self.rotate_axis * self.speed; // pusher physics integrates; think keeps entity active
 		self.think = func_rotate_spin;
 		self.nextthink = time + 0.05;
 		return;
