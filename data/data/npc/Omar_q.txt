@@ -1,4 +1,3 @@
-turnin=wolf_menace
 offer=spider_rot
 turnin=spider_rot
 offer=walking_dead

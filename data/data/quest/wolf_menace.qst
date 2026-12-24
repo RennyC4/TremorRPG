@@ -1,10 +1,10 @@
 id=wolf_menace
 name=Wolf Menace
 
-description=Dire wolves harry the Elderfen wilds. Cull the pack and report to Omar in Dunewatch, far west in the Sunscar Waste.
+description=Dire wolves harry the Elderfen wilds. Cull the pack and report back to Sarzac in Elderfen. Sarzac mentioned Omar in Dunewatch, far west in the Sunscar Waste, has spider trouble for when I am stronger.
 
 giver=Sarzac
-turnin=Omar
+turnin=Sarzac
 
 zone=elderfen
 

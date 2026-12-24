@@ -17,3 +17,4 @@ turnin=ember_desert
 offer=warden_reach
 turnin=warden_reach
 offer=wolf_menace
+turnin=wolf_menace
