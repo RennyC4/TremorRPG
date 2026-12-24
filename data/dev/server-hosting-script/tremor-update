@@ -5,17 +5,57 @@ REPO="/opt/tremor/repository"
 SERVER="/opt/tremor/server"
 BRANCH="main"
 LOCK="/run/lock/tremor-update.lock"
+# Commit the running server was last (re)started with. Lets us catch
+# changes that were deployed to disk by an earlier run that did not
+# restart (the old script only restarted for dat/world.pk3/bsp, so
+# ent/model/shader/world2.pk3 pushes synced silently and the running
+# server never picked them up -- and no announcement ever fired).
+STATE_FILE="/var/lib/tremor-updater/last-restart-commit"
 
 exec 9>"$LOCK"
-flock -n 9 || exit 0
+if ! flock -n 9; then
+    echo "[Tremor Updater] Another updater run is in progress. Skipping."
+    exit 0
+fi
 
 log() {
     echo "[Tremor Updater] $*"
 }
 
+# rcon failures used to be swallowed (>/dev/null 2>&1 || true), so a
+# broken tremor-rcon meant restart announcements silently never
+# reached players. Log the failure and any output instead.
 rcon() {
-    /usr/local/bin/tremor-rcon "$@" >/dev/null 2>&1 || true
+    local out rc
+    out=$(/usr/local/bin/tremor-rcon "$@" 2>&1) && rc=0 || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        log "ERROR: rcon $* failed (exit $rc): ${out:-no output}"
+        return "$rc"
+    fi
+    if [[ -n "$out" ]]; then
+        log "rcon: $out"
+    fi
+    return 0
 }
+
+# Announce to players, retrying a few times. Returns nonzero (after
+# logging) if every attempt fails; callers decide whether to proceed.
+announce() {
+    local attempt
+    for attempt in 1 2 3; do
+        if rcon say "$1"; then
+            return 0
+        fi
+        log "Announcement attempt $attempt failed, retrying..."
+        sleep 2
+    done
+    log "ERROR: Could not announce to players: $1"
+    return 1
+}
+
+if [[ ! -x /usr/local/bin/tremor-rcon ]]; then
+    log "ERROR: /usr/local/bin/tremor-rcon is missing or not executable. Player announcements will NOT work."
+fi
 
 # Scheduled reboot: restart the server once it has been up this long
 # (checked every updater run; warnings go out before the restart below).
@@ -24,9 +64,16 @@ REBOOT_AFTER_SECONDS=$((12 * 60 * 60))
 reboot_due() {
     local pid uptime
     pid=$(systemctl show -p MainPID --value tremor.service 2>/dev/null || echo 0)
-    [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$pid" -gt 0 ]] || return 1
-    uptime=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')
-    [[ "$uptime" =~ ^[0-9]+$ ]] || return 1
+    if ! [[ "$pid" =~ ^[0-9]+$ ]] || [[ "$pid" -le 0 ]]; then
+        log "WARNING: Cannot determine tremor.service MainPID (got '${pid:-empty}'). Scheduled reboot check skipped."
+        return 1
+    fi
+    uptime=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ' || true)
+    if ! [[ "$uptime" =~ ^[0-9]+$ ]]; then
+        log "WARNING: Cannot determine uptime of tremor.service PID $pid. Scheduled reboot check skipped."
+        return 1
+    fi
+    log "Server uptime: ${uptime}s (scheduled reboot at ${REBOOT_AFTER_SECONDS}s)."
     [[ "$uptime" -ge "$REBOOT_AFTER_SECONDS" ]]
 }
 
@@ -59,9 +106,32 @@ if reboot_due; then
     log "Server has been up 12+ hours. Scheduled reboot due."
 fi
 
-if [[ "$COUNT" -eq 0 && "$REBOOT_DUE" -eq 0 ]]; then
-    log "Already up to date."
-    exit 0
+# Backlog: deployed on disk but the running server predates it.
+# No state file (first run of this script) counts as backlog so the
+# first run announces a restart and picks up everything already synced.
+BACKLOG=0
+LAST_RESTART_COMMIT=""
+if [[ -f "$STATE_FILE" ]]; then
+    LAST_RESTART_COMMIT=$(tr -d '[:space:]' < "$STATE_FILE")
+fi
+if [[ -z "$LAST_RESTART_COMMIT" ]]; then
+    BACKLOG=1
+    log "No last-restart record ($STATE_FILE). Treating deployed data as not yet live."
+elif ! runuser -u ubuntu -- git -C "$REPO" cat-file -e "${LAST_RESTART_COMMIT}^{commit}" 2>/dev/null ||
+     ! runuser -u ubuntu -- git -C "$REPO" merge-base --is-ancestor "$LAST_RESTART_COMMIT" "origin/$BRANCH"; then
+    BACKLOG=1
+    log "WARNING: Last-restart record '$LAST_RESTART_COMMIT' is not a known ancestor of origin/main. Treating deployed data as not yet live."
+    LAST_RESTART_COMMIT=""
+fi
+
+if [[ "$COUNT" -eq 0 && "$REBOOT_DUE" -eq 0 && "$BACKLOG" -eq 0 ]]; then
+    # Still check the backlog diff below if the running server is
+    # behind HEAD (deployed earlier without a restart).
+    if [[ "$LAST_RESTART_COMMIT" == "$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)" ]]; then
+        log "Already up to date."
+        exit 0
+    fi
+    log "No new commits, but running server predates deployed commit. Checking for restart-worthy changes."
 fi
 
 if [[ "$COUNT" -gt 0 ]]; then
@@ -98,37 +168,56 @@ runuser -u ubuntu -- git -C "$REPO" merge --ff-only "origin/$BRANCH"
 NEW_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
 COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse --short=12 HEAD)
 
-# qwprogs.dat or csprogs.dat changes require a server restart.
-# csprogs.dat is copied by the rsync below either way, but a running
-# server may keep serving its cached/pure copy to connecting clients,
-# and a protocol change needs both progs live together.
-# .bsp maps and world.pk3 (terrain) are loaded at map start and cached by
-# clients, so changing them needs the same restart as the progs.
-CHANGED_FILES=$(runuser -u ubuntu -- git -C "$REPO" diff \
-    --name-only "$OLD_COMMIT" "$NEW_COMMIT" -- \
-    data/qwprogs.dat data/csprogs.dat data/world.pk3 'data/*.bsp' 'data/**/*.bsp')
+# Restart trigger: ANY deployed gameplay data change, not just the
+# progs/world.pk3/bsp the old script watched. Ent files, data/data
+# tables (items/quests/NPCs), models, shaders, textures, sounds,
+# world2.pk3, menu.dat, cfgs etc. are loaded at map/server start or
+# served pure to clients, so they need the same announced restart.
+# Excluded: data/dev/** (source/dev copies; the server loads the
+# compiled .dat files, not QC), *.lno (debug line info), *.md (docs).
+# Diff from the last-restart commit when we have one, so changes an
+# earlier run deployed without restarting still trigger now.
+DIFF_BASE="$OLD_COMMIT"
+if [[ -n "$LAST_RESTART_COMMIT" ]]; then
+    DIFF_BASE="$LAST_RESTART_COMMIT"
+fi
+
+CHANGED_FILES=""
+if [[ "$BACKLOG" -eq 0 ]]; then
+    CHANGED_FILES=$(runuser -u ubuntu -- git -C "$REPO" diff \
+        --name-only "$DIFF_BASE" "$NEW_COMMIT" -- \
+        data default.fmf \
+        ':(exclude)data/dev' ':(exclude)*.lno' ':(exclude)*.md')
+fi
+
+# QC source changes alone do NOT go live on restart: the server runs
+# qwprogs.dat/csprogs.dat/menu.dat, and repo dats lag the CI release
+# build. Warn loudly instead of announcing a restart that changes
+# nothing; the fix is committing freshly compiled dats (or shipping
+# the CI release artifact's dats to the repo/server).
+QC_CHANGED=$(runuser -u ubuntu -- git -C "$REPO" diff \
+    --name-only "$DIFF_BASE" "$NEW_COMMIT" -- \
+    'data/dev/src/**/*.qc' 'data/dev/src/*.src' || true)
+DAT_CHANGED=$(grep -E '^data/(qwprogs|csprogs|menu)\.dat$' <<<"$CHANGED_FILES" || true)
+if [[ -n "$QC_CHANGED" && -z "$DAT_CHANGED" ]]; then
+    log "WARNING: QuakeC source changed but no .dat files changed:"
+    while read -r f; do log "  $f"; done <<<"$QC_CHANGED"
+    log "WARNING: A restart will NOT make QC changes live. Commit compiled qwprogs/csprogs/menu .dat files (or deploy the CI release dats)."
+fi
 
 RESTART_REQUIRED=0
 
-if grep -qx 'data/qwprogs.dat' <<<"$CHANGED_FILES"; then
+if [[ "$BACKLOG" -eq 1 ]]; then
     RESTART_REQUIRED=1
-    log "qwprogs.dat changed. Server restart required."
-fi
-
-if grep -qx 'data/csprogs.dat' <<<"$CHANGED_FILES"; then
+    log "Deployed data may not be live in the running server. Server restart required."
+elif [[ -n "$CHANGED_FILES" ]]; then
     RESTART_REQUIRED=1
-    log "csprogs.dat changed. Server restart required."
-fi
-
-if grep -qx 'data/world.pk3' <<<"$CHANGED_FILES"; then
-    RESTART_REQUIRED=1
-    log "world.pk3 changed. Server restart required."
-fi
-
-if grep -q '\.bsp$' <<<"$CHANGED_FILES"; then
-    RESTART_REQUIRED=1
-    log "Map .bsp changed. Server restart required."
-    grep '\.bsp$' <<<"$CHANGED_FILES" | while read -r f; do log "  $f"; done
+    log "Deployed gameplay data changed. Server restart required:"
+    head -n 50 <<<"$CHANGED_FILES" | while read -r f; do log "  $f"; done
+    CHANGED_COUNT=$(grep -c . <<<"$CHANGED_FILES")
+    if [[ "$CHANGED_COUNT" -gt 50 ]]; then
+        log "  ... and $((CHANGED_COUNT - 50)) more file(s)."
+    fi
 fi
 
 if [[ "$REBOOT_DUE" -eq 1 ]]; then
@@ -136,10 +225,10 @@ if [[ "$REBOOT_DUE" -eq 1 ]]; then
 fi
 
 if [[ "$RESTART_REQUIRED" -eq 0 ]]; then
-    log "Progs, maps and world.pk3 unchanged. Deploying without restarting."
+    log "Only dev/docs changed. Deploying without restarting."
 fi
 
-# Restart only when game logic or client progs have changed.
+# Restart only when deployed gameplay data has changed (or reboot due).
 STOPPED=0
 
 restart_on_exit() {
@@ -152,23 +241,23 @@ restart_on_exit() {
 if [[ "$RESTART_REQUIRED" -eq 1 ]]; then
     trap restart_on_exit EXIT
 
-    if [[ "$REBOOT_DUE" -eq 1 && "$COUNT" -eq 0 ]]; then
+    if [[ "$REBOOT_DUE" -eq 1 && "$COUNT" -eq 0 && "$BACKLOG" -eq 0 && -z "$CHANGED_FILES" ]]; then
         log "Announcing scheduled reboot to players."
-        rcon say "Scheduled server reboot in 5 minutes. Please find a safe spot!"
+        announce "Scheduled server reboot in 5 minutes. Please find a safe spot!" || true
         sleep 240
-        rcon say "Scheduled server reboot in 1 minute!"
+        announce "Scheduled server reboot in 1 minute!" || true
         sleep 30
-        rcon say "Server reboot in 30 seconds!"
+        announce "Server reboot in 30 seconds!" || true
     elif [[ "$REBOOT_DUE" -eq 1 ]]; then
         log "Announcing update + scheduled reboot to players."
-        rcon say "Tremor RPG update + scheduled reboot! Server restarting in 5 minutes."
+        announce "Tremor RPG update + scheduled reboot! Server restarting in 5 minutes." || true
         sleep 240
-        rcon say "Server restart in 1 minute!"
+        announce "Server restart in 1 minute!" || true
         sleep 30
-        rcon say "Server restart in 30 seconds!"
+        announce "Server restart in 30 seconds!" || true
     else
         log "Announcing update to players."
-        rcon say "Tremor RPG update available! Server restarting in 30 seconds."
+        announce "Tremor RPG update available! Server restarting in 30 seconds." || true
     fi
 
     for seconds in 20 10 5 4 3 2 1; do
@@ -178,8 +267,9 @@ if [[ "$RESTART_REQUIRED" -eq 1 ]]; then
             *) sleep 1 ;;
         esac
 
-        rcon say "Server restart in $seconds seconds!"
+        announce "Server restart in $seconds seconds!" || true
     done
+    sleep 1
 
     log "Stopping server."
     systemctl stop tremor.service
@@ -187,12 +277,15 @@ if [[ "$RESTART_REQUIRED" -eq 1 ]]; then
 fi
 
 install -d -o tremor -g tremor -m 0750 "$SERVER/data/data/chr"
-# Deploy updated game data.
+# Deploy updated game data. data/dev (QC source, dev BSP copies) is
+# not loaded by the server, so stop deploying it; the excludes below
+# also protect any existing server copy from --delete.
 log "Deploying updated game data."
 
 rsync -a --delete --delay-updates --chown=tremor:tremor \
     --exclude='/chr/***' \
     --exclude='/data/chr/***' \
+    --exclude='/dev/***' \
     --exclude='/ftesrv.cfg' \
     --exclude='/motd.txt' \
     "$REPO/data/" "$SERVER/data/"
@@ -229,6 +322,12 @@ log "Deploying default.fmf."
 install -o tremor -g tremor -m 644 \
     "$REPO/default.fmf" "$SERVER/default.fmf"
 
+record_live_commit() {
+    install -d -m 0755 "$(dirname "$STATE_FILE")"
+    printf '%s\n' "$NEW_COMMIT" > "$STATE_FILE.tmp"
+    mv "$STATE_FILE.tmp" "$STATE_FILE"
+}
+
 # Only start the server if we actually stopped it.
 if [[ "$STOPPED" -eq 1 ]]; then
     log "Starting server."
@@ -248,14 +347,31 @@ if [[ "$STOPPED" -eq 1 ]]; then
     fi
 
     trap - EXIT
+    record_live_commit
 
-    if [[ "$COUNT" -eq 0 ]]; then
-        rcon say "Tremor RPG is back online. Scheduled reboot complete!"
+    # The unit being active does not mean the game is accepting rcon
+    # yet (map load); the old script fired one rcon into that gap and
+    # swallowed the failure. Retry until it lands.
+    if [[ "$COUNT" -eq 0 && "$REBOOT_DUE" -eq 1 ]]; then
+        BACK_ONLINE="Tremor RPG is back online. Scheduled reboot complete!"
     else
-        rcon say "Tremor RPG is back online. Update complete!"
+        BACK_ONLINE="Tremor RPG is back online. Update complete!"
+    fi
+    ANNOUNCED=0
+    for attempt in {1..30}; do
+        if rcon say "$BACK_ONLINE"; then
+            ANNOUNCED=1
+            break
+        fi
+        sleep 2
+    done
+    if [[ "$ANNOUNCED" -eq 0 ]]; then
+        log "ERROR: Server is up but back-online announcement never got through rcon."
     fi
 else
     log "No restart necessary. Server remains online."
+    # Nothing restart-worthy changed, so deployed == live.
+    record_live_commit
 fi
 
 log "Update completed successfully."
