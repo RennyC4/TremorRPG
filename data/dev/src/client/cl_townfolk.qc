@@ -43,6 +43,10 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_fr_sit;    // folk: Sit, dogs: Eating
 .float tf_tag_hand;  // cached mixamorig:RightHand tag for the carried prop
 .float tf_seat_z;    // bench seat height while sitting
+.float tf_nextpose;  // next Anim_Pose time (pose rate capped by distance)
+.vector tf_step_to;  // validated movement segment end (trace budget)
+.float tf_step_gz;   // ground z at segment end
+.float tf_nextchat;  // next chat-pair scan time
 
 entity tf_folk[TF_MAX];
 float tf_active;
@@ -99,6 +103,36 @@ float(vector from, vector to, float half, float height) TF_StepClear =
 	return trace_fraction >= 1;
 };
 
+// Pose at a capped rate by distance (near 60Hz, mid 30Hz, far 15Hz,
+// staggered per folk): at a 165fps cap, rebuilding 18+ skinned skeletons
+// every frame is the townfolk framerate hit. Between poses the last
+// skeleton holds; frame1time keeps advancing, so the next pose lands on
+// the current clip time. The blend fade is advanced manually on skipped
+// frames so clip fades keep their wall-clock length.
+void(entity e, float dist) TF_Pose =
+{
+	if (time < e.tf_nextpose)
+	{
+		if (e.ablend_count > 0 && e.ablend_fadelen > 0)
+		{
+			e.ablend_fade += frametime / e.ablend_fadelen;
+			if (e.ablend_fade >= 1)
+			{
+				e.ablend_fade = 1;
+				e.ablend_count = 0;
+			}
+		}
+		return;
+	}
+	float interval = 1.0 / 60;
+	if (dist > 1000)
+		interval = 1.0 / 15;
+	else if (dist > 600)
+		interval = 1.0 / 30;
+	e.tf_nextpose = time + interval;
+	Anim_Pose(e);
+};
+
 entity(float i) TF_Spawn =
 {
 	entity e = spawn();
@@ -106,6 +140,8 @@ entity(float i) TF_Spawn =
 	float t;
 	e.classname = "townfolk";
 	e.tf_seed = i * 17.31 + 3.7;
+	e.tf_nextpose = time + TF_Rand(e.tf_seed + 21) * (1.0 / 30); // stagger poses
+	e.tf_nextchat = time + TF_Rand(e.tf_seed + 22) * 0.25;
 	e.solid = SOLID_NOT;
 	e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 
@@ -178,6 +214,7 @@ entity(float i) TF_Spawn =
 			e.tf_prop.scale = 0.45;
 		}
 	}
+	e.tf_step_to = e.origin;
 	setorigin(e, e.origin);
 	return e;
 };
@@ -225,8 +262,9 @@ void(entity e) TF_Wander =
 				e.origin += bd * bound(0, frametime * 3, 1);
 			e.origin_z += (e.tf_seat_z - e.origin_z) * bound(0, frametime * 3, 1);
 		}
-		if (!e.tf_sitting)
+		if (!e.tf_sitting && time >= e.tf_nextchat)
 		{
+			e.tf_nextchat = time + 0.25; // chat scan 4Hz, not per frame
 			// Chat pair: face another pausing wanderer nearby
 			float j;
 			for (j = 0; j < TF_MAX; j++)
@@ -238,7 +276,7 @@ void(entity e) TF_Wander =
 					if (vlen(od) < 240)
 					{
 						float wyaw = atan2(od_y, od_x) * (180 / M_PI);
-						e.angles_y += bound(-60 * frametime, Anim_Wrap180(wyaw - e.angles_y), 60 * frametime);
+						e.angles_y += bound(-15, Anim_Wrap180(wyaw - e.angles_y), 15); // 60deg/s over the 0.25s scan interval
 						break;
 					}
 				}
@@ -283,6 +321,7 @@ void(entity e) TF_Wander =
 		arrive = 20; // walk right up to the bench, settle does the rest
 	if (dist < arrive || time >= e.tf_timer)
 	{
+		e.tf_step_to = e.origin;
 		e.tf_state = 1;
 		if (dist >= arrive)
 			e.tf_sitting = FALSE; // gave up en route, not at the bench
@@ -309,7 +348,13 @@ void(entity e) TF_Wander =
 		steer = e.tf_steer;
 	else
 	{
+	// Probe rate by distance: near 30Hz, mid 15Hz, far 8Hz (segment
+	// validation still guarantees no clipping between probes)
 	e.tf_nextprobe = time + 0.033;
+	if (pdist > 1200)
+		e.tf_nextprobe = time + 0.125;
+	else if (pdist > 700)
+		e.tf_nextprobe = time + 0.067;
 	float probe;
 	for (probe = 0; probe < 5; probe++)
 	{
@@ -362,42 +407,67 @@ void(entity e) TF_Wander =
 	e.angles_y += bound(-120 * frametime, dyaw, 120 * frametime);
 	if (fabs(dyaw) < 60)
 	{
-		makevectors(e.angles);
-		vector next = e.origin + v_forward * (e.tf_speed * (1 + bound(0, weather_level, 1) * 0.7 + bound(0, storm_level, 1) * 0.5) * frametime); // hurry in rain/storm
-		float gz = TF_GroundZ(next);
-		if (gz > e.origin_z + 20)
+		// Validated movement segment (trace budget): ground + hull
+		// traces run once per ~0.1s segment, not per frame (at 165fps
+		// a folk moves <0.5u/frame; 2 traces/frame/folk was pure waste).
+		// The segment is a hull sweep, so walking it frame by frame
+		// still cannot clip geometry; steering re-aims each segment.
+		float spd = e.tf_speed * (1 + bound(0, weather_level, 1) * 0.7 + bound(0, storm_level, 1) * 0.5); // hurry in rain/storm
+		vector seg = e.tf_step_to - e.origin;
+		seg_z = 0;
+		if (vlen(seg) < 1)
 		{
-			// Step-up too tall (wall/ledge/roof edge): don't teleport up,
-			// pause and repath instead
-			e.tf_state = 1;
-			e.tf_sitting = FALSE;
-			e.tf_timer = time + 1 + random() * 3;
-			return;
-		}
-		if (!TF_StepClear(e.origin, next, 14, 56))
-		{
-			// Wall slide: axis-separated steps, else pause/repath.
-			// Never enter geometry, whatever the steering probe said.
-			vector slidex = [next_x, e.origin_y, e.origin_z];
-			vector slidey = [e.origin_x, next_y, e.origin_z];
-			if (TF_StepClear(e.origin, slidex, 14, 56))
-				next = slidex;
-			else if (TF_StepClear(e.origin, slidey, 14, 56))
-				next = slidey;
-			else
+			makevectors(e.angles);
+			vector next = e.origin + v_forward * (spd * 0.1);
+			float gz = TF_GroundZ(next);
+			if (gz > e.origin_z + 20)
 			{
+				// Step-up too tall (wall/ledge/roof edge): don't teleport up,
+				// pause and repath instead
 				e.tf_state = 1;
 				e.tf_sitting = FALSE;
 				e.tf_timer = time + 1 + random() * 3;
+				e.tf_step_to = e.origin;
 				return;
 			}
+			if (!TF_StepClear(e.origin, next, 14, 56))
+			{
+				// Wall slide: axis-separated steps, else pause/repath.
+				// Never enter geometry, whatever the steering probe said.
+				vector slidex = [next_x, e.origin_y, e.origin_z];
+				vector slidey = [e.origin_x, next_y, e.origin_z];
+				if (TF_StepClear(e.origin, slidex, 14, 56))
+					next = slidex;
+				else if (TF_StepClear(e.origin, slidey, 14, 56))
+					next = slidey;
+				else
+				{
+					e.tf_state = 1;
+					e.tf_sitting = FALSE;
+					e.tf_timer = time + 1 + random() * 3;
+					e.tf_step_to = e.origin;
+					return;
+				}
+			}
+			e.tf_step_to = next;
+			e.tf_step_gz = gz;
+			seg = e.tf_step_to - e.origin;
+			seg_z = 0;
 		}
-		e.origin = next;
-		// Ease down drops instead of snapping
-		e.origin_z = max(gz, e.origin_z - 260 * frametime);
-		if (e.origin_z < gz)
-			e.origin_z = gz;
+		float seglen = vlen(seg);
+		if (seglen > 0)
+		{
+			float step = min(seglen, spd * frametime);
+			e.origin += seg * (step / seglen);
+			// Ease toward the segment ground height instead of snapping
+			float wantz = e.origin_z + (e.tf_step_gz - e.origin_z) * (step / seglen);
+			e.origin_z = max(wantz, e.origin_z - 260 * frametime);
+			if (e.origin_z < wantz)
+				e.origin_z = wantz;
+		}
 	}
+	else
+		e.tf_step_to = e.origin; // turning in place: drop stale segment
 
 	if (e.frame != e.tf_fr_run)
 	{
@@ -408,14 +478,21 @@ void(entity e) TF_Wander =
 	e.frame1time += frametime * (e.tf_speed / 150);
 };
 
+float tf_world_next;
+float tf_world_ok;
 void() Townfolk_Update =
 {
 	// Only on the overworld, near town, toggle on
 	float want = 0;
 	if (autocvar_tremor_townfolk > 0 && localplayer)
 	{
-		string wm = world.model;
-		if (substring(wm, strlen(wm) - 3, 3) == "hmp")
+		if (time >= tf_world_next) // string ops 2Hz, not per frame
+		{
+			tf_world_next = time + 0.5;
+			string wm = world.model;
+			tf_world_ok = (substring(wm, strlen(wm) - 3, 3) == "hmp");
+		}
+		if (tf_world_ok)
 		{
 			float dist = min(vlen(localplayer.origin - TF_TOWN_CENTRE), vlen(localplayer.origin - TF_MILL_CENTRE));
 			if (tf_active)
@@ -499,21 +576,26 @@ void() Townfolk_Update =
 			continue;
 		}
 		if (e.tf_kind == 0)
+		{
 			TF_Wander(e);
+			setorigin(e, e.origin);
+		}
 		else
-			e.frame1time += frametime; // idle loop
-		setorigin(e, e.origin);
+			e.frame1time += frametime; // idle loop (origin fixed at spawn)
 		// LOD: far folk use plain frame blend - delete any built skeleton
 		// so a frozen pose doesn't slide, and don't read its hand tag.
+		// Draw cull 1800: past that folk are fogged specks, skip the
+		// skinned draw (and its shadow pass) entirely.
 		float tf_dist = vlen(localplayer.origin - e.origin);
 		if (tf_dist < 1400)
-			Anim_Pose(e);
+			TF_Pose(e, tf_dist);
 		else if (e.skeletonindex)
 		{
 			skel_delete(e.skeletonindex);
 			e.skeletonindex = 0;
 		}
-		addentity(e);
+		if (tf_dist < 1800)
+			addentity(e);
 		if (e.tf_prop && tf_dist < 1400)
 		{
 			if (e.tf_tag_hand > 0)
@@ -705,24 +787,33 @@ void() TF_Pigeons =
 			tf_pig_phase[i] += frametime * (0.6 + TF_Rand(i) * 0.5);
 			e.origin_x += sin(tf_pig_phase[i] * 3.1) * 6 * frametime;
 			e.origin_y += cos(tf_pig_phase[i] * 2.3) * 6 * frametime;
-			e.origin_z = TF_GroundZ(e.origin);
+			// Ground trace at 4Hz staggered, not per frame per raven
+			if (time >= e.tf_nextchat)
+			{
+				e.tf_nextchat = time + 0.25;
+				e.origin_z = TF_GroundZ(e.origin);
+			}
 			// Slow meandering turns, not a continuous spin in place
 			e.angles_y += sin(tf_pig_phase[i] * 0.7) * 25 * frametime;
 			e.frame1time += frametime;
 		}
 		setorigin(e, e.origin);
 		if (dist < 1600)
-			Anim_Pose(e);
-		addentity(e);
+		{
+			TF_Pose(e, dist);
+			addentity(e);
+		}
 	}
 };
 
 // Folk react to the player passing close: face them, sometimes wave.
 float tf_react_next;
+float tf_react_scan;
 void() TF_React =
 {
-	if (!localplayer || time < tf_react_next)
+	if (!localplayer || !tf_active || time < tf_react_scan)
 		return;
+	tf_react_scan = time + 0.1; // scan 10Hz, not per frame
 	float i;
 	for (i = 0; i < TF_MAX; i++)
 	{
@@ -733,8 +824,8 @@ void() TF_React =
 		if (vlen(d) < 170 && e.tf_state == 1)
 		{
 			float wyaw = atan2(d_y, d_x) * (180 / M_PI);
-			e.angles_y += bound(-90 * frametime, Anim_Wrap180(wyaw - e.angles_y), 90 * frametime);
-			if (random() < frametime * 0.15 && time >= e.tf_emote_until)
+			e.angles_y += bound(-9, Anim_Wrap180(wyaw - e.angles_y), 9); // 90deg/s over the 0.1s scan
+			if (time >= tf_react_next && random() < 0.015 && time >= e.tf_emote_until) // ~0.15/s at 10Hz scan
 			{
 				e.tf_emote = "*waves*";
 				if (random() < 0.4)
@@ -788,7 +879,9 @@ void() TF_Dogs =
 				e.tf_fr_run = frameforname(e.modelindex, "AnimalArmature|AnimalArmature|AnimalArmature|Walk");
 			}
 			e.tf_nextprobe = time + i * 0.007; // stagger probes
+			e.tf_nextpose = time + i * 0.004; // stagger poses
 			e.frame = e.tf_fr_idle;
+			e.tf_step_to = e.origin;
 			tf_dog[i] = e;
 		}
 	}
@@ -863,18 +956,35 @@ void() TF_Dogs =
 				e.tf_steer = want;
 				}
 				e.angles_y += bound(-140 * frametime, Anim_Wrap180(want - e.angles_y), 140 * frametime);
-				makevectors(e.angles);
-				vector next = e.origin + v_forward * (e.tf_speed * frametime);
-				float gz = TF_GroundZ(next);
-				if (gz <= e.origin_z + 16 && TF_StepClear(e.origin, next, 12, 30))
+				// Validated segment like folk: traces per 0.1s, not per frame
+				vector seg = e.tf_step_to - e.origin;
+				seg_z = 0;
+				if (vlen(seg) < 1)
 				{
-					e.origin = next;
-					e.origin_z = max(gz, e.origin_z - 260 * frametime);
+					makevectors(e.angles);
+					vector next = e.origin + v_forward * (e.tf_speed * 0.1);
+					float gz = TF_GroundZ(next);
+					if (gz <= e.origin_z + 16 && TF_StepClear(e.origin, next, 12, 30))
+					{
+						e.tf_step_to = next;
+						e.tf_step_gz = gz;
+						seg = e.tf_step_to - e.origin;
+						seg_z = 0;
+					}
+					else
+					{
+						e.tf_state = 1;
+						e.tf_timer = time + 2;
+						e.tf_step_to = e.origin;
+					}
 				}
-				else
+				float seglen = vlen(seg);
+				if (seglen > 0 && e.tf_state == 0)
 				{
-					e.tf_state = 1;
-					e.tf_timer = time + 2;
+					float step = min(seglen, e.tf_speed * frametime);
+					e.origin += seg * (step / seglen);
+					float wantz = e.origin_z + (e.tf_step_gz - e.origin_z) * (step / seglen);
+					e.origin_z = max(wantz, e.origin_z - 260 * frametime);
 				}
 				if (e.frame != e.tf_fr_run)
 				{
@@ -885,9 +995,12 @@ void() TF_Dogs =
 			}
 		}
 		setorigin(e, e.origin);
-		if (vlen(localplayer.origin - e.origin) < 1600)
-			Anim_Pose(e);
-		addentity(e);
+		float dogdist = vlen(localplayer.origin - e.origin);
+		if (dogdist < 1600)
+		{
+			TF_Pose(e, dogdist);
+			addentity(e);
+		}
 	}
 };
 
