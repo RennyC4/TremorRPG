@@ -79,8 +79,11 @@ void() trigger_zone_touch =
 		{
 			other.pvp = 0;
 			other.pvp_autoflagged = FALSE;
-			other.incombat = FALSE;
-			other.incombat_finished = time;
+			if (!other.music_hunted) // monster still hunting: don't flip incombat off/on vs its refresh
+			{
+				other.incombat = FALSE;
+				other.incombat_finished = time;
+			}
 			other.pvpenable_count = 0;
 			other.pvpenable_finished = time;
 		}
@@ -215,8 +218,11 @@ void() CoordZone_Check =
 			{
 				self.pvp = 0;
 				self.pvp_autoflagged = FALSE;
-				self.incombat = FALSE;
-				self.incombat_finished = time;
+				if (!self.music_hunted)
+				{
+					self.incombat = FALSE;
+					self.incombat_finished = time;
+				}
 				self.pvpenable_count = 0;
 				self.pvpenable_finished = time;
 			}

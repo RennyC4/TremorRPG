@@ -358,7 +358,7 @@ void() monster_ai_attack =
 	{
 		Monster_Voice(self, 1);
 		if (self.enemy)
-			self.enemy.incombat_finished = time + 15;
+			Player_UpdateCombat(self.enemy); // flag + timer, not timer alone
 
 		// The hit fires along self.angles (CSEv_DoAttack_Melee_v / _Arrow_v) at ai_doattack.
 		// Fast attacks land before the monster could finish turning (a dagger hits 0.04 s in),
@@ -1912,6 +1912,12 @@ void() monster_ai_update_state =
 			// ---------------------------
 			if (self.melee_finished < time && self.stagger_finished < time)
 			{
+				// Actively hunting: refresh incombat every think. The old
+				// branches only set it when already FALSE, so a kited or
+				// stuck monster let the 15s timer expire ("You've left
+				// combat") then reapplied it, looping (Jeremy 2026-12-24).
+				if (self.enemy)
+					Player_UpdateCombat(self.enemy);
 				// Spellcast (opt-in per spawn, e.g. Goblin Chief Thorn): only in
 				// the range band with LOS, on its long cooldown; melee stays
 				// primary up close and it chases while the spell recharges.
@@ -1940,8 +1946,6 @@ void() monster_ai_update_state =
 					}
 					if (dist > RANGE_MELEE && dist <= Monster_AttackRange() && visible(self.enemy) && self.ai_retreat_until < time)
 					{
-						if (!self.enemy.incombat)
-							Player_UpdateCombat(self.enemy);
 
 						self.ai_attacktriggered = FALSE;
 						self.ai_mode = AI_ATTACK;
@@ -1966,8 +1970,6 @@ void() monster_ai_update_state =
 
 					if (face_diff < 30)
 					{
-						if (!self.enemy.incombat)
-							Player_UpdateCombat(self.enemy);
 
 						self.ai_attacktriggered = FALSE;
 						self.ai_mode = AI_ATTACK;
@@ -1983,8 +1985,6 @@ void() monster_ai_update_state =
 				}
 				else
 				{
-					if (!self.enemy.incombat)
-						Player_UpdateCombat(self.enemy);
 
 					self.ai_mode = AI_CHASE;
 					self.anistate = ANISTATE_RUN;
