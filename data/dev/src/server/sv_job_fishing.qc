@@ -173,6 +173,29 @@ float() Fishing_OwnerGone =
 	return (self.owner.fishing_bobber != self || self.owner.classname != "player" || !self.owner.loggedin || self.owner.health <= 0);
 };
 
+//
+// Fishing progression gate (Jeremy 2026-12-23): node tiers require Fishing
+// skill, same ladder as mining/woodcutting tiers 1-3. This is a hard gate on
+// top of the existing catch-chance curve: below it there is no XP, no loot
+// roll and the node is not consumed. (Only level 0 nodes are placed today;
+// Trout/Pike/Bass nodes are a content gap, the gate is ready for them.)
+//
+float(float tier) Fishing_RequiredSkill =
+{
+	if (tier == 1) return 15;
+	if (tier == 2) return 40;
+	if (tier >= 3) return 80;
+	return 0; // Small Fish: starter
+};
+
+string(float tier) Fishing_TierName =
+{
+	if (tier == 1) return "River Trout";
+	if (tier == 2) return "Mire Pike";
+	if (tier >= 3) return "Sunken Bass";
+	return "Small Fish";
+};
+
 void() Fishing_Bobber_SearchNode =
 {
 	float found = FALSE;
@@ -189,6 +212,14 @@ void() Fishing_Bobber_SearchNode =
 		if (targ.classname == "fishing_node" && targ.health > 0)
 		{
 			found = TRUE;
+
+			float gate_required = Fishing_RequiredSkill(targ.level);
+			if (self.owner.skill_fishing < gate_required)
+			{
+				centerprint(self.owner, sprintf("%s requires Fishing %.0f (you have %.1f).\n", Fishing_TierName(targ.level), gate_required, self.owner.skill_fishing));
+				EventLog(self.owner, sprintf("^4Fishing:^1 %s requires Fishing %.0f", Fishing_TierName(targ.level), gate_required));
+				break; // no XP, no loot, node not consumed; cast ends below
+			}
 
 			// Reset idle timer
 			targ.fishing_node_idle_expire = time + (180 + random() * 300);

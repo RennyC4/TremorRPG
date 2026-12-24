@@ -42,6 +42,12 @@ void(entity p, float recipe) Cooking_Craft =
 		sprint(p, PRINT_HIGH, sprintf("You need the %s recipe card first.\n", Food_Name(recipe)));
 		return;
 	}
+	if (p.skill_cooking < Cooking_SkillRequired(recipe))
+	{
+		// Gated before cooldown/ingredients: nothing consumed, no XP
+		sprint(p, PRINT_HIGH, sprintf("%s requires Cooking %.0f (you have %.1f).\n", Food_Name(recipe), Cooking_SkillRequired(recipe), p.skill_cooking));
+		return;
+	}
 	if (p.cooking_cooldown_finished > time)
 	{
 		sprint(p, PRINT_HIGH, "Your meal is still finishing. Wait a moment before cooking again.\n");

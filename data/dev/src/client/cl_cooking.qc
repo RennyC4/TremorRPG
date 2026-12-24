@@ -96,8 +96,9 @@ void() User_CookingScreen =
 	{
 		float need_fish = Cooking_FishNeeded(cooking_selected_recipe);
 		float skill_limit = Cooking_SkillCap(cooking_selected_recipe);
+		float skill_req = Cooking_SkillRequired(cooking_selected_recipe);
 		float skill_now = getstatf(STAT_COOKING);
-		float can_craft = (fish_count >= need_fish);
+		float can_craft = (fish_count >= need_fish && skill_now >= skill_req);
 
 		sui_text([UI(12), UI(12)], MENU_TEXT_LARGE, Food_Name(cooking_selected_recipe), MENU_TEXT_1, 1, 0);
 		sui_text([UI(12), UI(40)], MENU_TEXT_SMALL, strcat("Creates: ", Food_Name(cooking_selected_recipe)), MENU_TEXT_1, 1, 0);
@@ -116,7 +117,15 @@ void() User_CookingScreen =
 			sui_text([UI(12), UI(160)], MENU_TEXT_SMALL, "This recipe no longer grants skill.", MENU_TEXT_2, 1, 0);
 		else
 			sui_text([UI(12), UI(160)], MENU_TEXT_SMALL, sprintf("Cooking skill gain up to %.0f", skill_limit), MENU_TEXT_2, 1, 0);
-		sui_text([UI(12), UI(174)], MENU_TEXT_SMALL, sprintf("Cooking skill: %.1f", skill_now), MENU_TEXT_2, 1, 0);
+		if (skill_req > 0)
+		{
+			vector req_color = '1 0.35 0.35';
+			if (skill_now >= skill_req)
+				req_color = '0.4 1 0.4';
+			sui_text([UI(12), UI(174)], MENU_TEXT_SMALL, sprintf("Requires Cooking %.0f (you have %.1f)", skill_req, skill_now), req_color, 1, 0);
+		}
+		else
+			sui_text([UI(12), UI(174)], MENU_TEXT_SMALL, sprintf("Cooking skill: %.1f", skill_now), MENU_TEXT_2, 1, 0);
 
 		if (can_craft)
 		{
@@ -129,7 +138,10 @@ void() User_CookingScreen =
 			sui_fill([0, 0], [UI(100), UI(27)], MENU_BUTTON, 0.25, 0);
 			sui_border_box([0, 0], [UI(100), UI(27)], 1, MENU_TEXT_2, 0.2, 0);
 			sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
-			sui_text([0, 0], MENU_TEXT_SMALL, "Need materials", MENU_TEXT_2, 0.75, 0);
+			if (skill_now < skill_req)
+				sui_text([0, 0], MENU_TEXT_SMALL, sprintf("Cooking %.0f required", skill_req), MENU_TEXT_2, 0.75, 0);
+			else
+				sui_text([0, 0], MENU_TEXT_SMALL, "Need materials", MENU_TEXT_2, 0.75, 0);
 			sui_pop_frame();
 			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		}

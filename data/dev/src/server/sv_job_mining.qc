@@ -180,6 +180,20 @@ void() Pick_CheckBreak =
 };
 
 //
+// Mining progression gate (Jeremy 2026-12-23): ore tiers require Mining skill.
+// Keyed by classname (the tier the node actually drops), not the raw .level
+// key, so an editor-placed node can never drop Mithril at Copper's gate.
+// Ladder matches woodcutting tiers; Copper is the starter ore.
+//
+float(string ore_classname) Mining_RequiredSkill =
+{
+	if (ore_classname == "iron ore") return 40;
+	if (ore_classname == "mithril ore") return 80;
+	if (ore_classname == "sunstone ore") return 150;
+	return 0; // copper ore
+};
+
+//
 // Pick hitting mining ore
 //
 void() DoJob_Pick =
@@ -209,18 +223,13 @@ void() DoJob_Pick =
 
 	if (trace_ent.classname == "copper ore" || trace_ent.classname == "iron ore" || trace_ent.classname == "mithril ore" || trace_ent.classname == "sunstone ore")
 	{
-		float required = 0;
+		float required = Mining_RequiredSkill(trace_ent.classname);
 		float skill = self.skill_mining;
-
-		if (trace_ent.level == 1) required = 15;
-		if (trace_ent.level == 2) required = 40;
-		if (trace_ent.level == 3) required = 80;
-		if (trace_ent.level == 4) required = 150;
-		if (trace_ent.level == 5) required = 250;
 
 		if (skill < required)
 		{
-			centerprint(self, "You are not skilled enough to mine this ore.\n");
+			// Gated: no node damage, no XP, no pick wear (all below this return)
+			centerprint(self, sprintf("%s requires Mining %.0f (you have %.1f).\n", trace_ent.netname, required, skill));
 			return;
 		}
 

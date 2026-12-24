@@ -253,6 +253,28 @@ void() Hatchet_CheckBreak =
 };
 
 //
+// Woodcutting progression gate (Jeremy 2026-12-23): tree tiers require
+// Woodcutting skill, same ladder as mining. Tier is the entity .level key
+// (misc_tree spawn raises 0 to 1; dead trees misc_tree2 stay 0 = starter).
+//
+float(float tier) Wood_RequiredSkill =
+{
+    if (tier == 1) return 15;
+    if (tier == 2) return 40;
+    if (tier == 3) return 80;
+    if (tier >= 4) return 150;
+    return 0; // dead trees: starter Lumber
+};
+
+string(float tier) Wood_TierName =
+{
+    if (tier == 2) return "Hardwood";
+    if (tier == 3) return "Elderwood";
+    if (tier >= 4) return "Frostpine";
+    return "Lumber";
+};
+
+//
 // Hatchet hitting tree code
 //
 
@@ -282,18 +304,13 @@ void() DoJob_Hatchet =
 
     if (trace_ent.classname == "tree")
     {
-        float required = 0;
+        float required = Wood_RequiredSkill(trace_ent.level);
         float skill = self.skill_woodcutting;
-
-        if (trace_ent.level == 1) required = 15;
-        if (trace_ent.level == 2) required = 40;
-        if (trace_ent.level == 3) required = 80;
-        if (trace_ent.level == 4) required = 150;
-        if (trace_ent.level == 5) required = 250;
 
         if (skill < required)
         {
-            centerprint(self, "You are not skilled enough to cut this tree.\n");
+            // Gated: no tree damage, no XP, no hatchet wear (all below this return)
+            centerprint(self, sprintf("%s requires Woodcutting %.0f (you have %.1f).\n", Wood_TierName(trace_ent.level), required, skill));
             return;
         }
 

@@ -536,6 +536,13 @@ float(float recipe) Cooking_SkillCap = // the recipe stops raising Cooking at th
 	return 0;
 };
 
+float(float recipe) Cooking_SkillRequired = // progression gate (Jeremy 2026-12-23): minimum Cooking to attempt
+{
+	if (recipe == FOOD_FISH_STEW)
+		return 10; // exactly where Grilled Fish stops teaching: grill to 10, then stew
+	return 0; // Grilled Fish: starter recipe
+};
+
 // Renamed items (2026-12-15): old save/bank names resolve to the current name on load,
 // so existing inventories keep the item instead of dropping it as unknown.
 string(string itemname) Item_RenamedName =
