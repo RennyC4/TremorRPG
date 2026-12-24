@@ -1,0 +1,9 @@
+price=75
+name=Padded Helmet
+armor=3
+required_level=3
+description=^2Padded Helmet^7
+description=Quilted cloth and leather, sewn thick over the ears.
+description=^5Armor Power:^7 3
+description=
+description=^6Required Level:^7 3

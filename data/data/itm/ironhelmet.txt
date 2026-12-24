@@ -1,0 +1,9 @@
+price=450
+name=Iron Helmet
+armor=6
+required_level=14
+description=^2Iron Helmet^7
+description=A dull iron cap with a nasal guard, hammered plain and honest.
+description=^5Armor Power:^7 6
+description=
+description=^6Required Level:^7 14

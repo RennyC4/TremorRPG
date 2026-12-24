@@ -1,4 +1,4 @@
-35
+38
 Short Sword
 200
 Health Potion
@@ -69,3 +69,9 @@ Mithril Dagger
 2687
 Mithril Bow
 1680
+Padded Helmet
+225
+Iron Helmet
+675
+Mithril Helmet
+5040

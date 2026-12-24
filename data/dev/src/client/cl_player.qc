@@ -857,15 +857,23 @@ void() Skeleton_ObjectDraw =
 			// Models to draw
 			//
 
-			if (self.helmetname == "Bandit Hood")
+			if (Helmet_ModelPath(self.helmetname) != "")
 			{
-				setmodel(self.helmet_vfx, "models/helmet0.glb");
+				setmodel(self.helmet_vfx, Helmet_ModelPath(self.helmetname));
+				self.helmet_vfx.scale = 1;
 				if (gender == "Female")
 				{
-					self.helmet_vfx.scale = 0.935;
-					offset = '0.95 0 -2.5';  // offset relative to the bone
+					if (self.helmetname == "Bandit Hood")
+					{
+						self.helmet_vfx.scale = 0.935;
+						offset = '0.95 0 -2.5';  // offset relative to the bone
+					}
+					else
+						offset = '0.3 0 -0.3'; // tier helmets are sized for both heads
 				}
 			}
+			else
+				setmodel(self.helmet_vfx, __NULL__);
 		}
 
 		// local offset into world space
@@ -880,8 +888,10 @@ void() Skeleton_ObjectDraw =
 		self.helmet_vfx.angles = ang;
 
 		// cloth (2026-12-07): the hood's mantle and point, in the head bone's axes (still in v_forward ...)
-		if (self.helmet_vfx.model != "")
+		if (self.helmetname == "Bandit Hood")
 			Cloth_HoodUpdate(self.helmet_vfx, org, v_forward, v_right, v_up, self.helmet_vfx.scale, CLOTH_F_WIND);
+		else if (self.helmet_vfx.cloth_slot)
+			Cloth_Release(self.helmet_vfx); // rigid tier helmet: no cloth skeleton
 
 		// prevent player model intrusion
 		if (self.entnum == player_localentnum)

@@ -293,14 +293,19 @@ void() Doll_ObjectDraw =
 		// Models to draw
 		//
 
-		if (doll_helmet == "Bandit Hood")
+		if (Helmet_ModelPath(doll_helmet) != "")
 		{
-			setmodel(doll.helmet_vfx, "models/helmet0.glb");
+			setmodel(doll.helmet_vfx, Helmet_ModelPath(doll_helmet));
 			matched = TRUE;
 			if (gender == "Female")
 			{
-				doll.helmet_vfx.scale = 0.935;
-				offset = '0.95 0 -2.5';  // offset relative to the bone
+				if (doll_helmet == "Bandit Hood")
+				{
+					doll.helmet_vfx.scale = 0.935;
+					offset = '0.95 0 -2.5';  // offset relative to the bone
+				}
+				else
+					offset = '0.3 0 -0.3';
 			}
 		}
 
@@ -319,7 +324,7 @@ void() Doll_ObjectDraw =
 		doll.helmet_vfx.angles = ang;
 
 		// cloth: no wind in here, the doll turning sways it (cl_cloth.qc)
-		if (doll.helmet_vfx.model != "")
+		if (doll_helmet == "Bandit Hood")
 			Cloth_HoodUpdate(doll.helmet_vfx, org, v_forward, v_right, v_up, doll.helmet_vfx.scale, CLOTH_F_ALWAYS);
 		else
 			Cloth_Release(doll.helmet_vfx);

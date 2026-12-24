@@ -1,0 +1,9 @@
+price=5400
+name=Sunstone Helmet
+armor=18
+required_level=38
+description=^2Sunstone Helmet^7
+description=Bronze-gold plate crowned with sun rays and an amber gem.
+description=^5Armor Power:^7 18
+description=
+description=^6Required Level:^7 38

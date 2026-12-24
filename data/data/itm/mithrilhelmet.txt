@@ -1,0 +1,9 @@
+price=2016
+name=Mithril Helmet
+armor=14
+required_level=30
+description=^2Mithril Helmet^7
+description=Pale mithril swept into winged fins, light as a held breath.
+description=^5Armor Power:^7 14
+description=
+description=^6Required Level:^7 30

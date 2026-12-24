@@ -209,6 +209,11 @@ void() CSQC_Precache =
 	// bonfire2 (10.6MB, only near a bonfire), inwater (2.2MB, underwater).
 	precache_model("models/fishschool.glb");
 	precache_model("models/helmet0.glb"); // Bandit Hood: cloth bones for its mantle and point (cl_cloth.qc)
+	precache_model("models/helmet_padded.glb"); // tier helmets (2026-12-24)
+	precache_model("models/helmet_iron.glb");
+	precache_model("models/helmet_steel.glb");
+	precache_model("models/helmet_mithril.glb");
+	precache_model("models/helmet_sunstone.glb");
 	precache_sound("bonfire2.wav");
 	precache_sound("inwater.wav"); // underwater loop (cl_player.qc)
 };

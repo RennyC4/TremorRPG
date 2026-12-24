@@ -1,4 +1,4 @@
-9
+10
 Health Potion
 60
 Mana Potion
@@ -17,3 +17,5 @@ Mining Pick
 40
 Scrap Arrow
 10
+Mithril Helmet
+5040

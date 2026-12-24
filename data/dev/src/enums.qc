@@ -695,7 +695,7 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow")
 		return EQUIP_OFFHAND;
 
-	if (itemname == "Bandit Hood")
+	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet")
 		return EQUIP_HELMET;
 
 	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves")
@@ -721,6 +721,19 @@ float(string itemname) Item_EquipSlot =
 	// if (itemname == "Bone Necklace") return EQUIP_NECKLACE;
 
 	return EQUIP_NONE;
+};
+
+// Helmet model per item name (2026-12-24 helmets for every armor tier): "" = no model.
+// Shared so cl_player and the paper doll can never disagree. Bandit Hood is the cloth one.
+string(string itemname) Helmet_ModelPath =
+{
+	if (itemname == "Bandit Hood") return "models/helmet0.glb";
+	if (itemname == "Padded Helmet") return "models/helmet_padded.glb";
+	if (itemname == "Iron Helmet") return "models/helmet_iron.glb";
+	if (itemname == "Steel Helmet") return "models/helmet_steel.glb";
+	if (itemname == "Mithril Helmet") return "models/helmet_mithril.glb";
+	if (itemname == "Sunstone Helmet") return "models/helmet_sunstone.glb";
+	return "";
 };
 
 //

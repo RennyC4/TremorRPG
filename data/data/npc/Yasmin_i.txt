@@ -1,4 +1,4 @@
-10
+11
 Health Potion
 60
 Mana Potion
@@ -19,3 +19,5 @@ Sunstone Ore
 400
 Mithril Ore
 150
+Steel Helmet
+2025
