@@ -472,7 +472,12 @@ def main():
                 print("  warning: %s (from %s) not found, grass won't avoid it" % (model, src))
                 bspcache[model] = None
                 continue
-            bspcache[model] = BSP29(d)
+            try:
+                bspcache[model] = BSP29(d)
+            except ValueError as ex:
+                print("  warning: %s: %s, grass won't avoid it" % (model, ex))
+                bspcache[model] = None
+                continue
         b = bspcache[model]
         if b is None:
             continue
