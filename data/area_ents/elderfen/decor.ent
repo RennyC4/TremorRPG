@@ -46,12 +46,6 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "20082 116 120"
-"angles" "0 222 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "19100 3451 253"
 "angles" "0 233 0"
 }
@@ -68,12 +62,6 @@ angles "0 45 0"
 "angles" "0 318 0"
 }
 
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "17236 -2135 11"
-"angles" "0 138 0"
-}
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
@@ -102,20 +90,8 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "19836 -354 23"
-"angles" "0 196 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "15878 -328 87"
 "angles" "0 7 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "19813 1697 486"
-"angles" "0 138 0"
 }
 
 {
@@ -141,12 +117,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "18715 -2942 113"
 "angles" "0 116 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "19847 -614 66"
-"angles" "0 97 0"
 }
 
 {
@@ -327,18 +297,6 @@ angles "0 45 0"
 "origin" "21611 -518 34"
 "angles" "0 301 0"
 }
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "18108 1221 163"
-"angles" "0 292 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "19694 1620 470"
-"angles" "0 349 0"
-}
 
 {
 "classname" "set_prop"
@@ -392,20 +350,8 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "19941 -814 135"
-"angles" "0 123 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "16936 347 45"
 "angles" "0 64 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "18135 381 -76"
-"angles" "0 289 0"
 }
 {
 "classname" "set_prop"
@@ -459,12 +405,6 @@ angles "0 45 0"
 
 {
 "classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "15706 -1178 84"
-"angles" "0 121 0"
-}
-{
-"classname" "set_prop"
 "model" "bsps/sr_house.bsp"
 "origin" "16600 -1400 160"
 "angles" "0 0 0"
@@ -483,31 +423,12 @@ angles "0 45 0"
 "origin" "-20351 11908 19"
 "angles" "0 200 0"
 }
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-16995 18168 18"
-"angles" "0 73 0"
-}
-
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-17818 13879 120"
-"angles" "0 322 0"
-}
 
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
 "origin" "-19923 14708 69"
 "angles" "0 313 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-16961 17233 25"
-"angles" "0 293 0"
 }
 {
 "classname" "set_prop"
@@ -545,12 +466,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "-23840 16334 212"
 "angles" "0 282 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-17794 13414 204"
-"angles" "0 163 0"
 }
 {
 "classname" "set_prop"
@@ -627,20 +542,8 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "-16282 18065 23"
-"angles" "0 105 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "-25324 19434 103"
 "angles" "0 68 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-17097 17785 37"
-"angles" "0 358 0"
 }
 {
 "classname" "set_prop"
@@ -722,12 +625,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "19089 12785 254"
 "angles" "0 291 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "15431 13192 155"
-"angles" "0 242 0"
 }
 {
 "classname" "set_prop"
@@ -891,12 +788,6 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "15862 13023 65"
-"angles" "0 68 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "13222 17911 38"
 "angles" "0 96 0"
 }
@@ -982,20 +873,8 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "13990 13885 58"
-"angles" "0 136 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "23298 15362 21"
 "angles" "0 242 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "17234 13958 127"
-"angles" "0 158 0"
 }
 
 {
@@ -1003,12 +882,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "21951 12679 21"
 "angles" "0 324 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "14867 12296 37"
-"angles" "0 302 0"
 }
 
 // World Expand v3 SW Ember Desert
@@ -1029,13 +902,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "-20161 -5468 209"
 "angles" "0 85 0"
-}
-
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-18375 -11494 39"
-"angles" "0 208 0"
 }
 
 {
@@ -1083,32 +949,14 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "-17371 -11487 31"
-"angles" "0 284 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "-22919 -14380 27"
 "angles" "0 84 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "-22098 -8747 299"
-"angles" "0 348 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "-18575 -5632 157"
 "angles" "0 359 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-21365 -10057 176"
-"angles" "0 83 0"
 }
 {
 "classname" "set_prop"
@@ -1145,12 +993,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "-18089 -12235 42"
 "angles" "0 60 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-22768 -9993 185"
-"angles" "0 85 0"
 }
 {
 "classname" "set_prop"
@@ -1264,12 +1106,6 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "-16586 -11413 20"
-"angles" "0 184 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "-21583 -10864 225"
 "angles" "0 316 0"
 }
@@ -1294,12 +1130,6 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "-23940 -10130 71"
-"angles" "0 260 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "-18704 -6575 98"
 "angles" "0 93 0"
 }
@@ -1308,12 +1138,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "-18622 -12175 57"
 "angles" "0 31 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-22899 -9489 154"
-"angles" "0 241 0"
 }
 
 {
@@ -1335,12 +1159,6 @@ angles "0 45 0"
 "angles" "0 247 0"
 }
 
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "-20939 -9720 140"
-"angles" "0 292 0"
-}
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
@@ -1383,32 +1201,14 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "22544 -9944 89"
-"angles" "0 56 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "17471 -8562 53"
 "angles" "0 243 0"
 }
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "22286 -12134 1"
-"angles" "0 152 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "20636 -8120 103"
 "angles" "0 247 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "22258 -9448 65"
-"angles" "0 218 0"
 }
 {
 "classname" "set_prop"
@@ -1438,12 +1238,6 @@ angles "0 45 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "19985 -12374 151"
-"angles" "0 356 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
 "origin" "19364 -8483 149"
 "angles" "0 64 0"
 }
@@ -1460,18 +1254,6 @@ angles "0 45 0"
 "angles" "0 2 0"
 }
 
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "19979 -8281 138"
-"angles" "0 155 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "20891 -12004 129"
-"angles" "0 210 0"
-}
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
@@ -1509,19 +1291,7 @@ angles "0 45 0"
 "origin" "21099 -14348 52"
 "angles" "0 238 0"
 }
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "22796 -9489 27"
-"angles" "0 75 0"
-}
 
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "21990 -12411 37"
-"angles" "0 135 0"
-}
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
@@ -1569,12 +1339,6 @@ angles "0 45 0"
 "model" "bsps/rocks1.bsp"
 "origin" "20549 -13729 93"
 "angles" "0 283 0"
-}
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "22787 -12644 -12"
-"angles" "0 248 0"
 }
 {
 "classname" "set_prop"

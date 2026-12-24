@@ -71,11 +71,6 @@ origin "16976 1598 993"
 {
 classname "misc_ore_copper"
 level "2"
-origin "19849 1535 891"
-}
-{
-classname "misc_ore_copper"
-level "2"
 origin "19995 154 234"
 }
 {
@@ -241,11 +236,6 @@ origin "-21568 -8984 345"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-21738 -9346 499"
-}
-{
-classname "misc_ore_copper"
-level "4"
 origin "-20477 -12190 155"
 }
 {
@@ -297,11 +287,6 @@ origin "17673 -13725 173"
 classname "misc_ore_copper"
 level "3"
 origin "16716 -13059 179"
-}
-{
-classname "misc_ore_copper"
-level "3"
-origin "20913 -12760 138"
 }
 {
 classname "misc_ore_copper"
@@ -454,11 +439,6 @@ origin "18919 12036 461"
 classname "misc_ore_copper"
 level "3"
 origin "22051 15699 503"
-}
-{
-classname "misc_ore_copper"
-level "3"
-origin "15988 14443 235"
 }
 {
 classname "misc_ore_copper"
