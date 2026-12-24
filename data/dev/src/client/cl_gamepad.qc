@@ -31,7 +31,11 @@ float gp_eat[8];	// pad keys whose press we consumed. Their release is consumed 
 // digital keys on Windows need swapping. tremor_gamepad_inverty flips it back for players
 // who prefer inverted movement. A player who already worked around it by swapping the
 // gp_lthumb_up/down binds themselves is detected and left alone (no double inversion).
-string gp_thumb_held[2]; // manual +command currently held for remapped thumb up/down
+string gp_thumb_held[4]; // manual +command held per remapped thumb key: L up/down, R up/down.
+			// Separate slots are essential: the right stick's digital up/down keys fire
+			// while pitching the camera, and sharing a slot with the left stick made
+			// their release send -forward/-back, halting held movement until the
+			// left stick was released and pressed again.
 
 float() Gamepad_SwapY =
 {
@@ -65,23 +69,46 @@ float(float scanx) Gamepad_RemapY =
 // Execute/release the bind of a remapped thumb key ourselves (returning FALSE would run
 // the engine bind of the ORIGINAL, inverted key). +commands typed via localcmd are the
 // engine's continuous-down form; the matching -command clears them.
-void(float scanx, string bind) Gamepad_ThumbDown =
+float(float scanx) Gamepad_ThumbSlot =
 {
-	float slot;
-	slot = (scanx == K_GP_LTHUMB_DOWN || scanx == K_GP_RTHUMB_DOWN) ? 1 : 0;
-	gp_thumb_held[slot] = bind;
-	localcmd(strcat(bind, "\n"));
+	if (scanx == K_GP_LTHUMB_UP)
+		return 0;
+	if (scanx == K_GP_LTHUMB_DOWN)
+		return 1;
+	if (scanx == K_GP_RTHUMB_UP)
+		return 2;
+	if (scanx == K_GP_RTHUMB_DOWN)
+		return 3;
+	return -1;
 };
 
 void(float scanx) Gamepad_ThumbUp =
 {
 	float slot;
 	string bind;
-	slot = (scanx == K_GP_LTHUMB_DOWN || scanx == K_GP_RTHUMB_DOWN) ? 1 : 0;
+	slot = Gamepad_ThumbSlot(scanx);
+	if (slot < 0)
+		return;
 	bind = gp_thumb_held[slot];
+	if (bind == "")
+		return; // this key never pressed anything (e.g. unbound right-stick pitch):
+			// its release must not cancel another key's held movement
 	gp_thumb_held[slot] = "";
 	if (substring(bind, 0, 1) == "+")
 		localcmd(strcat("-", substring(bind, 1, strlen(bind) - 1), "\n"));
+};
+
+void(float scanx, string bind) Gamepad_ThumbDown =
+{
+	float slot;
+	slot = Gamepad_ThumbSlot(scanx);
+	if (slot < 0)
+		return;
+	if (gp_thumb_held[slot] == bind)
+		return; // repeat keydown for a key already held
+	Gamepad_ThumbUp(scanx); // bind changed while held: release the old +command first
+	gp_thumb_held[slot] = bind;
+	localcmd(strcat(bind, "\n"));
 };
 
 // K_GP_DPAD_UP (816) .. K_GP_RTHUMB_RIGHT (839): every controller button, including the stick directions
@@ -138,6 +165,8 @@ void() Gamepad_Reset =
 		gp_eat[i] = 0;
 	Gamepad_ThumbUp(K_GP_LTHUMB_UP); // focus lost: never leave manual movement held
 	Gamepad_ThumbUp(K_GP_LTHUMB_DOWN);
+	Gamepad_ThumbUp(K_GP_RTHUMB_UP);
+	Gamepad_ThumbUp(K_GP_RTHUMB_DOWN);
 };
 
 // LT layer: what each button does while the left trigger is held. These mirror the keyboard
