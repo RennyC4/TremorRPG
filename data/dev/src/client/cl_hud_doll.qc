@@ -224,14 +224,14 @@ void() Doll_ObjectDraw =
 			setmodel(doll.offhand_vfx, "models/shield0.glb");
 			matched = TRUE;
 		}
-		if (doll_offhand == "Flimsy Buckler")
+		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield")
 		{
 			setmodel(doll.offhand_vfx, "models/shield1.glb");
 			matched = TRUE;
 		}
 
 		// Bows
-		if (doll_offhand == "Short Bow")
+		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow")
 		{
 			setmodel(doll.offhand_vfx, "models/bow0.glb");
 			matched = TRUE;

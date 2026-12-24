@@ -278,8 +278,13 @@ void(float damage, vector ang) Cast_Thorn =
 			sound (trace_ent, CHAN_AUTO, "parry.wav", 1, ATTN_NORM);
 			sound (trace_ent, CHAN_AUTO, "magic/thorn_misc.wav", 1, ATTN_STATIC);
 			pointparticles(PART_MAGIC_THORN2, trace_endpos);
-			string eventlog_print = (strcat("^2Successful parry!"));
-			EventLog(trace_ent, eventlog_print);
+			// Mirror melee/arrow parry: ANISTATE_PARRY is what makes the
+			// client emit the PART_PARRY spark (cl_playerani.qc); without
+			// it a Thorn parry had sound/text but no particle effect.
+			pointparticles(PART_PARRY, trace_endpos);
+			trace_ent.melee_finished = time + 0.75;
+			trace_ent.anistate = ANISTATE_PARRY;
+			EventLogId(trace_ent, EVLOG_PARRY, 0);
 		}
 	}
 	else
