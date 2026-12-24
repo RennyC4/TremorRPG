@@ -119,6 +119,10 @@ void() func_rotate =
 	setmodel(self, self.model);
 	self.solid = SOLID_BSP;
 	self.movetype = MOVETYPE_PUSH;
+	// Link at the spawn origin (windmill sails are a set_prop child:
+	// origin was offset by the parent but never setorigin'd, so the
+	// edict could stay linked at 0,0,0 and cull like set_prop did).
+	setorigin(self, self.origin);
 
 	// Quake angle components: X=pitch, Y=yaw, Z=roll. Default to yaw.
 	self.rotate_axis = '0 1 0';

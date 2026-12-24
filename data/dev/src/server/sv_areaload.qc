@@ -4,28 +4,47 @@
 
 string(string filename) ReadFileToString =
 {
-    string line;
-    string data = "";
+    // Whole-file memalloc+fread, NOT strcat(fgets) line by line:
+    // structs.ent spawns stopped after the vista_arch 4600 entry
+    // (~byte 1900 of 3552) on Jeremy's server 2026-12-23, dropping
+    // Dunewatch/Frosthaven/windmill/Aetherion/pads, while his seed
+    // file on disk was current. Whether the truncation was strcat/
+    // tempstring limits in his engine build or a stale shadow file,
+    // reading the raw bytes in one fread removes the whole class and
+    // is far faster for trees.ent (460KB) / monsters.ent (326KB).
+    // The [area] byte-count print in LoadEntityFile shows exactly
+    // how many bytes were read vs the seed file size.
+    filestream fh;
+    __variant *buf;
+    int size, readlen;
+    string data;
 
-    float f = fopen(filename, FILE_READ);
-
-    if (f < 0)
+    fh = fopen(filename, FILE_READ);
+    if (fh < 0)
     {
         dprint(strcat("Failed to open ", filename, "\n"));
         return "";
     }
-
-    while (1)
+    size = fsize(fh);
+    if (size <= 0)
     {
-        line = fgets(f);
-
-        if (!line)
-            break;
-
-        data = strcat(data, line, "\n");
+        fclose(fh);
+        return "";
     }
-
-    fclose(f);
+    buf = memalloc(size + 1);
+    if (!buf)
+    {
+        fclose(fh);
+        print(sprintf("[area] memalloc failed reading %s (%i bytes)\n", filename, size));
+        return "";
+    }
+    memfill8(buf, 0, size + 1);
+    readlen = fread(fh, buf, size);
+    fclose(fh);
+    if (readlen != size)
+        print(sprintf("[area] short read %s: %i of %i bytes\n", filename, readlen, size));
+    data = strcat((string)buf, ""); // copy out of the memalloc buffer (persistent tempstring)
+    memfree(buf);
     return data;
 };
 
@@ -47,6 +66,7 @@ void(string filename, float file_id) LoadEntityFile =
 
     entity oself = self; // restored at the end: the spawn functions run with self = the new entity
     data = ReadFileToString(filename);
+    print(sprintf("[area] %s: %g bytes\n", filename, strlen(data)));
     AreaEdit_FileBegin(file_id, filename, data);
 
     if (!data)
@@ -56,6 +76,7 @@ void(string filename, float file_id) LoadEntityFile =
     }
 
     pos = 0;
+    float ent_count = 0;
 
     while (pos < strlen(data))
     {
@@ -105,16 +126,26 @@ void(string filename, float file_id) LoadEntityFile =
         AreaEdit_Register(file_id, e, start, next, data);
         pos = next;
 
+        ent_count++;
         self = e;
         callfunction(e.classname);
         self = oself;
     }
     self = oself;
+    print(sprintf("[area] %s: %g entities spawned\n", filename, ent_count));
 };
 
 void() LoadArea_Elderfen =
 {
+	setprop_count = 0;
+	setprop_has_windmill = setprop_has_aetherion = setprop_has_dunewatch = setprop_has_frosthaven = 0;
 	LoadEntityFile("area_ents/elderfen/structs.ent", 0); // structures
+	// Loud (print, not dprint) one-glance check: 18 set_props in the
+	// seed structs.ent (town/mill/bridge, 11 vistas, Dunewatch,
+	// Frosthaven, windmill, Aetherion). Fewer = a stale editor shadow
+	// at data/data/area_ents/elderfen/structs.ent is overriding the
+	// seed, or the server wasn't restarted after pulling.
+	print(sprintf("[structs] %g set_props spawned (seed structs.ent has 18) windmill=%g aetherion=%g dunewatch=%g frosthaven=%g - any 0 = stale structs.ent: delete data\\data\\area_ents\\elderfen\\structs.ent shadow if present, git checkout origin/main -- data/area_ents/elderfen/structs.ent, restart server\n", setprop_count, setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setprop_has_frosthaven));
 	LoadEntityFile("area_ents/elderfen/trees.ent", 1); // trees
 	LoadEntityFile("area_ents/elderfen/monsters.ent", 2); // monsters
 	LoadEntityFile("area_ents/elderfen/mining.ent", 3); // mining nodes

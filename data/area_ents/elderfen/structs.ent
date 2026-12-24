@@ -113,6 +113,11 @@ angles "0 0 0"
 // raised so its sparkles emit above the town floor (z76), sign
 // reseated on the floor, return destination moved east of the
 // up-pad trigger box so arrivals don't bounce straight back up.
+// 2026-12-23 evening: pad was inside Elderfen's store (town1 BSP
+// contents solid at local 694,0,80). Moved outside the east wall,
+// north of the gate axis: pad (-1106,-1790) terrain h81, sign
+// (-1106,-1662), return (-926,-1790) east of the trigger box.
+// Verified empty (contents -2) at all heights in town1 BSP tree.
 {
 classname "set_prop"
 model "bsps/windmill.bsp"
@@ -128,14 +133,14 @@ angles "0 0 0"
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "-1430 -2046 74"
+origin "-1106 -1662 84"
 angles "0 0 0"
 }
 {
 classname "trigger_teleport"
 target "aetherion_up"
 spawnflags "1"
-origin "-1500 -2046 118"
+origin "-1106 -1790 96"
 mins "-72 -72 -40"
 maxs "72 72 110"
 }
@@ -156,6 +161,6 @@ maxs "64 64 110"
 {
 classname "info_teleport_destination"
 targetname "aetherion_down"
-origin "-1320 -2046 120"
+origin "-926 -1790 116"
 angles "0 180 0"
 }

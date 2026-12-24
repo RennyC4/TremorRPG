@@ -2650,6 +2650,8 @@ var float PART_OREDIE;
 var float PART_MELEE_HITWALL;
 var float PART_ARROW_HITWALL;
 
+float setprop_count;
+float setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setprop_has_frosthaven; // presence flags for the structs summary (sv_misc/sv_areaload) // set_prop spawns this map (sv_misc.qc), summarised after structs.ent loads (sv_areaload.qc)
 float developer_cached; // cvar("developer") refreshed once per frame in StartFrame (sv_main.qc), for the per-player-per-frame checks in sv_player.qc
 
 // Inventory
