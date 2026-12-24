@@ -21,7 +21,14 @@ void() set_prop =
 {
     PrecacheModelOnce(self.model); // 433 rocks1.bsp props precache it once per map
 
-    self.angles = '0 0 0';
+    // Honour yaw for buildings/landmarks (windmills face their valley).
+    // rocks1 keeps zeroed angles: 222 rocks have nonzero .ent angles but
+    // were reseated/audited unrotated - rotating them now would change
+    // footprints and invalidate the float/bury/blocking audits.
+    if (self.model == "bsps/rocks1.bsp")
+        self.angles = '0 0 0';
+    else
+        self.angles = [0, self.angles_y, 0];
     self.solid = SOLID_BSP;
     setmodel(self, self.model);
     // Link into the world PVS at the .ent origin: setmodel alone does not
@@ -33,7 +40,7 @@ void() set_prop =
     if (self.model == "bsps/rocks1.bsp")
         Net_CullPropByDistance(self);
     setprop_count++;
-    if (self.model == "bsps/windmill.bsp") setprop_has_windmill = 1;
+    if (self.model == "bsps/windmill.bsp") setprop_has_windmill++; // count, seed has 7
     if (self.model == "bsps/aetherion.bsp") setprop_has_aetherion = 1;
     if (self.model == "bsps/dunewatch.bsp") setprop_has_dunewatch = 1;
     if (self.model == "bsps/frosthaven.bsp") setprop_has_frosthaven = 1;
@@ -47,6 +54,8 @@ void() set_prop =
     string entdata;
     int filesize, readlen, bspversion, entofs, entlen;
     float offset, next_offset;
+    float prop_yaw, cy, sy;
+    vector child_off;
     int ent_index;
 
     // Cached entity lump for this model? Skip the file read entirely.
@@ -161,6 +170,20 @@ void() set_prop =
         if (newent.model)
             PrecacheModelOnce(newent.model);
 
+        // Rotate child offset by the prop yaw (windmill sails hub is
+        // offset -238y from the tower origin) and add yaw to the child
+        // so func_rotate pitch spin happens in the yawed frame.
+        prop_yaw = oself.angles_y;
+        if (prop_yaw != 0)
+        {
+            cy = cos(deg2rad(prop_yaw));
+            sy = sin(deg2rad(prop_yaw));
+            child_off = newent.origin;
+            newent.origin = [child_off_x * cy - child_off_y * sy,
+                             child_off_x * sy + child_off_y * cy,
+                             child_off_z];
+            newent.angles_y += prop_yaw;
+        }
         newent.origin += oself.origin;
         callfunction(self.classname);
         self = oself;

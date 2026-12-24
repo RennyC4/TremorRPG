@@ -1684,12 +1684,6 @@ angles "0 45 0"
 "origin" "-27271 3102 178"
 "angles" "0 0 0"
 }
-{
-"classname" "set_prop"
-"model" "bsps/rocks1.bsp"
-"origin" "23673 2304 871"
-"angles" "0 0 0"
-}
 
 {
 "classname" "set_prop"
