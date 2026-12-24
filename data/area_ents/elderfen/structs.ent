@@ -81,7 +81,7 @@ angles "0 0 0"
 {
 classname "set_prop"
 model "bsps/vista_spires.bsp"
-origin "-5500 -5500 128"
+origin "-5500 -5500 104"
 angles "0 0 0"
 }
 {

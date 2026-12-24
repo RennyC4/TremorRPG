@@ -4240,31 +4240,31 @@ angles "0 303 0"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "-5750 -5118 42"
+origin "-5750 -5118 123"
 angles "0 308 0"
 }
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "-5920 -5226 103"
+origin "-5920 -5226 107"
 angles "0 341 0"
 }
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "-5819 -5158 75"
+origin "-5819 -5158 118"
 angles "0 307 0"
 }
 {
 classname "misc_model"
 model "models/chair1.glb"
-origin "-5732 -5101 44"
+origin "-5732 -5101 125"
 angles "0 37 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-5848 -5055 81"
+origin "-5848 -5055 108"
 angles "0 125 0"
 }
 {
@@ -4576,25 +4576,25 @@ respawn_finished "1800"
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "14017 1593 135"
+origin "14017 1593 46"
 angles "0 111 0"
 }
 {
 classname "misc_model"
 model "models/table1.glb"
-origin "13937 1551 144"
+origin "13937 1551 82"
 angles "0 225 0"
 }
 {
 classname "misc_model"
 model "models/chair1.glb"
-origin "13998 1588 137"
+origin "13998 1588 51"
 angles "0 19 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "13962 1569 142"
+origin "13962 1569 68"
 angles "0 319 0"
 }
 {
@@ -6614,4 +6614,112 @@ angles "0 0 0"
 "model" "bsps/rocks1.bsp"
 "origin" "12400 13836 1078"
 "angles" "0 0 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "11479 870 200"
+angles "0 108 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "15872 1802 136"
+angles "0 100 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "12933 1002 38"
+angles "0 93 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "13202 901 21"
+angles "0 -168 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "15359 754 21"
+angles "0 -40 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "13759 927 48"
+angles "0 119 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "15765 1596 99"
+angles "0 -130 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "14906 1568 28"
+angles "0 77 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "11466 483 139"
+angles "0 -138 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "11755 714 143"
+angles "0 -19 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "14852 1940 60"
+angles "0 -102 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "14953 1021 87"
+angles "0 -10 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "-3807 -4283 251"
+angles "0 79 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "-5039 -5207 90"
+angles "0 -38 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "-4361 -4715 335"
+angles "0 1 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "-4834 -4441 461"
+angles "0 -84 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "-4837 -4614 334"
+angles "0 46 0"
+}
+{
+classname "set_prop"
+model "bsps/rocks1.bsp"
+origin "-4761 -4392 479"
+angles "0 134 0"
 }
