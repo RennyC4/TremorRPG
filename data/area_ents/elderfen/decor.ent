@@ -3212,12 +3212,6 @@ angles "0 341 0"
 }
 {
 classname "misc_model"
-model "models/table1.glb"
-origin "-5819 -5158 118"
-angles "0 307 0"
-}
-{
-classname "misc_model"
 model "models/chair1.glb"
 origin "-5732 -5101 125"
 angles "0 37 0"
@@ -3988,12 +3982,6 @@ angles "0 10 0"
 classname "misc_model"
 model "models/sign.glb"
 origin "-17664 -11220 150"
-angles "0 0 0"
-}
-{
-classname "misc_model"
-model "models/barrel.glb"
-origin "-17914 -10695 150"
 angles "0 0 0"
 }
 {
@@ -4958,3 +4946,91 @@ origin "11755 714 45"
 angles "0 -19 0"
 }
 
+
+// Restored 2026-12-23 contents-convention re-audit: deleted by the
+// inverted BSP-exclusion audit (CONTENTS_EMPTY=-1/SOLID=-2 was read
+// backwards); verified non-intersecting vs current building BSPs.
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "20082 116 120"
+"angles" "0 222 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "17236 -2135 11"
+"angles" "0 138 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19847 -614 66"
+"angles" "0 97 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18108 1221 163"
+"angles" "0 292 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "18135 381 -76"
+"angles" "0 289 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "15706 -1178 84"
+"angles" "0 121 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "14867 12296 37"
+"angles" "0 302 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-21365 -10057 176"
+"angles" "0 83 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-23940 -10130 71"
+"angles" "0 260 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-22899 -9489 154"
+"angles" "0 241 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "-20939 -9720 140"
+"angles" "0 292 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "22286 -12134 1"
+"angles" "0 152 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19985 -12374 151"
+"angles" "0 356 0"
+}
+{
+"classname" "set_prop"
+"model" "bsps/rocks1.bsp"
+"origin" "19979 -8281 138"
+"angles" "0 155 0"
+}

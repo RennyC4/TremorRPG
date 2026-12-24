@@ -76,11 +76,6 @@ origin "19995 154 234"
 {
 classname "misc_ore_copper"
 level "2"
-origin "16735 -1220 130"
-}
-{
-classname "misc_ore_copper"
-level "2"
 origin "16869 406 93"
 }
 {
@@ -222,11 +217,6 @@ origin "-23185 -8973 305"
 classname "misc_ore_copper"
 level "4"
 origin "-20382 -12206 143"
-}
-{
-classname "misc_ore_copper"
-level "4"
-origin "-22218 -9718 600"
 }
 {
 classname "misc_ore_copper"
@@ -614,4 +604,23 @@ origin "1756 -6440 68"
 classname "misc_ore_copper"
 level "2"
 origin "2621 -6704 450"
+}
+
+// Restored 2026-12-23 contents-convention re-audit: deleted by the
+// inverted BSP-exclusion audit (CONTENTS_EMPTY=-1/SOLID=-2 was read
+// backwards); verified non-intersecting vs current building BSPs.
+{
+classname "misc_ore_copper"
+level "2"
+origin "19849 1535 891"
+}
+{
+classname "misc_ore_copper"
+level "4"
+origin "-21738 -9346 499"
+}
+{
+classname "misc_ore_copper"
+level "3"
+origin "20913 -12760 138"
 }
