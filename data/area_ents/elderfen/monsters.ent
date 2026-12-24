@@ -595,8 +595,6 @@ spell_cast_time "1.6"
 loottable "bandit_leader"
 }
 
-
-
 // L17-30 zone content (2026-12-22)
 {
 classname "set_monster"
@@ -848,7 +846,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "17413 -1236 109"
+origin "17556 -1592 146"
 angles "0 292 0"
 displayname "Reach Raider"
 monster_id "sunken_monster"
@@ -1268,7 +1266,7 @@ loottable "verdant"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-19154 16504 250"
+origin "-18496 16253 237"
 angles "0 175 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -1620,7 +1618,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "18587 17654 661"
+origin "18571 18102 581"
 angles "0 66 0"
 displayname "Frost Goblin"
 monster_id "frostfall_monster"
@@ -1690,7 +1688,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-19174 -11952 303"
+origin "-18840 -12251 311"
 angles "0 85 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -1935,7 +1933,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-19028 -11207 270"
+origin "-19028 -11079 261"
 angles "0 134 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -2040,7 +2038,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-20326 -11672 287"
+origin "-20564 -11578 307"
 angles "0 353 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -2145,7 +2143,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "20034 -12781 300"
+origin "20530 -12908 297"
 angles "0 246 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -2354,7 +2352,6 @@ ai_leash_dist "800"
 loottable "mire"
 }
 
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -2544,7 +2541,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-17638 -1662 320"
+origin "-17356 -1087 346"
 angles "0 244 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -2579,7 +2576,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-17850 -2211 430"
+origin "-17947 -2844 393"
 angles "0 175 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -2615,7 +2612,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-18060 -1815 367"
+origin "-18563 -1323 498"
 angles "0 153 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -2752,7 +2749,6 @@ attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
 }
-
 
 {
 classname "set_monster"
@@ -3069,7 +3065,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-24319 -20882 811"
+origin "-23618 -20946 941"
 angles "0 91 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -3104,7 +3100,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-24687 -20630 774"
+origin "-25422 -20408 669"
 angles "0 333 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -3140,7 +3136,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-24183 -20455 847"
+origin "-23809 -20208 843"
 angles "0 35 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -3460,7 +3456,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "22687 -13284 193"
+origin "23201 -12713 149"
 angles "0 174 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -3495,7 +3491,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "22424 -13767 206"
+origin "22296 -14329 189"
 angles "0 329 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -3530,7 +3526,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "22930 -13660 170"
+origin "22786 -14414 166"
 angles "0 196 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -3809,7 +3805,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 
 {
 classname "set_monster"
@@ -4096,7 +4091,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "ember"
 }
-
 
 {
 classname "set_monster"
@@ -4657,7 +4651,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "9404 6419 885"
+origin "8896 6483 532"
 angles "0 184 0"
 displayname "Reach Raider"
 monster_id "sunken_monster"
@@ -4692,7 +4686,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "10001 6828 1117"
+origin "10633 7138 444"
 angles "0 341 0"
 displayname "Reach Raider"
 monster_id "sunken_monster"
@@ -4727,7 +4721,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "9852 6406 1243"
+origin "10042 5862 1072"
 angles "0 283 0"
 displayname "Reach Raider"
 monster_id "sunken_monster"
@@ -4762,7 +4756,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "9554 6842 1187"
+origin "9008 7286 832"
 angles "0 11 0"
 displayname "Reach Raider"
 monster_id "sunken_monster"
@@ -4794,7 +4788,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "sunken"
 }
-
 
 {
 classname "set_monster"
@@ -4975,7 +4968,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "7141 7046 581"
+origin "6749 7552 959"
 angles "0 291 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -5007,7 +5000,7 @@ loottable "bandit3" // bandit wood club loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "7306 6324 459"
+origin "6995 6001 504"
 angles "0 25 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -5039,7 +5032,7 @@ loottable "bandit3" // bandit wood club loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "7738 7220 463"
+origin "8181 7285 270"
 angles "0 22 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -5071,7 +5064,7 @@ loottable "bandit3" // bandit wood club loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "7549 6759 456"
+origin "7961 6111 275"
 angles "0 95 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -5285,7 +5278,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-14648 -11696 1088"
+origin "-15086 -11065 1072"
 angles "0 296 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -5320,7 +5313,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-14199 -11688 1080"
+origin "-13474 -11941 1101"
 angles "0 94 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -5355,7 +5348,7 @@ loottable "ember"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-14257 -11244 1042"
+origin "-14099 -10757 958"
 angles "0 131 0"
 displayname "Ember Marauder"
 monster_id "ember_monster"
@@ -6223,11 +6216,10 @@ ai_leash_dist "800"
 loottable "frostfall"
 }
 
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-22669 18840 524"
+origin "-21957 19270 497"
 angles "0 356 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -6332,7 +6324,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "9521 -10457 249"
+origin "10123 -10091 266"
 angles "0 272 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -6367,7 +6359,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "9072 -10459 249"
+origin "8553 -10209 252"
 angles "0 291 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -6402,7 +6394,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "8995 -10900 240"
+origin "8837 -11387 257"
 angles "0 219 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -6437,7 +6429,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "9407 -11079 222"
+origin "9311 -11582 262"
 angles "0 238 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -6542,7 +6534,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "12345 14583 1424"
+origin "12123 13983 1387"
 angles "0 222 0"
 displayname "Frost Goblin"
 monster_id "frostfall_monster"
@@ -6578,7 +6570,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "12719 15386 1042"
+origin "13054 15573 621"
 angles "0 18 0"
 displayname "Frost Goblin"
 monster_id "frostfall_monster"
@@ -6720,7 +6712,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-25288 16331 175"
+origin "-25588 17107 154"
 angles "0 266 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -6755,7 +6747,7 @@ loottable "verdant"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-24856 16206 281"
+origin "-24229 16077 366"
 angles "0 145 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -7209,11 +7201,10 @@ dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
 }
 
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "23899 -15954 1209"
+origin "24165 -16606 967"
 angles "0 331 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -7248,7 +7239,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "23753 -15531 1225"
+origin "23721 -14892 1197"
 angles "0 193 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -7560,7 +7551,7 @@ loottable "bandit" // bandit short sword loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-7657 7918 222"
+origin "-8145 8224 290"
 angles "0 297 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -7590,11 +7581,10 @@ dodge_chance "0.4"
 loottable "bandit3" // bandit wood club loot table
 }
 
-
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-7028 8065 152"
+origin "-6355 7695 213"
 angles "0 209 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -7626,7 +7616,7 @@ loottable "bandit3" // bandit wood club loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "-7239 7551 224"
+origin "-6495 7360 226"
 angles "0 178 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -7657,7 +7647,6 @@ attack_type "2"
 dodge_chance "0.5"
 loottable "bandit2" // bandit rusty knife loot table
 }
-
 
 {
 classname "set_monster"
@@ -7861,7 +7850,7 @@ loottable "bandit4"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-20585 12609 271"
+origin "-20537 11843 154"
 angles "0 284 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -7896,7 +7885,7 @@ loottable "verdant"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-20301 12956 298"
+origin "-20096 13629 240"
 angles "0 192 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -7931,7 +7920,7 @@ loottable "verdant"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-20745 13028 284"
+origin "-21118 13378 281"
 angles "0 309 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -7963,7 +7952,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "verdant"
 }
-
 
 {
 classname "set_monster"
@@ -8038,7 +8026,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-18272 14051 387"
+origin "-18549 14317 322"
 angles "0 293 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -8074,7 +8062,7 @@ loottable "verdant"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-17723 13439 496"
+origin "-17563 12819 554"
 angles "0 160 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -8109,7 +8097,7 @@ loottable "verdant"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "-17867 13862 427"
+origin "-17883 14630 222"
 angles "0 249 0"
 displayname "Highland Goblin"
 monster_id "verdant_monster"
@@ -8284,8 +8272,6 @@ ai_leash_dist "800"
 loottable "frostfall"
 }
 
-
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
@@ -8394,7 +8380,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "13757 1765 138"
+origin "13994 2495 848"
 angles "0 141 0"
 displayname "Reach Raider"
 monster_id "sunken_monster"
@@ -8462,7 +8448,6 @@ sight_range "600"
 ai_leash_dist "800"
 loottable "frostfall"
 }
-
 
 {
 classname "set_monster"
@@ -8539,7 +8524,7 @@ loottable "frostfall"
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "3706 12025 380"
+origin "3866 12645 338"
 angles "0 118 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -8574,7 +8559,7 @@ loottable "bandit2" // bandit rusty knife loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "3986 11540 362"
+origin "4552 11121 836"
 angles "0 193 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -8605,7 +8590,7 @@ loottable "bandit3" // bandit wood club loot table
 {
 classname "set_monster"
 model "models/bandit_m.glb"
-origin "3487 11510 313"
+origin "3080 11103 198"
 angles "0 214 0"
 displayname "Bandit"
 monster_id "bandit" // quest lookup
@@ -8939,11 +8924,10 @@ ai_leash_dist "800"
 loottable "sunken"
 }
 
-
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "14963 -11639 192"
+origin "14819 -10885 321"
 angles "0 24 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -8978,7 +8962,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "15246 -11987 241"
+origin "15072 -12669 255"
 angles "0 350 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -9153,7 +9137,7 @@ loottable "sunken"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "19323 -15641 181"
+origin "18874 -15394 221"
 angles "0 305 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -9188,7 +9172,7 @@ loottable "mire"
 {
 classname "set_monster"
 model "models/goblin_m.glb"
-origin "19826 -15617 166"
+origin "20437 -15425 164"
 angles "0 292 0"
 displayname "Mire Goblin"
 monster_id "mire_monster"
@@ -11527,7 +11511,7 @@ loottable "wolf"
 {
 classname "set_monster"
 model "models/wolf.glb"
-origin "6899 6609 613"
+origin "6481 6449 963"
 angles "0 0 0"
 displayname "Dire Wolf"
 monster_id "dire_wolf"
@@ -11692,7 +11676,7 @@ loottable "wolf"
 {
 classname "set_monster"
 model "models/wolf.glb"
-origin "-23299 18471 530"
+origin "-23495 18218 520"
 angles "0 0 0"
 displayname "Highland Wolf"
 monster_id "highland_wolf"
@@ -11725,7 +11709,7 @@ loottable "wolf"
 {
 classname "set_monster"
 model "models/wolf.glb"
-origin "-21094 12197 184"
+origin "-21139 12152 173"
 angles "0 0 0"
 displayname "Highland Wolf"
 monster_id "highland_wolf"
@@ -11890,7 +11874,7 @@ loottable "wolf"
 {
 classname "set_monster"
 model "models/spider.glb"
-origin "19588 -12832 299"
+origin "19443 -13256 322"
 angles "0 0 0"
 displayname "Mire Spider"
 monster_id "mire_spider"
@@ -11989,7 +11973,7 @@ loottable "spider"
 {
 classname "set_monster"
 model "models/spider.glb"
-origin "9283 -10064 341"
+origin "9364 -9689 428"
 angles "0 0 0"
 displayname "Mire Spider"
 monster_id "mire_spider"
@@ -12220,7 +12204,7 @@ loottable "spider"
 {
 classname "set_monster"
 model "models/spider.glb"
-origin "9778 -10825 256"
+origin "10286 -10889 262"
 angles "0 0 0"
 displayname "Mire Spider"
 monster_id "mire_spider"
@@ -12616,7 +12600,7 @@ loottable "spider"
 {
 classname "set_monster"
 model "models/zombie_m.glb"
-origin "19141 -12787 336"
+origin "18949 -12787 376"
 angles "0 0 0"
 displayname "Mire Zombie"
 monster_id "mire_zombie"
@@ -13128,7 +13112,7 @@ loottable "zombie"
 {
 classname "set_monster"
 model "models/zombie_m.glb"
-origin "16112 -2146 405"
+origin "16112 -2210 381"
 angles "0 0 0"
 displayname "Drowned Zombie"
 monster_id "drowned_zombie"
