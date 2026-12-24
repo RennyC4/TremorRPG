@@ -57,16 +57,20 @@ string(string filename) ReadFileToString =
 // 4 fish, 5 decor, 6 bonfires. placed.ent is NOT registered here; it is
 // owned by sv_placed.qc.
 void(float file_id, string filename, string data) AreaEdit_FileBegin;
-void(float file_id, entity e, float start, float end, string data) AreaEdit_Register;
+void(float file_id, entity e, float start, float end, string block, float datalen) AreaEdit_Register;
 
 void(string filename, float file_id) LoadEntityFile =
 {
     string data;
+    float datalen;
     float pos;
+    float ent_count;
+    float failed;
 
     entity oself = self; // restored at the end: the spawn functions run with self = the new entity
     data = ReadFileToString(filename);
-    print(sprintf("[area] %s: %g bytes\n", filename, strlen(data)));
+    datalen = strlen(data);
+    print(sprintf("[area] %s: %g bytes\n", filename, datalen));
     AreaEdit_FileBegin(file_id, filename, data);
 
     if (!data)
@@ -75,61 +79,104 @@ void(string filename, float file_id) LoadEntityFile =
         return;
     }
 
+    // Parse in ~8KB chunks, NOT against the whole file string.
+    // FTE's strlen/substring/parseentitydata(offset) each scan the
+    // ENTIRE string they are handed (PF_strlen/PF_substring/
+    // PF_parseentitydata in pr_bgcmd.c are plain strlen), so the old
+    // per-entity loop over trees.ent (456KB, 6116 ents) did ~8
+    // full-file scans per entity - ~22GB of char scanning, the
+    // 2026-12-23 load-time regression once the loader fix made all
+    // ~7800 ents actually spawn. Chunking bounds every per-entity
+    // scan to the chunk; spans registered with the editor stay in
+    // whole-file offsets (pos + local). Chunk ends extend forward
+    // to just past the next line-start closing brace so a chunk
+    // never splits a block (.ent values are single-line quoted
+    // strings, so "\n}" cannot occur inside a value; if a block
+    // closes inline the chunk just grows to a later block end).
     pos = 0;
-    float ent_count = 0;
-
-    while (pos < strlen(data))
+    ent_count = 0;
+    failed = FALSE;
+    while (pos < datalen && !failed)
     {
-        entity e;
-        float next;
-        float start;
+        string chunk;
+        float chunk_end;
+        float chunklen;
+        float cpos;
+        float nl;
 
-        e = spawn();
-
-        // block span in the raw text: first '{' at a line start at/after
-        // pos (a '{' inside a leading comment is not the block), end is
-        // where parseentitydata stopped (just past the matching '}')
-        next = parseentitydata(e, data, pos);
-        start = strstrofs(data, "{", pos);
-        while (start >= 0 && start < next && start > pos &&
-            substring(data, start - 1, 1) != "\n")
-            start = strstrofs(data, "{", start + 1);
-
-        if (next <= pos)
+        chunk_end = pos + 8192;
+        if (chunk_end < datalen)
         {
-            removeinstant(e);
-            break;
+            nl = strstrofs(data, "\n}", chunk_end);
+            if (nl >= 0)
+                chunk_end = nl + 2;
+            else
+                chunk_end = datalen;
         }
+        else
+            chunk_end = datalen;
+        chunk = substring(data, pos, chunk_end - pos);
+        chunklen = chunk_end - pos;
+        cpos = 0;
 
-        if (!e.classname)
+        while (cpos < chunklen)
         {
-            removeinstant(e);
-            pos = next;
-            continue;
+            entity e;
+            float next;
+            float start;
+
+            e = spawn();
+
+            // block span in the raw text: first '{' at a line start
+            // at/after cpos (a '{' inside a leading comment is not
+            // the block), end is where parseentitydata stopped
+            // (just past the matching '}')
+            next = parseentitydata(e, chunk, cpos);
+            if (next <= cpos)
+            {
+                removeinstant(e);
+                failed = TRUE;
+                break;
+            }
+            start = strstrofs(chunk, "{", cpos);
+            while (start >= 0 && start < next && start > cpos)
+            {
+                if (chunk[start - 1] == '\n')
+                    break;
+                start = strstrofs(chunk, "{", start + 1);
+            }
+            if (start < cpos || start >= next)
+                start = cpos;
+            // clamp the span to the closing brace: parseentitydata
+            // may skip trailing whitespace/comments, and a splice
+            // must never eat the comments between blocks
+            while (next > start && chunk[next - 1] != '}')
+                next--;
+
+            if (!e.classname)
+            {
+                removeinstant(e);
+                cpos = next;
+                continue;
+            }
+            if (!isfunction(e.classname))
+            {
+                dprint(strcat("Unknown entity classname: ", e.classname, "\n"));
+                removeinstant(e);
+                cpos = next;
+                continue;
+            }
+
+            AreaEdit_Register(file_id, e, pos + start, pos + next,
+                substring(chunk, start, next - start), datalen);
+            cpos = next;
+
+            ent_count++;
+            self = e;
+            callfunction(e.classname);
+            self = oself;
         }
-
-        if (!isfunction(e.classname))
-        {
-            dprint(strcat("Unknown entity classname: ", e.classname, "\n"));
-            removeinstant(e);
-            pos = next;
-            continue;
-        }
-
-        if (start < pos || start >= next)
-            start = pos;
-        // clamp the span to the closing brace: parseentitydata may skip
-        // trailing whitespace/comments, and a splice must never eat the
-        // comments between blocks
-        while (next > start && substring(data, next - 1, 1) != "}")
-            next--;
-        AreaEdit_Register(file_id, e, start, next, data);
-        pos = next;
-
-        ent_count++;
-        self = e;
-        callfunction(e.classname);
-        self = oself;
+        pos = chunk_end;
     }
     self = oself;
     print(sprintf("[area] %s: %g entities spawned\n", filename, ent_count));

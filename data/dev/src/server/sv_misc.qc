@@ -2,6 +2,20 @@
 // setprop - put down buildings / bsps on terrain
 //
 
+// BSP entity-lump cache, keyed by model path. set_prop used to
+// fopen + fread the BSP header and entity lump for EVERY instance:
+// 441 rocks1.bsp props = 441 file opens re-reading the same 201-byte
+// lump each load. Lump text is cached for the life of the server
+// (BSPs do not change under a running server; an editor reload of
+// decor.ent reuses the same lump, which is correct). precache_model
+// is NOT skipped on a cache hit - the precache list resets per map
+// load while this cache persists.
+#define SETPROP_LUMP_CACHE_MAX 64
+string setprop_lump_models[SETPROP_LUMP_CACHE_MAX];
+string setprop_lump_data[SETPROP_LUMP_CACHE_MAX];
+float setprop_lump_lens[SETPROP_LUMP_CACHE_MAX];
+float setprop_lump_count;
+
 void() set_prop =
 {
     precache_model(self.model);
@@ -22,10 +36,10 @@ void() set_prop =
     if (self.model == "bsps/aetherion.bsp") setprop_has_aetherion = 1;
     if (self.model == "bsps/dunewatch.bsp") setprop_has_dunewatch = 1;
     if (self.model == "bsps/frosthaven.bsp") setprop_has_frosthaven = 1;
-    dprint(sprintf("[set_prop] %s at %v\n", self.model, self.origin));
 
     entity oself = self;
     entity newent;
+    float cache_i;
     filestream fh;
     __variant *header;
     __variant *entbuf;
@@ -34,8 +48,21 @@ void() set_prop =
     float offset, next_offset;
     int ent_index;
 
+    // Cached entity lump for this model? Skip the file read entirely.
+    entdata = "";
+    entlen = 0;
+    for (cache_i = 0; cache_i < setprop_lump_count; cache_i++)
+    {
+        if (setprop_lump_models[cache_i] == self.model)
+        {
+            entdata = setprop_lump_data[cache_i];
+            entlen = setprop_lump_lens[cache_i];
+            break;
+        }
+    }
+    if (!entdata)
+    {
     // Read the BSP header and locate its entity lump.
-    //fh = fopen(strcat("data/", self.model), FILE_READ);
 	fh = fopen(strcat("", self.model), FILE_READ);
     if (fh < 0)
     {
@@ -92,7 +119,16 @@ void() set_prop =
         return;
     }
 
-    entdata = (string)entbuf;
+    entdata = strcat((string)entbuf, ""); // copy out of the memalloc buffer
+    memfree(entbuf);
+    if (setprop_lump_count < SETPROP_LUMP_CACHE_MAX)
+    {
+        setprop_lump_models[setprop_lump_count] = self.model;
+        setprop_lump_data[setprop_lump_count] = entdata;
+        setprop_lump_lens[setprop_lump_count] = entlen;
+        setprop_lump_count++;
+    }
+    } // end cache-miss file read
 
     // Parse the embedded entities. The first entity is worldspawn.
     offset = 0;
@@ -130,7 +166,6 @@ void() set_prop =
     }
 
     self = oself;
-    memfree(entbuf);
 };
 
 

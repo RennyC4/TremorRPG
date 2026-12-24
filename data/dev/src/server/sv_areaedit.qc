@@ -201,15 +201,17 @@ string(string block) Area_NormalizeKeys =
 	string line;
 	float pos;
 	float nl;
+	float blocklen;
 	out = "";
 	pos = 0;
-	while (pos < strlen(block))
+	blocklen = strlen(block);
+	while (pos < blocklen)
 	{
 		nl = strstrofs(block, "\n", pos);
 		if (nl < 0)
 		{
 			line = substring(block, pos, -1);
-			pos = strlen(block);
+			pos = blocklen;
 		}
 		else
 		{
@@ -316,12 +318,16 @@ void(float file_id, string filename, string data) AreaEdit_FileBegin =
 };
 
 // Called with the parsed-but-not-yet-spawned entity, before callfunction.
-void(float file_id, entity e, float start, float end, string data) AreaEdit_Register =
+// block is the raw [start,end) text pre-sliced by the caller and datalen
+// is the whole file length: substring/strlen on the full file string
+// here scanned the entire .ent file twice per entity (load-time bug
+// 2026-12-23, see LoadEntityFile chunking in sv_areaload.qc).
+void(float file_id, entity e, float start, float end, string block, float datalen) AreaEdit_Register =
 {
 	area_rec_t *rec;
 	if (file_id < 0 || file_id >= AREA_FILES)
 		return;
-	if (start < 0 || end < start || end > strlen(data))
+	if (start < 0 || end < start || end > datalen)
 	{
 		print("Area: refusing record with out-of-bounds block span\n");
 		return;
@@ -350,7 +356,7 @@ void(float file_id, entity e, float start, float end, string data) AreaEdit_Regi
 	rec->classname = e.classname;
 	rec->org = e.origin;
 	rec->ang = e.angles;
-	rec->block = substring(data, start, end - start);
+	rec->block = block;
 	rec->keys = Area_NormalizeKeys(rec->block);
 	rec->ent = e;
 	rec->deleted = FALSE;
@@ -747,38 +753,75 @@ void(float file_id) Area_ReloadFile =
 	area_count = w;
 	data = ReadFileToString(area_files[file_id].path);
 	AreaEdit_FileBegin(file_id, area_files[file_id].path, data);
-	// same engine-parser scan as LoadEntityFile (sv_areaload.qc): quoted
-	// braces / comments cannot truncate a block or invent one
-	pos = 0;
-	while (pos < strlen(data))
+	// Same chunked engine-parser scan as LoadEntityFile
+	// (sv_areaload.qc): quoted braces / comments cannot truncate a
+	// block or invent one, and per-entity string scans stay bounded
+	// to the ~8KB chunk instead of the whole file (strlen/substring/
+	// parseentitydata scan their entire string argument in FTE).
 	{
-		e = spawn();
-		next = parseentitydata(e, data, pos);
-		if (next <= pos)
+		float datalen;
+		float failed;
+		datalen = strlen(data);
+		pos = 0;
+		failed = FALSE;
+		while (pos < datalen && !failed)
 		{
-			removeinstant(e);
-			break;
+			string chunk;
+			float chunk_end;
+			float chunklen;
+			float cpos;
+			float nl;
+			chunk_end = pos + 8192;
+			if (chunk_end < datalen)
+			{
+				nl = strstrofs(data, "\n}", chunk_end);
+				if (nl >= 0)
+					chunk_end = nl + 2;
+				else
+					chunk_end = datalen;
+			}
+			else
+				chunk_end = datalen;
+			chunk = substring(data, pos, chunk_end - pos);
+			chunklen = chunk_end - pos;
+			cpos = 0;
+			while (cpos < chunklen)
+			{
+				e = spawn();
+				next = parseentitydata(e, chunk, cpos);
+				if (next <= cpos)
+				{
+					removeinstant(e);
+					failed = TRUE;
+					break;
+				}
+				start = strstrofs(chunk, "{", cpos);
+				while (start >= 0 && start < next && start > cpos)
+				{
+					if (chunk[start - 1] == '\n')
+						break;
+					start = strstrofs(chunk, "{", start + 1);
+				}
+				if (start < cpos || start >= next)
+					start = cpos;
+				end = next;
+				while (end > start && chunk[end - 1] != '}')
+					end--;
+				cpos = next;
+				if (!e.classname || !isfunction(e.classname))
+				{
+					removeinstant(e);
+					continue;
+				}
+				AreaEdit_Register(file_id, e, pos + start, pos + end,
+					substring(chunk, start, end - start), datalen);
+				oself = self;
+				self = e;
+				callfunction(e.classname);
+				self = oself;
+			}
+			pos = chunk_end;
 		}
-		start = strstrofs(data, "{", pos);
-		while (start >= 0 && start < next && start > pos &&
-			substring(data, start - 1, 1) != "\n")
-			start = strstrofs(data, "{", start + 1);
-		if (start < pos || start >= next)
-			start = pos;
-		end = next;
-		while (end > start && substring(data, end - 1, 1) != "}")
-			end--;
-		pos = next;
-		if (!e.classname || !isfunction(e.classname))
-		{
-			removeinstant(e);
-			continue;
-		}
-		AreaEdit_Register(file_id, e, start, end, data);
-		oself = self;
-		self = e;
-		callfunction(e.classname);
-		self = oself;
 	}
 	area_rev++;
 	print(sprintf("Area: %s reloaded from disk (%g records total)\n", area_files[file_id].name, area_count));
