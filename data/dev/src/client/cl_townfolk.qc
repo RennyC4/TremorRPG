@@ -56,6 +56,9 @@ var float autocvar_tremor_townfolk_count = 8;
 .float tf_home_yaw;
 .float tf_nextvis;   // next camera-visibility check (2Hz)
 .float tf_seen;      // cached: camera can see them right now
+.float tf_pet_until; // dogs/cats: being petted until this time (pause + face player)
+.float tf_pet_next;  // dogs/cats: petting cooldown ready time
+.float tf_pet_fx;    // dogs/cats: next heart-particle time while petted
 .float tf_stuck_time; // progress watchdog deadline while walking
 .vector tf_stuck_org; // origin at last watchdog check
 
@@ -1315,6 +1318,155 @@ void() TF_React =
 entity tf_dog[TF_DOGS];
 float tf_dog_init;
 
+// Petting (Jeremy 2026-12-24): press the use key (+button3 / +use, GP_X on
+// pad) near a town cat/dog. Animals are CSQC-local, so this is client-only:
+// no server round-trip, other players see their own animals. Priority:
+// NPC / bonfire / chest / door use wins -- the prompt is suppressed in
+// Player_Screen when another use prompt is up, and TF_PetUseKey re-checks
+// proximity/trace here before consuming the key, so the server's Player_Use
+// still gets the press whenever something real is usable.
+#define TF_PET_RANGE 100
+float tf_pet_global_next; // anti-spam across animals
+
+entity() TF_PetTarget =
+{
+	if (!localplayer || !tf_active || !tf_dog_init)
+		return world;
+	if (getstatf(STAT_HEALTH) <= 0)
+		return world;
+	entity best = world;
+	float best_dist = TF_PET_RANGE;
+	makevectors([0, view_angles_y, 0]); // yaw only: animals are at your feet
+	float i;
+	for (i = 0; i < TF_DOGS; i++)
+	{
+		entity e = tf_dog[i];
+		if (!e || wasfreed(e) || e.tf_life != 0)
+			continue;
+		if (time < e.tf_pet_next)
+			continue; // this one has had enough love for now
+		vector d = e.origin - localplayer.origin;
+		d_z = 0;
+		float dist = vlen(d);
+		if (dist > best_dist)
+			continue;
+		if (dist >= 1)
+		{
+			if ((normalize(d) * v_forward) < 0.35)
+				continue; // roughly facing it
+		}
+		traceline(localplayer.origin + '0 0 48', e.origin + '0 0 16', TRUE, world);
+		if (trace_fraction < 1)
+			continue; // wall between you and the animal
+		best = e;
+		best_dist = dist;
+	}
+	return best;
+};
+
+// TRUE if a server-side use (NPC talk, bonfire rest, chest, door) is in
+// range, mirroring the server checks loosely (Player_Use trace 72u +
+// bonfire/chest proximity fallbacks). Client classnames: npc,
+// treasure_chest, bonfires arrive as dlight with the bonfire model.
+float() TF_ServerUseNear =
+{
+	float i;
+	string names[2];
+	names[0] = "npc";
+	names[1] = "treasure_chest";
+	makevectors([0, view_angles_y, 0]);
+	for (i = 0; i < 2; i++)
+	{
+		entity e;
+		for (e = world; (e = find(e, classname, names[i]));)
+		{
+			vector d = e.origin - localplayer.origin;
+			d_z = 0;
+			if (vlen(d) <= 110)
+			{
+				if (vlen(d) < 1 || (normalize(d) * v_forward) > 0.35)
+					return TRUE;
+			}
+		}
+	}
+	entity e;
+	for (e = world; (e = find(e, classname, "dlight"));)
+	{
+		if (modelnameforindex(e.modelindex) != "models/bonfire.glb")
+			continue;
+		vector d = e.origin - localplayer.origin;
+		d_z = 0;
+		if (vlen(d) <= 100)
+		{
+			if (vlen(d) < 1 || (normalize(d) * v_forward) > 0.35)
+				return TRUE;
+		}
+	}
+	// Door / button: same forward trace the server use does (72u, eye height)
+	makevectors(view_angles);
+	vector src = localplayer.origin + '0 0 48';
+	traceline(src, src + v_forward * 72, TRUE, localplayer);
+	if (trace_ent)
+	{
+		string cn = trace_ent.classname;
+		if (cn == "func_rotate" || cn == "func_door" || cn == "func_button" || cn == "npc" || cn == "treasure_chest")
+			return TRUE;
+	}
+	return FALSE;
+};
+
+// Use-key press from CSQC_InputEvent. TRUE = petted, consume the key so the
+// server doesn't also answer "There's nothing there ...".
+float() TF_PetUseKey =
+{
+	if (time < tf_pet_global_next)
+		return FALSE;
+	entity e = TF_PetTarget();
+	if (!e)
+		return FALSE;
+	if (TF_ServerUseNear())
+		return FALSE; // real use wins; let the press through
+	tf_pet_global_next = time + 1;
+	e.tf_pet_next = time + 8; // per-animal cooldown
+	e.tf_pet_until = time + 2.5;
+	e.tf_pet_fx = 0;
+	e.tf_state = 1; // pause where it stands
+	e.tf_timer = max(e.tf_timer, time + 3);
+	e.tf_step_to = e.origin;
+	// Happy sound: existing real CC0 clips (BigSoundBank), softer than ambient
+	precache_sound("animals/cat_meow.wav");
+	precache_sound("animals/dog_bark.wav");
+	if (e.modelindex && modelnameforindex(e.modelindex) == "models/cat.glb")
+		pointsound(e.origin + '0 0 16', "animals/cat_meow.wav", 0.35, ATTN_NORM);
+	else
+		pointsound(e.origin + '0 0 24', "animals/dog_bark.wav", 0.3, ATTN_NORM);
+	return TRUE;
+};
+
+// Floating "<3" over a petted animal (2D pass, beside Townfolk_Emotes)
+void() TF_PetEmotes =
+{
+	if (!tf_active || !localplayer || !tf_dog_init)
+		return;
+	float i;
+	for (i = 0; i < TF_DOGS; i++)
+	{
+		entity e = tf_dog[i];
+		if (!e || wasfreed(e) || time >= e.tf_pet_until)
+			continue;
+		vector head = e.origin + [0, 0, 44 + 6 * sin(time * 4 + i)];
+		vector scr = project(head);
+		if (scr_z <= 0)
+			continue;
+		vector sz = [14, 14];
+		float alpha = bound(0, e.tf_pet_until - time, 1);
+		scr_x -= stringwidth("<3", FALSE, sz) * 0.5;
+		drawstring(scr + [1, 1], "<3", sz, '0 0 0', alpha * 0.85, 0);
+		drawstring(scr, "<3", sz, '1 0.45 0.6', alpha, 0);
+	}
+};
+
+
 void() TF_Dogs =
 {
 	if (!localplayer || !tf_active)
@@ -1411,6 +1563,26 @@ void() TF_Dogs =
 		}
 		if (e.tf_life == 4)
 			continue; // indoors
+		if (time < e.tf_pet_until)
+		{
+			// Being petted: stay put, turn to face the player, happy
+			// idle/eating clip, gentle scale pulse, heart sparkles
+			// (health-potion effect reads pink/red). tf_timer was
+			// pushed out on the press, so it resumes wandering after.
+			e.tf_state = 1;
+			e.tf_step_to = e.origin;
+			vector pd = localplayer.origin - e.origin;
+			float want_yaw = atan2(pd_y, pd_x) * (180 / M_PI);
+			e.angles_y += bound(-180 * frametime, Anim_Wrap180(want_yaw - e.angles_y), 180 * frametime);
+			e.scale = 1 + 0.03 * sin(time * 10 + i * 2);
+			if (time >= e.tf_pet_fx)
+			{
+				e.tf_pet_fx = time + 0.35;
+				pointparticles(PART_HEALTHPOTION, e.origin + [0, 0, 30]);
+			}
+		}
+		else if (e.scale != 1)
+			e.scale = 1;
 		if (e.tf_state == 1)
 		{
 			e.tf_stuck_org = e.origin;
@@ -1586,6 +1758,14 @@ void() TF_Dogs =
 			TF_Pose(e, dogdist);
 			addentity(e);
 		}
+	}
+	// Pet prompt for Player_Screen (suppressed there if a real use
+	// prompt is up). Cheap: 5 animals, one LOS trace at most.
+	entity pet = TF_PetTarget();
+	if (pet)
+	{
+		Draw_PetUse = TRUE;
+		Draw_PetCat = (modelnameforindex(pet.modelindex) == "models/cat.glb");
 	}
 };
 

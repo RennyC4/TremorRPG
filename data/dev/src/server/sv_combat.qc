@@ -97,6 +97,14 @@ float(entity targ, float duration) Combat_TryStagger =
 		return FALSE;
 	if (time < targ.stagger_immune_finished)
 		return FALSE;
+	// Poise (2026-12-24): high stagger_resist monsters (zombies 0.85) rarely
+	// flinch or stun - the hit still damages, it just doesn't interrupt.
+	// Parry punish (Combat_ParryStagger) deliberately ignores this.
+	if (targ.stagger_resist > 0)
+	{
+		if (random() < min(targ.stagger_resist, 0.95))
+			return FALSE;
+	}
 	if (duration > 5)
 		duration = 5; // watchdog: no stagger may lock anyone longer
 	targ.stagger_finished = time + duration;
@@ -768,11 +776,16 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	// Apply damage
 	if (!blocked)
 	{
+		// Only a landed stagger interrupts the swing: a poise shrug-off,
+		// stagger immunity, or a dagger hit leaves the attack coming.
 		if (self.attack_type != 2) // Daggers do not stagger
-			Combat_TryStagger(targ, 0.8);
-
-		if (targ.melee_finished > time)
-			targ.melee_finished = time;
+		{
+			if (Combat_TryStagger(targ, 0.8))
+			{
+				if (targ.melee_finished > time)
+					targ.melee_finished = time;
+			}
+		}
 	}
 
     DoDamage(targ, self, damage, FALSE); // hit 'em
@@ -1042,9 +1055,11 @@ void() arrow_touch =
 			// Apply damage
 			if (!blocked)
 			{
-				Combat_TryStagger(other, 0.8); // impact frame on target only
-				if (other.melee_finished > time)
-					other.melee_finished = time;
+				if (Combat_TryStagger(other, 0.8)) // impact frame on target only
+				{
+					if (other.melee_finished > time)
+						other.melee_finished = time;
+				}
 			}
 			
 			DoDamage(other, self.owner, damage, FALSE);
@@ -1898,10 +1913,13 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		if (!blocked)
 		{
 			if (attacker.attack_type != 2) // Daggers do not stagger (although daggers don't do cleave either)
-				Combat_TryStagger(targ, 0.8);
-
-			if (targ.melee_finished > time)
-				targ.melee_finished = time;
+			{
+				if (Combat_TryStagger(targ, 0.8))
+				{
+					if (targ.melee_finished > time)
+						targ.melee_finished = time;
+				}
+			}
 		}
 		DoDamage(targ, attacker, dmg, silent); // hit 'em
         if (jumpattack && !jump_bonus && attacker.classname == "player" && !jump_cooldown_told)

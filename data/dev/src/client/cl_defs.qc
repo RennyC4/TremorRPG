@@ -2812,6 +2812,8 @@ float Draw_BonfireUse;
 float Draw_NPCUse;
 float Draw_ChestUse;
 float Draw_ChestOpen; // prompt is for an open chest with loot left, not a closed one
+float Draw_PetUse; // town cat/dog in petting range (cl_townfolk.qc TF_Dogs)
+float Draw_PetCat; // TRUE = cat, FALSE = dog, for the prompt wording
 
 // buttons
 float button4;

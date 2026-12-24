@@ -664,6 +664,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	CSQC_DrawMonsterPlaques();
 	CSQC_DrawNPCMarkers(); // "!" / "?" over quest NPCs
 	Townfolk_Emotes(); // rare ambient town folk lines (cl_townfolk.qc)
+	TF_PetEmotes(); // "<3" over a petted cat/dog (cl_townfolk.qc)
 
 	// Insert your own sui code here, make sure to uncomment sui_input_event as well
 	sui_begin(g_width, g_height);
@@ -1041,6 +1042,21 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				{
 					if (bind == "+forward" || bind == "+back" || bind == "+moveleft" || bind == "+moveright")
 						return TRUE; // block movement
+				}
+
+				// Pet the town cat/dog (cl_townfolk.qc): use key in
+				// plain gameplay only. TF_PetUseKey itself refuses
+				// when an NPC/bonfire/chest/door use is in range, so
+				// real interactions keep priority; consuming the
+				// press stops the server's "nothing there" reply.
+				// GP_X is bound +button3 in tremor-gamepad.cfg.
+				if (bind == "+button3" || bind == "+use")
+				{
+					if (!player_menu && !atbonfire && !cursor_mode && health > 0)
+					{
+						if (TF_PetUseKey())
+							return TRUE;
+					}
 				}
 
 				if (bind == "+voip")

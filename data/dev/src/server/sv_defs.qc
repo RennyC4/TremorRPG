@@ -2422,6 +2422,8 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float block_chance; // for monsters
 .float dodge_chance; // for monsters
 .float dodge_style; // monsters: 0 = dodge roll (default), 1 = sidestep only (beasts: lateral hop, Run clip, no roll/block pose)
+.float stagger_resist; // monsters: 0..1 chance to shrug off a stagger/flinch entirely (poise; zombies 0.85). Parry punish still always staggers
+.float fire_vuln; // monsters: fire damage multiplier, 0/unset = 1 (zombies 2 = double Fireball blast + burn)
 .float block_finished;
 .float hatchet_durability;
 .float pick_durability;

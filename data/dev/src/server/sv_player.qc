@@ -1546,6 +1546,33 @@ void() CSEv_User_StartAttack_ =
                 float swing_speed = self.attack_speed;
                 if (self.sprint_attack && self.attack_type != 4 && self.main_hand != "Fishing Rod")
                     swing_speed *= 0.75;
+
+                // Sprint + attack: tiny hop as the swing fires (Jeremy, 2026-12-24).
+                // vz 110 at gravity 800 peaks ~7.6u for ~0.28s, vs a real jump's
+                // 270 / ~45u, and under the 18u step height, so it reads as a
+                // lunging skip without gaining ledges. Ground melee only, same
+                // exclusions as the sprint swing speed (bow / fishing) plus the
+                // job tools that don't velocity-push; shield bash and the step
+                // counter take their own branches above and never reach here.
+                // FL_ONGROUND is the anti-double-jump gate: a swing pressed
+                // mid-hop (or mid-jump/fall) gets no second hop, and pressedJump
+                // is deliberately not set, so the hop grants no air-melee bonus.
+                // Horizontal speed >205 (walk 200, sprint 300) matches the
+                // client's attack_sprint_fast latch, so holding sprint against
+                // a wall doesn't hop in place. Server-only like the jump itself:
+                // client prediction replays from the server's velocity, and the
+                // prediction smoothing eases the correction when it lands.
+                if (self.sprint_attack && self.attack_type != 4 &&
+                    self.main_hand != "Fishing Rod" && self.main_hand != "Hatchet" &&
+                    self.main_hand != "Mining Pick" &&
+                    (self.flags & FL_ONGROUND) && !self.climbing && !self.crouch &&
+                    !self.waterlevel && self.levitate_finished < time &&
+                    vlen([self.velocity_x, self.velocity_y, 0]) > 205)
+                {
+                    self.velocity_z = max(self.velocity_z, 110);
+                    self.flags &= ~FL_ONGROUND; // take off, or sh_physics glues us to the ground
+                    self.flags &= ~FL_PARTIALGROUND;
+                }
 				if (self.main_hand == "Fishing Rod")
 						self.melee_finished = time + 9999;
 					else

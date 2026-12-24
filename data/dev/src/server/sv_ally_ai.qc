@@ -886,10 +886,18 @@ void() Guard_DoHit =
 	}
 	else if (self.attack_type != 2 && targ.ai_mode != AI_RUNBACK) // daggers don't stagger; run-back must keep moving home
 	{
-		targ.stagger_finished = time + 0.8;
-		targ.stagger_immune_finished = targ.stagger_finished + 0.5;
-		if (targ.melee_finished > time)
-			targ.melee_finished = time;
+		// Poise + immunity, same rules as Combat_TryStagger (sv_combat.qc is
+		// included after this file, so the check is replicated here).
+		if (time >= targ.stagger_immune_finished)
+		{
+			if (!(targ.stagger_resist > 0 && random() < min(targ.stagger_resist, 0.95)))
+			{
+				targ.stagger_finished = time + 0.8;
+				targ.stagger_immune_finished = targ.stagger_finished + 0.5;
+				if (targ.melee_finished > time)
+					targ.melee_finished = time;
+			}
+		}
 	}
 
 	damage -= targ.armorvalue;
