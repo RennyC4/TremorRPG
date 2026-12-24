@@ -1,0 +1,5 @@
+price=2
+name=Broken Bottle
+description=^2Broken Bottle^7
+description=
+description=Sharp green glass. Junk.

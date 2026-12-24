@@ -177,8 +177,8 @@ float() Fishing_OwnerGone =
 // Fishing progression gate (Jeremy 2026-12-23): node tiers require Fishing
 // skill, same ladder as mining/woodcutting tiers 1-3. This is a hard gate on
 // top of the existing catch-chance curve: below it there is no XP, no loot
-// roll and the node is not consumed. (Only level 0 nodes are placed today;
-// Trout/Pike/Bass nodes are a content gap, the gate is ready for them.)
+// roll and the node is not consumed. Nodes placed 2026-12-23: Trout in
+// Elderfen Lake/river, Pike on the Mire coast, Bass in the Sunken Reach.
 //
 float(float tier) Fishing_RequiredSkill =
 {
@@ -196,6 +196,22 @@ string(float tier) Fishing_TierName =
 	return "Small Fish";
 };
 
+// Junk on a failed catch roll (Jeremy 2026-12-23): deeper tiers dredge up
+// better junk. Weights are percentages of the junk roll.
+string(float tier) Fishing_Junk =
+{
+	float r = random() * 100;
+	if (tier >= 3 && r < 4) return "Sunken Coin Pouch";
+	if (tier >= 2 && r < 8) return "Tarnished Locket";
+	if (tier >= 1 && r < 14) return "Soggy Ledger";
+	if (r < 24) return "Rusty Hook";
+	if (r < 40) return "Driftwood";
+	if (r < 58) return "Seaweed";
+	if (r < 74) return "Tin Can";
+	if (r < 88) return "Broken Bottle";
+	return "Old Boot";
+};
+
 void() Fishing_Bobber_SearchNode =
 {
 	float found = FALSE;
@@ -206,10 +222,12 @@ void() Fishing_Bobber_SearchNode =
 		return;
 	}
 
-	entity targ = findradius(self.origin, 60);
+	entity targ = findradius(self.origin, 160); // horizontal check below: node origin is below the surface, bobber floats on it
 	while (targ)
 	{
-		if (targ.classname == "fishing_node" && targ.health > 0)
+		vector node_xy = targ.origin - self.origin;
+		node_xy_z = 0;
+		if (targ.classname == "fishing_node" && targ.health > 0 && vlen(node_xy) < 90)
 		{
 			found = TRUE;
 
@@ -252,8 +270,9 @@ void() Fishing_Bobber_SearchNode =
 			// -----------------------
 			float skill = self.owner.skill_fishing;
 
-			// Difficulty curve based on node level
-			float required = 25 * targ.level * targ.level;
+			// Difficulty curve: at the gate skill the catch chance is the base 15%,
+			// rising as skill outgrows the tier (was 25*level^2, which clamped Pike/Bass to 2% at their gates)
+			float required = Fishing_RequiredSkill(targ.level);
 			float diff = skill - required;
 
 			// Base chance
@@ -287,7 +306,7 @@ void() Fishing_Bobber_SearchNode =
 			}
 			else // junk list, all these items are garbage
 			{
-				item_name = "Old Boot";
+				item_name = Fishing_Junk(targ.level);
 			}
 
 			string eventlog_print;

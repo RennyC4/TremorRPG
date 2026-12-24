@@ -1,0 +1,5 @@
+price=2
+name=Tin Can
+description=^2Tin Can^7
+description=
+description=A rusty tin can. Junk.

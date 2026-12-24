@@ -1,0 +1,5 @@
+price=75
+name=Recipe - Grilled Trout
+description=^2Recipe - Grilled Trout^7
+description=
+description=A recipe card for grilling a River Trout at a bonfire.

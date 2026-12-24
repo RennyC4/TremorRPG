@@ -1,4 +1,4 @@
-8
+11
 Spell - Thorn
 100
 Spell - Light Heal
@@ -15,3 +15,9 @@ Recipe - Fish Stew
 125
 Spell - Light's Grace
 750
+Recipe - Grilled Trout
+150
+Recipe - Mire Pike Stew
+300
+Recipe - Sunken Bass Feast
+600

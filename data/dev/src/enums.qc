@@ -467,7 +467,10 @@ string(string tname) GBank_CleanTabName =
 #define FOOD_NONE 0
 #define FOOD_GRILLED_FISH 1
 #define FOOD_FISH_STEW 2
-#define COOKING_RECIPES 2
+#define FOOD_GRILLED_TROUT 3
+#define FOOD_PIKE_STEW 4
+#define FOOD_BASS_FEAST 5
+#define COOKING_RECIPES 5
 #define COOKING_INGREDIENT "Small Fish"
 #define COOKING_SKILL_GAIN 0.1 // per cook, until the recipe's skill cap
 #define COOKING_COOLDOWN 1 // seconds between two successful cooks
@@ -479,6 +482,12 @@ float(float ftype) Food_Bonus = // percent melee and ranged damage
 		return 2.5;
 	if (ftype == FOOD_FISH_STEW)
 		return 5;
+	if (ftype == FOOD_GRILLED_TROUT)
+		return 7.5;
+	if (ftype == FOOD_PIKE_STEW)
+		return 10;
+	if (ftype == FOOD_BASS_FEAST)
+		return 15;
 	return 0;
 };
 
@@ -488,6 +497,12 @@ string(float ftype) Food_Name = // inventory item name of the cooked food
 		return "Grilled Fish";
 	if (ftype == FOOD_FISH_STEW)
 		return "Fish Stew";
+	if (ftype == FOOD_GRILLED_TROUT)
+		return "Grilled Trout";
+	if (ftype == FOOD_PIKE_STEW)
+		return "Mire Pike Stew";
+	if (ftype == FOOD_BASS_FEAST)
+		return "Sunken Bass Feast";
 	return "";
 };
 
@@ -497,6 +512,12 @@ string(float ftype) Food_IconKey = // gfx/icons/item_<key>.png
 		return "grilledfish";
 	if (ftype == FOOD_FISH_STEW)
 		return "fishstew";
+	if (ftype == FOOD_GRILLED_TROUT)
+		return "grilledtrout";
+	if (ftype == FOOD_PIKE_STEW)
+		return "pikestew";
+	if (ftype == FOOD_BASS_FEAST)
+		return "bassfeast";
 	return "";
 };
 
@@ -506,6 +527,12 @@ string(float recipe) Cooking_CardName = // recipe card item that has to be carri
 		return "Recipe - Grilled Fish";
 	if (recipe == FOOD_FISH_STEW)
 		return "Recipe - Fish Stew";
+	if (recipe == FOOD_GRILLED_TROUT)
+		return "Recipe - Grilled Trout";
+	if (recipe == FOOD_PIKE_STEW)
+		return "Recipe - Mire Pike Stew";
+	if (recipe == FOOD_BASS_FEAST)
+		return "Recipe - Sunken Bass Feast";
 	return "";
 };
 
@@ -515,7 +542,24 @@ string(float recipe) Cooking_CardIconKey =
 		return "recipe-grilledfish";
 	if (recipe == FOOD_FISH_STEW)
 		return "recipe-fishstew";
+	if (recipe == FOOD_GRILLED_TROUT)
+		return "recipe-grilledtrout";
+	if (recipe == FOOD_PIKE_STEW)
+		return "recipe-pikestew";
+	if (recipe == FOOD_BASS_FEAST)
+		return "recipe-bassfeast";
 	return "";
+};
+
+string(float recipe) Cooking_Ingredient =
+{
+	if (recipe == FOOD_GRILLED_TROUT)
+		return "River Trout";
+	if (recipe == FOOD_PIKE_STEW)
+		return "Mire Pike";
+	if (recipe == FOOD_BASS_FEAST)
+		return "Sunken Bass";
+	return COOKING_INGREDIENT; // Small Fish
 };
 
 float(float recipe) Cooking_FishNeeded =
@@ -524,6 +568,8 @@ float(float recipe) Cooking_FishNeeded =
 		return 1;
 	if (recipe == FOOD_FISH_STEW)
 		return 2;
+	if (recipe >= FOOD_GRILLED_TROUT)
+		return 1;
 	return 0;
 };
 
@@ -533,6 +579,12 @@ float(float recipe) Cooking_SkillCap = // the recipe stops raising Cooking at th
 		return 10;
 	if (recipe == FOOD_FISH_STEW)
 		return 25;
+	if (recipe == FOOD_GRILLED_TROUT)
+		return 40;
+	if (recipe == FOOD_PIKE_STEW)
+		return 70;
+	if (recipe == FOOD_BASS_FEAST)
+		return 110;
 	return 0;
 };
 
@@ -540,6 +592,12 @@ float(float recipe) Cooking_SkillRequired = // progression gate (Jeremy 2026-12-
 {
 	if (recipe == FOOD_FISH_STEW)
 		return 10; // exactly where Grilled Fish stops teaching: grill to 10, then stew
+	if (recipe == FOOD_GRILLED_TROUT)
+		return 15;
+	if (recipe == FOOD_PIKE_STEW)
+		return 40;
+	if (recipe == FOOD_BASS_FEAST)
+		return 80;
 	return 0; // Grilled Fish: starter recipe
 };
 

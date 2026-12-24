@@ -1,4 +1,4 @@
-26
+35
 Short Sword
 200
 Health Potion

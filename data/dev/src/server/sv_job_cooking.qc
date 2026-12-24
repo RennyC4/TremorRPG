@@ -23,7 +23,7 @@ float(entity p, float recipe) Cooking_OutputFits =
 		return TRUE;
 	if (p.inv_count < MAX_INVENTORY)
 		return TRUE;
-	return (GetItemCount(p, COOKING_INGREDIENT) <= Cooking_FishNeeded(recipe));
+	return (GetItemCount(p, Cooking_Ingredient(recipe)) <= Cooking_FishNeeded(recipe));
 };
 
 void(entity p, float recipe) Cooking_Craft =
@@ -54,9 +54,9 @@ void(entity p, float recipe) Cooking_Craft =
 		return;
 	}
 	float fish = Cooking_FishNeeded(recipe);
-	if (GetItemCount(p, COOKING_INGREDIENT) < fish)
+	if (GetItemCount(p, Cooking_Ingredient(recipe)) < fish)
 	{
-		sprint(p, PRINT_HIGH, sprintf("You need %g %s to cook this recipe.\n", fish, COOKING_INGREDIENT));
+		sprint(p, PRINT_HIGH, sprintf("You need %g %s to cook this recipe.\n", fish, Cooking_Ingredient(recipe)));
 		return;
 	}
 	if (!Cooking_OutputFits(p, recipe))
@@ -69,7 +69,7 @@ void(entity p, float recipe) Cooking_Craft =
 	// Sizzle on a successful cook only (cooldown above gates spam to 1/second);
 	// positional so nearby players at the bonfire hear it too.
 	sound(p, CHAN_BODY, "cooking.wav", 1, ATTN_NORM);
-	RemoveFromInventory(p, COOKING_INGREDIENT, fish);
+	RemoveFromInventory(p, Cooking_Ingredient(recipe), fish);
 	AddToInventory(p, Food_Name(recipe), 1); // fits: checked above
 	Cooking_GrantSkill(p, recipe);
 	EventLog(p, sprintf("^5Cooking:^2 %s prepared", Food_Name(recipe)));

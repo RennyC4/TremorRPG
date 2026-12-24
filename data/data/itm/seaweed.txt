@@ -1,0 +1,5 @@
+price=3
+name=Seaweed
+description=^2Seaweed^7
+description=
+description=A slimy clump of seaweed. Junk.

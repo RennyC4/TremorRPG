@@ -22,7 +22,7 @@
 // slot ItemCache_Index returns. A missing file is cached too (found = 0), so a
 // bad name doesn't re-open the file on every call.
 //
-// Limits: 33 items and 23 vendor stock lines exist today. Bump ITEMCACHE_MAX /
+// Limits: 96 items exist today (2026-12-23). Bump ITEMCACHE_MAX /
 // VENDORCACHE_MAX (and VENDORCACHE_NPCS_MAX, one entry per NPC name) before
 // adding enough items to get near them: past the limit, new items read as
 // "no file". Item or stock files edited while the server is running only take
@@ -34,7 +34,7 @@
 string(string line) Item_Key;
 string(string line) Item_Value;
 
-#define ITEMCACHE_MAX 64
+#define ITEMCACHE_MAX 192 // 96 item files today (2026-12-23 fishing expansion); was 64, past-limit items read as missing
 string itemcache_key[ITEMCACHE_MAX]; // itm/<key>.txt, lowercased display name, spaces removed
 string itemcache_name[ITEMCACHE_MAX]; // "name=" from the file, "" if the file has none
 float itemcache_price[ITEMCACHE_MAX];
@@ -181,8 +181,8 @@ float(string itemname) ItemCache_RequiredLevel =
 // Vendor stock
 //
 
-#define VENDORCACHE_MAX 64 // total stock lines across all vendors (21 today)
-#define VENDORCACHE_NPCS_MAX 16 // one entry per vendor name (4 NPCs today)
+#define VENDORCACHE_MAX 128 // total stock lines across all vendors
+#define VENDORCACHE_NPCS_MAX 32 // one entry per vendor name (4 NPCs today)
 string vendorcache_npc[VENDORCACHE_MAX];
 string vendorcache_item[VENDORCACHE_MAX];
 float vendorcache_price[VENDORCACHE_MAX];

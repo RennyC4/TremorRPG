@@ -1,0 +1,5 @@
+price=300
+name=Recipe - Sunken Bass Feast
+description=^2Recipe - Sunken Bass Feast^7
+description=
+description=A recipe card for a Sunken Bass feast at a bonfire.

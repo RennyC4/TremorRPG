@@ -1,0 +1,6 @@
+price=140
+name=Sunken Bass Feast
+description=^2Sunken Bass Feast^7
+description=
+description=A feast. Eat it for +15% melee and
+description=ranged damage for 5 minutes.

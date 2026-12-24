@@ -1071,6 +1071,100 @@ def wedding_band(path):
     finish(drop_shadow(img), path)
 
 
+def tin_can(path):
+    img = new(); d = ImageDraw.Draw(img)
+    poly(d, [(78,52),(178,52),(186,210),(70,210)], (150,152,150,255))
+    d.ellipse([78,38,178,68], fill=(190,192,188,255), outline=OUTLINE, width=6)
+    d.ellipse([98,46,158,60], fill=(110,112,108,255), outline=OUTLINE, width=4)
+    for y in (92,128,164):
+        d.line([(74,y),(182,y)], fill=(105,107,105,255), width=7)
+    poly(d, [(84,120),(150,112),(156,150),(90,158)], (140,70,50,255), width=4)
+    d.line([(92,60),(86,200)], fill=(220,222,218,200), width=8)
+    finish(drop_shadow(img), path)
+
+def seaweed(path):
+    img = new(); d = ImageDraw.Draw(img)
+    for i,x in enumerate((70,112,154,192)):
+        col=(52,120,62,255) if i%2==0 else (38,96,52,255)
+        pts=[]
+        for t in range(11):
+            y=224-t*19; pts.append((x+ (18 if t%2 else -18), y))
+        outlined_line(d, pts, col, 26)
+    for x,y in ((88,90),(150,140),(196,80)):
+        d.ellipse([x-10,y-10,x+10,y+10], fill=(120,180,100,255), outline=OUTLINE, width=4)
+    finish(drop_shadow(img), path)
+
+def broken_bottle(path):
+    img = new(); d = ImageDraw.Draw(img)
+    glass=(52,120,84,255)
+    poly(d, [(104,30),(152,30),(150,86),(196,120),(188,224),(68,224),(60,120),(106,86)], glass)
+    poly(d, [(104,30),(128,30),(126,224),(68,224),(60,120),(106,86)], shade(glass,1.35), width=4)
+    poly(d, [(150,86),(196,120),(170,132),(150,118)], shade(glass,0.7), width=4)
+    d.line([(88,140),(120,180),(104,214)], fill=(220,240,225,220), width=6)
+    poly(d, [(96,150),(160,150),(164,196),(92,196)], (215,200,160,255), width=5)
+    finish(drop_shadow(img), path)
+
+def driftwood(path):
+    img = new(); d = ImageDraw.Draw(img)
+    wood=(168,142,108,255)
+    poly(d, [(36,168),(96,104),(150,118),(214,64),(228,92),(168,150),(206,176),(188,206),(120,176),(62,206)], wood)
+    for pts in ([(60,176),(130,140),(200,96)],[(84,192),(150,158),(196,182)]):
+        d.line(pts, fill=shade(wood,0.65), width=6)
+    d.ellipse([104,128,140,160], outline=shade(wood,0.6), width=6)
+    d.ellipse([116,138,128,150], fill=shade(wood,0.6))
+    finish(drop_shadow(img), path)
+
+def rusty_hook(path):
+    img = new(); d = ImageDraw.Draw(img)
+    rust=(150,92,58,255)
+    d.arc([58,58,198,218], 300, 160, fill=OUTLINE, width=34)
+    d.arc([58,58,198,218], 300, 160, fill=rust, width=20)
+    outlined_line(d, [(128,44),(128,120)], rust, 20)
+    d.ellipse([104,24,152,72], outline=OUTLINE, width=16)
+    d.ellipse([104,24,152,72], outline=rust, width=9)
+    poly(d, [(196,96),(232,140),(188,142)], rust, width=6)
+    for x,y in ((84,180),(120,204),(170,168)):
+        d.ellipse([x-8,y-8,x+8,y+8], fill=(110,62,36,255))
+    finish(drop_shadow(img), path)
+
+def soggy_ledger(path):
+    img = new(); d = ImageDraw.Draw(img)
+    poly(d, [(62,44),(196,34),(206,214),(72,224)], (96,66,48,255))
+    poly(d, [(76,58),(188,50),(196,200),(84,208)], (196,182,148,255), width=5)
+    for y in (92,122,152,182):
+        d.line([(94,y),(178,y-6)], fill=(110,96,74,255), width=6)
+    d.line([(136,56),(142,204)], fill=(140,60,48,255), width=8)
+    d.ellipse([150,160,196,206], fill=(90,120,90,160))
+    finish(drop_shadow(img), path)
+
+def tarnished_locket(path):
+    img = new(); d = ImageDraw.Draw(img)
+    silver=(168,172,176,255)
+    d.arc([48,18,208,150], 20, 160, fill=OUTLINE, width=14)
+    d.arc([48,18,208,150], 20, 160, fill=silver, width=8)
+    d.ellipse([72,96,184,232], fill=OUTLINE)
+    d.ellipse([80,104,176,224], fill=silver)
+    d.ellipse([96,120,160,208], fill=shade(silver,0.78), outline=OUTLINE, width=5)
+    d.ellipse([116,140,140,172], fill=(120,70,110,255), outline=OUTLINE, width=4)
+    d.arc([88,112,168,216], 140, 260, fill=(235,238,240,255), width=8)
+    for x,y in ((96,196),(158,128)):
+        d.ellipse([x-9,y-9,x+9,y+9], fill=(96,104,96,200))
+    finish(drop_shadow(img), path)
+
+def coin_pouch(path):
+    img = new(); d = ImageDraw.Draw(img)
+    leather=(116,80,48,255)
+    poly(d, [(104,36),(152,36),(146,78),(110,78)], shade(leather,0.85))
+    d.ellipse([44,72,212,238], fill=OUTLINE)
+    d.ellipse([54,82,202,228], fill=leather)
+    d.line([(62,104),(194,104)], fill=(210,170,80,255), width=10)
+    for x,y in ((96,150),(140,176),(168,132)):
+        d.ellipse([x-22,y-22,x+22,y+22], fill=(216,172,72,255), outline=OUTLINE, width=5)
+        d.ellipse([x-12,y-12,x+12,y+12], outline=(150,110,40,255), width=4)
+    d.arc([66,92,190,220], 150, 250, fill=shade(leather,1.45), width=8)
+    finish(drop_shadow(img), path)
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "icons"
     os.makedirs(out, exist_ok=True)
@@ -1108,6 +1202,20 @@ def main():
     copper_ore(p("item_copperore"))
     sack(p("item_unknown"))
     wedding_band(p("item_weddingband"))
+    tin_can(p("item_tincan"))
+    seaweed(p("item_seaweed"))
+    broken_bottle(p("item_brokenbottle"))
+    driftwood(p("item_driftwood"))
+    rusty_hook(p("item_rustyhook"))
+    soggy_ledger(p("item_soggyledger"))
+    tarnished_locket(p("item_tarnishedlocket"))
+    coin_pouch(p("item_sunkencoinpouch"))
+    grilled_fish(p("item_grilledtrout"))
+    fish_stew(p("item_pikestew"))
+    fish_stew(p("item_bassfeast"))
+    recipe_card(p("item_recipe-grilledtrout"), "fish")
+    recipe_card(p("item_recipe-pikestew"), "stew")
+    recipe_card(p("item_recipe-bassfeast"), "stew")
 
     spell_thorn(p("spell_thorn"))
     spell_lightheal(p("spell_lightheal"))

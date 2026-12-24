@@ -1,0 +1,5 @@
+price=60
+name=Tarnished Locket
+description=^2Tarnished Locket^7
+description=
+description=A tarnished silver locket dredged from the deep.

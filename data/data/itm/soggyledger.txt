@@ -1,0 +1,5 @@
+price=25
+name=Soggy Ledger
+description=^2Soggy Ledger^7
+description=
+description=A waterlogged ledger. The numbers are ruined, the binding is not.

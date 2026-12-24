@@ -24,7 +24,7 @@ void() User_CookingScreen =
 
 	float r;
 	float known_count = 0;
-	float fish_count = Cooking_UIItemCount(COOKING_INGREDIENT);
+	float fish_count = Cooking_UIItemCount(Cooking_Ingredient(cooking_selected_recipe));
 
 	// keep the selection on a recipe that is carried
 	for (r = 1; r <= COOKING_RECIPES; r++)
@@ -107,7 +107,7 @@ void() User_CookingScreen =
 		vector fish_color = '1 0.35 0.35';
 		if (can_craft)
 			fish_color = '0.4 1 0.4';
-		sui_text([UI(12), UI(80)], MENU_TEXT_SMALL, sprintf("%s     %g / %g", COOKING_INGREDIENT, fish_count, need_fish), fish_color, 1, 0);
+		sui_text([UI(12), UI(80)], MENU_TEXT_SMALL, sprintf("%s     %g / %g", Cooking_Ingredient(cooking_selected_recipe), fish_count, need_fish), fish_color, 1, 0);
 
 		sui_text([UI(12), UI(106)], MENU_TEXT_SMALL, "EAT TO GAIN", MENU_TEXT_2, 1, 0);
 		sui_text([UI(12), UI(122)], MENU_TEXT_SMALL, sprintf("+%g%% melee and ranged damage", Food_Bonus(cooking_selected_recipe)), MENU_TEXT_1, 1, 0);

@@ -661,6 +661,12 @@ void(float id, string itemname) Player_UseItem =
 		Food_Eat(itemname, FOOD_GRILLED_FISH);
 	else if (id == 6) // Fish Stew: stronger temporary damage buff
 		Food_Eat(itemname, FOOD_FISH_STEW);
+	else if (id == 7)
+		Food_Eat(itemname, FOOD_GRILLED_TROUT);
+	else if (id == 8)
+		Food_Eat(itemname, FOOD_PIKE_STEW);
+	else if (id == 9)
+		Food_Eat(itemname, FOOD_BASS_FEAST);
 	else
 		print("Player_UseItem: Item use ID not found\n");
 };

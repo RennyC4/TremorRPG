@@ -773,6 +773,12 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(5, itemname);
 	if (itemname == "Fish Stew")
 		Player_UseItem(6, itemname);
+	if (itemname == "Grilled Trout")
+		Player_UseItem(7, itemname);
+	if (itemname == "Mire Pike Stew")
+		Player_UseItem(8, itemname);
+	if (itemname == "Sunken Bass Feast")
+		Player_UseItem(9, itemname);
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace")
