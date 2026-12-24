@@ -300,6 +300,12 @@ void() DefaultBinds_Migrate =
 // Initialization
 noref void(float apiver, string enginename, float enginever) CSQC_Init =
 {
+    // Controller support is a headline feature: in_xinput defaults ON
+    // (Jeremy 2026-12-23). default.cfg sets it too, but an archived
+    // in_xinput 0 in a player's config.cfg can win depending on exec
+    // order/local edits, so set it here at startup as well. Players
+    // can still turn it off in the console for the session.
+    cvar_set("in_xinput", "1");
     ca_shell_init(); // CSAddon editor: csfixups pointers, *_editor aliases, brush commands (csaddon.qc)
     DefaultBinds_Migrate(); // F1-F12 unbound from old configs (default.cfg)
 
