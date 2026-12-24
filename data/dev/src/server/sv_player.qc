@@ -1548,7 +1548,7 @@ void() CSEv_User_StartAttack_ =
                     swing_speed *= 0.75;
 
                 // Sprint + attack: tiny hop as the swing fires (Jeremy, 2026-12-24).
-                // vz 110 at gravity 800 peaks ~7.6u for ~0.28s, vs a real jump's
+                // vz 165 at gravity 800 peaks ~17u for ~0.41s, vs a real jump's
                 // 270 / ~45u, and under the 18u step height, so it reads as a
                 // lunging skip without gaining ledges. Ground melee only, same
                 // exclusions as the sprint swing speed (bow / fishing) plus the
@@ -1569,7 +1569,7 @@ void() CSEv_User_StartAttack_ =
                     !self.waterlevel && self.levitate_finished < time &&
                     vlen([self.velocity_x, self.velocity_y, 0]) > 205)
                 {
-                    self.velocity_z = max(self.velocity_z, 110);
+                    self.velocity_z = max(self.velocity_z, 165);
                     self.flags &= ~FL_ONGROUND; // take off, or sh_physics glues us to the ground
                     self.flags &= ~FL_PARTIALGROUND;
                 }

@@ -20,7 +20,7 @@ angles "0 -59 0"
 // Sunken Reach house camp
 {
 "classname" "set_bonfire"
-"origin" "16520 -1350 176"
+"origin" "16520 -1350 251"
 "angles" "0 0 0"
 }
 
