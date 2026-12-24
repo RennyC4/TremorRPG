@@ -55,7 +55,10 @@
 .string stk_bmap; // mapname of the last bonfire rested at, "" = none
 .vector stk_borg; // where the player stood there
 .float stk_byaw; // and which way they faced
-.string stk_arrive; // map a /stuck transfer is heading to, "" = none
+.string stk_arrive; // map a /stuck (or death-respawn) transfer is heading to, "" = none
+.float stk_arrive_respawn; // stk_arrive is a death respawn, not /stuck: no cooldown, no arrive-window expiry
+.float stk_arrive_day; // UTC day stk_arrive was set (window check for /stuck arrivals)
+.float stk_arrive_sec; // seconds since midnight UTC stk_arrive was set
 .float stk_xfer_deadline; // server time after which an unfinished transfer request is given up, 0 = none
 .float stk_sitting; // was resting at a bonfire last frame (to spot the moment they sit down)
 
@@ -148,6 +151,9 @@ void(entity p) Stk_ClearFields =
 	p.stk_borg = '0 0 0';
 	p.stk_byaw = 0;
 	p.stk_arrive = "";
+	p.stk_arrive_respawn = FALSE;
+	p.stk_arrive_day = 0;
+	p.stk_arrive_sec = 0;
 	p.stk_xfer_deadline = 0;
 };
 
@@ -185,6 +191,9 @@ float(entity p) Stk_Save =
 	fputs(f, "BONFIRE_Z=", ftos(o_z), "\n");
 	fputs(f, "BONFIRE_YAW=", ftos(p.stk_byaw), "\n");
 	fputs(f, "ARRIVE=", p.stk_arrive, "\n");
+	fputs(f, "ARRIVE_RESPAWN=", ftos(p.stk_arrive_respawn), "\n");
+	fputs(f, "ARRIVE_DAY=", ftos(p.stk_arrive_day), "\n");
+	fputs(f, "ARRIVE_SEC=", ftos(p.stk_arrive_sec), "\n");
 	fclose(f);
 
 	// Checksum the temp file and swap it in atomically, keeping the previous copy as .bak (sv_saveload.qc)
@@ -253,6 +262,12 @@ float(entity p, string filename) Stk_ParseFile =
 			p.stk_byaw = stof(value);
 		else if (key == "ARRIVE")
 			p.stk_arrive = value;
+		else if (key == "ARRIVE_RESPAWN")
+			p.stk_arrive_respawn = stof(value);
+		else if (key == "ARRIVE_DAY")
+			p.stk_arrive_day = stof(value);
+		else if (key == "ARRIVE_SEC")
+			p.stk_arrive_sec = stof(value);
 	}
 	fclose(f);
 
@@ -279,7 +294,16 @@ float(entity p, string filename) Stk_ParseFile =
 		p.stk_borg = o;
 	}
 	if (!Stk_MapOk(p.stk_arrive))
+	{
 		p.stk_arrive = "";
+		p.stk_arrive_respawn = FALSE;
+	}
+	if (p.stk_arrive_day < 0)
+		p.stk_arrive_day = 0;
+	if (p.stk_arrive_sec < 0)
+		p.stk_arrive_sec = 0;
+	if (p.stk_arrive_sec > 86399)
+		p.stk_arrive_sec = 86399;
 
 	return TRUE;
 };
@@ -326,6 +350,11 @@ void(entity p) Stk_Stamp =
 	Quest_UpdateNow();
 	p.stk_day = quest_now_day;
 	p.stk_sec = quest_now_sec;
+	if (p.stk_arrive != "")
+	{
+		p.stk_arrive_day = quest_now_day;
+		p.stk_arrive_sec = quest_now_sec;
+	}
 	Stk_Save(p);
 };
 
@@ -583,6 +612,13 @@ void(entity p) Stk_RecordBonfire =
 {
 	vector d;
 
+	// Called directly from bonfire_use (sv_npc.qc) the moment they sit, as
+	// well as from Stuck_Think: load first so the save below can't wipe a
+	// stored /stuck cooldown or pending arrival with zeroed fields.
+	if (!p.stk_loaded)
+		Stk_Load(p);
+	p.stk_sitting = TRUE;
+
 	string here = Stk_NormMap(mapname);
 	if (!Stk_MapOk(here))
 		return;
@@ -606,16 +642,37 @@ void(entity p) Stk_RecordBonfire =
 void(entity p) Stk_Arrive =
 {
 	string want;
+	float was_respawn;
+	float elapsed;
 
 	if (p.stk_arrive == "")
 		return;
 
 	want = p.stk_arrive;
+	was_respawn = p.stk_arrive_respawn;
+	elapsed = 0;
+	if (p.stk_arrive_day)
+	{
+		Quest_UpdateNow();
+		elapsed = (quest_now_day - p.stk_arrive_day) * 86400 + (quest_now_sec - p.stk_arrive_sec);
+	}
+	else
+		elapsed = Stk_SinceUse(p);
 	p.stk_arrive = "";
+	p.stk_arrive_respawn = FALSE;
+	p.stk_arrive_day = 0;
+	p.stk_arrive_sec = 0;
 	Stk_Save(p);
 
-	if (Stk_SinceUse(p) > STK_ARRIVE_WINDOW)
-		return;
+	// A death respawn has no expiry: if the transfer (or a disconnect
+	// mid-transfer) delayed arrival past the /stuck window, they still
+	// wake at their bonfire. /stuck arrivals keep the window so a stale
+	// request can't hijack a later voluntary map change.
+	if (!was_respawn)
+	{
+		if (elapsed > STK_ARRIVE_WINDOW)
+			return;
+	}
 	if (Stk_NormMap(want) != Stk_NormMap(mapname))
 		return;
 	if (Stk_NormMap(p.stk_bmap) != Stk_NormMap(mapname))
@@ -633,7 +690,61 @@ void(entity p) Stk_Arrive =
 	Stk_MoveTo(p, stk_dest);
 	p.angles = [0, p.stk_byaw, 0];
 	p.fixangle = TRUE;
-	Social_Notify(p, "^2You arrive at the bonfire you last rested at.");
+	if (was_respawn)
+		Social_Notify(p, "^2You wake at the bonfire you last rested at.");
+	else
+		Social_Notify(p, "^2You arrive at the bonfire you last rested at.");
+};
+
+
+// Death respawn at the last bonfire rested at (Jeremy 2026-12-24: a friend
+// always woke at the Elderfen Mines entrance -- PlayerSpawn(3) only ever
+// used get_spawn_point(), i.e. the info_player_start for the spawnloc the
+// last changelevel trigger set, and never consulted the bonfire record
+// /stuck already persisted). Resting sets the record (Stk_RecordBonfire,
+// called from bonfire_use and Stuck_Think) in chr/<name>.stk, so it
+// survives logout, restart and map changes.
+// Returns: 0 = no bonfire recorded, or its spot is blocked (caller uses
+// the map spawn point); 1 = placed at the bonfire on this map (clear-spot
+// search, never inside the fire/props/other players); 2 = bonfire is on
+// another map: with allow_transfer a cluster transfer is started and
+// Stk_Arrive finishes the move there, without it (combat-log death on
+// disconnect) only the persisted arrival marker is set, so the next login
+// on that map wakes at the bonfire.
+float(entity p, float allow_transfer) Stk_RespawnAtBonfire =
+{
+	if (!p.stk_loaded)
+		Stk_Load(p);
+	if (p.stk_bmap == "")
+		return 0;
+
+	if (Stk_NormMap(p.stk_bmap) == Stk_NormMap(mapname))
+	{
+		if (!Stk_FindSpot(p, p.stk_borg, 64, 32))
+		{
+			if (!Stk_FindSpot(p, p.stk_borg, 256, 128))
+				return 0; // blocked: map spawn beats spawning inside geometry
+		}
+		Stk_MoveTo(p, stk_dest);
+		p.angles = [0, p.stk_byaw, 0];
+		p.fixangle = TRUE;
+		return 1;
+	}
+
+	p.stk_arrive = Stk_NormMap(p.stk_bmap);
+	p.stk_arrive_respawn = TRUE;
+	Quest_UpdateNow();
+	p.stk_arrive_day = quest_now_day;
+	p.stk_arrive_sec = quest_now_sec;
+	if (allow_transfer)
+		p.stk_xfer_deadline = time + STK_XFER_WAIT;
+	Stk_Save(p); // marker must reach disk before the transfer / disconnect
+	if (allow_transfer)
+	{
+		Social_Notify(p, "^2You wake at the bonfire you last rested at ...");
+		clustertransfer(p, strcat(":", Stk_NormMap(p.stk_bmap)));
+	}
+	return 2;
 };
 
 // =========================================================
@@ -665,17 +776,49 @@ void(entity p) Stuck_Think =
 	else
 		p.stk_sitting = FALSE;
 
-	// A map transfer asked for by /stuck that never happened (the player is still here): give the use back
+	// A map transfer that never happened (the player is still here):
+	// /stuck gets its use back; a death respawn falls back to this map's
+	// spawn point instead of stranding the revived player at their corpse.
 	if (p.stk_xfer_deadline)
 	{
 		if (time > p.stk_xfer_deadline)
 		{
+			entity spot;
 			p.stk_xfer_deadline = 0;
-			p.stk_arrive = "";
-			p.stk_day = 0;
-			p.stk_sec = 0;
-			Stk_Save(p);
-			Social_Notify(p, "^1The map change didn't happen, so /stuck was not used up. Try again.");
+			if (p.stk_arrive_respawn)
+			{
+				p.stk_arrive = "";
+				p.stk_arrive_respawn = FALSE;
+				p.stk_arrive_day = 0;
+				p.stk_arrive_sec = 0;
+				Stk_Save(p);
+				spot = world;
+				for (spot = world; (spot = find(spot, classname, "info_player_start")); )
+				{
+					if (spot.spawnloc == p.spawnloc)
+						break;
+				}
+				if (!spot)
+					spot = find(world, classname, "info_player_start");
+				if (spot)
+				{
+					Stk_MoveTo(p, spot.origin + '0 0 1');
+					p.angles = spot.angles;
+					p.fixangle = TRUE;
+					CSEv_Player_SaveChar(p, 0);
+				}
+				Social_Notify(p, "^1The map change to your bonfire didn't happen, so you wake at the spawn point.");
+			}
+			else
+			{
+				p.stk_arrive = "";
+				p.stk_arrive_day = 0;
+				p.stk_arrive_sec = 0;
+				p.stk_day = 0;
+				p.stk_sec = 0;
+				Stk_Save(p);
+				Social_Notify(p, "^1The map change didn't happen, so /stuck was not used up. Try again.");
+			}
 		}
 	}
 };

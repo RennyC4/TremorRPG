@@ -2553,6 +2553,7 @@ void(float type) PlayerSpawn =
 	}
 	else // respawning from death
 	{
+		float bonfire_respawn;
 		centerprint (self, ""); // clear centerprint
 		self.melee_finished = time + 1; // prevent attack on respawn
 
@@ -2560,6 +2561,7 @@ void(float type) PlayerSpawn =
 		self.health = self.max_health;
 		self.takedamage = DAMAGE_AIM;
 		self.movetype = MOVETYPE_WALK;
+		setsize(self, [-16, -16, 0], [16, 16, 56]); // standing hull (death may have caught a crouch/sit hull)
 		self.view_ofs = [0, 0, 48];
 		self.deadflag = DEAD_NO;
 		self.radius_candamage = TRUE;
@@ -2578,6 +2580,7 @@ void(float type) PlayerSpawn =
 		self.alpha = 1;
 		self.canbackstab = TRUE; // can be backstabbed
 
+		bonfire_respawn = 0;
 		if (self.playtest)
 		{
 			// editor playtest: respawn where playtest started, not at the
@@ -2588,8 +2591,21 @@ void(float type) PlayerSpawn =
 		}
 		else
 		{
-			setorigin(self, spawn_spot.origin + '0 0 1');
-			self.angles = spawn_spot.angles;
+			// Wake at the last bonfire rested at (sv_stuck.qc), not the
+			// map spawn point: spawnloc is whatever the last changelevel
+			// trigger set (e.g. the Elderfen Mines entrance), which is
+			// where deaths used to dump everyone. 1 = placed at the
+			// bonfire, 2 = transfer to its map started (Stk_Arrive
+			// finishes there), 0 = never rested / spot blocked.
+			bonfire_respawn = Stk_RespawnAtBonfire(self, TRUE);
+			if (!bonfire_respawn)
+			{
+				if (spawn_spot)
+				{
+					setorigin(self, spawn_spot.origin + '0 0 1');
+					self.angles = spawn_spot.angles;
+				}
+			}
 		}
 		self.fixangle = TRUE;
 		self.velocity = '0 0 0';
@@ -2602,7 +2618,11 @@ void(float type) PlayerSpawn =
 		}
 		self.food_buff_paused = 0;
 
-		CSEv_Player_SaveChar(self, 0); // full save on respawn
+		// Cross-map bonfire: SetTransferParms saves (type 1, preserving
+		// the overworld anchor) as the transfer leaves; saving type 0
+		// here would first write the corpse origin over that anchor.
+		if (bonfire_respawn != 2)
+			CSEv_Player_SaveChar(self, 0); // full save on respawn
 	}
 };
 
@@ -3070,11 +3090,18 @@ float() CombatLog_ApplyDeath =
 	self.lantern = FALSE;
 	self.deadflag = DEAD_NO;
 	self.velocity = '0 0 0';
-	spawn_spot = get_spawn_point();
-	if (spawn_spot)
+	// Same bonfire rule as a normal death, minus the transfer (they are
+	// disconnecting): same-map bonfire is the saved origin, cross-map
+	// sets the persisted arrival marker so the next login on that map
+	// wakes at the bonfire. Only no-bonfire/blocked falls back to spawn.
+	if (Stk_RespawnAtBonfire(self, FALSE) != 1)
 	{
-		setorigin(self, spawn_spot.origin + '0 0 1');
-		self.angles = spawn_spot.angles;
+		spawn_spot = get_spawn_point();
+		if (spawn_spot)
+		{
+			setorigin(self, spawn_spot.origin + '0 0 1');
+			self.angles = spawn_spot.angles;
+		}
 	}
 
 	CombatLog_ClearAttackers(self); // spent: the respawned character starts clean

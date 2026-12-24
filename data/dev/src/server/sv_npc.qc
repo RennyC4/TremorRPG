@@ -1008,6 +1008,7 @@ void() bonfire_use =
 			stuffcmd (self.user, "wf\n");
 
 			self.user.bonfire = TRUE;
+			Stk_RecordBonfire(self.user); // resting sets the death-respawn point, persisted at once
 			self.user.bonfire_finished = time + 3;
 			sound (self, CHAN_AUTO, "bonfire1.wav", 1, ATTN_NORM);
 		}

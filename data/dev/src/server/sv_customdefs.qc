@@ -507,6 +507,8 @@ float(entity p) Marriage_DaysMarried; // sv_social.qc: days this player has been
 float(entity p) Marriage_TeleportCooldownLeft; // sv_social.qc: seconds until the spouse teleport is available again, 0 = ready
 vector stk_dest; // sv_stuck.qc: result of Stk_TrySpot / Stk_FindSpot (defined here: sv_social.qc compiles first)
 float(entity p, vector centre, float maxr, float maxdz) Stk_FindSpot;
+void(entity p) Stk_RecordBonfire; // sv_stuck.qc: resting sets the respawn bonfire (persisted chr/<name>.stk)
+float(entity p, float allow_transfer) Stk_RespawnAtBonfire; // sv_stuck.qc: 0 = no/blocked bonfire (use map spawn), 1 = placed at last bonfire, 2 = cross-map respawn transfer/marker set
 void(entity p) Bonfire_StandUp; // sv_player.qc: clear bonfire sitting state (teleports stand you up) // sv_stuck.qc: nearest clear standing spot around centre, result in stk_dest
 
 //
