@@ -531,6 +531,7 @@ void() worldspawn =
 	registercvar("tremor_sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
 	registercvar("tremor_sv_netcull_scenery_dist", "4000"); // same for static scenery (NPCs, trees, torches ...), keep below world.hmp's _culldistance (the terrain's own cull), 0 = off
 	registercvar("tremor_sv_sendonce_scenery", "1"); // static CSQC scenery (trees/ore, torches, fountains) sent once per PVS entry, client fades at the scenery edge; 0 = old per-snapshot distance gate (sv_customdefs.qc)
+	registercvar("tremor_sv_decor_csqc", "1"); // misc_model/misc_barrel as send-once CSQC decor (ENT_DECOR) instead of engine-networked customizeentityforclient per snapshot; 0 = old path, needs map restart to take effect (sv_misc.qc)
 	Net_UpdateCullVars();
 	globalstat(STAT_NETCULL_DIST, EV_FLOAT, "net_cull_stat"); // clients fade entities out before these edges
 	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");

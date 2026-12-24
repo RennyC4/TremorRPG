@@ -26,8 +26,17 @@
 //
 // set tremor_daynight_auto 0 to stop this touching the fog / sky blend / lightmap cvars (for tuning by hand).
 //
+// Framerate cook 2026-12-23 (town draw costs): the entity-light findfloat loop and the fog
+// command were already throttled, but the fog command was re-sent identical 4x/s all day and
+// the entity-light loop ran for abslight steps under 1% of full scale. tremor_daynight_perf 1
+// (default) skips a fog command that would be identical to the last one (re-asserted every 2 s
+// in case something else touched the fog) and doubles the entity-light step to 6. Set it 0 for
+// the exact old behaviour. Nothing here changes any value that reaches the screen by more than
+// the fog command's own print precision.
+//
 
 var float autocvar_tremor_daynight_auto = 1;
+var float autocvar_tremor_daynight_perf = 1; // 0 = pre-2026-12-23 fog/entity-light cadence
 
 #define FOG_INTERVAL 0.25           // seconds between fog commands (each one blends over 1 s)
 #define LIGHT_INTERVAL 0.05         // seconds between lightmap cvar writes
@@ -51,6 +60,11 @@ float dn_next_entlight;
 float dn_next_skycheck;
 float dn_next_skyblend;
 float dn_fog_snap;          // send the fog straight away (map load)
+var float dn_fog_dens_w = -1; // ("var": assigned at run time) last fog density sent (identical-command skip)
+vector dn_fog_rgb_w;        // last fog colour sent
+float dn_fog_next_assert;   // re-send the fog by this time even if unchanged
+string dn_model_cached;     // world.model the cached dn_ishmp belongs to
+float dn_ishmp;             // cached ".hmp" test for dn_model_cached
 vector dn_tint_rgb;         // screen tint, drawn by DayNight_DrawOverlay
 float dn_tint_alpha;
 float dn_was_hmp;
@@ -91,8 +105,11 @@ void() DayNight_PrecacheSky =
 void() DayNight_Init =
 {
 	registercvar("tremor_daynight_auto", "1");
+	registercvar("tremor_daynight_perf", "1");
 	registercvar("tremor_sky_blend", "0");
 	dn_fog_snap = TRUE;
+	dn_fog_dens_w = -1;
+	dn_fog_next_assert = 0;
 	dn_next_fog = 0;
 	dn_next_light = 0;
 	dn_next_entlight = 0;
@@ -170,7 +187,13 @@ void() DayNight_Update =
 
 	dn_hour = DayNight_ClientHour();
 
-	ishmp = (substring(world.model, -3, 3) == "hmp");
+	// ".hmp" test cached per map model instead of a substring every frame
+	if (world.model != dn_model_cached)
+	{
+		dn_model_cached = world.model;
+		dn_ishmp = (substring(world.model, -3, 3) == "hmp");
+	}
+	ishmp = dn_ishmp;
 	if (!ishmp)
 	{
 		// dungeons: no day / night. Same as before: entities keep the light the old dawn default gave them.
@@ -202,22 +225,39 @@ void() DayNight_Update =
 	abl = DN_Mix(254, 455, 65, 30);
 	abl = abl * (1 - 0.15 * rain - 0.25 * storm) + flash * 220;
 	dn_abslight = abl;
-	if (fabs(dn_abslight - dn_abslight_w) >= 3 && (cltime >= dn_next_entlight || flash > 0.01))
+	// step 6 (~1.3% of the 455 full-day value, invisible) halves the findfloat
+	// loop runs through dawn/dusk; steady day/night abl doesn't move at all
+	float abl_step = 3;
+	if (autocvar_tremor_daynight_perf > 0)
+		abl_step = 6;
+	if (fabs(dn_abslight - dn_abslight_w) >= abl_step && (cltime >= dn_next_entlight || flash > 0.01))
 	{
 		dn_next_entlight = cltime + ENTLIGHT_INTERVAL;
 		CSQC_DayNight_Update();
 	}
 
 	// screen tint: none at day, a dawn haze, a sunset glow, a night blue (premultiplied blend)
-	tint_pre = DN_MixV('1 1 1' * 0.075, '0 0 0', '1 0.6 0.2' * 0.1, '0 0 1' * 0.1);
-	dn_tint_alpha = DN_Mix(0.075, 0, 0.1, 0.1);
-	if (dn_tint_alpha > 0.001)
-		dn_tint_rgb = tint_pre * (1 / dn_tint_alpha);
-	else
+	if (dn_w_day >= 1)
+	{
+		// full day: the mixes below give alpha 0 and rgb '1 1 1' exactly
+		dn_tint_alpha = 0;
 		dn_tint_rgb = '1 1 1';
+	}
+	else
+	{
+		tint_pre = DN_MixV('1 1 1' * 0.075, '0 0 0', '1 0.6 0.2' * 0.1, '0 0 1' * 0.1);
+		dn_tint_alpha = DN_Mix(0.075, 0, 0.1, 0.1);
+		if (dn_tint_alpha > 0.001)
+			dn_tint_rgb = tint_pre * (1 / dn_tint_alpha);
+		else
+			dn_tint_rgb = '1 1 1';
+	}
 
 	if (autocvar_tremor_daynight_auto <= 0)
+	{
+		dn_fog_next_assert = 0; // hand-tuned fog while off: re-assert ours on return
 		return;
+	}
 
 	// world brightness
 	lm = DN_Mix(0.5, 1, 0.25, 0.1);
@@ -232,6 +272,7 @@ void() DayNight_Update =
 	// fog: thicker at dawn / dusk / night, coloured by the time of day, greyer and darker in rain and storms
 	if (cltime >= dn_next_fog || dn_fog_snap)
 	{
+		float fog_snap = dn_fog_snap; // captured: a snap must send even if the values match the cache (e.g. back from a dungeon, whose fog is up)
 		dn_next_fog = cltime + FOG_INTERVAL;
 		dn_fog_snap = FALSE;
 
@@ -243,7 +284,27 @@ void() DayNight_Update =
 		fogrgb = fogrgb + ([grey, grey, grey] - fogrgb) * (0.5 * max(rain, storm));
 		fogrgb = fogrgb * (1 - 0.45 * storm);
 
-		localcmd(sprintf("fog %.4f %.3f %.3f %.3f\n", dens, fogrgb_x, fogrgb_y, fogrgb_z));
+		// Identical-command skip (tremor_daynight_perf): steady clear weather
+		// recomputes the same fog every FOG_INTERVAL. Epsilons are under the
+		// command's print precision; the 2 s re-assert bounds any staleness if
+		// something else set the fog meanwhile. Weather/storm movement and
+		// dawn/dusk drift exceed the epsilons and send as before.
+		float fog_same = FALSE;
+		if (autocvar_tremor_daynight_perf > 0 && !fog_snap && cltime < dn_fog_next_assert)
+		{
+			if (fabs(dens - dn_fog_dens_w) < 0.00005)
+			{
+				if (fabs(fogrgb_x - dn_fog_rgb_w_x) < 0.0005 && fabs(fogrgb_y - dn_fog_rgb_w_y) < 0.0005 && fabs(fogrgb_z - dn_fog_rgb_w_z) < 0.0005)
+					fog_same = TRUE;
+			}
+		}
+		if (!fog_same)
+		{
+			localcmd(sprintf("fog %.4f %.3f %.3f %.3f\n", dens, fogrgb_x, fogrgb_y, fogrgb_z));
+			dn_fog_dens_w = dens;
+			dn_fog_rgb_w = fogrgb;
+			dn_fog_next_assert = cltime + 2;
+		}
 	}
 
 	if (cltime >= dn_next_skycheck)

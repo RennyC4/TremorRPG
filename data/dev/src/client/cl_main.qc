@@ -2434,6 +2434,63 @@ void(float flIsNew) CSQC_Ent_Update =
 		}
 	}
 
+
+	//
+	// Decor (misc_model / misc_barrel): must match Decor_SendEntity (sv_misc.qc).
+	// Send-once static scenery; Decor_PreDraw fades at the scenery edge
+	// and advances frames client-side.
+	//
+	if (flEntType == ENT_DECOR)
+	{
+		float decor_flags = readbyte();
+
+		if (flIsNew)
+		{
+			self.classname = "decor";
+			self.movetype = MOVETYPE_NONE;
+			self.predraw = Decor_PreDraw;
+			self.drawmask = MASK_ENGINE;
+			self.worldlight = TRUE; // day / night lighting, like the server applied before
+			if (timeofday_received)
+				DayNight_ApplyLight(self);
+		}
+
+		if (decor_flags & DECOR_SEND_INIT)
+		{
+			float decor_model;
+			self.origin_x = readcoord();
+			self.origin_y = readcoord();
+			self.origin_z = readcoord();
+			self.angles_x = readshort() / 100;
+			self.angles_y = readshort() / 100;
+			self.angles_z = readshort() / 100;
+			self.scale = readfloat();
+			decor_model = readshort();
+			self.decor_frame0 = readshort();
+			self.decor_first = readshort();
+			self.decor_last = readshort();
+			self.decor_speed = readfloat();
+			self.alpha = readbyte() / 255;
+			self.effects = readshort(); // EF_FULLBRIGHT is 512, does not fit a byte
+			self.solid = readbyte();
+			self.mins_x = readcoord();
+			self.mins_y = readcoord();
+			self.mins_z = readcoord();
+			self.maxs_x = readcoord();
+			self.maxs_y = readcoord();
+			self.maxs_z = readcoord();
+			self.decor_time0 = time;
+			self.frame = self.decor_frame0;
+			// setmodel (not bare modelindex) so model state/bounds/
+			// skeleton initialise like a fresh spawn (see ENT_RESNODE).
+			if (decor_model)
+				setmodel(self, modelnameforindex(decor_model));
+			else
+				setmodel(self, __NULL__);
+			setorigin(self, self.origin);
+		}
+	}
+
 	//
 	// Fishing bobber: must match Bobber_SendEntity (sv_job_fishing.qc)
 	//

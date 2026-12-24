@@ -3,6 +3,15 @@
 //
 
 float cl_helmet_toggle_finished;
+
+// FPS round 2: cached "cur / max" bar texts (Draw_Health/Mana/Stamina/Exp rebuilt them
+// with strcat+ftos every frame). Keyed on the displayed values: FloatToIntString cuts
+// the decimals, so the key is the value truncated toward zero, exactly what it shows.
+string hud_health_txt;  float hud_health_cur, hud_health_max;
+string hud_mana_txt;    float hud_mana_cur, hud_mana_max;
+string hud_stam_txt;    float hud_stam_cur;
+string hud_exp_txt;     float hud_exp_cur, hud_exp_max;
+float(float v) Hud_Trunc = { return (v < 0) ? ceil(v) : floor(v); };
 .float nametag_los; // cached name-tag line-of-sight (staggered traces)
 float doll_summary_seen_frame; // framecount UI_DrawPlayerSummary last drew (fresh-entry reset)
 
@@ -1032,10 +1041,19 @@ void() Draw_CastingStat =
 #define MINIMAP_HALFWIDTH 1500    // world units from the centre of the tremor_minimap to its edge
 #define MINIMAP_RT_SIZE 256       // texture resolution
 #define MINIMAP_RT_FOV 109.4712   // 2 * atan(sqrt 2): renders sqrt 2 wider so rotated corners stay filled
-#define MINIMAP_REFRESH 0.25      // seconds between terrain renders
-#define MINIMAP_REFRESH_DIST 64   // ...or after moving this far
+#define MINIMAP_REFRESH 0.25      // old defaults, kept as the kill-switch values (below)
+#define MINIMAP_REFRESH_DIST 64
 
 var float autocvar_tremor_minimap_cache = 1; // "var" so it stays a cvar, not a constant
+// FPS round 2: the terrain texture re-render is a whole second renderscene (256x256, plus
+// a drawmask save/restore loop over every entity in "full" mode). At 0.25s / 64 units it
+// ran 4-6x a second while moving. The texture is drawn shifted by how far you've moved
+// since (WorldMap_Draw) and covers sqrt(2)x the map, so 0.5s / 128 units shows the same
+// map; only dynamic props baked into the texture (doors etc.) and the far edge can be up
+// to half a second staler. Kill switch: tremor_minimap_refresh 0.25 +
+// tremor_minimap_refresh_dist 64 restores the old rate exactly.
+var float autocvar_tremor_minimap_refresh = 0.5;      // seconds between terrain renders
+var float autocvar_tremor_minimap_refresh_dist = 128; // ...or after moving this far
 float minimap_rendered_time;
 vector minimap_rendered_origin;
 float minimap_shader_ready;
@@ -1097,13 +1115,16 @@ void(vector vmin, vector vsize, vector org, float yaw, float fov, float with_bui
 		cvar_set("r_drawparticles", particles_was);
 };
 
+// FPS round 2: cos/sin of the view yaw, worked out once per WorldMap_Draw instead of
+// per dot/marker (WorldMap_Project ran both for every monster/NPC/ally/player dot).
+float worldmap_cos, worldmap_sin;
+
 // World position -> tremor_minimap position, rotated the same way as the map
 vector(vector worldpos, vector center, float scale) WorldMap_Project =
 {
-	float yaw = view_angles_y * 0.0174533;
 	vector d = worldpos - vPlayerOrigin;
-	float fwd = d_x * cos(yaw) + d_y * sin(yaw);
-	float right = d_x * sin(yaw) - d_y * cos(yaw);
+	float fwd = d_x * worldmap_cos + d_y * worldmap_sin;
+	float right = d_x * worldmap_sin - d_y * worldmap_cos;
 	return center + [right * scale, -fwd * scale];
 };
 
@@ -1189,8 +1210,10 @@ void(vector center, float scale, float half_px) WorldMap_DrawDots =
 // Is the cached tremor_minimap texture due for a re-render?
 float() Minimap_Due =
 {
-	return (time - minimap_rendered_time >= MINIMAP_REFRESH || time < minimap_rendered_time ||
-		vlen(vPlayerOrigin - minimap_rendered_origin) >= MINIMAP_REFRESH_DIST);
+	float refresh = bound(0.05, autocvar_tremor_minimap_refresh, 5);
+	float refresh_dist = bound(16, autocvar_tremor_minimap_refresh_dist, 1024);
+	return (time - minimap_rendered_time >= refresh || time < minimap_rendered_time ||
+		vlen(vPlayerOrigin - minimap_rendered_origin) >= refresh_dist);
 };
 
 // Render the terrain into the "tremor_minimap" texture, centred on the player
@@ -1289,6 +1312,10 @@ void(vector pos, vector canvas_size) WorldMap_Draw =
 	}
 	else
 		WorldMap_RenderTerrain(pos, canvas_size, vPlayerOrigin, view_angles_y, 90, autocvar_tremor_minimap == "full"); // every frame, straight to the screen
+
+	float yaw_rad = view_angles_y * 0.0174533;
+	worldmap_cos = cos(yaw_rad);
+	worldmap_sin = sin(yaw_rad);
 
 	if (autocvar_tremor_minimap == "full")
 		WorldMap_DrawDots(center, scale, half_px);
@@ -1725,7 +1752,13 @@ void() Draw_Health =
 	float h = getstatf(STAT_HEALTH);
 	float hmax = getstatf(STAT_MAXHEALTH);
 
-	string htext = strcat(FloatToIntString(h), " / ", ftos(hmax));
+	if (hud_health_txt == "" || Hud_Trunc(h) != hud_health_cur || hmax != hud_health_max)
+	{
+		hud_health_cur = Hud_Trunc(h);
+		hud_health_max = hmax;
+		hud_health_txt = strcat(FloatToIntString(h), " / ", ftos(hmax));
+	}
+	string htext = hud_health_txt;
 
 	// Label
 	vector tpos = [UI(10), g_height - UI(36)];
@@ -1761,7 +1794,13 @@ void() Draw_Mana =
 	float m = getstatf(STAT_MANA);
 	float mmax = getstatf(STAT_MAXMANA);
 
-	string mtext = strcat(FloatToIntString(m), " / ", ftos(mmax));
+	if (hud_mana_txt == "" || Hud_Trunc(m) != hud_mana_cur || mmax != hud_mana_max)
+	{
+		hud_mana_cur = Hud_Trunc(m);
+		hud_mana_max = mmax;
+		hud_mana_txt = strcat(FloatToIntString(m), " / ", ftos(mmax));
+	}
+	string mtext = hud_mana_txt;
 
 	// Label
 	vector tpos = [UI(10), g_height - UI(26)];
@@ -1809,7 +1848,12 @@ void() Draw_Stamina =
 	float s = getstatf(STAT_STAMINA);
 	float smax = 100;
 
-	string stext = strcat(FloatToIntString(s), " / ", ftos(smax));
+	if (hud_stam_txt == "" || Hud_Trunc(s) != hud_stam_cur)
+	{
+		hud_stam_cur = Hud_Trunc(s);
+		hud_stam_txt = strcat(FloatToIntString(s), " / ", ftos(smax));
+	}
+	string stext = hud_stam_txt;
 
 	// Label
 	vector tpos = [UI(10), g_height - UI(16)];
@@ -1868,8 +1912,14 @@ void() Draw_Exp =
     vector fill_size = [bar_width * ratio, bar_height, 0];
     drawfill(pos, fill_size, '1 1 0', 0.25, 0);
 
-    // Experience text
-    string exp_text = strcat(ftos(e), " / ", ftos(e2));
+    // Experience text (cached: exp only changes on a kill/quest)
+    if (hud_exp_txt == "" || e != hud_exp_cur || e2 != hud_exp_max)
+    {
+        hud_exp_cur = e;
+        hud_exp_max = e2;
+        hud_exp_txt = strcat(ftos(e), " / ", ftos(e2));
+    }
+    string exp_text = hud_exp_txt;
     float text_width = stringwidth(exp_text, FALSE, MENU_TEXT_SMALL);
 
     vector text_pos;

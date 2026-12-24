@@ -341,6 +341,92 @@ void() misc_walltorch2 =
 	setorigin (self, self.origin);
 };
 
+.float first_frame; // The starting frame of the animation
+.float last_frame; // The ending frame of the animation
+
+//
+// Decor (ENT_DECOR): misc_model / misc_barrel as send-once CSQC entities
+// (2026-12-23 Elderfen framerate round 2). Before this they were plain
+// engine-networked entities with customizeentityforclient, which the
+// engine calls for every decor/barrel/rock per client per snapshot
+// before any PVS cull (~479 misc_model/barrel in maps+.ent data).
+// Now, like trees/ore (ResNode_SendEntity): sent once per PVS entry,
+// client fades at the scenery edge and advances frames itself
+// (cl_misc.qc Decor_PreDraw, cl_main.qc ENT_DECOR reader).
+// Kill switch: tremor_sv_decor_csqc 0 restores the old engine path
+// (map restart to take effect, spawn-time choice).
+// Editor remove/respawn is unaffected: no PVSF_NOREMOVE, so remove
+// still sends CSQC_Remove and the respawn is a fresh entity.
+// func_illusionary brush models deliberately stay engine-networked
+// (makestatic BSP submodels, not misc_model data).
+//
+
+float() Decor_CsqcEnabled =
+{
+	// Default ON even before worldspawn registers the cvar (dungeon
+	// map entities spawn before SSQC_SendValuesToCSQC runs).
+	string v = cvar_string("tremor_sv_decor_csqc");
+	if (v == "")
+		return TRUE;
+	return stof(v) > 0;
+};
+
+float(entity ePVEnt, float flChanged) Decor_SendEntity =
+{
+	// Send-once static scenery (sv_customdefs.qc): no distance check
+	// unless the send-once kill switch is off, matching ResNode.
+	if (!net_sendonce_scenery)
+	{
+		if (!Net_InRangeScenery(ePVEnt))
+			return FALSE;
+	}
+
+	WriteByte(MSG_ENTITY, ENT_DECOR);
+	WriteByte(MSG_ENTITY, flChanged & DECOR_SEND_INIT);
+
+	if (flChanged & DECOR_SEND_INIT)
+	{
+		WriteCoord(MSG_ENTITY, self.origin_x);
+		WriteCoord(MSG_ENTITY, self.origin_y);
+		WriteCoord(MSG_ENTITY, self.origin_z);
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+		WriteFloat(MSG_ENTITY, self.scale);
+		WriteShort(MSG_ENTITY, self.modelindex);
+		WriteShort(MSG_ENTITY, self.frame);
+		WriteShort(MSG_ENTITY, self.first_frame);
+		WriteShort(MSG_ENTITY, self.last_frame);
+		WriteFloat(MSG_ENTITY, self.speed);
+		WriteByte(MSG_ENTITY, bound(0, rint(self.alpha * 255), 255));
+		WriteShort(MSG_ENTITY, self.effects); // EF_FULLBRIGHT is 512, does not fit a byte
+		WriteByte(MSG_ENTITY, self.solid);
+		WriteCoord(MSG_ENTITY, self.mins_x);
+		WriteCoord(MSG_ENTITY, self.mins_y);
+		WriteCoord(MSG_ENTITY, self.mins_z);
+		WriteCoord(MSG_ENTITY, self.maxs_x);
+		WriteCoord(MSG_ENTITY, self.maxs_y);
+		WriteCoord(MSG_ENTITY, self.maxs_z);
+	}
+
+	return TRUE;
+};
+
+// Spawn-time conversion, called at the end of misc_model/misc_barrel
+// after model/size/solid/frame are final. Returns TRUE if converted
+// (caller must not set a think: the client advances frames).
+float() Decor_Init =
+{
+	if (!Decor_CsqcEnabled())
+	{
+		Net_CullByDistance(self); // old path: scenery cull per snapshot
+		return FALSE;
+	}
+	self.SendEntity = Decor_SendEntity;
+	self.SendFlags |= DECOR_SEND_INIT;
+	return TRUE;
+};
+
 //
 // misc_barrel - decor object
 //
@@ -363,7 +449,7 @@ void() misc_barrel =
 
 	droptofloor();
 
-	Net_CullByDistance(self); // scenery cull: not sent to clients past tremor_sv_netcull_scenery_dist
+	Decor_Init(); // send-once CSQC decor (ENT_DECOR), or old cull if kill switch off
 };
 
 
@@ -373,8 +459,6 @@ void() misc_barrel =
 * Author: Joshua Skelton joshua.skelton@gmail.com
 */
 
-.float first_frame; // The starting frame of the animation
-.float last_frame; // The ending frame of the animation
 
 void() misc_model_think =
 {
@@ -408,14 +492,16 @@ void() misc_model =
 	self.movetype = MOVETYPE_NONE;
 	self.worldlight = TRUE;
 
-	// Scenery cull: not sent to clients past tremor_sv_netcull_scenery_dist.
-	// (set_prop buildings are deliberately not culled this way - the
-	// engine's terrain culldistance handles those, sv_customdefs.qc.)
-	Net_CullByDistance(self);
-
     // Only animate if given a frame range
     if (!self.last_frame)
+    {
+		// Static decor: send-once CSQC entity (ENT_DECOR), client
+		// fades at the scenery edge. set_prop buildings are
+		// deliberately not converted - engine terrain cull handles
+		// those (sv_customdefs.qc).
+		Decor_Init();
         return;
+    }
 
 	// Randomize start from between first/last frame
 	if (self.spawnflags & 1)
@@ -431,8 +517,13 @@ void() misc_model =
     if (!self.speed)
         self.speed = 10 / 60;
 
-	self.nextthink = time + self.speed;
-	self.think = misc_model_think;
+	// CSQC decor advances frames client-side (Decor_PreDraw); only
+	// the old engine-networked path needs the server think.
+	if (!Decor_Init())
+	{
+		self.nextthink = time + self.speed;
+		self.think = misc_model_think;
+	}
 };
 
 //

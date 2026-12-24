@@ -33,12 +33,15 @@
 //   tremor_sun_size    size of the sun's quad in degrees (default 10, the disc itself is about 1.2 degrees)
 //   tremor_moon_size   size of the moon's quad in degrees (default 4, the disc is half of it)
 //   tremor_godrays     strength of the sun's glare and rays (default 1, 0 = off, up to 4)
+//   tremor_godrays_hz  how often the sun-visibility sample (17 traces + the tree-crown
+//                      scan) re-runs (default 30, 0 = every frame, the old behaviour)
 //
 // Sun glare, Halo 1 style (2026-12-07, fourth version of the "god rays"):
 //   - A soft glow round the sun, a starburst of thin rays and a few lens-flare ghosts along the line from
 //     the sun through the middle of the screen. The rays and ghosts keep the same angles on the screen
 //     (they never turn as the camera moves); only their brightness changes.
-//   - How much of the sun is showing: 17 tracelines a frame from the camera, to the sun's centre and two
+//   - How much of the sun is showing: 17 tracelines per sample (tremor_godrays_hz, default 30 a
+//     second; it was every frame) from the camera, to the sun's centre and two
 //     rings of 8 points around it (about 0.7 and 2 degrees out, fixed to the sky, not to the camera),
 //     against terrain and buildings, plus the tree crowns near that line (trees are non-solid CSQC
 //     entities; each crown is a sphere from the model's bounds). The fraction showing eases at
@@ -61,6 +64,7 @@ var float autocvar_tremor_sun_tilt = 0;
 var float autocvar_tremor_sun_size = 10;
 var float autocvar_tremor_moon_size = 4;
 var float autocvar_tremor_godrays = 1;
+var float autocvar_tremor_godrays_hz = 30; // FPS round 2: sample gate, see SkyOrb_DrawRays
 
 #define SKYORB_DIST 16000           // how far in front of the camera the quads are: behind the visible terrain
 #define SKYORB_DIST_MIN 2048        // nearest they're ever put, if gl_maxdist is set low
@@ -98,6 +102,8 @@ float skyorb_rays_a;    // god ray strength this frame (SkyOrb_Update), 0 = none
 vector skyorb_rays_col; // and their colour, the sun's
 float skyorb_glare_vis;  // eased fraction of the sun showing, 0 .. 1
 float skyorb_glare_live; // skyorb_glare_vis is current (the glare was on last frame)
+float skyorb_glare_sample; // last raw SkyOrb_GlareSample result, held between samples
+float skyorb_glare_next;   // cltime of the next sample (tremor_godrays_hz)
 vector skyorb_tree_d[SKYORB_RAYS_MAXTREES]; // crowns near the sun's direction: centre relative to the camera
 float skyorb_tree_r[SKYORB_RAYS_MAXTREES];  // and radius
 float skyorb_tree_n;
@@ -116,10 +122,12 @@ void() SkyOrb_Init =
 	registercvar("tremor_sun_size", "10");
 	registercvar("tremor_moon_size", "4");
 	registercvar("tremor_godrays", "1");
+	registercvar("tremor_godrays_hz", "30");
 	skyorb_dist = SKYORB_DIST;
 	skyorb_next_check = 0;
 	skyorb_rays_a = 0;
 	skyorb_glare_live = FALSE;
+	skyorb_glare_next = 0;
 	if (cvar_string("r_postprocshader") == SKYORB_RAYS_OLDPP)
 		cvar_set("r_postprocshader", ""); // the first version of the rays used it; never leave it on
 };
@@ -468,8 +476,20 @@ void(float width, float height) SkyOrb_DrawRays =
 		return;
 	}
 
-	// how much of it is showing, eased (straight to it on the first frame)
-	vis = SkyOrb_GlareSample(cam);
+	// How much of it is showing, eased (straight to it on the first frame). FPS round 2: the
+	// sample itself (17 tracelines + a find() scan of every standing tree) re-runs at
+	// tremor_godrays_hz (default 30/s, 0 = every frame as before) and is held between
+	// samples; the easing below still runs every frame toward the held sample, so the
+	// glare moves exactly as smoothly as before -- it can only notice the sun going
+	// behind something up to one sample interval (33ms) later, under an ease that
+	// already takes ~125ms. First frame / re-entry always samples at once.
+	if (!skyorb_glare_live || autocvar_tremor_godrays_hz <= 0 || cltime >= skyorb_glare_next)
+	{
+		skyorb_glare_sample = SkyOrb_GlareSample(cam);
+		if (autocvar_tremor_godrays_hz > 0)
+			skyorb_glare_next = cltime + 1 / autocvar_tremor_godrays_hz;
+	}
+	vis = skyorb_glare_sample;
 	if (skyorb_glare_live)
 		vis = skyorb_glare_vis + (vis - skyorb_glare_vis) * min(1, frametime * SKYORB_RAYS_EASE);
 	skyorb_glare_vis = vis;

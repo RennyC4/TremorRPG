@@ -4,6 +4,18 @@
 
 float compass_radius = 60;
 
+// FPS round 2: per-frame string/width caches (exact same text/positions, rebuilt only
+// when an input changes). Width keys include drawfont/drawfontscale so a font change
+// can never leave a stale measurement.
+float compass_lbl_w[8];      // stringwidth of each ring label at compass_lbl_scale
+float compass_lbl_scale;     // UI scale compass_lbl_w was measured at (0 = never)
+float compass_lbl_font;      // drawfont it was measured with
+float compass_lbl_fscale;    // drawfontscale_x it was measured with
+string coords_txt;           // cached "X: .. Y: .." for coords_x/coords_y
+float coords_x, coords_y;
+string clock_txt;            // cached clock text for clock_mins
+float clock_mins;
+
 // colors
 vector COMPASS_FG   = '1 1 1';
 vector COMPASS_HI   = '1 0.8 0.25';
@@ -65,6 +77,16 @@ void() Compass_Draw =
 	float step = 45;
 	float ang;
 
+	// label widths only change with scale/font: measure once, not 8x a frame
+	if (compass_lbl_scale != scale || compass_lbl_font != drawfont || compass_lbl_fscale != drawfontscale_x)
+	{
+		compass_lbl_scale = scale;
+		compass_lbl_font = drawfont;
+		compass_lbl_fscale = drawfontscale_x;
+		for (ang = 0; ang < 360; ang += step)
+			compass_lbl_w[ang / step] = stringwidth(heading_to_cardinal(ang), FALSE, [scale * 10, scale * 10]);
+	}
+
 	for (ang = 0; ang < 360; ang += step)
 	{
 		string lbl = heading_to_cardinal(ang);
@@ -78,7 +100,7 @@ void() Compass_Draw =
 
 		vector txtsize = [scale * 10, scale * 10];
 
-		float tw = stringwidth(lbl, FALSE, txtsize); // text, use colours, size
+		float tw = compass_lbl_w[ang / step]; // cached above (same text, size and font)
 
 		vector base;
 		base_x = p_x - tw * 0.5;
@@ -151,8 +173,17 @@ void(float top, string txt, vector col) HudRow_Draw =
 void() Coords_Draw =
 {
 	// predicted origin (the server no longer mirrors the origin into STAT_PLAYER_X/Y/Z every frame)
-	string txt = strcat("X: ", ftoa_prec(vPlayerOrigin_x, 0), "   Y: ", ftoa_prec(vPlayerOrigin_y, 0));
-	HudRow_Draw(HUDROW_COORDS_Y, txt, COMPASS_FG);
+	// ftoa_prec(v, 0) is ftos(floor(v)), so the text only changes when a floored coord does:
+	// cache it instead of rebuilding (3 tempstrings) every frame while standing still.
+	float fx = floor(vPlayerOrigin_x);
+	float fy = floor(vPlayerOrigin_y);
+	if (coords_txt == "" || fx != coords_x || fy != coords_y)
+	{
+		coords_x = fx;
+		coords_y = fy;
+		coords_txt = strcat("X: ", ftoa_prec(vPlayerOrigin_x, 0), "   Y: ", ftoa_prec(vPlayerOrigin_y, 0));
+	}
+	HudRow_Draw(HUDROW_COORDS_Y, coords_txt, COMPASS_FG);
 };
 
 // In-game time, 12-hour. The hour comes from the server's day / night clock (cl_daynight.qc); the text is
@@ -169,5 +200,14 @@ void() Clock_Draw =
 	else
 		col = COMPASS_FG;
 
-	HudRow_Draw(HUDROW_CLOCK_Y, DN_ClockString(dn_hour), col);
+	// the clock text only changes once a game minute (same mins DN_ClockString works out)
+	float mins = floor(DN_WrapHour(dn_hour) * 60 + 0.001);
+	if (mins >= 1440)
+		mins = 0;
+	if (clock_txt == "" || mins != clock_mins)
+	{
+		clock_mins = mins;
+		clock_txt = DN_ClockString(dn_hour);
+	}
+	HudRow_Draw(HUDROW_CLOCK_Y, clock_txt, col);
 };

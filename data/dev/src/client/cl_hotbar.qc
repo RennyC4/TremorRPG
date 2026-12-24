@@ -44,6 +44,20 @@ float hotbar_fs; // font size of the slot texts
 string hotbar_keylabel[HOTBAR_SLOTS];
 float hotbar_keylabel_next;
 
+// FPS round 2: per-frame string caches (exact same text, rebuilt only on change).
+// hotbar_slot_id: the sui element ids are constant, they were strcat+ftos per slot per frame.
+// hotbar_corner_txt: ftos(count) per item slot per frame, keyed on the count.
+// hotbar_keyfit: Hotbar_FitChars (a substring+stringwidth loop) per slot per frame, keyed on
+// the label, font size, slot width and pad it was fitted for (+ font, like cl_compass.qc).
+string hotbar_slot_id[HOTBAR_SLOTS];
+string hotbar_corner_txt[HOTBAR_SLOTS];
+float hotbar_corner_count[HOTBAR_SLOTS];
+string hotbar_keyfit[HOTBAR_SLOTS];
+string hotbar_keyfit_src[HOTBAR_SLOTS];
+float hotbar_keyfit_fs[HOTBAR_SLOTS];
+float hotbar_keyfit_w[HOTBAR_SLOTS];
+float hotbar_keyfit_font[HOTBAR_SLOTS];
+
 #define HOTBAR_SIDE_MARGIN 236 // UI units left free on each side: the event log (left) and chat box (right) are 230 wide
 #define HOTBAR_SLOT_MAX 56 // slot width, UI units
 #define HOTBAR_SLOT_MIN 40 // narrower than this between the event log and the chat box: use the raised layout
@@ -468,7 +482,14 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 		active = Hotbar_IsEquipped(name);
 
 		if (hotbar_count[i] > 1)
-			corner = ftos(hotbar_count[i]);
+		{
+			if (hotbar_corner_txt[i] == "" || hotbar_corner_count[i] != hotbar_count[i])
+			{
+				hotbar_corner_count[i] = hotbar_count[i];
+				hotbar_corner_txt[i] = ftos(hotbar_count[i]);
+			}
+			corner = hotbar_corner_txt[i];
+		}
 		else if (hotbar_count[i] <= 0)
 		{
 			if (active)
@@ -523,8 +544,17 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 	string key = hotbar_keylabel[i];
 	if (key != "")
 	{
-		key = substring(key, 0, Hotbar_FitChars(key, fsz, sz_x * 0.5 - pad));
-		Hotbar_Text(pos + [pad, pad], key, fsz, HOTBAR_KEY_COLOUR, (type == HOTBAR_EMPTY) ? 0.55 : 1);
+		float fit_w = sz_x * 0.5 - pad;
+		if (hotbar_keyfit_src[i] != key || hotbar_keyfit_fs[i] != hotbar_fs ||
+			hotbar_keyfit_w[i] != fit_w || hotbar_keyfit_font[i] != drawfont)
+		{
+			hotbar_keyfit_font[i] = drawfont;
+			hotbar_keyfit_src[i] = key;
+			hotbar_keyfit_fs[i] = hotbar_fs;
+			hotbar_keyfit_w[i] = fit_w;
+			hotbar_keyfit[i] = substring(key, 0, Hotbar_FitChars(key, fsz, fit_w));
+		}
+		Hotbar_Text(pos + [pad, pad], hotbar_keyfit[i], fsz, HOTBAR_KEY_COLOUR, (type == HOTBAR_EMPTY) ? 0.55 : 1);
 	}
 
 	// Count / equipped, top right
@@ -668,7 +698,9 @@ void(float player_menu) Hotbar_Draw =
 	for (i = 0; i < HOTBAR_SLOTS; i++)
 	{
 		vector pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
-		string id = strcat("hotbar_slot", ftos(i));
+		if (hotbar_slot_id[i] == "")
+			hotbar_slot_id[i] = strcat("hotbar_slot", ftos(i)); // constant: build once, not per frame
+		string id = hotbar_slot_id[i];
 		float hovered = FALSE;
 
 		// Clickable only while the mouse cursor is on (cursor mode, or a menu turned it on)

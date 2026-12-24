@@ -585,7 +585,7 @@ float(void) Decor_PreDraw =
 	float e = time - self.decor_time0;
 	float steps, dir, idx, prev, blend;
 
-	if (spd <= 0 || range < 1)
+	if (spd <= 0 || range <= 1) // static decor: last_frame 0, keep frame0
 	{
 		// Not animated: fixed frame. frame1time keeps running so a framegroup model still plays its
 		// own animation, like it did as an engine-networked entity.

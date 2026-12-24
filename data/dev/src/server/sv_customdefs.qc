@@ -123,6 +123,7 @@ float net_scenery_dist2;
 float net_prop_dist; // rock props: 2x scenery (Net_CustomizePropInRange below)
 float net_prop_dist2;
 float net_sendonce_scenery; // tremor_sv_sendonce_scenery: static CSQC scenery is sent once (sv_misc.qc)
+float net_decor_csqc; // tremor_sv_decor_csqc: misc_model/barrel as send-once CSQC decor (sv_misc.qc); 0 = old engine-networked + customizeentityforclient
 float net_cull_stat; // what clients see: the distance, or -1 when that cull is off (0 would mean "stats not here yet")
 float net_scenery_stat;
 
@@ -135,6 +136,7 @@ void() Net_UpdateCullVars =
 	net_prop_dist = net_scenery_dist * 2;
 	net_prop_dist2 = net_prop_dist * net_prop_dist;
 	net_sendonce_scenery = cvar("tremor_sv_sendonce_scenery");
+	net_decor_csqc = cvar("tremor_sv_decor_csqc");
 	net_cull_stat = (net_cull_dist > 0) ? net_cull_dist : -1;
 	net_scenery_stat = (net_scenery_dist > 0) ? net_scenery_dist : -1;
 };

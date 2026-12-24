@@ -1687,6 +1687,7 @@ var float autocvar_tremor_footik_maxdrop = 0.5;
 var float autocvar_tremor_footik_maxup = 0.3;
 var float autocvar_tremor_footik_tilt = 35;
 var float autocvar_tremor_footik_dist = 1500;
+var float autocvar_tremor_footik_hz = 30; // FPS round 2: ground-trace rate (0 = every frame, old behaviour)
 
 .float footik_model;  // modelindex the bones below were found for
 .float footik_hips;   // mixamorig:Hips
@@ -1703,6 +1704,20 @@ var float autocvar_tremor_footik_dist = 1500;
 .float footik_tagr;
 .float footik_w;      // 0..1, fades the IK in and out
 .float footik_pelvis; // how far the hips are down, world units (<= 0), smoothed
+// FPS round 2: held ground sample (tremor_footik_hz). The two ground tracelines re-run at
+// that rate instead of every frame; between samples each foot's ground height is read off
+// the sampled ground PLANE at the ankle's current XY, so walking up/down a slope stays
+// exact and only terrain curvature inside one interval (~10 units of travel) is missed.
+.float footik_next;   // time of the next ground sample (0 = sample now)
+.float footik_gl;     // sampled ground found, left / right
+.float footik_gr;
+.vector footik_pl;    // ankle world XY the left sample was taken at (z unused)
+.vector footik_pr;
+.float footik_gzl;    // sampled ground height, absolute world z, left / right
+.float footik_gzr;
+.vector footik_nl;    // sampled ground normal, left / right
+.vector footik_nr;
+.vector footik_org;   // entity origin at the sample (teleport / big-move re-sample)
 
 float anim_ik_ground;   // Anim_FootGround result: the ground's height above e.origin_z, world units
 vector anim_ik_normal;  // and its normal (world)
@@ -1870,6 +1885,9 @@ void(entity e) Anim_FootIK =
 		e.footik_tagr = gettagindex(e, "mixamorig:RightFoot");
 		e.footik_w = 0;
 		e.footik_pelvis = 0;
+		e.footik_next = time + (e.entnum % 10) * 0.003; // stagger first samples across frames
+		e.footik_gl = FALSE;
+		e.footik_gr = FALSE;
 	}
 
 	if (!e.footik_hips || !e.footik_uplegl || !e.footik_legl || !e.footik_footl ||
@@ -1897,6 +1915,7 @@ void(entity e) Anim_FootIK =
 	if (e.footik_w <= 0)
 	{
 		e.footik_pelvis = 0;
+		e.footik_next = 0; // re-entry samples the ground at once, never a stale plane
 		return;
 	}
 	ww = Anim_Ease(e.footik_w);
@@ -1924,22 +1943,52 @@ void(entity e) Anim_FootIK =
 	down = max(0, autocvar_tremor_footik_maxdrop) * legw;
 	reach = down + 0.5 * legw; // the hips' drop and then some: the leg straightens toward ground lower than that
 
-	// The ground under each ankle, relative to the origin (where the clips have the ground)
+	// The ground under each ankle, relative to the origin (where the clips have the ground).
+	// FPS round 2: sampled at tremor_footik_hz (default 30/s; 0 = every frame as before),
+	// held as a ground plane between samples (see the footik_* fields). A big move since
+	// the sample (teleport, knockback, falling) re-samples at once whatever the rate.
+	float sample_now = TRUE;
+	if (autocvar_tremor_footik_hz > 0 && e.footik_next > 0 && time < e.footik_next)
+	{
+		vector moved = e.origin - e.footik_org;
+		if (fabs(moved_z) <= 64 && moved_x * moved_x + moved_y * moved_y <= 48 * 48)
+			sample_now = FALSE;
+	}
+	if (sample_now)
+	{
+		if (autocvar_tremor_footik_hz > 0)
+			e.footik_next = time + 1 / autocvar_tremor_footik_hz;
+		e.footik_org = e.origin;
+		e.footik_pl = anklw;
+		e.footik_pr = ankrw;
+		e.footik_gl = Anim_FootGround(e, anklw, up, reach);
+		if (e.footik_gl)
+		{
+			e.footik_gzl = e.origin_z + anim_ik_ground;
+			e.footik_nl = anim_ik_normal;
+		}
+		e.footik_gr = Anim_FootGround(e, ankrw, up, reach);
+		if (e.footik_gr)
+		{
+			e.footik_gzr = e.origin_z + anim_ik_ground;
+			e.footik_nr = anim_ik_normal;
+		}
+	}
 	dl = 0;
 	nl = '0 0 1';
-	fl = Anim_FootGround(e, anklw, up, reach);
+	fl = e.footik_gl;
 	if (fl)
 	{
-		dl = anim_ik_ground;
-		nl = anim_ik_normal;
+		nl = e.footik_nl; // nl_z >= 0.3, Anim_FootGround rejects steeper
+		dl = e.footik_gzl - (nl_x * (anklw_x - e.footik_pl_x) + nl_y * (anklw_y - e.footik_pl_y)) / nl_z - e.origin_z;
 	}
 	dr = 0;
 	nr = '0 0 1';
-	fr = Anim_FootGround(e, ankrw, up, reach);
+	fr = e.footik_gr;
 	if (fr)
 	{
-		dr = anim_ik_ground;
-		nr = anim_ik_normal;
+		nr = e.footik_nr;
+		dr = e.footik_gzr - (nr_x * (ankrw_x - e.footik_pr_x) + nr_y * (ankrw_y - e.footik_pr_y)) / nr_z - e.origin_z;
 	}
 
 	// A foot with nothing in range (over a ledge, or in a wall) carries on the other foot's ground plane.

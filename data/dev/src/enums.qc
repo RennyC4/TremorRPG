@@ -19,6 +19,9 @@
 #define ENT_CHEST 15 // treasure chest (set_chest), lid clip animated client-side (sv_misc.qc / cl_misc.qc)
 #define ENT_TELEPORTPAD 16 // point trigger_teleport, ambient pad sparkles client-side (sv_triggers.qc / cl_misc.qc)
 
+// ENT_DECOR send flags
+#define DECOR_SEND_INIT 1 // origin, angles, scale, modelindex, frames, speed, alpha, effects, solid/size
+
 // ENT_CHEST send flags and states
 #define CHEST_SEND_INIT 1 // origin, yaw, scale, modelindex
 #define CHEST_SEND_STATE 2 // state, time since the state started
