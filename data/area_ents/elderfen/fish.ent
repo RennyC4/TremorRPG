@@ -8,7 +8,7 @@ origin "321 -1066 -16"
 {
 classname "misc_fishing_node"
 level "0"
-origin "1764 722 -16"
+origin "1600 704 -16"
 }
 {
 classname "misc_fishing_node"
@@ -18,7 +18,7 @@ origin "783 3216 -16"
 {
 classname "misc_fishing_node"
 level "0"
-origin "-4012 2823 -16"
+origin "-4288 2560 -16"
 }
 {
 classname "misc_fishing_node"
@@ -28,12 +28,12 @@ origin "-4443 2851 -16"
 {
 classname "misc_fishing_node"
 level "0"
-origin "144 -824 -16"
+origin "320 -832 -16"
 }
 {
 classname "misc_fishing_node"
 level "0"
-origin "1296 840 -16"
+origin "1472 832 -16"
 }
 {
 classname "misc_fishing_node"
@@ -43,7 +43,7 @@ origin "-5580 8884 -16"
 {
 classname "misc_fishing_node"
 level "1"
-origin "-3916 10676 -16"
+origin "-4032 10816 -16"
 }
 {
 classname "misc_fishing_node"
@@ -63,32 +63,32 @@ origin "-3080 2908 -16"
 {
 classname "misc_fishing_node"
 level "1"
-origin "3320 3036 -16"
+origin "3328 3136 -16"
 }
 {
 classname "misc_fishing_node"
 level "2"
-origin "26120 -7408 -16"
+origin "26752 -7296 -16"
 }
 {
 classname "misc_fishing_node"
 level "2"
-origin "26504 -10224 -16"
+origin "26304 -10880 -16"
 }
 {
 classname "misc_fishing_node"
 level "2"
-origin "26120 -19696 -16"
+origin "24768 -19136 -16"
 }
 {
 classname "misc_fishing_node"
 level "2"
-origin "21728 -26600 -16"
+origin "20928 -25152 -16"
 }
 {
 classname "misc_fishing_node"
 level "3"
-origin "17432 -1068 -16"
+origin "17472 -1088 -16"
 }
 {
 classname "misc_fishing_node"
@@ -98,5 +98,77 @@ origin "18200 -500 -16"
 {
 classname "misc_fishing_node"
 level "3"
-origin "19120 -44 -16"
+origin "19008 64 -16"
+}
+
+// world overhaul 2026-12-25: the new rivers and lakes
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "192 -15552 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "3328 -17984 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "1408 -18752 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "0"
+"origin" "-4352 -7296 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "-15488 6144 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "-22976 8000 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "0"
+"origin" "10304 2496 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "8448 9088 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "3"
+"origin" "22976 -2496 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "0"
+"origin" "-14784 -7552 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "-21568 -15424 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "1"
+"origin" "12800 9536 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "2"
+"origin" "22528 -11648 -16"
+}
+{
+"classname" "misc_fishing_node"
+"level" "0"
+"origin" "-22272 17728 -16"
 }

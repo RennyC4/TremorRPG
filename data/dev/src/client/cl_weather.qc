@@ -72,6 +72,19 @@
 #define RAIN_STORM_DROPS 0.5        // extra drops in a full thunderstorm (x1.5)
 #define RAIN_STORM_WIND 1.0         // extra drift in a full thunderstorm (x2)
 
+// Snow (2026-12-25): in Frostfall and above the snow line it snows instead of raining, a little all the time
+// and more during a shower. Same cells as the rain, so caves and houses stay dry.
+#define SNOW_X 9400                 // Frostfall starts here (east of it) ...
+#define SNOW_Y 10300                // ... and north of here. Matches the snow painted on the terrain.
+#define SNOW_BLEND 1400             // distance over which rain turns into snow
+#define SNOW_LINE 2900              // anywhere (but the desert) above this height
+#define SNOW_FLAKES 9               // flakes per cell per second at full snowfall, density 1
+#define SNOW_CALM 0.4               // share of that when there is no shower
+#define SNOW_SPEED 75               // fall speed, units / s
+float snow_here;            // 0..1, how much of the weather at the camera is snow
+float snow_acc[RAIN_CELLS];
+float snow_fx, snow_fx_night;
+
 float storm_level;          // thunderstorm strength 0..1, eased in cl_storm.qc (compiled after this file)
 
 #define RAIN_SOUND "ambience/rain.wav"
@@ -458,6 +471,23 @@ void(vector scrsz) Weather_DrawOverlay =
 	drawfill('0 0 0', scrsz, RAIN_TINT, RAIN_TINT_ALPHA * weather_level);
 };
 
+// 0..1: is this a place where it snows
+float(vector org) Weather_SnowAt =
+{
+	float a, b;
+	if (substring(world.model, -3, 3) != "hmp")
+		return 0;
+	a = bound(0, min(org_x - SNOW_X, org_y - SNOW_Y) / SNOW_BLEND + 0.5, 1);
+	a = max(a, bound(0, min(org_x - 3300, org_y - 22000) / SNOW_BLEND + 0.5, 1)); // the northern peaks, west of Frostfall proper
+	b = bound(0, (org_z - SNOW_LINE) / 500 + 0.5, 1);
+	if (org_x < -8000)
+	{
+		if (org_y < 6000)
+			b = 0; // the Sunscar mesas stay dry
+	}
+	return max(a, b);
+};
+
 //
 // Setup, from CSQC_WorldLoaded
 //
@@ -465,6 +495,10 @@ void(vector scrsz) Weather_DrawOverlay =
 void() Weather_Init =
 {
 	float k;
+
+	snow_fx = particleeffectnum("tremor_snow");
+	snow_fx_night = particleeffectnum("tremor_snow_night");
+	snow_here = 0;
 
 	rain_fx[0] = particleeffectnum("tremor_rain_400");
 	rain_fx[1] = particleeffectnum("tremor_rain_700");
@@ -539,7 +573,9 @@ void() Weather_Update =
 	else if (weather_level > target)
 		weather_level = max(target, weather_level - ft / RAIN_FADE_TIME);
 
-	if (weather_level <= 0)
+	snow_here = Weather_SnowAt(getproperty(VF_ORIGIN));
+
+	if (weather_level <= 0 && snow_here <= 0)
 	{
 		Rain_Sound(0);
 		if (target <= 0)
@@ -595,9 +631,12 @@ void() Weather_Update =
 		weather_exposure += (open / known - weather_exposure) * min(1, ft * 3);
 
 	vol = weather_level * (RAIN_SND_INDOOR + (1 - RAIN_SND_INDOOR) * weather_exposure);
+	vol = vol * (1 - 0.92 * snow_here); // snow falls quietly
 	Rain_Sound(vol * RAIN_SND_VOLUME * bound(0, autocvar_tremor_rain_volume, 1));
 
-	if (weather_level <= 0 || ft <= 0)
+	if (ft <= 0)
+		return;
+	if (weather_level <= 0 && snow_here <= 0)
 		return; // nothing to spawn (fading in from 0, or paused)
 
 	// Drops
@@ -605,7 +644,7 @@ void() Weather_Update =
 	cull_yaw = (fabs(ang_x) < 50); // looking far up or down, rain all around can be on screen
 	night = (timeofday == TIME_NIGHT);
 	// a thunderstorm (cl_storm.qc) brings more drops and drives them sideways harder
-	rate = RAIN_DROPS * weather_level * bound(0, autocvar_tremor_rain_density, 2) * ft * (1 + RAIN_STORM_DROPS * storm_level);
+	rate = RAIN_DROPS * weather_level * (1 - snow_here) * bound(0, autocvar_tremor_rain_density, 2) * ft * (1 + RAIN_STORM_DROPS * storm_level);
 	wind = weather_wind * (1 + RAIN_STORM_WIND * storm_level);
 	vel = wind - [0, 0, RAIN_SPEED];
 
@@ -637,6 +676,21 @@ void() Weather_Update =
 		lod = 1;
 		if (d > RAIN_LOD_NEAR)
 			lod = max(RAIN_LOD_MIN, 1 - (1 - RAIN_LOD_MIN) * (d - RAIN_LOD_NEAR) / (RAIN_LOD_FAR - RAIN_LOD_NEAR));
+
+		if (snow_here > 0)
+		{
+			snow_acc[slot] += SNOW_FLAKES * snow_here * (SNOW_CALM + (1 - SNOW_CALM) * weather_level) * bound(0, autocvar_tremor_rain_density, 2) * lod * ft;
+			n = floor(snow_acc[slot]);
+			if (n > 0)
+			{
+				snow_acc[slot] -= n;
+				// anywhere from just over the ground to well above the camera; the ground hides them when they land
+				org = [ctr_x, ctr_y, max(catchz + 130, cam_z + 40 + crandom() * 170)];
+				pointparticles(night ? snow_fx_night : snow_fx, org, wind * 0.6 - [0, 0, SNOW_SPEED], n);
+			}
+		}
+		if (rate <= 0)
+			continue;
 
 		// Shortest drop that still starts above the camera. It dies on the surface (catchz), or mid-air far
 		// below for a deep drop (cliff edge).

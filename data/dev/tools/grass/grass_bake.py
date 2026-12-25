@@ -26,9 +26,9 @@ What it reads (paths are relative to the data folder):
                                                  and are NOT consumed: they are a permanent override
                                                  layer. Undo = opposite stroke, or delete line + rebake.
 
-Texture layout (must match glsl/tremor_grass.glsl):
+Texture layout (must match HEIGHT_BASE in glsl/tremor_grass, tremor_rocks, tremor_water and terrain.glsl):
     height: 1024 x 1024, texel (i, j) = terrain vertex at world (-32768 + 64 i, -32768 + 64 j)
-            R*256+G = (height + 4096) * 8      B = 64 * (quad split 00-11) + 128 * (quad is a hole)
+            R*256+G = (height + 2048) * 8      B = 64 * (quad split 00-11) + 128 * (quad is a hole)
     mask:   2048 x 2048, texel (i, j) = world point (-32768 + 32 i, -32768 + 32 j)
             R = grass amount 0..1 (grass textures, minus steep slopes, water, holes and buildings)
             G = ground brightness (the terrain's own light level and painted shading)
@@ -43,7 +43,7 @@ from PIL import Image
 GRID_ORIGIN = -32768.0
 HMAP_SIZE, HMAP_STEP = 1024, 64.0
 MASK_SIZE, MASK_STEP = 2048, 32.0
-HEIGHT_BASE, HEIGHT_SCALE = -4096.0, 8.0
+HEIGHT_BASE, HEIGHT_SCALE = -2048.0, 8.0     # covers -2048 .. 6143 (2026-12-25, was -4096 .. 4095: too low for the mountains)
 
 # ---------------------------------------------------------------- what grows grass
 GRASS_TEXTURES = ("grass", "grass2")    # terrain texture names that get grass (case-insensitive)
@@ -135,6 +135,62 @@ def blockcoord(h):
     return v - 0x100 if v >= 0x80 else v
 
 
+def read_section_v2(d, o, fmt, s):
+    """formats 2 (deltas), 3 (+ dug caves) and 4 (+ displacement layers), as Terr_ReadV2 / Terr_SaveV2 in gl_heightmap.c.
+    Quads opened by a cave are reported as s.open (bool [16][16]); the displacement layers are skipped."""
+    p = [o]
+
+    def al():
+        p[0] = o + ((p[0] - o + 3) & ~3)
+
+    def i32():
+        al(); v, = struct.unpack_from("<i", d, p[0]); p[0] += 4
+        return v
+
+    def floats(n):
+        al(); v = np.frombuffer(d, "<f4", n, p[0]); p[0] += 4 * n
+        return v
+
+    def string():
+        e = d.index(b"\0", p[0]); v = d[p[0]:e].decode("latin1"); p[0] = e + 1
+        return v
+    s.flags = i32()
+    n = SECTHEIGHTSIZE * SECTHEIGHTSIZE
+    h = floats(n) if s.flags & 4 else np.repeat(floats(1), n)
+    s.heights = h.reshape(SECTHEIGHTSIZE, SECTHEIGHTSIZE).astype(np.float32)
+    s.holes = list(d[p[0]:p[0] + 8]); p[0] += 8
+    for _ in range(i32()):                  # water layers
+        fl = i32(); i32()
+        if fl & 1:
+            string()
+        if fl & 2:
+            p[0] += 8
+        floats(81 if fl & 4 else 1)
+    s.open = None
+    if fmt >= 3 and s.flags & 16:           # caves: 16 x 16 x 128 cells of 64 units, bit = hollow, layer 64 starts at z 0
+        cave = np.unpackbits(np.frombuffer(d, np.uint8, 4096, p[0]), bitorder="little").reshape(128, 16, 16); p[0] += 4096
+        mid = (s.heights[:-1, :-1] + s.heights[:-1, 1:] + s.heights[1:, :-1] + s.heights[1:, 1:]) * 0.25
+        k = np.clip(np.floor(mid / 64.0).astype(int) + 64, 0, 127)
+        s.open = np.take_along_axis(cave, k[None], 0)[0] > 0
+    if fmt >= 4 and s.flags & 32:
+        for _ in range(bin(i32() & 255).count("1")):
+            floats(n * 3)
+    s.colours = floats(n * 4).reshape(SECTHEIGHTSIZE, SECTHEIGHTSIZE, 4).astype(np.float64) if s.flags & 2 else None
+    s.texname = [string().strip().lower() for _ in range(4)]
+    mix = np.zeros((SECTTEXSIZE * SECTTEXSIZE, 4), np.uint8); mix[:, 3] = 255
+    for j in range(4):
+        if (s.flags & 8) if j == 3 else s.texname[2 - j]:
+            mix[:, j] = np.cumsum(np.frombuffer(d, np.uint8, SECTTEXSIZE * SECTTEXSIZE, p[0]), dtype=np.uint8)
+            p[0] += SECTTEXSIZE * SECTTEXSIZE
+    mix = mix.reshape(SECTTEXSIZE, SECTTEXSIZE, 4)
+    w = np.zeros((4, SECTTEXSIZE, SECTTEXSIZE))
+    for t in range(3):
+        w[t] = mix[:, :, 2 - t] / 255.0
+    w[3] = 1.0 - (w[0] + w[1] + w[2])
+    s.weights = w
+    s.light = mix[:, :, 3] / 255.0
+
+
 def load_sections(fs, mapname, sectionsize):
     sections = {}
     names = fs.list("maps/%s/block_*_*.hms" % mapname)
@@ -147,8 +203,9 @@ def load_sections(fs, mapname, sectionsize):
         magic, ver = struct.unpack_from("<4sI", d, 0)
         if magic != b"HMMS" or not (ver & 0x80000000):
             sys.exit("%s: not a terrain block file" % name)
-        if (ver & 0x7fffffff) != 1:
-            sys.exit("%s: section format %d, this tool reads format 1 only" % (name, ver & 0x7fffffff))
+        fmt = ver & 0x7fffffff
+        if fmt > 4:
+            sys.exit("%s: section format %d, this tool reads formats 1 to 4" % (name, fmt))
         offs = struct.unpack_from("<256I", d, 8)
         for k, o in enumerate(offs):
             if not o:
@@ -156,6 +213,10 @@ def load_sections(fs, mapname, sectionsize):
             s = Section()
             s.rx = bx * SECTIONSPERBLOCK + k % SECTIONSPERBLOCK
             s.ry = by * SECTIONSPERBLOCK + k // SECTIONSPERBLOCK
+            if fmt >= 2:
+                read_section_v2(d, o, fmt, s)
+                sections[(s.rx, s.ry)] = s
+                continue
             p = o
             s.flags, = struct.unpack_from("<I", d, p); p += 4
             s.texname = [d[p + 32 * t:p + 32 * t + 32].split(b"\0")[0].decode("latin1").strip().lower() for t in range(4)]
@@ -287,7 +348,7 @@ def main():
         diag[gj:gj + 16, gi:gi + 16] = d1 < d2
         for vy in range(16):
             for vx in range(16):
-                if s.holes[vy >> 1] & (1 << (vx >> 1)):
+                if s.holes[vy >> 1] & (1 << (vx >> 1)) or (getattr(s, "open", None) is not None and s.open[vy, vx]):
                     hole[gj + vy, gi + vx] = True
 
     q = np.round((hgt.astype(np.float64) - HEIGHT_BASE) * HEIGHT_SCALE)
@@ -364,7 +425,7 @@ def main():
         hl = np.zeros_like(FX, bool)
         for vy in range(16):
             for vx in range(16):
-                if s.holes[vy >> 1] & (1 << (vx >> 1)):
+                if s.holes[vy >> 1] & (1 << (vx >> 1)) or (getattr(s, "open", None) is not None and s.open[vy, vx]):
                     hl |= (qx == vx) & (qy == vy)
         R[sl] = np.clip(gw, 0, 1)
         B[sl] = np.where(gw > 1e-4, np.clip(g2 / np.maximum(gw, 1e-4), 0, 1), 0)

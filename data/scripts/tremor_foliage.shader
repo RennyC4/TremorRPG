@@ -75,3 +75,54 @@ tree-branches-mix-diffuse.002
 		fte_fullbrightfactor 0 0 0 1
 	}
 }
+
+// Frostpine (misc_tree level 4+, 2026-12-25)
+models/tree_frost.glb/0/frostpine
+{
+	cull disable
+	surfaceparm noshadows
+	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 0.9 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#ORM#ALPHATEST=>0.5
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 0.9 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+frostpine
+{
+	cull disable
+	surfaceparm noshadows
+	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 0.9 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#ORM#ALPHATEST=>0.5
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 0.9 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}

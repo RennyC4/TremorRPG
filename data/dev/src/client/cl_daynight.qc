@@ -24,6 +24,13 @@
 //
 // Only the terrain overworld (.hmp) has day / night. Dungeons keep their own lighting.
 //
+// Town lamps (2026-12-25): baked light in a .bsp fades to 10% at night with everything else, which is why towns
+// used to need many dynamic lights. A light entity in a .map can now be given "style" "20" (outdoor lamp: low by
+// day, full from dusk) or "21" (indoors: always on). DayNight_Lamps raises those two lightstyles by as much as the
+// world light drops, so they stay bright at night and cost nothing per frame. Compile the .bsp with light -bspxhdr,
+// or the raised light clips. Only surfaces of .bsp models are lit: keep a shadowless set_dlight at the main lamps
+// for the ground, players and NPCs. tremor_lamps scales both styles (1 = default).
+//
 // set tremor_daynight_auto 0 to stop this touching the fog / sky blend / lightmap cvars (for tuning by hand).
 //
 // Framerate cook 2026-12-23 (town draw costs): the entity-light findfloat loop and the fog
@@ -51,6 +58,18 @@ float dn_hour;              // current game hour 0 .. 24
 float dn_clock_valid;       // the server's clock stats have arrived
 float dn_abslight;          // abslight for world-lit entities right now
 float dn_abslight_w;        // last value given to the entities
+#define STYLE_LAMP_OUT 20           // lightstyle of baked outdoor lamps
+#define STYLE_LAMP_IN 21            // and of baked indoor light
+#define TOWN_ABSLIGHT 140           // least entity light inside a town (full night is 30 elsewhere)
+#define TF_TOWNS 4                  // cl_townfolk.qc
+float(float t) TF_TownDist;
+#define LAMP_INTERVAL 0.25          // seconds between changes of them (each one rebuilds the lamp-lit lightmaps in view)
+#define LAMP_STEP 0.06              // smallest relative change worth that
+var float autocvar_tremor_lamps = 1;
+float dn_lamp_out_w;                // last values given to the two styles
+float dn_lamp_in_w;
+float dn_next_lamp;
+float dn_next_lamp_assert;          // the server's lightstyles arrive on connect and can reset ours: repeated every 2 s
 var float dn_lightmaps_w = -1; // ("var": assigned at run time) last value written to r_shadow_realtime_world_lightmaps
 var float dn_sky_blend_w = -1; // ("var": assigned at run time) last value written to tremor_sky_blend
 float dn_sky_ready;         // 0 .. 1: night cubemap loaded, easing the blend in after a late load
@@ -102,11 +121,37 @@ void() DayNight_PrecacheSky =
 };
 
 // From CSQC_WorldLoaded
+// Baked lamps: see the comment at the top. lm is the world light (0.1 at night .. 1 by day)
+void(float lm, float lampout, float lampin) DayNight_Lamps =
+{
+	if (lm < 0.05)
+		lm = 0.05;
+	lampout = lampout * autocvar_tremor_lamps / lm;
+	lampin = lampin * autocvar_tremor_lamps / lm;
+
+	if (cltime < dn_next_lamp)
+		return;
+	if (fabs(lampout - dn_lamp_out_w) > LAMP_STEP * dn_lamp_out_w || fabs(lampin - dn_lamp_in_w) > LAMP_STEP * dn_lamp_in_w)
+	{
+		dn_lamp_out_w = lampout;
+		dn_lamp_in_w = lampin;
+	}
+	else if (cltime < dn_next_lamp_assert)
+		return;
+	dn_next_lamp = cltime + LAMP_INTERVAL;
+	dn_next_lamp_assert = cltime + 2;
+	lightstyle(STYLE_LAMP_OUT, sprintf("=%.3f", dn_lamp_out_w));
+	lightstyle(STYLE_LAMP_IN, sprintf("=%.3f", dn_lamp_in_w));
+};
+
 void() DayNight_Init =
 {
 	registercvar("tremor_daynight_auto", "1");
 	registercvar("tremor_daynight_perf", "1");
 	registercvar("tremor_sky_blend", "0");
+	registercvar("tremor_lamps", "1");
+	dn_next_lamp = 0;
+	dn_next_lamp_assert = 0;
 	dn_fog_snap = TRUE;
 	dn_fog_dens_w = -1;
 	dn_fog_next_assert = 0;
@@ -202,6 +247,7 @@ void() DayNight_Update =
 		dn_abslight = 254;
 		dn_tint_alpha = 0;
 		dn_was_hmp = FALSE;
+		DayNight_Lamps(1, 1, 1);
 		return;
 	}
 	if (!dn_was_hmp)
@@ -224,6 +270,15 @@ void() DayNight_Update =
 	// entity light: dawn 254, day 455, dusk 65, night 30 (the old four values, now blended)
 	abl = DN_Mix(254, 455, 65, 30);
 	abl = abl * (1 - 0.15 * rain - 0.25 * storm) + flash * 220;
+	// lamplight in towns: people don't turn into silhouettes there at night. Fades out past the walls.
+	if (localplayer && abl < TOWN_ABSLIGHT)
+	{
+		float town = 0;
+		float ti;
+		for (ti = 0; ti < TF_TOWNS; ti++)
+			town = max(town, bound(0, (1900 - TF_TownDist(ti)) / 500, 1));
+		abl = max(abl, TOWN_ABSLIGHT * town);
+	}
 	dn_abslight = abl;
 	// step 6 (~1.3% of the 455 full-day value, invisible) halves the findfloat
 	// loop runs through dawn/dusk; steady day/night abl doesn't move at all
@@ -261,6 +316,7 @@ void() DayNight_Update =
 
 	// world brightness
 	lm = DN_Mix(0.5, 1, 0.25, 0.1);
+	DayNight_Lamps(lm, DN_Mix(0.6, 0.35, 1.1, 1.3), DN_Mix(0.9, 1, 1, 1)); // from the light before rain and flashes
 	lm = lm * (1 - 0.15 * rain - 0.3 * storm) + flash * 0.9;
 	if (fabs(lm - dn_lightmaps_w) >= 0.004 && (cltime >= dn_next_light || flash > 0.01 || dn_lightmaps_w < 0))
 	{

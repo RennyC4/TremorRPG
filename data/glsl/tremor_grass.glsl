@@ -88,7 +88,7 @@
 #define GRASS_ORIGIN -32768.0	// world x/y of texel 0 in both textures
 #define HMAP_SIZE 1024.0
 #define HMAP_STEP 64.0			// one texel per terrain vertex (1024 unit sections, 16 quads each)
-#define HEIGHT_BASE -4096.0
+#define HEIGHT_BASE -2048.0
 #define MASK_SIZE 2048.0
 #define MASK_STEP 32.0
 // ---- must match dev/tools/grass/grass_assets.py and cl_grass.qc ----

@@ -34,11 +34,11 @@ except ImportError:
     sys.exit("this tool needs scipy:  pip install scipy")
 
 # ---------------------------------------------------------------- layout (keep in sync with the GLSL)
-SHORE_ORIGIN_X, SHORE_ORIGIN_Y = -17408.0, -15360.0
-SHORE_W, SHORE_H = 1024, 1280
+SHORE_ORIGIN_X, SHORE_ORIGIN_Y = -32768.0, -28672.0    # whole world (2026-12-25)
+SHORE_W, SHORE_H = 1920, 1920
 SHORE_STEP = 32.0
 SHORE_MIN, SHORE_MAX = -64.0, 446.0     # distance range stored (2 units per step, 0 = 32)
-FINE = 4                                # samples per texel side used to find the waterline (8 units apart)
+FINE = 2                                # samples per texel side used to find the waterline (16 units apart)
 SECT = 1024.0                           # section size
 QUAD = 64.0                             # terrain quad size (16 per section)
 

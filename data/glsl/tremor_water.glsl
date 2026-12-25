@@ -318,7 +318,7 @@ vec3 water_wave(vec2 p)
 vec2 water_vfetch(vec2 cell)
 {
 	vec3 t = floor(WATER_VTEX(s_hmap, (cell + 0.5) / 1024.0).rgb * 255.0 + 0.5);
-	return vec2((t.r * 256.0 + t.g) * 0.125 - 4096.0, t.b);
+	return vec2((t.r * 256.0 + t.g) * 0.125 - 2048.0, t.b);
 }
 float water_vground(vec2 w)
 {
@@ -327,7 +327,7 @@ float water_vground(vec2 w)
 	vec2 f = g - i;
 	vec2 a = water_vfetch(i);
 	if (a.y >= 96.0)
-		return -4096.0;
+		return -2048.0;
 	float h00 = a.x;
 	float h10 = water_vfetch(i + vec2(1.0, 0.0)).x;
 	float h01 = water_vfetch(i + vec2(0.0, 1.0)).x;
@@ -465,10 +465,10 @@ vec2 water_ripple_cell(vec2 p, vec2 c, float t)
 #define HMAP_ORIGIN -32768.0
 #define HMAP_SIZE 1024.0
 #define HMAP_STEP 64.0
-#define HEIGHT_BASE -4096.0
+#define HEIGHT_BASE -2048.0
 // ---- shore texture layout, must match dev/tools/water/water_bake.py ----
-#define SHORE_ORIGIN vec2(-17408.0, -15360.0)
-#define SHORE_SIZE vec2(1024.0, 1280.0)
+#define SHORE_ORIGIN vec2(-32768.0, -28672.0)
+#define SHORE_SIZE vec2(1920.0, 1920.0)
 #define SHORE_STEP 32.0
 
 // the height texture is loaded $nearest and has to be read at full resolution (exact texel values)

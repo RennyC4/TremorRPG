@@ -1,14 +1,7 @@
 """Additive dressing for the hand-edited mines.map: existing brushes and entities are left exactly as they are."""
 import sys,re,math,shutil; from bl import *; from parts import *; from trace import Tr
-SRC=DATA+'/dev/bsps/mines_base.map'; OLD=OUT+'/m/base.bsp'   # base = the map before dressing
-def base():
-    """compile the undressed map once: the dressing pass traces rays through it"""
-    os.makedirs(OUT+'/m',exist_ok=True); W=DATA+'/dev/bsps/'
-    for q in('colours','fence_tex','misc','str_delven','taov'): shutil.copy(W+q+'.wad',OUT+'/m/')
-    t=re.sub(r'"wad" "[^"]*"','"wad" "colours.wad;fence_tex.wad;misc.wad;str_delven.wad;taov.wad"',open(SRC).read(),count=1); open(OUT+'/m/base.map','w').write(t); os.chdir(OUT+'/m')
-    run([BINP('qbsp'),'-nopercent','-leaktest','-bsp2','-wadpath',OUT+'/m',OUT+'/m/base.map',OLD],True)
+SRC='/mnt/user-data/uploads/TremorRPG/data/dev/bsps/mines.map'; OLD='/mnt/user-data/uploads/TremorRPG/data/maps/mines.bsp'
 def main():
-    base()
     t=Tr(OLD); m=M('mines',777); r=m.r; txt=open(SRC).read()
     E=[dict(re.findall(r'"([^"]+)" "([^"]*)"',q)) for q in re.findall(r'\{([^{}]*)\}',t.b.ents)]
     ent=[np.array([float(x) for x in e['origin'].split()]) for e in E if 'origin' in e]
@@ -90,14 +83,14 @@ def main():
         if C(x,w+20,f+100): m.box(x-26,w+1,f+56,x+26,w+3,f+160,{'side':('tr_banskull','fit')}); m.beam((x-32,w+4,f+161),(x+32,w+4,f+161),5,5,'tr_boards',.4)
     print('rocks',rocks,'stalactites',stal,'lanterns',len(lit),'crystals',n,'torches',k,'brushes',m.nb)
     # merge
-    os.makedirs(OUT+'/m',exist_ok=True); m.write(OUT+'/m/dress.map'); d=open(OUT+'/m/dress.map').read(); d=d[d.index('}\n')+2:]
+    os.makedirs('/home/claude/out/m',exist_ok=True); m.write('/tmp/dress.map'); d=open('/tmp/dress.map').read(); d=d[d.index('}\n')+2:]
     out=txt.rstrip()+'\n// ---- dressing added by data/dev/tools/maps/mines.py (2026-12-25) ----\n'+d
     out=re.sub(r'"wad" "([^"]*)"',r'"wad" "\1;C:/Games/TremorRPG/data/dev/bsps/tremor_maps.wad"',out,1)
-    open(OUT+'/mines.map','w').write(out)
-    o=OUT+'/m/mines.map'; open(o,'w').write(re.sub(r'"wad" "[^"]*"','"wad" "colours.wad;fence_tex.wad;misc.wad;str_delven.wad;taov.wad;tremor_maps.wad"',out,1))
-    W=DATA+'/dev/bsps/'
-    for q in('colours','fence_tex','misc','str_delven','taov'): shutil.copy(W+q+'.wad',OUT+'/m/')
-    wad(m.tex|{'skip'},OUT+'/m/tremor_maps.wad'); os.chdir(OUT+'/m'); b=o[:-4]+'.bsp'
-    print(run([BINP('qbsp'),'-nopercent','-leaktest','-bsp2','-wrbrushes','-maxnodesize','0','-wadpath',OUT+'/m',o,b],True)[-900:])
-    run([BINP('vis'),b],True); run([BINP('light'),'-nopercent','-threads','2','-extra','-soft','-dirt','-bspxlit',b],True)
+    open('/home/claude/out/mines.map','w').write(out)
+    o='/home/claude/out/m/mines.map'; open(o,'w').write(re.sub(r'"wad" "[^"]*"','"wad" "colours.wad;fence_tex.wad;misc.wad;str_delven.wad;taov.wad;tremor_maps.wad"',out,1))
+    W='/mnt/user-data/uploads/TremorRPG/data/dev/bsps/'
+    for q in('colours','fence_tex','misc','str_delven','taov'): shutil.copy(W+q+'.wad','/home/claude/out/m/')
+    wad(m.tex|{'skip'},'/home/claude/out/m/tremor_maps.wad'); os.chdir('/home/claude/out/m'); b=o[:-4]+'.bsp'
+    print(run([BIN+'qbsp/qbsp','-nopercent','-leaktest','-bsp2','-wrbrushes','-maxnodesize','0','-wadpath','/home/claude/out/m',o,b],True)[-900:])
+    run([BIN+'vis/vis',b],True); run([BIN+'light/light','-nopercent','-threads','2','-extra','-soft','-dirt','-bspxlit',b],True)
 if __name__=="__main__": main()

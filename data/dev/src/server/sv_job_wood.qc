@@ -368,6 +368,7 @@ void() misc_tree =
 	{
 		misc_tree_precache_gen = precache_gen;
 		precache_model("models/tree.glb");
+		precache_model("models/tree_frost.glb"); // Frostpine
 		precache_model("models/lumberbundle.glb");
 		precache_sound("hittree.wav");
 		precache_sound("treefall.wav");
@@ -382,11 +383,12 @@ void() misc_tree =
 	self.alpha = 1;
 	self.mdl = "models/tree.glb";
 	if (!self.level) self.level = 1; // entity level key = tier (2 Hardwood, 3 Elderwood, 4 Frostpine)
+	if (self.level >= 4) self.mdl = "models/tree_frost.glb"; // Frostpines grow in the snow and look like it (2026-12-25)
 	self.max_health = self.max_health + self.level * 3;
 	self.deadflag = DEAD_DEAD; // Prevent thorn and other spells from hitting me
 	self.tree_id = "tree1";
 
-	setmodel(self, "models/tree.glb");
+	setmodel(self, self.mdl);
 	setsize(self, [-16, -16, 0], [16, 16, 100]);
 
 	// Terrain seat: lift clear of the slope, then box-drop onto the highest

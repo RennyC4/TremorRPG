@@ -1,0 +1,8 @@
+--- a/engine/gl/gl_heightmap.c
++++ b/engine/gl/gl_heightmap.c
+@@ static void Terr_CaveEmitQuad(terrcavebuild_t *b, int v0, int v1, int v2, int v3, qboolean flip)
+ 	if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0)
+ 		return;
+-	if (flip)
++	if (!flip)	//front faces are clockwise here, like the terrain's own triangles
+ 	{

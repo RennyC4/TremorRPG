@@ -20,56 +20,56 @@ angles "0 -59 0"
 // Sunken Reach house camp
 {
 "classname" "set_bonfire"
-"origin" "16520 -1350 251"
+"origin" "16297 -1216 56"
 "angles" "0 0 0"
 }
 
 // Verdant Highlands (rare overworld)
 {
 classname "set_bonfire"
-origin "-19422 16385 122"
+origin "-19387 16510 176"
 angles "0 0 0"
 }
 
 // Frostfall Alps (rare overworld)
 {
 classname "set_bonfire"
-origin "18780 17194 558"
+origin "18780 17194 218"
 angles "0 0 0"
 }
 
 // Mire Coast (rare overworld)
 {
 classname "set_bonfire"
-origin "19792 -12341 167"
+origin "19565 -12467 89"
 angles "0 0 0"
 }
 
 // west road (rare overworld)
 {
 classname "set_bonfire"
-origin "-17834 -1884 213"
+origin "-17834 -1884 115"
 angles "0 0 0"
 }
 
 // far Sunscar (rare overworld)
 {
 classname "set_bonfire"
-origin "-24759 -21074 703"
+origin "-24726 -21200 459"
 angles "0 0 0"
 }
 
 // east highlands (rare overworld)
 {
 classname "set_bonfire"
-origin "7362 6853 394"
+origin "7362 6853 80"
 angles "0 0 0"
 }
 
 // south Mire approach (rare overworld)
 {
 classname "set_bonfire"
-origin "9383 -10639 115"
+origin "9139 -8967 401"
 angles "0 0 0"
 }
 
@@ -85,4 +85,20 @@ angles "0 0 0"
 classname "set_bonfire"
 origin "15104 13680 326"
 angles "0 0 0"
+}
+
+
+// Stillmere north shore (world overhaul)
+{
+"classname" "set_bonfire"
+"origin" "1480 -14300 55"
+"angles" "0 0 0"
+}
+
+
+// North road (world overhaul)
+{
+"classname" "set_bonfire"
+"origin" "-3156 21144 303"
+"angles" "0 0 0"
 }

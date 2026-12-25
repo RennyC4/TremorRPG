@@ -3669,7 +3669,10 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 				zone_here = TRUE;
 			if (self.zonename == "Aetherion" || self.zonename == "Elderfen Lake" ||
 				self.zonename == "Dunewatch" || self.zonename == "Frosthaven" ||
-				self.zonename == "The Sunscar Waste" || self.zonename == "Wilderness")
+				self.zonename == "The Sunscar Waste" || self.zonename == "Wilderness" ||
+				self.zonename == "Frostfall" || self.zonename == "Verdant Highlands" ||
+				self.zonename == "Stillmere" || self.zonename == "Titan Spine" ||
+				self.zonename == "Mire Coast" || self.zonename == "Sunken Reach")
 				zone_here = TRUE;
 			for (zn = world; (zn = find(zn, classname, "trigger_zone")); )
 			{

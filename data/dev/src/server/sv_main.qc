@@ -318,6 +318,7 @@ void() worldspawn =
 	precache_model("models/treasure_chest_empty.glb"); // looted/open-empty variant (cl_main.qc)
 	precache_model("models/bonfire.glb");
 	precache_model("models/tree.glb");
+	precache_model("models/tree_frost.glb"); // Frostpine (misc_tree level 4+)
 	precache_model("models/tree2.glb");
 	precache_model("models/lumberbundle.glb");
 	precache_model("models/ore_copper.glb");

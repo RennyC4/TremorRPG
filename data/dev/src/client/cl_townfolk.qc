@@ -12,6 +12,11 @@
 // set_prop offset (-2194 -2046 60, area_ents/elderfen/structs.ent); ground
 // height is traced per step so folk follow streets/terrain.
 //
+// Every town (2026-12-25): the same crowd, dogs, cats and ravens now live in Dunewatch, Frosthaven and Aetherion too.
+// Only the town the player is at is ever populated (tf_town), so more towns cost nothing. To add one: a TF_T_ number,
+// its set_prop origin in TF_TownOrg, its centre in TF_TownCentre, and its spots in TF_Waypoint / TF_Exit / TF_Bench /
+// TF_StandSpot (all in the town map's own coordinates, z a little above the floor).
+//
 //   tremor_townfolk        1 = on (default), 0 = none
 //   tremor_townfolk_count  wanderers (default 8, max 16; standing folk fixed 6)
 //
@@ -23,7 +28,13 @@ var float autocvar_tremor_townfolk_count = 8;
 #define TF_MILL 4 // extra wanderers at the mill
 #define TF_MILL_CENTRE '-2142 -4028 90'
 #define TF_STANDING 6
-#define TF_TOWN_CENTRE '-2418 -1886 100' // fountain, world coords
+#define TF_T_ELDERFEN 0
+#define TF_T_DUNEWATCH 1
+#define TF_T_FROSTHAVEN 2
+#define TF_T_AETHERION 3
+#define TF_TOWNS 4
+#define TF_TOWN_CENTRE TF_TownCentre(tf_town) // fountain / plaza middle, world coords
+#define TF_MAX_DZ 1200 // a town further above or below than this doesn't count (Aetherion floats over Elderfen)
 #define TF_SPAWN_DIST 2600
 #define TF_REMOVE_DIST 3400
 
@@ -64,11 +75,28 @@ var float autocvar_tremor_townfolk_count = 8;
 
 entity tf_folk[TF_MAX];
 float tf_active;
+float tf_town; // TF_T_*: the town that is (or was last) populated
 
-// town1.map local waypoint -> world
+// set_prop origin of each town (area_ents/elderfen/structs.ent)
+vector(float t) TF_TownOrg =
+{
+	if (t == TF_T_DUNEWATCH) return '-17664 -10240 70';
+	if (t == TF_T_FROSTHAVEN) return '15104 14080 230';
+	if (t == TF_T_AETHERION) return '0 -1024 2600';
+	return '-2194 -2046 60';
+};
+
+vector(float t) TF_TownCentre =
+{
+	if (t == TF_T_ELDERFEN)
+		return '-2418 -1886 100';
+	return TF_TownOrg(t) + '0 0 40'; // the others are built around their plaza
+};
+
+// town map local waypoint -> world
 vector(vector lpos) TF_World =
 {
-	return lpos + '-2194 -2046 60';
+	return lpos + TF_TownOrg(tf_town);
 };
 
 // Deterministic 0..1 from a seed (stable looks/choices per folk)
@@ -82,6 +110,32 @@ float(float seed) TF_Rand =
 #define TF_WAYPOINTS 10
 vector TF_Waypoint(float i) =
 {
+	if (tf_town == TF_T_AETHERION)
+	{
+		if (i == 0) return TF_World('0 -310 30');    // around the crystal
+		if (i == 1) return TF_World('290 110 30');
+		if (i == 2) return TF_World('-290 110 30');
+		if (i == 3) return TF_World('0 330 30');
+		if (i == 4) return TF_World('554 320 30');   // the avenues
+		if (i == 5) return TF_World('-554 320 30');
+		if (i == 6) return TF_World('-554 -320 30');
+		if (i == 7) return TF_World('554 -320 30');
+		if (i == 8) return TF_World('0 -640 30');
+		return TF_World('0 -880 30');                // towards the teleporter
+	}
+	if (tf_town != TF_T_ELDERFEN) // Dunewatch and Frosthaven share a street plan
+	{
+		if (i == 0) return TF_World('0 -240 30');    // around the plaza
+		if (i == 1) return TF_World('240 0 30');
+		if (i == 2) return TF_World('-240 0 30');
+		if (i == 3) return TF_World('0 250 30');
+		if (i == 4) return TF_World('60 -600 30');   // main street, past the bonfire
+		if (i == 5) return TF_World('520 20 30');    // east and west streets
+		if (i == 6) return TF_World('-520 20 30');
+		if (i == 7) return TF_World('0 500 30');     // north street
+		if (i == 8) return TF_World('370 310 30');   // forge lane
+		return TF_World('0 -860 30');                // towards the gate
+	}
 	if (i == 0) return TF_World('-224 420 40');   // north of fountain
 	if (i == 1) return TF_World('180 160 40');    // east of fountain
 	if (i == 2) return TF_World('-224 -120 40');  // south of fountain
@@ -99,12 +153,82 @@ vector TF_Waypoint(float i) =
 #define TF_EXITS 6
 vector TF_Exit(float i) =
 {
+	if (tf_town == TF_T_AETHERION)
+	{
+		if (i == 0) return TF_World('573 -209 30');  // the marble houses' doors
+		if (i == 1) return TF_World('-573 -209 30');
+		if (i == 2) return TF_World('295 378 30');
+		if (i == 3) return TF_World('-295 378 30');
+		if (i == 4) return TF_World('342 -437 30');
+		return TF_World('0 -1130 30');               // past the teleporter
+	}
+	if (tf_town == TF_T_DUNEWATCH)
+	{
+		if (i == 0) return TF_World('0 640 30');     // north hall
+		if (i == 1) return TF_World('715 40 30');    // east house
+		if (i == 2) return TF_World('-715 40 30');   // west house
+		if (i == 3) return TF_World('600 440 30');   // forge house
+		if (i == 4) return TF_World('-600 440 30');
+		return TF_World('0 -1100 30');               // gate
+	}
+	if (tf_town == TF_T_FROSTHAVEN)
+	{
+		if (i == 0) return TF_World('0 640 30');     // great hall
+		if (i == 1) return TF_World('-735 -40 30');  // west longhouse
+		if (i == 2) return TF_World('580 470 30');   // forge
+		if (i == 3) return TF_World('-690 -485 30'); // south-west longhouse
+		if (i == 4) return TF_World('560 -550 30');  // south-east longhouse
+		return TF_World('0 -1100 30');               // gate
+	}
 	if (i == 0) return TF_World('422 -392 24');   // town hall door
 	if (i == 1) return TF_World('688 -128 24');   // store door
 	if (i == 2) return TF_World('-1072 -392 24'); // bank door
 	if (i == 3) return TF_World('1072 -600 24');  // barber door
 	if (i == 4) return TF_World('-144 880 28');   // north gate (offset from guard)
 	return TF_World('-256 -860 16');              // south street edge, past the gate arch
+};
+
+// Stone benches (exact spots; Aetherion has none, see TF_Wander)
+vector(float i) TF_Bench =
+{
+	if (tf_town == TF_T_DUNEWATCH)
+		return i ? TF_World('115 163 18') : TF_World('-115 -163 18');
+	if (tf_town == TF_T_FROSTHAVEN)
+		return i ? TF_World('145 145 18') : TF_World('-145 -145 18');
+	return i ? TF_World('848 -456 12') : TF_World('-544 176 8');
+};
+
+// Fixed spots of the standing folk, facing the plaza / street. Sets tf_standyaw.
+float tf_standyaw;
+vector(float i) TF_StandSpot =
+{
+	if (tf_town == TF_T_AETHERION)
+	{
+		if (i == 0) { tf_standyaw = 135; return TF_World('250 -250 30'); }
+		if (i == 1) { tf_standyaw = 45;  return TF_World('-250 -250 30'); }
+		if (i == 2) { tf_standyaw = 210; return TF_World('330 190 30'); }
+		if (i == 3) { tf_standyaw = 330; return TF_World('-330 190 30'); }
+		if (i == 4) { tf_standyaw = 270; return TF_World('80 480 30'); }
+		tf_standyaw = 90;
+		return TF_World('-40 -760 30');
+	}
+	if (tf_town != TF_T_ELDERFEN)
+	{
+		if (i == 0) { tf_standyaw = 150; return TF_World('260 -150 30'); }
+		if (i == 1) { tf_standyaw = 0;   return TF_World('-420 40 30'); }
+		if (i == 2) { tf_standyaw = 180; return TF_World('430 -30 30'); }
+		if (i == 3) { tf_standyaw = 280; return TF_World('-60 420 30'); }
+		if (i == 4) { tf_standyaw = 240; return TF_World('70 560 30'); }
+		tf_standyaw = 50;
+		return TF_World('-240 -300 30');
+	}
+	if (i == 0) { tf_standyaw = 200; return TF_World('-80 380 40'); }
+	if (i == 1) { tf_standyaw = 320; return TF_World('-560 300 40'); }
+	if (i == 2) { tf_standyaw = 140; return TF_World('320 -60 40'); }
+	if (i == 3) { tf_standyaw = 60;  return TF_World('-420 -260 40'); }
+	if (i == 4) { tf_standyaw = 240; return TF_World('80 520 40'); }
+	tf_standyaw = 20;
+	return TF_World('-700 -40 40');
 };
 
 // Can the camera actually see this spot? Frustum (generous 80deg half
@@ -343,16 +467,15 @@ entity(float i) TF_Spawn =
 		// Standing folk at fixed spots, facing the fountain/street
 		e.tf_kind = 1;
 		mdl = "models/merchant_m.glb";
-		vector spot = '-80 380 40';
-		float yaw = 200;
-		if (i == 1) { mdl = "models/banker_m.glb"; spot = '-560 300 40'; yaw = 320; }
-		if (i == 2) { mdl = "models/barber_m.glb"; spot = '320 -60 40'; yaw = 140; }
-		if (i == 3) { mdl = "models/lumberjack_m.glb"; spot = '-420 -260 40'; yaw = 60; }
-		if (i == 4) { mdl = "models/wizard_f.glb"; spot = '80 520 40'; yaw = 240; }
-		if (i == 5) { mdl = "models/merchant_m.glb"; spot = '-700 -40 40'; yaw = 20; }
+		if (i == 1) mdl = "models/banker_m.glb";
+		if (i == 2) mdl = "models/barber_m.glb";
+		if (i == 3) mdl = "models/lumberjack_m.glb";
+		if (i == 4) mdl = "models/wizard_f.glb";
+		vector spot = TF_StandSpot(i); // sets tf_standyaw
+		float yaw = tf_standyaw;
 		precache_model(mdl);
 		setmodel(e, mdl);
-		e.origin = TF_ClearSpot(TF_World(spot), 14, 56, 96);
+		e.origin = TF_ClearSpot(spot, 14, 56, 96);
 		e.angles = [0, yaw, 0];
 		e.scale = 0.96 + TF_Rand(e.tf_seed) * 0.08;
 		// clothing tint so they don't clone the real shopkeepers
@@ -364,7 +487,7 @@ entity(float i) TF_Spawn =
 	else
 	{
 		e.tf_kind = 0;
-		if (i >= TF_MAX - TF_MILL)
+		if (i >= TF_MAX - TF_MILL) // only spawned at Elderfen
 			e.tf_area = 1;
 		mdl = "models/player_m.glb";
 		if (TF_Rand(e.tf_seed) > 0.5)
@@ -394,7 +517,7 @@ entity(float i) TF_Spawn =
 		e.tf_nextprobe = time + TF_Rand(e.tf_seed + 20) * 0.033; // stagger probes
 		e.frame = e.tf_fr_idle;
 		e.frame1time = TF_Rand(e.tf_seed + 17) * 3;
-		if (TF_Rand(e.tf_seed + 19) < 0.35)
+		if (tf_town != TF_T_AETHERION && TF_Rand(e.tf_seed + 19) < 0.35)
 		{
 			// Carrying a lumber bundle reads as "worker", not tourist
 			e.tf_prop = spawn();
@@ -518,12 +641,10 @@ void(entity e) TF_Wander =
 			e.tf_sitting = FALSE;
 			if (e.tf_area)
 				e.tf_target = TF_MILL_CENTRE + [(random() - 0.5) * 800, (random() - 0.5) * 800, 0];
-			else if (random() < 0.18)
+			else if (tf_town != TF_T_AETHERION && random() < 0.18)
 			{
-				// Bench pause (stone benches in town1.map)
-				e.tf_target = TF_World('-544 176 8');
-				if (random() < 0.5)
-					e.tf_target = TF_World('848 -456 12');
+				// Bench pause
+				e.tf_target = TF_Bench(random() < 0.5);
 				e.tf_sitting = TRUE; // sit on arrival (state set below)
 				e.tf_seat_z = TF_GroundZ(e.tf_target) + 16;
 			}
@@ -782,6 +903,20 @@ void(entity e) TF_Wander =
 
 float tf_world_next;
 float tf_world_ok;
+void() TF_ResetAnimals;
+
+// Distance from the player to a town (Elderfen includes its mill)
+float(float t) TF_TownDist =
+{
+	vector c = TF_TownCentre(t);
+	if (fabs(localplayer.origin_z - c_z) > TF_MAX_DZ)
+		return 99999;
+	float dist = vlen(localplayer.origin - c);
+	if (t == TF_T_ELDERFEN)
+		dist = min(dist, vlen(localplayer.origin - TF_MILL_CENTRE));
+	return dist;
+};
+
 float tf_transition_next; // one folk arrives/leaves at a time, staggered
 void() Townfolk_Update =
 {
@@ -797,14 +932,27 @@ void() Townfolk_Update =
 		}
 		if (tf_world_ok)
 		{
-			float dist = min(vlen(localplayer.origin - TF_TOWN_CENTRE), vlen(localplayer.origin - TF_MILL_CENTRE));
 			if (tf_active)
 			{
-				if (dist < TF_REMOVE_DIST)
+				if (TF_TownDist(tf_town) < TF_REMOVE_DIST)
 					want = 1;
 			}
-			else if (dist < TF_SPAWN_DIST)
-				want = 1;
+			else
+			{
+				float t;
+				for (t = 0; t < TF_TOWNS; t++)
+				{
+					if (TF_TownDist(t) >= TF_SPAWN_DIST)
+						continue;
+					want = 1;
+					if (t != tf_town)
+					{
+						TF_ResetAnimals(); // the last town's dogs, cats and ravens
+						tf_town = t;
+					}
+					break;
+				}
+			}
 		}
 	}
 
@@ -844,7 +992,7 @@ void() Townfolk_Update =
 		tf_transition_next = time + 4;
 	}
 	// Mill folk spawn when the player is near the mill (also past draw cull)
-	if (vlen(localplayer.origin - TF_MILL_CENTRE) < TF_SPAWN_DIST)
+	if (tf_town == TF_T_ELDERFEN && vlen(localplayer.origin - TF_MILL_CENTRE) < TF_SPAWN_DIST)
 	{
 		for (i = TF_MAX - TF_MILL; i < TF_MAX; i++)
 			if (!tf_folk[i])
@@ -1017,6 +1165,46 @@ float tf_emote_next;
 
 string(float i) TF_EmoteLine =
 {
+	// the odd numbered *actions* are shared, the talk is each town's own
+	if (tf_town == TF_T_DUNEWATCH)
+	{
+		if (i == 0) return "Shade's worth more than gold today.";
+		if (i == 2) return "The oasis is up again. Good year.";
+		if (i == 4) return "Sand in my boots. Always sand.";
+		if (i == 5) return "Yasmin drives a hard bargain.";
+		if (i == 7) return "Don't walk the dunes after dark.";
+		if (i == 8) return "Fill your waterskin before you go.";
+		if (i == 10) return "They say there's a second oasis, hidden.";
+		if (i == 11) return "Wind's turning. Sandstorm, maybe.";
+		if (i == 13) return "Omar's hammer never stops.";
+		if (i == 14) return "Dates! Fresh dates!";
+	}
+	if (tf_town == TF_T_FROSTHAVEN)
+	{
+		if (i == 0) return "Cold enough for you?";
+		if (i == 2) return "Wolves were close last night.";
+		if (i == 4) return "Erik says the woodpile's low.";
+		if (i == 5) return "Hot stew at the hall tonight.";
+		if (i == 7) return "Keep to the trail on the mountain.";
+		if (i == 8) return "Mind the ice by the steps.";
+		if (i == 10) return "The great tree's never lost a lantern.";
+		if (i == 11) return "More snow on the way.";
+		if (i == 13) return "You'll want a thicker cloak.";
+		if (i == 14) return "Brigid has furs, if you've coin.";
+	}
+	if (tf_town == TF_T_AETHERION)
+	{
+		if (i == 0) return "The crystal sings today. Listen.";
+		if (i == 2) return "You can see Elderfen from the edge.";
+		if (i == 4) return "Don't lean on the railings.";
+		if (i == 5) return "The air is thinner up here.";
+		if (i == 7) return "First time in Aetherion?";
+		if (i == 8) return "We don't talk about how it floats.";
+		if (i == 10) return "The sanctum opens at dawn.";
+		if (i == 11) return "Clouds below, sky above. Perfect.";
+		if (i == 13) return "The towers were here before us.";
+		if (i == 14) return "Even the ravens come up to visit.";
+	}
 	if (i == 0) return "Lovely day in Elderfen.";
 	if (i == 1) return "*whistles a tune*";
 	if (i == 2) return "Heard the mines are haunted again.";
@@ -1482,7 +1670,7 @@ void() TF_Dogs =
 			e.solid = SOLID_NOT;
 			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
 			string mdl = "models/dog_shiba.glb";
-			if (i == 1) mdl = "models/dog_husky.glb";
+			if (i == 1 || tf_town == TF_T_FROSTHAVEN) mdl = "models/dog_husky.glb"; // sled dogs up north
 			if (i >= 3) mdl = "models/cat.glb"; // Maine Coon, Grab3D CC0
 			precache_model(mdl);
 			setmodel(e, mdl);
@@ -1801,6 +1989,35 @@ void() TF_AnimalSounds =
 };
 
 
+// Drop the dogs, cats and ravens: they respawn at the current town
+void() TF_ResetAnimals =
+{
+	float i;
+	tf_pig_init = FALSE;
+	tf_dog_init = FALSE;
+	for (i = 0; i < TF_PIGEONS; i++)
+	{
+		if (tf_pig[i] && !wasfreed(tf_pig[i]))
+		{
+			if (tf_pig[i].skeletonindex)
+				skel_delete(tf_pig[i].skeletonindex);
+			remove(tf_pig[i]);
+		}
+		tf_pig[i] = world;
+		tf_pig_state[i] = 0;
+	}
+	for (i = 0; i < TF_DOGS; i++)
+	{
+		if (tf_dog[i] && !wasfreed(tf_dog[i]))
+		{
+			if (tf_dog[i].skeletonindex)
+				skel_delete(tf_dog[i].skeletonindex);
+			remove(tf_dog[i]);
+		}
+		tf_dog[i] = world;
+	}
+};
+
 // World (re)load: drop every local town entity and flag so nothing stale
 // survives map/node travel. Entities may already be freed by the engine.
 void() Townfolk_Reset =
@@ -1819,19 +2036,5 @@ void() Townfolk_Reset =
 		tf_folk[i] = world;
 	}
 	tf_active = FALSE;
-	tf_pig_init = FALSE;
-	tf_dog_init = FALSE;
-	for (i = 0; i < TF_PIGEONS; i++)
-	{
-		if (tf_pig[i] && !wasfreed(tf_pig[i]))
-			remove(tf_pig[i]);
-		tf_pig[i] = world;
-		tf_pig_state[i] = 0;
-	}
-	for (i = 0; i < TF_DOGS; i++)
-	{
-		if (tf_dog[i] && !wasfreed(tf_dog[i]))
-			remove(tf_dog[i]);
-		tf_dog[i] = world;
-	}
+	TF_ResetAnimals();
 };

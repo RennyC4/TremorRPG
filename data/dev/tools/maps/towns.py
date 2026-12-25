@@ -155,7 +155,10 @@ def dunewatch():
     ground(m,1225,16,'desert_sand','tr_sandblk'); citywall(m,'tr_sandblk','tr_flags','tr_flags',-260,168,mer=True); skin(m,(-17664,-10240,70),'desert_sand')
     m.group()
     for a,b,w in(((0,-1290),(0,-130),110),((130,0),(735,40),84),((-130,0),(-735,40),84),((0,130),(0,672),92),((100,95),(560,455),70),((-100,95),(-560,455),70)): road(m,a,b,w,16,'tr_cobbles','tr_flags')
-    m.steps(-90,90,-1330,-24,4,10,22,'tr_flags',.8,base=-90)
+    # causeway: the new terrain dips 40 units just outside the gate, so a level paved way bridges it out to the road
+    m.hull([(x,y,z) for x in(-104,104) for y,z in((-1180,-90),(-1180,15.5),(-1640,-60),(-1640,20))],'tr_flags',.8)
+    for q in(-1,1):
+        for k in range(4): m.hull([(q*xx,y,z) for xx in(100,122) for y in(-1262-k*84,-1262-k*84-80) for z in(-90,29)],'tr_sandblk',.8); m.hull([(q*xx,y,z) for xx in(97,125) for y in(-1262-k*84,-1262-k*84-80) for z in(29,35)],'tr_flags',.7)
     m.cyl(0,0,8,18.5,300,300,24,'tr_cobbles',1.); m.tube(0,0,8,20,310,298,24,'tr_flags',.8)
     # oasis fountain
     m.tube(0,0,10,44,150,128,16,'tr_sandblk',.8); m.tube(0,0,44,50,155,123,16,'tr_flags',.7); m.cyl(0,0,12,21,130,130,16,{'top':('tr_mosaic',1.),'side':'tr_mosaic'}); m.tube(0,0,21,40,131,127,16,'tr_mosaic',.5)
@@ -450,7 +453,18 @@ def banditcamp():
         m.beam((q[0]-38,q[1],g+12),(q[0]+38,q[1],g+12),7,7,'tr_logs',.4,round_=6)
     return m
 ALL={'dunewatch':dunewatch,'frosthaven':frosthaven,'aetherion':aetherion,'banditcamp':banditcamp}
+def night(f,n):
+    """Lamps on lightstyle 21 and a street glow on 20: cl_daynight.qc keeps those bright after dark (see its top comment), no dynamic lights needed"""
+    li=M.light; M.light=lambda s,p,v,*q,**k: li(s,p,v,*q,**{'style':21,**k})
+    try:
+        m=f(); m.R=np.eye(3); m.t=np.zeros(3); c='0.72 0.82 1' if n=='aetherion' else '1 0.74 0.50'
+        if n!='banditcamp':
+            R=((0,330,8),(330,230,6),(700,210,10),(1040,190,14)) if n!='aetherion' else ((0,340,8),(420,250,8),(820,230,12),(1220,210,18))
+            for rad,lv,k in R:
+                for i in range(k if rad else 1): t=2*math.pi*(i+.5)/k; m.light((rad*math.cos(t),rad*math.sin(t),330 if rad else 420),lv,col=c,wait=.55,style=20)
+        return m
+    finally: M.light=li
 if __name__=='__main__':
     import time
     for n in sys.argv[1:] or ALL:
-        t=time.time(); m=ALL[n](); b=build(m); print(n,'brushes',m.nb,'size',os.path.getsize(b),round(time.time()-t))
+        t=time.time(); m=night(ALL[n],n); b=build(m,light=('-bspxhdr','-extra','-dirt','-dirtdepth','48','-dirtscale','.7')); print(n,'brushes',m.nb,'size',os.path.getsize(b),round(time.time()-t))

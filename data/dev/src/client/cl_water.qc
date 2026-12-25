@@ -17,8 +17,8 @@ var float autocvar_tremor_underwater = 1; // underwater screen effect: 0 off, 1 
 // The engine's own terrain water is hidden (scripts/tremor_water.shader, "water" is nodraw), because
 // FTE re-queues it for every shadow-map pass and it ended up drawn several times over (flicker/stripes).
 #define WATER_PLANE_Z 4
-#define WATER_PLANE_CELL 4096   // quad size
-#define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-16384 units
+#define WATER_PLANE_CELL 8192   // quad size (was 4096: from the 5000 unit peaks you could see where the sea ended)
+#define WATER_PLANE_CELLS 4     // quads each way from the centre: 8x8 quads, +-32768 units
 
 // High water detail adds geometric waves in a local tessellated patch around the player.
 // The patch follows the player but its vertices sit on a fixed world grid (WATER_WAVE_CELL

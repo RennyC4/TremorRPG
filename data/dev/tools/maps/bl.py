@@ -178,8 +178,7 @@ class M:
         for p,v,c in getattr(s,'dome_',[]): E.append({'classname':'light','origin':' '.join(f'{x:.0f}' for x in p),'light':f'{v:.2f}','delay':'3','_color':c,'_tremor_dome':'1'})
         for e in E: o+=['{']+[f'"{a}" "{b}"' for a,b in e.items()]+['}']
         open(path,'w').write('\n'.join(o)+'\n'); return s
-from paths import *
-NT=OT=TEX
+NT='/home/claude/newtex/'; OT='/mnt/user-data/uploads/TremorRPG/data/textures/'
 def wad(names,path):
     pal=np.frombuffer(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'pal.lmp'),'rb').read(),np.uint8).reshape(256,3).astype(float)
     ents=[];blob=b''
@@ -202,8 +201,8 @@ def wad(names,path):
             i2=np.asarray(im.resize((S>>l,S>>l),Image.LANCZOS)); a2=np.asarray(A.resize((S>>l,S>>l))) if A else None; of.append(40+len(mips)); mips+=q(i2,a2).tobytes()
         d=struct.pack('<16sII4I',n.encode(),S,S,*of)+mips; ents.append((12+len(blob),len(d),n)); blob+=d+b'\0'*(-len(d)%4)
     open(path,'wb').write(struct.pack('<4sii',b'WAD2',len(ents),12+len(blob))+blob+b''.join(struct.pack('<iiibbh16s',o,l,l,0x44,0,0,n.encode()) for o,l,n in ents))
-def BINP(n): return os.path.join(ERICW,n)
-def build(m,out=OUT,clip=False,light=('-extra','-dirt','-dirtdepth','48','-dirtscale','.7'),qb=(),vis=False,quiet=True):
+BIN='/home/claude/ewt/b/'
+def build(m,out='/home/claude/out',clip=False,light=('-extra','-dirt','-dirtdepth','48','-dirtscale','.7'),qb=(),vis=False,quiet=True):
     os.makedirs(out,exist_ok=True); p=f'{out}/{m.name}.map'; m.write(p); wad(m.tex|{'skip'},f'{out}/tremor_maps.wad')
     return comp(p,light,qb,vis,quiet,clip)
 def run(c,quiet):
@@ -215,9 +214,9 @@ def run(c,quiet):
     return t
 def comp(p,light,qb=(),vis=False,quiet=True,clip=False):
     d=os.path.dirname(p); b=p[:-4]+'.bsp'; os.chdir(d)
-    run([BINP('qbsp'),'-nopercent','-bsp2','-wrbrushes' if clip else '-wrbrushesonly','-maxnodesize','0','-nofill' if not vis else '-splitturb','-notex'if 0 else '-wadpath',d,*qb,p,b],quiet)
-    if vis: run([BINP('vis'),b],quiet)
-    run([BINP('light'),'-nopercent','-threads','2','-bspxlit','-range','1',*light,b],quiet); strip(b); slim(b); return b
+    run([BIN+'qbsp/qbsp','-nopercent','-bsp2','-wrbrushes' if clip else '-wrbrushesonly','-maxnodesize','0','-nofill' if not vis else '-splitturb','-notex'if 0 else '-wadpath',d,*qb,p,b],quiet)
+    if vis: run([BIN+'vis/vis',b],quiet)
+    run([BIN+'light/light','-nopercent','-threads','2',*(() if '-bspxhdr' in light else ('-bspxlit',)),'-range','1',*light,b],quiet); strip(b); slim(b); return b
 def strip(b):
     """drop editor-only light entities from the entity lump (each set_prop copy would spawn them)"""
     import re

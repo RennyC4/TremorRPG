@@ -181,6 +181,20 @@ string(vector org) CoordZone_At =
 	// North-west stays Verdant Highlands, so the top edge stops at y 6000.
 	if (org_x >= -30720 && org_x < -7000 && org_y >= -26624 && org_y < 6000)
 		return "The Sunscar Waste";
+	// Named wilderness regions of the 2026-12-25 world overhaul. Same rules as "Wilderness" (pvp 2, explore
+	// music); they only give the place a name. Keep the list in sv_saveload.qc in step.
+	if (org_x >= 9500 && org_y >= 10300)
+		return "Frostfall";
+	if (org_x < -11500 && org_y >= 7600)
+		return "Verdant Highlands";
+	if (org_x >= -2300 && org_x < 5600 && org_y >= -20200 && org_y < -13700)
+		return "Stillmere";
+	if (org_x >= 7000 && org_x < 17200 && org_y >= -26000 && org_y < -10000)
+		return "Titan Spine";
+	if (org_x >= 17200 && org_y >= -20000 && org_y < -7400)
+		return "Mire Coast";
+	if (org_x >= 14500 && org_y >= -6200 && org_y < 4600)
+		return "Sunken Reach";
 	return "";
 };
 

@@ -1,0 +1,20 @@
+# bridge1 is 1022 long along its y axis; yaw 0 = north-south crossing
+BRIDGES=[ # name,x,y,yaw
+ ('Elderfen Bridge',-1125,3535,0),('Calder Bridge',8750,6700,90),('Frostmelt Bridge',12700,9550,10),('Longwater Bridge',11800,1950,0),('Brookside Bridge',-4500,-4600,90),
+ ('Highland Bridge',-14600,6000,0),('Mirewater Bridge',18700,-9000,45),('Drover Bridge',-3500,-10700,90),('Mere Bridge',3500,-21300,90)]
+NODES=dict(
+ ELD_N=(-1500,-350),ELD_E=(-250,-2250),ELD_S=(-2150,-4650),BR_S=(-1125,2850),BR_N=(-1125,4250),CAL_GATE=(-900,6700),MINE=(-2350,8900),CAL_E=(3000,9700),CAL_OUT=(6300,11150),
+ CAMP=(-7000,13700),CALB_W=(8150,6700),CALB_E=(9350,6700),FMB_S=(12804,8959),FMB_N=(12596,10141),FROST_S=(15104,12750),FROST_N=(15000,15650),FROST_FIRE=(18600,17000),
+ LWB_N=(11800,2550),LWB_S=(11800,1350),REACH=(16000,-1800),HEART=(6400,-600),MIRE_J=(16300,-6400),MWB_N=(18276,-8576),MWB_S=(19124,-9424),MIRE=(19650,-12200),MIRE_E=(22700,-13500),MIRE_S=(18700,-15200),
+ WB_E=(-3900,-4600),WB_W=(-5100,-4600),SUN_PASS=(-10700,-5900),OASIS=(-13500,-7000),DUNE_E=(-16200,-10200),DUNE_N=(-17664,-8700),DUNE_S=(-17664,-11800),HID_OAS=(-20400,-14700),
+ NOR_OAS=(-18900,300),HLB_S=(-14600,5400),HLB_N=(-14600,6600),VERD_J=(-16500,11200),VERD=(-19300,16200),NW_J=(-13000,20800),N_J=(-3000,21300),NE_J=(3600,21900),FROST_NW=(11800,17300),
+ SOUTH_J=(-900,-9600),DB_E=(-2900,-10700),DB_W=(-4100,-10700),STILL_N=(1700,-14300),TITAN_FT=(6300,-14600),STILL_E=(5000,-18200),MB_E=(4100,-21300),MB_W=(2900,-21300),MOOR=(-3300,-21200),SW_J=(-8200,-19600))
+ROADS=[('ELD_N','BR_S'),('BR_N','CAL_GATE'),('CAL_GATE','MINE'),('CAL_GATE','CAL_E'),('CAL_E','CAL_OUT'),('MINE','CAMP'),('CAL_OUT','CALB_W'),('CALB_E','FMB_S'),('FMB_N','FROST_S'),('CALB_E','LWB_N'),
+ ('LWB_S','REACH'),('LWB_S','HEART'),('HEART','ELD_E'),('REACH','MIRE_J'),('MIRE_J','MWB_N'),('MWB_S','MIRE'),('MIRE','MIRE_E'),('MIRE','MIRE_S'),
+ ('ELD_S','WB_E'),('WB_W','SUN_PASS'),('SUN_PASS','OASIS'),('OASIS','DUNE_E'),('DUNE_S','HID_OAS'),('DUNE_N','NOR_OAS'),('NOR_OAS','HLB_S'),('HLB_N','VERD_J'),('VERD_J','VERD'),('VERD','NW_J'),('NW_J','N_J'),('N_J','NE_J'),('NE_J','FROST_NW'),('FROST_NW','FROST_N'),
+ ('FROST_N','FROST_FIRE'),('ELD_S','SOUTH_J'),('SOUTH_J','DB_E'),('DB_W','SW_J'),('SW_J','MOOR'),('MOOR','MB_W'),('MB_E','STILL_E'),('STILL_E','TITAN_FT'),('SOUTH_J','STILL_N'),('STILL_N','TITAN_FT')]
+# summit trails: start node, name, summit x,y (snapped to the local maximum within r)
+TRAILS=[('FROST_N','Rimefang',15600,25500,1500),('FROST_FIRE','Hoarhorn',22300,22300,1200),('CAL_OUT','Calder Crest',6900,15900,900),('CAMP','Westrim',-10400,12700,1200),('N_J','Crown Peak',-9400,25000,1300),
+ ('NW_J','Old Shepherd',-16500,26200,1100),('TITAN_FT','The Titan',12500,-17400,1300),('NOR_OAS','The Anvil',-26000,-2300,1200),('HID_OAS','Red Throne',-24300,-22000,1200),('WB_W','Westwatch',-6200,-600,900),
+ ('SUN_PASS','Sunfall',-10200,-10500,1300),('VERD_J','Highland Wall',-28000,15900,1200),('MOOR','Southmoor',-5700,-20600,1300),('MIRE_S','Mire Hills',20000,-17500,1200),('LWB_S','Heartwood',9500,-3400,1100),('REACH','Eastwatch',23900,3000,1100),('CALB_E','Midlands',13200,5500,1100),('NE_J','Greywatch',5200,25200,1200)]
+BNODES={'LWB_N','LWB_S','CALB_W','CALB_E','FMB_N','FMB_S','WB_E','WB_W','HLB_S','HLB_N','MWB_N','MWB_S','DB_E','DB_W','MB_E','MB_W'}   # bridge heads: the road meets the deck at z 57

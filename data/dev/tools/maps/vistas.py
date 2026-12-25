@@ -94,8 +94,8 @@ def carved(m,x,y,z,s,a=0):
     with m.push(x,y,z,a):
         for k in(-1,1): column(m,k*46*s,0,0,120*s,11*s,'tr_marble','tr_flag')
         m.box(-64*s,-13*s,120*s,64*s,13*s,134*s,'tr_marble',.8); m.hull([(i*66*s,j*15*s,134*s) for i in(-1,1) for j in(-1,1)]+[(0,j*15*s,166*s) for j in(-1,1)],'tr_flag',.8)
-def isle1():
-    m=M('vista_isle1',31); m.sky(); r=m.r
+def isle1(name='vista_isle1',zw=-1396,w=96):
+    m=M(name,31); m.sky(); r=m.r
     h,e=isle(m,640,760,31,10,flat=[(150,-60,120,8),(-180,120,150,34)],hill=34)
     # rotunda shrine
     with m.push(-180,120,30,0):
@@ -108,21 +108,28 @@ def isle1():
     # pond with falling water at the rim
     m.group(); px,py=250,-200
     m.group('func_detail_illusionary')
-    a=math.atan2(-420,330); er=e(a%(2*math.pi)); ex,ey=(er+6)*math.cos(a),(er+6)*math.sin(a)
-    wfall(m,(er-120)*math.cos(a),(er-120)*math.sin(a),ex,ey,h((er-120)*math.cos(a),(er-120)*math.sin(a))+4,-640,54)
+    a=math.atan2(-420,330)%(2*math.pi); wfall(m,a,e(a)+4,130,h,zw,w)
     for x,y,H_,R_ in((-20,-330,230,105),(-330,-60,250,115),(110,220,260,120),(380,60,220,100),(-120,420,210,95),(-470,150,200,90),(-250,-380,190,90)): broadleaf(m,x,y,h(x,y),H_,R_,lean=14)
     for i in range(9): a=r.random()*6.28;q=r.uniform(.4,.85)*600; x,y=q*math.cos(a),q*math.sin(a); bush(m,x,y,h(x,y)-6,r.uniform(24,38),cards=2)
     vines(m,e,h,14); return m
-def wfall(m,x0,y0,x1,y1,z,zb,w):
-    """stream sheet running to the rim and dropping, tapering into mist"""
-    g=m.cur; m.group('func_detail_illusionary'); d=unit((x1-x0,y1-y0)); n=np.array([-d[1],d[0]]); p=lambda c,k,ww:(c[0]+n[0]*ww*k,c[1]+n[1]*ww*k)
-    A=np.array([x0,y0]);B=np.array([x1,y1]); T='tr_ice'
-    m.hull([(*p(A,k,w*.35),z+o) for k in(-1,1) for o in(-6,0)]+[(*p(B,k,w*.5),z-20+o) for k in(-1,1) for o in(-6,0)],T,1.,axis=(-d[0],-d[1],.001))
-    N=7; zs=[z-20-(z-20-zb)*(i/N)**.9 for i in range(N+1)]
-    for i in range(N):
-        a,b=[(B+d*(26*(t/N)**.5+(6 if t else 0)),w*(.5+.12*math.sin(t*1.7)+.05*t),zs[t]) for t in(i,i+1)]
-        m.hull([(*p(c+d*o,k,ww),zz) for c,ww,zz in(a,b) for k in(-1,1) for o in(-5,3)],T,1.4)
-    m.cur=g
+def wfall(m,a,er,inner,h,zw,w):
+    """stream to the rim (angle a, radius er), then a curved curtain all the way down to zw (the water below, local z), with
+    foam and mist where it lands. Drawn by scripts/tremor_falls.shader; each sheet's texture spans its width once."""
+    g=m.cur; m.group('func_detail_illusionary'); TS_=TS; c,s_=math.cos(a),math.sin(a); z=h((er-inner)*c,(er-inner)*s_)+5; zr=z-14
+    m.push(er*c,er*s_,0,math.degrees(a)); W=lambda ww:dict(sc=ww/TS_,off=(TS_/2,0))
+    for i in range(3):
+        x0,x1=[-inner+inner*q/3 for q in(i,i+1)]; z0,z1=[z-14*(q/3)**2 for q in(i,i+1)]; w0,w1=[w*(.62+.38*q/3) for q in(i,i+1)]
+        m.hull([(x,k*ww/2,zz+o) for x,zz,ww in((x0,z0,w0),(x1,z1,w1)) for k in(-1,1) for o in(-4,0)],lambda n:'tr_wfall' if n[2]>.6 else 'skip',axis=(-1,0,0),**W(w))
+    H=zr-zw; N=max(6,int(H/130))
+    for lay,(ox,ws,dz) in enumerate(((0,1.,0),(9,.72,0),(17,.40,-10))):
+        ww=w*ws; X=lambda t:ox+58*(t*H/1400)**.55+10*t
+        for i in range(N):
+            t0,t1=[(q/N)**1.35 for q in(i,i+1)]; za,zb=zr+dz*(i==0)-H*t0,zr-H*t1-(12 if i==N-1 else 0); g0,g1=[1+.30*t for t in(t0,t1)]
+            m.hull([(X(t)+o,k*ww*gg/2,zz) for t,zz,gg in((t0,za,g0),(t1,zb,g1)) for k in(-1,1) for o in(-.5,.5)],lambda n:'tr_wfall' if abs(n[0])>.5 else 'skip',axis=(0,0,1),**W(ww*1.32))
+    bx=70+58*(H/1400)**.55*.3
+    m.card((bx,0,zw+5),(0,1,0),(1,0,0),w*3.6,w*3.6,'tr_wfoam')
+    for i in range(5): q=i*math.pi/5; m.card((bx-6,0,zw+w*.62),(math.sin(q),math.cos(q),0),(0,0,1),w*2.9,w*1.35,'tr_wmist')
+    m.__exit__(); m.cur=g
 def vines(m,e,h,n):
     for i in range(n):
         a=m.r.random()*6.28; r=e(a)+3; w=m.r.uniform(80,150); H=m.r.uniform(130,260); x,y=r*math.cos(a),r*math.sin(a); ivy(m,x,y,h(x*.99,y*.99)-4,w,H,math.degrees(a)+90,2)
@@ -152,8 +159,7 @@ def isle3():
             for x in(-132,132): column(m,x,y,z,150,12,'tr_marble')
         m.box(-100,-54,z,100,54,z+150,'tr_marble',1.); m.box(-20,-56,z,20,-52,z+92,{'side':('tr_doorb','fit')}); m.box(-154,-106,z+150,154,106,z+172,'tr_marble',1.)
         m.box(-160,-112,z+172,160,112,z+180,'tr_gold',.8); m.hull([(i*168,j*122,z+180) for i in(-1,1) for j in(-1,1)]+[(i*168,0,z+250) for i in(-1,1)],lambda n:'tr_slate' if n[2]>.2 else 'tr_marble',1.); m.beam((-172,0,z+251),(172,0,z+251),10,8,'tr_gold',.4)
-    a=2.3; er=e(a); wfall(m,(er-190)*math.cos(a),(er-190)*math.sin(a),(er+6)*math.cos(a),(er+6)*math.sin(a),h((er-190)*math.cos(a),(er-190)*math.sin(a))+5,-900,80)
-    a=5.2; er=e(a); wfall(m,(er-150)*math.cos(a),(er-150)*math.sin(a),(er+6)*math.cos(a),(er+6)*math.sin(a),h((er-150)*math.cos(a),(er-150)*math.sin(a))+5,-820,60)
+    for a,w in((2.25,118),(2.98,84)): wfall(m,a,e(a)+4,190,h,-1496,w)   # both land in the Highland Tarn
     for x,y,H_,R_ in((-430,60,300,135),(330,300,280,130),(360,-180,300,140),(-250,-370,270,125),(40,-460,260,120),(-100,430,290,130),(560,60,240,110),(-560,-200,230,105),(200,520,230,105)): broadleaf(m,x,y,h(x,y),H_,R_,lean=16)
     m.group('func_detail',60)
     for x,y,q in((470,-380,95),(-420,360,85),(-600,120,70),(610,250,70)): m.rock((x,y,h(x,y)+q*.2),q,lambda n:'tr_cliffm' if n[2]>.3 else 'tr_cliff',2.,sq=(1,.9,1.2))
@@ -250,7 +256,7 @@ def vf():
     for x,y,h in((-420,330,230),(400,330,240),(-390,60,210),(400,80,220),(-340,-180,190),(360,-190,200),(-300,560,220),(330,570,220)): pine(m,x,y,T(x,y)-4,h,h*.33)
     for x,y in((-190,-380),(210,-400),(-230,100),(240,60)): bush(m,x,y,T(x,y)-6,34)
     return m
-ALL={'vista_arch':vista_arch,'vista_isle1':isle1,'vista_isle2':isle2,'vista_isle3':isle3,'vista_spires':spires,'vista_tree':tree,'vista_falls':vf}
+ALL={'vista_arch':vista_arch,'vista_isle1':isle1,'vista_isle1b':lambda:isle1('vista_isle1b',-1196),'vista_isle2':isle2,'vista_isle3':isle3,'vista_spires':spires,'vista_tree':tree,'vista_falls':vf}
 if __name__=='__main__':
     for n in sys.argv[1:] or ALL:
         m=ALL[n](); b=build(m); print(n,'brushes',m.nb,'size',os.path.getsize(b))

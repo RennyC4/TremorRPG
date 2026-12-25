@@ -67,7 +67,7 @@ def sr_house():
     return m
 def sr_ruins():
     m=M('sr_ruins',12); m.sky(); m.group(); F=0
-    F=16
+    from trace import Tr; t=Tr('/mnt/user-data/uploads/TremorRPG/data/bsps/sr_ruins.bsp'); F=t.floor(200,-300,60,-30,0,1); print('ruins floor',F, t.floor(0,-360,60,-30,0,1))
     m.cyl(0,0,-150,F-20,384,380,16,'tr_mossbrk',1.); m.cyl(0,0,F-20,F-9,372,370,16,'tr_flag',1.); m.cyl(0,0,F-9,F-2,352,350,16,{'top':'tr_field','side':'tr_mossbrk'},1.)
     for a in(0,90,180,270):       # stairs on four sides, deep enough to meet uneven ground
         with m.push(0,0,0,a): m.steps(-64,64,-540,F-104,12,8.6,15,'tr_flag',.8,base=-150); m.box(-64,-370,-150,64,-330,F-1,'tr_flag',.8)
