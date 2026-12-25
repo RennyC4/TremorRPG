@@ -399,7 +399,7 @@ def write(M, tier, path):
           'nodes': [{'mesh': 0, 'name': f'helmet_{tier}',
                      'rotation': [-0.5615386367, -0.8272415996, 0.0153851612, 0.0104435785],
                      # Offset corrected along the helmet's rotated local X axis (backward).
-                     'translation': [0.032018, 0.004857, 0.0]}], 'meshes': [{'primitives': prims}], 'materials': mats,
+                     'translation': [0.037423, -0.008749, 0.0]}], 'meshes': [{'primitives': prims}], 'materials': mats,
           'textures': [{'source': 0}], 'images': [{'bufferView': image, 'mimeType': 'image/jpeg', 'name': f'helmet_{tier}'}],
           'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(binary) + (-len(binary) % 4)}]}
     binary.extend(b'\0' * (-len(binary) % 4))
