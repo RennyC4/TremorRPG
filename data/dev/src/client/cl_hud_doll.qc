@@ -295,7 +295,7 @@ void() Doll_ObjectDraw =
 
 		if (Helmet_ModelPath(doll_helmet) != "")
 		{
-			setmodel(doll.helmet_vfx, Helmet_ModelPath(doll_helmet));
+			setmodel(doll.helmet_vfx, Helmet_GearModel(doll_helmet, gender == "Female"));
 			matched = TRUE;
 			if (gender == "Female")
 			{

@@ -135,6 +135,20 @@ void(entity e, float fade) Net_AddEntityFaded =
 // for the wearer's model.
 //
 
+string(string itemname) Helmet_ModelPath; // enums.qc
+
+// Tier helmets have a female version shaped round the hair bun (dev/tools/tiers/fit_helmets.py)
+string(string itemname, float female) Helmet_GearModel =
+{
+	string mdl = Helmet_ModelPath(itemname);
+	if (female && mdl != "")
+	{
+		if (itemname != "Bandit Hood")
+			return strcat(substring(mdl, 0, -5), "_f.glb");
+	}
+	return mdl;
+};
+
 // Body armor model for a tier: Padded = <piece>0, the others <piece>_<tier> (dev/tools/tiers/make_tiers.py)
 string(string itemname, string piece, string sfx) Gear_TierModel =
 {

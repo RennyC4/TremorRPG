@@ -254,6 +254,11 @@ void() CSQC_Precache =
 	precache_model("models/helmet_steel.glb");
 	precache_model("models/helmet_mithril.glb");
 	precache_model("models/helmet_sunstone.glb");
+	precache_model("models/helmet_padded_f.glb");
+	precache_model("models/helmet_iron_f.glb");
+	precache_model("models/helmet_steel_f.glb");
+	precache_model("models/helmet_mithril_f.glb");
+	precache_model("models/helmet_sunstone_f.glb");
 	precache_sound("bonfire2.wav");
 	precache_sound("inwater.wav"); // underwater loop (cl_player.qc)
 };

@@ -190,7 +190,9 @@ void(entity att, entity body) Attach_MatchLight =
 
 void() Skeleton_ObjectDraw =
 {
-	string gender = getstats(STAT_GENDER); // TODO? send .gender from SSQC, this is shared with monsters that use player bones
+	string gender = "Male"; // from the body model, not STAT_GENDER (that is the local player's own)
+	if (modelnameforindex(self.modelindex) == "models/player_f.glb")
+		gender = "Female";
 
 	// skin / hair colour: the body shader reads the palette indexes from .glowmod (glsl/tremor_body.glsl).
 	// Nothing else uses glowmod on a player (the body has no emissive texture); monsters keep the default 1 1 1.
@@ -859,7 +861,7 @@ void() Skeleton_ObjectDraw =
 
 			if (Helmet_ModelPath(self.helmetname) != "")
 			{
-				setmodel(self.helmet_vfx, Helmet_ModelPath(self.helmetname));
+				setmodel(self.helmet_vfx, Helmet_GearModel(self.helmetname, gender == "Female"));
 				self.helmet_vfx.scale = 1;
 				if (gender == "Female")
 				{
