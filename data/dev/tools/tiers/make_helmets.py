@@ -398,7 +398,7 @@ def write(M, tier, path):
     js = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0]}],
           'nodes': [{'mesh': 0, 'name': f'helmet_{tier}',
                      'rotation': [-0.5615386367, -0.8272415996, 0.0153851612, 0.0104435785],
-                     'translation': [0.0246782061, 0.0388606675, 0.0]}], 'meshes': [{'primitives': prims}], 'materials': mats,
+                     'translation': [0.01850865457575, 0.0388606675, 0.0]}], 'meshes': [{'primitives': prims}], 'materials': mats,
           'textures': [{'source': 0}], 'images': [{'bufferView': image, 'mimeType': 'image/jpeg', 'name': f'helmet_{tier}'}],
           'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(binary) + (-len(binary) % 4)}]}
     binary.extend(b'\0' * (-len(binary) % 4))
