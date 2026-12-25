@@ -717,7 +717,14 @@ void() Player_DeveloperBind =
 	{
 		self.skillpoints = 99999;
 		self.gold = 99999;
-		self.level ++;
+
+		// Jump straight to level 99 and keep the EXP bar in a valid state.
+		// EXP is cumulative; level 99 starts at the level-98 threshold.
+		self.level = 99;
+		self.exp_oldnext = ceil(100 * (98 * 98 * 1.15));
+		self.exp = self.exp_oldnext;
+		self.exp_next = ceil(100 * (99 * 99 * 1.15));
+
 		self.mana = self.max_mana;
 		self.health = self.max_health;
 
