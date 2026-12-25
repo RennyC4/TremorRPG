@@ -51,6 +51,11 @@
 //   by default (tremor_ca_terrain_flicker / F key / footer toggle); instead the
 //   bottom status bar names the section's 4 textures when the cursor
 //   section is full and the selected texture is not one of them.
+// - Dig (cave): carves a voxel cave cavity into the heightmap via
+//   TEREDIT_CAVE_DIG. Clicking the surface opens an entrance, clicking
+//   inside caves extends tunnels; caves render/collide/point-contents
+//   through the section (saved as ver 3 with TSF_HASCAVES). No undo;
+//   cave fill is not implemented (use Reload all/section to discard).
 // - Grass: tufts come from baked mask/height textures (grass_bake.py),
 //   so painting cannot truly go live (no dynamic-texture upload in QC).
 //   Instead tex-painting grass/grass2 (add) or anything else (remove)
@@ -73,6 +78,7 @@ enum
 	ter_save,			//save the entire heightmap
 	ter_sethole,		//punch a hole in the terrain
 	ter_fillhole,		//fill holes back in (SETHOLE with negative quantity)
+	ter_dig,			//carve a cave cavity into the heightmap (CAVE_DIG) / dig through cave walls/roofs
 	ter_height_set,		//set heights to a specific value
 	ter_height_smooth,	//smooth the heights slightly (non-destructive)
 	ter_height_spread,	//smooth the heights slightly (leaves center as-is)
@@ -293,6 +299,8 @@ float(float tool) ter_repeatable =
 		return TRUE;
 	if (tool == ter_height_set)
 		return TRUE;
+	if (tool == ter_dig)
+		return TRUE;
 	if (tool == ter_height_raise)
 		return TRUE;
 	if (tool == ter_height_lower)
@@ -356,7 +364,7 @@ float(float tool) ter_is_stamp =
 
 static string toolname[ter_count] =
 {
-	"reload", "save", "holes", "fill holes", "height set", "height smooth",
+	"reload", "save", "holes", "fill holes", "dig", "height set", "height smooth",
 	"height spread", "flatten to Q", "height raise", "height lower",
 	"tex kill (section)", "tex get", "tex paint blend", "tex paint single",
 	"tex concentrate", "tex noise", "tex blur", "water set", "mesh add",
@@ -368,7 +376,7 @@ static string toolname[ter_count] =
 };
 static string ter_toollabel[ter_count] =
 {
-	"Reload all", "Save", "Punch holes", "Fill holes", "Height set",
+	"Reload all", "Save", "Punch holes", "Fill holes", "Dig", "Height set",
 	"Smooth", "Spread", "Flatten to Q", "Raise", "Lower",
 	"Tex kill sect", "Tex get", "Paint blend", "Paint single",
 	"Concentrate", "Tex noise", "Tex blur", "Water set", "Mesh add",
@@ -384,6 +392,8 @@ string(float tool) ter_toolhint =
 		return "Punch holes: click punches 128u cells. v1 save snaps holes to 256u - set mod_terrain_savever 2. No autorepeat.";
 	if (tool == ter_fillhole)
 		return "Fill holes: click over a hole (from above works best). Radius must cover the hole. No autorepeat.";
+	if (tool == ter_dig)
+		return "Dig cave: click/hold terrain, cave wall or cave roof to carve a spherical cavity (Radius = cavity size) into the heightmap. First click near the surface opens an entrance; keep digging inside to tunnel. Caves save with section ver 3.";
 	if (tool == ter_height_raise)
 		return "Raise: bell by Quantity units per stroke tick. Hold LMB to stroke.";
 	if (tool == ter_height_lower)
@@ -1612,15 +1622,18 @@ void(vector m, float repeated) editor_do =
 	}
 	//Underside/roof guard: a hit whose normal faces down is a cave roof or
 	//overhang underside; its XY is not the terrain surface the user sees,
-	//so editing there would silently change terrain above. Tex-get is a
-	//read, so it is allowed anywhere.
+	//so editing there would silently change terrain above. Dig is exempt
+	//(digging cave roofs is intended); tex-get is a local read.
 	if (ter_hitnormal_z < 0)
 	{
 		if (curtool != ter_tex_get)
 		{
-			if (!repeated)
-				ter_warn("Hit an underside/roof (normal faces down): edit refused so terrain above is not changed blind.");
-			return;
+			if (curtool != ter_dig)
+			{
+				if (!repeated)
+					ter_warn("Hit an underside/roof (normal faces down): edit refused so terrain above is not changed blind (Dig is allowed on cave roofs).");
+				return;
+			}
 		}
 	}
 	//validate payload before confirm/dirty
@@ -1737,6 +1750,26 @@ void(vector m, float repeated) editor_do =
 		break;
 	case ter_fillhole:	//close holes back up; aim from above so the trace xy is the hole centre
 		terrain_edit(TEREDIT_SETHOLE, ter_hitpos, eradius, -1);
+		break;
+	case ter_dig:
+		//Dig offset inward along the hit normal so the first click on the
+		//surface opens an entrance; later clicks on cave walls/roofs push
+		//the cavity into solid rock and can tunnel/expand.
+		{
+			vector digpos;
+			float crater_r;
+			crater_r = fabs(eradius);
+			digpos = ter_hitpos - ter_hitnormal * (crater_r * 0.5);
+			result = (float)terrain_edit(TEREDIT_CAVE_DIG, digpos, crater_r);
+			if (result <= 0)
+			{
+				nodirty = TRUE;
+				ter_warn("Dig cave: no terrain cells carved (aim at terrain or cave rock, radius too small?).");
+				break;
+			}
+			if (!repeated)
+				ter_set_status(sprintf("Cave carved (radius %g). Hold LMB inside to tunnel; save writes section ver 3.", crater_r), 0);
+		}
 		break;
 	case ter_height_smooth:
 		terrain_edit(TEREDIT_HEIGHT_SMOOTH, ter_hitpos, eradius, epercent / 100.0);
@@ -2532,7 +2565,7 @@ static float ter_sculpt_tools[] =
 {
 	ter_height_raise, ter_height_lower, ter_height_set, ter_height_smooth,
 	ter_height_spread, ter_height_flatten, ter_water_set, ter_sethole,
-	ter_fillhole
+	ter_fillhole, ter_dig
 };
 static float ter_paint_tools[] =
 {
@@ -2687,7 +2720,7 @@ float() ter_left_content_h =
 	rh = ca_row_h();
 	h = 0;
 	h += rh + 3 * (bh + gap);			//Values: header + 3 fields
-	h += rh + 5 * (bh + gap);			//Sculpt: header + 9 tools
+	h += rh + 5 * (bh + gap);			//Sculpt: header + 10 tools
 	h += rh + 5 * (bh + gap);			//Paint: header + 10 tools
 	h += bh + gap;					//paint slot row
 	h += bh + gap;					//tex field
