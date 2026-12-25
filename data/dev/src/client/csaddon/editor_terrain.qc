@@ -51,6 +51,13 @@
 //   by default (tremor_ca_terrain_flicker / F key / footer toggle); instead the
 //   bottom status bar names the section's 4 textures when the cursor
 //   section is full and the selected texture is not one of them.
+// - Displacement layers (HL2-like cliff patches): up to 8 layers per section
+//   (the paint slot 0-7 selects the layer). Disp raise/lower sculpts one layer
+//   along the hit normal inside Radius; Disp clear removes the selected layer
+//   from the whole section (two-press confirm). Layers save as section ver 4.
+//   Overhanging geometry that crosses section bounds shows a red reticle +
+//   bottom-bar warning: loaded neighbours' overflow still collides even if a
+//   neighbouring section has not loaded yet.
 // - Dig (cave): carves a voxel cave cavity into the heightmap via
 //   TEREDIT_CAVE_DIG. Clicking the surface opens an entrance, clicking
 //   inside caves extends tunnels; caves render/collide/point-contents
@@ -102,6 +109,9 @@ enum
 	ter_road,		//two-click A/B road paint (+ optional flatten)
 	ter_reset,			//WHOLE SECTION: destroy the section, resetting it to default.
 	ter_reloadsect,		//WHOLE SECTION: reload a section, reverting changes.
+	ter_disp_raise,		//sculpt selected displacement layer (paint slot 0-7) along hit normal
+	ter_disp_lower,		//sculpt selected displacement layer inward along hit normal
+	ter_disp_clear,		//WHOLE SECTION: clear selected displacement layer
 	ter_blank,
 	ter_radius,
 	ter_quant,
@@ -282,6 +292,8 @@ float(float tool) ter_is_section =
 		return TRUE;
 	if (tool == ter_reloadsect)
 		return TRUE;
+	if (tool == ter_disp_clear)
+		return TRUE;
 	return FALSE;
 };
 float(float tool) ter_repeatable =
@@ -320,6 +332,10 @@ float(float tool) ter_repeatable =
 	if (tool == ter_grass_add)
 		return TRUE;
 	if (tool == ter_grass_remove)
+		return TRUE;
+	if (tool == ter_disp_raise)
+		return TRUE;
+	if (tool == ter_disp_lower)
 		return TRUE;
 	return FALSE;
 };
@@ -371,8 +387,9 @@ static string toolname[ter_count] =
 	"mesh kill (section)", "tex tint", "grass add", "grass remove",
 	"ramp", "road",
 	"revert section to default",
-	"reload single section", "", "rad", "quant", "str", "mesh", "tint",
-	"tex", "shape"
+	"reload single section",
+	"disp raise", "disp lower", "disp clear (section)", "",
+	"rad", "quant", "str", "mesh", "tint", "tex", "shape"
 };
 static string ter_toollabel[ter_count] =
 {
@@ -382,7 +399,7 @@ static string ter_toollabel[ter_count] =
 	"Concentrate", "Tex noise", "Tex blur", "Water set", "Mesh add",
 	"Mesh kill sect", "Tint", "Grass +", "Grass -", "Ramp A-B", "Road A-B",
 	"Reset section",
-	"Reload section", "",
+	"Reload section", "Disp raise", "Disp lower", "Disp clear sect", "",
 	"Radius", "Quantity", "Percent", "Mesh name", "Tint value",
 	"Texture", "Shape"
 };
@@ -440,6 +457,12 @@ string(float tool) ter_toolhint =
 		return "Reset section: WHOLE SECTION back to default. Radius ignored. Click terrain twice to confirm.";
 	if (tool == ter_reloadsect)
 		return "Reload section: WHOLE SECTION reloaded from disk, discarding its edits. Radius ignored. Click twice to confirm.";
+	if (tool == ter_disp_raise)
+		return "Disp raise: sculpts displacement layer selected by the paint slot (0-7) outward along the hit normal, Quantity = strength per tick, Radius = falloff. Layers are HL2-style cliff/surface patches saved as section ver 4. Overflow beyond section bounds shows a warning; physics follows loaded neighbour overflow.";
+	if (tool == ter_disp_lower)
+		return "Disp lower: sculpts the selected displacement layer (paint slot 0-7) inward along the hit normal. Quantity = strength per tick. Overhanging geometry crossing section bounds warns and stays collidable from loaded sections.";
+	if (tool == ter_disp_clear)
+		return "Disp clear: WHOLE SECTION selected displacement layer (paint slot 0-7) removed. Radius ignored. Click terrain twice to confirm.";
 	if (tool == ter_reload)
 		return "Reload all: discards ALL unsaved terrain changes. Click twice to confirm.";
 	if (tool == ter_save)
@@ -591,6 +614,64 @@ void(vector pos, float force) ter_section_probe =
 		ter_short_tex(tex[painttex]),
 		autocvar_tremor_ca_terrain_flicker ? "on" : "off");
 };
+string(float mask) ter_disp_dirs =
+{
+	string d;
+	d = "";
+	if (floor(mask / 1) - floor(mask / 2) * 2 >= 1)
+		d = strcat(d, "-X ");
+	if (floor(mask / 2) - floor(mask / 4) * 2 >= 1)
+		d = strcat(d, "+X ");
+	if (floor(mask / 4) - floor(mask / 8) * 2 >= 1)
+		d = strcat(d, "-Y ");
+	if (floor(mask / 8) - floor(mask / 16) * 2 >= 1)
+		d = strcat(d, "+Y ");
+	return d;
+};
+//--- displacement overflow / neighbour-encroachment indicator (throttled) ---
+static string ter_disp_warn;
+static float ter_disp_encroach;
+static var float ter_disp_sx = 999999;
+static var float ter_disp_sy = 999999;
+static float ter_disp_time;
+void(vector pos, float force) ter_disp_probe =
+{
+	float sx;
+	float sy;
+	float queried;
+	float info;
+	float overflow;
+	float encroach;
+	sx = floor(pos_x / 1024);
+	sy = floor(pos_y / 1024);
+	queried = FALSE;
+	if (force)
+		queried = TRUE;
+	else if (sx != ter_disp_sx)
+		queried = TRUE;
+	else if (sy != ter_disp_sy)
+		queried = TRUE;
+	else if (gettime(5) - ter_disp_time > 0.5)
+		queried = TRUE;
+	if (!queried)
+		return;
+	ter_disp_sx = sx;
+	ter_disp_sy = sy;
+	ter_disp_time = gettime(5);
+	info = (float)terrain_edit(TEREDIT_DISP_INFO, pos, 0, 0);
+	overflow = floor(info / 256) - floor(info / 4096) * 16;
+	encroach = floor(info / 4096);
+	ter_disp_encroach = encroach;
+	ter_disp_warn = "";
+	if (overflow != 0)
+		ter_disp_warn = sprintf("Displacement crosses section bounds (%s): keep neighbours loaded; loaded overflow still collides.", ter_disp_dirs(overflow));
+	if (encroach != 0)
+	{
+		if (ter_disp_warn != "")
+			ter_disp_warn = strcat(ter_disp_warn, " ");
+		ter_disp_warn = strcat(ter_disp_warn, sprintf("Neighbour displacement enters here from (%s): collision is enforced even before this section loads.", ter_disp_dirs(encroach)));
+	}
+};
 //bottom status bar (shell): full-section warning beats grass reminder
 string() ter_grass_reminder;
 string() ter_bottom_status =
@@ -599,6 +680,8 @@ string() ter_bottom_status =
 		return sprintf("%s A set at %g %g h=%g - click B to apply, Esc cancels",
 			ter_stamp_armed == ter_road ? "Road" : "Ramp",
 			ter_stamp_a_x, ter_stamp_a_y, ter_stamp_a_z);
+	if (ter_disp_warn != "")
+		return ter_disp_warn;
 	if (curtool == ter_tex_paint)
 	{
 		if (ter_sect_warn != "")
@@ -1771,6 +1854,42 @@ void(vector m, float repeated) editor_do =
 				ter_set_status(sprintf("Cave carved (radius %g). Hold LMB inside to tunnel; save writes section ver 3.", crater_r), 0);
 		}
 		break;
+	case ter_disp_raise:
+	case ter_disp_lower:
+		{
+			vector pushv;
+			float signq;
+			signq = (curtool == ter_disp_raise) ? equant : 0 - equant;
+			pushv = ter_hitnormal * signq;
+			result = (float)terrain_edit(TEREDIT_DISP_SCULPT, ter_hitpos, eradius, 0, pushv, painttex);
+			if (result <= 0)
+			{
+				nodirty = TRUE;
+				if (!repeated)
+					ter_warn("Displacement sculpt: no layer vertices moved (radius too small or offset limit reached?).");
+				break;
+			}
+			ter_disp_probe(ter_hitpos, TRUE);
+			if (!repeated)
+			{
+				if (ter_disp_warn != "")
+					ter_set_status(sprintf("Displacement layer %i sculpted. %s", painttex, ter_disp_warn), 1);
+				else
+					ter_set_status(sprintf("Displacement layer %i sculpted (slot = layer, r=%g, q=%g). Save writes section ver 4.", painttex, fabs(eradius), equant), 0);
+			}
+		}
+		break;
+	case ter_disp_clear:
+		result = (float)terrain_edit(TEREDIT_DISP_CLEAR, ter_hitpos, 0, painttex);
+		ter_disp_probe(ter_hitpos, TRUE);
+		if (result)
+			ter_set_status(sprintf("Displacement layer %i cleared from whole section.", painttex), 0);
+		else
+		{
+			nodirty = TRUE;
+			ter_warn(sprintf("Disp clear: layer %i is already empty on this section (nothing changed).", painttex));
+		}
+		break;
 	case ter_height_smooth:
 		terrain_edit(TEREDIT_HEIGHT_SMOOTH, ter_hitpos, eradius, epercent / 100.0);
 		break;
@@ -2481,9 +2600,12 @@ void(vector mousepos) editor_terrain_addentities =
 	if (!ter_trace())
 	{
 		ter_sect_warn = "";
+		ter_disp_warn = "";
+		ter_disp_encroach = 0;
 		return;	//sky: no reticle, no preview, no edit
 	}
 	ter_clamp_values();
+	ter_disp_probe(ter_hitpos, FALSE);
 	//cursor-section full warning for paint tools (cached/throttled)
 	if (curtool == ter_tex_paint)
 		ter_section_probe(ter_hitpos, FALSE);
@@ -2542,6 +2664,21 @@ void(vector mousepos) editor_terrain_addentities =
 	col_x = (sin(gettime(5)) + 1.5) * 0.1;
 	col_y = 0.08;
 	col_z = 0.02;
+	if (ter_disp_warn != "")
+	{
+		if (ter_disp_encroach != 0)
+		{
+			col_x = 0.45;
+			col_y = 0.03;
+			col_z = 0.02;
+		}
+		else
+		{
+			col_x = 0.42;
+			col_y = 0.26;
+			col_z = 0.02;
+		}
+	}
 	if (ter_is_section(curtool))
 	{
 		//section tools ignore radius: show a pick cross, not a brush circle
@@ -2552,6 +2689,11 @@ void(vector mousepos) editor_terrain_addentities =
 		ter_reticle_square(ter_hitpos, r, col);
 	else
 		ter_reticle_round(ter_hitpos, r, col);
+	if (ter_disp_warn != "")
+	{
+		ter_reticle_round(ter_hitpos, max(48, r + 24),
+			ter_disp_encroach != 0 ? '0.45 0.03 0.02' : '0.42 0.26 0.02');
+	}
 };
 
 //--- Phase 2 panels (ca_ui widgets; ca_panel registers rects so panel
@@ -2576,6 +2718,7 @@ static float ter_paint_tools[] =
 static float ter_mesh_tools[] = { ter_mesh_add, ter_mesh_kill };
 static float ter_section_tools[] = { ter_reloadsect, ter_reset };
 static float ter_stamp_tools[] = { ter_ramp, ter_road };
+static float ter_disp_tools[] = { ter_disp_raise, ter_disp_lower, ter_disp_clear };
 
 //scroll-viewport click guard: a partially scrolled-off widget must not
 //consume a click that landed on the pinned footer (or outside the list).
@@ -2664,6 +2807,8 @@ float(float group) ter_group_count =
 		return ter_mesh_tools.length;
 	if (group == 4)
 		return ter_stamp_tools.length;
+	if (group == 5)
+		return ter_disp_tools.length;
 	return ter_section_tools.length;
 };
 float(float group, float i) ter_group_tool =
@@ -2676,6 +2821,8 @@ float(float group, float i) ter_group_tool =
 		return ter_mesh_tools[i];
 	if (group == 4)
 		return ter_stamp_tools[i];
+	if (group == 5)
+		return ter_disp_tools[i];
 	return ter_section_tools[i];
 };
 //two-column tool grid; returns height consumed
@@ -2727,6 +2874,7 @@ float() ter_left_content_h =
 	h += bh + gap;					//tint field
 	h += bh + gap;					//texture picker button
 	h += rh + (bh + gap) + (bh + gap) + rh;	//Stamps: header + tools + toggle + Q line
+	h += rh + 2 * (bh + gap);		//Displacement: header + 3 tools (2 rows)
 	h += rh + (bh + gap) + (bh + gap);		//Mesh: header + tools + field
 	h += rh + (bh + gap) + 2 * rh;			//Section: header + tools + notes
 	h += 8 * s;
@@ -2860,6 +3008,9 @@ void(vector mousepos) ter_draw_left =
 				sprintf("Q picked %g, Quantity %g (flatten uses Quantity)", ter_flat_q, equant)) :
 			"Alt+LMB eyedrops height Q for Flatten to Q", innerw - 12 * s), CA_TEXT_2);
 	yy += ca_row_h();
+	ter_group_header([innerx, yy, 0], innerw, "Displacement (layer = paint slot 0-7)");
+	yy += ca_row_h();
+	yy += ter_tool_grid([innerx, yy, 0], innerw, 5, spos, ssize);
 	ter_group_header([innerx, yy, 0], innerw, "Mesh");
 	yy += ca_row_h();
 	yy += ter_tool_grid([innerx, yy, 0], innerw, 2, spos, ssize);
