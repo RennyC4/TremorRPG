@@ -1451,17 +1451,17 @@ void() CSQC_Parse_Event =
         for (i = 0; i < npc_inv_count; i++)
         {
             // Read every entry even when there is no room, so nothing is left
-            // unread in the message; only store the first MAX_INVENTORY.
+            // unread in the message; only store the first MAX_VENDOR_STOCK.
             string npc_inv_name = readstring();
             float npc_inv_price = readfloat();
-            if (i < MAX_INVENTORY)
+            if (i < MAX_VENDOR_STOCK)
             {
                 npc_inventory[i] = npc_inv_name;
                 npc_inventory_gold[i] = npc_inv_price;
             }
         }
-        if (npc_inv_count > MAX_INVENTORY)
-            npc_inv_count = MAX_INVENTORY;
+        if (npc_inv_count > MAX_VENDOR_STOCK)
+            npc_inv_count = MAX_VENDOR_STOCK;
 	}
 	// time of day for day / night effects
 	if (event == CSQC_TIMEOFDAY)

@@ -2964,9 +2964,10 @@ string inventory[MAX_INVENTORY];
 float inventory_count[MAX_INVENTORY];
 float inv_count;
 
-// Inventory - NPC
-string npc_inventory[MAX_INVENTORY];
-float npc_inventory_gold[MAX_INVENTORY];
+// Inventory - NPC vendor stock (must match MAX_VENDOR_STOCK in sv_defs.qc)
+#define MAX_VENDOR_STOCK 64
+string npc_inventory[MAX_VENDOR_STOCK];
+float npc_inventory_gold[MAX_VENDOR_STOCK];
 float npc_inv_count;
 
 // Magic Spells

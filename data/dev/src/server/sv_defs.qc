@@ -2660,10 +2660,11 @@ float setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setpro
 float developer_cached; // cvar("developer") refreshed once per frame in StartFrame (sv_main.qc), for the per-player-per-frame checks in sv_player.qc
 
 // Inventory
-#define MAX_INVENTORY 32 // how many slots allowed
+#define MAX_INVENTORY 32 // player bag slots
+#define MAX_VENDOR_STOCK 64 // vendor stock lines (Keldran lists 38; must match cl_defs.qc)
 .float inv_count;
-.string inventory[MAX_INVENTORY];
-.float inventory_count[MAX_INVENTORY]; // stack counts
+.string inventory[MAX_VENDOR_STOCK]; // sized for vendor stock; players are capped at MAX_INVENTORY in AddToInventory
+.float inventory_count[MAX_VENDOR_STOCK]; // stack counts (vendor stock price for NPCs)
 .string last_inventory[MAX_INVENTORY]; // last sent to CSQC (SendPlayerInventory, delta sends)
 .float last_inventory_count[MAX_INVENTORY];
 .float last_inv_count;

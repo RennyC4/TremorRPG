@@ -505,10 +505,14 @@ float(entity targ, string itemname, float count) AddToInventory =
 		}
     }
 
-    // if new item, check space
-    if (targ.inv_count >= MAX_INVENTORY)
+    // if new item, check space: player bags hold MAX_INVENTORY, vendor
+    // stock lists hold MAX_VENDOR_STOCK (Keldran's 38 lines overflowed the
+    // old shared 32 cap and silently dropped his helmets + Mithril weapons)
+    float inv_cap = MAX_VENDOR_STOCK;
+    if (targ.classname == "player")
+        inv_cap = MAX_INVENTORY;
+    if (targ.inv_count >= inv_cap)
     {
-        // NPC stock lists go through here too: they used to skip this check and could write past the end of the arrays
         if (targ.classname == "player")
             sprint(targ, PRINT_HIGH, "Inventory full!\n");
         return FALSE;

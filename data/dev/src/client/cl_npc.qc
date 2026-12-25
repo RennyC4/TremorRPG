@@ -602,8 +602,8 @@ void() User_NPCDialogue =
 //
 
 // ---- CSQC_SHOP_PRICES (Shop_ParsePrices)
-string shop_buy_item[MAX_INVENTORY];
-float shop_buy_price[MAX_INVENTORY];
+string shop_buy_item[MAX_VENDOR_STOCK]; // one per vendor stock line
+float shop_buy_price[MAX_VENDOR_STOCK];
 float shop_buy_count;
 string shop_sell_item[MAX_INVENTORY];
 float shop_sell_price[MAX_INVENTORY];
@@ -646,7 +646,7 @@ void() Shop_ParsePrices =
 	{
 		iname = readstring();
 		iprice = readfloat();
-		if (shop_buy_count < MAX_INVENTORY)
+		if (shop_buy_count < MAX_VENDOR_STOCK)
 		{
 			shop_buy_item[shop_buy_count] = iname;
 			shop_buy_price[shop_buy_count] = iprice;
@@ -950,7 +950,7 @@ void() User_NPCBuySell =
 	vector row_size = [psize_x - UI(14), UI(LIST_ICON_ROW)]; // icon rows, like the inventory screen
 	vector btn_size = [UI(30), UI(12)];
 	vector row;
-	float order[MAX_INVENTORY];
+	float order[MAX_VENDOR_STOCK]; // bags fit in MAX_INVENTORY, wares need vendor stock size
 	float n;
 	float i;
 	float li;

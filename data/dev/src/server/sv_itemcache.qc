@@ -246,6 +246,11 @@ void(string npcname) VendorCache_Load =
 			failed = TRUE;
 			reason = "negative item count";
 		}
+		if (n > MAX_VENDOR_STOCK)
+		{
+			failed = TRUE;
+			reason = sprintf("item count %g exceeds MAX_VENDOR_STOCK %g (sv_defs.qc / cl_defs.qc)", n, MAX_VENDOR_STOCK);
+		}
 	}
 
 	for (i = 0; i < n; i++)
