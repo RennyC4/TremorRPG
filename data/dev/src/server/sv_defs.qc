@@ -2222,6 +2222,10 @@ const float TEREDIT_ENT_SET = 27;
 const float TEREDIT_ENT_ADD = 28;
 const float TEREDIT_ENT_COUNT = 29;
 const float TEREDIT_CAVE_DIG = 30;
+const float TEREDIT_DISP_CREATE = 31;
+const float TEREDIT_DISP_SCULPT = 32;
+const float TEREDIT_DISP_CLEAR = 33;
+const float TEREDIT_DISP_INFO = 34;
 //
 
 const float FL_ALLY	  = 8192;
