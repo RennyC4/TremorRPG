@@ -187,20 +187,21 @@ def load_sections(fs, mapname, sectionsize):
     return sections, names
 
 
-# ================================================================= BSP29 (props), hull 0 point contents
+# ================================================================= BSP29 / BSP2 (props), hull 0 point contents
 class BSP29:
     def __init__(self, data):
         ver, = struct.unpack_from("<i", data, 0)
-        if ver != 29:
-            raise ValueError("BSP version %d (only 29 handled)" % ver)
+        bsp2 = data[:4] == b"BSP2"  # same lump table, 32 bit nodes / leafs
+        if ver != 29 and not bsp2:
+            raise ValueError("BSP version %d (only 29 and BSP2 handled)" % ver)
         lumps = [struct.unpack_from("<ii", data, 4 + 8 * i) for i in range(15)]
 
         def lump(i, fmt, size):
             ofs, ln = lumps[i]
             return [struct.unpack_from(fmt, data, ofs + k * size) for k in range(ln // size)]
         planes = lump(1, "<ffffi", 20)
-        nodes = lump(5, "<ihh6hHH", 24)
-        leafs = lump(10, "<ii6hHH4B", 28)
+        nodes = lump(5, "<iii6fII", 44) if bsp2 else lump(5, "<ihh6hHH", 24)
+        leafs = lump(10, "<ii6fII4B", 44) if bsp2 else lump(10, "<ii6hHH4B", 28)
         m = lump(14, "<9f4i3i", 64)[0]
         self.mins, self.maxs, self.headnode = np.array(m[0:3]), np.array(m[3:6]), m[9]
         self.pn = np.array([p[0:3] for p in planes])

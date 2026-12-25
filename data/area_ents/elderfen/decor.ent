@@ -3639,31 +3639,31 @@ angles "0 270 0"
 {
 classname "misc_model"
 model "models/prop_anvil.glb"
-origin "-17144 -9810 150"
+origin "-17144 -9810 86"
 angles "0 30 0"
 }
 {
 classname "misc_model"
 model "models/prop_weaponstand.glb"
-origin "-16944 -9810 150"
+origin "-16944 -9810 86"
 angles "0 -30 0"
 }
 {
 classname "misc_model"
 model "models/prop_crate.glb"
-origin "-18184 -10695 150"
+origin "-18184 -10695 86"
 angles "0 10 0"
 }
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "-17664 -11220 150"
+origin "-17580 -11220 125.6"
 angles "0 0 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "-17414 -10860 150"
+origin "-17414 -10860 89.6"
 angles "0 0 0"
 }
 
@@ -3753,37 +3753,37 @@ angles "0 270 0"
 {
 classname "misc_model"
 model "models/prop_dummy.glb"
-origin "15624 14510 310"
+origin "15624 14510 246"
 angles "0 30 0"
 }
 {
 classname "misc_model"
 model "models/prop_cauldron.glb"
-origin "15824 14510 310"
+origin "15824 14510 246"
 angles "0 -30 0"
 }
 {
 classname "misc_model"
 model "models/prop_crate.glb"
-origin "14584 13625 310"
+origin "14584 13625 246"
 angles "0 10 0"
 }
 {
 classname "misc_model"
 model "models/sign.glb"
-origin "15104 13100 310"
+origin "15188 13100 285.6"
 angles "0 0 0"
 }
 {
 classname "misc_model"
 model "models/barrel.glb"
-origin "14904 13460 310"
+origin "14904 13460 246"
 angles "0 0 0"
 }
 {
 classname "misc_model"
 model "models/lantern.glb"
-origin "15354 13460 310"
+origin "15354 13460 249.6"
 angles "0 0 0"
 }
 
