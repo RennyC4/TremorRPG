@@ -135,6 +135,23 @@ void(entity e, float fade) Net_AddEntityFaded =
 // for the wearer's model.
 //
 
+// Body armor model for a tier: Padded = <piece>0, the others <piece>_<tier> (dev/tools/tiers/make_tiers.py)
+string(string itemname, string piece, string sfx) Gear_TierModel =
+{
+	string tier = "";
+	if (substring(itemname, 0, 5) == "Iron ")
+		tier = "_iron";
+	if (substring(itemname, 0, 6) == "Steel ")
+		tier = "_steel";
+	if (substring(itemname, 0, 8) == "Mithril ")
+		tier = "_mithril";
+	if (substring(itemname, 0, 9) == "Sunstone ")
+		tier = "_sunstone";
+	if (tier == "")
+		tier = "0";
+	return strcat("models/", piece, tier, sfx, ".glb");
+};
+
 // The armor model for this armor on this body model, or "" if there's none to draw
 string(string armorname, float bodymodel) Armor_SkinnedModel =
 {
@@ -143,9 +160,9 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor")
 	{
 		if (body == "models/player_m.glb")
-			return "models/armor0.glb";
+			return Gear_TierModel(armorname, "armor", "");
 		if (body == "models/player_f.glb")
-			return "models/armor0_f.glb";
+			return Gear_TierModel(armorname, "armor", "_f");
 	}
 	return ""; // unknown armor or a body without a matching rig
 };
@@ -159,9 +176,9 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves")
 	{
 		if (body == "models/player_m.glb")
-			return "models/greaves0.glb";
+			return Gear_TierModel(greavesname, "greaves", "");
 		if (body == "models/player_f.glb")
-			return "models/greaves0_f.glb";
+			return Gear_TierModel(greavesname, "greaves", "_f");
 	}
 	return "";
 };
@@ -175,9 +192,9 @@ string(string bootsname, float bodymodel) Boots_SkinnedModel =
 	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots")
 	{
 		if (body == "models/player_m.glb")
-			return "models/boots0.glb";
+			return Gear_TierModel(bootsname, "boots", "");
 		if (body == "models/player_f.glb")
-			return "models/boots0_f.glb";
+			return Gear_TierModel(bootsname, "boots", "_f");
 	}
 	return "";
 };
@@ -191,9 +208,9 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders")
 	{
 		if (body == "models/player_m.glb")
-			return "models/shoulders0.glb";
+			return Gear_TierModel(shouldersname, "shoulders", "");
 		if (body == "models/player_f.glb")
-			return "models/shoulders0_f.glb";
+			return Gear_TierModel(shouldersname, "shoulders", "_f");
 	}
 	return "";
 };
@@ -207,9 +224,9 @@ string(string glovesname, float bodymodel) Gloves_SkinnedModel =
 	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves")
 	{
 		if (body == "models/player_m.glb")
-			return "models/gloves0.glb";
+			return Gear_TierModel(glovesname, "gloves", "");
 		if (body == "models/player_f.glb")
-			return "models/gloves0_f.glb";
+			return Gear_TierModel(glovesname, "gloves", "_f");
 	}
 	return "";
 };
