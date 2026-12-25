@@ -48,7 +48,7 @@ def head_points(models, body, off):
     F = acc_raw(js, b, pr['indices']).reshape(-1, 3)
     T = P[F]
     P = np.concatenate([P, T.mean(1), (T + T.mean(1, keepdims=True)).reshape(-1, 3) / 2]) - head - off
-    H = np.stack([P[:, 2], P[:, 1], P[:, 0]], 1)
+    H = np.stack([-P[:, 2], P[:, 1], P[:, 0]], 1)  # face is +X in helmet space
     return H[(H[:, 1] > -0.03) & (H[:, 1] < 0.3) & (np.abs(H[:, 2]) < 0.13)]
 
 class Head:
