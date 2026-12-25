@@ -47,8 +47,11 @@ def fit(src, dst, hair):
                 a = pr['attributes']['POSITION']
                 if a not in done:
                     done.add(a)
-                    m = node_matrix(js, i)
-                    items.append((a, m, acc_f(js, b, a) @ m[:3, :3].T + m[:3, 3]))
+                    # Fit in the generator's original local helmet space. The GLB root
+                    # carries the game attachment rotation/translation; applying it here
+                    # would compare rotated helmet vertices against unrotated head points.
+                    m = np.eye(4)
+                    items.append((a, m, acc_f(js, b, a)))
     V = np.concatenate([p for _, _, p in items])
     vd, vr = polar(V)
     hd, hr = polar(hair)
