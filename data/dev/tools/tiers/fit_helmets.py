@@ -29,8 +29,8 @@ def head_points(models, body, off):
     P = acc_f(js, b, pr['attributes']['POSITION'])
     F = acc_raw(js, b, pr['indices']).reshape(-1, 3)
     P = np.concatenate([P, P[F].mean(1)]) - head - off
-    H = np.stack([P[:, 2], P[:, 1], P[:, 0]], 1)
-    return H[(H[:, 1] > 0.02) & (H[:, 1] < 0.3) & (np.abs(H[:, 2]) < 0.13) & (H[:, 0] < -0.02)]
+    H = np.stack([-P[:, 2], P[:, 1], P[:, 0]], 1)  # match helmet space: face is +X
+    return H[(H[:, 1] > 0.02) & (H[:, 1] < 0.3) & (np.abs(H[:, 2]) < 0.13) & (H[:, 0] > 0.02)]
 
 def polar(P):
     d = P - C
