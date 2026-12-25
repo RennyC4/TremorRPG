@@ -149,6 +149,23 @@ string(string itemname, float female) Helmet_GearModel =
 	return mdl;
 };
 
+// Tier swords, daggers, shields, bows: <kind>_<tier>.glb (dev/tools/tiers/make_weapons.py), else the base model
+string(string itemname, string kind, string basemodel) Gear_HandModel =
+{
+	string tier = "";
+	if (substring(itemname, 0, 5) == "Iron ")
+		tier = "_iron";
+	if (substring(itemname, 0, 6) == "Steel ")
+		tier = "_steel";
+	if (substring(itemname, 0, 8) == "Mithril ")
+		tier = "_mithril";
+	if (substring(itemname, 0, 9) == "Sunstone ")
+		tier = "_sunstone";
+	if (tier == "")
+		return basemodel;
+	return strcat("models/", kind, tier, ".glb");
+};
+
 // Body armor model for a tier: Padded = <piece>0, the others <piece>_<tier> (dev/tools/tiers/make_tiers.py)
 string(string itemname, string piece, string sfx) Gear_TierModel =
 {
@@ -251,6 +268,23 @@ string(string capename) Cape_Model =
 {
 	if (capename == "Tattered Cape")
 		return "models/cape0.glb";
+	// dev/tools/cloth/make_capes.py: same cloth bones as cape0
+	if (capename == "Wool Cape")
+		return "models/cape_wool.glb";
+	if (capename == "Wolf Pelt Cape")
+		return "models/cape_wolfpelt.glb";
+	if (capename == "Spidersilk Cape")
+		return "models/cape_spidersilk.glb";
+	if (capename == "Drowned Cape")
+		return "models/cape_drowned.glb";
+	if (capename == "Knight Cape")
+		return "models/cape_knight.glb";
+	if (capename == "Frostweave Cape")
+		return "models/cape_frostweave.glb";
+	if (capename == "Gravelord Cape")
+		return "models/cape_gravelord.glb";
+	if (capename == "Sunfire Cape")
+		return "models/cape_sunfire.glb";
 	return "";
 };
 

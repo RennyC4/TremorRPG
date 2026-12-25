@@ -148,14 +148,14 @@ void() Doll_ObjectDraw =
 		}
 		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword")
 		{
-			setmodel(doll.weapon_vfx, "models/sword1.glb");
+			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "sword", "models/sword1.glb"));
 			matched = TRUE;
 		}
 
 		// Daggers
 		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger")
 		{
-			setmodel(doll.weapon_vfx, "models/dagger0.glb");
+			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "dagger", "models/dagger0.glb"));
 			matched = TRUE;
 		}
 
@@ -226,14 +226,14 @@ void() Doll_ObjectDraw =
 		}
 		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield")
 		{
-			setmodel(doll.offhand_vfx, "models/shield1.glb");
+			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "shield", "models/shield1.glb"));
 			matched = TRUE;
 		}
 
 		// Bows
 		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow")
 		{
-			setmodel(doll.offhand_vfx, "models/bow0.glb");
+			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "bow", "models/bow0.glb"));
 			matched = TRUE;
 		}
 

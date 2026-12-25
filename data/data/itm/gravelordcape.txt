@@ -1,0 +1,10 @@
+
+price=1900
+name=Gravelord Cape
+armor=9
+required_level=32
+description=^2Gravelord Cape^7
+description=Black burial cloth sewn with the ribs of its last owner.
+description=^5Armor Power:^7 9
+description=
+description=^6Required Level:^7 32

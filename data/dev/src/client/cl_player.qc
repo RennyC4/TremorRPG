@@ -325,11 +325,11 @@ void() Skeleton_ObjectDraw =
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
 				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword")
-					setmodel(self.weapon_vfx, "models/sword1.glb");
+					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "sword", "models/sword1.glb"));
 
 				// Daggers
 				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger")
-					setmodel(self.weapon_vfx, "models/dagger0.glb");
+					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "dagger", "models/dagger0.glb"));
 
 				// Clubs
 				if (self.main_hand == "Wood Club")
@@ -464,11 +464,11 @@ void() Skeleton_ObjectDraw =
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
 				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield")
-					setmodel(self.offhand_vfx, "models/shield1.glb");
+					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "shield", "models/shield1.glb"));
 
 				// Bows
 				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow")
-					setmodel(self.offhand_vfx, "models/bow0.glb");
+					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "bow", "models/bow0.glb"));
 			}
 			else
 				setmodel(self.offhand_vfx, __NULL__);

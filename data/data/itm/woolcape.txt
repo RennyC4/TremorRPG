@@ -1,0 +1,10 @@
+
+price=60
+name=Wool Cape
+armor=2
+required_level=5
+description=^2Wool Cape^7
+description=Thick green wool with a stitched leather border.
+description=^5Armor Power:^7 2
+description=
+description=^6Required Level:^7 5

@@ -432,7 +432,8 @@ def cape_texture(w=512, h=1024, seed=7):
     return Image.fromarray(out, 'RGBA')
 
 
-def build_cape(body_path, dst, tex_preview=None, seed=11):
+def build_cape(body_path, dst, tex_preview=None, seed=11, tex=None, name='TatteredCape', length=None):
+    """tex / name / length: other capes on the same bones (make_capes.py); the defaults are the Tattered Cape."""
     jb, _ = glb_load(body_path)
     G = node_globals(jb)
     names = {n.get('name'): i for i, n in enumerate(jb['nodes'])}
@@ -447,11 +448,12 @@ def build_cape(body_path, dst, tex_preview=None, seed=11):
 
     # mesh: every column has its own length, so the bottom edge is ragged
     mu = np.linspace(-1, 1, MESH_U)
-    length = np.ones(MESH_U)
-    for i in range(MESH_U):
-        length[i] = 1 - (0.05 + 0.11 * rng.random()) * (1 if i % 2 else 0.35)
-    length[0] = min(length[0], 0.9)
-    length[-1] = min(length[-1], 0.88)
+    if length is None:
+        length = np.ones(MESH_U)
+        for i in range(MESH_U):
+            length[i] = 1 - (0.05 + 0.11 * rng.random()) * (1 if i % 2 else 0.35)
+        length[0] = min(length[0], 0.9)
+        length[-1] = min(length[-1], 0.88)
     verts, uvs, js, ws = [], [], [], []
     for r in range(MESH_V):
         for c in range(MESH_U):
@@ -493,12 +495,13 @@ def build_cape(body_path, dst, tex_preview=None, seed=11):
         for c in range(CAPE_COLS):
             bones.append(('Cloth_%d_%d' % (r, c), part[r, c]))
 
-    tex = cape_texture()
+    if tex is None:
+        tex = cape_texture()
     if tex_preview:
         tex.save(tex_preview)
     buf = io.BytesIO()
     tex.save(buf, 'PNG', optimize=True)
-    mat = {'name': 'TatteredCape', 'doubleSided': True, 'alphaMode': 'MASK', 'alphaCutoff': 0.5,
+    mat = {'name': name, 'doubleSided': True, 'alphaMode': 'MASK', 'alphaCutoff': 0.5,
            'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': 0.95}}
     write_skinned(dst, V.astype(np.float32), Nm.astype(np.float32), np.array(uvs, np.float32), F,
                   np.array(js, np.uint8), np.array(ws, np.float32), bones, mat, [(buf.getvalue(), 'image/png')])

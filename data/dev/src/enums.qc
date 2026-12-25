@@ -701,7 +701,7 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves")
 		return EQUIP_GREAVES;
 
-	if (itemname == "Tattered Cape")
+	if (itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape")
 		return EQUIP_CAPE;
 
 	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots")

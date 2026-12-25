@@ -1,4 +1,4 @@
-38
+39
 Short Sword
 200
 Health Potion
@@ -75,3 +75,5 @@ Iron Helmet
 675
 Mithril Helmet
 5040
+Wool Cape
+180

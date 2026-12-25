@@ -162,6 +162,20 @@ void() CSQC_Precache =
 	precache_model("models/lantern.glb");
 	precache_model("models/treasure_chest_empty.glb"); // looted chest variant, swapped in CSQC_Ent_Update
 	precache_model("models/sword0.glb");
+	precache_model("models/sword_iron.glb");
+	precache_model("models/sword_steel.glb");
+	precache_model("models/sword_mithril.glb");
+	precache_model("models/sword_sunstone.glb");
+	precache_model("models/dagger_iron.glb");
+	precache_model("models/dagger_steel.glb");
+	precache_model("models/dagger_mithril.glb");
+	precache_model("models/dagger_sunstone.glb");
+	precache_model("models/shield_iron.glb");
+	precache_model("models/shield_steel.glb");
+	precache_model("models/shield_mithril.glb");
+	precache_model("models/shield_sunstone.glb");
+	precache_model("models/bow_mithril.glb");
+	precache_model("models/bow_sunstone.glb");
 	precache_model("models/sword1.glb");
 	precache_model("models/dagger0.glb");
 	precache_model("models/armor_iron.glb");
@@ -234,6 +248,14 @@ void() CSQC_Precache =
 	precache_model("models/walltorch1.glb");
 	precache_model("models/walltorch2.glb");
 	precache_model("models/cape0.glb"); // Tattered Cape (cl_cloth.qc)
+	precache_model("models/cape_wool.glb");
+	precache_model("models/cape_wolfpelt.glb");
+	precache_model("models/cape_spidersilk.glb");
+	precache_model("models/cape_drowned.glb");
+	precache_model("models/cape_knight.glb");
+	precache_model("models/cape_frostweave.glb");
+	precache_model("models/cape_gravelord.glb");
+	precache_model("models/cape_sunfire.glb");
 
 	precache_sound ("ambience/fountain.wav");
 	precache_sound("bonfire1.wav");

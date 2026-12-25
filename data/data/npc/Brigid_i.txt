@@ -1,4 +1,4 @@
-10
+11
 Health Potion
 60
 Mana Potion
@@ -19,3 +19,5 @@ Scrap Arrow
 10
 Mithril Helmet
 5040
+Frostweave Cape
+3750

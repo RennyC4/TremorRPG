@@ -1,0 +1,10 @@
+
+price=600
+name=Knight Cape
+armor=6
+required_level=22
+description=^2Knight Cape^7
+description=Royal blue, edged in gold, bearing a four-pointed star.
+description=^5Armor Power:^7 6
+description=
+description=^6Required Level:^7 22

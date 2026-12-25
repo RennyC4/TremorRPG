@@ -1,0 +1,10 @@
+
+price=340
+name=Drowned Cape
+armor=5
+required_level=16
+description=^2Drowned Cape^7
+description=Scaled and barnacled, it never quite dries.
+description=^5Armor Power:^7 5
+description=
+description=^6Required Level:^7 16

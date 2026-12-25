@@ -1,4 +1,4 @@
-11
+12
 Health Potion
 60
 Mana Potion
@@ -21,3 +21,5 @@ Mithril Ore
 150
 Steel Helmet
 2025
+Knight Cape
+1690

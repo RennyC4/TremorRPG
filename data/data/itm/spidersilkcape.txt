@@ -1,0 +1,10 @@
+
+price=300
+name=Spidersilk Cape
+armor=4
+required_level=14
+description=^2Spidersilk Cape^7
+description=Pale silk that clings to the fingers. Something wove it.
+description=^5Armor Power:^7 4
+description=
+description=^6Required Level:^7 14

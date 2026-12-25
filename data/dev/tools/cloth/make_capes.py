@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""The capes past the Tattered Cape. Same mesh layout, cloth bones and weights as cape0.glb (make_cloth.py), so
+cl_cloth.qc simulates them unchanged; each has its own texture, cut and hem.
+Run: python3 make_capes.py <models dir (has player_m.glb)> <icons dir>     (needs numpy, Pillow)"""
+import math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'icons')]
+import make_cloth as mc
+import make_icons as mi
+
+W, H = 512, 1024
+ASPECT = 0.86                      # a texture pixel is wider than tall on the cape: narrows round shapes to match
+YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
+U = XX / W * 2 - 1
+VV = YY / H
+
+def noise(rng, sx, sy, octaves=4):
+    acc, amp, tot = np.zeros((H, W), np.float32), 1.0, 0
+    for o in range(octaves):
+        g = rng.random((max(2, int(H / sy * 2 ** o)), max(2, int(W / sx * 2 ** o)))).astype(np.float32)
+        acc += np.asarray(Image.fromarray((g * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255 * amp
+        tot += amp
+        amp *= .5
+    return acc / tot
+
+def cloth(rng, top, bottom=None, folds=.12, power=1.0):
+    """Woven cloth, optionally graded from one colour at the collar to another at the hem."""
+    top = np.array(top, np.float32)
+    bottom = top if bottom is None else np.array(bottom, np.float32)
+    t = (VV ** power)[..., None]
+    col = top * (1 - t) + bottom * t
+    n1, n2 = noise(rng, 110, 160), noise(rng, 26, 26, 3)
+    col = col * (.82 + .36 * n1[..., None]) * (.92 + .16 * n2[..., None])
+    col *= (.95 + .05 * np.sin(XX * 1.9) * np.sin(YY * 1.9))[..., None]
+    return col * (1 - folds / 2 + folds * np.sin(XX / W * math.pi * 7 + n1 * 2))[..., None]
+
+class Art:
+    """A mask drawn at 2x and laid over the cloth with a little shading, so it reads as embroidery."""
+    def __init__(self):
+        self.im = Image.new('L', (W * 2, H * 2), 0)
+        self.d = ImageDraw.Draw(self.im)
+    def poly(self, pts): self.d.polygon([(x * 2, y * 2) for x, y in pts], fill=255)
+    def line(self, pts, w): self.d.line([(x * 2, y * 2) for x, y in pts], fill=255, width=int(w * 2), joint='curve')
+    def disc(self, x, y, r, fill=255): self.d.ellipse([(x - r * ASPECT) * 2, (y - r) * 2, (x + r * ASPECT) * 2, (y + r) * 2], fill=fill)
+    def on(self, col, colour, thread=.12, shadow=.45):
+        m = np.asarray(self.im.resize((W, H), Image.LANCZOS), np.float32)[..., None] / 255
+        sh = np.asarray(Image.fromarray((m[..., 0] * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4)), np.float32)[..., None] / 255
+        col = col * (1 - shadow * sh * (1 - m))
+        t = (1 - thread / 2 + thread * np.sin((XX + YY) * 1.4))[..., None]
+        return col * (1 - m) + np.array(colour, np.float32) * t * m
+
+def polar(cx, cy, r, deg):
+    a = math.radians(deg)
+    return cx + math.sin(a) * r * ASPECT, cy - math.cos(a) * r
+
+def star(art, cx, cy, spec, inner):
+    """spec: list of (degrees, length); pointed rays joined at the inner radius."""
+    pts = []
+    spec = sorted(spec)
+    for i, (deg, r) in enumerate(spec):
+        nxt = spec[(i + 1) % len(spec)][0] + (360 if i == len(spec) - 1 else 0)
+        pts += [polar(cx, cy, r, deg), polar(cx, cy, inner, (deg + nxt) / 2)]
+    art.poly(pts)
+
+def hem_line(f, n=129):
+    x = np.linspace(0, W, n)
+    return np.interp(np.arange(W), x, [f(q / W * 2 - 1) for q in x])
+
+def finish(col, hem, holes=None, border=None, collar=.62):
+    """Cut the hem (pixel height per column), trim it with an optional border (colour, width), shade the collar."""
+    d = np.minimum(hem[None, :] - YY, np.minimum(XX, W - 1 - XX) * 1.1)      # distance in from the cut edge
+    if border:
+        for colour, a, b in border:
+            m = ((d >= a) & (d < b))[..., None]
+            t = (.90 + .14 * np.sin((XX + YY) * .9))[..., None]
+            col = np.where(m, np.array(colour, np.float32) * t, col)
+    col = col * (.72 + .28 * np.clip(d / 5, 0, 1))[..., None]
+    band = YY < 46
+    col = np.where(band[..., None], col * collar, col)
+    col[42:46] *= .6
+    alpha = (YY < hem[None, :]).astype(np.float32)
+    if holes is not None:
+        alpha = alpha * holes
+    alpha[:60] = 1
+    return Image.fromarray(np.dstack([np.clip(col, 0, 255), alpha * 255]).astype(np.uint8), 'RGBA')
+
+rounded = lambda drop=70, base=1018: hem_line(lambda u: base - drop * abs(u) ** 5)
+
+def wool():
+    rng = np.random.default_rng(1)
+    col = cloth(rng, (84, 104, 62), (70, 88, 52), .16)
+    img = finish(col, rounded(80), border=[((112, 84, 52), 0, 26), ((176, 146, 92), 30, 34)])
+    d = ImageDraw.Draw(img)
+    for y in range(70, 930, 22):                                # running stitch down both sides
+        for x in (13, W - 13):
+            d.line([(x, y), (x, y + 11)], fill=(206, 184, 136, 255), width=3)
+    return img
+
+def wolf():
+    rng = np.random.default_rng(2)
+    fur = noise(rng, 5, 60, 3)
+    tuft = noise(rng, 34, 80, 3)
+    base = np.array((128, 124, 120), np.float32) * (.45 + 1.0 * fur[..., None]) * (.70 + .55 * tuft[..., None])
+    spine = np.exp(-(U / .24) ** 2)[..., None]                  # dark saddle, pale flanks
+    col = base * (1 - .52 * spine) * (1 + .38 * np.abs(U)[..., None] ** 2)
+    col *= np.array([1.04, 1.0, .95])
+    rows = (YY + tuft * 90) % 118                               # overlapping layers of fur
+    col *= (.72 + .28 * np.clip(rows / 40, 0, 1))[..., None]
+    spikes = rng.random(65) * 62
+    j = np.interp(np.arange(W), np.linspace(0, W, 65), spikes)
+    hem = hem_line(lambda u: 1012 - 130 * abs(u) ** 2.4 + 0) - j
+    img = finish(col, hem, collar=1.0)
+    a = np.asarray(img).copy()
+    mane = np.clip((150 + tuft * 60 - YY) / 40, 0, 1)[..., None]  # thick pale ruff at the neck
+    a[..., :3] = np.clip(a[..., :3] * (1 - mane) + np.array((196, 188, 176)) * (.45 + .95 * fur[..., None]) * mane, 0, 255)
+    return Image.fromarray(a, 'RGBA')
+
+def spidersilk():
+    rng = np.random.default_rng(3)
+    col = cloth(rng, (150, 144, 164), (112, 104, 134), .14)
+    web = Art()
+    cx, cy = W / 2, 330
+    spokes = [i * 360 / 14 for i in range(14)]
+    for a in spokes:
+        web.line([(cx, cy), polar(cx, cy, 900, a)], 2.6)
+    for k in range(1, 15):
+        r = 26 * k ** 1.22
+        for i, a in enumerate(spokes):                         # threads sag between the spokes
+            b = a + 360 / 14
+            web.line([polar(cx, cy, r * (1 - .13 * math.sin(math.pi * t)), a + (b - a) * t) for t in np.linspace(0, 1, 7)], 2.2)
+    col = web.on(col, (240, 238, 250), shadow=.5)
+    s = Art()                                                   # the weaver herself
+    s.disc(cx, cy + 14, 24); s.disc(cx, cy - 18, 13)
+    for sx in (1, -1):
+        for y0, x1, y1, x2, y2 in ((-10, 34, -52, 46, -88), (-2, 46, -26, 70, -34), (6, 46, 22, 66, 52), (12, 34, 48, 40, 92)):
+            s.line([(cx + sx * 8, cy + y0), (cx + sx * x1, cy + y1), (cx + sx * x2, cy + y2)], 5)
+    col = s.on(col, (44, 32, 58))
+    hem = hem_line(lambda u: 1016 - 58 * abs(math.sin((u + 1) * math.pi * 3.5)) ** .6 * 1.0 - 40 * abs(u) ** 4)
+    return finish(col, hem, border=[((226, 222, 240), 0, 9)])
+
+def drowned():
+    rng = np.random.default_rng(4)
+    col = cloth(rng, (32, 92, 98), (18, 50, 62), .16)
+    n = noise(rng, 60, 60)
+    r = 32                                                      # fish scales, fading in toward the hem
+    row = np.floor(YY / (r * .62))
+    best = np.zeros((H, W), np.float32)
+    for k in (0, 1):
+        ry = (row - k) * r * .62
+        cxs = (np.floor((XX - (((row - k) % 2) * r / 2)) / r) + .5) * r + ((row - k) % 2) * r / 2
+        dist = np.hypot((XX - cxs) / .92, YY - ry)
+        best = np.where((best == 0) & (dist < r * .66), dist / (r * .66), best)
+    fade = np.clip((VV - .16) / .4, 0, 1) * .85
+    col *= (1 - fade * .42 + fade * .95 * (1 - best) ** 1.0 * (best > 0))[..., None]
+    col += (np.array([70, 140, 120], np.float32) * (fade * np.clip(n - .55, 0, 1) * 1.6)[..., None])
+    weed = np.clip(VV * 1.1 - .35 + (noise(rng, 22, 120, 3) - .5) * 1.5, 0, 1)[..., None]   # weed climbing from the hem
+    col = col * (1 - .55 * weed) + np.array((52, 78, 38), np.float32) * (.55 * weed) * (.6 + .8 * n[..., None])
+    strands = np.interp(np.arange(W), np.linspace(0, W, 33), rng.random(33) * 170 * (np.arange(33) % 2) + rng.random(33) * 26)
+    hem = np.full(W, 1016.0) - strands
+    img = finish(col, hem, border=[((150, 162, 118), 0, 6)])
+    d = ImageDraw.Draw(img)
+    for _ in range(46):                                         # barnacles
+        x, y = rng.random() * W, 120 + rng.beta(2.4, 1.3) * 780
+        q = 3 + rng.random() * 6
+        if img.getpixel((int(x), int(y)))[3]:
+            d.ellipse([x - q, y - q, x + q, y + q], fill=(196, 190, 168, 255), outline=(70, 74, 66, 255))
+            d.ellipse([x - q * .4, y - q * .4, x + q * .4, y + q * .4], fill=(50, 54, 50, 255))
+    return img
+
+def knight():
+    rng = np.random.default_rng(5)
+    col = cloth(rng, (34, 60, 142), (26, 44, 108), .16)
+    e = Art()                                                   # the steel shield's star
+    star(e, W / 2, 400, [(0, 190), (90, 150), (180, 290), (270, 150)], 34)
+    star(e, W / 2, 400, [(45, 96), (135, 96), (225, 96), (315, 96)], 40)
+    col = e.on(col, (220, 180, 92))
+    c = Art(); c.disc(W / 2, 400, 40)
+    col = c.on(col, (150, 166, 190))
+    c = Art(); c.disc(W / 2, 400, 24)
+    col = c.on(col, (58, 104, 210))
+    return finish(col, rounded(60), border=[((214, 174, 86), 0, 20), ((22, 34, 84), 20, 26), ((214, 174, 86), 26, 31)])
+
+def frostweave():
+    rng = np.random.default_rng(6)
+    col = cloth(rng, (92, 142, 196), (212, 232, 246), .12, 1.3)
+    f = Art()
+    cx, cy = W / 2, 390
+    for k in range(6):
+        a = k * 60
+        f.line([(cx, cy), polar(cx, cy, 176, a)], 9)
+        for r, l in ((62, 34), (102, 48), (142, 30)):
+            for s in (1, -1):
+                x, y = polar(cx, cy, r, a)
+                dx, dy = polar(0, 0, l, a + s * 55)
+                f.line([(x, y), (x + dx, y + dy)], 6.5)
+    star(f, cx, cy, [(30 + 60 * k, 50) for k in range(6)], 22)
+    for _ in range(80):
+        f.disc(rng.random() * W, 90 + rng.random() * 820, 1.5 + rng.random() * 3)
+    col = f.on(col, (246, 252, 255), shadow=.55)
+    def ice(u):                                                 # icicle hem
+        p = (u + 1) * 4.5
+        return 1018 - 105 * (1 - abs((p % 1) * 2 - 1)) ** .8 * (.7 + .3 * math.cos(math.floor(p) * 2.1)) - 24 * abs(u) ** 4
+    return finish(col, hem_line(ice, 257), border=[((236, 246, 252), 0, 9), ((74, 128, 182), 9, 13), ((206, 228, 244), 13, 17)])
+
+def gravelord():
+    rng = np.random.default_rng(7)
+    col = cloth(rng, (50, 46, 56), (26, 22, 32), .22)
+    b = Art()
+    cx = W / 2
+    for k in range(13):                                         # spine and ribs down the back
+        y = 116 + k * 50
+        w = 15 - k * .35
+        b.poly([(cx - w, y), (cx - w * .55, y + 13), (cx - w, y + 34), (cx, y + 41), (cx + w, y + 34), (cx + w * .55, y + 13), (cx + w, y), (cx, y - 6)])
+    for k in range(7):
+        y, l = 150 + k * 50, [128, 156, 170, 172, 160, 134, 96][k]
+        for s in (1, -1):
+            t = np.linspace(0, 1, 18)
+            pts = [(cx + s * (15 + l * math.sin(q * 2.1) / math.sin(1.571) * .92), y + 92 * q ** 1.7 - 16 * math.sin(q * math.pi)) for q in t]
+            for i in range(17):
+                b.line(pts[i:i + 2], 11 * (1 - .72 * t[i]))
+    col = b.on(col, (206, 198, 174), shadow=.7)
+    glow = np.clip((VV - .62) / .38, 0, 1)[..., None] * noise(rng, 40, 130, 3)[..., None]
+    col += np.array((44, 96, 74), np.float32) * glow * 1.1       # grave-light at the hem
+    tears = np.interp(np.arange(W), np.linspace(0, W, 25), rng.random(25) * 190 * (np.arange(25) % 2) + rng.random(25) * 30)
+    return finish(col, 1016 - tears, border=[((92, 86, 100), 0, 5)])
+
+def sunfire():
+    rng = np.random.default_rng(8)
+    col = cloth(rng, (136, 24, 22), (206, 78, 22), .14, 1.6)
+    for colour, height, n, seed in (((236, 128, 30), 300, 9, 1), ((250, 186, 62), 200, 11, 2), ((255, 232, 150), 110, 13, 3)):
+        a, r = Art(), np.random.default_rng(80 + seed)          # flames climbing from the hem
+        for i in range(n):
+            x = (i + .5) / n * W + (r.random() - .5) * 16
+            h, w, lean = height * (.62 + .5 * r.random()), W / n * .72, (r.random() - .5) * 44
+            left = [(x - w * (1 - t) ** .75 * (1 + .30 * math.sin(t * 5)) + lean * t ** 2, H - h * t) for t in np.linspace(0, 1, 16)]
+            right = [(x + w * (1 - t) ** .75 * (1 - .30 * math.sin(t * 5)) + lean * t ** 2, H - h * t) for t in np.linspace(1, 0, 16)]
+            a.poly(left + right)
+        col = a.on(col, colour, shadow=.12)
+    s = Art()                                                   # the sunstone shield's sun
+    star(s, W / 2, 330, [(i * 22.5, 158 if i % 2 == 0 else 108) for i in range(16)], 72)
+    col = s.on(col, (244, 196, 92))
+    for r, c in ((66, (150, 34, 20)), (56, (250, 206, 104)), (30, (255, 140, 36))):
+        a = Art(); a.disc(W / 2, 330, r)
+        col = a.on(col, c, shadow=.2)
+    hem = hem_line(lambda u: 1020 - 78 * abs(math.sin((u + 1) * math.pi * 2.5)) ** 1.5 - 26 * abs(u) ** 4, 257)
+    return finish(col, hem, border=[((246, 200, 96), 0, 13)])
+
+CAPES = {'wool': (wool, 'WoolCape'), 'wolfpelt': (wolf, 'WolfPeltCape'), 'spidersilk': (spidersilk, 'SpidersilkCape'),
+         'drowned': (drowned, 'DrownedCape'), 'knight': (knight, 'KnightCape'), 'frostweave': (frostweave, 'FrostweaveCape'),
+         'gravelord': (gravelord, 'GravelordCape'), 'sunfire': (sunfire, 'SunfireCape')}
+
+def icon(tex, path):
+    """The cape's own texture hung on the Tattered Cape icon's silhouette."""
+    S = mi.S
+    t = np.asarray(tex.resize((256, 512), Image.LANCZOS), np.float32)
+    out = np.zeros((S, S, 4), np.uint8)
+    for y in range(34, 234):
+        v = (y - 34) / 200
+        half = 34 + 52 * min(1, v * 1.35) ** .7
+        x = np.arange(S)
+        u = (x - 128) / half
+        ok = np.abs(u) < 1
+        px = t[min(511, int(v * 511)), np.clip(((u[ok] + 1) / 2 * 255).astype(int), 0, 255)]
+        fold = 1.10 + .16 * np.cos(u[ok] * math.pi * 3) - .22 * np.abs(u[ok]) ** 3
+        out[y, x[ok], :3] = np.clip(px[:, :3] * fold[:, None], 0, 255)
+        out[y, x[ok], 3] = np.where(px[:, 3] > 127, 255, 0)
+    body = Image.fromarray(out, 'RGBA')
+    edge = body.split()[3].filter(ImageFilter.MaxFilter(9))
+    img = mi.new()
+    img.paste(Image.new('RGBA', (S, S), mi.OUTLINE), (0, 0), edge)
+    img.alpha_composite(body)
+    d = ImageDraw.Draw(img)
+    avg = tuple(int(c * .7) for c in t[20:60, 60:196, :3].mean((0, 1))) + (255,)
+    d.rounded_rectangle([88, 26, 168, 46], 8, fill=avg, outline=mi.OUTLINE, width=5)
+    d.ellipse([118, 26, 138, 46], fill=(196, 168, 92, 255), outline=mi.OUTLINE, width=4)
+    mi.finish(mi.drop_shadow(img), path)
+
+if __name__ == '__main__':
+    models, icons = sys.argv[1], sys.argv[2]
+    for key, (make, name) in CAPES.items():
+        tex = make()
+        mc.build_cape(os.path.join(models, 'player_m.glb'), os.path.join(models, f'cape_{key}.glb'), tex=tex, name=name,
+                      length=np.ones(mc.MESH_U))                 # the hem is cut by the texture's alpha
+        icon(tex, os.path.join(icons, f'item_{name.lower()}.png'))

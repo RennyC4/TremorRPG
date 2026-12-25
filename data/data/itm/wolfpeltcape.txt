@@ -1,0 +1,10 @@
+
+price=160
+name=Wolf Pelt Cape
+armor=3
+required_level=10
+description=^2Wolf Pelt Cape^7
+description=A grey wolf hide, still thick with winter fur.
+description=^5Armor Power:^7 3
+description=
+description=^6Required Level:^7 10
