@@ -6,7 +6,7 @@ H=None
 def terr(x,y):
     global H
     if H is None:
-        a=np.asarray(Image.open(TEX+'tremor_grass_height.png').convert('RGB')).astype(float); H=(a[...,0]*256+a[...,1])/8-4096
+        a=np.asarray(Image.open(TEX+'tremor_grass_height.png').convert('RGB')).astype(float); H=(a[...,0]*256+a[...,1])/8-2048
     u=(x+32768)/64;v=(y+32768)/64;i=int(u);j=int(v);fu=u-i;fv=v-j
     i=min(max(i,0),H.shape[1]-2);j=min(max(j,0),H.shape[0]-2)
     return (H[j,i]*(1-fu)+H[j,i+1]*fu)*(1-fv)+(H[j+1,i]*(1-fu)+H[j+1,i+1]*fu)*fv

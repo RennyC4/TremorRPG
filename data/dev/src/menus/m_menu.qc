@@ -277,6 +277,32 @@ void(vector pos, vector size) settings_grassdistance =
 		localcmd(sprintf("seta tremor_grass_distance %.0f\n", now));
 };
 
+// Draw Distance: tremor_draw_distance (client/cl_main.qc), how far terrain and buildings are drawn, 4096 .. 16384 in
+// steps of 1024. The fog hides almost everything past ~6000, so what changes is the far mountains' silhouettes.
+// 16384 is _drawdist in maps/world.hmp, more can't be drawn. Applies at once, saved with seta.
+// The default must match cl_main.qc and default.cfg.
+var float autocvar_tremor_draw_distance = 10240;
+void(vector pos, vector size) settings_drawdistance =
+{
+	float old = autocvar_tremor_draw_distance;
+	cvar_slider(pos, size, [4096, 16384, 12], "tremor_draw_distance", "Draw Distance", "%.0f");
+	float now = cvar("tremor_draw_distance");
+	if (now != old)
+		localcmd(sprintf("seta tremor_draw_distance %.0f\n", now));
+};
+
+// Render Scale: r_renderscale (engine cvar), 0.25 .. 1 in steps of 0.05: the 3D view is drawn at this share of the
+// window's resolution and stretched, the HUD stays sharp. Not above 1: that breaks the god rays and other screen
+// effects (default.cfg). Saved with seta.
+void(vector pos, vector size) settings_renderscale =
+{
+	float old = cvar("r_renderscale");
+	cvar_slider(pos, size, [0.25, 1, 15], "r_renderscale", "Render Scale", "%.2f");
+	float now = cvar("r_renderscale");
+	if (now != old)
+		localcmd(sprintf("seta r_renderscale %.2f\n", now));
+};
+
 // Framerate: cl_maxfps (the engine's client frame rate cap), 30 .. 165 in steps of 1.
 // The slider's step count is the number of intervals, so [30, 165, 135] = 1 fps per notch.
 // cl_maxfps is an engine cvar that always exists, so it is read with cvar() and no autocvar default is declared
@@ -914,16 +940,16 @@ void() settings_menu =
 	float ypos = 24;
 	float width = size_x * 0.5 - 8 * 2;
 
-	settings_slider_seta([xpos, ypos], [width, 28], [0, 1], "volume", "Volume", "%.2f");
-	ypos += 27;
-	settings_slider_seta([xpos, ypos], [width, 28], [0, 1], "musicvolume", "Music Volume", "%.2f");
+	// side by side, to leave a row for Render Scale
+	settings_slider_seta([xpos, ypos], [width / 2 - 5, 28], [0, 1], "volume", "Volume", "%.2f");
+	settings_slider_seta([xpos + width / 2 + 5, ypos], [width / 2 - 5, 28], [0, 1], "musicvolume", "Music", "%.2f");
 	ypos += 27;
 
 	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Video", MENU_TEXT_1, 1, 0);
 	ypos += 14;
-	my_button("fs_btn", [xpos, ypos], [width, 18], "Fullscreen") ? localcmd("vid_fullscreen 2; vid_restart\n") : 0;
-	ypos += 19;
-	my_button("wn_btn", [xpos, ypos], [width, 18], "Windowed (resizable)") ? localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n") : 0;
+	// side by side, to leave a row for Draw Distance
+	my_button("fs_btn", [xpos, ypos], [width / 2 - 1, 18], "Fullscreen") ? localcmd("vid_fullscreen 2; vid_restart\n") : 0;
+	my_button("wn_btn", [xpos + width / 2 + 1, ypos], [width / 2 - 1, 18], "Windowed") ? localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n") : 0;
 	ypos += 19;
 	my_button("tf_btn", [xpos, ypos], [width / 2, 18], "Texture Filtering") ? settings_texturefilter() : 0;
 
@@ -966,10 +992,16 @@ void() settings_menu =
 	else
 		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
 
-	ypos += 20;
+	ypos += 19;
 	settings_grassdistance([xpos, ypos], [width, 28]);
 
-	ypos += 27;
+	ypos += 25;
+	settings_drawdistance([xpos, ypos], [width, 28]);
+
+	ypos += 25;
+	settings_renderscale([xpos, ypos], [width, 28]);
+
+	ypos += 25;
 	settings_framerate([xpos, ypos], [width, 28]);
 
 	ypos = 24;

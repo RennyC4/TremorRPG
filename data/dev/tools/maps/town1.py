@@ -157,13 +157,17 @@ def town():
         B(a,b,z0-2,z0+22,8)
     for a in((1,608,-1,-1120,-360,8,272),(1,608,-1,264,1020,8,272),(0,1024,-1,-1020,150,8,272),(0,-1024,1,-1020,-4,8,272)): pass
     # ivy, bushes
-    for x,y,z,w_,h,a in((-1405,500,320,170,250,-90),(-1405,100,330,130,200,-90),(1100,893,330,150,230,0),(-620,893,335,140,200,0),(-1330,893,340,180,280,0),(-100,-835,250,120,190,0),(120,-835,300,150,240,0),(-772,-650,300,140,240,-90),(-772,-300,260,110,190,-90),(-480,-189,330,130,240,180),(120,-189,300,120,210,180),(700,-221,240,100,170,180)): ivy(m,x,y,z,w_,h,a,2.)
-    for x,y,q in((-560,440,30),(-548,-90,26),(110,-96,28),(96,300,30),(-1340,-0+60,34),(-1100,300,28),(-700,560,30),(-1360,840,40),(-900,560,26),(60,840,34),(-420,850,36),(140,860,30),(-330,-150,26),(860,-200,28),(-900,-90,28),(-1340,560,32)): bush(m,x,y,2,q,cards=4)
+    # Vines: x y = a point on the wall's face, z = where the wall ends (they hang from the top, or from the eaves), a = the way the
+    # wall faces (0 -y, 90 +x, 180 +y, -90 -x). Every spot was checked against the brushes: flat solid wall behind all of the
+    # card, nothing in front of it. (2026-12-25: four hung in the air before, and two were inside walls.)
+    for x,y,z,w_,h,a in((-1408,500,344,170,250,90),(-1408,100,344,130,200,90),(-1280,896,344,180,270,0),(-1024,-300,271,110,180,90),(-800,749,372,120,205,-90),(-100,-832,508,120,250,0),(120,-832,508,150,320,0),(-768,-735,508,110,270,-90)): ivy(m,x,y,z,w_,h,a,.9)
+    for x,y,q in((-536,405,28),(-548,-90,26),(110,-96,28),(96,300,30),(-1340,-0+60,34),(-1100,300,28),(-700,560,30),(-1360,840,40),(-1010,290,26),(60,840,34),(-330,560,32),(140,860,30),(-330,-150,26),(860,-200,28),(-900,-90,28),(-1340,560,32)): bush(m,x,y,2,q,cards=4)
     # fountain: the old block becomes a plinth with a carved basin and finial
     m.group(); fx,fy=-224,160; m.cyl(fx,fy,30,52,30,26,12,'tr_marble',.6); m.cyl(fx,fy,52,96,15,11,12,'tr_marble',.6); m.cyl(fx,fy,96,112,12,44,16,'tr_marble',.6); m.tube(fx,fy,112,119,48,40,16,'tr_marble',.6)
     m.cyl(fx,fy,112,136,9,7,10,'tr_marble',.5); m.cyl(fx,fy,136,146,7,20,12,'tr_marble',.5); m.group('worldspawn') if 0 else None; m.cyl(fx,fy,112,115,40,40,16,'*swater4',1.); m.rock((fx,fy,152),7,'tr_marble',.4,14,(1,1,1.3),.05)
     # market
-    m.group(); stall(m,-660,330,-90,'tr_awnr'); stall(m,-660,20-60,-90,'tr_awnb') if 0 else None; stall(m,250,190-250,180,'tr_awnb') if 0 else None; stall(m,-640,470,-60,'tr_awnb'); stall(m,-40,640,150,'tr_clothr') if 0 else None
+    # d=110: 64 units between the counter and the shelf, so a vendor (32 wide) fits and can step out at the side
+    m.group(); stall(m,-635,330,-90,'tr_awnr',d=110,deck=3); stall(m,-660,20-60,-90,'tr_awnb') if 0 else None; stall(m,250,190-250,180,'tr_awnb') if 0 else None; stall(m,-612,497,-60,'tr_awnb',d=110,deck=5); stall(m,-40,640,150,'tr_clothr') if 0 else None
     pots(m,-700,262,10,3); pots(m,210,330,8,3); pots(m,300,-190,8,3); pots(m,-870,-60,8,2)
     # street lamps (baked light only)
     for x,y in((70,860),(-70-20,-930),(-700,-176),(560,-176),(955,560),(-895,-480),(945,-900)): lamp(m,x,y,z=10,style=0,dl=False)

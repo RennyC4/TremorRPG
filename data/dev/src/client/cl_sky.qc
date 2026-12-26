@@ -217,7 +217,9 @@ void() SkyOrb_Update =
 	{
 		skyorb_next_check = cltime + 1;
 		a = cvar("gl_maxdist");
-		if (a > 0)
+		if (DrawDistance() > 0)
+			skyorb_dist = max(SKYORB_DIST_MIN, min(DrawDistance() * 0.98, SKYORB_DIST)); // Settings, Draw Distance (cl_customdefs.qc)
+		else if (a > 0)
 			skyorb_dist = bound(SKYORB_DIST_MIN, a * 0.9, SKYORB_DIST);
 		else
 			skyorb_dist = SKYORB_DIST;

@@ -1113,6 +1113,42 @@ entity() Player_FindBonfireUse =
 	return best;
 };
 
+// An NPC you're facing within arm's reach whatever the camera's pitch, e.g. a merchant behind a stall's counter (the use trace
+// hits the counter when you look down a little). Only used when the trace found nothing usable. World line of sight to
+// the face or the chest, so it doesn't work through walls.
+entity() Player_FindNPCUse =
+{
+	entity n;
+	entity best = world;
+	float best_dist = USEDISTANCE * 1.13; // the client prompt's range (cl_misc.qc)
+	float dist;
+	vector dir;
+
+	makevectors([0, self.angles_y, 0]);
+	for (n = world; (n = find(n, classname, "npc"));)
+	{
+		if (!n.th_use)
+			continue;
+		dist = vlen(n.origin - self.origin);
+		if (dist > best_dist)
+			continue;
+		dir = n.origin - self.origin;
+		dir_z = 0;
+		if (vlen(dir) >= 1)
+			if ((normalize(dir) * v_forward) <= CHEST_USE_DOT)
+				continue;
+		traceline(self.origin + self.view_ofs, n.origin + '0 0 52', TRUE, self);
+		if (trace_fraction < 1)
+			traceline(self.origin + self.view_ofs, n.origin + '0 0 36', TRUE, self);
+		if (trace_fraction >= 1)
+		{
+			best = n;
+			best_dist = dist;
+		}
+	}
+	return best;
+};
+
 void() Player_Use =
 {
 	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
@@ -1154,6 +1190,7 @@ void() Player_Use =
 	{
 		entity fire = Player_FindBonfireUse();
 		entity chest = world;
+		entity npc;
 		if (!fire)
 			chest = Player_FindChestUse();
 		if (fire)
@@ -1167,6 +1204,12 @@ void() Player_Use =
 			chest.user = self;
 			chest.think = chest.th_use;
 			chest.nextthink = time + 0.1;
+		}
+		else if ((npc = Player_FindNPCUse()))
+		{
+			npc.user = self;
+			npc.think = npc.th_use;
+			npc.nextthink = time + 0.1;
 		}
 		else
 			sprint(self, PRINT_HIGH, "There's nothing there ...\n");

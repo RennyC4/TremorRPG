@@ -21,6 +21,9 @@ tremor_rocks
 	nopicmip
 	surfaceparm noshadows
 	surfaceparm nomarks
+	// No pass per dynamic light: each one drew the whole field again (2026-12-25, over half of all triangles in
+	// Elderfen at night). The lamps near the player are added in the normal pass instead (tremor_glight0..5).
+	surfaceparm nodlight
 	program tremor_rocks
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height

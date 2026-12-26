@@ -298,6 +298,17 @@ def tri_interp(f00, f10, f01, f11, fx, fy, diag):
     return np.where(diag, a, b)
 
 
+def grow_indoors(blk, indoors):
+    """also clear the samples right next to a room (32 units). The shaders blend between samples, so the grass outside a
+    wall used to run on through it: tufts stood along the walls inside Elderfen's starter house (2026-12-25)"""
+    p = np.pad(indoors, 1)
+    g = blk.copy()
+    for a in range(3):
+        for b in range(3):
+            g |= p[a:a + blk.shape[0], b:b + blk.shape[1]]
+    return g
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     here = os.path.dirname(os.path.abspath(__file__))
@@ -560,6 +571,7 @@ def main():
         px = X[j0:j1, i0:i1].ravel(); py = Y[j0:j1, i0:i1].ravel(); ph = H[j0:j1, i0:i1].ravel()
         zs = np.concatenate([np.arange(PROP_CLEAR_BELOW, 64.0, 2.0), np.arange(64.0, PROP_CLEAR_ABOVE + 0.1, 8.0)])
         blocked = np.zeros(len(px), bool)
+        low = np.zeros(len(px), bool); roof = np.zeros(len(px), bool)
         for dz in zs:
             dx, dy, dzw = px - org[0], py - org[1], ph + dz - org[2]
             lx = dx * cy + dy * sy
@@ -571,7 +583,12 @@ def main():
                 c = np.full(len(px), -1)
                 c[inside] = b.contents(pts[inside])
                 blocked |= c != -1          # solid, water, slime, lava, sky: no grass
-        blk = blocked.reshape(j1 - j0, i1 - i0)
+                if 16 <= dz <= 72:
+                    low |= c == -2
+                elif dz > 72:
+                    roof |= c == -2
+        # indoors = room to stand, and something solid overhead
+        blk = grow_indoors(blocked.reshape(j1 - j0, i1 - i0), (roof & ~low).reshape(j1 - j0, i1 - i0))
         n = int((blk & (R[j0:j1, i0:i1] > 0)).sum())
         R[j0:j1, i0:i1][blk] = 0
         blocked_total += n

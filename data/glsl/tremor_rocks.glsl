@@ -5,6 +5,20 @@
 !!samps =CUBE projectionmap
 !!cvarf tremor_rocks_density=1.0
 !!cvarf tremor_rocks_distance=1536
+!!cvar3f tremor_glight0=0 0 0
+!!cvar3f tremor_glightc0=0 0 0
+!!cvar3f tremor_glight1=0 0 0
+!!cvar3f tremor_glightc1=0 0 0
+!!cvar3f tremor_glight2=0 0 0
+!!cvar3f tremor_glightc2=0 0 0
+!!cvar3f tremor_glight3=0 0 0
+!!cvar3f tremor_glightc3=0 0 0
+!!cvar3f tremor_glight4=0 0 0
+!!cvar3f tremor_glightc4=0 0 0
+!!cvar3f tremor_glight5=0 0 0
+!!cvar3f tremor_glightc5=0 0 0
+!!cvar3f tremor_glightr0=0 0 0
+!!cvar3f tremor_glightr1=0 0 0
 !!cvarf tremor_rocks_debug=0
 
 // Tremor RPG ground clutter: stones, pebbles and gravel on sandy and barren ground (scripts/tremor_rocks.shader).
@@ -58,6 +72,7 @@
 
 varying vec3 rnorm;		// the stone's normal (model space = world axes)
 varying vec4 rdata;		// x = 0 bottom .. 1 top, y = ground light, z = stone colour (0 soil, 0.5 red rock, 1 sand), w = random
+varying vec3 rlamp;		// light from the lamps nearby
 varying vec3 rpos;		// position on the stone (its own, small numbers), for the surface grain
 #ifdef RTLIGHT
 	varying vec3 lightvector;
@@ -79,6 +94,23 @@ uniform vec3 e_origin;
 uniform vec3 e_eyepos;		// model space
 uniform float cvar_tremor_rocks_density;
 uniform float cvar_tremor_rocks_distance;
+// Lamps, bonfires and lanterns near the player (GroundLight_*, cl_customdefs.qc): position, colour,
+// and the radii of 0-2 and 3-5. (Not !!cvar4f: the engine uploads those as 3 floats, so they stay 0.)
+// Added up here, once per vertex, instead of the engine drawing the whole field again for every light.
+uniform vec3 cvar_tremor_glight0;
+uniform vec3 cvar_tremor_glightc0;
+uniform vec3 cvar_tremor_glight1;
+uniform vec3 cvar_tremor_glightc1;
+uniform vec3 cvar_tremor_glight2;
+uniform vec3 cvar_tremor_glightc2;
+uniform vec3 cvar_tremor_glight3;
+uniform vec3 cvar_tremor_glightc3;
+uniform vec3 cvar_tremor_glight4;
+uniform vec3 cvar_tremor_glightc4;
+uniform vec3 cvar_tremor_glight5;
+uniform vec3 cvar_tremor_glightc5;
+uniform vec3 cvar_tremor_glightr0;
+uniform vec3 cvar_tremor_glightr1;
 uniform float cvar_tremor_rocks_debug;
 #ifdef RTLIGHT
 	uniform vec3 l_lightposition;	// model space
@@ -86,6 +118,27 @@ uniform float cvar_tremor_rocks_debug;
 		uniform mat4 l_cubematrix;
 	#endif
 #endif
+
+// one light at world position p, on a surface facing n: the falloff the engine's own dynamic lights have
+vec3 ground_light(vec3 l, float r, vec3 c, vec3 p, vec3 n)
+{
+	if (r < 1.0)
+		return vec3(0.0);	// slot not in use
+	vec3 d = l - p;
+	float dd = dot(d, d);
+	float a = max(1.0 - dd / (r * r), 0.0);
+	return c * (a * max(dot(n, d) / sqrt(max(dd, 1.0)), 0.0));
+}
+
+vec3 ground_lights(vec3 p, vec3 n)
+{
+	return ground_light(cvar_tremor_glight0, cvar_tremor_glightr0.x, cvar_tremor_glightc0, p, n)
+		+  ground_light(cvar_tremor_glight1, cvar_tremor_glightr0.y, cvar_tremor_glightc1, p, n)
+		+  ground_light(cvar_tremor_glight2, cvar_tremor_glightr0.z, cvar_tremor_glightc2, p, n)
+		+  ground_light(cvar_tremor_glight3, cvar_tremor_glightr1.x, cvar_tremor_glightc3, p, n)
+		+  ground_light(cvar_tremor_glight4, cvar_tremor_glightr1.y, cvar_tremor_glightc4, p, n)
+		+  ground_light(cvar_tremor_glight5, cvar_tremor_glightr1.z, cvar_tremor_glightc5, p, n);
+}
 
 float rock_hash(vec2 p)
 {
@@ -160,6 +213,7 @@ float rock_ground(vec2 w)
 void main ()
 {
 	vec2 centre = v_colour.xy;
+	rlamp = vec3(0.0);	// every culled stone leaves it at this
 	float cls = floor(v_colour.z + 0.5);
 	vec2 aw = e_origin.xy + centre;			// exact (1/16 unit steps, origin in ROCK_TILE steps)
 
@@ -262,6 +316,9 @@ void main ()
 		float up = (v_position.z < 0.0) ? v_position.z : v_position.z * scale;
 		mp = vec3(xy, ground - e_origin.z + up);
 		gl_Position = m_modelviewprojection * vec4(mp, 1.0);
+		#if !defined(RTLIGHT) && !defined(DEPTHONLY) && !defined(CREPUSCULAR)
+			rlamp = ground_lights(e_origin + mp, normalize(rnorm + vec3(0.0, 0.0, 0.35)));
+		#endif
 	}
 	// the grain is fixed to the stone: its own unscaled shape, offset per stone (small numbers, so no
 	// precision trouble in mediump fragment shaders, and it doesn't change when the field moves)
@@ -352,7 +409,7 @@ void main ()
 		// tops brighter than the sides, one side a little brighter, and darker where the stone meets the ground
 		float sky = 0.60 + 0.22 * n.z + 0.30 * max(dot(n, normalize(ROCK_KEY)), 0.0);
 		float ao = mix(0.55, 1.0, smoothstep(0.0, 0.6, rdata.x));
-		col *= sky * ao * rdata.y * e_lmscale.rgb;
+		col *= sky * ao * rdata.y * e_lmscale.rgb + rlamp;
 		gl_FragColor = fog4(vec4(col, 1.0));
 	#endif
 #endif

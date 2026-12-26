@@ -533,10 +533,13 @@ void() worldspawn =
 	// additional cvar setup
 	registercvar("tremor_sv_multilogin", "0");
 	registercvar("tremor_sv_guidlock", "1"); // characters can only be resumed from the computer (guid) that last saved them
-	registercvar("tremor_sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
-	registercvar("tremor_sv_netcull_scenery_dist", "4000"); // same for static scenery (NPCs, trees, torches ...), keep below world.hmp's _culldistance (the terrain's own cull), 0 = off
-	registercvar("tremor_sv_sendonce_scenery", "1"); // static CSQC scenery (trees/ore, torches, fountains) sent once per PVS entry, client fades at the scenery edge; 0 = old per-snapshot distance gate (sv_customdefs.qc)
-	registercvar("tremor_sv_decor_csqc", "1"); // misc_model/misc_barrel as send-once CSQC decor (ENT_DECOR) instead of engine-networked customizeentityforclient per snapshot; 0 = old path, needs map restart to take effect (sv_misc.qc)
+	// Cvar_EnsureDefault, not registercvar(name, value): FTE ignores the value unless there's a third argument, so
+	// these were empty (= 0, no limit) from 2026-12-03 to 2026-12-25 and nothing was ever culled: every monster and tree
+	// within the terrain's 16384 units was sent to every client and drawn.
+	Cvar_EnsureDefault("tremor_sv_netcull_dist", "2500"); // don't network entities further than this from a player, 0 = off (keep >= 2000, the client lock-on range)
+	Cvar_EnsureDefault("tremor_sv_netcull_scenery_dist", "6000"); // where the day fog hides 97%; same for static scenery (NPCs, trees, torches ...), keep below world.hmp's _culldistance (the terrain's own cull), 0 = off
+	Cvar_EnsureDefault("tremor_sv_sendonce_scenery", "1"); // static CSQC scenery (trees/ore, torches, fountains) sent once per PVS entry, client fades at the scenery edge; 0 = old per-snapshot distance gate (sv_customdefs.qc)
+	Cvar_EnsureDefault("tremor_sv_decor_csqc", "1"); // misc_model/misc_barrel as send-once CSQC decor (ENT_DECOR) instead of engine-networked customizeentityforclient per snapshot; 0 = old path, needs map restart to take effect (sv_misc.qc)
 	Net_UpdateCullVars();
 	globalstat(STAT_NETCULL_DIST, EV_FLOAT, "net_cull_stat"); // clients fade entities out before these edges
 	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");
@@ -563,8 +566,9 @@ void() worldspawn =
 
 	PM_UpdateVars();
 	PM_RegisterStats();
-	registercvar("tremor_sv_holidays", "1"); // holiday EXP/gold events, default ON
-	registercvar("tremor_sv_holiday_bonus", "0.5"); // +50% during holidays
+	// Cvar_EnsureDefault: with registercvar these were empty, so the events were never on (see the netcull cvars above)
+	Cvar_EnsureDefault("tremor_sv_holidays", "1"); // holiday EXP/gold events, default ON
+	Cvar_EnsureDefault("tremor_sv_holiday_bonus", "0.5"); // +50% during holidays
 	registercvar("tremor_sv_expdmultiplier", "0");
 	registercvar("tremor_sv_goldmultiplier", "0");
 

@@ -215,18 +215,18 @@ vector(float i) TF_StandSpot =
 	if (tf_town != TF_T_ELDERFEN)
 	{
 		if (i == 0) { tf_standyaw = 150; return TF_World('260 -150 30'); }
-		if (i == 1) { tf_standyaw = 0;   return TF_World('-420 40 30'); }
+		if (i == 1) { tf_standyaw = 0;   return TF_World('-532 -392 30'); } // vendor in the west market stall (dev/tools/maps/towns.py)
 		if (i == 2) { tf_standyaw = 180; return TF_World('430 -30 30'); }
 		if (i == 3) { tf_standyaw = 280; return TF_World('-60 420 30'); }
 		if (i == 4) { tf_standyaw = 240; return TF_World('70 560 30'); }
-		tf_standyaw = 50;
-		return TF_World('-240 -300 30');
+		tf_standyaw = 90;
+		return TF_World('360 -502 30'); // vendor in the east market stall
 	}
 	if (i == 0) { tf_standyaw = 200; return TF_World('-80 380 40'); }
-	if (i == 1) { tf_standyaw = 320; return TF_World('-560 300 40'); }
+	if (i == 1) { tf_standyaw = 180; return TF_World('-626 330 40'); } // vendor in the red market stall (dev/tools/maps/town1.py)
 	if (i == 2) { tf_standyaw = 140; return TF_World('320 -60 40'); }
 	if (i == 3) { tf_standyaw = 60;  return TF_World('-420 -260 40'); }
-	if (i == 4) { tf_standyaw = 240; return TF_World('80 520 40'); }
+	if (i == 4) { tf_standyaw = 210; return TF_World('-604 502 40'); } // vendor in the blue stall
 	tf_standyaw = 20;
 	return TF_World('-700 -40 40');
 };

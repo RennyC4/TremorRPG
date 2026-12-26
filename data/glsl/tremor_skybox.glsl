@@ -46,6 +46,9 @@ void main ()
 		pos = pos * rotateAroundAxis(r_glsl_skybox_orientation);
 
 	gl_Position = ftetransform();
+	// always at the very back. The engine puts the box at 0.577 x the far clip plane (Settings, Draw Distance), and
+	// everything beyond the box vanished behind the sky.
+	gl_Position.z = gl_Position.w;
 }
 #endif
 

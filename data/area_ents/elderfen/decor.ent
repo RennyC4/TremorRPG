@@ -3205,8 +3205,8 @@ classname "set_npc"
 model "models/merchant_m.glb"
 netname "Yasmin"
 type "0"
-origin "-18024 -10665 150"
-angles "0 270 0"
+origin "-18024 -10765 90" // behind the counter of the market stall (dev/tools/maps/towns.py)
+angles "0 90 0"
 }
 {
 classname "set_npc"
@@ -3313,8 +3313,8 @@ classname "set_npc"
 model "models/merchant_m.glb"
 netname "Brigid"
 type "0"
-origin "14744 13655 310"
-angles "0 270 0"
+origin "14744 13555 264" // behind the counter of the market stall
+angles "0 90 0"
 }
 {
 classname "set_npc"

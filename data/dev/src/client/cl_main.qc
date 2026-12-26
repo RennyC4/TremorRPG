@@ -23,19 +23,33 @@
 // Bonfires aren't dimmed. Dungeons (no day / night) keep full brightness.
 // Their red-orange colour (1 0.33 0) at full strength by day tinted shaded spots red, most visibly the floor
 // of the town fountain seen through the water.
-//   tremor_dlight_day   brightness by full day (default 0.3; 1 = no dimming)
+//   tremor_dlight_day   brightness by full day (default 0 since 2026-12-25, was 0.3; 1 = no dimming)
 //   tremor_dlight_dawn  brightness at the dawn peak (default 0.6); dusk and night are always full
 //
 
+// Light budget (2026-12-25, Elderfen at 50 fps next to 84 outside it): the engine draws the terrain sections in view
+// and every building again for EACH light. Elderfen had 9 at once: 5.2 million triangles on top of the scene's 1.6.
+//   - by full day the set_dlights are off (they were at 30%, next to the sun): the bonfire is the only light left
+//   - on the overworld only the nearest tremor_dlight_max lights are drawn (default 4, 0 = no limit). A light fades out
+//     over DLIGHT_BUDGET_FADE units as it loses its place, so nothing pops. The lamps' light on walls and floors is
+//     baked (lightstyles 20 / 21, cl_daynight.qc) and doesn't change
+//   - grass and stones get theirs in their own shader (GroundLight_*, cl_customdefs.qc)
+// Dungeons are left alone: they're real maps, where each light only draws what it can reach.
+//
+
+#define DLIGHT_BUDGET_FADE 250
+#define DLIGHT_BUDGET_MAX 16
 #define DLIGHT_DRAW_DIST 2000      // lights further than this from the player aren't added at all
 #define DLIGHT_SHADOW_HYSTERESIS 64 // shadows go off past shadowdist + this, and come back inside shadowdist
 
 var float autocvar_tremor_dlight_shadowdist = 800; // "var" so it stays a cvar, not a constant. 0 = never drop shadows
-var float autocvar_tremor_dlight_day = 0.3;   // set_dlight brightness by full day on the overworld (1 = no dimming)
+var float autocvar_tremor_dlight_max = 4;     // lights drawn at once on the overworld, nearest first. 0 = no limit
+var float autocvar_tremor_dlight_day = 0;     // set_dlight brightness by full day on the overworld (1 = no dimming)
 var float autocvar_tremor_dlight_dawn = 0.6;  // and at the dawn peak; dusk and night are full brightness
 
 .float is_dlight;        // set on ENT_DLIGHT and ENT_BONFIRE entities, see CSQC_Ent_Update
 .float dlight_daydim;    // set on ENT_DLIGHT (set_dlight) only: dimmed by day on the overworld
+float dlight_near[DLIGHT_BUDGET_MAX + 1]; // the nearest lights' distances, sorted
 .float dlight_shadowlod; // TRUE while this light's shadows are dropped for distance
 
 void() DrawDynamicLights =
@@ -49,8 +63,55 @@ void() DrawDynamicLights =
 	if (dn_was_hmp)
 		dayscale = DN_Mix(bound(0, autocvar_tremor_dlight_dawn, 1), bound(0, autocvar_tremor_dlight_day, 1), 1, 1);
 
-	for (entity f = world; (f = findfloat(f, is_dlight, TRUE));)
+	GroundLight_Begin();
+
+	// the budget: every light nearer than the first one that doesn't fit is drawn, fading out towards that distance
+	entity f;
+	float budget = 0, cutoff = 0, n = 0, i;
+	if (dn_was_hmp)
+		budget = bound(0, floor(autocvar_tremor_dlight_max), DLIGHT_BUDGET_MAX);
+	if (budget > 0)
 	{
+		for (f = world; (f = findfloat(f, is_dlight, TRUE));)
+		{
+			if (f.dlight_daydim)
+				if (dayscale <= 0.01)
+					continue;
+			vector bdelta = f.origin - vPlayerOrigin;
+			float bdist = vlen(bdelta);
+			if (bdist > DLIGHT_DRAW_DIST)
+				continue;
+			// insertion into the sorted list of the nearest budget + 1
+			if (n > budget)
+			{
+				if (bdist >= dlight_near[budget])
+					continue;
+				i = budget;
+			}
+			else
+			{
+				i = n;
+				n++;
+			}
+			while (i > 0)
+			{
+				if (dlight_near[i - 1] <= bdist)
+					break;
+				dlight_near[i] = dlight_near[i - 1];
+				i--;
+			}
+			dlight_near[i] = bdist;
+		}
+		if (n > budget)
+			cutoff = dlight_near[budget];
+	}
+
+	for (f = world; (f = findfloat(f, is_dlight, TRUE));)
+	{
+		if (f.dlight_daydim)
+			if (dayscale <= 0.01)
+				continue; // off by day
+
 		vector delta = f.origin - vPlayerOrigin;
 		float dist2 = delta * delta;
 
@@ -117,6 +178,14 @@ void() DrawDynamicLights =
 		vector dlcol = [f.color_x, f.color_y, f.color_z];
 		if (f.dlight_daydim)
 			dlcol = dlcol * dayscale;
+		if (cutoff > 0)
+		{
+			if (dist >= cutoff)
+				continue; // over the budget
+			dlcol = dlcol * bound(0, (cutoff - dist) / DLIGHT_BUDGET_FADE, 1);
+		}
+
+		GroundLight_Add(f.origin + f.view_ofs, lev, dlcol, dist); // grass and stones
 
 		dynamiclight_add(f.origin + f.view_ofs, lev, dlcol, f.style, "", f.pflags);
 	}
@@ -640,6 +709,9 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	float minimap_listener = Minimap_PreRender();
 
 	clearscene(); // clear and update our global screen resolution vars
+	draw_distance_now = DrawDistance();
+	if (draw_distance_now > 0)
+		setproperty(VF_MAXDIST, draw_distance_now); // Settings, Draw Distance (cl_customdefs.qc)
 	
 	DrawDynamicLights();
 	Lantern_SelectLights(); // which lanterns give light this frame, drawn from the player predraw (cl_player.qc)
@@ -714,6 +786,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Water_Update(); // water shader lighting from time of day + rain (cl_water.qc)
 	Wind_Update(); // tree leaf wind from the rain: stronger in showers, blowing with the rain (cl_wind.qc)
 	Water_DrawPlane(getproperty(VF_ORIGIN), TRUE); // the terrain water plane (cl_water.qc)
+	GroundLight_End(); // lamp light for the grass and stones, after every light was added (cl_customdefs.qc)
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)

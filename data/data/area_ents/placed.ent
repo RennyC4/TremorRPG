@@ -1,0 +1,5 @@
+// Tremor placed entities v1 - written by CSAddon live placement (sv_placed.qc).
+// Local world editing only: place/move/delete in the editor, then commit this file.
+// origin/angles/angle/placed_id/placed_template are managed; other keys may be hand-edited.
+// REV=2 NEXT_ID=2 COUNT=0
+// CHECKSUM=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

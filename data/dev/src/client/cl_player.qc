@@ -151,7 +151,10 @@ void(vector org) Lantern_Draw =
 	}
 
 	if (lev > 0.02)
+	{
+		GroundLight_Add(org, LANTERN_LIGHT_RADIUS, LANTERN_LIGHT_RGB * (autocvar_tremor_lantern_brightness * lev), islocal ? 0 : dist); // grass and stones (cl_customdefs.qc)
 		dynamiclight_add(org, LANTERN_LIGHT_RADIUS, LANTERN_LIGHT_RGB * (autocvar_tremor_lantern_brightness * lev), 0, "", PFLAGS_NOSHADOW);
+	}
 
 	// flame particles
 	if (!islocal)

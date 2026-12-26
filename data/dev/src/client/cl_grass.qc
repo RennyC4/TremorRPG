@@ -97,6 +97,7 @@ entity(entity e, string mdl) Grass_SetupEnt =
 // From CSQC_WorldLoaded
 void() Grass_Init =
 {
+	GroundLight_Init(); // lamp light for the grass and the stones (cl_customdefs.qc)
 	// The shader reads these as uniforms; an empty one reads as 0 (density 0 hides every tuft, tint 0 is black).
 	Grass_Cvar("tremor_grass", "1");
 	Grass_Cvar("tremor_grass_density", "1");

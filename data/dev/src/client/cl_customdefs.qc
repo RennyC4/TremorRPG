@@ -73,6 +73,7 @@ vector() readvector =
 .float net_fade; // this frame's fade factor, used for attachments (Skeleton_ObjectDraw)
 
 // 1 = fully visible, 0 = at / past the culling edge
+float draw_distance_now; // DrawDistance() this frame, 0 = no limit
 float(entity e, float netclass) Net_FadeFactor =
 {
 	if (e == localplayer)
@@ -89,6 +90,10 @@ float(entity e, float netclass) Net_FadeFactor =
 		if (dyn > 0 && (cull < 0 || dyn < cull))
 			cull = dyn;
 	}
+
+	if (draw_distance_now > 0) // Settings, Draw Distance: fade out before the far clip plane cuts it
+		if (cull < 0 || cull > draw_distance_now)
+			cull = draw_distance_now;
 
 	if (cull < 0)
 		return 1; // not culled by the server, nothing to fade
@@ -391,6 +396,124 @@ float(entity e) Blink_Stage =
 	if (t < blen)
 		return 1;
 	return 0;
+};
+
+//
+// Draw distance (2026-12-25): the far clip plane of the main view on the overworld, Settings menu, Draw Distance.
+// The engine also skips the terrain sections past it. The default must match m_menu.qc and default.cfg.
+//
+
+var float autocvar_tremor_draw_distance = 10240;
+
+// 0 = no limit (dungeons)
+float() DrawDistance =
+{
+	if (substring(world.model, -3, 3) != "hmp")
+		return 0;
+	if (autocvar_tremor_draw_distance <= 0)
+		return 0;
+	return bound(4096, autocvar_tremor_draw_distance, 16384);
+};
+
+//
+// Lamp light on the grass and the ground stones (2026-12-25)
+//
+// The engine draws everything a dynamic light might touch once more for that light, and it can only test whole
+// models: the grass and stone fields are one big model each around the camera, so every torch in Elderfen drew
+// all of both again. They're "nodlight" now (scripts/tremor_grass.shader, tremor_rocks.shader) and their shaders
+// add up to GROUND_LIGHTS lights themselves, from the cvars tremor_glight0..5 (position),
+// tremor_glightc0..5 (colour) and tremor_glightr0..1 (three radii each; the engine can't pass 4-value cvars).
+// Each frame: GroundLight_Begin, then GroundLight_Add for every light worth showing (nearest win if there are
+// more), then GroundLight_End before the fields are drawn. A cvar is only written when its light changed.
+//
+
+#define GROUND_LIGHTS 6
+vector glight_org[GROUND_LIGHTS];
+vector glight_col[GROUND_LIGHTS];
+float glight_rad[GROUND_LIGHTS];
+float glight_dist[GROUND_LIGHTS];
+float glight_count;
+vector glight_sent_org[GROUND_LIGHTS];
+vector glight_sent_col[GROUND_LIGHTS];
+float glight_sent_rad[GROUND_LIGHTS]; // 0 = the slot is off
+
+void() GroundLight_Init =
+{
+	float i;
+	for (i = 0; i < GROUND_LIGHTS; i++)
+	{
+		registercvar(sprintf("tremor_glight%g", i), "0 0 0", 0);
+		registercvar(sprintf("tremor_glightc%g", i), "0 0 0", 0);
+		cvar_set(sprintf("tremor_glight%g", i), "0 0 0");
+		cvar_set(sprintf("tremor_glightc%g", i), "0 0 0");
+		glight_sent_rad[i] = 0;
+	}
+	registercvar("tremor_glightr0", "0 0 0", 0);
+	registercvar("tremor_glightr1", "0 0 0", 0);
+	cvar_set("tremor_glightr0", "0 0 0");
+	cvar_set("tremor_glightr1", "0 0 0");
+	glight_count = 0;
+};
+
+void() GroundLight_Begin =
+{
+	glight_count = 0;
+};
+
+// dist: distance from the player, 0 for a light that must never lose its place
+void(vector org, float rad, vector col, float dist) GroundLight_Add =
+{
+	float i, slot;
+	slot = glight_count;
+	if (slot >= GROUND_LIGHTS)
+	{
+		slot = 0; // full: take the furthest one's place, if this one is nearer
+		for (i = 1; i < GROUND_LIGHTS; i++)
+			if (glight_dist[i] > glight_dist[slot])
+				slot = i;
+		if (glight_dist[slot] <= dist)
+			return;
+	}
+	else
+		glight_count++;
+	glight_org[slot] = org;
+	glight_col[slot] = col;
+	glight_rad[slot] = rad;
+	glight_dist[slot] = dist;
+};
+
+void() GroundLight_End =
+{
+	float i, r, changed = FALSE;
+	vector v;
+	for (i = 0; i < GROUND_LIGHTS; i++)
+	{
+		r = (i < glight_count) ? glight_rad[i] : 0; // radius 0 = the slot is off
+		if (r != glight_sent_rad[i])
+		{
+			glight_sent_rad[i] = r;
+			changed = TRUE;
+		}
+		if (!r)
+			continue;
+		v = glight_org[i];
+		if (vlen(glight_sent_org[i] - v) > 0.5)
+		{
+			glight_sent_org[i] = v;
+			cvar_set(sprintf("tremor_glight%g", i), sprintf("%.1f %.1f %.1f", v_x, v_y, v_z));
+		}
+		v = glight_col[i];
+		if (vlen(glight_sent_col[i] - v) > 0.004)
+		{
+			glight_sent_col[i] = v;
+			cvar_set(sprintf("tremor_glightc%g", i), sprintf("%.3f %.3f %.3f", v_x, v_y, v_z));
+		}
+	}
+	if (changed)
+	{
+		cvar_set("tremor_glightr0", sprintf("%.0f %.0f %.0f", glight_sent_rad[0], glight_sent_rad[1], glight_sent_rad[2]));
+		cvar_set("tremor_glightr1", sprintf("%.0f %.0f %.0f", glight_sent_rad[3], glight_sent_rad[4], glight_sent_rad[5]));
+	}
 };
 
 // Guild name of a player entity (ESF_SOCIAL), drawn under the name tag as <Guild Name>, "" = none (cl_social.qc)

@@ -238,6 +238,7 @@ def main():
         px = X[j0:j1, i0:i1].ravel(); py = Y[j0:j1, i0:i1].ravel(); ph = H[j0:j1, i0:i1].ravel()
         zs = np.concatenate([np.arange(PROP_CLEAR_BELOW, 64.0, 2.0), np.arange(64.0, PROP_CLEAR_ABOVE + 0.1, 8.0)])
         blocked = np.zeros(len(px), bool)
+        low = np.zeros(len(px), bool); roof = np.zeros(len(px), bool)
         for dz in zs:
             dx, dy, dzw = px - org[0], py - org[1], ph + dz - org[2]
             lx = dx * cy + dy * sy
@@ -249,7 +250,12 @@ def main():
                 c = np.full(len(px), -1)
                 c[inside] = b.contents(pts[inside])
                 blocked |= c != -1
-        blk = blocked.reshape(j1 - j0, i1 - i0)
+                if 16 <= dz <= 72:
+                    low |= c == -2
+                elif dz > 72:
+                    roof |= c == -2
+        # indoors = room to stand, and something solid overhead
+        blk = gb.grow_indoors(blocked.reshape(j1 - j0, i1 - i0), (roof & ~low).reshape(j1 - j0, i1 - i0))
         n = int((blk & (R[j0:j1, i0:i1] > 0)).sum())
         R[j0:j1, i0:i1][blk] = 0
         if n:

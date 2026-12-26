@@ -127,13 +127,15 @@ float net_decor_csqc; // tremor_sv_decor_csqc: misc_model/barrel as send-once CS
 float net_cull_stat; // what clients see: the distance, or -1 when that cull is off (0 would mean "stats not here yet")
 float net_scenery_stat;
 
+void(string name, string def) Cvar_EnsureDefault; // sv_main.qc
+
 void() Net_UpdateCullVars =
 {
 	net_cull_dist = cvar("tremor_sv_netcull_dist");
 	net_scenery_dist = cvar("tremor_sv_netcull_scenery_dist");
 	net_cull_dist2 = net_cull_dist * net_cull_dist;
 	net_scenery_dist2 = net_scenery_dist * net_scenery_dist;
-	net_prop_dist = net_scenery_dist * 2;
+	net_prop_dist = (net_scenery_dist > 0) ? max(8000, net_scenery_dist) : 0;
 	net_prop_dist2 = net_prop_dist * net_prop_dist;
 	net_sendonce_scenery = cvar("tremor_sv_sendonce_scenery");
 	net_decor_csqc = cvar("tremor_sv_decor_csqc");

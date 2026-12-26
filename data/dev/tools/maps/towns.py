@@ -45,15 +45,21 @@ def citywall(m,mat,trim,cap,z0,H,R=1205,n=12,gate='tr_door',sn=None,conem=None,t
         m.box(-76,-24,152,76,-20,157,'tr_iron',.4)
         for s in(-1,1):
             with m.push(s*77,26,0,s*(-12)+(180 if s>0 else 0)): m.box(-3 if s<0 else 0,0,17,3 if s<0 else 3,74,112,{'side':(gate,'fit')},1.) if 0 else m.box(-3,2,17,3,74,112,{'side':(gate,'fit')},1.)
-def stall(m,x,y,a,cloth,w=110,d=60,goods='tr_boards'):
+def stall(m,x,y,a,cloth,w=110,d=60,goods='tr_boards',deck=0,serve=False):
+    """d=60 is the old thin one (no room behind the counter), d=110 leaves 64 units for a vendor. serve: no crate in the middle of the
+    counter, so the use trace (72 units, eye height) reaches the merchant behind it"""
     with m.push(x,y,16,a):
-        for i in(-1,1): m.beam((i*w/2,-d/2,0),(i*w/2,-d/2,82),5,5,'tr_boards',.4); m.beam((i*w/2,d/2,0),(i*w/2,d/2,104),5,5,'tr_boards',.4)
+        if deck: m.box(-w/2-5,-d/2-6,-14,w/2+5,d/2+5,deck,'tr_boards',.5)     # level floor: the town folk won't stand on sloping terrain
+        for i in(-1,1): m.beam((i*w/2,-d/2,0),(i*w/2,-d/2,82 if d==60 else 76),5,5,'tr_boards',.4); m.beam((i*w/2,d/2,0),(i*w/2,d/2,104),5,5,'tr_boards',.4)
         N=5
         for k in range(N):
             f=lambda t:(-d/2-22+(d+30)*t,78+34*t-9*math.sin(math.pi*t)); a0,a1=f(k/N),f((k+1)/N); m.hull([(i*(w/2+10),yy,zz+o) for i in(-1,1) for yy,zz in(a0,a1) for o in(0,1.6)],cloth,1.)
         for k in range(8): p=-w/2-10+(w+20)*k/8; m.hull([(p,-d/2-22,78),(p+(w+20)/8,-d/2-22,78),(p+(w+20)/16,-d/2-23,66),(p,-d/2-21,78),(p+(w+20)/8,-d/2-21,78)],cloth,1.)
         m.box(-w/2+4,-d/2,0,w/2-4,-d/2+26,34,'tr_boards',.5); m.box(-w/2,-d/2-4,34,w/2,-d/2+30,38,'tr_boards',.5); m.box(-w/2+4,d/2-16,0,w/2-4,d/2-4,64,'tr_boards',.5)
-        for k in range(5): c=-w/2+16+k*(w-32)/4; m.bev(c-8,-d/2+2,38,c+8,-d/2+22,45,'tr_boards',1,.4); m.rock((c,-d/2+12,46),7,['tr_clothr','tr_gold','tr_leaf','tr_terra','tr_clothc'][(k+int(abs(x)))%5],.3,12,(1,1.1,.6),.15)
+        for k in range(5):
+            c=-w/2+16+k*(w-32)/4
+            if serve and k==2: m.r.random(); m.r.random((12,1)); m.r.uniform(0,360); continue      # same random numbers used up
+            m.bev(c-8,-d/2+2,38,c+8,-d/2+22,45,'tr_boards',1,.4); m.rock((c,-d/2+12,46),7,['tr_clothr','tr_gold','tr_leaf','tr_terra','tr_clothc'][(k+int(abs(x)))%5],.3,12,(1,1.1,.6),.15)
 def palm(m,x,y,z,h,s=1.):
     g=m.cur; r=m.r; a=r.random()*6.28; l=r.uniform(18,46); N=5; P=[(x+l*math.cos(a)*(t/N)**2,y+l*math.sin(a)*(t/N)**2,z-10+(h+10)*t/N) for t in range(N+1)]; m.group('func_detail')
     for i in range(N): m.beam(P[i],P[i+1],(13-1.2*i)*1.5*s,(13-1.2*i)*1.5*s,'tr_palmtr',.5,round_=8,taper=.88)
@@ -176,7 +182,7 @@ def dunewatch():
     with m.push(-700,-640,0,150): adobe(m,270,220,136,'tr_adobe',stairs=1,awn=(-124,-34,'tr_awnb'))
     with m.push(690,-590,0,-150): adobe(m,270,220,136,'tr_adobew',dome=(-20,10,66,24,'tr_terra'),awn=(36,124,'tr_awnr'))
     # souk around the merchant (-360,-425) and forge corner by the anvil (520,430)
-    for x,y,a,c in((-360,-508,180,'tr_awnr'),(-500,-392,90,'tr_awnb'),(-220,-520,180,'tr_awnb'),(360,-470,180,'tr_awnr'),(480,-360,240,'tr_awnb')): stall(m,x,y,a,c)
+    for x,y,a,c in((-360,-533,180,'tr_awnr'),(-525,-392,90,'tr_awnb'),(-220,-545,180,'tr_awnb'),(360,-495,180,'tr_awnr'),(502,-372,240,'tr_awnb')): stall(m,x,y,a,c,d=110,serve=x==-360)
     m.prop('prop_marketstall',(-520,-250,16),60); m.prop('prop_grindstone',(470,382,16),20); m.prop('prop_well',(-330,330,16)); m.prop('prop_signpost',(120,-330,18),200)
     # shade cloths strung over the main street
     for y,c in((-640,'tr_clothr'),(-760,'tr_clothc'),(-880,'tr_awnb')):
@@ -184,10 +190,10 @@ def dunewatch():
         N=6
         for k in range(N): f=lambda t:(-98+196*t,170-24*math.sin(math.pi*t)); (a0,z0),(a1,z1)=f(k/N),f((k+1)/N); m.hull([(x,y+j*34,zz+o) for x,zz in((a0,z0),(a1,z1)) for j in(-1,1) for o in(0,1.2)],c,1.)
     for x,y,h in((-420,180,210),(410,200,220),(-960,420,230),(960,400,220),(-980,-330,240),(1010,-280,220),(-380,-900,210),(330,-1000,220),(-300,900,230),(300,960,220),(-1000,-120,200),(820,-900,210),(-160,-300,200)): palm(m,x,y,16,h); (r.random()<.6) and m.rock((x+24,y-12,18),14,'tr_mesa',.7)
-    for x,y in((-560,-330),(420,-560),(-190,700),(190,700),(-470,470),(780,430),(-1000,200),(1000,190),(-560,-700)): pots(m,x,y,16)
+    for x,y in((-612,-318),(448,-585),(-190,700),(190,700),(-470,470),(780,430),(-1000,200),(1000,190),(-560,-700)): pots(m,x,y,16)
     for x,y in((-200,-900),(170,-540),(-300,560),(300,540),(-560,120),(560,-60)): lamp(m,x,y)
     for x,y,q in((-860,-880,70),(880,-820,60),(1000,640,66),(-1020,760,64)): m.rock((x,y,20),q,'tr_mesa',1.4,sq=(1.2,1,.8)); m.rock((x+50,y+24,14),q*.5,'tr_mesa',1.4); bush(m,x-50,y+20,14,22)
-    for x,y in((-560,-470),(-545,-430),(420,-420),(560,560),(-760,470)): m.prop('barrel',(x,y,16))
+    for x,y in((-612,-462),(-606,-424),(420,-420),(560,560),(-760,470)): m.prop('barrel',(x,y,16))
     return m
 def dragonbeams(m,X,Y,ztop,k):
     for s in(-1,1):
@@ -232,7 +238,7 @@ def frosthaven():
     with m.push(-780,-620,0,146): longhouse(m,280,200,126,156,40,door=0,wins=((-1,-92),(-1,92),(1,0)),chim=(-86,1))
     with m.push(640,-690,0,-150): longhouse(m,280,200,126,156,30,door=0,wins=((-1,-92),(-1,92),(1,0)),chim=(86,1))
     # trading post roofs for the merchant, woodyard for the lumberjack
-    for x,y,a,c in((-360,-508,180,'tr_awnb'),(-500,-392,90,'tr_clothc'),(360,-470,180,'tr_awnb')): stall(m,x,y,a,c)
+    for x,y,a,c in((-360,-533,180,'tr_awnb'),(-525,-392,90,'tr_clothc'),(360,-495,180,'tr_awnb')): stall(m,x,y,a,c,d=110,serve=x==-360)
     for i in range(3):
         for j in range(4-i): m.beam((-470,370+j*17+i*8.5,25+i*14.5),(-390,370+j*17+i*8.5,25+i*14.5),17,17,'tr_logs',.4,ends='tr_logend',round_=8)
     for k in range(4): m.prop('lumberbundle',(-520+k*24,460+k*9,16),k*40)
@@ -246,7 +252,7 @@ def frosthaven():
     for x,y,q in((-200,-560,60),(220,-720,70),(-560,-240,80),(560,-240,60),(420,560,60),(-240,820,70),(560,240,64)): m.rock((x,y,10),q,'tr_snow',1.6,20,(1.3,1,.42))
     m.group()
     for x,y in((-200,-930),(170,-540),(-280,560),(290,540),(-560,110),(560,-60)): lamp(m,x,y,style=1)
-    for x,y in((-560,-470),(-545,-430),(420,-420),(470,610),(-420,470)): m.prop('barrel',(x,y,16))
+    for x,y in((-612,-462),(-606,-424),(420,-420),(470,610),(-420,470)): m.prop('barrel',(x,y,16))
     m.prop('lanternceil',(-700,300,200)) if 0 else None
     return m
 def marblehouse(m,w,d,h,rh,z=16,door=0,ban=None,roof='tr_slate',col=True):

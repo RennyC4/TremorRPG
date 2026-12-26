@@ -9,6 +9,20 @@
 !!cvar3f tremor_grass_tint2=0.57 0.53 0.36
 !!cvar3f tremor_wind=0.8 0.6 0.25
 !!cvarf tremor_wind_speed=1.0
+!!cvar3f tremor_glight0=0 0 0
+!!cvar3f tremor_glightc0=0 0 0
+!!cvar3f tremor_glight1=0 0 0
+!!cvar3f tremor_glightc1=0 0 0
+!!cvar3f tremor_glight2=0 0 0
+!!cvar3f tremor_glightc2=0 0 0
+!!cvar3f tremor_glight3=0 0 0
+!!cvar3f tremor_glightc3=0 0 0
+!!cvar3f tremor_glight4=0 0 0
+!!cvar3f tremor_glightc4=0 0 0
+!!cvar3f tremor_glight5=0 0 0
+!!cvar3f tremor_glightc5=0 0 0
+!!cvar3f tremor_glightr0=0 0 0
+!!cvar3f tremor_glightr1=0 0 0
 !!cvarf tremor_grass_debug=0
 !!cvarf tremor_grass_preview=0
 !!cvar4f tremor_grass_stroke0=0 0 0 0
@@ -110,6 +124,7 @@
 varying vec2 tc;
 varying vec4 gdata;		// x = 0 at a blade's foot .. 1 at its tip, y = ground light, z = grass2 share, w = random
 varying float gdry;		// 0 = fresh .. 1 = dry (patches + per tuft)
+varying vec3 glamp;		// light from the lamps nearby
 #ifdef RTLIGHT
 	varying vec3 lightvector;
 	#if defined(PCF) || defined(CUBE) || defined(SPOT)
@@ -134,6 +149,23 @@ uniform float cvar_tremor_grass_distance;
 uniform vec3 cvar_tremor_wind;
 uniform float cvar_tremor_wind_speed;
 uniform float cvar_tremor_grass_debug;	// 1 = every tuft, ignore the mask; 2 = also ignore the height texture
+// Lamps, bonfires and lanterns near the player (GroundLight_*, cl_customdefs.qc): position, colour,
+// and the radii of 0-2 and 3-5. (Not !!cvar4f: the engine uploads those as 3 floats, so they stay 0.)
+// Added up here, once per vertex, instead of the engine drawing the whole field again for every light.
+uniform vec3 cvar_tremor_glight0;
+uniform vec3 cvar_tremor_glightc0;
+uniform vec3 cvar_tremor_glight1;
+uniform vec3 cvar_tremor_glightc1;
+uniform vec3 cvar_tremor_glight2;
+uniform vec3 cvar_tremor_glightc2;
+uniform vec3 cvar_tremor_glight3;
+uniform vec3 cvar_tremor_glightc3;
+uniform vec3 cvar_tremor_glight4;
+uniform vec3 cvar_tremor_glightc4;
+uniform vec3 cvar_tremor_glight5;
+uniform vec3 cvar_tremor_glightc5;
+uniform vec3 cvar_tremor_glightr0;
+uniform vec3 cvar_tremor_glightr1;
 uniform float cvar_tremor_grass_preview;
 uniform vec4 cvar_tremor_grass_stroke0;
 uniform vec4 cvar_tremor_grass_stroke1;
@@ -173,6 +205,27 @@ uniform vec4 cvar_tremor_grass_stroke31;
 		uniform mat4 l_cubematrix;
 	#endif
 #endif
+
+// one light at world position p, on a surface facing n: the falloff the engine's own dynamic lights have
+vec3 ground_light(vec3 l, float r, vec3 c, vec3 p, vec3 n)
+{
+	if (r < 1.0)
+		return vec3(0.0);	// slot not in use
+	vec3 d = l - p;
+	float dd = dot(d, d);
+	float a = max(1.0 - dd / (r * r), 0.0);
+	return c * (a * max(dot(n, d) / sqrt(max(dd, 1.0)), 0.0));
+}
+
+vec3 ground_lights(vec3 p, vec3 n)
+{
+	return ground_light(cvar_tremor_glight0, cvar_tremor_glightr0.x, cvar_tremor_glightc0, p, n)
+		+  ground_light(cvar_tremor_glight1, cvar_tremor_glightr0.y, cvar_tremor_glightc1, p, n)
+		+  ground_light(cvar_tremor_glight2, cvar_tremor_glightr0.z, cvar_tremor_glightc2, p, n)
+		+  ground_light(cvar_tremor_glight3, cvar_tremor_glightr1.x, cvar_tremor_glightc3, p, n)
+		+  ground_light(cvar_tremor_glight4, cvar_tremor_glightr1.y, cvar_tremor_glightc4, p, n)
+		+  ground_light(cvar_tremor_glight5, cvar_tremor_glightr1.z, cvar_tremor_glightc5, p, n);
+}
 
 float grass_hash(vec2 p)
 {
@@ -279,6 +332,7 @@ void main ()
 {
 	vec2 anchor = v_colour.xy;
 	float tip = v_colour.z;
+	glamp = vec3(0.0);	// every culled tuft leaves it at this
 	vec2 aw = e_origin.xy + anchor;			// exact (1/16 unit steps, origin in GRASS_TILE steps)
 
 	// Cheap culls first (2026-12-23 framerate cook): past the fade, density-
@@ -453,6 +507,9 @@ void main ()
 		vec3 wind = grass_wind(aw, tip) * (scale * growz);
 		mp = vec3(xy + wind.xy, ground - e_origin.z + up + wind.z);
 		gl_Position = m_modelviewprojection * vec4(mp, 1.0);
+		#if !defined(RTLIGHT) && !defined(DEPTHONLY) && !defined(CREPUSCULAR)
+			glamp = ground_lights(e_origin + mp, vec3(0.0, 0.0, 1.0));	// an upward normal, like the terrain
+		#endif
 	}
 
 #ifdef RTLIGHT
@@ -528,8 +585,8 @@ void main ()
 		#endif
 		gl_FragColor = fog4additive(vec4(col, 1.0));
 	#else
-		// lit like the ground under it: the terrain's own light (mask G) times the world light scale
-		col *= gdata.y * e_lmscale.rgb;
+		// lit like the ground under it: the terrain's own light (mask G) times the world light scale, plus lamps
+		col *= gdata.y * e_lmscale.rgb + glamp;
 		gl_FragColor = fog4(vec4(col, 1.0));
 	#endif
 #endif
