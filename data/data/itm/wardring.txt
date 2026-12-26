@@ -1,0 +1,10 @@
+price=500
+name=Ward Ring
+armor=0
+required_level=16
+description=^2Ward Ring^7
+description=The runes glow when a spell is near.
+description=
+description=^5+25 Spell Resistance^7
+description=
+description=^6Required Level:^7 16

@@ -1,0 +1,19 @@
+id=hallvard_rafters
+name=Rafters of Frostpine
+
+description=The snow is winning against the bank's roof. Hallvard wants it rebuilt in Frostpine, the only wood here that never rots, and needs 15 of it. I'll need Woodcutting 150.
+
+giver=Hallvard
+turnin=Hallvard
+
+zone=elderfen
+
+objective=collect,frostpine,15,Gather 15 Frostpine
+
+repeatable=0
+level=26
+
+reward_exp=6500
+reward_gold=2000
+reward_item=Windrunner Ring
+reward_item_count=1

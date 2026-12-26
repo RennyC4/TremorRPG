@@ -89,9 +89,12 @@ class M:
             else: P+=[c+t*(a*w/2*i+b*h/2*j) for i in(-1,1) for j in(-1,1)]
         s.hull(P,mat,sc,axis=d,ends=ends)
     def prism(s,poly,z0,z1,mat,sc=1.,**k): s.hull([(x,y,z) for x,y in poly for z in(z0,z1)],mat,sc,**k)
-    def rock(s,c,r,mat,sc=1.,n=17,sq=(1,1,.8),jit=.27,sink=0):
+    def rock(s,c,r,mat,sc=1.,n=17,sq=(1,1,.8),jit=.27,root=0):
+        """root: the lower half runs on down this far, so that a rock on a slope is an outcrop and never hangs over it"""
         g=s.r; i=np.arange(n)+.5; ph=np.arccos(1-2*i/n); th=math.pi*(1+5**.5)*i+g.random()*6; D=np.stack([np.cos(th)*np.sin(ph),np.sin(th)*np.sin(ph),np.cos(ph)],1)
-        s.hull(np.asarray(c)+D*(1-jit*g.random((n,1)))*r*np.asarray(sq),mat,sc,flat_rot=g.uniform(0,360))
+        P=np.asarray(c)+D*(1-jit*g.random((n,1)))*r*np.asarray(sq)
+        if root: Q=P[D[:,2]<.3].copy(); Q[:,:2]=np.asarray(c)[:2]+(Q[:,:2]-np.asarray(c)[:2])*1.04; Q[:,2]-=root; P=np.concatenate([P,Q])
+        s.hull(P,mat,sc,flat_rot=g.uniform(0,360))
     def arch(s,x0,x1,y0,y1,zs,rise,th,mat,n=8,sc=1.,top=None):
         """voussoir arch spanning x0..x1, springing at zs; if top, spandrels fill up to z=top"""
         cx=(x0+x1)/2;R=(x1-x0)/2

@@ -1,0 +1,21 @@
+id=keldran_master
+name=The Masterwork
+
+description=Keldran means to forge one great piece before his hands give out. It takes 6 veins of mithril from the north and 3 of sunstone from the western desert. Sunstone needs Mining 150.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=mine,mithril ore,6,Mine 6 mithril veins
+objective=mine,sunstone ore,3,Mine 3 sunstone veins
+
+repeatable=0
+level=30
+requires=keldran_iron
+
+reward_exp=9000
+reward_gold=2500
+reward_item=Mithril Shoulders
+reward_item_count=1

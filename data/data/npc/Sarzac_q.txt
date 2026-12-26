@@ -18,3 +18,7 @@ offer=warden_reach
 turnin=warden_reach
 offer=wolf_menace
 turnin=wolf_menace
+offer=sarzac_waters
+turnin=sarzac_waters
+offer=sarzac_edges
+turnin=sarzac_edges

@@ -1,0 +1,19 @@
+id=brigid_mithril
+name=Mithril in the Hills
+
+description=Brigid's shelves are nearly bare, and the miners won't climb while skeletons walk the passes. She asked me to work 8 mithril veins in the hills. I'll need Mining 80.
+
+giver=Brigid
+turnin=Brigid
+
+zone=elderfen
+
+objective=mine,mithril ore,8,Mine 8 mithril veins
+
+repeatable=0
+level=25
+
+reward_exp=5500
+reward_gold=1800
+reward_item=Mithril Gloves
+reward_item_count=1

@@ -1,0 +1,19 @@
+id=sef_courier
+name=Sealed and Signed
+
+description=Sef has a sealed ledger for Hallvard, the banker in Frosthaven, and no courier willing to carry it. It's a long road from the desert to the snow. Hallvard will pay me when I arrive.
+
+giver=Sef
+turnin=Hallvard
+
+zone=elderfen
+
+objective=visit,frosthaven,1,Reach Frosthaven
+
+repeatable=0
+level=20
+
+reward_exp=3500
+reward_gold=900
+reward_item=Warding Amulet
+reward_item_count=1

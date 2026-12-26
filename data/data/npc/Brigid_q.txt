@@ -1,0 +1,4 @@
+offer=brigid_stew
+turnin=brigid_stew
+offer=brigid_mithril
+turnin=brigid_mithril

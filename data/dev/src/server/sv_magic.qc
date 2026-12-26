@@ -213,6 +213,7 @@ void(float damage, vector ang) Cast_Thorn =
 	vector source = self.origin + v_up * 32;
 
 	damage = damage + Skill_DamageBonus(self.skill_offensivemagic); // initial damage
+	damage = Jewel_ScaleDamage(self, damage, JEWEL_SPELL);
 	traceline (source, source + v_forward * spell_length, MOVE_TRIGGERS, self);
 
 	if (trace_fraction == 1)
@@ -255,7 +256,7 @@ void(float damage, vector ang) Cast_Thorn =
 			else
 				damage = damage - spellarmor;
 			// spell resist: diminishing returns like offense (was flat 0.1/pt, floored Thorn at resist 100)
-			damage -= Skill_DamageBonus(trace_ent.skill_spellresist);
+			damage -= Skill_DamageBonus(trace_ent.skill_spellresist + Jewel_Bonus(trace_ent, JEWEL_RESIST));
 			// blocking calculations
 			if (check_block(self, trace_ent) && trace_ent.blocking)
 				damage = damage - (trace_ent.blockvalue / 3);
@@ -383,6 +384,8 @@ float(entity targ, entity owner) Fireball_ValidTarget =
 		return FALSE;
 	if (targ.flags & FL_ALLY) // town guards can't be hurt
 		return FALSE;
+	if (Combat_RestingFrom(targ, owner)) // no blast and no burn either
+		return FALSE;
 	if (owner.flags & FL_MONSTER)
 	{
 		if (targ.flags & FL_MONSTER) // monsters can't hit each other
@@ -424,7 +427,7 @@ void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
 		damage = 1;
 	else
 		damage = damage - spellarmor;
-	damage -= Skill_DamageBonus(targ.skill_spellresist);
+	damage -= Skill_DamageBonus(targ.skill_spellresist + Jewel_Bonus(targ, JEWEL_RESIST));
 	if (check_block(attacker, targ) && targ.blocking)
 		damage = damage - (targ.blockvalue / 3);
 
@@ -579,6 +582,7 @@ void(float damage) Cast_Fireball =
 	vector source = self.origin + v_forward * 24 + v_up * 32;
 
 	damage = damage + Skill_DamageBonus(self.skill_offensivemagic); // same bonus as Thorn
+	damage = Jewel_ScaleDamage(self, damage, JEWEL_SPELL);
 
 	entity fb = spawn();
 	fb.classname = "fireball";

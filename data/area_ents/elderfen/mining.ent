@@ -617,7 +617,7 @@ origin "19849 1535 891"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-21738 -9346 164"
+origin "-21847 -9397 140"
 }
 {
 classname "misc_ore_copper"

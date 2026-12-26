@@ -1,0 +1,10 @@
+price=420
+name=Marksman Ring
+armor=0
+required_level=14
+description=^2Marksman Ring^7
+description=Notched where the bowstring rests.
+description=
+description=^5+5% Bow Damage^7
+description=
+description=^6Required Level:^7 14

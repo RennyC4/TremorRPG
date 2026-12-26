@@ -159,6 +159,11 @@ void(float type, string name) Hotbar_TogglePick =
 	hotbar_pick_type = type;
 	hotbar_pick_name = name;
 	hotbar_pick_menu = getstatf(STAT_MENU);
+	if (pad_active)
+	{
+		deactivate_mouse_cursor();
+		sui_focus("hotbar_slot0"); // straight to the hotbar
+	}
 };
 
 // Bind an item / spell to a slot. Used by the pick flow (Hotbar_Assign, below) and by drag
@@ -463,6 +468,23 @@ void() Hotbar_RefreshKeyLabels =
 	}
 };
 
+// Controller: which button uses slot i. Slots 1-4 are whatever they're bound to (the D-pad), 5-10 are the fixed
+// LT combinations (Gamepad_LayerKey, cl_gamepad.qc)
+float() Gamepad_LayerShown;
+float(float i) Hotbar_PadKey =
+{
+	switch (i)
+	{
+	case 4: return K_GP_DPAD_UP;
+	case 5: return K_GP_DPAD_RIGHT;
+	case 6: return K_GP_DPAD_DOWN;
+	case 7: return K_GP_DPAD_LEFT;
+	case 8: return K_GP_LSHOULDER;
+	case 9: return K_GP_RSHOULDER;
+	}
+	return Pad_KeyFor(strcat("hotbar ", ftos(i + 1)));
+};
+
 void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 {
 	vector sz = hotbar_slotsize;
@@ -542,7 +564,15 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 
 	// Key, top left (half the width at most, the corner text gets the other half)
 	string key = hotbar_keylabel[i];
-	if (key != "")
+	if (Pad_Icons())
+	{
+		// bright = what the D-pad and shoulder buttons do right now (LT switches between 1-4 and 5-10)
+		float pad_now = ((i >= 4) == Gamepad_LayerShown());
+		Pad_Icon(pos + [1, 1], min(sz_x * 0.42, hotbar_fs * 1.75), Hotbar_PadKey(i), pad_now ? 1 : 0.38);
+		if (pad_now && Gamepad_LayerShown())
+			Hotbar_Box(pos, sz, HOTBAR_KEY_COLOUR, 0.8);
+	}
+	else if (key != "")
 	{
 		float fit_w = sz_x * 0.5 - pad;
 		if (hotbar_keyfit_src[i] != key || hotbar_keyfit_fs[i] != hotbar_fs ||
@@ -609,11 +639,11 @@ void(float i, float binding_screen) Hotbar_DrawTooltip =
 				line_gs = substring(line_gs, 0, strlen(line_gs) - 1);
 		}
 		if (binding_screen)
-			line3 = "^8Right-click to clear";
+			line3 = Pad_Icons() ? "^8X to clear" : "^8Right-click to clear";
 	}
 
 	float w = max(stringwidth(line1, TRUE, size), max(stringwidth(line2, TRUE, size), max(stringwidth(line3, TRUE, size), stringwidth(line_gs, TRUE, size))));
-	float lines = 1 + (line2 != "") + (line3 != "") + (line_gs != "");
+	float lines = 1 + (line2 != "" ? 1 : 0) + (line3 != "" ? 1 : 0) + (line_gs != "" ? 1 : 0); // a string compare isn't always just 0 / 1
 	float line_h = size_y + 2;
 	vector box = [w + 8, lines * line_h + 4];
 
@@ -657,6 +687,8 @@ void() Hotbar_DrawPickPrompt =
 	}
 
 	string msg = strcat("^3Bind ", colour, shown, "^7: click a slot or press its key  ^8(Esc / right-click: cancel)");
+	if (Pad_Icons())
+		msg = strcat("^3Bind ", colour, shown, "^7: pick a slot and press A  ^8(B: cancel)");
 	vector size = MENU_TEXT_SMALL;
 	float w = stringwidth(msg, TRUE, size);
 
@@ -718,6 +750,14 @@ void(float player_menu) Hotbar_Draw =
 	}
 
 	sui_pop_frame();
+
+	// "LT" on the line between slots 4 and 5: from there on it takes the left trigger
+	if (Pad_Icons())
+	{
+		float lt_h = UI(13);
+		Pad_Icon([hotbar_origin_x + 4 * (hotbar_slotsize_x + hotbar_gap) - (hotbar_gap + lt_h) * 0.5, hotbar_origin_y - lt_h * 0.75],
+			lt_h, K_GP_LTRIGGER, Gamepad_LayerShown() ? 1 : 0.7);
+	}
 
 	if (hotbar_pick_type != HOTBAR_EMPTY)
 		Hotbar_DrawPickPrompt();

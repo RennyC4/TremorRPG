@@ -1,0 +1,19 @@
+id=yasmin_sunstone
+name=Heart of the Sunscar
+
+description=Yasmin has a buyer who wants sunstone fresh from the rock, not pried off a dead marauder. I'm to work 4 sunstone veins in the desert. I'll need Mining 150.
+
+giver=Yasmin
+turnin=Yasmin
+
+zone=elderfen
+
+objective=mine,sunstone ore,4,Mine 4 sunstone veins
+
+repeatable=0
+level=26
+
+reward_exp=6500
+reward_gold=2200
+reward_item=Steel Helmet
+reward_item_count=1

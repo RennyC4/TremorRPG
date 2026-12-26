@@ -2082,6 +2082,7 @@ void(entity e, float skinobj) applycustomskin = #378; /* Part of FTE_QC_CUSTOMSK
 void(float skinobj) releasecustomskin = #379; /* Part of FTE_QC_CUSTOMSKINS
 		Lets the engine know that the skin will no longer be needed. Thanks to refcounting any ents with the skin already applied will retain their skin until later changed. It is valid to destroy a skin just after applying it to an ent in the same function that it was created in, as the skin will only be destroyed once its refcount rops to 0. */
 
+float(float devid) gp_getlayout = #0:gp_getlayout;	/* controller type of a device id, 0 = nothing there (any more) */
 void(float devid, float amp_low, float amp_high, float duration) gp_rumble = #0:gp_rumble; /*
 		Sends a single rumble event to the game-pad specified in devid. Every time you call this, the previous effect is cancelled out. */
 
@@ -3041,6 +3042,7 @@ string motd;
 .float speed;
 float LockOn_Toggle; // silly work-around
 float LockOn_CycleToggle; // same
+float LockOn_FlickDir; // same: -1 / 1 = next target to the left / right (controller, cl_gamepad.qc)
 .string main_hand;
 .string off_hand;
 .float level;

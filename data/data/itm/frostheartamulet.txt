@@ -1,0 +1,11 @@
+price=1600
+name=Frostheart Amulet
+armor=0
+required_level=28
+description=^2Frostheart Amulet^7
+description=A splinter of ice that will not melt.
+description=
+description=^5+35 Spell Resistance^7
+description=^5+15% Mana Regeneration^7
+description=
+description=^6Required Level:^7 28

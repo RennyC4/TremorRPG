@@ -155,6 +155,7 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
     // Shared Experience: +5% EXP when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
     if (Marriage_SpouseNear(targ))
         amount *= 1.05;
+    amount *= 1 + Jewel_Bonus(targ, JEWEL_EXP) / 100;
 
     // Final rounding
     amount = ceil(amount);
@@ -212,6 +213,8 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
     // so it never gets the bonus.
     if (monster != world && Marriage_SpouseNear(targ))
         amount *= 1.03;
+    if (monster != world)
+        amount *= 1 + Jewel_Bonus(targ, JEWEL_GOLD) / 100;
 
     amount = ceil(amount);
     targ.gold += amount;
@@ -381,8 +384,22 @@ void(entity ent, entity killer) MonsterReward =
         ent.overflow_name[i] = "";
     }
 
+    float guard_dmg = ent.guard_damage;
+    ent.guard_damage = 0;
+
     if (count <= 0)
         return;
+
+    // Town guards helped: XP and gold go down to the players' part of the damage, and under 10% there is nothing.
+    // Quest credit and the loot chest don't change.
+    if (guard_dmg > 0)
+    {
+        float player_part = total_damage / (total_damage + guard_dmg);
+        if (player_part < 0.10)
+            return;
+        total_xp = ceil(total_xp * player_part);
+        total_gold = ceil(total_gold * player_part);
+    }
 
     // Small group bonus: +5% per extra party member in the split (members
     // beyond the first of each party), capped at +20%. Applied to the pool

@@ -55,7 +55,7 @@ angles "0 0 0"
 // far Sunscar (rare overworld)
 {
 classname "set_bonfire"
-origin "-24726 -21200 459"
+origin "-23392 -17535 457"
 angles "0 0 0"
 }
 
@@ -76,14 +76,14 @@ angles "0 0 0"
 // Dunewatch town
 {
 classname "set_bonfire"
-origin "-17664 -10640 166"
+origin "-17514 -10660 166"
 angles "0 0 0"
 }
 
 // Frosthaven town
 {
 classname "set_bonfire"
-origin "15104 13680 326"
+origin "15254 13660 326"
 angles "0 0 0"
 }
 

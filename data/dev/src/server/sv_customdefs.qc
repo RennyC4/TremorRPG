@@ -496,6 +496,10 @@ float() Account_Save; // sv_saveload.qc: write acc_* globals back to chr/<acc_na
 float(string pname) Account_SlotOf; // sv_saveload.qc: slot of a character in the loaded account, -1 if none
 void(entity to, string text) Social_Notify; // sv_social.qc: a line in one player's chat box
 void(entity p) Social_Think; // sv_social.qc: every frame from PlayerPreThink
+.float guard_damage; // monsters: damage town guards did to it in this fight. XP and gold go down by their share (MonsterReward, sv_expsys.qc)
+float(entity targ, entity attacker) Combat_RestingFrom; // sv_combat.qc: targ rests at a bonfire and attacker is a monster
+void(entity p) Monster_ForgetPlayer; // sv_enemy_ai.qc: every monster after this player gives up
+float(entity who, float effect) Jewel_Bonus; // sv_combat.qc: total of a ring / necklace effect (JEWEL_*, enums.qc)
 float(entity p) Marriage_SpouseNear; // sv_social.qc: TRUE when the player's spouse is online on this node and within MARRIAGE_BONUS_DIST
 float(entity a, entity b) Spar_CanFight; // sv_social.qc: TRUE when a and b are each other's spar partner and the match is active (countdown over)
 void(entity winner, entity loser, string drawmsg) Spar_EndMatch; // sv_social.qc: end a spar, winner wins; winner == world means a draw, both get drawmsg ("" = generic draw line)

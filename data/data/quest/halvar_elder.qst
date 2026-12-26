@@ -1,0 +1,20 @@
+id=halvar_elder
+name=The Elder Trees
+
+description=Halvar's father once cut Elderwood, and Halvar has never found timber to match it. He wants to work it once himself. I'm to gather 12 Elderwood, which takes Woodcutting 80.
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen
+
+objective=collect,elderwood,12,Gather 12 Elderwood
+
+repeatable=0
+level=19
+requires=halvar_hardwood
+
+reward_exp=3000
+reward_gold=900
+reward_item=Duelist Ring
+reward_item_count=1

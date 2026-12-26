@@ -70,3 +70,8 @@ goblin_chief_*1) were already in the repo before this batch; provenance
 unchanged. Bandit *2 and goblin_*2 variant clips are pitch/tempo-shifted
 versions of those original *1 clips (same voice, slight variation), so
 the rotation never switches vocalist mid-fight.
+
+Second variants (added 2026-12-26): every *attack2, *death2, *idle1 and
+*idle2 that did not exist before, plus goblin_chief_sight2 / pain2, are
+cut, layered and re-pitched from the same set's own clips above by
+dev/tools/monsters/make_voices.py. No new recordings, same licences.

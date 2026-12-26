@@ -6,6 +6,7 @@ client/cl_customdefs.qc
 sh_physics.qc
 sui_sys.qc
 sui_keyboard.qc
+sui_pad.qc
 math.qc
 enums.qc
 sh_daynight.qc

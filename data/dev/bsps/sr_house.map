@@ -3269,7 +3269,7 @@
 }
 {
 "classname" "misc_model"
-"origin" "-204.0 -130.0 16.0"
+"origin" "-194.0 -130.0 16.0"
 "angles" "0 0 0"
 "model" "models/barrel.glb"
 }

@@ -1,0 +1,20 @@
+id=sarzac_waters
+name=Still Waters
+
+description=Sarzac feels a current of magic running between two lakes. She wants me to stand on the shore of Elderfen Lake to the north and Stillmere far to the south, then tell her whether I felt it too.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=visit,elderfen lake,1,Visit Elderfen Lake
+objective=visit,stillmere,1,Visit Stillmere
+
+repeatable=0
+level=6
+
+reward_exp=600
+reward_gold=150
+reward_item=Bone Necklace
+reward_item_count=1

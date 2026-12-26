@@ -1,14 +1,14 @@
 id=sunken_reach
 name=Into the Sunken Reach
 
-description=New lands have opened beyond Elderfen, and Into the Sunken Reach awaits. Thin their numbers and return to Sarzac.
+description=Raiders have dug into the flooded ruins of the Sunken Reach, east of Elderfen, and they strip anyone who comes near. Sarzac wants 10 of them cut down before they start eyeing the town.
 
 giver=Sarzac
 turnin=Sarzac
 
 zone=elderfen
 
-objective=kill,sunken_monster,10,Defeat 10 foes
+objective=kill,sunken_monster,10,Defeat 10 Reach Raiders
 
 repeatable=0
 level=17

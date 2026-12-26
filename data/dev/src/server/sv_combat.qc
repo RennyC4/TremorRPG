@@ -19,6 +19,35 @@ float(entity who, float dmg) Food_ScaleDamage =
 		whole = whole + 1;
 	return dmg + whole;
 };
+
+// A player resting at a bonfire is left alone by monsters completely: they don't pick them as a target
+// (sv_enemy_ai.qc), and what is already in the air (arrow, spell, swing) does nothing. Other players are not affected.
+float(entity targ, entity attacker) Combat_RestingFrom =
+{
+	if (targ.classname != "player" || !targ.bonfire)
+		return FALSE;
+	return (attacker.flags & FL_MONSTER) != 0;
+};
+
+// Rings and necklace (2026-12-26): total of one effect over the three slots (Jewel_Total, enums.qc). 0 for monsters.
+float(entity who, float effect) Jewel_Bonus =
+{
+	if (who.classname != "player")
+		return 0;
+	return Jewel_Total(who.ring1name, who.ring2name, who.necklacename, effect);
+};
+
+// +N% on the raw damage, rounded up or down at random like Food_ScaleDamage so small bonuses still average out
+float(entity who, float dmg, float effect) Jewel_ScaleDamage =
+{
+	float extra = dmg * Jewel_Bonus(who, effect) / 100;
+	if (extra <= 0)
+		return dmg;
+	float whole = floor(extra);
+	if (random() < extra - whole)
+		whole = whole + 1;
+	return dmg + whole;
+};
 void(entity player, string itemname, float count) RemoveFromInventory;
 void(float ignore_switch_cooldown) Player_UnequipMainhand;
 float(entity player, string itemname) HasItem;
@@ -427,7 +456,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         damage += Skill_DamageBonus(self.skill_archery) * self.attack_speed;
 
     // Food buff on the base damage: this covers the slash cleave (DoRadiusDamage) as well as direct hits
-    damage = Food_ScaleDamage(self, damage);
+    damage = Jewel_ScaleDamage(self, Food_ScaleDamage(self, damage), JEWEL_MELEE);
 
     // Aim direction
     if (self.flags & FL_CLIENT)
@@ -918,7 +947,7 @@ void() arrow_touch =
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
 		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery) * 1.6; // interval-scaled like melee (bow 1.6s)
-		damage = Food_ScaleDamage(self.owner, damage);
+		damage = Jewel_ScaleDamage(self.owner, Food_ScaleDamage(self.owner, damage), JEWEL_RANGED);
 
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")
@@ -1454,6 +1483,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		return;
 	if (targ.godmode_finished > time)
 		return;
+	if (Combat_RestingFrom(targ, attacker))
+		return;
 	// Party friendly fire is OFF (Jeremy, 2026-12-15), even PvP-flagged.
 	// Sparring your party member still works: the spar bypass is pairwise.
 	if (Party_SameParty(attacker, targ))
@@ -1470,6 +1501,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		if (Marriage_SpouseNear(targ))
 			damage *= 0.98;
+		damage *= 1 - Jewel_Bonus(targ, JEWEL_DEFENSE) / 100;
 	}
 
 	// Sparring (2026-12-09): a hit that would kill your spar partner drops them to 1 HP
@@ -1584,7 +1616,9 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		Monster_Voice(targ, 2);
 
-		targ.goalentity = targ.enemy = attacker;
+		// (a burn from a player who has sat down at a bonfire since doesn't bring it after them)
+		if (!Combat_RestingFrom(attacker, targ))
+			targ.goalentity = targ.enemy = attacker;
 	}
 
 	// death
@@ -1956,7 +1990,15 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 //
 void(entity targ, entity attacker, float damage) RegisterAttacker =
 {
-    if (!attacker || attacker.classname != "player")
+    if (!attacker)
+        return;
+    // Town guards: only the damage that counted (the health is already taken off, so take off what went below 0)
+    if ((attacker.flags & FL_ALLY) && (targ.flags & FL_MONSTER))
+    {
+        targ.guard_damage += max(0, damage + min(0, targ.health));
+        return;
+    }
+    if (attacker.classname != "player")
         return;
     if (attacker == targ)
         return; // self damage (own fireball blast) is not an attacker

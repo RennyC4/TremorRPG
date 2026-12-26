@@ -1,0 +1,21 @@
+id=keldran_catch
+name=Fresh Catch
+
+description=Keldran trades fish to the inn, and the inn is always short. He'll pay me every time I land 5 Small Fish.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=fish,small fish,5,Catch 5 Small Fish
+
+repeatable=1
+cooldown=1800
+level=2
+requires=keldran1
+
+reward_exp=60
+reward_gold=40
+reward_item=
+reward_item_count=0

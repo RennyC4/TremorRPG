@@ -37,28 +37,28 @@ def obelisk():
     m.dlight((0,-120,110),280); return m
 def summit():
     m=M('summit',23); m.sky(); m.group(); r=m.r; S='tr_field'
-    for i in range(15):   # wind wall, open to the south
-        a=math.radians(-60+i*20+90-0); 
+    for i in range(12):   # wind wall, open to the south, small enough to stay on the top
+        a=math.radians(-60+i*25+90-0); 
         if -120<=((math.degrees(a)+180)%360-180)<=-60: continue
-        x,y=150*math.cos(a),150*math.sin(a); m.rock((x,y,4),r.uniform(30,40),S,.9,sq=(1,1,1.05))
+        x,y=108*math.cos(a),14+108*math.sin(a); m.rock((x,y,6),r.uniform(25,34),S,.9,sq=(1.1,1.1,.95),root=46)
     z=0
-    for q,h in((44,22),(38,20),(31,20),(24,18),(17,16),(10,14)): m.rock((r.uniform(-3,3),44+r.uniform(-3,3),z+h*.5-4),q,S,.8,sq=(1,1,h/q*.8)); z+=h
+    for q,h in((44,22),(38,20),(31,20),(24,18),(17,16),(10,14)): m.rock((r.uniform(-3,3),44+r.uniform(-3,3),z+h*.5-4),q,S,.8,sq=(1,1,h/q*.8),root=0 if z else 110); z+=h
     m.beam((0,44,z-20),(0,44,z+190),7,7,'tr_logs',.4); m.hull([(x,44+o,zz) for x,zz in((4,z+184),(4,z+132),(104,z+168),(104,z+140)) for o in(-1,1)],'tr_bansun',.6)
-    m.bev(-46,-20,-10,46,4,18,'tr_graystone',2,.7); m.cyl(-86,-46,-20,26,12,18,10,'tr_iron',.5); m.cyl(-86,-46,24,30,16,14,10,'tr_logend',.5)
-    m.dlight((-86,-46,52),420); m.prop('lantern',(70,-70,0)); return m
+    m.bev(-46,-20,-110,46,4,18,'tr_graystone',2,.7); m.cyl(-86,-46,-110,26,12,18,10,'tr_iron',.5); m.cyl(-86,-46,24,30,16,14,10,'tr_logend',.5)
+    m.dlight((-86,-46,52),420); m.rock((70,-70,2),19,'tr_graystone',.7,14,(1,1,.55),.12,root=90); m.prop('lantern',(70,-70,10.5)); return m
 def icespires():
     m=M('icespires',24); m.sky(); m.group(); r=m.r
     for k in range(9):
         a=k*2.4; d=0 if k==0 else 60+k*26; H=r.uniform(120,300)*(1.7 if k==0 else 1.1-.06*k); w=H*.17+14; x,y=d*math.cos(a),d*math.sin(a); n=6; lx,ly=r.uniform(-.12,.12)*H,r.uniform(-.12,.12)*H
-        P=[(x+w*math.cos(t),y+w*math.sin(t),-50) for t in np.arange(n)*math.pi*2/n+k]+[(x+lx*.7+w*.62*math.cos(t),y+ly*.7+w*.62*math.sin(t),H*.72) for t in np.arange(n)*math.pi*2/n+k]+[(x+lx,y+ly,H)]; m.hull(P,'tr_ice',1.2)
-    for k in range(7): a=r.uniform(0,6.28); q=r.uniform(120,300); m.rock((q*math.cos(a),q*math.sin(a),0),r.uniform(18,40),'tr_snow',1.,sq=(1.2,1.2,.7))
+        P=[(x+w*1.06*math.cos(t),y+w*1.06*math.sin(t),-190) for t in np.arange(n)*math.pi*2/n+k]+[(x+lx*.7+w*.62*math.cos(t),y+ly*.7+w*.62*math.sin(t),H*.72) for t in np.arange(n)*math.pi*2/n+k]+[(x+lx,y+ly,H)]; m.hull(P,'tr_ice',1.2)
+    for k in range(7): a=r.uniform(0,6.28); q=r.uniform(120,300); m.rock((q*math.cos(a),q*math.sin(a),0),r.uniform(18,40),'tr_snow',1.,sq=(1.2,1.2,.7),root=150)
     return m
 def crag(name,mt,cap,seed):
     m=M(name,seed); m.sky(); m.group(); r=m.r
     for x,y,z,q,sq in((0,0,30,190,(1.25,.9,.8)),(230,70,10,130,(1,1.15,.85)),(-210,-60,0,120,(1.1,.9,.8)),(60,-190,-10,95,(1.2,1,.7)),(-90,190,0,105,(1,1.1,.8)),(330,-60,-20,60,(1,1,.8))):
-        m.rock((x,y,z),q,mt,1.5,sq=sq,n=20)
+        m.rock((x,y,z),q,mt,1.5,sq=sq,n=20,root=170)
         if cap and q>90: m.rock((x+r.uniform(-12,12),y+r.uniform(-12,12),z+q*sq[2]*.60),q*.62,cap,1.2,sq=(sq[0]*1.05,sq[1]*1.05,.42),n=16)
-    for k in range(9): a=r.uniform(0,6.28); d=r.uniform(260,430); m.rock((d*math.cos(a),d*math.sin(a),0),r.uniform(14,38),mt,1.)
+    for k in range(9): a=r.uniform(0,6.28); d=r.uniform(260,430); m.rock((d*math.cos(a),d*math.sin(a),0),r.uniform(14,38),mt,1.,root=120)
     return m
 A={'crag_snow':lambda:crag('crag_snow','tr_cliff','tr_snow',41),'crag_sand':lambda:crag('crag_sand','tr_mesa',None,42),'cavemouth':lambda:mouth('cavemouth','tr_cliff',31),'cavemouth_s':lambda:mouth('cavemouth_s','tr_cliff',32),'cavemouth_d':lambda:mouth('cavemouth_d','tr_mesa',33),'stonering':stonering,'obelisk':obelisk,'summit':summit,'icespires':icespires}
 if __name__=='__main__':

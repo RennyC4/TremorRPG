@@ -1,4 +1,4 @@
-39
+41
 Short Sword
 200
 Health Potion
@@ -77,3 +77,7 @@ Mithril Helmet
 5040
 Wool Cape
 180
+Copper Ring
+180
+Mender Ring
+540

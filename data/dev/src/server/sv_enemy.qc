@@ -371,8 +371,33 @@ void() monster_respawn =
 	NPC_CommitState(self);
 };
 
+// One model per kind of monster (2026-12-26). Picked by monster_id like the voices (Monster_VoiceSet), so every
+// spawn already in the .ent files gets it. Only the shared base models are replaced: a spawn that names some
+// other model keeps it. All of them use the base model's skeleton and animation names.
+// Made by dev/tools/monsters/make_monsters.py, precached in sv_main.qc.
+string(string id, string mdl) Monster_ModelFor =
+{
+	if (mdl != "models/bandit_m.glb" && mdl != "models/goblin_m.glb" && mdl != "models/goblin_chief_m.glb" && mdl != "models/wolf.glb" && mdl != "models/spider.glb" && mdl != "models/zombie_m.glb" && mdl != "models/skeleton_m.glb")
+		return mdl;
+	id = strtolower(id);
+	if (id == "bandit_leader") return "models/bandit_leader_m.glb";
+	if (id == "sunken_monster") return "models/raider_m.glb";
+	if (id == "ember_monster") return "models/marauder_m.glb";
+	if (id == "verdant_monster") return "models/goblin_highland_m.glb";
+	if (id == "frostfall_monster") return "models/goblin_frost_m.glb";
+	if (id == "mire_monster") return "models/goblin_mire_m.glb";
+	if (id == "goblin_chief") return "models/goblin_king_m.glb";
+	if (id == "sunken_boss") return "models/warden_m.glb";
+	if (id == "highland_wolf") return "models/wolf_highland.glb";
+	if (id == "reach_spider") return "models/spider_reach.glb";
+	if (id == "drowned_zombie") return "models/zombie_drowned_m.glb";
+	if (id == "skeleton_captain") return "models/skeleton_captain_m.glb";
+	return mdl;
+};
+
 void() set_monster =
 {
+	self.model = Monster_ModelFor(self.monster_id, self.model);
 	if (self.model)
 		PrecacheModelOnce(self.model); // model, once per map (sv_main.qc)
 	if (self.noise)

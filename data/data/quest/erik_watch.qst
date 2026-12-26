@@ -1,0 +1,22 @@
+id=erik_watch
+name=The Night Watch
+
+description=Erik has more passes to guard than people to guard them. Whenever I can take a watch, he wants 6 Frost Skeletons and 4 Frost Goblins kept away from Frosthaven's walls.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,frost_skeleton,6,Defeat 6 Frost Skeletons
+objective=kill,frostfall_monster,4,Defeat 4 Frost Goblins
+
+repeatable=1
+cooldown=3600
+level=24
+requires=frost_skeletons
+
+reward_exp=1200
+reward_gold=350
+reward_item=
+reward_item_count=0

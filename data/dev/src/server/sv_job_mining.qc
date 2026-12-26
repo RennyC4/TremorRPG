@@ -289,6 +289,9 @@ void() misc_ore_copper =
 	{
 		misc_ore_precache_gen = precache_gen;
 		precache_model("models/ore_copper.glb");
+		precache_model("models/ore_iron.glb");
+		precache_model("models/ore_mithril.glb");
+		precache_model("models/ore_sunstone.glb");
 		precache_sound("hitore.wav");
 		precache_sound("orebreak.wav");
 	}
@@ -306,7 +309,11 @@ void() misc_ore_copper =
 	self.alpha = 0;
 	self.deadflag = DEAD_DEAD;
 	self.angles_y = random()*360;
-	self.mdl = "models/ore_copper.glb";
+	// one model per tier (2026-12-26); the pickup reuses it at a quarter of the size (mining_oredrop)
+	if (self.classname == "iron ore") self.mdl = "models/ore_iron.glb";
+	else if (self.classname == "mithril ore") self.mdl = "models/ore_mithril.glb";
+	else if (self.classname == "sunstone ore") self.mdl = "models/ore_sunstone.glb";
+	else self.mdl = "models/ore_copper.glb";
 	self.max_health = self.max_health + self.level * 4; // higher tiers take more hits
 
 	setsize(self, [-16, -16, 0], [16, 16, 48]);

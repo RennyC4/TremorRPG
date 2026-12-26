@@ -3,3 +3,7 @@ offer=frost_skeletons
 turnin=frost_skeletons
 offer=skeleton_captain
 turnin=skeleton_captain
+offer=erik_watch
+turnin=erik_watch
+offer=erik_grave
+turnin=erik_grave

@@ -1,14 +1,14 @@
 id=warden_reach
 name=Warden of the Reach
 
-description=New lands have opened beyond Elderfen, and Warden of the Reach awaits. Thin their numbers and return to Sarzac.
+description=The raiders of the Sunken Reach answer to something older than they are. Sarzac calls it the Warden. It still guards the drowned ruins, and she wants it put to rest for good.
 
 giver=Sarzac
 turnin=Sarzac
 
 zone=elderfen
 
-objective=kill,sunken_boss,1,Defeat 1 foes
+objective=kill,sunken_boss,1,Defeat the Warden of the Reach
 
 repeatable=0
 level=28

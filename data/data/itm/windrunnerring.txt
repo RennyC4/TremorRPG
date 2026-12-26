@@ -1,0 +1,10 @@
+price=800
+name=Windrunner Ring
+armor=0
+required_level=20
+description=^2Windrunner Ring^7
+description=It never feels quite still.
+description=
+description=^5+10% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 20

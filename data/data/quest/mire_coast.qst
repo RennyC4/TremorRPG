@@ -1,14 +1,14 @@
 id=mire_coast
 name=Things in the Mire
 
-description=New lands have opened beyond Elderfen, and Things in the Mire awaits. Thin their numbers and return to Sarzac.
+description=Goblins have settled the bogs of the Mire Coast in the south-east, and travellers who take the coast road stop arriving. Sarzac wants 10 Mire Goblins dead.
 
 giver=Sarzac
 turnin=Sarzac
 
 zone=elderfen
 
-objective=kill,mire_monster,10,Defeat 10 foes
+objective=kill,mire_monster,10,Defeat 10 Mire Goblins
 
 repeatable=0
 level=19

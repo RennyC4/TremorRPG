@@ -1,0 +1,10 @@
+price=110
+name=Bone Necklace
+armor=0
+required_level=5
+description=^2Bone Necklace^7
+description=Small bones, polished by many hands.
+description=
+description=^5+10% Health Regeneration^7
+description=
+description=^6Required Level:^7 5

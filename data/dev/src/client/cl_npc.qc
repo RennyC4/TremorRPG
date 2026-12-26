@@ -313,6 +313,7 @@ void() User_NPCQuestPreview =
 	vector btn_size = [UI(90), UI(25)];
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 
+	sui_set_default_kb_focus("quest_accept"); // the controller starts here
 	if (my_button("quest_accept", [UI(5), UI(-5)], btn_size, "Accept", ""))
 	{
 		sendevent("QuestAccept", "s", quest_preview_id);
@@ -412,6 +413,19 @@ void() User_NPCDialogue =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 
+	// The controller starts on something useful, not on Leave: a quest to hand in, a new one, the shop / bank button
+	if (npc_turnin_count > 0)
+		sui_set_default_kb_focus("npc_turnin_0");
+	else if (npc_available_count > 0)
+		sui_set_default_kb_focus("npc_offer_0");
+	else if (getstatf(STAT_VENDOR) == 1)
+		sui_set_default_kb_focus("npc_buy");
+	else if (getstatf(STAT_VENDOR) == 2)
+		sui_set_default_kb_focus("npc_bank");
+	else if (getstatf(STAT_VENDOR) == 3)
+		sui_set_default_kb_focus("npc_wood");
+	else if (getstatf(STAT_VENDOR) == 4)
+		sui_set_default_kb_focus("npc_barber");
 	if (my_button("npc_leave", [UI(2.5), UI(-2.5)], btn_small, "Leave", ""))
 		sendevent("ShutDownMenus", "");
 
@@ -1153,6 +1167,8 @@ void() User_NPCBuySell =
 		Social_Text(row + [UI(LIST_ICON_TEXT_X), UI(6)], Social_Fit(line, handle_w - UI(LIST_ICON_TEXT_X) - stringwidth(ptext, TRUE, Social_TextSize()) - UI(10)));
 
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
+		if (li == 0)
+			sui_set_default_kb_focus(strcat("shop_b_", item)); // the controller starts here
 		if (my_button(strcat("shop_b_", item), row + [-UI(4), UI(4)], btn_size, "Buy", ""))
 			sendevent("PlayerBuyItem", "sf", item, stock);
 	}

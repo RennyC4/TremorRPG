@@ -498,6 +498,16 @@ void(string id) sui_set_default_kb_focus =
 	_sui_default_kb_focus = id;
 }
 
+// Move the keyboard / controller selection to an element, also one that only shows up in the next frames.
+// Does nothing while the mouse is used
+string _sui_focus_want;
+float _sui_focus_tries;
+void(string id) sui_focus =
+{
+	_sui_focus_want = id;
+	_sui_focus_tries = 30;
+}
+
 float(vector dir) kb_dir_from_vec =
 {
 	if (vlen(dir) < 0.2) return 0;
@@ -515,10 +525,32 @@ void() _retarget_kb_cursor =
 {
 	if (_action_elements_index == 0) return;
 
+	if (_sui_focus_tries > 0)
+	{
+		_sui_focus_tries -= 1;
+		for (int k = 0; k < min(MAX_ACTION_ELEMENTS, _action_elements_index); k++)
+		{
+			if (_action_elements[k].id == _sui_focus_want)
+			{
+				_sui_focus_tries = 0;
+				_sui_mouse_move(_action_elements[k].pos + _action_elements[k].size * 0.5, FALSE);
+				return;
+			}
+		}
+	}
+
 	// retarget cursor
 	string target = _hover_action_count == 0 ? _sui_default_kb_focus : _hover_actions[0];
 	vector default_pos = _action_elements[0].pos + _action_elements[0].size * 0.5;
-	for (int i = 0; i < _action_elements_index; i++)
+	// no default on this screen: the first element the keyboard / controller can reach
+	for (int j = 0; j < min(MAX_ACTION_ELEMENTS, _action_elements_index); j++)
+	{
+		if (_action_elements[j].kb_nav_disabled || _action_elements[j].size.x <= 0 || _action_elements[j].size.y <= 0)
+			continue;
+		default_pos = _action_elements[j].pos + _action_elements[j].size * 0.5;
+		break;
+	}
+	for (int i = 0; i < min(MAX_ACTION_ELEMENTS, _action_elements_index); i++)
 	{
 		if (_action_elements[i].id == target)
 		{
@@ -649,6 +681,11 @@ void(string target) SuiKeyboard_CloseTarget;
 float(float evtype, float scanx, float chary, float devid) SuiKeyboard_InputEvent;
 void(float width, float height) SuiKeyboard_BeginFrame;
 void() SuiKeyboard_EndFrame;
+
+// Controller navigation (sui_pad.qc, compiled after the keyboard)
+float pad_active; // the controller was used last
+void(float width, float height) Pad_BeginFrame;
+void() Pad_EndFrame;
 
 string _sui_binding_command;
 string _sui_binding_command_name;
@@ -949,7 +986,7 @@ void(string command) _sui_unbind =
 
 void(float scan, string command) _sui_do_keybind =
 {
-	if (scan == K_ESCAPE) 
+	if (scan == K_ESCAPE || scan == K_GP_LTRIGGER) // LT can't be bound, so it's the controller's way out
 	{
 		_sui_binding_command = "";
 		_sui_binding_command_name = "";
@@ -1058,6 +1095,7 @@ void(float width, float height) sui_begin =
 	_action_elements_index = 0;
 	_sui_draw_initialized = TRUE;
 	SuiKeyboard_BeginFrame(width, height);
+	Pad_BeginFrame(width, height); // stick navigation joins this frame's input
 	
 	sui_reset_frame();
 	sui_push_frame([0, 0], [width, height]);
@@ -1080,6 +1118,7 @@ void() sui_end =
 	{
 		_retarget_kb_cursor();
 	}
+	Pad_EndFrame(); // selection outline / pointer, over everything
 	// Dirty part:
 	_sui_draw_initialized = FALSE;
 	// reset "once" type actions
@@ -1504,7 +1543,7 @@ void() sui_draw_bind_overlay =
 		float textsize = 16;
 		sui_text([0, -16], [textsize, textsize], "Press a key for", '1 1 1', 1, 0);
 		sui_text([0, 0], [textsize, textsize], sprintf("'%s'", _sui_binding_command_name), '1 1 1', 1, 0);
-		sui_text([0, 16], [textsize - 4, textsize - 4], "ESC to cancel, BACKSPACE to remove", '1 1 1', 1, 0);
+		sui_text([0, 16], [textsize - 4, textsize - 4], pad_active ? "LT to cancel" : "ESC to cancel, BACKSPACE to remove", '1 1 1', 1, 0);
 	}
 };
 

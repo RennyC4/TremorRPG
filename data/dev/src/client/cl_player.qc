@@ -1107,11 +1107,14 @@ void() sParms_Wipe =
 //
 //
 
+void() Gamepad_InputFrame;
 void() CSQC_Input_Frame =
 {
 	input_movevalues_x = bound(-350, input_movevalues_x, 350);
 	input_movevalues_y = bound(-350, input_movevalues_y, 350);
 	input_movevalues_z = bound(-350, input_movevalues_z, 350);
+
+	Gamepad_InputFrame(); // the controller's left stick (cl_gamepad.qc)
 
 	if (autocvar_tremor_ca_show)	//when we're using the UI, don't send any attack or jump stuff. these are generally annoying modifiers or so
 		input_buttons = 0;
@@ -1165,6 +1168,53 @@ string() Player_UseKeyName =
 	return player_use_key;
 };
 
+// "Press <F> to talk ..." in the lower middle of the screen. With a controller the key is its button picture.
+void(string postText) Draw_UsePrompt =
+{
+	string preText = "Press ";
+	string keyText;
+	float pad_key = 0;
+	float twKey;
+
+	if (Pad_Icons())
+	{
+		pad_key = Pad_KeyFor("+button3");
+		if (!pad_key)
+			pad_key = Pad_KeyFor("+use");
+	}
+	keyText = strcat("<", Player_UseKeyName(), ">");
+	if (pad_key)
+		keyText = "";
+
+	float twPre = stringwidth(preText, 0, [12,12]);
+	if (pad_key)
+		twKey = 20;
+	else
+		twKey = stringwidth(keyText, 0, [14,14]); // key slightly bigger
+	float twTotal = twPre + twKey + stringwidth(postText, 0, [12,12]);
+	vector txtpos = [(g_width * 0.5) - (twTotal / 2), g_height * 0.65];
+
+	// Pulsing yellow for key
+	float pulse = 0.5 + 0.5 * sin(time * 3);
+	vector keyColour = [1, 1, 0] * pulse;
+
+	// Draw shadow
+	drawstring(txtpos + [1,1], preText, [12,12], '0 0 0', 1, 0);
+	drawstring(txtpos + [1 + twPre, -1], keyText, [14,14], '0 0 0', 1, 0);
+	drawstring(txtpos + [1 + twPre + twKey,1], postText, [12,12], '0 0 0', 1, 0);
+
+	// Draw main text
+	drawstring(txtpos, preText, [12,12], [1,1,1], 1, 0);
+	drawstring(txtpos + [twPre, -2], keyText, [14,14], keyColour, 1, 0);
+	drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
+	if (pad_key)
+		Pad_Icon(txtpos + [twPre, -4], 20, pad_key, 0.75 + 0.25 * pulse);
+};
+
+// The controller (cl_gamepad.qc, compiled after this file)
+void() Gamepad_DrawHUD;
+void(float player_menu) Gamepad_DrawMenuHints;
+
 float cl_last_menu; // menu state from the last frame, to see menus open and close
 
 void() Player_Screen =
@@ -1214,7 +1264,7 @@ void() Player_Screen =
 
 	if (player_menu > 0)
 	{
-		setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale")); // enable mouse cursor when menus are active
+		setcursormode(TRUE,Pad_CursorImage(), [5, 5], cvar("vid_conautoscale")); // enable mouse cursor when menus are active
 
 		if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
 			User_LoginScreen(); // account panel / character select (cl_login.qc)
@@ -1385,6 +1435,7 @@ void() Player_Screen =
 			if (casting > time)
 				Draw_CastingStat();
 			Draw_DamageNumbers();
+			Gamepad_DrawHUD(); // LT help, controller messages (cl_gamepad.qc)
 			Draw_ToolTip(); // buff icon tooltips (and any other tt_contents) draw over everything else
 		}
 
@@ -1410,125 +1461,25 @@ void() Player_Screen =
 		}
 		else if (Draw_BonfireUse)
 		{
-			// Fetch actual key bound to +use
-			string keyName = Player_UseKeyName();
-
-			// Build message parts
-			string preText  = "Press ";
-			string keyText  = strcat("<", keyName, ">");
-			string postText = " to rest at the bonfire ...";
-
-			// Compute widths for centering
-			float twTotal = stringwidth(strcat(preText, keyText, postText), 0, [12,12]);
-			float twPre   = stringwidth(preText, 0, [12,12]);
-			float twKey   = stringwidth(keyText, 0, [14,14]); // key slightly bigger
-			float twPost  = stringwidth(postText, 0, [12,12]);
-
-			txtpos = [(g_width * 0.5) - (twTotal / 2), g_height * 0.65];
-
-			// Pulsing yellow for key
-			float pulse = 0.5 + 0.5 * sin(time * 3);
-			vector keyColour = [1, 1, 0] * pulse;
-
-			// Draw shadow
-			drawstring(txtpos + [1,1], preText, [12,12], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre, -1], keyText, [14,14], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre + twKey,1], postText, [12,12], '0 0 0', 1, 0);
-
-			// Draw main text
-			drawstring(txtpos, preText, [12,12], [1,1,1], 1, 0);
-			drawstring(txtpos + [twPre, -2], keyText, [14,14], keyColour, 1, 0);
-			drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
-
+			Draw_UsePrompt(" to rest at the bonfire ...");
 			Draw_BonfireUse = FALSE;
 		}
 
-		// bonfire SP reminder text
 		if (Draw_NPCUse)
 		{
-			// Fetch actual key bound to +use
-			keyName = Player_UseKeyName();
-
-			// Build message parts
-			preText  = "Press ";
-			keyText  = strcat("<", keyName, ">");
-			postText = " to talk ...";
-
-			// Compute widths for centering
-			twTotal = stringwidth(strcat(preText, keyText, postText), 0, [12,12]);
-			twPre   = stringwidth(preText, 0, [12,12]);
-			twKey   = stringwidth(keyText, 0, [14,14]); // key slightly bigger
-			twPost  = stringwidth(postText, 0, [12,12]);
-
-			txtpos = [(g_width * 0.5) - (twTotal / 2), g_height * 0.65];
-
-			// Pulsing yellow for key
-			pulse = 0.5 + 0.5 * sin(time * 3);
-			keyColour = [1, 1, 0] * pulse;
-
-			// Draw shadow
-			drawstring(txtpos + [1,1], preText, [12,12], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre, -1], keyText, [14,14], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre + twKey,1], postText, [12,12], '0 0 0', 1, 0);
-
-			// Draw main text
-			drawstring(txtpos, preText, [12,12], [1,1,1], 1, 0);
-			drawstring(txtpos + [twPre, -2], keyText, [14,14], keyColour, 1, 0);
-			drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
-
+			Draw_UsePrompt(" to talk ...");
 			Draw_NPCUse = FALSE;
 		}
 
 		if (Draw_ChestUse)
 		{
-			keyName = Player_UseKeyName();
-
-			preText  = "Press ";
-			keyText  = strcat("<", keyName, ">");
-			postText = Draw_ChestOpen ? " to collect the treasure ..." : " to open the treasure chest ...";
-
-			twTotal = stringwidth(strcat(preText, keyText, postText), 0, [12,12]);
-			twPre   = stringwidth(preText, 0, [12,12]);
-			twKey   = stringwidth(keyText, 0, [14,14]);
-			twPost  = stringwidth(postText, 0, [12,12]);
-
-			txtpos = [(g_width * 0.5) - (twTotal / 2), g_height * 0.65];
-
-			pulse = 0.5 + 0.5 * sin(time * 3);
-			keyColour = [1, 1, 0] * pulse;
-
-			drawstring(txtpos + [1,1], preText, [12,12], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre, -1], keyText, [14,14], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre + twKey,1], postText, [12,12], '0 0 0', 1, 0);
-
-			drawstring(txtpos, preText, [12,12], [1,1,1], 1, 0);
-			drawstring(txtpos + [twPre, -2], keyText, [14,14], keyColour, 1, 0);
-			drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
-
+			Draw_UsePrompt(Draw_ChestOpen ? " to collect the treasure ..." : " to open the treasure chest ...");
 			Draw_ChestUse = FALSE;
 			Draw_ChestOpen = FALSE;
 		}
 
 		if (Draw_PetUse && !pet_suppressed && !atbonfire)
-		{
-			keyName = Player_UseKeyName();
-			preText  = "Press ";
-			keyText  = strcat("<", keyName, ">");
-			postText = Draw_PetCat ? " to pet the cat ..." : " to pet the dog ...";
-			twTotal = stringwidth(strcat(preText, keyText, postText), 0, [12,12]);
-			twPre   = stringwidth(preText, 0, [12,12]);
-			twKey   = stringwidth(keyText, 0, [14,14]);
-			twPost  = stringwidth(postText, 0, [12,12]);
-			txtpos = [(g_width * 0.5) - (twTotal / 2), g_height * 0.65];
-			pulse = 0.5 + 0.5 * sin(time * 3);
-			keyColour = [1, 1, 0] * pulse;
-			drawstring(txtpos + [1,1], preText, [12,12], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre, -1], keyText, [14,14], '0 0 0', 1, 0);
-			drawstring(txtpos + [1 + twPre + twKey,1], postText, [12,12], '0 0 0', 1, 0);
-			drawstring(txtpos, preText, [12,12], [1,1,1], 1, 0);
-			drawstring(txtpos + [twPre, -2], keyText, [14,14], keyColour, 1, 0);
-			drawstring(txtpos + [twPre + twKey,0], postText, [12,12], [1,1,1], 1, 0);
-		}
+			Draw_UsePrompt(Draw_PetCat ? " to pet the cat ..." : " to pet the dog ...");
 		Draw_PetUse = FALSE;
 			
 		// player_idle is computed at the top of Player_Screen (see there).
@@ -1536,7 +1487,7 @@ void() Player_Screen =
 		if (!cursor_mode)
 			setcursormode(FALSE,"", 0, 0);
 		else
-			setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale")); // enable mouse by user
+			setcursormode(TRUE,Pad_CursorImage(), [5, 5], cvar("vid_conautoscale")); // enable mouse by user
 	}
 
 	// Draw buff icons once in a fresh screen-space frame so the effects stay visible
@@ -1574,6 +1525,7 @@ void() Player_Screen =
 
 	Draw_DeathScreen(); // bloody YOU ARE DEAD overlay while dead (cl_hud.qc), under party frames
 	Social_DrawOverlays(player_menu); // right-click player menu, inspect window, guild invitation (cl_social.qc)
+	Gamepad_DrawMenuHints(player_menu); // what the controller's buttons do in this menu (cl_gamepad.qc)
 };
 
 // Spell charging orb at the caster's hand. The server used to send this as a pointparticles
@@ -2507,5 +2459,10 @@ void() Player_Think =
 	{
 		CSQC_LockOn_Cycle();
 		LockOn_CycleToggle = FALSE;
+	}
+	if (LockOn_FlickDir)
+	{
+		CSQC_LockOn_Flick(LockOn_FlickDir);
+		LockOn_FlickDir = 0;
 	}
 };

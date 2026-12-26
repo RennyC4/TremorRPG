@@ -59,7 +59,7 @@ def sr_house():
     for i in range(9): a=m.r.random()*6; x,y=m.r.uniform(-180,180),m.r.uniform(-110,120); m.beam((x,y,17.5),(x+40*math.cos(a),y+40*math.sin(a),18+m.r.uniform(0,3)),7,2,'tr_boards',.4)
     # hearth, broken table, shelf
     m.box(-206,120,16,-190,152,64,'tr_field',.6); m.box(-150,120,16,-134,152,64,'tr_field',.6); m.box(-210,116,64,-130,152,73,'tr_boards',.4); m.box(-190,146,16,-150,152,64,'tr_iron',.5); m.hull([(x,y,73) for x in(-204,-136) for y in(122,152)]+[(x,y,150) for x in(-192,-148) for y in(136,152)],'tr_field',.6)
-    m.prop('barrel',(-204,-130,16)); m.prop('chair1',(-120,-70,16),40); m.prop('table1',(-166,-20,16),20); m.box(-214,-60,16,-202,20,100,{'side':('tr_books','fit'),'top':'tr_boards'}); m.prop('lantern',(-166,-20,42))
+    m.prop('barrel',(-194,-130,16)); m.prop('chair1',(-120,-70,16),40); m.prop('table1',(-166,-20,16),20); m.box(-214,-60,16,-202,20,100,{'side':('tr_books','fit'),'top':'tr_boards'}); m.prop('lantern',(-166,-20,42))
     # overgrowth outside
     ivy(m,-14,-167,148,130,140,0,4.5); ivy(m,229,60,140,150,150,90,4.5); ivy(m,-229,-40,146,130,130,-90,4.5); ivy(m,60,167,140,140,120,180,4.5)
     for x,y,r in((-200,-196,30),(80,-192,26),(210,-190,34),(246,-60,26),(-250,80,32),(100,192,30),(-60,194,24)): bush(m,x,y,-6,r)
@@ -67,10 +67,10 @@ def sr_house():
     return m
 def sr_ruins():
     m=M('sr_ruins',12); m.sky(); m.group(); F=0
-    from trace import Tr; t=Tr('/mnt/user-data/uploads/TremorRPG/data/bsps/sr_ruins.bsp'); F=t.floor(200,-300,60,-30,0,1); print('ruins floor',F, t.floor(0,-360,60,-30,0,1))
-    m.cyl(0,0,-150,F-20,384,380,16,'tr_mossbrk',1.); m.cyl(0,0,F-20,F-9,372,370,16,'tr_flag',1.); m.cyl(0,0,F-9,F-2,352,350,16,{'top':'tr_field','side':'tr_mossbrk'},1.)
+    F=16      # floor height, measured in the first version of the map
+    m.cyl(0,0,-560,F-20,399,380,16,'tr_mossbrk',1.); m.cyl(0,0,F-20,F-9,372,370,16,'tr_flag',1.); m.cyl(0,0,F-9,F-2,352,350,16,{'top':'tr_field','side':'tr_mossbrk'},1.)
     for a in(0,90,180,270):       # stairs on four sides, deep enough to meet uneven ground
-        with m.push(0,0,0,a): m.steps(-64,64,-540,F-104,12,8.6,15,'tr_flag',.8,base=-150); m.box(-64,-370,-150,64,-330,F-1,'tr_flag',.8)
+        with m.push(0,0,0,a): m.steps(-64,64,-540,F-104,12,8.6,15,'tr_flag',.8,base=-560); m.box(-64,-370,-560,64,-330,F-1,'tr_flag',.8)
     # paving: ring slabs, some sunken
     for k,(r0,r1,n) in enumerate(((0,70,1),(72,150,10),(152,240,16),(242,348,20))):
         if n==1: m.cyl(0,0,F-6,F+1,70,68,16,'tr_marble',.7); continue
@@ -95,7 +95,7 @@ def sr_ruins():
         m.arch(-49,49,-15,15,z+128,52,24,('tr_marble','tr_graystone'),9,.7); m.bev(-13,-19,z+176,13,19,z+214,'tr_marble',2,.6)
         m.bev(-38,-14,z,38,14,z+30,'tr_graystone',2,.6); m.bev(-44,-18,z+30,44,18,z+38,'tr_marble',2,.6); m.box(-16,-19,z+12,16,19,z+38.6,{'side':('tr_banstar','fit'),'top':'tr_clothc'})
         m.prop('candle',(-30,0,z+38)); m.prop('candle',(30,0,z+38))
-    for s in(-1,1): column(m,s*92,-322,F,120,17,'tr_graystone','tr_mossbrk',.55 if s>0 else 0); 
+    for s in(-1,1): column(m,s*92,-322,F-2.5,122.5,17,'tr_graystone','tr_mossbrk',.55 if s>0 else 0); 
     # broken outer walls
     for i,(a,hh) in enumerate(((146,96),(158,120),(203,70),(-22,120),(24,80),(38,44))):
         with m.push(325*math.cos(math.radians(a)),325*math.sin(math.radians(a)),0,a+90):
@@ -108,7 +108,7 @@ def sr_ruins():
 def windmill():
     m=M('windmill',15); m.sky(); m.group(); z0=-9
     old=None
-    m.cyl(0,0,-150,z0-9,236,232,16,'tr_field',1.); m.cyl(0,0,z0-9,z0,232,228,16,'tr_cobble',1.); 
+    m.cyl(0,0,-330,z0-9,239,232,16,'tr_field',1.); m.cyl(0,0,z0-9,z0,232,228,16,'tr_cobble',1.); 
     for i in range(16):
         if i in(11,12): continue
         a=2*math.pi*(i+.5)/16+math.pi/16; x,y=222*math.cos(a),222*math.sin(a)
@@ -130,7 +130,7 @@ def windmill():
         with m.push(0,0,0,a+90): window(m,-15,15,-r-1,-1,z-22,z+22,'tr_window','tr_boards','tr_doorb' if a%90==0 else None,th=5)
     with m.push(0,0,0,0):
         r=R(z0+40); m.box(-34,-r-14,z0-2,34,-r+20,z0+104,'tr_field',.8); m.box(-22,-r-15.5,z0,22,-r,z0+90,{'side':('tr_door','fit')}); doorway(m,-23,23,-r-14,-1,z0,z0+91,'tr_boards',4)
-        gable=[(x,-r-26,z) for x,z in((-46,z0+104),(46,z0+104),(0,z0+140))]+[(x,-r+24,z) for x,z in((-46,z0+104),(46,z0+104),(0,z0+140))]; m.hull(gable,'tr_shingle',1.); m.box(-28,-r-34,z0-6,28,-r-12,z0+3,'tr_graystone',.7); m.prop('barrel',(66,-r-8,z0)); m.prop('prop_crate',(-92,-r+10,z0),20); m.prop('lumberbundle',(108,-r+34,z0),20)
+        gable=[(x,-r-26,z) for x,z in((-46,z0+104),(46,z0+104),(0,z0+140))]+[(x,-r+24,z) for x,z in((-46,z0+104),(46,z0+104),(0,z0+140))]; m.hull(gable,'tr_shingle',1.); m.box(-28,-r-34,z0-6,28,-r-12,z0+3,'tr_graystone',.7); m.prop('barrel',(66,-r-8,z0)); m.prop('prop_crate',(-98,-r+3,z0),20); m.prop('lumberbundle',(122,-r+16,z0),20)
     # cap
     m.cyl(0,0,424,436,R(430)+16,R(430)+18,n,'tr_boards',.5); m.cyl(0,0,436,488,R(430)+6,R(430)+2,n,'tr_boards',.8); m.group('func_detail',50); m.cyl(0,0,486,560,R(430)+26,74,n,'tr_shingle',1.); m.cyl(0,0,560,628,74,0,n,'tr_shingle',1.); m.group(); m.cyl(0,0,618,640,5,3,6,'tr_iron',.4); m.rock((0,0,644),8,'tr_gold',.3,14,(1,1,1),0)
     m.beam((0,-100,460),(0,-224,460),26,26,'tr_logs',.5,round_=8); m.beam((0,-104,444),(0,-160,430),14,14,'tr_boards',.4)

@@ -971,7 +971,7 @@ void() Draw_DeathScreen =
 	prompt_a = bound(0, (t - 3.1) / 0.9, 1);
 	if (prompt_a > 0)
 	{
-		msg = "Press Attack to respawn";
+		msg = Pad_Icons() ? "Press A to respawn" : "Press Attack to respawn";
 		size = [15, 15];
 		tw = stringwidth(msg, 1, size);
 		pulse = 0.65 + 0.35 * sin(time * 2.2);
@@ -2642,6 +2642,35 @@ string(string itemkey) EquipCompare_Text =
 	}
 	else
 	{
+		// Rings and necklaces (2026-12-26): effects instead of armor
+		if (slot >= EQUIP_RING1)
+		{
+			float je;
+			float jnew;
+			float jold;
+			string other = "";
+			if (slot == EQUIP_RING1)
+				other = EqSlot_Item(EQUIP_RING2);
+			if (slot == EQUIP_RING2)
+				other = EqSlot_Item(EQUIP_RING1);
+			if (other == ecmp_name)
+				t = strcat(t, "^1You already wear one: a second adds nothing\n");
+			for (je = 1; je <= JEWEL_EFFECTS; je++)
+			{
+				jnew = Jewel_Effect(ecmp_name, je);
+				jold = Jewel_Effect(cur, je);
+				if (other == ecmp_name)
+					jnew = 0;
+				if (jnew > jold)
+					t = strcat(t, sprintf("^2+%g%s\n", jnew - jold, Jewel_EffectName(je)));
+				if (jnew < jold)
+					t = strcat(t, sprintf("^1-%g%s\n", jold - jnew, Jewel_EffectName(je)));
+			}
+			if (plevel < ecmp_reqlevel)
+				t = strcat(t, "^1Requires level ", ftos(ecmp_reqlevel), " (you are ", ftos(plevel), ")\n");
+			return t;
+		}
+
 		float c_arm = EqCmp_SlotArmor(slot);
 		float total = EqCmp_TotalArmor();
 
@@ -3280,6 +3309,7 @@ void() User_SkillsScreen =
 	float hp = getstatf(STAT_HEALTH);
 	float skillpoints = getstatf(STAT_SKILLPOINTS);
 	float atbonfire = getstatf(STAT_BONFIRE);
+	float sp_focus = FALSE; // a "+" button already took the controller's start position
 	float level = getstatf(STAT_LEVEL);
 	float renown = getstatf(STAT_RENOWN);
 
@@ -3375,6 +3405,11 @@ void() User_SkillsScreen =
 			sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 
 			vector btn_size = [UI(25), UI(10)];
+			if (!sp_focus)
+			{
+				sp_focus = TRUE;
+				sui_set_default_kb_focus(strcat("sp_", ftos(i))); // the controller starts here
+			}
 			if (my_button(strcat("sp_", ftos(i)), row - [UI(8), UI(1)], btn_size, "+", strcat("^3", sname)))
 			{
 				localsound("menu/btn_generic.wav");
@@ -3412,6 +3447,7 @@ void() User_SkillsScreen =
 			{
 				localsound("menu/btn_generic.wav");
 				renown_confirm = TRUE;
+				sui_focus("renown_no"); // controller: on the safe button
 			}
 		}
 		else
@@ -3642,6 +3678,8 @@ void() User_MagicScreen =
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 
 		vector btn_size = [UI(32), UI(10)];
+		if (list_index == 0)
+			sui_set_default_kb_focus(btn); // the controller starts here
 		my_button(btn, row + [-UI(8), UI(LIST_ICON_BTN_Y)], btn_size, "Equip", "") ? sendevent("EquipSpell", "s", s) : 0;
 
 		// Hotbar: pick this spell, then a slot (cl_hotbar.qc). Yellow while it waits for the slot.
@@ -3813,6 +3851,8 @@ void() User_InventoryScreen =
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 		vector btn_size = [UI(32), UI(10)];
 
+		if (list_index == 0)
+			sui_set_default_kb_focus(use_btn); // the controller starts here
 		my_button(use_btn, row + [-UI(8), UI(LIST_ICON_BTN_Y)], btn_size, "Use", "") ? sendevent("UseItem", "s", item) : 0;
 		my_button(drop_btn, row + [-UI(50), UI(LIST_ICON_BTN_Y)], btn_size, "Drop", "") ? sendevent("DropItem", "s", item) : 0;
 

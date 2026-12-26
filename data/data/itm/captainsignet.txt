@@ -1,0 +1,11 @@
+price=2400
+name=Captain Signet
+armor=0
+required_level=32
+description=^2Captain Signet^7
+description=The seal of a company long dead.
+description=
+description=^5+6% Melee Damage^7
+description=^5+5% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 32

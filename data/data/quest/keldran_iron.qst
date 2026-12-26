@@ -1,0 +1,20 @@
+id=keldran_iron
+name=Iron for the Forge
+
+description=Copper bends and Keldran is tired of apologising for it. He wants 6 iron veins worked so he can forge something that lasts. I'll need Mining 40 to break iron.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=mine,iron ore,6,Mine 6 iron veins
+
+repeatable=0
+level=10
+requires=keldran2
+
+reward_exp=1000
+reward_gold=350
+reward_item=Iron Helmet
+reward_item_count=1

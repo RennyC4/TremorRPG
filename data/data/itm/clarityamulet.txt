@@ -1,0 +1,10 @@
+price=320
+name=Clarity Amulet
+armor=0
+required_level=12
+description=^2Clarity Amulet^7
+description=A clear stone that quiets the mind.
+description=
+description=^5+15% Mana Regeneration^7
+description=
+description=^6Required Level:^7 12

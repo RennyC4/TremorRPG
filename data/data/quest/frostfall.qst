@@ -1,14 +1,14 @@
 id=frostfall
 name=Cold Steel
 
-description=New lands have opened beyond Elderfen, and Cold Steel awaits. Thin their numbers and return to Sarzac.
+description=Frost Goblins are ambushing the mithril carts in the snows of Frostfall, north-east of Elderfen. Sarzac needs 10 of them gone so steel and mithril can move south again.
 
 giver=Sarzac
 turnin=Sarzac
 
 zone=elderfen
 
-objective=kill,frostfall_monster,10,Defeat 10 foes
+objective=kill,frostfall_monster,10,Defeat 10 Frost Goblins
 
 repeatable=0
 level=23

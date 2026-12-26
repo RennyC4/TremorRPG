@@ -126,6 +126,8 @@ void() User_ResumeCharacter_MapTransfer =
 // ===============
 // READ LAST LOGIN (account name + token)
 // ===============
+float login_last_known; // looked for the file already
+float login_last_have;  // "Use Last Login" has something to use
 void() ReadLastLogin =
 {
 	float f;
@@ -995,6 +997,18 @@ void() Login_AccountPanel =
 
 	// ---- LOGIN BUTTONS ----
 	my_button("login_login", [UI(16), y], [UI(160), btn_h], "Login", "") ? User_AccountLogin(FALSE) : 0;
+	if (!login_last_known)
+	{
+		login_last_known = TRUE;
+		float lastf = fopen("lastlogin", FILE_READ);
+		if (lastf >= 0)
+		{
+			login_last_have = TRUE;
+			fclose(lastf);
+		}
+	}
+	if (login_last_have)
+		sui_set_default_kb_focus("login_lastlogin"); // the controller starts here
 	my_button("login_lastlogin", [UI(184), y], [UI(160), btn_h], "Use Last Login", "") ? User_AccountLogin(TRUE) : 0;
 	y += UI(36);
 
@@ -1205,6 +1219,7 @@ void() Login_SelectScreen =
 		if (my_button("charsel_delete", [UI(14), y], [list_w - UI(28), btn_h], "^1Delete Character", "") && !login_delete_open)
 		{
 			login_delete_open = TRUE;
+			sui_focus("delete_cancel"); // controller: on the safe button
 			login_delete_slot = charlist_selected;
 			login_delete_typed = "";
 			login_cur_delete = 0;
@@ -1229,6 +1244,8 @@ void() Login_SelectScreen =
 	sui_fill([centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], MENU_BG_DARK, 0.92, 0);
 	if (charlist_selected >= 0)
 	{
+		if (!login_delete_open)
+			sui_set_default_kb_focus("charsel_enter"); // the controller starts here
 		if (my_button("charsel_enter", [centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World", "") && !login_delete_open)
 			User_EnterWorld(charlist_selected);
 	}

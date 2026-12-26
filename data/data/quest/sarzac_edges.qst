@@ -1,0 +1,25 @@
+id=sarzac_edges
+name=The Edges of the Map
+
+description=Sarzac's map of the realm ends in guesswork. She needs someone to walk the Verdant Highlands, the Sunscar Waste, the Titan Spine, the Mire Coast, the Sunken Reach and Frostfall, and come back alive.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=visit,verdant highlands,1,Explore the Verdant Highlands
+objective=visit,the sunscar waste,1,Explore the Sunscar Waste
+objective=visit,titan spine,1,Explore the Titan Spine
+objective=visit,mire coast,1,Explore the Mire Coast
+objective=visit,sunken reach,1,Explore the Sunken Reach
+objective=visit,frostfall,1,Explore Frostfall
+
+repeatable=0
+level=20
+requires=sarzac_waters
+
+reward_exp=5000
+reward_gold=1200
+reward_item=Knight Cape
+reward_item_count=1

@@ -1,0 +1,10 @@
+price=2200
+name=Sunfire Amulet
+armor=0
+required_level=30
+description=^2Sunfire Amulet^7
+description=Bright enough to read by.
+description=
+description=^5+10% Spell Damage^7
+description=
+description=^6Required Level:^7 30

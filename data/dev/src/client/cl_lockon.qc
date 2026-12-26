@@ -368,3 +368,60 @@ void() CSQC_LockOn_Cycle =
 	}
 	sendevent("PitchUpdate", "v", lockon_angles);
 };
+
+// ============================
+// LOCK-ON FLICK (controller: right stick left / right)
+// ============================
+// The next target to that side of the current one, as seen from the player.
+void(float side) CSQC_LockOn_Flick =
+{
+	if (!lock_on_active || !lock_on_target)
+		return;
+
+	entity best = world;
+	float best_yaw = 80; // degrees to the side at most
+	float cur_yaw = LockOn_ViewYaw(lock_on_target.origin - self.origin);
+	float pass;
+	entity e;
+
+	for (pass = 0; pass < 2; pass++)
+	{
+		for (e = world; (e = find(e, classname, pass ? "player" : "monster")); )
+		{
+			if (e.health <= 0 || e == lock_on_target || e == self)
+				continue;
+			if (pass)
+			{
+				if (!LockOn_PlayerAllowed(self, e))
+					continue;
+			}
+			else if (e.ai_mode == AI_RUNBACK)
+				continue;
+
+			vector dir = e.origin - self.origin;
+			if (vlen(dir) > LOCK_ON_DIST)
+				continue;
+			float yaw = cur_yaw - LockOn_ViewYaw(dir); // + = to the right
+			while (yaw > 180)
+				yaw -= 360;
+			while (yaw < -180)
+				yaw += 360;
+			yaw = yaw * side;
+			if (yaw < 0.5 || yaw >= best_yaw)
+				continue;
+			if (!Monster_Visible(e))
+				continue;
+			best_yaw = yaw;
+			best = e;
+		}
+	}
+	if (!best)
+		return;
+
+	lock_on_target = best;
+	if (lockon_focus)
+		lockon_focus.origin = LockOn_FocusPoint(lock_on_target);
+	// same as CSQC_LockOn_Cycle: the new target's pitch at once, the yaw eases over
+	lockon_angles_x = LockOn_ViewPitch(normalize(LockOn_PitchPoint(lock_on_target) - LockOn_AimOrigin(lock_on_target)));
+	sendevent("PitchUpdate", "v", lockon_angles);
+};

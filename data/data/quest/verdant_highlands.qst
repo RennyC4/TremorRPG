@@ -1,14 +1,14 @@
 id=verdant_highlands
 name=Highland Trouble
 
-description=New lands have opened beyond Elderfen, and Highland Trouble awaits. Thin their numbers and return to Sarzac.
+description=Highland Goblins have come down from the hills to rob shepherds in the Verdant Highlands, far to the north-west. Sarzac asked me to drive them back by killing 10 of them.
 
 giver=Sarzac
 turnin=Sarzac
 
 zone=elderfen
 
-objective=kill,verdant_monster,10,Defeat 10 foes
+objective=kill,verdant_monster,10,Defeat 10 Highland Goblins
 
 repeatable=0
 level=18

@@ -1,0 +1,20 @@
+id=chadvar_savings
+name=A Sizeable Deposit
+
+description=Chadvar wants to show the town that people trust his bank. If I deposit 2500 gold and leave it there until I've spoken to him, he'll make it worth my while. The gold stays mine.
+
+giver=Chadvar
+turnin=Chadvar
+
+zone=elderfen
+
+objective=bank,deposit,2500,Deposit 2500 gold
+
+repeatable=0
+level=12
+requires=chadvar1
+
+reward_exp=1000
+reward_gold=250
+reward_item=Fortune Ring
+reward_item_count=1

@@ -2291,6 +2291,7 @@ void() PlayerPostThink_Game =
 		if (self.healthregen_finished < time)
 		{
 			calc = max(12 - (self.skill_healthregen * 0.04375), 1.5); // balance 2026-12-22: smooth curve, no 10x cliff at cap (5/min base, 40/min at 240)
+			calc /= 1 + Jewel_Bonus(self, JEWEL_HEALTH) / 100;
 			if (self.health < self.max_health)
 				self.health += 1;
 			else
@@ -2316,6 +2317,7 @@ void() PlayerPostThink_Game =
 		// Companion's Blessing: +5% mana regeneration when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
 		if (Marriage_SpouseNear(self))
 			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration
+		calc /= 1 + Jewel_Bonus(self, JEWEL_MANA) / 100;
 		calc = max(calc, 1.0); // never zero or negative (Mana Regen hard cap 240 would make it 0)
 		if (self.mana < self.max_mana)
 			self.mana += 1;
@@ -2363,8 +2365,10 @@ void() PlayerPostThink_Game =
 				calc *= 0.6667;
 				calc = max(calc, 0.02);
 			}
+			// jewelry adds to the amount, not the interval: the interval is only a few server frames long, so
+			// a 5% shorter one would round away to nothing
 			if (self.stamina < 99)
-				self.stamina += 1;
+				self.stamina = min(100, self.stamina + 1 + Jewel_Bonus(self, JEWEL_STAMINA) / 100);
 			else
 				self.stamina = 100;
 		}

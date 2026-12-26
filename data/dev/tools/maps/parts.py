@@ -120,9 +120,9 @@ def furnish(m,w,d,z,fx,fy=1,bed=True):
     X,Y=w/2-12,d/2-12
     # hearth
     m.box(fx-34,Y-22,z,fx-18,Y,z+48,'tr_field',.6); m.box(fx+18,Y-22,z,fx+34,Y,z+48,'tr_field',.6); m.box(fx-38,Y-25,z+48,fx+38,Y,z+56,'tr_boards',.4); m.hull([(fx+i*34,Y-20,z+56) for i in(-1,1)]+[(fx+i*34,Y,z+56) for i in(-1,1)]+[(fx+i*22,Y-10,z+120) for i in(-1,1)]+[(fx+i*22,Y,z+120) for i in(-1,1)],'tr_field',.6); m.box(fx-18,Y-3,z,fx+18,Y,z+48,'tr_iron',.5); m.box(fx-30,Y-34,z,fx+30,Y-22,z+3,'tr_graystone',.5)
-    for i in(-1,0,1): m.beam((fx-12,Y-12+i*5,z+4),(fx+12,Y-12-i*4,z+5),5,5,'tr_logs',.3,ends='tr_logend',round_=6)
-    m.light((fx,Y-34,z+26),190,wait=1.5); m.light((0,0,z+96),150)
+    for i in(-1,0,1): m.beam((fx-12,Y-12+i*5,z+2.2),(fx+12,Y-12-i*4,z+3),5,5,'tr_logs',.3,ends='tr_logend',round_=6)
+    m.light((fx,Y-34,z+26),190,wait=1.5); m.light((0,0,z+96),215,col='1 0.76 0.52',wait=1.4)
     m.box(-X*.45,-Y*.35,z,X*.35,Y*.35,z+.6,{'top':('tr_rug','fit'),'side':'tr_clothr'})
     m.prop('table1',(-X*.05,0,z)); m.prop('chair1',(-X*.05-42,0,z),90); m.prop('chair1',(-X*.05+42,0,z),270); m.prop('candle',(-X*.05,0,z+26))
-    if bed: m.prop('bed',(-X+34,Y-54,z),180)
+    if bed: m.prop('bed',((-X+49,Y-32,z) if fx>0 else (X-49,Y-32,z)),0 if fx>0 else 180)      # headboard on the wall, on the side away from the hearth
     m.box(X-12,-Y+4,z,X,-Y+68,z+88,{'side':('tr_books','fit'),'top':'tr_boards'}); m.prop('barrel',(-X+20,-Y+20,z))

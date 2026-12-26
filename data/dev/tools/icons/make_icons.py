@@ -1151,6 +1151,56 @@ def tarnished_locket(path):
         d.ellipse([x-9,y-9,x+9,y+9], fill=(96,104,96,200))
     finish(drop_shadow(img), path)
 
+def jewel_ring(path, metal, gem, cut="round", rune=False):
+    """A ring with a coloured stone (2026-12-26)."""
+    img = new(); d = ImageDraw.Draw(img); cx, cy = 128, 148
+    for r, c in ((82, OUTLINE), (76, metal), (58, shade(metal, 0.6)), (54, OUTLINE)):
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c)
+    hole = Image.new("L", (S, S), 255); ImageDraw.Draw(hole).ellipse([cx - 49, cy - 49, cx + 49, cy + 49], fill=0)
+    img.putalpha(Image.composite(img.split()[3], Image.new("L", (S, S), 0), hole)); d = ImageDraw.Draw(img)
+    d.arc([cx - 72, cy - 72, cx + 72, cy + 72], 150, 235, fill=shade(metal, 1.5), width=9)
+    if rune:
+        for a in (35, 65, 115, 145):
+            x, y = cx + 67 * math.cos(math.radians(a)), cy + 67 * math.sin(math.radians(a)); d.line([(x - 5, y - 6), (x + 5, y + 6)], fill=shade(gem, 1.4), width=5)
+    poly(d, [(cx - 34, cy - 62), (cx + 34, cy - 62), (cx + 24, cy - 92), (cx - 24, cy - 92)], shade(metal, 0.9), width=6)
+    g = {"round": [(cx + 30 * math.cos(i * math.pi / 8), cy - 100 + 28 * math.sin(i * math.pi / 8)) for i in range(16)],
+         "square": [(cx - 30, cy - 126), (cx + 30, cy - 126), (cx + 30, cy - 74), (cx - 30, cy - 74)],
+         "point": [(cx, cy - 142), (cx + 30, cy - 102), (cx, cy - 66), (cx - 30, cy - 102)]}[cut]
+    img = glow(img, gem, (cx, cy - 100), 62, 0.35); d = ImageDraw.Draw(img); poly(d, g, gem, width=7)
+    d.polygon([(cx - 16, cy - 116), (cx + 4, cy - 118), (cx - 10, cy - 98)], fill=shade(gem, 1.6)); finish(drop_shadow(img), path)
+
+def jewel_neck(path, chain, kind, gem):
+    """A necklace: chain plus pendant (2026-12-26)."""
+    img = new(); d = ImageDraw.Draw(img)
+    pts = [(128 + 88 * math.cos(math.radians(a)), 62 + 96 * math.sin(math.radians(a))) for a in range(-12, 193, 8)]
+    outlined_line(d, pts, chain, 8, 5)
+    for x, y in pts[::2]: d.ellipse([x - 7, y - 7, x + 7, y + 7], fill=shade(chain, 1.25), outline=OUTLINE, width=3)
+    if kind == "bones":
+        for a in (30, 55, 90, 125, 150):
+            x, y = 128 + 88 * math.cos(math.radians(a)), 62 + 96 * math.sin(math.radians(a)); l = 58 if a == 90 else 42
+            outlined_line(d, [(x, y), (x, y + l)], gem, 12, 5); d.ellipse([x - 12, y + l - 8, x + 12, y + l + 10], fill=gem, outline=OUTLINE, width=4)
+    elif kind == "fang":
+        poly(d, [(104, 150), (152, 150), (146, 196), (118, 242), (108, 196)], gem, width=8); d.line([(116, 160), (118, 214)], fill=shade(gem, 1.2), width=8); d.rectangle([98, 142, 158, 160], fill=shade(chain, 0.9), outline=OUTLINE, width=5)
+    elif kind == "hook":
+        outlined_line(d, [(132, 150), (132, 206), (122, 226), (102, 228), (88, 212)], gem, 11, 6); poly(d, [(80, 192), (84, 216), (100, 210)], gem, width=5)
+    else:
+        img = glow(img, gem, (128, 192), 74, 0.45); d = ImageDraw.Draw(img); d.ellipse([84, 146, 172, 238], fill=OUTLINE); d.ellipse([90, 152, 166, 232], fill=chain)
+        shp = {"round": [(128 + 27 * math.cos(i * math.pi / 8), 192 + 29 * math.sin(i * math.pi / 8)) for i in range(16)], "drop": [(128, 156), (152, 194), (144, 218), (112, 218), (104, 194)], "shield": [(102, 164), (154, 164), (152, 198), (128, 224), (104, 198)],
+               "star": [(128 + (33 if i % 2 == 0 else 15) * math.sin(i * math.pi / 6), 192 - (33 if i % 2 == 0 else 15) * math.cos(i * math.pi / 6)) for i in range(12)]}[kind]
+        poly(d, shp, gem, width=5); d.polygon([(116, 176), (130, 172), (120, 192)], fill=shade(gem, 1.6))
+    finish(drop_shadow(img), path)
+
+def jewelry(p):
+    g, s, cu, st = (214, 164, 58, 255), (182, 190, 204, 255), (190, 104, 58, 255), (112, 120, 134, 255)
+    jewel_ring(p("item_copperring"), cu, (96, 168, 120, 255)); jewel_ring(p("item_menderring"), s, (70, 200, 96, 255), "round"); jewel_ring(p("item_scholarring"), g, (90, 110, 220, 255), "square")
+    jewel_ring(p("item_fortunering"), g, (250, 206, 60, 255), "round"); jewel_ring(p("item_duelistring"), st, (206, 40, 44, 255), "point"); jewel_ring(p("item_marksmanring"), cu, (60, 160, 70, 255), "point")
+    jewel_ring(p("item_wardring"), s, (150, 90, 230, 255), "square", True); jewel_ring(p("item_windrunnerring"), s, (130, 226, 236, 255), "point"); jewel_ring(p("item_emberring"), st, (255, 116, 28, 255), "round", True); jewel_ring(p("item_captainsignet"), g, (150, 24, 30, 255), "square", True)
+    lea = (128, 90, 54, 255)
+    jewel_neck(p("item_anglercharm"), lea, "hook", (196, 204, 214, 255)); jewel_neck(p("item_bonenecklace"), lea, "bones", (226, 214, 184, 255)); jewel_neck(p("item_wolffangnecklace"), lea, "fang", (238, 230, 208, 255))
+    jewel_neck(p("item_clarityamulet"), s, "round", (96, 150, 250, 255)); jewel_neck(p("item_wardingamulet"), s, "shield", (164, 96, 240, 255)); jewel_neck(p("item_wardenpendant"), st, "shield", (28, 200, 186, 255))
+    jewel_neck(p("item_frostheartamulet"), s, "drop", (150, 224, 255, 255)); jewel_neck(p("item_sunfireamulet"), g, "star", (255, 158, 36, 255))
+
+
 def coin_pouch(path):
     img = new(); d = ImageDraw.Draw(img)
     leather=(116,80,48,255)
@@ -1202,6 +1252,7 @@ def main():
     copper_ore(p("item_copperore"))
     sack(p("item_unknown"))
     wedding_band(p("item_weddingband"))
+    jewelry(p)
     tin_can(p("item_tincan"))
     seaweed(p("item_seaweed"))
     broken_bottle(p("item_brokenbottle"))

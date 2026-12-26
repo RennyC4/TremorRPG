@@ -1,0 +1,10 @@
+price=420
+name=Duelist Ring
+armor=0
+required_level=14
+description=^2Duelist Ring^7
+description=It has settled more than one argument.
+description=
+description=^5+4% Melee Damage^7
+description=
+description=^6Required Level:^7 14

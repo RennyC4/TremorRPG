@@ -37,7 +37,7 @@ def citywall(m,mat,trim,cap,z0,H,R=1205,n=12,gate='tr_door',sn=None,conem=None,t
     with m.push(0,-ap,0,0):
         for s in(-1,1):
             tower(m,s*158,-6,z0,H+96,66,mat,trim,cap,12,sn,twr); 
-            with m.push(s*158,-6,0,0): m.box(-20,-70.5,66,20,-66.5,152,{'side':(ban,'fit')},1.); m.beam((-25,-70,153),(25,-70,153),4,4,'tr_boards',.4)
+            with m.push(s*158,-6,0,0): m.box(-20,-68.5,66,20,-60,152,{'side':(ban,'fit')},1.); m.beam((-25,-66,153),(25,-66,153),8,4,'tr_boards',.4)
             m.ent('misc_walltorch1',(s*88,-46,92),yaw=270); m.ent('misc_walltorch1',(s*88,46,92),yaw=90); m.light((s*88,-62,112),160,wait=1.6); m.light((s*88,62,112),160,wait=1.6)
             m.box(min(s*78,s*112),-44,z0,max(s*78,s*112),44,H+20,mat,1.)
         m.arch(-78,78,-40,40,96,70,16,(trim,mat),10,.8,top=H+20); m.box(-112,-44,H+20,112,44,H+28,trim,.8); m.box(-112,-44,H+28,112,-32,H+42,mat,1.); m.box(-112,32,H+28,112,44,H+42,mat,1.); merlons(m,-100,100,-44,-32,H+42,mat,sn and 'tr_snow' or cap,round_=mer); merlons(m,-100,100,32,44,H+42,mat,sn and 'tr_snow' or cap,round_=mer)
@@ -48,9 +48,10 @@ def citywall(m,mat,trim,cap,z0,H,R=1205,n=12,gate='tr_door',sn=None,conem=None,t
 def stall(m,x,y,a,cloth,w=110,d=60,goods='tr_boards',deck=0,serve=False):
     """d=60 is the old thin one (no room behind the counter), d=110 leaves 64 units for a vendor. serve: no crate in the middle of the
     counter, so the use trace (72 units, eye height) reaches the merchant behind it"""
+    def ztop(yy): t=(yy+d/2+22)/(d+30); return 78+34*t-9*math.sin(math.pi*t)+1.2      # height of the cloth there
     with m.push(x,y,16,a):
         if deck: m.box(-w/2-5,-d/2-6,-14,w/2+5,d/2+5,deck,'tr_boards',.5)     # level floor: the town folk won't stand on sloping terrain
-        for i in(-1,1): m.beam((i*w/2,-d/2,0),(i*w/2,-d/2,82 if d==60 else 76),5,5,'tr_boards',.4); m.beam((i*w/2,d/2,0),(i*w/2,d/2,104),5,5,'tr_boards',.4)
+        for i in(-1,1): m.beam((i*w/2,-d/2,0),(i*w/2,-d/2,ztop(-d/2)),5,5,'tr_boards',.4); m.beam((i*w/2,d/2,0),(i*w/2,d/2,ztop(d/2)),5,5,'tr_boards',.4)
         N=5
         for k in range(N):
             f=lambda t:(-d/2-22+(d+30)*t,78+34*t-9*math.sin(math.pi*t)); a0,a1=f(k/N),f((k+1)/N); m.hull([(i*(w/2+10),yy,zz+o) for i in(-1,1) for yy,zz in(a0,a1) for o in(0,1.6)],cloth,1.)
@@ -62,12 +63,13 @@ def stall(m,x,y,a,cloth,w=110,d=60,goods='tr_boards',deck=0,serve=False):
             m.bev(c-8,-d/2+2,38,c+8,-d/2+22,45,'tr_boards',1,.4); m.rock((c,-d/2+12,46),7,['tr_clothr','tr_gold','tr_leaf','tr_terra','tr_clothc'][(k+int(abs(x)))%5],.3,12,(1,1.1,.6),.15)
 def palm(m,x,y,z,h,s=1.):
     g=m.cur; r=m.r; a=r.random()*6.28; l=r.uniform(18,46); N=5; P=[(x+l*math.cos(a)*(t/N)**2,y+l*math.sin(a)*(t/N)**2,z-10+(h+10)*t/N) for t in range(N+1)]; m.group('func_detail')
-    for i in range(N): m.beam(P[i],P[i+1],(13-1.2*i)*1.5*s,(13-1.2*i)*1.5*s,'tr_palmtr',.5,round_=8,taper=.88)
+    ring=lambda i:[(P[i][0]+(13-1.35*i)*.75*s*math.cos(q),P[i][1]+(13-1.35*i)*.75*s*math.sin(q),P[i][2]) for q in np.arange(8)*math.pi/4+.39]
+    for i in range(N): m.hull(ring(i)+ring(i+1),'tr_palmtr',.5,cyl=(P[i][0],P[i][1],(13-1.35*i)*.75*s))
     c=np.array(P[-1]); m.group('func_detail_illusionary'); m.rock(c,11*s,'tr_palmtr',.4,12); L=118*s
     for i in range(11):   # each frond: two hinged cards, drooping
         b=2*math.pi*i/11+r.uniform(-.15,.15); u=r.uniform(.05,.75); d0=np.array([math.cos(b)*math.cos(u),math.sin(b)*math.cos(u),math.sin(u)]); q=np.array([-math.sin(b),math.cos(b),0]); w=L*.62
         m.card(c+d0*L*.5,d0,np.cross(d0,q),L,w,'{tr_palm',.4) if 0 else frond(m,c,d0,q,L,w)
-    for i in range(4): b=r.random()*6.28; m.rock((c[0]+9*math.cos(b),c[1]+9*math.sin(b),c[2]-8),5,'tr_terra',.3,10,(1,1,1.2),.1)
+    for i in range(4): b=r.random()*6.28; m.rock((c[0]+6.5*math.cos(b),c[1]+6.5*math.sin(b),c[2]-7),5,'tr_terra',.3,10,(1,1,1.2),.1)
     m.cur=g
 def frond(m,c,d,q,L,w):
     """texture u runs base->tip; split at the middle so it bends down"""
@@ -129,12 +131,12 @@ def adobe(m,w,d,h,mat='tr_adobe',up=None,door=0,wins=(-1,1),stairs=0,awn=None,do
     if awn:
         x0,x1=awn[0],awn[1]; m.hull([(x,y,zz+o) for x in(x0,x1) for y,zz in((-Y,z+dh+12),(-Y-62,z+dh-14)) for o in(0,1.6)],awn[2],1.)
         for x in(x0+3,x1-3): m.beam((x,-Y-59,16),(x,-Y-59,z+dh-13),4.5,4.5,'tr_boards',.4)
-    if ban: m.box(ban-16,-Y-3,z+h*.42,ban+16,-Y-1.2,z+h-24,{'side':('tr_bansun','fit')}); m.beam((ban-20,-Y-4,z+h-23),(ban+20,-Y-4,z+h-23),3.5,3.5,'tr_boards',.4)
+    if ban: m.box(ban-16,-Y-2.4,z+h*.42,ban+16,-Y+1,z+h-24,{'side':('tr_bansun','fit')}); m.beam((ban-20,-Y-1.5,z+h-23),(ban+20,-Y-1.5,z+h-23),4.5,3.5,'tr_boards',.4)
     # inside
     ix,iy=X-T,Y-T
     if rug: m.box(-ix*.5,-iy*.45,z,ix*.45,iy*.45,z+.7,{'top':('tr_rug','fit'),'side':'tr_clothr'})
     if furn: m.prop('table1',(ix*.1,0,z)); m.prop('chair1',(ix*.1-42,0,z),90); m.prop('chair1',(ix*.1+42,0,z),270); m.prop('candle',(ix*.1,0,z+26))
-    if bed: m.prop('bed',(-ix+34,iy-52,z),180)
+    if bed: m.prop('bed',(-ix+64,iy-32,z),0)
     m.box(ix-12,-iy*.2,z,ix,iy*.7,z+84,{'side':('tr_books','fit'),'top':'tr_boards'}); pots(m,ix-24,-iy+24,z); pots(m,-ix+22,-iy+22,z,2); m.prop('lanternceil',(0,0,z+h-26)); m.light((0,0,z+h-60),210,wait=1.3)
     m.dlight((0,0,z+h-52),300)
 def ground(m,R,z,top,side,zb=-260,n=12,sc=2.):
@@ -160,7 +162,7 @@ def dunewatch():
     m=M('dunewatch',101); m.sky(col='222 226 246'); m.group(); r=m.r
     ground(m,1225,16,'desert_sand','tr_sandblk'); citywall(m,'tr_sandblk','tr_flags','tr_flags',-260,168,mer=True); skin(m,(-17664,-10240,70),'desert_sand')
     m.group()
-    for a,b,w in(((0,-1290),(0,-130),110),((130,0),(735,40),84),((-130,0),(-735,40),84),((0,130),(0,672),92),((100,95),(560,455),70),((-100,95),(-560,455),70)): road(m,a,b,w,16,'tr_cobbles','tr_flags')
+    for a,b,w in(((0,-1290),(0,-130),110),((130,0),(735,56),84),((-130,0),(-735,40),84),((0,130),(0,672),92),((100,95),(632,470),70),((-100,95),(-560,455),70)): road(m,a,b,w,16,'tr_cobbles','tr_flags')
     # causeway: the new terrain dips 40 units just outside the gate, so a level paved way bridges it out to the road
     m.hull([(x,y,z) for x in(-104,104) for y,z in((-1180,-90),(-1180,15.5),(-1640,-60),(-1640,20))],'tr_flags',.8)
     for q in(-1,1):
@@ -170,20 +172,20 @@ def dunewatch():
     m.tube(0,0,10,44,150,128,16,'tr_sandblk',.8); m.tube(0,0,44,50,155,123,16,'tr_flags',.7); m.cyl(0,0,12,21,130,130,16,{'top':('tr_mosaic',1.),'side':'tr_mosaic'}); m.tube(0,0,21,40,131,127,16,'tr_mosaic',.5)
     m.cyl(0,0,20,60,44,36,12,'tr_sandblk',.8); m.cyl(0,0,60,70,58,66,16,'tr_mosaic',.6); m.cyl(0,0,70,120,16,12,12,'tr_sandblk',.6); m.cyl(0,0,120,128,30,36,12,'tr_mosaic',.5); m.cyl(0,0,128,150,8,6,8,'tr_gold',.4); m.rock((0,0,160),13,'tr_gold',.4,18,(1,1,1),0)
     m.cur=('worldspawn',0); m.tube(0,0,21,40,128,45,16,'*swater4',1.); m.group(); m.ent('part_fountain',(0,0,150))
-    for a in(45,135,225,315):
-        t=math.radians(a); c,s=math.cos(t),math.sin(t); palm(m,232*c,232*s,18,190+r.uniform(-20,30)); m.tube(232*c,232*s,16,30,30,22,10,'tr_sandblk',.6); m.prop('stonebench',(196*c-34*s,196*s+34*c,18),a)
+    for a,b,q in((65,207,205),(115,333,205),(245,225,272),(295,315,272)):      # between the roads: nothing stands on the paths across the square
+        t=math.radians(a); c,s=math.cos(t),math.sin(t); palm(m,232*c,232*s,18,190+r.uniform(-20,30)); m.tube(232*c,232*s,16,30,30,22,10,'tr_sandblk',.6); t=math.radians(b); m.prop('stonebench',(q*math.cos(t),q*math.sin(t),18),b)
     # buildings
     with m.push(0,818,0,0): adobe(m,340,246,158,'tr_adobew',dome=(0,10,84,34,'tr_mosaic'),ban=-126,bed=False,furn=False,door=0,wins=(-1.05,1.05)); m.box(-104,24,30,104,44,72,'tr_boards',.5); m.box(-110,18,72,110,50,77,'tr_boards',.4); m.prop('prop_crate',(118,90,30),90); [column(m,x,-150,14,112,9,'tr_sandblk','tr_flags') for x in(-120,-64,64,120)]; m.box(-134,-164,126,134,-122,140,'tr_sandblk',.8); m.box(-140,-168,140,140,-122,146,'tr_flags',.7)
-    with m.push(640,620,0,0): adobe(m,330,250,146,'tr_adobe',dome=(-70,20,58,26,'tr_mosaic'),up=(20,150,-40,110,96),awn=(-150,-52,'tr_awnb'),ban=120,wins=(-1.1,1.1))
+    with m.push(640,620,0,0): adobe(m,330,250,146,'tr_adobe',dome=(-70,20,58,26,'tr_mosaic'),up=(20,150,-40,110,96),awn=(-166,-72,'tr_awnb'),ban=120,wins=(-1.1,1.1))
     tower(m,452,690,-40,330,44,'tr_adobew','tr_mosaic','tr_flags',12); m.group('func_detail',55); m.dome(452,690,330,40,56,'tr_mosaic',12,4); m.group(); m.cyl(452,690,380,412,3,1.5,6,'tr_gold',.4)
-    with m.push(-640,640,0,0): adobe(m,350,260,150,'tr_adobew',up=(-150,40,-60,110,104),stairs=1,awn=(40,150,'tr_awnr'),ban=-128,wins=(-1.05,1.05))
-    with m.push(890,60,0,-90): adobe(m,290,230,140,'tr_adobe',stairs=-1,awn=(38,130,'tr_awnr'))
+    with m.push(-640,640,0,0): adobe(m,350,260,150,'tr_adobew',up=(-150,40,-60,110,104),stairs=1,awn=(60,166,'tr_awnr'),ban=-128,wins=(-1.05,1.05))
+    with m.push(890,60,0,-90): adobe(m,290,230,140,'tr_adobe',stairs=-1,awn=(56,140,'tr_awnr'))
     with m.push(-890,60,0,90): adobe(m,290,230,140,'tr_adobew',up=(-130,20,-20,100,92),awn=(38,130,'tr_awnb'),ban=-104)
     with m.push(-700,-640,0,150): adobe(m,270,220,136,'tr_adobe',stairs=1,awn=(-124,-34,'tr_awnb'))
     with m.push(690,-590,0,-150): adobe(m,270,220,136,'tr_adobew',dome=(-20,10,66,24,'tr_terra'),awn=(36,124,'tr_awnr'))
     # souk around the merchant (-360,-425) and forge corner by the anvil (520,430)
     for x,y,a,c in((-360,-533,180,'tr_awnr'),(-525,-392,90,'tr_awnb'),(-220,-545,180,'tr_awnb'),(360,-495,180,'tr_awnr'),(502,-372,240,'tr_awnb')): stall(m,x,y,a,c,d=110,serve=x==-360)
-    m.prop('prop_marketstall',(-520,-250,16),60); m.prop('prop_grindstone',(470,382,16),20); m.prop('prop_well',(-330,330,16)); m.prop('prop_signpost',(120,-330,18),200)
+    m.prop('prop_marketstall',(-520,-250,16),60); m.prop('prop_grindstone',(640,345,16),20); m.prop('prop_well',(-285,385,16)); m.prop('prop_signpost',(120,-330,18),200)
     # shade cloths strung over the main street
     for y,c in((-640,'tr_clothr'),(-760,'tr_clothc'),(-880,'tr_awnb')):
         for s in(-1,1): m.beam((s*98,y,10),(s*98,y,176),7,7,'tr_logs',.4,round_=6)
@@ -191,9 +193,9 @@ def dunewatch():
         for k in range(N): f=lambda t:(-98+196*t,170-24*math.sin(math.pi*t)); (a0,z0),(a1,z1)=f(k/N),f((k+1)/N); m.hull([(x,y+j*34,zz+o) for x,zz in((a0,z0),(a1,z1)) for j in(-1,1) for o in(0,1.2)],c,1.)
     for x,y,h in((-420,180,210),(410,200,220),(-960,420,230),(960,400,220),(-980,-330,240),(1010,-280,220),(-380,-900,210),(330,-1000,220),(-300,900,230),(300,960,220),(-1000,-120,200),(820,-900,210),(-160,-300,200)): palm(m,x,y,16,h); (r.random()<.6) and m.rock((x+24,y-12,18),14,'tr_mesa',.7)
     for x,y in((-612,-318),(448,-585),(-190,700),(190,700),(-470,470),(780,430),(-1000,200),(1000,190),(-560,-700)): pots(m,x,y,16)
-    for x,y in((-200,-900),(170,-540),(-300,560),(300,540),(-560,120),(560,-60)): lamp(m,x,y)
-    for x,y,q in((-860,-880,70),(880,-820,60),(1000,640,66),(-1020,760,64)): m.rock((x,y,20),q,'tr_mesa',1.4,sq=(1.2,1,.8)); m.rock((x+50,y+24,14),q*.5,'tr_mesa',1.4); bush(m,x-50,y+20,14,22)
-    for x,y in((-612,-462),(-606,-424),(420,-420),(560,560),(-760,470)): m.prop('barrel',(x,y,16))
+    for x,y in((-200,-900),(170,-540),(-300,560),(300,540),(-560,120),(560,-76)): lamp(m,x,y)
+    for x,y,q in((-930,-520,52),(930,-500,52),(1010,300,50),(-1000,300,50)): m.rock((x,y,20),q,'tr_mesa',1.4,sq=(1.2,1,.8)); m.rock((x+50,y+24,14),q*.5,'tr_mesa',1.4); bush(m,x,y+q*1.2+30,14,22)      # beside the rock, not in it
+    for x,y in((-612,-462),(-606,-424),(420,-420),(440,560),(-760,470)): m.prop('barrel',(x,y,16))
     return m
 def dragonbeams(m,X,Y,ztop,k):
     for s in(-1,1):
@@ -203,13 +205,13 @@ def longhouse(m,w,d,h,rh,z=30,furn=True,**k):
     timber_house(m,w,d,h,rh,z,wall='tr_logsh',base='tr_field',frame='tr_boards',roof='tr_shingle',snow=7,found=70,over=20,**k)
     hw=d/2; kk=rh/hw; dragonbeams(m,w/2+24,hw,z+h+rh+10*math.hypot(1,kk),kk); furn and furnish(m,w,d,z,(k.get('chim') or (w*.22,1))[0]); m.dlight((0,0,z+h-40),300)
     m.group('func_detail_illusionary')
-    for i in range(int(w/26)): x=-w/2+m.r.uniform(0,w); L=m.r.uniform(7,18); y=-hw-20; e=z+h-kk*20; m.cyl(x,y-1,e-L,e+2,.4,3,5,'tr_ice',.4)
+    for i in range(int(w/26)): x=-w/2+m.r.uniform(0,w); L=m.r.uniform(7,18); y=-hw-20; e=z+h-kk*20; m.cyl(x,y+1,e-L,e+5,.4,3.4,5,'tr_ice',.4)
     m.group()
 def frosthaven():
     from trace import terr
     m=M('frosthaven',201); m.sky(col='206 222 255',kc='255 240 220'); m.group(); r=m.r; T=lambda x,y:terr(15104+x,14080+y)-230
     ground(m,1225,16,'tr_snow','tr_graystone'); citywall(m,'tr_graystone','tr_field','tr_flag',-260,184,sn=1,ban='tr_banice',twr=('tr_slate',150,'tr_boards'),conem=('tr_slate',140,'tr_boards')); skin(m,(15104,14080,230),'tr_snow')
-    for a,b,w in(((0,-1290),(0,-130),110),((130,0),(735,30),84),((-130,0),(-735,30),84),((0,130),(0,640),92),((100,95),(560,455),70),((-100,95),(-600,420),70)): road(m,a,b,w,16,'tr_cobble','tr_flag')
+    for a,b,w in(((0,-1290),(0,-130),110),((130,0),(690,-60),84),((-130,0),(-735,30),84),((0,130),(0,640),92),((100,95),(560,455),70),((-118,82),(-628,208),70)): road(m,a,b,w,16,'tr_cobble','tr_flag')     # the side roads end at the foot of the terrace stairs
     m.steps(-90,90,-1330,-24,4,10,22,'tr_flag',.8,base=-90)
     m.cyl(0,0,8,18.5,300,300,24,'tr_cobble',1.); m.tube(0,0,8,20,310,298,24,'tr_flag',.8)
     # the great evergreen in the middle, hung with lanterns
@@ -219,7 +221,7 @@ def frosthaven():
     m.group('func_detail_illusionary'); m.hull([(0,0,560)]+[(0,0,512)]+[(q*math.cos(a),0,536+q*math.sin(a)) for a,q in((0,26),(math.pi,26))]+[(0,s*5,536) for s in(-1,1)],'tr_gold',.4); m.group()
     for a in range(0,360,45): t=math.radians(a+22); m.light((190*math.cos(t),190*math.sin(t),110),120,wait=1.6)
     m.dlight((0,-150,150),480); m.dlight((0,150,220),420)
-    for a in(45,135,225,315): t=math.radians(a); m.prop('stonebench',(205*math.cos(t),205*math.sin(t),18),a)
+    for a in(207,240,300,333): t=math.radians(a); m.prop('stonebench',(205*math.cos(t),205*math.sin(t),18),a)
     # raised terraces where the mountain pushes through the floor
     def terrace(P,z,mat='tr_field'):
         cx,cy=np.mean(P,0); m.prism(P,-60,z-8,mat,1.); m.hull([(cx+(x-cx)*1.015,cy+(y-cy)*1.015,q) for x,y in P for q in(z-8,z-2)],'tr_flag',.8); m.prism([(cx+(x-cx)*.985,cy+(y-cy)*.985) for x,y in P],z-4,z,'tr_snow',2.)
@@ -228,7 +230,7 @@ def frosthaven():
     with m.push(-640,440,0,-38+180-0): pass
     # stairs up to the terraces
     with m.push(-700,300,0,38): m.steps(-56,56,-110,16,13,8.2,15,'tr_flag',.8,base=-20); [m.box(s*52-(8 if s<0 else 0),-92,-20,s*52+(0 if s<0 else 8),66,s and 134,'tr_field',.8) for s in(-1,1)] if 0 else None
-    with m.push(730,-60,0,-90): m.steps(-56,56,-90,16,10,8.4,15,'tr_flag',.8,base=-20)
+    with m.push(766,-60,0,-90): m.steps(-56,56,-90,16,10,8.4,15,'tr_flag',.8,base=-20); m.box(-56,60,60,56,74,99.4,'tr_flag',.8)      # runs on into the terrace (it stopped 27 units short)
     # halls
     with m.push(66,826,0,0): longhouse(m,300,236,140,170,46,door=-66,furn=False,nst=4,wins=((-1,70),(1,-80),(1,80)),side=(0,),chim=(90,1)); m.box(-130,16,46,60,36,86,'tr_boards',.5); m.box(-136,10,86,66,42,91,'tr_boards',.4)
     with m.push(-760,640,0,38): longhouse(m,330,210,130,165,126,door=0,wins=((-1,-110),(-1,110),(1,-80),(1,80)),chim=(100,1))
@@ -240,19 +242,50 @@ def frosthaven():
     # trading post roofs for the merchant, woodyard for the lumberjack
     for x,y,a,c in((-360,-533,180,'tr_awnb'),(-525,-392,90,'tr_clothc'),(360,-495,180,'tr_awnb')): stall(m,x,y,a,c,d=110,serve=x==-360)
     for i in range(3):
-        for j in range(4-i): m.beam((-470,370+j*17+i*8.5,25+i*14.5),(-390,370+j*17+i*8.5,25+i*14.5),17,17,'tr_logs',.4,ends='tr_logend',round_=8)
+        for j in range(4-i): m.beam((-470,370+j*17+i*8.5,23.6+i*14.5),(-390,370+j*17+i*8.5,23.6+i*14.5),17,17,'tr_logs',.4,ends='tr_logend',round_=8)
     for k in range(4): m.prop('lumberbundle',(-520+k*24,460+k*9,16),k*40)
-    m.cyl(-540,350,16,42,16,14,10,{'top':('tr_logend','fit'),'side':'tr_bark'},.5); m.prop('prop_well',(330,330,16)); m.prop('prop_grindstone',(470,382,16),20); m.prop('prop_signpost',(120,-330,18),200); m.prop('prop_weaponstand',(560,500,16),180)
+    m.cyl(-540,350,16,42,16,14,10,{'top':('tr_logend','fit'),'side':'tr_bark'},.5); m.prop('prop_well',(285,385,16)); m.prop('prop_grindstone',(600,392,16),20); m.prop('prop_signpost',(120,-330,18),200); m.prop('prop_weaponstand',(700,494,16),180)
     # rune stones and ice crystals
     for x,y,a in((-200,320,20),(230,470,-30),(-170,-760,10),(190,-800,-14)): 
         with m.push(x,y,0,a): m.hull([(i*22,j*9,0) for i in(-1,1) for j in(-1,1)]+[(i*17,j*7,92) for i in(-1,1) for j in(-1,1)]+[(4,0,112)],'tr_cliff',1.); m.box(-11,-9.6,30,11,-8,74,{'side':('tr_banice','fit')}); m.rock((0,0,18),26,'tr_snow',1.,14,(1.3,.9,.4))
-    for x,y,h in((-1010,20,210),(-1000,-330,230),(-420,740,220),(-330,-880,240),(-470,-860,200),(330,-960,220),(430,860,220),(900,480,230),(1000,560,200),(900,-760,220),(-1000,-560,220),(400,150,170),(-420,150,180),(860,860,210),(-560,-890,230)): z=max(16,T(x,y)); pine(m,x,y,z,h,h*.34,'tr_pines'); m.group('func_detail_illusionary',60); m.rock((x,y,z+2),44,'tr_snow',1.4,16,(1,1,.28)); m.group()
-    for x,y,q in((-380,-790,95),(-300,-760,60),(320,-930,60),(880,-640,70),(-300,930,80),(1010,330,70)): z=max(16,T(x,y)); m.rock((x,y,z),q,lambda n:'tr_snow' if n[2]>.55 else 'tr_cliff',1.6,sq=(1.1,1,.9))
+    # pines and boulders keep clear of the halls (roof included), the wall, the roads and the terraces' edges
+    HL=((66,826,0,300,236),(-760,640,38,330,210),(640,640,0,340,240),(975,-160,-90,290,190),(-900,-90,90,300,210),(-780,-620,146,280,200),(640,-690,-150,280,200)); RDS=(((0,-1290),(0,-130),55),((130,0),(690,-60),42),((-130,0),(-735,30),42),((0,130),(0,640),46),((100,95),(560,455),35),((-118,82),(-628,208),35),((690,-60),(830,-60),60),((-628,208),(-760,370),60))
+    def free(x,y,q):
+        if max(x*math.cos(t)+y*math.sin(t) for t in np.arange(12)*math.pi/6)>1138-q: return False
+        for hx,hy,ha,w,d in HL:
+            t=math.radians(ha); u=(x-hx)*math.cos(t)+(y-hy)*math.sin(t); v=-(x-hx)*math.sin(t)+(y-hy)*math.cos(t)
+            if abs(u)<w/2+26+q and -d/2-60-q<v<d/2+34+q: return False
+        for a_,b_,w in RDS:
+            p=np.array(a_,float); e=np.array(b_,float)-p; t=min(1,max(0,((x-p[0])*e[0]+(y-p[1])*e[1])/(e@e))); 
+            if math.hypot(*(p+e*t-(x,y)))<w+12+q: return False
+        for sx,sy in((-360,-533),(-525,-392),(360,-495)):
+            if math.hypot(x-sx,y-sy)<95+q: return False
+        return True
+    def settle(x,y,q):
+        for k in range(0,420,10):
+            for i in range(1 if k==0 else 16):
+                X,Y=x+k*math.cos(i*math.pi/8),y+k*math.sin(i*math.pi/8)
+                if free(X,Y,q) and all(math.hypot(X-a_,Y-b_)>q+c_ for a_,b_,c_ in done): done.append((X,Y,q)); return X,Y
+        return None
+    from matplotlib.path import Path as MP
+    def gz_(x,y,q):        # snow level: town floor, or the terrace it stands on
+        for P_,z_ in((TN,122),(TE,100)):
+            if MP(P_).contains_point((x,y)): return z_
+        return 16
+    done=[]
+    for x,y,h in((-1010,20,210),(-1000,-330,230),(-420,740,220),(-330,-880,240),(-470,-860,200),(330,-960,220),(430,860,220),(900,480,230),(1000,560,200),(900,-760,220),(-1000,-560,220),(400,150,170),(-420,150,180),(860,860,210),(-560,-890,230)):
+        p=settle(x,y,h*.34)
+        if p is None: print('no room for pine',x,y); continue
+        x,y=p; z=gz_(x,y,0); pine(m,x,y,z,h,h*.34,'tr_pines'); m.group('func_detail_illusionary',60); m.rock((x,y,z+2),44,'tr_snow',1.4,16,(1,1,.28)); m.group()
+    for x,y,q in((-380,-790,95),(-300,-760,60),(320,-930,60),(880,-640,70),(-300,930,80),(1010,330,70)):
+        p=settle(x,y,q*.8)
+        if p is None: print('no room for rock',x,y); continue
+        x,y=p; z=gz_(x,y,0); m.rock((x,y,z),q,lambda n:'tr_snow' if n[2]>.55 else 'tr_cliff',1.6,sq=(1.1,1,.9))
     m.group('func_detail',60)
     for x,y,q in((-200,-560,60),(220,-720,70),(-560,-240,80),(560,-240,60),(420,560,60),(-240,820,70),(560,240,64)): m.rock((x,y,10),q,'tr_snow',1.6,20,(1.3,1,.42))
     m.group()
-    for x,y in((-200,-930),(170,-540),(-280,560),(290,540),(-560,110),(560,-60)): lamp(m,x,y,style=1)
-    for x,y in((-612,-462),(-606,-424),(420,-420),(470,610),(-420,470)): m.prop('barrel',(x,y,16))
+    for x,y in((-200,-930),(170,-540),(-280,560),(290,540),(-560,110),(560,46)): lamp(m,x,y,style=1)
+    for x,y in((-612,-462),(-606,-424),(420,-420),(440,652),(-420,470)): m.prop('barrel',(x,y,16))
     m.prop('lanternceil',(-700,300,200)) if 0 else None
     return m
 def marblehouse(m,w,d,h,rh,z=16,door=0,ban=None,roof='tr_slate',col=True):
@@ -281,7 +314,7 @@ def marblehouse(m,w,d,h,rh,z=16,door=0,ban=None,roof='tr_slate',col=True):
     for k in range(2): m.bev(door-52-k*12,-Y-26-k*14,-10,door+52+k*12,-Y-8,f-4-k*6,'tr_flag',1,.8)
     if ban:
         for x in ban: m.box(x-15,-Y-7,f+44,x+15,-Y-5.4,f+h-16,{'side':('tr_banstar','fit')}); m.beam((x-19,-Y-7,f+h-15),(x+19,-Y-7,f+h-15),3.5,3.5,'tr_gold',.4)
-    m.box(-X*.5,-Y*.4,f,X*.45,Y*.4,f+.6,{'top':('tr_rug','fit'),'side':'tr_clothr'}); m.prop('table1',(0,0,f)); m.prop('chair1',(-42,0,f),90); m.prop('chair1',(42,0,f),270); m.prop('candle',(0,0,f+26)); m.prop('bed',(-X+46,Y-66,f),180); m.box(X-T-13,-Y*.5,f,X-T,Y*.5,f+88,{'side':('tr_books','fit'),'top':'tr_boards'}); m.light((0,0,f+h-40),210,'0.85 0.9 1',1.3)
+    m.box(-X*.5,-Y*.4,f,X*.45,Y*.4,f+.6,{'top':('tr_rug','fit'),'side':'tr_clothr'}); m.prop('table1',(0,0,f)); m.prop('chair1',(-42,0,f),90); m.prop('chair1',(42,0,f),270); m.prop('candle',(0,0,f+26)); m.prop('bed',(-X+62,Y-46,f),0); m.box(X-T-13,-Y*.5,f,X-T,Y*.5,f+88,{'side':('tr_books','fit'),'top':'tr_boards'}); m.light((0,0,f+h-40),210,'0.85 0.9 1',1.3)
 def spiretower(m,x,y,z,r,h,cone,n=16,bal=True):
     M_='tr_marble'; m.cyl(x,y,z-40,z+18,r*1.24,r*1.2,n,'tr_flag',1.); m.cyl(x,y,z+18,z+30,r*1.16,r*1.08,n,'tr_flag',.7); m.cyl(x,y,z+30,z+h*.62,r*1.04,r*.92,n,M_,1.); m.cyl(x,y,z+h*.62,z+h*.62+16,r*.94,r*1.22,n,'tr_flag',.7); m.cyl(x,y,z+h*.62+16,z+h*.62+22,r*1.28,r*1.28,n,'tr_gold',.6)
     zb=z+h*.62+22
@@ -374,7 +407,7 @@ def tent(m,x,y,z,a,w=120,d=150,h=104,c='tr_clothc',open_=True):
             for s in(-1,1): m.beam((s*w*.5,y_,-20),(-s*8,y_,h+16),5,5,'tr_logs',.4,round_=6)
         m.hull([(-w/2+3,d/2-6,0),(w/2-3,d/2-6,0),(0,d/2-6,h-2),(-w/2+3,d/2-4.6,0),(w/2-3,d/2-4.6,0),(0,d/2-4.6,h-2)],c,1.)
         for s in(-1,1): m.hull([(s*w*.48,-d/2+4,0),(s*w*.26,-d/2-12,0),(s*3,-d/2+4,h-6),(s*w*.48,-d/2+5.4,0),(s*w*.26,-d/2-10.6,0),(s*3,-d/2+5.4,h-6)],c,1.)
-        m.box(-w*.3,-d*.1,-6,w*.05,d*.36,5,'tr_clothr',.7); m.bev(-w*.28,d*.24,4,w*.03,d*.36,11,'tr_clothc',2,.5)
+        m.box(-w*.31,-d*.11,-48,w*.06,d*.37,1,'tr_boards',.5); m.box(-w*.3,-d*.1,1,w*.05,d*.36,5,'tr_clothr',.7); m.bev(-w*.28,d*.24,4,w*.03,d*.36,11,'tr_clothc',2,.5)
 def banditcamp():
     from trace import terr
     m=M('banditcamp',401); m.sky(); m.group(); r=m.r; O=(-6500,14600,300); T=lambda x,y:terr(O[0]+x,O[1]+y)-O[2]
@@ -397,7 +430,7 @@ def banditcamp():
         m.box(s*60-14,gy-17,g+74,s*60+14,gy-15,g+148,{'side':('tr_banskull','fit')}) if 0 else None
         with m.push(s*72,gy+10,0,s*28 if s>0 else 180-28): m.box(0,-3,g+2,66,3,g+118,{'side':('tr_door','fit')})
         m.ent('misc_walltorch1',(s*84,gy-22,g+84),yaw=270); m.light((s*84,gy-40,g+104),170,wait=1.5)
-    m.beam((-118,gy,g+158),(118,gy,g+158),16,18,'tr_logs',.5,round_=7); m.beam((-108,gy,g+136),(108,gy,g+136),10,11,'tr_logs',.5,round_=7); m.box(-30,gy-12,g+82,30,gy-10,g+150,{'side':('tr_banskull','fit')}); 
+    m.beam((-118,gy,g+158),(118,gy,g+158),16,18,'tr_logs',.5,round_=7); m.beam((-108,gy,g+136),(108,gy,g+136),10,11,'tr_logs',.5,round_=7); m.box(-30,gy-12,g+82,30,gy-4,g+150,{'side':('tr_banskull','fit')}); 
     for x in range(-104,105,26): m.cyl(x,gy,g+164,g+190,5,0,6,'tr_boards',.3)
     # watch towers
     def wt(x,y,a,h=170):
@@ -410,7 +443,7 @@ def banditcamp():
             m.box(-58,-58,h-8,58,58,h,'dlv_wood1b',1.)
             for i in range(4):
                 with m.push(0,0,0,i*90): m.beam((-56,-54,h+34),(56,-54,h+34),5,6,'tr_boards',.4); m.beam((-56,-54,h+18),(56,-54,h+18),4,5,'tr_boards',.4); [m.box(-52+k*21,-56,h,-44+k*21,-53,h+30,'tr_boards',.4) for k in range(6)]
-            m.hull([(i*70,j*70,h+94) for i in(-1,1) for j in(-1,1)]+[(0,0,h+152)],'tr_thatch',1.); m.prop('barrel',(-34,30,h)); m.box(-16,-61,h-66,16,-59,h-10,{'side':('tr_banskull','fit')})
+            m.hull([(i*70,j*70,h+94) for i in(-1,1) for j in(-1,1)]+[(0,0,h+152)],'tr_thatch',1.); m.prop('barrel',(-27,25,h)); m.box(-16,-61,h-66,16,-57,h-4,{'side':('tr_banskull','fit')})
             for k in range(int((h+4)/13)): m.box(-9,59,k*13+4,9,63,k*13+7,'tr_boards',.4)
             for s in(-1,1): m.beam((s*9,61,-20),(s*9,61,h+26),4,4,'tr_logs',.4)
             m.prop('lanternceil',(0,0,h+92)); m.light((0,0,h+60),150)
@@ -429,7 +462,7 @@ def banditcamp():
                 else: m.beam((-X-14,y,zz),(X+14,y,zz),16,16,'tr_logs',.4,ends='tr_logend',round_=8)
             for x in(-X,X): m.beam((x,D0-14,zz+7),(x,D1+14,zz+7),16,16,'tr_logs',.4,ends='tr_logend',round_=8)
         gable_roof(m,-X,X,D0,D1,z+128,92,over=34,mat='tr_thatch'); [m.hull([(x+o,D0,z+126),(x+o,D1,z+126),(x+o,(D0+D1)/2,z+216)] and [(x+oo,yy,zz_) for oo in(-4,4) for yy,zz_ in((D0,z+122),(D1,z+122),((D0+D1)/2,z+216))],'tr_boards',.6) for x in(-X,X) for o in(0,)]
-        for s in(-1,1): m.box(s*84-22,D0-11,z+22,s*84+22,D0-9,z+102,{'side':('tr_banskull','fit')}); m.ent('misc_walltorch1',(s*44,D0-12,z+70),yaw=270)
+        for s in(-1,1): m.box(s*84-22,D0-11,z+22,s*84+22,D0-5,z+102,{'side':('tr_banskull','fit')}); m.ent('misc_walltorch1',(s*44,D0-12,z+70),yaw=270)
         m.box(-60,20,z,60,100,z+.7,{'top':('tr_rug','fit'),'side':'tr_clothr'}); m.box(-20,96,z,20,122,z+26,'tr_boards',.5); m.box(-22,112,z+26,22,122,z+76,'tr_boards',.5); [m.box(q,94,z+26,q+6,114,z+42,'tr_boards',.4) for q in(-22,16)]
         m.prop('treasure_chest' if 0 else 'prop_crate',(96,90,z),10); m.prop('table1',(-90,70,z)); m.prop('candle',(-90,70,z+26)); m.prop('barrel',(108,10,z)); m.light((0,40,z+90),260); m.dlight((0,-60,z+90),420)
     # steps down from the platform: planks
@@ -452,7 +485,7 @@ def banditcamp():
     for q in((-60,40),(260,-215),(120,-410),(-230,-300),(270,40),(-200,60)): m.prop('barrel',(*q,T(*q)-1))
     for q,a in(((262,-250),20),((-262,-330),70),((190,20),100)): m.prop('prop_crate',(*q,T(*q)-2),a)
     m.prop('prop_weaponstand',(-150,90,T(-150,90)-1),30); m.prop('prop_dummy',(170,-280,T(170,-280)-1),140); m.prop('prop_dummy',(-140,-140,T(-140,-140)-1),40); m.prop('prop_grindstone',(-200,130,T(-200,130)-2),60)
-    for q in((-60,-420),(110,-440),(-270,-140),(380,-190),(-380,190)): g=T(*q); log(q[0],q[1],g-20,g+96,8,False); m.box(q[0]-13,q[1]-5,g+44,q[0]+13,q[1]-3.6,g+92,{'side':('tr_banskull','fit')})
+    for q in((-60,-420),(110,-440),(-270,-140),(380,-190),(-380,190)): g=T(*q); log(q[0],q[1],g-20,g+96,8,False); m.box(q[0]-13,q[1]-5,g+44,q[0]+13,q[1]-1.5,g+92,{'side':('tr_banskull','fit')})
     for q in((-150,-560),(150,-575),(-165,-640),(165,-660)): # spike barriers by the road
         g=T(*q); 
         for k in range(5): m.beam((q[0]-30+k*15,q[1]+14,g-6),(q[0]-30+k*15,q[1]-22,g+38),5,5,'tr_logs',.3,round_=6,taper=.2)

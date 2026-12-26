@@ -714,13 +714,152 @@ float(string itemname) Item_EquipSlot =
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
-	if (itemname == "Wedding Band")
+	if (itemname == "Wedding Band" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet")
 		return EQUIP_RING1;
 
-	// Necklaces (2026-12-08): none yet. List them here with EQUIP_NECKLACE, e.g.
-	// if (itemname == "Bone Necklace") return EQUIP_NECKLACE;
+	if (itemname == "Angler Charm" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet")
+		return EQUIP_NECKLACE;
 
 	return EQUIP_NONE;
+};
+
+// Jewelry effects (2026-12-26). Shared, so the server's numbers and the client's tooltips can never disagree.
+// New piece: add a line to Jewel_Effect, its name to Item_EquipSlot, an itm/<key>.txt and an icon.
+// Percent effects are whole percents. Spell resistance counts as that many points of the Spell Resist skill.
+#define JEWEL_RESIST 1
+#define JEWEL_STAMINA 2
+#define JEWEL_HEALTH 3
+#define JEWEL_MANA 4
+#define JEWEL_MELEE 5
+#define JEWEL_RANGED 6
+#define JEWEL_SPELL 7
+#define JEWEL_DEFENSE 8
+#define JEWEL_GOLD 9
+#define JEWEL_EXP 10
+#define JEWEL_FISHING 11
+#define JEWEL_EFFECTS 11
+
+float(string itemname, float effect) Jewel_Effect =
+{
+	if (itemname == "Copper Ring")
+	{
+		if (effect == JEWEL_STAMINA) return 5;
+		return 0;
+	}
+	if (itemname == "Angler Charm")
+	{
+		if (effect == JEWEL_FISHING) return 10;
+		return 0;
+	}
+	if (itemname == "Bone Necklace")
+	{
+		if (effect == JEWEL_HEALTH) return 10;
+		return 0;
+	}
+	if (itemname == "Mender Ring")
+	{
+		if (effect == JEWEL_HEALTH) return 15;
+		return 0;
+	}
+	if (itemname == "Wolf Fang Necklace")
+	{
+		if (effect == JEWEL_STAMINA) return 10;
+		return 0;
+	}
+	if (itemname == "Scholar Ring")
+	{
+		if (effect == JEWEL_EXP) return 5;
+		return 0;
+	}
+	if (itemname == "Clarity Amulet")
+	{
+		if (effect == JEWEL_MANA) return 15;
+		return 0;
+	}
+	if (itemname == "Fortune Ring")
+	{
+		if (effect == JEWEL_GOLD) return 8;
+		return 0;
+	}
+	if (itemname == "Duelist Ring")
+	{
+		if (effect == JEWEL_MELEE) return 4;
+		return 0;
+	}
+	if (itemname == "Marksman Ring")
+	{
+		if (effect == JEWEL_RANGED) return 5;
+		return 0;
+	}
+	if (itemname == "Ward Ring")
+	{
+		if (effect == JEWEL_RESIST) return 25;
+		return 0;
+	}
+	if (itemname == "Warding Amulet")
+	{
+		if (effect == JEWEL_RESIST) return 50;
+		return 0;
+	}
+	if (itemname == "Windrunner Ring")
+	{
+		if (effect == JEWEL_STAMINA) return 10;
+		return 0;
+	}
+	if (itemname == "Ember Ring")
+	{
+		if (effect == JEWEL_SPELL) return 6;
+		return 0;
+	}
+	if (itemname == "Warden Pendant")
+	{
+		if (effect == JEWEL_DEFENSE) return 4;
+		if (effect == JEWEL_HEALTH) return 20;
+		return 0;
+	}
+	if (itemname == "Frostheart Amulet")
+	{
+		if (effect == JEWEL_RESIST) return 35;
+		if (effect == JEWEL_MANA) return 15;
+		return 0;
+	}
+	if (itemname == "Sunfire Amulet")
+	{
+		if (effect == JEWEL_SPELL) return 10;
+		return 0;
+	}
+	if (itemname == "Captain Signet")
+	{
+		if (effect == JEWEL_MELEE) return 6;
+		if (effect == JEWEL_STAMINA) return 5;
+		return 0;
+	}
+	return 0;
+};
+
+// All three slots together. The same ring in both slots only counts once.
+float(string ring1, string ring2, string necklace, float effect) Jewel_Total =
+{
+	float total = Jewel_Effect(necklace, effect) + Jewel_Effect(ring1, effect);
+	if (ring2 != ring1)
+		total += Jewel_Effect(ring2, effect);
+	return total;
+};
+
+string(float effect) Jewel_EffectName =
+{
+	if (effect == JEWEL_RESIST) return " Spell Resistance";
+	if (effect == JEWEL_STAMINA) return "% Stamina Regeneration";
+	if (effect == JEWEL_HEALTH) return "% Health Regeneration";
+	if (effect == JEWEL_MANA) return "% Mana Regeneration";
+	if (effect == JEWEL_MELEE) return "% Melee Damage";
+	if (effect == JEWEL_RANGED) return "% Bow Damage";
+	if (effect == JEWEL_SPELL) return "% Spell Damage";
+	if (effect == JEWEL_DEFENSE) return "% Less Damage Taken";
+	if (effect == JEWEL_GOLD) return "% Gold from Monsters";
+	if (effect == JEWEL_EXP) return "% Experience from Monsters";
+	if (effect == JEWEL_FISHING) return "% Catch Chance";
+	return "";
 };
 
 // Helmet model per item name (2026-12-24 helmets for every armor tier): "" = no model.

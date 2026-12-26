@@ -1,0 +1,10 @@
+price=1100
+name=Ember Ring
+armor=0
+required_level=24
+description=^2Ember Ring^7
+description=A coal that refuses to go out.
+description=
+description=^5+6% Spell Damage^7
+description=
+description=^6Required Level:^7 24

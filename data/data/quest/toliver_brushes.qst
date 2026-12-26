@@ -1,0 +1,20 @@
+id=toliver_brushes
+name=The Finest Bristles
+
+description=Toliver swears no brush matches one made from Highland Wolf fur. Six wolves from the Verdant Highlands should give him enough. He asked me not to tell his customers where the bristles come from.
+
+giver=Toliver
+turnin=Toliver
+
+zone=elderfen
+
+objective=kill,highland_wolf,6,Hunt 6 Highland Wolves
+
+repeatable=0
+level=15
+requires=toliver_town
+
+reward_exp=2000
+reward_gold=500
+reward_item=Wolf Pelt Cape
+reward_item_count=1

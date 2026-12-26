@@ -1,0 +1,21 @@
+id=halvar_firewood
+name=Firewood
+
+description=Elderfen burns more wood than Halvar can cut alone. He'll pay for 8 dead trees whenever I have an axe and an hour to spare.
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen
+
+objective=wood,tree2,8,Cut down 8 dead trees
+
+repeatable=1
+cooldown=1800
+level=1
+requires=halvar1
+
+reward_exp=60
+reward_gold=40
+reward_item=
+reward_item_count=0

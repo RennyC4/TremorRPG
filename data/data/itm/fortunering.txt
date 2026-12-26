@@ -1,0 +1,10 @@
+price=350
+name=Fortune Ring
+armor=0
+required_level=12
+description=^2Fortune Ring^7
+description=Coins seem to land heads for its wearer.
+description=
+description=^5+8% Gold from Monsters^7
+description=
+description=^6Required Level:^7 12

@@ -1,4 +1,4 @@
-12
+14
 Health Potion
 60
 Mana Potion
@@ -23,3 +23,7 @@ Steel Helmet
 2025
 Knight Cape
 1690
+Marksman Ring
+1260
+Ember Ring
+3300

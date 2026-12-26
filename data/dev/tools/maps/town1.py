@@ -19,8 +19,9 @@ def textures():
 # old name -> new name, texture units per tile (None: keep the old tiling)
 MAP={'buildwall6':('tr_frame',None),'buildwall5':('tr_boards',1.),'dlv_woodgen2':('tr_shingle',1.),'dlv_stonebrk6a':('tr_graystone',1.),'cobble13':('tr_cobble',1.),'dlv_stonebrk4c':('tr_flag',.8),'bricks1':('tr_field',.9),
  'dlv_metalgen2':('tr_boards',.6),'sign-mnts-wood':('tr_boards',.8),'sign-vlg-wood':('tr_boards',.7),'dlv_wood1a':('tr_boards',.6),'dlv_woodstp1a':('dlv_wood1c',1.),'dlv_woodstp1b':('dlv_wood1c',1.),'dlv_woodgen1':('tr_boards',.8),'dlv_wood2a':('dlv_wood1c',1.),
- 'wdcord0':('tr_logs',.6),'dlv_stoneflr2a':('tr_flag',.6),'dlv_slategen2':('tr_flags',1.),'dr_met0':('tr_iron',.5),'kmetr_16h':('tr_iron',.5),'carpet1':('tr_rug','fit'),'cix254':('tr_window','fit'),'cix000':('tr_boards',.7),'cix202':('tr_boards',.7),'cix204':('tr_boards',.7)}
-OLDW={'buildwall6':(128,128),'buildwall5':(64,128)}
+ 'wdcord0':('tr_logs',.6),'dlv_stoneflr2a':('tr_flag',.6),'dlv_slategen2':('tr_flags',1.),'dr_met0':('tr_iron',.5),'kmetr_16h':('tr_iron',.5),'carpet1':('tr_rug','fit'),'cix254':('tr_window','fit'),'cix000':('tr_boards',.7),'cix202':('tr_boards',.7),'cix204':('tr_boards',.7),
+ 'med_door1c':('tr_gothdoor',None),'door':('tr_studded',None),'wddoor04cath':('tr_irondoor',None)}      # mktex_elder.py
+OLDW={'buildwall6':(128,128),'buildwall5':(64,128),'med_door1c':(256,512),'door':(64,64),'wddoor04cath':(64,128)}
 def split(t):
     E=[];d=0;c=[]
     for l in t.split('\n'):
@@ -70,7 +71,7 @@ def town():
     m=M('town1',77); m.sky(up=88,key=44,minl=17); r=m.r
     # Lamps are baked on lightstyle 20 (outdoors) and 21 (rooms). cl_daynight.qc raises those styles as the night dims
     # the lightmaps, so they stay bright after dark without being dynamic lights. Stored as HDR light, as the styles go up to 10x.
-    li=m.light; m.light=lambda p,v,**k: li(p,v,**{'style':20,**k}); IN=((-200,-392),(-1216,-520),(684,316),(720,-400),(-232,-680),(744,-504),(-512,-696));  E=split(open(BASE,encoding='latin1').read().replace('\r','')); EXTRA=[]; world=[]; BX=[]
+    li=m.light; m.light=lambda p,v,**k: li(p,v,**{'style':20,**k}); IN=((-200,-392),(-1216,-520),(684,316),(720,-400),(-232,-680),(744,-504),(-512,-696));  E=split(open(BASE,encoding='latin1').read().replace('\r','')); EXTRA=[]; world=[]; BX=[]; FLAGS=[]
     f3=lambda x:f'{x:.4f}'.rstrip('0').rstrip('.')
     def emit(B): 
         return ['{']+[f"( {' '.join(map(f3,p[0]))} ) ( {' '.join(map(f3,p[1]))} ) ( {' '.join(map(f3,p[2]))} ) {t} [ {' '.join(f3(q) for q in u)} ] [ {' '.join(f3(q) for q in v)} ] 0 {su:.6f} {sv:.6f}" for p,t,u,v,su,sv in B]+['}']
@@ -87,6 +88,7 @@ def town():
         for b in bs:
             B,V=brush(b); 
             if any(t=='clip' for _,t,*_ in B): B=[(p,'clip',u,v,a,s) for p,t,u,v,a,s in B]
+            if len(V) and any(x[1].startswith('{dlv_tapestry') for x in B): FLAGS.append((V.min(0),V.max(0))); continue      # replaced by a new banner on a pole
             out+=emit(B)
             if len(V) and c in('worldspawn','func_group'): BX.append((B[0][1],V.min(0),V.max(0)))
         if c in('worldspawn','func_group'): world+=out; continue
@@ -99,6 +101,7 @@ def town():
             if 'spawnflags' not in k: kv.append(['spawnflags','1'])
         if c=='misc_model' and k.get('model','').split('/')[-1] in('candle.glb','candelabra.glb','lanternceil.glb'): o=[float(q) for q in k['origin'].split()]; m.light((o[0],o[1],o[2]+(14 if 'ceil' not in k['model'] else -22)),150 if 'candle.' in k['model'] else 200,wait=1.6,style=21)
         if c=='part_fountain': kv=[[a,'-224 160 150' if a=='origin' else b] for a,b in kv]
+        if bs and not out: continue
         EXTRA+=['{']+[f'"{a}" "{b}"' for a,b in kv if not a.startswith('_tb')]+out+['}']
     # rooms: soft warm fill, so no wall inside is ever black
     for x,y,z,l in((250,-460,170,300),(-620,-430,190,300),(-620,-720,190,300),(-330,-720,190,300),(-330,-430,190,300),(30,-700,190,300),(60,-420,190,260),(-560,-520,420,300),(-160,-520,420,300),(120,-520,420,260),(420,-470,180,300),(700,-440,180,320),(390,330,140,260),(690,90,150,260),(690,330,150,300),
@@ -116,7 +119,7 @@ def town():
         for i in range(n): a=-1020+i*s; m.box(x0,a,352,x1,a+44,382,S,1.); m.hull([(p,q,382) for p in(x0-2,x1+2) for q in(a-2,a+46)]+[((x0+x1)/2,q,390) for q in(a,a+44)],'tr_flag',.7)
         m.box(x0-(5 if x0<0 else 2),-1024,344,x1+(2 if x0<0 else 5),896,352,'tr_flag',.8)
     for x in(-1470,1470):
-        for y in(-1088,960): tower(m,x,y,-70,430,112,S,'tr_flag','tr_flag',n=12,cone=('tr_slate',190,'tr_boards'),base=1.1); m.beam((x,y,660),(x,y,760),4,4,'tr_iron',.4); m.hull([(x+(1 if x<0 else -1)*q,y+o,z) for q,z in((3,756),(3,712),(76,740),(76,728)) for o in(-.8,.8)],'tr_clothb',.7)
+        for y in(-1088,960): tower(m,x,y,-70,430,112,S,'tr_flag','tr_flag',n=12,cone=('tr_slate',190,'tr_boards'),base=1.1); m.beam((x,y,660),(x,y,760),4,4,'tr_iron',.4); m.hull([(x+(1 if x<0 else -1)*q,y+o,z) for q,z in((1,756),(1,712),(76,740),(76,728)) for o in(-.8,.8)],'tr_clothb',.7)
     # buttresses and string course on the outside
     for q,y in((1,1024),(-1,-1152)):
         for x in(-1240,-980,-720,720,980,1240): m.hull([(x+a,y+q*b,z) for a in(-24,24) for b,z in((0,-70),(44,-70),(0,300),(30,180),(0,180))],S,1.); m.hull([(x+a,y+q*b,z) for a in(-28,28) for b,z in((0,300),(0,306),(33,178),(36,184))],'tr_flag',.8)
@@ -124,7 +127,7 @@ def town():
         for y in(-800,-480,-160,160,480,760): m.hull([(x+q*b,y+a,z) for a in(-24,24) for b,z in((0,-70),(44,-70),(0,300),(30,180),(0,180))],S,1.); m.hull([(x+q*b,y+a,z) for a in(-28,28) for b,z in((0,300),(0,306),(33,178),(36,184))],'tr_flag',.8)
     # gates: banners each side, iron lanterns
     for q,y in((1,1024),(-1,-1152)):
-        for x in(-362,362): m.box(x-46,y+q*4-(1 if q>0 else 0),150,x+46,y+q*4+(1 if q<0 else 0)+q*1.4 if q<0 else y+6,318,{'side':('tr_banstar','fit')},.8) if q>0 else m.box(x-46,y-6,150,x+46,y-4.6,318,{'side':('tr_banstar','fit')},.8); m.beam((x-54,y+q*6,321),(x+54,y+q*6,321),6,6,'tr_boards',.4)
+        for x in(-362,362): m.box(x-46,min(y-q,y+q*5),150,x+46,max(y-q,y+q*5),318,{'side':('tr_banstar','fit')},.8); m.beam((x-54,y+q*6,321),(x+54,y+q*6,321),6,6,'tr_boards',.4)
         for x in(-296,296): m.beam((x,y,262),(x,y+q*34,262),5,5,'tr_iron',.4); m.beam((x,y,236),(x,y+q*28,260),3,3,'tr_iron',.4); m.prop('lanternceil',(x,y+q*30,260)); m.light((x,y+q*46,222),170,wait=1.2)
     # flower boxes under the windows, found from the fitted panes
     n=0
@@ -145,7 +148,7 @@ def town():
         g=c.copy(); g[ax]+=out*26; m.light(tuple(g),120,col='1 0.70 0.36',wait=1.4)      # lamplight falling out of the window
         n+=1; w=(b-a)[tn]/2+4; z=a[2]-16; q=np.zeros(3); q[ax]=1; lo=c[ax]+out*17; hi=c[ax]+out*30; A=[0,0,z];B=[0,0,z+11]; A[ax],B[ax]=sorted((lo,hi)); A[tn],B[tn]=c[tn]-w,c[tn]+w; m.group(); m.box(*A,*B,'tr_boards',.5)
         m.group('func_detail_illusionary',80)
-        for i in range(5): p=[0,0,z+13]; p[ax]=c[ax]+out*23.5; p[tn]=c[tn]-w+8+i*(2*w-16)/4; m.rock(p,r.uniform(7,9.5),'tr_leaf',.4,12,(1,1,.8),.25); f=['tr_clothr','tr_gold','tr_clothc','tr_bansun'][(i+n)%3]; [m.rock((p[0]+r.uniform(-6,6),p[1]+r.uniform(-6,6),p[2]+r.uniform(5,8)),2.6,f,.3,8,(1,1,.8),.1) for _ in range(3)]
+        for i in range(5): p=[0,0,z+12]; p[ax]=c[ax]+out*23.5; p[tn]=c[tn]-w+8+i*(2*w-16)/4; m.rock(p,r.uniform(7,9.5),'tr_leaf',.4,12,(1,1,.8),.25); f=['tr_clothr','tr_gold','tr_clothc','tr_bansun'][(i+n)%3]; [m.rock((p[0]+r.uniform(-6,6),p[1]+r.uniform(-6,6),p[2]+r.uniform(3,5)),3.2,f,.3,8,(1,1,.8),.1) for _ in range(3)]
         m.group()
     print('flower boxes',n)
     # timber relief: corner posts, sill and eaves beams on the long fronts
@@ -156,25 +159,58 @@ def town():
         for z in mid: B(a,b,z-5,z+5,6)
         B(a,b,z0-2,z0+22,8)
     for a in((1,608,-1,-1120,-360,8,272),(1,608,-1,264,1020,8,272),(0,1024,-1,-1020,150,8,272),(0,-1024,1,-1020,-4,8,272)): pass
+    # ---- where loose dressing may stand: on open ground, clear of every path, wall and floor (2026-12-26: bushes grew out of the
+    # paving and lamps, crates and a cart stood on the paths)
+    from trace import terr
+    from grassat import grass
+    gz=lambda x,y:terr(x-2194,y-2046)-60
+    OB=[(a_,b_) for t_,a_,b_ in BX if b_[2]>14 and a_[2]<70]; took=[]
+    def spot(x,y,q,green=False,far=330):
+        best=None
+        for k in range(0,far,8):
+            if best and k>best[0]: break
+            for i_ in range(1 if k==0 else 24):
+                X,Y=x+k*math.cos(i_*math.pi/12),y+k*math.sin(i_*math.pi/12)
+                if any(a_[0]-q<X<b_[0]+q and a_[1]-q<Y<b_[1]+q for a_,b_ in OB) or any(math.hypot(X-u,Y-v)<q+w for u,v,w in took) or not(-1500<X<1500 and -1130<Y<1000): continue
+                s=k+(150*(1-min(1,2.2*grass(X-2194,Y-2046))) if green else 0)
+                if best is None or s<best[0]: best=(s,X,Y)
+        if best is None: print('no spot near',x,y); return None
+        took.append((best[1],best[2],q)); return best[1],best[2]
+    took+=[(-224,160,170),(-635,330,120),(-612,497,120)]+[(float(o_[0]),float(o_[1]),46) for o_ in ([float(v) for v in dict(re.findall(r'"([^"]*)" "([^"]*)"',chr(10).join(e_)))['origin'].split()] for e_ in E if any(c_ in chr(10).join(e_) for c_ in('"set_npc"','"misc_tree','"misc_barrel"','stonebench')))]
+    # the banners in the two gates: one cloth on a pole (it was a 16 unit thick block with a flag painted on each side)
+    m.group()
+    for a_,b_ in FLAGS:
+        cx,cy=(a_[0]+b_[0])/2,(a_[1]+b_[1])/2; zt=b_[2]; w_=b_[0]-a_[0]
+        m.beam((a_[0]-22,cy,zt-7),(b_[0]+22,cy,zt-7),7,7,'tr_logs',.4,round_=8)
+        for s_ in(-1,1): m.rock((cx+s_*(w_/2+24),cy,zt-7),7,'tr_gold',.3,14,(1,1,1),.05); m.beam((cx+s_*w_*.36,cy,zt-10),(cx+s_*w_*.36,cy,zt+46),3,3,'tr_iron',.3)
+        m.card((cx,cy,zt-10-w_/2),(1,0,0),(0,0,1),w_,w_,'{tr_elder',.8)
     # ivy, bushes
     # Vines: x y = a point on the wall's face, z = where the wall ends (they hang from the top, or from the eaves), a = the way the
     # wall faces (0 -y, 90 +x, 180 +y, -90 -x). Every spot was checked against the brushes: flat solid wall behind all of the
     # card, nothing in front of it. (2026-12-25: four hung in the air before, and two were inside walls.)
     for x,y,z,w_,h,a in((-1408,500,344,170,250,90),(-1408,100,344,130,200,90),(-1280,896,344,180,270,0),(-1024,-300,271,110,180,90),(-800,749,372,120,205,-90),(-100,-832,508,120,250,0),(120,-832,508,150,320,0),(-768,-735,508,110,270,-90)): ivy(m,x,y,z,w_,h,a,.9)
-    for x,y,q in((-536,405,28),(-548,-90,26),(110,-96,28),(96,300,30),(-1340,-0+60,34),(-1100,300,28),(-700,560,30),(-1360,840,40),(-1010,290,26),(60,840,34),(-330,560,32),(140,860,30),(-330,-150,26),(860,-200,28),(-900,-90,28),(-1340,560,32)): bush(m,x,y,2,q,cards=4)
+    for x,y,q in((-536,405,28),(-548,-90,26),(110,-96,28),(96,300,30),(-1340,-0+60,34),(-1100,300,28),(-700,560,30),(-1360,840,40),(-1010,290,26),(60,840,34),(-330,560,32),(140,860,30),(-330,-150,26),(860,-200,28),(-900,-90,28),(-1340,560,32)):
+        p=spot(x,y,q+6,True)
+        if p: bush(m,*p,gz(*p)-1,q,cards=4)
     # fountain: the old block becomes a plinth with a carved basin and finial
     m.group(); fx,fy=-224,160; m.cyl(fx,fy,30,52,30,26,12,'tr_marble',.6); m.cyl(fx,fy,52,96,15,11,12,'tr_marble',.6); m.cyl(fx,fy,96,112,12,44,16,'tr_marble',.6); m.tube(fx,fy,112,119,48,40,16,'tr_marble',.6)
     m.cyl(fx,fy,112,136,9,7,10,'tr_marble',.5); m.cyl(fx,fy,136,146,7,20,12,'tr_marble',.5); m.group('worldspawn') if 0 else None; m.cyl(fx,fy,112,115,40,40,16,'*swater4',1.); m.rock((fx,fy,152),7,'tr_marble',.4,14,(1,1,1.3),.05)
     # market
     # d=110: 64 units between the counter and the shelf, so a vendor (32 wide) fits and can step out at the side
     m.group(); stall(m,-635,330,-90,'tr_awnr',d=110,deck=3); stall(m,-660,20-60,-90,'tr_awnb') if 0 else None; stall(m,250,190-250,180,'tr_awnb') if 0 else None; stall(m,-612,497,-60,'tr_awnb',d=110,deck=5); stall(m,-40,640,150,'tr_clothr') if 0 else None
-    pots(m,-700,262,10,3); pots(m,210,330,8,3); pots(m,300,-190,8,3); pots(m,-870,-60,8,2)
+    [pots(m,*p,gz(*p)-.5,n_) for p,n_ in((spot(x,y,27),n_) for x,y,n_ in((-700,262,3),(210,330,3),(300,-190,3),(-870,-60,2))) if p]
     # street lamps (baked light only)
-    for x,y in((70,860),(-70-20,-930),(-700,-176),(560,-176),(955,560),(-895,-480),(945,-900)): lamp(m,x,y,z=10,style=0,dl=False)
+    for x,y in((70,860),(-70-20,-930),(-700,-176),(560,-176),(955,560),(-895,-480),(945,-900)):
+        p=spot(x,y,14)
+        if p: lamp(m,*p,z=gz(*p),style=0,dl=False)
     # crates, a hand cart, woodpile
-    for x,y,s,a in((-820,560,20,12),(-846,540,15,40),(330,560,18,20),(980,220,17,8),(-1000,-60,20,25),(-1000,-60,20,25)):
-        with m.push(x,y,6,a): m.bev(-s,-s,0,s,s,s*2,'tr_boards',1.5,.5); [m.box(-s-1,z,0,s+1,z+4,s*2+1,'tr_logs',.4) for z in(-s-1,s-3)]
-    with m.push(-760,-930,20,18):
+    for x,y,s,a in((-820,560,20,12),(-846,540,15,40),(330,560,18,20),(980,220,17,8),(-1000,-60,20,25)):
+        p=spot(x,y,s*1.45+3)
+        if p is None: continue
+        with m.push(*p,gz(*p)-1,a): m.bev(-s,-s,0,s,s,s*2,'tr_boards',1.5,.5); [m.box(-s-1,z,0,s+1,z+4,s*2+1,'tr_logs',.4) for z in(-s-1,s-3)]
+    p=spot(-760,-930,62,far=700)
+    if p:
+     with m.push(p[0]-26*math.cos(math.radians(18)),p[1]-26*math.sin(math.radians(18)),gz(*p),18):
         m.box(-44,-24,22,44,24,28,'tr_boards',.5); [m.box(-44,y,28,44,y+3,46,'tr_boards',.5) for y in(-24,21)]; m.box(-46,-24,28,-43,24,46,'tr_boards',.5)
         for y in(-31,31):
             for k in range(8): t=k*math.pi/4; m.beam((6,y,20),(6+21*math.cos(t),y,20+21*math.sin(t)),3,3,'tr_boards',.4)

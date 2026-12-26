@@ -1,0 +1,22 @@
+id=toliver_town
+name=Word Around Town
+
+description=Toliver says a stranger should know the faces of Elderfen before trusting any of them. He wants me to greet Keldran, Chadvar, Sarzac and Halvar, then come back and tell him what I made of them.
+
+giver=Toliver
+turnin=Toliver
+
+zone=elderfen
+
+objective=talk,keldran,1,Speak with Keldran the merchant
+objective=talk,chadvar,1,Speak with Chadvar the banker
+objective=talk,sarzac,1,Speak with Sarzac the mage
+objective=talk,halvar,1,Speak with Halvar the lumberjack
+
+repeatable=0
+level=1
+
+reward_exp=100
+reward_gold=50
+reward_item=
+reward_item_count=0

@@ -366,7 +366,6 @@ void() settings_minimap =
 var float autocvar_tremor_voicechat = 1;
 var float autocvar_tremor_voicechat_micamp = 1;
 var float autocvar_tremor_mic_alwayson = 0;
-var float autocvar_tremor_gamepad_inverty = 0; // cl_gamepad.qc reads this in csprogs
 float voice_toggle_finished; // click cooldown, like the Show Helmet checkbox (cl_hud.qc)
 float mic_toggle_finished;   // same, for the Mic Always On checkbox
 
@@ -400,15 +399,6 @@ void() settings_micalwayson =
 	else
 		localcmd("seta tremor_mic_alwayson 1\n");
 	localcmd("tr_voip_apply\n");
-	localsound("menu/menu_next.wav");
-};
-
-void() settings_gamepad_inverty =
-{
-	if (autocvar_tremor_gamepad_inverty != 0)
-		localcmd("seta tremor_gamepad_inverty 0\n");
-	else
-		localcmd("seta tremor_gamepad_inverty 1\n");
 	localsound("menu/menu_next.wav");
 };
 
@@ -673,6 +663,7 @@ const float MENU_SETTINGS = 2;
 const float MENU_HELP = 3;
 const float MENU_CREDITS = 4;
 const float MENU_MULTIPLAYER = 5;
+const float MENU_CONTROLLER = 6; // Settings > Controller
 
 // Auto-reconnect after a server restart / dropped connection. FTEQW has a
 // reconnect command (reuses the last server address, gateway included) and
@@ -1015,20 +1006,10 @@ void() settings_menu =
 	settings_slider_seta([xpos, ypos], [width, 28], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
 	ypos += 32;
 
-	// Invert left-stick Y (cl_gamepad.qc). Windows XInput thumb keys are corrected
-	// there by default; this is the player preference on top of that.
-	{
-		float inv_on = (autocvar_tremor_gamepad_inverty != 0);
-		float inv_hovered = sui_is_hovered("gamepad_inverty");
-		vector inv_box_color = inv_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
-		sui_fill([xpos, ypos + 2], [9, 9], inv_box_color, inv_on ? 1 : 0.9, 0);
-		sui_border_box([xpos, ypos + 2], [9, 9], 1, inv_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Invert Pad Y", '1 1 1', 1, 0);
-		sui_action_element([xpos, ypos], [width, 13], "gamepad_inverty", sui_noop);
-		if (sui_is_clicked("gamepad_inverty"))
-			settings_gamepad_inverty();
-		ypos += 16;
-	}
+	// Everything about the controller has its own page (controller_menu below)
+	if (my_button("stg_pad", [xpos, ypos], [width, 14], "Controller ..."))
+		current_menu = MENU_CONTROLLER;
+	ypos += 16;
 
 	// Voice Chat on/off checkbox, modelled on the Show Helmet checkbox (cl_hud.qc):
 	// gold box when on, blue-grey when off. See settings_voicechat above.
@@ -1123,6 +1104,179 @@ void() settings_menu =
 		current_menu = MENU_MAIN;
 	}
 
+	sui_pop_frame();
+};
+
+// =========================================================
+// CONTROLLER (Settings > Controller). The settings are the tremor_pad_* cvars, declared in sui_pad.qc.
+// =========================================================
+
+float pad_test_rumble; // the rumble slider's sample runs until then, 0 = off
+
+void() Pad_TestRumbleStop =
+{
+	if (!pad_test_rumble)
+		return;
+	pad_test_rumble = 0;
+	cvar_set("xinput_leftvibrator", "0");
+	cvar_set("xinput_rightvibrator", "0");
+};
+
+// Checkbox with a label, same look as the ones on the Settings page. TRUE = clicked
+float(string id, vector pos, float width, string label, float on) settings_checkbox =
+{
+	float hovered = sui_is_hovered(id);
+
+	sui_fill([pos_x, pos_y + 2], [9, 9], on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER, on ? 1 : 0.35, 0);
+	sui_border_box([pos_x, pos_y + 2], [9, 9], 1, hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+	sui_text([pos_x + 13, pos_y + 3], MENU_TEXT_SMALL, label, '1 1 1', 1, 0);
+	sui_action_element(pos, [width, 13], id, sui_noop);
+	if (!sui_is_clicked(id))
+		return FALSE;
+	localsound("menu/menu_next.wav");
+	return TRUE;
+};
+
+void(string cvarname, float on) settings_setflag =
+{
+	cvar_set(cvarname, on ? "1" : "0"); // at once, for this frame's checkbox
+	localcmd(sprintf("seta %s %g\n", cvarname, on ? 1 : 0)); // and saved
+};
+
+// One stick as the game sees it: outer ring, dead zone, dot
+void(vector pos, float size, float which, float dz, string label) controller_sticktest =
+{
+	float x = pad_axis[which * 3];
+	float y = pad_axis[which * 3 + 1];
+	float m = vlen([x, y, 0]);
+	float d = 10;
+
+	if (m > 1)
+	{
+		x = x / m;
+		y = y / m;
+	}
+	sui_pic(pos, [size, size], "textures/pad/ring.png", '1 1 1', 1, 0);
+	sui_pic(pos + [size, size] * (0.5 - dz * 0.5), [size, size] * dz, "textures/pad/ring.png", '1 0.6 0.5', 0.8, 0);
+	sui_pic(pos + [size * 0.5 + x * (size * 0.5 - d * 0.5) - d * 0.5, size * 0.5 + y * (size * 0.5 - d * 0.5) - d * 0.5], [d, d],
+		"textures/pad/dot.png", (m > dz) ? '1 1 1' : '0.6 0.6 0.6', 1, 0);
+	sui_text([pos_x + size * 0.5 - stringwidth(label, TRUE, MENU_TEXT_SMALL) * 0.5, pos_y + size + 2], MENU_TEXT_SMALL, label, MENU_TEXT_2, 1, 0);
+};
+
+void(vector pos, float key, string text) controller_row =
+{
+	sui_pic(pos, [12, 12], Pad_IconName(key), '1 1 1', 1, 0);
+	sui_text(pos + [15, 2], MENU_TEXT_SMALL, text, MENU_TEXT_1, 1, 0);
+};
+
+void() controller_menu =
+{
+	vector realsize = getproperty(VF_SCREENVSIZE);
+	vector size = [360, 330];
+	float x = 10;
+	float y = 26;
+	float width = 158;
+	float old;
+
+	sui_pic([0,0], [realsize_x, realsize_y], "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+	sui_push_frame([0, 0], size);
+	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
+	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, 4], MENU_TEXT_MEDIUM, "Controller", MENU_TEXT_1, 1, 0);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	settings_slider_seta([x, y], [width, 28], [0.2, 2.5, 46], "tremor_pad_look", "Look Speed", "%.2f");
+	y += 27;
+	settings_slider_seta([x, y], [width, 28], [0.2, 2.5, 46], "tremor_pad_looky", "Up / Down Speed", "%.2f");
+	y += 27;
+	settings_slider_seta([x, y], [width, 28], [1, 3, 20], "tremor_pad_curve", "Fine Aim", "%.1f");
+	y += 27;
+	settings_slider_seta([x, y], [width, 28], [0, 1, 20], "tremor_pad_boost", "Turn Boost", "%.2f");
+	y += 27;
+	settings_slider_seta([x, y], [width, 28], [0.05, 0.5, 45], "tremor_pad_lookdz", "Look Dead Zone", "%.2f");
+	y += 27;
+	settings_slider_seta([x, y], [width, 28], [0.05, 0.5, 45], "tremor_pad_movedz", "Move Dead Zone", "%.2f");
+	y += 27;
+	old = cvar("tremor_pad_rumble");
+	settings_slider_seta([x, y], [width, 28], [0, 1, 20], "tremor_pad_rumble", "Rumble", "%.2f");
+	if (cvar("tremor_pad_rumble") != old && pad_active)
+	{
+		pad_test_rumble = time + 0.25;
+		cvar_set("xinput_leftvibrator", ftos(cvar("tremor_pad_rumble") * 0.6));
+		cvar_set("xinput_rightvibrator", ftos(cvar("tremor_pad_rumble") * 0.6));
+	}
+	y += 31;
+
+	if (settings_checkbox("pad_inverty", [x, y], width, "Invert Up / Down", autocvar_tremor_pad_inverty != 0))
+		settings_setflag("tremor_pad_inverty", !autocvar_tremor_pad_inverty);
+	y += 15;
+	if (settings_checkbox("pad_analog", [x, y], width, "Light Tilt Walks", autocvar_tremor_pad_analog != 0))
+		settings_setflag("tremor_pad_analog", !autocvar_tremor_pad_analog);
+	y += 15;
+	if (settings_checkbox("pad_sprint", [x, y], width, "Click to Sprint (no hold)", autocvar_tremor_pad_sprint != 0))
+		settings_setflag("tremor_pad_sprint", !autocvar_tremor_pad_sprint);
+	y += 15;
+	if (settings_checkbox("pad_icons", [x, y], width, "Show Button Pictures", autocvar_tremor_pad_icons != 0))
+		settings_setflag("tremor_pad_icons", !autocvar_tremor_pad_icons);
+
+	// Right side: live sticks, then what does what
+	x = 186;
+	controller_sticktest([x + 12, 28], 56, 0, bound(0.05, cvar("tremor_pad_movedz"), 0.8), "Move");
+	controller_sticktest([x + 96, 28], 56, 1, bound(0.05, cvar("tremor_pad_lookdz"), 0.8), "Look");
+	if (!pad_seen)
+		sui_text([x, 98], MENU_TEXT_SMALL, "Press any controller button to begin", '1 0.8 0.35', 0.7 + 0.3 * sin(time * 4), 0);
+	else
+		sui_text([x, 98], MENU_TEXT_SMALL, "Controller ready", '0.5 0.95 0.5', 1, 0);
+
+	y = 112;
+	controller_row([x, y], K_GP_A, "Jump / Dodge");		controller_row([x + 88, y], K_GP_RTRIGGER, "Attack");
+	y += 14;
+	controller_row([x, y], K_GP_B, "Block");			controller_row([x + 88, y], K_GP_LSHOULDER, "Lock on");
+	y += 14;
+	controller_row([x, y], K_GP_X, "Use / Talk");		controller_row([x + 88, y], K_GP_RSHOULDER, "Next Target");
+	y += 14;
+	controller_row([x, y], K_GP_Y, "Cast Magic");		controller_row([x + 88, y], K_GP_LTHUMB, "Sprint");
+	y += 14;
+	controller_row([x, y], K_GP_DPAD_UP, "Hotbar 1-4");	controller_row([x + 88, y], K_GP_RTHUMB, "Camera");
+	y += 14;
+	controller_row([x, y], K_GP_MENU, "Menu");			controller_row([x + 88, y], K_GP_VIEW, "Cursor");
+	y += 18;
+	sui_text([x, y], MENU_TEXT_SMALL, "Locked on: flick the right stick", MENU_TEXT_2, 1, 0);
+	y += 10;
+	sui_text([x, y], MENU_TEXT_SMALL, "to change target", MENU_TEXT_2, 1, 0);
+	y += 15;
+	sui_pic([x, y - 3], [13, 13], Pad_IconName(K_GP_LTRIGGER), '1 1 1', 1, 0);
+	sui_text([x + 16, y], MENU_TEXT_SMALL, "Hold, then:", '1 0.8 0.35', 1, 0);
+	y += 14;
+	controller_row([x, y], K_GP_A, "Inventory");		controller_row([x + 88, y], K_GP_LTHUMB, "Sneak");
+	y += 14;
+	controller_row([x, y], K_GP_B, "Character");		controller_row([x + 88, y], K_GP_MENU, "Social");
+	y += 14;
+	controller_row([x, y], K_GP_X, "Magic");			controller_row([x + 88, y], K_GP_VIEW, "Chat");
+	y += 14;
+	controller_row([x, y], K_GP_Y, "Quest Log");		controller_row([x + 88, y], K_GP_DPAD_UP, "Hotbar 5-8");
+	y += 14;
+	sui_pic([x + 73, y], [12, 12], Pad_IconName(K_GP_LSHOULDER), '1 1 1', 1, 0);
+	controller_row([x + 88, y], K_GP_RSHOULDER, "Hotbar 9-10");
+
+	if (my_button("pad_back", [10, 306], [50, 18], "Back"))
+		current_menu = MENU_SETTINGS;
+	if (my_button("pad_defaults", [68, 306], [100, 18], "Reset to Defaults"))
+	{
+		string defs = "tremor_pad_look 1 tremor_pad_looky 1 tremor_pad_curve 1.5 tremor_pad_boost 0.4 tremor_pad_lookdz 0.2 tremor_pad_movedz 0.2 tremor_pad_rumble 0.8 tremor_pad_inverty 0 tremor_pad_analog 1 tremor_pad_sprint 1 tremor_pad_icons 1";
+		float n = tokenize(defs);
+		for (float i = 0; i < n; i += 2)
+		{
+			cvar_set(argv(i), argv(i + 1));
+			localcmd(sprintf("seta %s %s\n", argv(i), argv(i + 1)));
+		}
+	}
+
+	sui_set_default_kb_focus("tremor_pad_looksldr");
+	if (sui_listen_back())
+		current_menu = MENU_SETTINGS;
 	sui_pop_frame();
 };
 
@@ -2010,7 +2164,10 @@ void() main_menu =
 	// Button panel. The frame carries the shake offset, so the buttons'
 	// hit rects move with their visuals (sui_action_element stores the
 	// transformed rect). Offset is [0,0] at rest.
-	vector pos = [25 + logo_shake_ofs_x, -75 + logo_shake_ofs_y];
+	// In a game it sits lower, to leave room for Resume Game above it.
+	float ingame_status = clientstate();
+	float panel_y = (ingame_status == 2) ? -58 : -75;
+	vector pos = [25 + logo_shake_ofs_x, panel_y + logo_shake_ofs_y];
 	vector size = [120, 180];
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_CENTER]);
 	sui_push_frame(pos, size);
@@ -2034,14 +2191,12 @@ void() main_menu =
 
 	sui_pop_frame();	
 
-	float ingame_status = clientstate();
-
 	//
 	// Resume game button
 	//
 	if (ingame_status == 2)
 	{
-		pos = [25 + logo_shake_ofs_x, -185 + logo_shake_ofs_y];
+		pos = [25 + logo_shake_ofs_x, panel_y - 110 + logo_shake_ofs_y];
 		size = [120, 20];
 
 		sui_push_frame(pos, size);
@@ -2055,7 +2210,8 @@ void() main_menu =
 	if (serverkey("constate") == "active")
 		connect_text = FALSE;
 
-	sui_set_default_kb_focus("mm_start");
+	// in a game: not on Single Player, which would start over
+	sui_set_default_kb_focus((ingame_status == 2) ? "mm_resume" : "mm_start");
 
 	// Impact fire burst, over everything (no-op once it has died).
 	LogoBurst_Draw();
@@ -2086,6 +2242,7 @@ void(vector size) root_menu =
 	{
 		case MENU_MAIN: main_menu(); break;
 		case MENU_SETTINGS: settings_menu(); break;
+		case MENU_CONTROLLER: controller_menu(); break;
 		case MENU_HELP: help_menu(); break;
 		case MENU_CREDITS: credits_menu(); break;
 		case MENU_MULTIPLAYER: multiplayer_menu(); break;

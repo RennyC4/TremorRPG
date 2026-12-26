@@ -1,0 +1,10 @@
+price=180
+name=Mender Ring
+armor=0
+required_level=8
+description=^2Mender Ring^7
+description=Warm to the touch, even in snow.
+description=
+description=^5+15% Health Regeneration^7
+description=
+description=^6Required Level:^7 8

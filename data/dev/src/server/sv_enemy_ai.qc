@@ -123,24 +123,19 @@ void(entity e, float kind) Monster_Voice =
 			sound(e, CHAN_VOICE, e.noise3, 1, ATTN_NORM);
 		return;
 	}
-	if (kind == 0 || kind == 4)
+	if (kind == 0)
 		ev = "sight";
+	else if (kind == 4)
+		ev = "idle"; // its own quieter clips since 2026-12-26, used to be the sight ones
 	else if (kind == 1)
 		ev = "attack";
 	else if (kind == 2)
 		ev = "pain";
 	else
 		ev = "death";
-	// two variants for sight/pain (and bandit/goblin attack/death);
-	// goblin chief keeps its single existing set
-	if (setname != "goblin_chief_")
-	{
-		if (kind == 0 || kind == 2 || kind == 4 || setname == "" || setname == "goblin_")
-		{
-			if (random() < 0.5)
-				varnt = "2";
-		}
-	}
+	// two variants of everything for every set (2026-12-26)
+	if (random() < 0.5)
+		varnt = "2";
 	if (kind == 4)
 	{
 		vol = 0.5;
@@ -779,6 +774,7 @@ void() Monster_GiveUpTarget =
 		self.effects |= EF_ADDITIVE;
 		// Runback full-heals: attacker credit from the abandoned fight is
 		// spent, clear it so it cannot pay out on a later kill.
+		self.guard_damage = 0;
 		{
 			float ai;
 			for (ai = 0; ai < 8; ai++)
@@ -806,6 +802,23 @@ void(entity m) Monster_DropTarget =
 	self = m;
 	Monster_GiveUpTarget();
 	self = oldself;
+};
+
+// The player sat down at a bonfire (bonfire_use, sv_npc.qc): everything that was after them gives up right now
+void(entity p) Monster_ForgetPlayer =
+{
+	entity m;
+
+	for (m = world; (m = find(m, classname, "monster")); )
+	{
+		if (m.enemy != p)
+			continue;
+		if (m.health <= 0 || m.deadflag != DEAD_NO)
+			continue;
+		Monster_DropTarget(m);
+		m.oldenemy = world;
+		m.goalentity = world;
+	}
 };
 
 // Dungeon empty-reset (Jeremy, 2026-12-17): when the last logged-in
@@ -1432,7 +1445,10 @@ void() monster_ai_update_state =
                 if (self.health < self.max_health)
                     self.health++;
                 else
+                {
                     self.health = self.max_health;
+                    self.guard_damage = 0; // healed up: the next fight counts from the start
+                }
             }
         }
 
@@ -2138,6 +2154,8 @@ void() monster_ai_think =
 			float nearest = AI_NearestPlayerDist();
 			if (nearest > max(MONSTER_WAKE_DIST, self.sight_range + 500))
 			{
+				if (!Monster_InDungeon())
+					self.guard_damage = 0;
 				if (!Monster_InDungeon())
 					self.health = self.max_health; // what idle regeneration would get to anyway (overworld only; dungeon damage sticks)
 				self.ai_mode = AI_IDLE;

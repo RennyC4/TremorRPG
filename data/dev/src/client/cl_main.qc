@@ -497,6 +497,7 @@ noref void() CSQC_WorldLoaded =
 	Login_Precache(); // login screen ambience textures (cl_login.qc)
 	Voice_Precache(); // mic icon (cl_voice.qc)
 	CSQC_Precache();
+	Pad_Precache(); // controller button pictures (sui_pad.qc)
 	Icons_Precache(); // inventory / magic / hotbar icon pictures (cl_icons.qc)
 	Voice_WorldLoaded(); // re-apply the Voice Chat on/off switch on join (cl_voice.qc)
 	last_input_time = time + 15; // reset idle cam on map change
@@ -647,6 +648,8 @@ void() LocalPlayer_ViewHeightSmooth =
 // CALLED EVERY CLIENT RENDER FRAME
 void(float width, float height, float menushown) CSQC_UpdateView =
 {
+	Gamepad_Frame(getstatf(STAT_HEALTH), getstatf(STAT_BONFIRE), getstatf(STAT_MENU), !menushown); // cl_gamepad.qc. (The engine passes "no menu shown")
+
 	LocalPlayer_Predict();
 	LocalPlayer_StepSmooth();
 	LocalPlayer_ViewHeightSmooth();
@@ -998,13 +1001,19 @@ float(string strCommand) CSQC_ConsoleCommand =
 
 float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 {
-	// Windows XInput digital thumb keys arrive Y-inverted (cl_gamepad.qc): remap before
-	// anything (menus, on-screen keyboard, binds) sees them. gp_orig_scanx remembers the
-	// engine key so gameplay can execute the remapped bind manually instead of letting
-	// the engine run the original inverted one.
-	float gp_orig_scanx = scanx;
+	// Which device is in use, and the stick values (sui_pad.qc). Everything else reads the sticks from there:
+	// the engine's stick-as-key events are swallowed (up and down are swapped in its Windows code)
+	float pad_used = Pad_Track(evtype, scanx, chary, devid);
 	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
-		scanx = Gamepad_RemapY(scanx);
+	{
+		if (Pad_IsThumbDir(scanx))
+			return TRUE;
+	}
+	// A nudged mouse doesn't move the controller's selection
+	if (evtype == IE_MOUSEABS && pad_active && pad_ui)
+		return TRUE;
+	// The axes arrive every frame, also with the sticks at rest: not a sign of life for the idle camera
+	float input_active = (evtype != IE_JOYAXIS || pad_used);
 
 	// Shared on-screen keyboard (sui_keyboard.qc): modal controller text entry, plus the
 	// releases of keys it consumed, before chat / SUI / gameplay input.
@@ -1053,8 +1062,11 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 
 	if (cvar("developer") > 0) // Terrain editor
 	{
-		last_input_time = time;
-		player_idle = FALSE;
+		if (input_active)
+		{
+			last_input_time = time;
+			player_idle = FALSE;
+		}
 		// +voip mic-open state (cl_voice.qc) still tracks in the editor,
 		// unless the key is being typed into an editor text field
 		if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
@@ -1080,8 +1092,11 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 		}
 	}
 
-	last_input_time = time;
-	player_idle = FALSE;
+	if (input_active)
+	{
+		last_input_time = time;
+		player_idle = FALSE;
+	}
 
 	float player_menu = getstatf(STAT_MENU);
 	float player_lockview = getstatf(STAT_LOCKVIEW);
@@ -1112,7 +1127,7 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	{
 		// Controller sticks (cl_gamepad.qc). TRUE zeroes the axis for the engine
 		if (evtype == IE_JOYAXIS)
-			return Gamepad_Axis(scanx, chary, ui_active, player_menu, atbonfire, health, player_lockview);
+			return Gamepad_Axis(scanx, player_lockview);
 		if (evtype == IE_FOCUS)
 			Gamepad_Reset(); // a trigger release can be lost with the window focus
 
@@ -1123,7 +1138,7 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				string bind = getkeybind(scanx);
 
 				// Controller (cl_gamepad.qc): the LT layer, then B acts as Escape while a menu / the cursor is up
-				if (Gamepad_KeyDown(scanx, ui_active))
+				if (Gamepad_KeyDown(scanx, ui_active, player_menu, health))
 					return TRUE;
 				if (ui_active)
 				{
@@ -1224,12 +1239,6 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				if (Gamepad_UIKey(scanx, ui_active, player_menu))
 					return TRUE;
 
-				if (gp_orig_scanx != scanx)
-				{
-					if (bind != "")
-						Gamepad_ThumbDown(scanx, bind);
-					return TRUE; // engine would run the inverted original bind
-				}
 				return FALSE;
 			}
 			case IE_KEYUP:
@@ -1256,11 +1265,6 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 				if (bind == "+button4")
 					button4 = FALSE;
 
-				if (gp_orig_scanx != scanx)
-				{
-					Gamepad_ThumbUp(scanx);
-					return TRUE;
-				}
 				return FALSE;
 			}
 			case IE_MOUSEDELTA:
@@ -1843,6 +1847,7 @@ void() CSQC_Parse_Event =
 			con_printf("event", "%s\n", sprintf("^1Backstab! +%g damage !!", ev_value));
 		else if (ev_id == EVLOG_ENGAGE)
 			con_printf("event", "%s\n", "^1You engage in combat!");
+		Gamepad_RumbleEvent(ev_id, ev_value); // cl_gamepad.qc
 	}
 
 	// Sound for this player only (was stuffcmd "play ...")
@@ -2748,4 +2753,5 @@ void(float flIsNew) CSQC_Ent_Update =
 noref void CSQC_Shutdown() =
 {
 	ee_world_loaded(); // CSAddon ents: no queued live ops survive shutdown (editor_ents.qc)
+	Gamepad_Shutdown(); // rumble off (cl_gamepad.qc)
 };

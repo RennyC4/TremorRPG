@@ -1,0 +1,21 @@
+id=yasmin_road
+name=Keep the Road Open
+
+description=Marauders return to the Sunscar as fast as they fall. Yasmin pays from her own purse for every 8 that won't trouble her caravans again.
+
+giver=Yasmin
+turnin=Yasmin
+
+zone=elderfen
+
+objective=kill,ember_monster,8,Defeat 8 Ember Marauders
+
+repeatable=1
+cooldown=3600
+level=24
+requires=ember_desert
+
+reward_exp=1000
+reward_gold=300
+reward_item=
+reward_item_count=0

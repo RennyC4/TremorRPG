@@ -1,2 +1,4 @@
 offer=chadvar1
 turnin=chadvar1
+offer=chadvar_savings
+turnin=chadvar_savings

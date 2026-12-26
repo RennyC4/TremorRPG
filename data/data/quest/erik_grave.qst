@@ -1,0 +1,23 @@
+id=erik_grave
+name=No Rest for the Dead
+
+description=The Captain has fallen, yet the dead still rise. Erik wants 10 Frost Skeletons, 10 Mire Zombies and 5 Drowned Zombies destroyed, and Omar in Dunewatch told that the rot has lost its commander.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,frost_skeleton,10,Defeat 10 Frost Skeletons
+objective=kill,mire_zombie,10,Defeat 10 Mire Zombies
+objective=kill,drowned_zombie,5,Defeat 5 Drowned Zombies
+objective=talk,omar,1,Bring word to Omar in Dunewatch
+
+repeatable=0
+level=32
+requires=skeleton_captain
+
+reward_exp=18000
+reward_gold=4000
+reward_item=Gravelord Cape
+reward_item_count=1

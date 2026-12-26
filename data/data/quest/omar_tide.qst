@@ -1,0 +1,21 @@
+id=omar_tide
+name=What the Tide Returns
+
+description=The rot has reached the Sunken Reach. The drowned walk out of the surf and spiders nest in the ruins behind them. Omar wants 6 Drowned Zombies and 5 Reach Spiders destroyed.
+
+giver=Omar
+turnin=Omar
+
+zone=elderfen
+
+objective=kill,drowned_zombie,6,Destroy 6 Drowned Zombies
+objective=kill,reach_spider,5,Kill 5 Reach Spiders
+
+repeatable=0
+level=18
+requires=spider_rot
+
+reward_exp=4000
+reward_gold=1000
+reward_item=Drowned Cape
+reward_item_count=1

@@ -1,0 +1,10 @@
+price=90
+name=Angler Charm
+armor=0
+required_level=3
+description=^2Angler Charm^7
+description=A lucky hook on a waxed cord.
+description=
+description=^5+10% Catch Chance^7
+description=
+description=^6Required Level:^7 3

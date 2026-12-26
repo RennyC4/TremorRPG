@@ -1,0 +1,21 @@
+id=toliver_shore
+name=What the Water Keeps
+
+description=Toliver's sister makes ornaments from whatever the water gives up. He'd like me to fish out a piece of driftwood, a clump of seaweed and a tin can. The worse the angler, the better the haul, he says.
+
+giver=Toliver
+turnin=Toliver
+
+zone=elderfen
+
+objective=collect,driftwood,1,Fish up Driftwood
+objective=collect,seaweed,1,Fish up Seaweed
+objective=collect,tin can,1,Fish up a Tin Can
+
+repeatable=0
+level=3
+
+reward_exp=300
+reward_gold=120
+reward_item=Angler Charm
+reward_item_count=1

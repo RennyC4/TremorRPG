@@ -1,14 +1,14 @@
 id=ember_desert
 name=Ember Marauders
 
-description=New lands have opened beyond Elderfen, and Ember Marauders awaits. Thin their numbers and return to Sarzac.
+description=The Ember Marauders took the Sunscar Waste for its sunstone and burn every caravan that crosses it. Sarzac is sending me west to kill 10 of them.
 
 giver=Sarzac
 turnin=Sarzac
 
 zone=elderfen
 
-objective=kill,ember_monster,10,Defeat 10 foes
+objective=kill,ember_monster,10,Defeat 10 Ember Marauders
 
 repeatable=0
 level=24

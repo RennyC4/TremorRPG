@@ -1,0 +1,20 @@
+id=keldran_trout
+name=Trout for the Table
+
+description=A buyer from the coast wants River Trout, and Keldran promised him 4 before checking whether anyone could catch them. I'll need Fishing 15 to land one.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=fish,river trout,4,Catch 4 River Trout
+
+repeatable=0
+level=7
+requires=keldran1
+
+reward_exp=600
+reward_gold=200
+reward_item=Recipe - Grilled Trout
+reward_item_count=1

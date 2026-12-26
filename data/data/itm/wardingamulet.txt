@@ -1,0 +1,10 @@
+price=900
+name=Warding Amulet
+armor=0
+required_level=20
+description=^2Warding Amulet^7
+description=Spells slide off it like rain.
+description=
+description=^5+50 Spell Resistance^7
+description=
+description=^6Required Level:^7 20

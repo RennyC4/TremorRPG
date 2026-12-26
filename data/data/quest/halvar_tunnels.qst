@@ -1,0 +1,21 @@
+id=halvar_tunnels
+name=Clear the Tunnels
+
+description=The Goblin Chief is dead, but his goblins keep creeping back into the Elderfen Mines. Halvar pays for every 10 I clear out so the miners can keep working.
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen mines
+
+objective=kill,goblin,10,Kill 10 goblins
+
+repeatable=1
+cooldown=3600
+level=9
+requires=kill_goblin_chief
+
+reward_exp=400
+reward_gold=120
+reward_item=
+reward_item_count=0

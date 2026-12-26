@@ -8,6 +8,7 @@ void() m_init =
 	// drawfont = loadfont("", "Courier Prime Code", "12,16,24,32,48,64,72,128,256,512", -1, 0, 0);
 	drawfont = loadfont("", "fonts/trpg", "12", -1, 0, 0);
 	setcursormode(TRUE,"gfx/xhair", [5, 5], cvar("vid_conautoscale"));
+	Pad_Precache(); // controller button pictures (sui_pad.qc)
 	current_menu = MENU_MAIN;
 	
 	float v = fopen("sparms", FILE_WRITE); // write and wipe sParm file
@@ -17,6 +18,8 @@ void() m_init =
 		fclose(v);
 	}
 };
+
+float m_pad_cursor; // the mouse pointer is hidden because the controller is in use
 
 vector() randomofs = { return [random() - 0.5, random() - 0.5] * 2; };
 
@@ -32,6 +35,18 @@ void(vector screensize) m_draw =
 	
 	if (target_conauto != cvar("vid_conautoscale")) localcmd(sprintf("vid_conautoscale %f\n", target_conauto));
 	
+	// Controller (sui_pad.qc): it has its own pointer / selection outline
+	pad_ui = menu_active;
+	if (menu_active)
+		Pad_ShareUse();
+	if (m_pad_cursor != pad_active)
+	{
+		m_pad_cursor = pad_active;
+		setcursormode(TRUE, Pad_CursorImage(), [5, 5], cvar("vid_conautoscale"));
+	}
+	if (pad_test_rumble && time > pad_test_rumble)
+		Pad_TestRumbleStop();
+
 	AutoReconnect_Update();
 	sui_begin(screensize_x, screensize_y);
 	if (menu_active)
@@ -60,12 +75,25 @@ void(vector screensize) m_draw =
 		}
 	}
 
+	if (menu_active && Pad_Icons() && time >= splash_time)
+	{
+		if (!SuiKeyboard_IsOpen())
+		{
+			Pad_Hint(K_GP_A, 0, "Select");
+			if (current_menu != MENU_MAIN || clientstate() == 2)
+				Pad_Hint(K_GP_B, 0, (current_menu == MENU_MAIN) ? "Resume" : "Back");
+			Pad_Hint(K_GP_RTHUMB_UP, 0, "Pointer");
+			Pad_DrawHints(screensize_x * 0.86, screensize_y - 15, 12, 1);
+		}
+	}
+
 	sui_menu_nav();
 	sui_end();
 };
 
 void() m_close =
 {
+	Pad_TestRumbleStop();
 	localsound("menu/menu_close.wav");
 	setkeydest(0);
 	menu_active = FALSE;
@@ -87,6 +115,29 @@ float(float evtype, float scanx, float chary, float devid) Menu_InputEvent =
 		{
 			if (scanx <= K_F12)
 				return TRUE;
+		}
+	}
+
+	// Controller (sui_pad.qc). The engine's stick-as-key events are never used, the axes are.
+	// Axis events go on to the game (return FALSE), which has to know when a stick is let go under the menu.
+	Pad_Track(evtype, scanx, chary, devid);
+	if (evtype == IE_JOYAXIS)
+		return FALSE;
+	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
+	{
+		if (Pad_IsThumbDir(scanx))
+			return TRUE;
+	}
+	if (evtype == IE_MOUSEABS && pad_active)
+		return TRUE; // a nudged mouse doesn't move the selection
+
+	// B on the main menu goes back to the game
+	if (evtype == IE_KEYDOWN && scanx == K_GP_B && current_menu == MENU_MAIN && !SuiKeyboard_IsOpen())
+	{
+		if (clientstate() == 2)
+		{
+			m_close();
+			return TRUE;
 		}
 	}
 

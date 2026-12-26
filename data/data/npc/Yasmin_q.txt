@@ -1,0 +1,4 @@
+offer=yasmin_road
+turnin=yasmin_road
+offer=yasmin_sunstone
+turnin=yasmin_sunstone

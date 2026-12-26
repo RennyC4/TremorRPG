@@ -1,0 +1,10 @@
+price=60
+name=Copper Ring
+armor=0
+required_level=3
+description=^2Copper Ring^7
+description=Hammered thin by a miner with time to spare.
+description=
+description=^5+5% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 3

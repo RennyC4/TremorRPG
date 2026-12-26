@@ -1,0 +1,20 @@
+id=halvar_hardwood
+name=Honest Timber
+
+description=The mill needs new beams, and Halvar won't build with soft wood. He asked me to gather 12 Hardwood. I'll need Woodcutting 40 to fell a hardwood tree.
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen
+
+objective=collect,hardwood,12,Gather 12 Hardwood
+
+repeatable=0
+level=9
+requires=halvar1
+
+reward_exp=900
+reward_gold=300
+reward_item=Iron Gloves
+reward_item_count=1

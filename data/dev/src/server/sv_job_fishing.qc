@@ -288,6 +288,8 @@ void() Fishing_Bobber_SearchNode =
 			if (weather_stat > 0)
 				success_chance = success_chance * (1 + FISHING_RAIN_BONUS);
 
+			success_chance = success_chance * (1 + Jewel_Bonus(self.owner, JEWEL_FISHING) / 100);
+
 			// Clamp
 			if (success_chance < 0.02) success_chance = 0.02;
 			if (success_chance > 0.9) success_chance = 0.9;

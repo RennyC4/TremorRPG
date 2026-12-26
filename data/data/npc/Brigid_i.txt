@@ -1,4 +1,4 @@
-11
+12
 Health Potion
 60
 Mana Potion
@@ -21,3 +21,5 @@ Mithril Helmet
 5040
 Frostweave Cape
 3750
+Frostheart Amulet
+4800

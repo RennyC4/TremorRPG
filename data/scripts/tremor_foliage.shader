@@ -81,7 +81,7 @@ models/tree_frost.glb/0/frostpine
 {
 	cull disable
 	surfaceparm noshadows
-	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
+	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
 	}
@@ -106,7 +106,7 @@ frostpine
 {
 	cull disable
 	surfaceparm noshadows
-	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
+	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
 	}

@@ -1,0 +1,21 @@
+id=keldran_road
+name=The Blocked Road
+
+description=Another of Keldran's shipments never arrived. The guards found the cart with bandit arrows in the driver and wolf tracks all around it. I'm to kill 8 bandits and 4 Dire Wolves so the next one gets through.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=kill,bandit,8,Kill 8 bandits
+objective=kill,dire_wolf,4,Kill 4 Dire Wolves
+
+repeatable=0
+level=5
+requires=bandit_hunt
+
+reward_exp=600
+reward_gold=200
+reward_item=Wool Cape
+reward_item_count=1

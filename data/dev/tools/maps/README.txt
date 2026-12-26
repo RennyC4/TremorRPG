@@ -19,3 +19,9 @@ Good to know
 - Foliage is in func_illusionary models so that it doesn't cut up the solid geometry.
 - "light" entities with _tremor_dome are the sky light (props have no sky brushes, so _sunlight does nothing). They are stripped from the BSP.
 - After moving or resizing a prop, re-bake grass (tools/grass) and stones (tools/rocks).
+
+2026-12-26
+- mktex_elder.py <textures>  Elderfen's gate banner ({tr_elder) and doors (tr_gothdoor, tr_irondoor, tr_studded).
+- M.rock(root=...) lets a boulder run on below the ground: use it for anything that is placed on slopes.
+- Leaf textures need a block in scripts/tremor_plants.shader, or lights draw the whole card.
+- ../checks has the scripts that look for floating, blocked or wall-stuck things. Run them after a rebuild.

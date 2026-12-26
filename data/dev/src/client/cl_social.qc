@@ -362,6 +362,9 @@ string() Social_CursorKeyName =
 {
 	float n;
 
+	if (Pad_Icons())
+		return "VIEW"; // the controller's Back / View button
+
 	if (time >= social_cursor_key_next)
 	{
 		social_cursor_key_next = time + 2;
@@ -1032,7 +1035,7 @@ void(vector wsize) Social_DrawFriendsTab =
 	sui_border_box(list_pos, list_size, 1, MENU_BORDER, 0.3, 0);
 
 	if (!social_friend_count)
-		Social_Text(list_pos + [UI(8), UI(8)], "^8Your friends list is empty. Add friends by name below, or right-click a player.");
+		Social_Text(list_pos + [UI(8), UI(8)], Pad_Icons() ? "^8Your friends list is empty. Add friends by name below, or press X on a player with the cursor on." : "^8Your friends list is empty. Add friends by name below, or right-click a player.");
 
 	sui_list_view_begin("soc_friend_list", list_pos + [UI(2), UI(2)], list_size - [UI(4), UI(4)], row_size, social_friend_count, social_friend_scroll, [UI(4), UI(4)]);
 	while ((list_index = sui_list_item(row)) >= 0)
@@ -1119,7 +1122,7 @@ void(vector wsize) Social_DrawFriendsTab =
 	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Social_Text([UI(12), UI(292)], "^8Tip: right-click a friend to invite them to your party or whisper them.");
+	Social_Text([UI(12), UI(292)], Pad_Icons() ? "^8Tip: press X on a friend to invite them to your party or whisper them." : "^8Tip: right-click a friend to invite them to your party or whisper them.");
 
 	social_friend_rclick = FALSE; // right-click that hit no row is dropped
 
@@ -1944,9 +1947,9 @@ void() User_SocialScreen =
 		// place and size as the other tabs, no button, so it can't be switched to
 		if (t == SOCIAL_TAB_MARRIAGE && social_spouse == "")
 		{
-			sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
-			sui_text([UI(10) + t * UI(85) + UI(40), UI(28) + UI(8)], MENU_TEXT_SMALL, "Marriage", MENU_TEXT_2, 1, 0);
-			sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+			// (centred by hand: with SUI_ALIGN_CENTER the position counts from the middle of the window)
+			sui_text([UI(10) + t * UI(85) + UI(40) - stringwidth("Marriage", TRUE, MENU_TEXT_SMALL) * 0.5, UI(28) + UI(8) - MENU_TEXT_SMALL_y * 0.5],
+				MENU_TEXT_SMALL, "Marriage", MENU_TEXT_2, 1, 0);
 		}
 		else if (my_button(strcat("soc_tab_", ftos(t)), [UI(10) + t * UI(85), UI(28)], [UI(80), UI(16)], tabname, ""))
 		{

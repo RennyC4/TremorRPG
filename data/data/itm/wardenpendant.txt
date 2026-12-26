@@ -1,0 +1,11 @@
+price=1600
+name=Warden Pendant
+armor=0
+required_level=28
+description=^2Warden Pendant^7
+description=It guarded the drowned ruins longer than anyone remembers.
+description=
+description=^5+4% Less Damage Taken^7
+description=^5+20% Health Regeneration^7
+description=
+description=^6Required Level:^7 28

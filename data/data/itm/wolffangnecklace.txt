@@ -1,0 +1,10 @@
+price=220
+name=Wolf Fang Necklace
+armor=0
+required_level=10
+description=^2Wolf Fang Necklace^7
+description=The wolf ran for days. Now you can too.
+description=
+description=^5+10% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 10
