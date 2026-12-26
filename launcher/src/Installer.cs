@@ -89,6 +89,7 @@ namespace TremorLauncher
             try { File.Delete(DesktopLink); } catch { }
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             try { File.Delete(Settings.FilePath); } catch { }
+            try { File.Delete(Music.TempFile); Directory.Delete(Path.GetDirectoryName(Music.TempFile)); } catch { }
 
             PruneEmptyTree(dir);
 

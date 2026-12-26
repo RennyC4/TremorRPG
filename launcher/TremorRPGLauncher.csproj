@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    .NET Framework 4.8 on purpose: it ships with Windows 10/11, so the launcher is a ~100 KB exe
-    with nothing to install, and players download it in a second.
+    .NET Framework 4.8 on purpose: it ships with Windows 10/11, so the launcher is one small exe
+    with nothing to install. The pictures and the theme (art) are inside it, about 6 MB.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -10,7 +10,8 @@
     <LangVersion>7.3</LangVersion>
     <AssemblyName>TremorRPGLauncher</AssemblyName>
     <RootNamespace>TremorLauncher</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
+    <ApplicationIcon>art\launcher.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -20,6 +21,11 @@
     <Product>Tremor RPG Launcher</Product>
     <Company>Tremor RPG</Company>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="art\*.*" LogicalName="art/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\data\fonts\trpg.ttf" LogicalName="art/trpg.ttf" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="System.Windows.Forms" />

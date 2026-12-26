@@ -45,6 +45,9 @@ namespace TremorLauncher
         public string installDir = "";
         public bool closeOnPlay = true;
         public string extraArgs = "";
+        public bool music = true;       // music and button sounds
+        public int volume = 55;         // of the music, 0..100
+        public bool effects = true;     // embers, fog, snow, glow
 
         public static string FilePath
         {
