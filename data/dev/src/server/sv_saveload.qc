@@ -1686,6 +1686,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skill_woodcutting = 0;
 	self.skill_cooking = 0;
 	self.skill_smithing = 0;
+	self.potion_shards = 0;
 	Aura_Clear(self);
 
 	self.food_buff_type = 0;
@@ -2340,6 +2341,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "WOODCUTTING", targ.skill_woodcutting);
 	SaveFloat(f, "COOKING", targ.skill_cooking);
 	SaveFloat(f, "BLACKSMITHING", targ.skill_smithing);
+	SaveFloat(f, "POTION_SHARDS", targ.potion_shards);
 
 	// ========================================================
 	// BUFFS
@@ -3576,6 +3578,8 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 
 	self.skill_smithing =
 		ReadSaveFloat("BLACKSMITHING",0);
+	self.potion_shards =
+		bound(0, floor(ReadSaveFloat("POTION_SHARDS",0)), Shard_Bit(SHARDS) - 1);
 	self.skill_cooking =
 		ReadSaveFloat("COOKING",0);
 

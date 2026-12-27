@@ -17,6 +17,7 @@
 #define ENT_DECOR 13 // misc_model / barrel / func_illusionary, frames advanced client-side (sv_misc.qc / cl_misc.qc)
 #define ENT_BOBBER 14 // fishing bobber, flight simulated client-side, draws the fishing line (sv_job_fishing.qc / cl_misc.qc)
 #define ENT_CHEST 15 // treasure chest (set_chest), lid clip animated client-side (sv_misc.qc / cl_misc.qc)
+#define ENT_SHARD 17 // potion upgrade, only sent to those who have not taken it (sv_shards.qc / cl_shards.qc)
 #define ENT_TELEPORTPAD 16 // point trigger_teleport, ambient pad sparkles client-side (sv_triggers.qc / cl_misc.qc)
 
 // ENT_DECOR send flags
@@ -142,6 +143,7 @@ float() Net_ReadVelQ =
 #define STAT_MANAPOT 137 // mana potion restore-over-time end time, buff icon (cl_social.qc)
 #define STAT_DEATH_GOLD 138 // gold lost on the current death (sv_player.qc), death screen (cl_hud.qc). Old client ignores it; new client on old server reads 0.
 // 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 142
+#define STAT_SHARDS 142 // potion shards found, one bit per spot (below)
 #define STAT_SMITHING 141 // Blacksmithing skill (sh_smithing.qc)
 #define STAT_POISON 140 // "Poison" end time (Poison_Apply, sv_combat.qc), debuff icon (cl_social.qc)
 // Poison: a spider's bite can leave it. Weaker per tick than a burn, but it lasts. A new bite only renews it.
@@ -159,6 +161,30 @@ float() Net_ReadVelQ =
 // character) and sends the whole bar to its owner with CSQC_HOTBAR when a binding or the count of a
 // bound item changes. Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10", F1-F12 "hotbar 11" .. "hotbar 22".
 #define CSQC_HOTBAR 29 // (28 is CSQC_LIGHTNING, sh_daynight.qc) per slot: byte type, [string name], [float count for items]
+// Potion shards (server/sv_shards.qc): found = the bits of the spots a character has been to
+#define SHARDS 10          // spots 0-3 hold a Vessel Shard (carry one more), 4-9 an Essence Shard (stronger)
+#define SHARDS_VESSEL 4
+#define POTION_CAP 2       // of each potion without any shards
+#define POTION_HEALTH 0.25 // part of the maximum one restores ...
+#define POTION_HEALTH_STEP 0.03 // ... and more for each Essence Shard
+#define POTION_MANA 0.5
+#define POTION_MANA_STEP 0.05
+float(float i) Shard_Bit = { return rint(pow(2, i)); };
+float(float i) Shard_IsVessel = { return i < SHARDS_VESSEL; };
+float(float found, float first, float last) Shards_Count =
+{
+	float n = 0;
+	for (float i = first; i <= last; i++)
+	{
+		if (found & Shard_Bit(i))
+			n++;
+	}
+	return n;
+};
+float(float found) Potion_Cap = { return POTION_CAP + Shards_Count(found, 0, SHARDS_VESSEL - 1); };
+float(float found) Potion_HealthPart = { return POTION_HEALTH + POTION_HEALTH_STEP * Shards_Count(found, SHARDS_VESSEL, SHARDS - 1); };
+float(float found) Potion_ManaPart = { return POTION_MANA + POTION_MANA_STEP * Shards_Count(found, SHARDS_VESSEL, SHARDS - 1); };
+
 #define HOTBAR_SLOTS 22 // saved per character as HOTBAR_1 .. HOTBAR_22 (sv_saveload.qc)
 #define HOTBAR_ROW1 10 // slots 1-10: the main row, keys 1-9 and 0. 11-22: the row above it, F1-F12
 #define HOTBAR_EMPTY 0

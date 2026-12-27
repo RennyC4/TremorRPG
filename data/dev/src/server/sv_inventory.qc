@@ -151,15 +151,15 @@ void(string itemname, float price) CSEv_PlayerBuyItem_sf =
         if (self.inventory[i] == itemname)
         {
 			// Health potion check
-			if (self.classname == "player" && itemname == "Health Potion" && self.inventory_count[i] >= 2)
+			if (self.classname == "player" && itemname == "Health Potion" && self.inventory_count[i] >= Potion_Cap(self.potion_shards))
 			{
-				sprint (self, PRINT_HIGH, "Can only hold 2 ", itemname, "s\n");
+				sprint(self, PRINT_HIGH, sprintf("Can only hold %g %ss\n", Potion_Cap(self.potion_shards), itemname));
 				return;
 			}
 			// Mana potion check
-			if (self.classname == "player" && itemname == "Mana Potion" && self.inventory_count[i] >= 2)
+			if (self.classname == "player" && itemname == "Mana Potion" && self.inventory_count[i] >= Potion_Cap(self.potion_shards))
 			{
-				sprint (self, PRINT_HIGH, "Can only hold 2 ", itemname, "s\n");
+				sprint(self, PRINT_HIGH, sprintf("Can only hold %g %ss\n", Potion_Cap(self.potion_shards), itemname));
 				return;
 			}
 			// Hatchet check
@@ -957,7 +957,7 @@ void() Item_Touch =
 				float can_take = TRUE;
 				if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
 				{
-					if (GetItemCount(other, e.netname) + amount > 2)
+					if (GetItemCount(other, e.netname) + amount > Potion_Cap(other.potion_shards))
 						can_take = FALSE;
 				}
 
@@ -1034,7 +1034,7 @@ void() Item_Touch =
         {
             h = GetItemCount(other, self.netname);
 
-            if (h + amount > 2) // Can only hold 2
+            if (h + amount > Potion_Cap(other.potion_shards))
                 check = FALSE;
         }
     }

@@ -1,5 +1,7 @@
 price=15
 description=^2Health Potion^7
 description=
-description=Restores 25% of health per use,
-description=can only carry 2 at a time
+description=Restores 25% of health over a few seconds.
+description=You can carry 2. Shards hidden in the
+description=world let you carry more, and make
+description=them stronger

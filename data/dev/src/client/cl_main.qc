@@ -339,6 +339,7 @@ void() CSQC_Precache =
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
 	precache_model("models/bonfire.glb");
+	Shards_Precache(); // cl_shards.qc
 
 	precache_model("models/hatchet0.glb");
 	precache_model("models/pick0.glb");
@@ -2657,6 +2658,9 @@ void(float flIsNew) CSQC_Ent_Update =
 	//
 	// Treasure chest: must match Chest_SendEntity (sv_misc.qc)
 	//
+	if (flEntType == ENT_SHARD)
+		Shard_Parse(flIsNew);
+
 	if (flEntType == ENT_CHEST)
 	{
 		float chest_flags = readbyte();

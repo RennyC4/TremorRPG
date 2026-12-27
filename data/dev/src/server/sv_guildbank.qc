@@ -1166,13 +1166,13 @@ void(string itemname, float slot, float amount) CSEv_GBankWithdraw_sff =
 	if (itemname == "Health Potion" || itemname == "Mana Potion")
 	{
 		have = GetItemCount(self, itemname);
-		if (have >= 2)
+		if (have >= Potion_Cap(self.potion_shards))
 		{
-			Social_Notify(self, sprintf("^1You can only hold 2 %ss.", itemname));
+			Social_Notify(self, sprintf("^1You can only hold %g %ss.", Potion_Cap(self.potion_shards), itemname));
 			return;
 		}
-		if (amount > 2 - have)
-			amount = 2 - have;
+		if (amount > Potion_Cap(self.potion_shards) - have)
+			amount = Potion_Cap(self.potion_shards) - have;
 	}
 
 	// Tool cap, same as buying/pickup: 1 Hatchet / 1 Mining Pick total

@@ -1,5 +1,7 @@
 price=7
 description=^2Mana Potion^7
 description=
-description=Restores 50% of mana per use,
-description=can only carry 2 at a time
+description=Restores 50% of mana over a few seconds.
+description=You can carry 2. Shards hidden in the
+description=world let you carry more, and make
+description=them stronger

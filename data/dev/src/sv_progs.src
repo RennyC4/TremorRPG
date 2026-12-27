@@ -32,6 +32,7 @@ server/sv_items.qc
 server/sv_inventory.qc
 server/sv_hotbar.qc
 server/sv_funcs.qc
+server/sv_shards.qc
 server/sv_dungeon.qc
 server/sv_bank.qc
 server/sv_job_wood.qc

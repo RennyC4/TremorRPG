@@ -563,3 +563,64 @@ spawnloc "3"
 origin "-19600 -10176 215"
 angles "0 0 0"
 }
+// ---- potion shards 2026-12-27 (server/sv_shards.qc): shard = which one, 0-3 Vessel, 4-9 Essence. Each once per character ----
+// windmill hill, west of Elderfen
+{
+classname "potion_shard"
+shard "0"
+origin "-6780 -388 581"
+}
+// stone circle, south-east of Elderfen
+{
+classname "potion_shard"
+shard "1"
+origin "6300 -8300 461"
+}
+// stone circle, Verdant Highlands
+{
+classname "potion_shard"
+shard "2"
+origin "-23600 13100 173"
+}
+// stone circle, northern hills
+{
+classname "potion_shard"
+shard "3"
+origin "-700 22900 401"
+}
+// lake cave behind the chest
+{
+classname "potion_shard"
+shard "4"
+origin "-4950 6496 200"
+}
+// obelisk, Sunscar Waste
+{
+classname "potion_shard"
+shard "5"
+origin "-21750 -7000 272"
+}
+// obelisk, southern desert
+{
+classname "potion_shard"
+shard "6"
+origin "-14150 -17300 269"
+}
+// ruins, Mire Coast
+{
+classname "potion_shard"
+shard "7"
+origin "22691 -9959 165"
+}
+// snow cave
+{
+classname "potion_shard"
+shard "8"
+origin "23400 20352 560"
+}
+// mountain top
+{
+classname "potion_shard"
+shard "9"
+origin "12890 6110 1290"
+}

@@ -732,7 +732,7 @@ float(entity chest, entity player) Chest_Collect =
 			// same 2-potion carry cap as monster loot chests (Item_Touch)
 			if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
 			{
-				if (GetItemCount(player, e.netname) + amount > 2)
+				if (GetItemCount(player, e.netname) + amount > Potion_Cap(player.potion_shards))
 					can_take = FALSE;
 			}
 			if (can_take)

@@ -1317,9 +1317,9 @@ void(entity player, string id) Quest_TurnIn =
 			// over-cap stacks are never touched.
 			if (q.reward_item == "Health Potion" || q.reward_item == "Mana Potion")
 			{
-				if (GetItemCount(player, q.reward_item) + q.reward_item_count > 2)
+				if (GetItemCount(player, q.reward_item) + q.reward_item_count > Potion_Cap(player.potion_shards))
 				{
-					sprint(player, PRINT_HIGH, "Can only hold 2 ", q.reward_item, "s! Use or store some, then turn in the quest again.\n");
+					sprint(player, PRINT_HIGH, sprintf("Can only hold %g %ss! Use or store some, then turn in the quest again.\n", Potion_Cap(player.potion_shards), q.reward_item));
 					return;
 				}
 			}

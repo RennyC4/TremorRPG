@@ -569,7 +569,7 @@ void(float id, string itemname) Player_UseItem =
 			self.alpha = 1;
 
 			self.healthpot_heal_rate = self.max_health * 0.01; // heal 1% of max health
-			self.healthpot_heal_remaining += ceil(self.max_health * 0.25); // add heal 25% per health potion
+			self.healthpot_heal_remaining += ceil(self.max_health * Potion_HealthPart(self.potion_shards)); // 25% per health potion, more with Essence Shards
 			self.potion_use_finished = time + 3; // slow player movement
 			if (self.healthpot_finished < time)
 				self.healthpot_finished = time + 3; // delay before first tick (drink time)
@@ -627,7 +627,7 @@ void(float id, string itemname) Player_UseItem =
 			self.alpha = 1;
 
 			self.manapot_heal_rate = self.max_mana * 0.01; // heal 1% of max mana
-			self.manapot_heal_remaining += ceil(self.max_mana * 0.5); // add 50% per mana potion
+			self.manapot_heal_remaining += ceil(self.max_mana * Potion_ManaPart(self.potion_shards)); // 50% per mana potion, more with Essence Shards
 			self.potion_use_finished = time + 3; // slow player movement
 			if (self.manapot_finished < time)
 				self.manapot_finished = time + 3; // delay before first tick (drink time)

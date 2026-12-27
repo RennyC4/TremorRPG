@@ -99,7 +99,7 @@ string help_fight[] = {
 	"- Bows go in the off hand, with arrows in the main hand.",
 	"",
 	"# In combat",
-	"Health and mana come back at half speed. You can carry two health and two mana potions. Drink early: they work over time, and a dodge stops them."
+	"Health and mana come back at half speed. You can carry two health and two mana potions at first. Drink early: they work over time, and a dodge stops them."
 };
 
 string help_hero[] = {
@@ -170,6 +170,9 @@ string help_world[] = {
 	"",
 	"# Finding your way",
 	"Follow the roads and read the signs. The compass shows north, and your coordinates are under it. Your quest log says who sent you and what is left to do.",
+	"",
+	"# Potion shards",
+	"Glowing crystals are hidden in ten places. A teal Vessel Shard lets you carry one more of each potion, a violet Essence Shard makes them stronger. Look near stone circles, obelisks, ruins, caves and mountain tops.",
 	"",
 	"# Day and night",
 	"Nights are dark outside the towns. Buy a Lantern and put it on your hotbar.",

@@ -64,6 +64,7 @@ client/cl_townfolk.qc
 client/cl_trail.qc
 client/cl_whip.qc
 client/cl_maul.qc
+client/cl_shards.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc

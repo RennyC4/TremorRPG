@@ -2529,6 +2529,7 @@ const float ANISTATE_LUNGE = 26; // beast leap attack (telegraph+leap+bite, sv_e
 .float skill_fishing;
 .float skill_woodcutting;
 .float skill_cooking;
+.float potion_shards; // potion shards found, bits (sv_shards.qc), STAT_SHARDS
 .float skill_smithing; // Blacksmithing (2026-12-27), STAT_SMITHING
 
 //
