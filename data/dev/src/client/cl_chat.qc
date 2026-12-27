@@ -921,7 +921,7 @@ float(float evtype, float scanx, float chary) ChatInput_InputEvent =
 		return TRUE;
 	}
 
-	// The mouse still clicks / targets, F1 - F12 are reserved (cl_main.qc swallows them)
+	// The mouse still clicks / targets, F1 - F12 still use the hotbar
 	if (scanx >= K_MOUSE1)
 	{
 		if (scanx <= K_MOUSE10)

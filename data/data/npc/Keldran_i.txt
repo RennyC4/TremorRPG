@@ -1,8 +1,10 @@
-43
+44
 Short Sword
 200
 Health Potion
 50
+Anti-Venom
+25
 Padded Armor
 300
 Padded Greaves

@@ -148,6 +148,7 @@ float() Net_ReadVelQ =
 #define POISON_CHANCE 0.2     // per bite that gets through (blocked, parried and dodged bites never poison)
 #define POISON_DURATION 10    // seconds
 #define POISON_TICK 2         // seconds between ticks
+#define ANTIVENOM_TIME 60       // an Anti-Venom cures it and keeps new poison away this long, seconds
 #define POISON_LEVEL_MUL 0.25 // damage per tick = spider level x this: 5 at level 17, so 25 in all
 #define RENOWN_MIN_LEVEL 100 // minimum level to Renown (sv_expsys.qc, cl_hud.qc)
 
@@ -156,9 +157,10 @@ float() Net_ReadVelQ =
 //
 // 10 quick slots, each bound to an item or a spell. The server owns the bindings (saved with the
 // character) and sends the whole bar to its owner with CSQC_HOTBAR when a binding or the count of a
-// bound item changes. Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10".
+// bound item changes. Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10", F1-F12 "hotbar 11" .. "hotbar 22".
 #define CSQC_HOTBAR 29 // (28 is CSQC_LIGHTNING, sh_daynight.qc) per slot: byte type, [string name], [float count for items]
-#define HOTBAR_SLOTS 10
+#define HOTBAR_SLOTS 22 // saved per character as HOTBAR_1 .. HOTBAR_22 (sv_saveload.qc)
+#define HOTBAR_ROW1 10 // slots 1-10: the main row, keys 1-9 and 0. 11-22: the row above it, F1-F12
 #define HOTBAR_EMPTY 0
 #define HOTBAR_ITEM 1 // used / equipped like the inventory "Use" button
 #define HOTBAR_SPELL 2 // memorized like the magic screen "Equip" button (name without "Spell - ")

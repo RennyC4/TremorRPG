@@ -186,6 +186,18 @@ name_command bindlist[] =
 	{ "Hotbar Slot 8", "hotbar 8" },
 	{ "Hotbar Slot 9", "hotbar 9" },
 	{ "Hotbar Slot 10", "hotbar 10" },
+	{ "Hotbar Slot 11", "hotbar 11" },
+	{ "Hotbar Slot 12", "hotbar 12" },
+	{ "Hotbar Slot 13", "hotbar 13" },
+	{ "Hotbar Slot 14", "hotbar 14" },
+	{ "Hotbar Slot 15", "hotbar 15" },
+	{ "Hotbar Slot 16", "hotbar 16" },
+	{ "Hotbar Slot 17", "hotbar 17" },
+	{ "Hotbar Slot 18", "hotbar 18" },
+	{ "Hotbar Slot 19", "hotbar 19" },
+	{ "Hotbar Slot 20", "hotbar 20" },
+	{ "Hotbar Slot 21", "hotbar 21" },
+	{ "Hotbar Slot 22", "hotbar 22" },
 };
 
 void(string id, vector pos, vector size, string name, string command) bind_button =

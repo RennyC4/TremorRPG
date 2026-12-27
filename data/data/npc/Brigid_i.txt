@@ -1,8 +1,10 @@
-13
+14
 Health Potion
 60
 Mana Potion
 80
+Anti-Venom
+25
 Mithril Sword
 2240
 Mithril Armor

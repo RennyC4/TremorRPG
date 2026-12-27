@@ -1661,6 +1661,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.pvpenable_count = 0;
 	self.pvp_autoflagged = 0;
 	self.poison_finished = 0;
+	self.poison_immune = 0;
 
 	self.skill_unarmed = 0;
 	self.skill_slash = 0;

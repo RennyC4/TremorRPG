@@ -2698,6 +2698,7 @@ float developer_cached; // cvar("developer") refreshed once per frame in StartFr
 
 // "Poison" debuff (spiders, Poison_Apply in sv_combat.qc), players only. Same idea as the burn above.
 .float poison_finished;
+.float poison_immune; // no new poison until then (Anti-Venom, sv_items.qc)
 .float poison_tick;
 .float poison_damage;
 .entity poison_attacker;

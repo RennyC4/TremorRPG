@@ -72,10 +72,9 @@ both `csprogs.dat` and `menu.dat`.
 
 ## Function keys
 
-F1-F12 are reserved: `data/default.cfg` no longer binds them (F1 help and F12 screenshot are gone),
-old configs are unbound at startup (`DefaultBinds_Migrate` in `cl_main.qc`), and the input hooks swallow
-them everywhere outside the terrain editor. F9 still works in developer mode as the editor playtest
-return.
+F1-F12 use hotbar slots 11-22, the second row (`Hotbar_MigrateBinds` in `cl_hotbar.qc` moves old configs over once).
+Any key can be given to any slot in Settings. In the terrain editor the function keys keep their editor meaning,
+and F9 is still the way back from an editor playtest. With a controller the second row is reached with the pointer.
 
 ## Where things live
 

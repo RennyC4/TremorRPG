@@ -65,7 +65,8 @@ string help_controls[] = {
 	"- Attack: {t_attack}     Block: hold {+button4}",
 	"- Lock on: {target}     Next target: {targetcycle}",
 	"- Cast the readied spell: {cast}",
-	"- Hotbar: {hotbar 1} {hotbar 2} {hotbar 3} {hotbar 4} and so on. Drag items onto it from your bags.",
+	"- Hotbar: {hotbar 1} {hotbar 2} {hotbar 3} {hotbar 4} and so on. Drag items and spells onto it.",
+	"- Second hotbar row: {hotbar 11} {hotbar 12} {hotbar 13} and so on. Empty slots stay hidden.",
 	"",
 	"# Everything else",
 	"- Talk, open, pick up, rest: {+button3}",
@@ -98,7 +99,7 @@ string help_fight[] = {
 	"- Bows go in the off hand, with arrows in the main hand.",
 	"",
 	"# In combat",
-	"Health and mana come back at half speed. Drink potions early: they heal over time, and a dodge stops them."
+	"Health and mana come back at half speed. You can carry two health and two mana potions. Drink early: they work over time, and a dodge stops them."
 };
 
 string help_hero[] = {
@@ -225,7 +226,7 @@ string help_tips[] = {
 	"- Always carry a few quests. They pay more than hunting alone.",
 	"- Some quests can be done again after a while. They are good steady income.",
 	"- Keep your ore and wood: the forge turns them into better gear.",
-	"- Spiders in the marsh are poisonous. Resting at a bonfire cures it.",
+	"- Spiders in the marsh are poisonous. An Anti-Venom or a rest at a bonfire cures it.",
 	"- Archers and casters first, or put a wall between you and them.",
 	"- If an enemy raises its shield, walk round it, bash it, or bring a maul.",
 	"- Can't get up a hill? Most walls can be climbed.",

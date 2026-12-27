@@ -117,16 +117,6 @@ void() m_open =
 
 float(float evtype, float scanx, float chary, float devid) Menu_InputEvent =
 {
-	// Function keys are reserved: default.cfg no longer binds F1-F12 and the game swallows them
-	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
-	{
-		if (scanx >= K_F1)
-		{
-			if (scanx <= K_F12)
-				return TRUE;
-		}
-	}
-
 	// Controller (sui_pad.qc). The engine's stick-as-key events are never used, the axes are.
 	// Axis events go on to the game (return FALSE), which has to know when a stick is let go under the menu.
 	Pad_Track(evtype, scanx, chary, devid);
@@ -172,6 +162,8 @@ float(float evtype, float scanx, float chary, float devid) Menu_InputEvent =
 				break;
 		}
 	}
+	if (scanx >= K_F1 && scanx <= K_F12)
+		return TRUE; // the engine would run their binds (hotbar) behind the menu
 	return FALSE;
 };
 

@@ -1,0 +1,5 @@
+price=12
+description=^2Anti-Venom^7
+description=
+description=Cures poison at once and keeps
+description=new poison away for 60 seconds

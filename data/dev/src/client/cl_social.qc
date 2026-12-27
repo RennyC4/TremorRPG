@@ -1532,7 +1532,7 @@ void() Social_DrawBuffs =
 
 		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic("poison"), "buff_poison",
 			strcat("^2Poison\n",
-				sprintf("^7Venom from a spider's bite hurts you every %g seconds.\n^7Resting at a bonfire cures it.\n", POISON_TICK),
+				sprintf("^7Venom from a spider's bite hurts you every %g seconds.\n^7An Anti-Venom or a rest at a bonfire cures it.\n", POISON_TICK),
 				"^7", pdur, " seconds remaining"));
 		drawstring(pdpos + [UI(1), UI(1)], pdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
 		drawstring(pdpos, pdur, MENU_TEXT_SMALL, '0.6 1 0.5', 1, 0);

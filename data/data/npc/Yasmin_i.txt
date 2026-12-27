@@ -1,8 +1,10 @@
-15
+16
 Health Potion
 60
 Mana Potion
 80
+Anti-Venom
+25
 Steel Sword
 1200
 Steel Armor

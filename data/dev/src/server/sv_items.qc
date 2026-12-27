@@ -536,12 +536,12 @@ void(float id, string itemname) Player_UseItem =
 			return;
 		if (Player_IsFishing(self))
 		{
-			sprint(self, PRINT_HIGH, "You can't eat while fishing\n");
+			sprint(self, PRINT_HIGH, "You can't do that while fishing\n");
 			return;
 		}
 		if (self.anistate == ANISTATE_CASTING || self.anistate == ANISTATE_CASTAOE || self.anistate == ANISTATE_CASTTARGET || self.anistate == ANISTATE_CASTSELF)
 		{
-			sprint(self, PRINT_HIGH, "You can't eat while casting\n");
+			sprint(self, PRINT_HIGH, "You can't do that while casting\n");
 			return;
 		}
 		self.consumable_finished = time + 1;
@@ -691,6 +691,17 @@ void(float id, string itemname) Player_UseItem =
 		Food_Eat(itemname, FOOD_BASS_FEAST);
 	else if (id == 10)
 		Food_Eat(itemname, FOOD_SKYHALL);
+	else if (id == 11) // Anti-Venom: at once, no standing still like the other potions
+	{
+		if (!HasItem(self, itemname))
+			return;
+		pointparticles(PART_HEALTHPOTION, self.origin);
+		Client_PlaySound(self, "drink.wav");
+		EventLog(self, sprintf("^5%s:^2 %s for %g seconds", itemname, (self.poison_finished > time) ? "poison cured, and immune to it" : "immune to poison", ANTIVENOM_TIME));
+		self.poison_finished = 0;
+		self.poison_immune = time + ANTIVENOM_TIME;
+		RemoveFromInventory(self, itemname, 1);
+	}
 	else
 		print("Player_UseItem: Item use ID not found\n");
 };

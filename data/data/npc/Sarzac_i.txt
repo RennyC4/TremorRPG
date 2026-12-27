@@ -1,4 +1,4 @@
-14
+15
 Spell - Thorn
 100
 Spell - Light Heal
@@ -9,6 +9,8 @@ Spell - Fireball
 1000
 Mana Potion
 30
+Anti-Venom
+25
 Spell - Light's Grace
 750
 Clarity Amulet

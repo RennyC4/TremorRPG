@@ -1,5 +1,5 @@
 //
-// Hotbar (2026-12-04): 10 quick slots bound to items or spells, like a WoW action bar
+// Hotbar (2026-12-04): 22 quick slots bound to items or spells, like a WoW action bar
 //
 // The bindings live on the player (sv_customdefs.qc) and are saved with the character in a [HOTBAR]
 // section (sv_saveload.qc). The client only sends slot numbers: what a slot does is always taken from
@@ -158,7 +158,7 @@ void(entity p) Hotbar_Send =
 };
 
 // Bind (or clear, type HOTBAR_EMPTY) a slot. Sent by the inventory / magic screens (cl_hotbar.qc).
-// slot: 0-9. Items must be in the inventory or equipped, spells must be known.
+// slot: 0-21. Items must be in the inventory or equipped, spells must be known.
 void(float slot, float type, string name) CSEv_HotbarSet_ffs =
 {
 	if (self.classname != "player" || !self.loggedin)
@@ -208,7 +208,7 @@ void(float slot, float type, string name) CSEv_HotbarSet_ffs =
 	Client_PlaySound(self, "menu/menu_next.wav");
 };
 
-// Use a slot: key 1-0 ("hotbar N" command) or a click on the bar. slot: 0-9.
+// Use a slot: key 1-0 ("hotbar N" command) or a click on the bar. slot: 0-21.
 void(float slot) CSEv_HotbarUse_f =
 {
 	string name;

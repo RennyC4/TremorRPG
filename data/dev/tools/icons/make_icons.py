@@ -1241,6 +1241,7 @@ def main():
 
     potion((200, 30, 40, 255), p("item_healthpotion"))
     potion((40, 90, 220, 255), p("item_manapotion"))
+    potion((70, 190, 60, 255), p("item_anti-venom"))
     old_boot(p("item_oldboot"))
     small_fish(p("item_smallfish"))
     grilled_fish(p("item_grilledfish"))

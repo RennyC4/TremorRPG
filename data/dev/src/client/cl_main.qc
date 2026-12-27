@@ -461,25 +461,9 @@ float(string key, string val) find_player_id =
 	return -1;
 };
 
-// Function keys are reserved: F1-F12 are unbound (stale configs had help / screenshot / quit
-// on them, F9 is the editor playtest return) and CSQC_InputEvent swallows them outside the editor.
+// Saved binds from older versions that need moving. (F1-F12: Hotbar_MigrateBinds, cl_hotbar.qc)
 void() DefaultBinds_Migrate =
 {
-	float k;
-	float keynum;
-	string keyname;
-
-	for (k = K_F1; k <= K_F12; k++)
-	{
-		keynum = k;
-		if (getkeybind(keynum) != "")
-		{
-			keyname = keynumtostring(keynum);
-			if (keyname != "")
-				localcmd(sprintf("unbind %s\n", keyname));
-		}
-	}
-
 	// The first controller layout had sneak on L3 (left stick click). Configs saved with it kept that over the new default,
 	// so those players had no sprint. Once only: whoever binds sneak there again afterwards keeps it
 	if (!cvar("tremor_pad_l3_set"))
@@ -517,7 +501,7 @@ noref void(float apiver, string enginename, float enginever) CSQC_Init =
     // can still turn it off in the console for the session.
     cvar_set("in_xinput", "1");
     ca_shell_init(); // CSAddon editor: csfixups pointers, *_editor aliases, brush commands (csaddon.qc)
-    DefaultBinds_Migrate(); // F1-F12 unbound from old configs (default.cfg)
+    DefaultBinds_Migrate();
 
     ZoneName_alpha = spawn();
 
@@ -541,17 +525,17 @@ noref void() CSQC_WorldLoaded =
 	registercommand("toggle_camera", "3rd person camera toggle\n");
 	registercommand("+use", "Use what is in front of player\n");
 	registercommand("tremor_physinfo", "Shows the player physics settings received from the server\n");
-	registercommand("hotbar", "Uses hotbar slot 1-10 (keys 1-9 and 0)\n");
+	registercommand("hotbar", "Uses hotbar slot 1-22 (keys 1-9 and 0, F1-F12)\n");
 	registercommand("chat_open", "Opens the chat input box (Enter)\n");
 	registercommand("chat_slash", "Opens the chat input box with a / typed (for chat commands)\n");
 	registercommand("chat_reply", "Opens the chat input box to whisper the last player who whispered you\n");
 	registercommand("tp", "Cheat teleport: tp x y z (server must have sv_cheats 1)\n");
 	registercommand("teleport", "Cheat teleport: teleport x y z (server must have sv_cheats 1)\n");
-	Hotbar_MigrateBinds(); // keys 1-0 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
+	Hotbar_MigrateBinds(); // keys 1-0 and F1-F12 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
 	Chat_MigrateBinds(); // say / say_team prompt keys unbound, Enter and / open the chat (cl_chat.qc)
 
-	DefaultBinds_Migrate(); // F1-F12 unbound from old configs (default.cfg)
+	DefaultBinds_Migrate();
 
 	// Load-time (2026-12-23): precaches queue FIFO on the loader workers,
 	// so queue what the first screen needs first. Login (frame + both body
@@ -1150,18 +1134,6 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 			}
 		}
 		return wrap_InputEvent(evtype, scanx, chary, devid);
-	}
-
-	// Function keys are reserved: default.cfg no longer binds F1-F12 and DefaultBinds_Migrate
-	// unbinds old configs. Swallow presses and releases instead of letting a stale bind run.
-	// (The playtest F9 return above and the developer/editor gate keep their own handling.)
-	if (evtype == IE_KEYDOWN || evtype == IE_KEYUP)
-	{
-		if (scanx >= K_F1)
-		{
-			if (scanx <= K_F12)
-				return TRUE;
-		}
 	}
 
 	if (input_active)

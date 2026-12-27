@@ -2,9 +2,12 @@
 // NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false"): never put a call
 // with side effects, or an index that's only valid when the left side is true, on the right of them.
 //
-// Hotbar (2026-12-04): 10 quick slots for items and spells, like a WoW action bar
+// Hotbar (2026-12-04, second row 2026-12-27): 22 quick slots for items and spells, like a WoW action bar
 //
-// - Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10" (default.cfg; Hotbar_MigrateBinds updates older configs).
+// - Two rows of small square slots: 1-10 at the bottom, 11-22 (F1-F12) above. To keep the screen clear the upper row
+//   only shows the slots that are in use, and is gone while all twelve are empty. It is complete on the screens where
+//   things are put on the bar (Hotbar_ShowAll).
+// - Keys 1-9 and 0 run "hotbar 1" .. "hotbar 10", F1-F12 "hotbar 11" .. "hotbar 22" (default.cfg; Hotbar_MigrateBinds updates older configs).
 //   Using an item slot works like the inventory "Use" button (drink, eat, equip...), a spell slot
 //   memorizes the spell like the magic screen "Equip" button. Pressing an equipped weapon / armor
 //   slot again takes it off; equipment slots have a 1 s per-slot cooldown (HOTBAR_USE_COOLDOWN).
@@ -35,6 +38,9 @@ float hotbar_hover; // slot under the mouse cursor + 1, 0 = none (set while draw
 float hotbar_shown; // drawn this frame
 float hotbar_top; // top of the bar, texts at the bottom centre go above it (Hotbar_TextBaseline)
 vector hotbar_origin; // top-left of slot 1
+vector hotbar_origin2; // top-left of slot 11, the upper row
+float hotbar_row2; // the upper row takes up room (something is on it, or a screen that shows all of it is open)
+float hotbar_showall; // its empty slots are drawn too
 vector hotbar_slotsize;
 float hotbar_gap;
 float hotbar_pad; // inside a slot
@@ -59,10 +65,10 @@ float hotbar_keyfit_w[HOTBAR_SLOTS];
 float hotbar_keyfit_font[HOTBAR_SLOTS];
 
 #define HOTBAR_SIDE_MARGIN 236 // UI units left free on each side: the event log (left) and chat box (right) are 230 wide
-#define HOTBAR_SLOT_MAX 56 // slot width, UI units
-#define HOTBAR_SLOT_MIN 40 // narrower than this between the event log and the chat box: use the raised layout
-#define HOTBAR_SLOT_HEIGHT 36
-#define HOTBAR_GAP 3
+#define HOTBAR_SLOT_MAX 26 // slot side, UI units. Two rows of these must stay under the Log Out button of the character screen
+#define HOTBAR_SLOT_MIN 21 // smaller than this between the event log and the chat box: use the raised layout
+#define HOTBAR_GAP 2
+#define HOTBAR_ROW2 (HOTBAR_SLOTS - HOTBAR_ROW1)
 #define HOTBAR_FLASH_TIME 0.2
 
 vector HOTBAR_KEY_COLOUR = '1 0.85 0.4';
@@ -209,7 +215,7 @@ void(float slot) Hotbar_ClearSlot =
 	hotbar_count[slot] = 0;
 };
 
-// Key press ("hotbar N") or click on a slot. slot: 0-9.
+// Key press ("hotbar N") or click on a slot. slot: 0-21.
 void(float slot) Hotbar_Activate =
 {
 	float player_menu = getstatf(STAT_MENU);
@@ -247,7 +253,7 @@ void(float slot) Hotbar_Activate =
 	sendevent("HotbarUse", "f", slot);
 };
 
-// "hotbar N" console command, N = 1..10 (cl_main.qc CSQC_ConsoleCommand)
+// "hotbar N" console command, N = 1..22 (cl_main.qc CSQC_ConsoleCommand)
 void(string arg) Hotbar_Command =
 {
 	float n = stof(arg);
@@ -293,9 +299,9 @@ void() Hotbar_MigrateBinds =
 	string keyname;
 	string current;
 
-	for (n = 1; n <= HOTBAR_SLOTS; n++)
+	for (n = 1; n <= HOTBAR_ROW1; n++)
 	{
-		keyname = (n == HOTBAR_SLOTS) ? "0" : ftos(n);
+		keyname = (n == HOTBAR_ROW1) ? "0" : ftos(n);
 		keynum = stringtokeynum(keyname);
 		if (keynum < 0)
 			continue;
@@ -303,6 +309,21 @@ void() Hotbar_MigrateBinds =
 		current = getkeybind(keynum);
 		if (current == "" || current == strcat("impulse ", ftos(n)))
 			localcmd(sprintf("bind %s \"hotbar %g\"\n", keyname, n));
+	}
+
+	// F1-F12 for the upper row. They were reserved and unbound before 2026-12-27, and old configs had help / screenshot on
+	// them, so the first time they are all taken. After that only a free key gets its slot, and only if no other key has it
+	float first = !cvar("tremor_fkeys_set");
+	for (n = HOTBAR_ROW1 + 1; n <= HOTBAR_SLOTS; n++)
+	{
+		current = getkeybind(K_F1 + n - HOTBAR_ROW1 - 1);
+		if (first || (current == "" && tokenize(findkeysforcommandex(sprintf("hotbar %g", n))) == 0))
+			localcmd(sprintf("bind F%g \"hotbar %g\"\n", n - HOTBAR_ROW1, n));
+	}
+	if (first)
+	{
+		localcmd("seta tremor_fkeys_set 1\n");
+		cvar_set("tremor_fkeys_set", "1");
 	}
 
 	_sui_unbind("quick_health"); // sui_sys.qc: unbinds every key bound to the command
@@ -332,33 +353,50 @@ float() Hotbar_TextBaseline =
 // LAYOUT
 // =========================================================
 
+// Every slot of the upper row is drawn on the screens where items and spells are put on the bar
+float() Hotbar_ShowAll =
+{
+	float m = getstatf(STAT_MENU);
+	return (m == MENU_INVENTORY || m == MENU_MAGIC || m == MENU_CHARACTER || hotbar_pick_type != HOTBAR_EMPTY);
+};
+
 void() Hotbar_Layout =
 {
 	float gap = UI(HOTBAR_GAP);
-	float gaps = gap * (HOTBAR_SLOTS - 1);
+	float gaps = gap * (HOTBAR_ROW2 - 1);
 	float left_edge = UI(HOTBAR_SIDE_MARGIN);
 	float right_edge = g_width - UI(HOTBAR_SIDE_MARGIN);
-	float slot_w;
+	float side;
 	float total;
 	float left;
 	float bottom;
+	float i;
 
-	hotbar_fs = max(4.5, UI(9));
-	hotbar_pad = UI(2.5);
+	hotbar_fs = max(4.5, UI(8));
+	hotbar_pad = UI(1.5);
 	hotbar_gap = gap;
+
+	hotbar_showall = Hotbar_ShowAll();
+	hotbar_row2 = hotbar_showall;
+	for (i = HOTBAR_ROW1; i < HOTBAR_SLOTS; i++)
+	{
+		if (hotbar_type[i] != HOTBAR_EMPTY)
+			hotbar_row2 = TRUE;
+	}
 
 	// The memorized spell's name is drawn right of the mana bar (cl_hud.qc Draw_Mana), keep clear of it
 	string spellname = getstats(STAT_SPELLEQUIPPED);
 	if (spellname != "")
 		left_edge = max(left_edge, UI(178) + stringwidth(spellname, FALSE, MENU_TEXT_SMALL) + UI(6));
 
-	slot_w = min(UI(HOTBAR_SLOT_MAX), (right_edge - left_edge - gaps) / HOTBAR_SLOTS);
+	// Sized for the longer upper row, also while it is hidden: the slots don't change size when it appears
+	side = min(UI(HOTBAR_SLOT_MAX), (right_edge - left_edge - gaps) / HOTBAR_ROW2);
 
-	if (slot_w >= UI(HOTBAR_SLOT_MIN))
+	if (side >= UI(HOTBAR_SLOT_MIN))
 	{
-		// Wide screens: between the event log and the chat box, just above the exp bar.
+		// Between the event log and the chat box, just above the exp bar.
 		// Centred on the screen when that fits, otherwise pushed right of the spell name.
-		total = slot_w * HOTBAR_SLOTS + gaps;
+		total = side * HOTBAR_ROW2 + gaps;
 		left = min(max(left_edge, (g_width - total) * 0.5), right_edge - total);
 		bottom = g_height * 0.99 - UI(5); // the exp bar starts at 99% (Draw_Exp)
 	}
@@ -367,18 +405,30 @@ void() Hotbar_Layout =
 		// Narrow screens: above the chat box (its top is at g_height - UI(107), Draw_ChatLog), right of the event log
 		left_edge = UI(HOTBAR_SIDE_MARGIN);
 		right_edge = g_width - UI(8);
-		slot_w = min(UI(HOTBAR_SLOT_MAX), (right_edge - left_edge - gaps) / HOTBAR_SLOTS);
-		total = slot_w * HOTBAR_SLOTS + gaps;
+		side = min(UI(HOTBAR_SLOT_MAX), (right_edge - left_edge - gaps) / HOTBAR_ROW2);
+		total = side * HOTBAR_ROW2 + gaps;
 		left = left_edge + (right_edge - left_edge - total) * 0.5;
 		bottom = g_height - UI(115);
 	}
 
-	// Tall enough for the key row and two lines of name, even when the font is at its minimum size
-	float slot_h = max(UI(HOTBAR_SLOT_HEIGHT), hotbar_pad * 2 + hotbar_fs * 3 + UI(2));
+	hotbar_slotsize = [side, side];
+	hotbar_origin2 = [left, bottom - side * 2 - gap];
+	hotbar_origin = [left + (HOTBAR_ROW2 - HOTBAR_ROW1) * 0.5 * (side + gap), bottom - side];
+	hotbar_top = (hotbar_row2 ? hotbar_origin2_y : hotbar_origin_y) - UI(3); // the panel behind the slots
+};
 
-	hotbar_slotsize = [slot_w, slot_h];
-	hotbar_origin = [left, bottom - slot_h];
-	hotbar_top = hotbar_origin_y - UI(3); // the panel behind the slots
+// Top-left of slot i
+vector(float i) Hotbar_SlotPos =
+{
+	if (i >= HOTBAR_ROW1)
+		return hotbar_origin2 + [(i - HOTBAR_ROW1) * (hotbar_slotsize_x + hotbar_gap), 0];
+	return hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+};
+
+// Is slot i on the screen? The main row always, the upper row's empty slots only when all of it is shown
+float(float i) Hotbar_SlotVisible =
+{
+	return (i < HOTBAR_ROW1 || hotbar_showall || hotbar_type[i] != HOTBAR_EMPTY);
 };
 
 // Top of the bar for the current screen size, valid before the bar is drawn (quest tracker, cl_hud_quest.qc)
@@ -402,19 +452,16 @@ float() Hotbar_SlotUnderCursor =
 
 	for (i = 0; i < HOTBAR_SLOTS; i++)
 	{
-		pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+		if (!Hotbar_SlotVisible(i))
+			continue;
+		pos = Hotbar_SlotPos(i);
 		if (is_2dpoint_in_bbox(_cursor_position, pos, hotbar_slotsize))
 			return i;
 	}
 	return -1;
 };
 
-// Top-left of slot i, and the size of a slot (same layout as above, for the drag highlight)
-vector(float i) Hotbar_SlotPos =
-{
-	return hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
-};
-
+// The size of a slot (for the drag highlight, with Hotbar_SlotPos)
 vector() Hotbar_SlotSize =
 {
 	return hotbar_slotsize;
@@ -501,7 +548,7 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 	string name = hotbar_name[i];
 	float active = FALSE; // the memorized spell / an item being held or worn
 	float usable = TRUE;
-	string corner = ""; // top right: stack count, "E" (equipped) or a red "0"
+	string corner = ""; // bottom right: stack count, "E" (equipped) or a red "0"
 	vector corner_colour = MENU_TEXT_1;
 
 	if (type == HOTBAR_SPELL)
@@ -569,19 +616,19 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 	if (hotbar_pick_type != HOTBAR_EMPTY)
 		Hotbar_Box(pos, sz, HOTBAR_KEY_COLOUR, 0.5 + 0.4 * sin(time * 6));
 
-	// Key, top left (half the width at most, the corner text gets the other half)
+	// Key, top left
 	string key = hotbar_keylabel[i];
-	if (Pad_Icons())
+	if (Pad_Icons() && i < HOTBAR_ROW1)
 	{
 		// bright = what the D-pad and shoulder buttons do right now (LT switches between 1-4 and 5-10)
 		float pad_now = ((i >= 4) == Gamepad_LayerShown());
-		Pad_Icon(pos + [1, 1], min(sz_x * 0.42, hotbar_fs * 1.75), Hotbar_PadKey(i), pad_now ? 1 : 0.38);
+		Pad_Icon(pos + [1, 1], min(sz_x * 0.46, hotbar_fs * 1.6), Hotbar_PadKey(i), pad_now ? 1 : 0.38);
 		if (pad_now && Gamepad_LayerShown())
 			Hotbar_Box(pos, sz, HOTBAR_KEY_COLOUR, 0.8);
 	}
 	else if (key != "")
 	{
-		float fit_w = sz_x * 0.5 - pad;
+		float fit_w = sz_x - pad * 2;
 		if (hotbar_keyfit_src[i] != key || hotbar_keyfit_fs[i] != hotbar_fs ||
 			hotbar_keyfit_w[i] != fit_w || hotbar_keyfit_font[i] != drawfont)
 		{
@@ -594,11 +641,11 @@ void(float i, vector pos, float hovered, string spell_now) Hotbar_DrawSlot =
 		Hotbar_Text(pos + [pad, pad], hotbar_keyfit[i], fsz, HOTBAR_KEY_COLOUR, (type == HOTBAR_EMPTY) ? 0.55 : 1);
 	}
 
-	// Count / equipped, top right
+	// Count / equipped, bottom right
 	if (corner != "")
 	{
 		float cw = stringwidth(corner, FALSE, fsz);
-		Hotbar_Text(pos + [sz_x - pad - cw, pad], corner, fsz, corner_colour, 1);
+		Hotbar_Text(pos + [sz_x - pad - cw, sz_y - pad - hotbar_fs], corner, fsz, corner_colour, 1);
 	}
 
 	// The name isn't written on the slot any more, the icon shows what it is (full name in the tooltip)
@@ -654,7 +701,7 @@ void(float i, float binding_screen) Hotbar_DrawTooltip =
 	float line_h = size_y + 2;
 	vector box = [w + 8, lines * line_h + 4];
 
-	vector slot_pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+	vector slot_pos = Hotbar_SlotPos(i);
 	vector pos;
 	pos_x = bound(2, slot_pos_x + (hotbar_slotsize_x - box_x) * 0.5, g_width - box_x - 2);
 	pos_y = hotbar_top - box_y - UI(3);
@@ -724,11 +771,16 @@ void(float player_menu) Hotbar_Draw =
 	hotbar_hover = 0;
 
 	// Panel behind the slots
-	float total_w = hotbar_slotsize_x * HOTBAR_SLOTS + hotbar_gap * (HOTBAR_SLOTS - 1);
+	float total_w = hotbar_slotsize_x * HOTBAR_ROW1 + hotbar_gap * (HOTBAR_ROW1 - 1);
 	vector panel_pos = hotbar_origin - [UI(3), UI(3)];
 	vector panel_size = [total_w + UI(6), hotbar_slotsize_y + UI(6)];
 	drawfill(panel_pos, panel_size, MENU_BG, 0.45, 0);
 	Hotbar_Box(panel_pos, panel_size, MENU_BORDER, 0.3);
+	if (hotbar_showall)
+	{
+		total_w = hotbar_slotsize_x * HOTBAR_ROW2 + hotbar_gap * (HOTBAR_ROW2 - 1);
+		drawfill(hotbar_origin2 - [UI(3), UI(3)], [total_w + UI(6), hotbar_slotsize_y + UI(3)], MENU_BG, 0.45, 0);
+	}
 
 	// Full screen frame aligned to the top left, so the click areas below are in screen coordinates
 	// whatever alignment the HUD code before this left on the root frame
@@ -736,7 +788,9 @@ void(float player_menu) Hotbar_Draw =
 
 	for (i = 0; i < HOTBAR_SLOTS; i++)
 	{
-		vector pos = hotbar_origin + [i * (hotbar_slotsize_x + hotbar_gap), 0];
+		if (!Hotbar_SlotVisible(i))
+			continue;
+		vector pos = Hotbar_SlotPos(i);
 		if (hotbar_slot_id[i] == "")
 			hotbar_slot_id[i] = strcat("hotbar_slot", ftos(i)); // constant: build once, not per frame
 		string id = hotbar_slot_id[i];
@@ -761,7 +815,7 @@ void(float player_menu) Hotbar_Draw =
 	// "LT" on the line between slots 4 and 5: from there on it takes the left trigger
 	if (Pad_Icons())
 	{
-		float lt_h = UI(13);
+		float lt_h = UI(11);
 		Pad_Icon([hotbar_origin_x + 4 * (hotbar_slotsize_x + hotbar_gap) - (hotbar_gap + lt_h) * 0.5, hotbar_origin_y - lt_h * 0.75],
 			lt_h, K_GP_LTRIGGER, Gamepad_LayerShown() ? 1 : 0.7);
 	}

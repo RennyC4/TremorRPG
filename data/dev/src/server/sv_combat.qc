@@ -1737,6 +1737,8 @@ void(entity targ, entity attacker) Poison_TryBite =
 		return;
 	if (targ.health <= 0 || targ.deadflag != DEAD_NO || (targ.flags & FL_GODMODE) || targ.godmode_finished > time || targ.bonfire)
 		return;
+	if (targ.poison_immune > time) // drank an Anti-Venom
+		return;
 	if (random() >= POISON_CHANCE)
 		return;
 
