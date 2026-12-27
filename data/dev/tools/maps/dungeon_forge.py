@@ -34,7 +34,7 @@ def pour(m,x,y,z0,z1,r=20):
     m.tube(x,y,z1,z1+110,64,50,10,P,.6,ro1=84,ri1=70); m.cyl(x,y,z1-14,z1+6,40,64,10,I,.6); m.tube(x,y,z1+100,z1+118,92,68,10,C_,.6); m.light((x,y,z1+150),240,LAVA,1.2)
 def chain(m,x,y,z0,z1,k=5):
     m.beam((x,y,z0),(x,y,z1),k*.7,k*.7,I,.4,round_=4)
-    for i in range(int((z1-z0)//44)): z=z0+22+i*44; m.box(x-k,y-k*.45,z-9,x+k,y+k*.45,z+9,I,.4) if i%2 else m.box(x-k*.45,y-k,z-9,x+k*.45,y+k,z+9,I,.4)
+    for i in range(int((z1-z0)//70)): z=z0+35+i*70; m.box(x-k,y-k*.45,z-9,x+k,y+k*.45,z+9,I,.4) if i%2 else m.box(x-k*.45,y-k,z-9,x+k*.45,y+k,z+9,I,.4)
 def anvil(m,x,y,z,a=0,s=1.,base=B):
     with m.push(x,y,z,a):
         m.cyl(0,0,0,22*s,24*s,21*s,8,base,.5) if s<2 else m.bev(-30*s,-19*s,0,30*s,19*s,8*s,base,1.2*s,.8); z0=22*s if s<2 else 8*s
@@ -131,14 +131,14 @@ def forge():
     D.shell(); m.group('func_detail')
     # -- the door of the mountain
     m.light((0,-50,120),380,'1 0.9 0.74',1.); m.dlight((0,-50,100),340,'0.9 0.78 0.6'); doorframe(D,0,32,0,192,176,'y',B); doorframe(D,0,480,0,256,240,'y',C_)
-    for s in(-1,1): anvil(m,s*176,150,0,90,1.6); brazier(D,s*200,400,0,300,320,HOT); banner(m,s*255,270,260,180 if s>0 else 0,110,180,'tr_clothr')
+    for s in(-1,1): anvil(m,s*176,150,0,90,1.6); brazier(D,s*200,400,0,300 if s>0 else 0,320,HOT); banner(m,s*255,270,260,180 if s>0 else 0,110,180,'tr_clothr')
     for x,y,q in((-210,60,46),(220,70,40),(-70,20,24)): m.rock((x,y,-6),q,R,.7,15,(1,1,.7))
     ingots(m,120,250,0,20,4); ingots(m,-140,310,0,-30,3,C_)
     for y in(576,800,1024): f=D.at(0,y)[0]; D.rib(-128,128,y,f-16,250,18,30,B); D.torch(-128,y+64,f+100,0,260,HOT,dl=y==800); D.torch(128,y+64,f+100,180,260,HOT,dl=False)
     # -- slag court
     for s in(-1,1): m.light((s*660,1240,Z+250),300,HOT,.9); m.light((s*660,2060,Z+250),300,HOT,.9)
     m.light((0,1330,Z+330),380,HOT,.9); m.light((0,1960,Z+330),380,HOT,.9)
-    lava(D,-832,1568,800,1728,Z,190,290,dl=((-640,1648,420),(-250,1648,340),(250,1648,340),(660,1648,380)))
+    lava(D,-832,1568,800,1728,Z,190,290,dl=((-430,1648,440),(430,1648,420)))
     fall(m,-826,1580,Z-32,-818,1716,Z+330); m.light((-770,1648,Z+190),330,LAVA,1.); m.light((-700,1648,Z+90),300,LAVA,1.); m.box(-832,1568,Z+326,-736,1728,Z+350,I,.7)
     for y in(1568,1728): m.box(-744,y-14,Z,-724,y+14,Z+384,P,.7)
     for k in range(5): m.beam((744,1584+k*32,Z-32),(744,1584+k*32,Z+96),7,7,I,.4,round_=6)
@@ -149,14 +149,14 @@ def forge():
     for x,y in((-560,1300),(560,1300),(-560,1996),(560,1996),(-256,1300),(256,1300),(-256,1996),(256,1996)):
         big=abs(x)>400; w=44 if big else 34; m.bev(x-w-14,y-w-14,Z,x+w+14,y+w+14,Z+30,B,4,.8); m.cyl(x,y,Z+30,Z+400,w,w-4,6,P,.9); m.cyl(x,y,Z+150,Z+168,w+6,w+6,6,C_,.6); m.cyl(x,y,Z+400,Z+480,w,w+34,6,B,.8)
     for s in(-1,1):
-        D.torch(s*736,1480 if s<0 else 1300,Z+120,0 if s<0 else 180,280,HOT,dl=False); D.torch(s*736,2060,Z+120,0 if s<0 else 180,280,HOT,dl=False); brazier(D,s*180,2070,Z,320,320,HOT); m.light((s*400,1300,Z+300),260,HOT,1.); m.light((s*400,2000,Z+300),260,HOT,1.)
+        D.torch(s*736,1480 if s<0 else 1300,Z+120,0 if s<0 else 180,280,HOT,dl=False); D.torch(s*736,2060,Z+120,0 if s<0 else 180,280,HOT,dl=False); brazier(D,s*180,2070,Z,280 if s>0 else 0,320,HOT); m.light((s*400,1300,Z+300),260,HOT,1.); m.light((s*400,2000,Z+300),260,HOT,1.)
         for x in(330,640): chain(m,s*x,1450,Z+170+40*(x%7),Z+480)
     ingots(m,-660,1210,Z,10,4); ingots(m,-610,1236,Z,55,3); ingots(m,650,2080,Z,-15,4,C_); anvil(m,330,1230,Z,30,1.2); doorframe(D,0,1152,Z,256,240,'y',C_); doorframe(D,-736,1344,Z,128,176,'x',P); doorframe(D,736,1920,Z,128,176,'x',B); doorframe(D,0,2144,Z,256,256,'y',C_)
     for x,y in((-330,1450),(120,1850),(500,1800)): bones(m,x,y,Z,2,40)
     # -- smithy: two rows of fires
-    for y in(1140,1420,1716,1996): hearth(D,-2176,y,Z,0,180,150,380,300 if y in(1140,1996) else 0) if y not in(1420,1716) else None
-    for x in(-1960,-1700,-1300): hearth(D,x,2144,Z,-90,180,150,360,280 if x==-1300 else 0) if x!=-1700 else None
-    hearth(D,-1300,992,Z,90,180,150,360,280)
+    for y in(1140,1420,1716,1996): hearth(D,-2176,y,Z,0,180,150,380,280 if y==1140 else 0) if y not in(1420,1716) else None
+    for x in(-1960,-1700,-1300): hearth(D,x,2144,Z,-90,180,150,360,270 if x==-1300 else 0) if x!=-1700 else None
+    hearth(D,-1300,992,Z,90,180,150,360,0)
     for x,y,a in((-1980,1250,20),(-1960,1880,-30),(-1760,1360,90),(-1760,1800,60),(-1420,1180,0),(-1420,1900,120),(-1500,1560,10)): anvil(m,x,y,Z,a,1.1); m.light((x,y,Z+170),180,HOT,1.3)
     for x in(-1900,-1364):
         for y in(1330,1806): m.bev(x-50,y-50,Z,x+50,y+50,Z+26,B,4,.8); m.cyl(x,y,Z+26,Z+290,34,32,6,P,.9); m.cyl(x,y,Z+290,Z+352,34,64,6,B,.8); D.torch(x+36,y,Z+126,0,260,HOT,dl=False)
@@ -165,22 +165,22 @@ def forge():
     for x,y,a,q in((-1140,1500,90,I),(-1140,1560,88,C_),(-1140,1640,94,I),(-1140,1980,80,I),(-1600,1040,0,C_)): ingots(m,x,y,Z,a,4,q)
     for x,y in((-1130,1080),(-1180,1060),(-2130,1560),(-1820,2090)): m.ent('misc_barrel',(x,y,Z+4),angle=int(r.integers(0,360)))
     m.cyl(-1500,1330,Z,Z+34,44,48,12,'tr_boards',.5); m.cyl(-1500,1330,Z+32,Z+33.5,42,42,12,'tr_iron',.4); doorframe(D,-1088,1344,Z,128,176,'x',P); doorframe(D,-2176,1568,Z,128,176,'x',C_)
-    m.light((-1590,1500,Z+300),420,HOT,.9); m.dlight((-1632,1560,Z+200),380,'0.7 0.36 0.16')
+    m.light((-1590,1500,Z+300),460,HOT,.85); m.light((-1500,1900,Z+250),300,HOT,1.)
     # -- the hidden store
     D.chest(-1712,620,90,'chest_forge',420,800); D.candles(-1860,640,Z,4,20,150,200); ingots(m,-1560,640,Z,0,4,C_); ingots(m,-1550,720,Z,30,3); rockslide(m,-1780,900,Z,40,7,R); bones(m,-1600,800,Z,2)
     # -- the bellows: a furnace as big as a house and the two lungs that feed it
-    lava(D,-3136,1408,-3008,1728,Z,150,330,dl=((-3030,1568,460),))
+    lava(D,-3136,1408,-3008,1728,Z,150,330,dl=((-3030,1568,440),))
     m.box(-3296,1300,Z,-3150,1408,Z+300,P,.9); m.box(-3296,1728,Z,-3150,1836,Z+300,P,.9); m.box(-3296,1408,Z+190,-3150,1728,Z+300,P,.9); m.box(-3158,1290,Z+296,-3140,1846,Z+316,C_,.6); m.box(-3158,1400,Z+178,-3140,1736,Z+194,C_,.6); m.hull([(-3296,1300,Z+300),(-3296,1836,Z+300),(-3150,1300,Z+300),(-3150,1836,Z+300),(-3296,1430,Z+416),(-3296,1706,Z+416),(-3220,1430,Z+416),(-3220,1706,Z+416)],P,.9)
     m.box(-3292,1408,Z-32,-3286,1728,Z+190,'tr_coals',.8); m.light((-3240,1568,Z+80),420,LAVA,1.); m.light((-2960,1568,Z+150),460,LAVA,.9)
     bellows(m,-2960,1290,Z,152,1.15); bellows(m,-2960,1846,Z,208,1.15)
-    for x,y in((-2620,1330),(-2620,1806)): m.bev(x-52,y-52,Z,x+52,y+52,Z+28,B,4,.8); m.cyl(x,y,Z+28,Z+340,36,34,6,P,.9); m.cyl(x,y,Z+340,Z+416,36,70,6,B,.8); D.torch(x+38,y,Z+130,0,300,HOT,dl=True)
+    for x,y in((-2620,1330),(-2620,1806)): m.bev(x-52,y-52,Z,x+52,y+52,Z+28,B,4,.8); m.cyl(x,y,Z+28,Z+340,36,34,6,P,.9); m.cyl(x,y,Z+340,Z+416,36,70,6,B,.8); D.torch(x+38,y,Z+130,0,280,HOT,dl=y<1500)
     for x,y in((-2800,1420),(-2800,1720),(-2560,1568)): chain(m,x,y,Z+190,Z+416)
     for y in(1230,1900): m.light((-2560,y,Z+220),260,HOT,1.1)
     anvil(m,-2540,1240,Z,45,1.3); ingots(m,-2470,1860,Z,60,4); D.chest(-2470,1960,-120,'chest_forge',420,800) if D.isopen(-2470,1960) else None
     # -- passage to the hall
-    D.torch(-1696,2300,Z+100,0,240,HOT); D.torch(-1300,2528,Z+100,-90,240,HOT,dl=False); D.torch(-980,2400,Z+100,90,240,HOT); doorframe(D,-768,2464,Z,128,176,'x',B)
+    D.torch(-1696,2300,Z+100,0,240,HOT); D.torch(-1300,2528,Z+100,-90,240,HOT,dl=False); D.torch(-980,2400,Z+100,90,240,HOT,dl=False); doorframe(D,-768,2464,Z,128,176,'x',B)
     # -- slag caves
-    lava(D,1216,1696,1600,1984,Z,140,300,dl=((1408,1840,440),)); shore(D,1200,1680,1620,2000,Z); D.torch(1090,1700,Z+100,0,260,HOT,dl=False) if 0 else None
+    lava(D,1216,1696,1600,1984,Z,140,300,dl=((1408,1840,400),)); shore(D,1200,1680,1620,2000,Z); D.torch(1090,1700,Z+100,0,260,HOT,dl=False) if 0 else None
     for i in range(60):
         e=int(r.integers(0,4)); t=r.uniform(.05,.95); x,y=[(1088+768*t,1546),(1088+768*t,2296),(1096,1536+768*t),(1848,1536+768*t)][e]
         if (e==2 and abs(y-1920)<110) or (e==0 and abs(x-1408)<110) or (e==3 and abs(y-1760)<110) or not D.isopen(x,y): continue
@@ -190,7 +190,7 @@ def forge():
     [m.light((x,y,Z+150),230,HOT,1.2) for x,y in((1240,1660),(1700,1700),(1240,2160),(1700,2180))]; m.light((1580,1180,Z+110),240,HOT,1.2); m.light((1470,1920,Z+190),420,HOT,.9); D.candles(1200,1100,Z,5,24,150,220,LAVA); D.chest(1630,1090,120,'chest_forge',420,800); web(m,1154,1026,Z+206,0,130); bones(m,1420,1140,Z,4,70)
     m.light((1984,1760,Z+100),180,LAVA,1.3); m.light((900,1920,Z+100),190,HOT,1.3)
     # -- the nest
-    shore(D,2240,1280,3200,2370,Z); lava(D,2272,1312,3168,2336,Z,200,250,dl=((2440,1480,460),(3000,1480,420),(2440,2160,420),(3000,2160,460)))
+    shore(D,2240,1280,3200,2370,Z); lava(D,2272,1312,3168,2336,Z,200,250,dl=((2400,1640,460),(3040,2010,460)))
     SP=((2230,1480),(2400,1270),(3020,1270),(3220,1500),(3220,2160),(2900,2400),(2400,2390),(2220,2060))
     for i in range(130):
         a=r.random()*6.283; x=2720+math.cos(a)*r.uniform(520,610); y=1824+math.sin(a)*r.uniform(590,680)
@@ -207,7 +207,7 @@ def forge():
     D.chest(2720,2920,-90,'chest_forge',500,900); D.candles(2570,2740,Z,5,24,160,220,LAVA); web(m,2560,2660,Z+222,0,120); m.light((2800,2800,Z+130),240,HOT,1.2); bones(m,2850,2720,Z,3,40); ingots(m,2860,2860,Z,20,3,C_)
     # -- hall of the unfinished: four titans standing in the fire
     for s in(-1,1):
-        a,b=sorted((s*256,s*544)); lava(D,a,2528,b,3488,Z,190,310,dl=((s*400,2700,480),(s*400,3320,480)))
+        a,b=sorted((s*256,s*544)); lava(D,a,2528,b,3488,Z,190,310,dl=((s*400,3008,480),))
         for y in(2528,2944,3072,3488): m.box(a-6,y-6,Z-32,b+6,y+6,Z+3,C_,.6)
         for x in(a,b):
             for y0,y1 in((2534,2938),(3078,3482)): m.box(x-6,y0,Z-32,x+6,y1,Z+14,I,.6)
@@ -219,32 +219,32 @@ def forge():
         for y in(2500,3180): D.torch(s*768,y,Z+130,180 if s>0 else 0,280,HOT,dl=False)
         for y in(2600,2900,3200,3500): chain(m,s*180,y,Z+300+((y*7)%130),Z+704)
         for x,y,a_ in((s*640,2620,20),(s*660,3440,70)): ingots(m,x,y,Z,a_,4,I if y<3000 else C_)
-        brazier(D,s*190,3700,Z,300,330,HOT); brazier(D,s*190,2300,Z,280,300,HOT)
+        brazier(D,s*190,3700,Z,300 if s>0 else 0,330,HOT); brazier(D,s*190,2300,Z,0,320,HOT)
     m.beam((0,2240,Z+690),(0,3776,Z+690),50,40,I,.9); [m.beam((-768,y,Z+672),(768,y,Z+672),40,36,I,.9) for y in(2736,3280)]
     for y in(2500,3008,3500): m.light((0,y,Z+440),520,HOT,.85); [m.light((s*690,y+90,Z+260),300,HOT,1.) for s in(-1,1)]
-    m.dlight((0,3008,Z+180),420,'0.55 0.28 0.12'); m.box(-118,2300,Z-1,118,3700,Z+.6,{'top':P,'side':I},.9)
+    m.box(-118,2300,Z-1,118,3700,Z+.6,{'top':P,'side':I},.9)
     # -- the sealed gate
     doorframe(D,0,3776,Z,256,256,'y',C_,36); m.group('func_gate',0,targetname='forge_gate',_dirt='-1',_minlight='18'); m.box(-128,3828,Z,128,3860,Z+256,P,.9); m.box(-112,3823,Z+40,112,3865,Z+220,{'side':(U,1.4)}); m.group('func_detail')
     for i,y in enumerate((4032,4224,4416,4608)):
         f=D.at(0,y)[0]-16; D.rib(-160,160,y,f,320,20,32,B); D.torch(-160 if i%2 else 160,y-96,f+130,0 if i%2 else 180,280,HOT,dl=i%2==1)
     # -- the crucible
-    f=F; lava(D,-992,4672,992,6272,F,170,320,dl=((-560,5000,480),(560,5000,480),(-560,5940,480),(560,5940,480),(-650,5320,360),(650,5620,360)))
+    f=F; lava(D,-992,4672,992,6272,F,170,320,dl=((-560,5000,440),(560,5000,440),(-560,5940,440),(560,5940,440)))
     for i in range(12):
         a=math.pi*2*(i+.5)/12; x,y=math.cos(a)*850,CY+math.sin(a)*690
         if not D.isopen(x,y): continue
         m.bev(x-58,y-58,f,x+58,y+58,f+36,B,4,.9); m.cyl(x,y,f+36,f+640,42,38,6,P,.9); m.cyl(x,y,f+230,f+254,50,50,6,C_,.6); m.cyl(x,y,f+640,f+740,40,96,6,B,.9); m.box(x-70,y-70,f+740,x+70,y+70,f+832,B,.9)
     for x,y in((-470,CY-470),(470,CY-470),(-470,CY+470),(470,CY+470)):
         pour(m,x,y,f-32,f+430); [chain(m,x+q*70,y,f+540,f+832,6) for q in(-1,1)]; m.light((x,y,f+130),330,LAVA,1.)
-    for s in(-1,1): brazier(D,s*300,CY+330,f,320,340,HOT); banner(m,s*300,6271,f+520,-90,170,330,'tr_clothr'); colossus(m,s*760,5980,f,-90-s*30,420,3); D.torch(s*250,6271,f+140,-90,300,HOT,dl=False)
+    for s in(-1,1): brazier(D,s*300,CY+330,f,0,360,HOT); banner(m,s*300,6271,f+520,-90,170,330,'tr_clothr'); colossus(m,s*760,5980,f,-90-s*30,420,3); D.torch(s*250,6271,f+140,-90,300,HOT,dl=False)
     m.cyl(0,CY,f-1,f+.7,300,300,20,{'top':(P,1.2),'side':I}); m.tube(0,CY,f-1,f+1.4,316,300,20,C_,.6); m.tube(0,CY,f-1,f+1.4,150,140,20,C_,.6)
-    anvil(m,0,5860,f,0,5.,B); m.light((0,5760,f+230),320,HOT,1.); m.light((0,CY,f+480),680,HOT,.8); [m.light((math.cos(q)*840,CY+math.sin(q)*690,f+260),300,HOT,1.) for q in np.arange(0,6.28,math.pi/6)]; m.dlight((0,CY,f+260),480,'0.6 0.3 0.12'); m.dlight((0,5760,f+200),380,'0.9 0.44 0.16')
+    anvil(m,0,5860,f,0,5.,B); m.light((0,5760,f+230),320,HOT,1.); m.light((0,CY,f+480),680,HOT,.8); [m.light((math.cos(q)*840,CY+math.sin(q)*690,f+260),300,HOT,1.) for q in np.arange(0,6.28,math.pi/6)]; m.dlight((0,5600,f+240),460,'0.7 0.35 0.14')
     for x,y,a in((-520,5700,20),(530,5300,70),(-430,5180,-20)): ingots(m,x,y,f,a,3,I)
     # -- the hoard
     m.light((0,6400,f+190),380,HOT,1.); m.light((0,6640,f+170),330,'1 0.72 0.36',1.); m.dlight((0,6620,f+120),340,'0.9 0.55 0.24')
     D.chest(-250,6640,-60,'chest_forge_boss',1700,2800,3600); D.chest(250,6640,240,'chest_forge',700,1200); D.chest(-280,6410,0,'chest_forge',600,1100)
     for x,y,q in((-120,6680,56),(110,6690,60),(300,6480,46)): m.rock((x,y,f-4),q,'tr_gold',.5,18,(1,1,.42),.16)
     for x,y,a,q in((300,6400,10,C_),(-300,6520,80,I),(40,6680,0,C_)): ingots(m,x,y,f,a,5,q)
-    hearth(D,-352,6560,f,0,150,140,300,0); D.torch(352,6580,f+120,180,300,HOT); teleport(D,0,6530,f,(0,170,30),90,'1 0.5 0.2')
+    hearth(D,-352,6560,f,0,150,140,300,0); D.torch(352,6580,f+120,180,300,HOT,dl=False); teleport(D,0,6530,f,(0,170,30),90,'1 0.5 0.2')
     # ------------ who lives here
     M_=D.monster
     M_('fg',-70,1010,50,-90); M_('fg',70,1010,50,-90)

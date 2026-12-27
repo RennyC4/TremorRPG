@@ -38,3 +38,12 @@ Dungeons (2026-12-27)
 - dungeon_gates.py               bsps/gate_crypt.bsp, gate_tomb.bsp: the entrances (area_ents/elderfen/structs.ent). dungeon_ground.py clears their grass.
 - ../terrain/dungeon_signs.py    their signposts.  Rules (func_gate, summon, guards): src/server/sv_dungeon.qc
 - Copy the results to data/maps and data/bsps. Return points: info_player_start with spawnloc 2 (crypt) and 3 (tomb) in structs.ent.
+
+The Titan's Forge (2026-12-27)
+  mktex_forge.py <textures>       tr_basalt, tr_basaltf, tr_fplate, tr_rune (+ _luma, glows), tr_lava (data for glsl/tremor_lava.glsl), tr_sod
+  dungeon_forge.py [forge] [gate_forge]   the dungeon and its gate. Lava: lava() fills every cell of a rectangle that lies 32 under the floor
+                                  with *lava_forge (burns, sv_player.qc Lava_Burn), pool() digs a natural one, shore() lays stones round it.
+                                  fall() / pour() are only to look at (tr_lavafall).
+  highland_props.py               barrow, stones1, basalt1, vent1 for the Greymoor and the Cinder Reach
+  ../terrain/high_lands.py        everything that stands in those two regions; rewrites its own block in the .ent files
+  After dungeon_forge.py or high_lands.py: ../balance/rewards.py write (experience and gold), dcheck.py, ../quests/check.py

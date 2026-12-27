@@ -59,7 +59,7 @@ def banner(m,x,y,z,a,w=58,h=120,tex='tr_banskull'):
     """hangs on a wall, face along +x"""
     with m.push(x,y,z,a): m.box(1,-w/2,-h,2.5,w/2,0,{'side':(tex,'fit'),'top':'tr_boards'}); m.beam((3,-w/2-6,1),(3,w/2+6,1),5,5,'tr_boards',.4)
 def brazier(D,x,y,z,lev=380,lit=330,col='1 0.55 0.24'):
-    m=D.m; m.cyl(x,y,z,z+5,16,12,8,'tr_iron',.5); m.cyl(x,y,z+5,z+30,4,4,6,'tr_iron',.5); m.cyl(x,y,z+30,z+42,9,19,8,'tr_iron',.5); m.cyl(x,y,z+42,z+45,15,13,8,'tr_coals',.4); m.light((x,y,z+74),lit,col,1.2); m.dlight((x,y,z+72),lev,col); m.ent('misc_walltorch1',(x,y,z+34),yaw=0) if 0 else None
+    m=D.m; m.cyl(x,y,z,z+5,16,12,8,'tr_iron',.5); m.cyl(x,y,z+5,z+30,4,4,6,'tr_iron',.5); m.cyl(x,y,z+30,z+42,9,19,8,'tr_iron',.5); m.cyl(x,y,z+42,z+45,15,13,8,'tr_coals',.4); m.light((x,y,z+74),lit,col,1.2); lev and m.dlight((x,y,z+72),lev,col); m.ent('misc_walltorch1',(x,y,z+34),yaw=0) if 0 else None
 def wallcoffins(D,x,y0,y1,f,side,rows=2,step=128,mat='tr_flag'):
     """burial niches: shelves with bones against the wall x, opening towards side (+1 / -1)"""
     m=D.m; n=int((y1-y0)//step); d=40*side

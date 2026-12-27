@@ -7,3 +7,6 @@ Monster, ore and Sarzac models (2026-12-26). Python 3 with numpy, scipy, Pillow.
 glbkit.py: GLB reader / writer, preview renderer and shapes used by all of them.
 New monster look: add a function to make_monsters.py, its id to Monster_ModelFor (server/sv_enemy.qc) and a precache in sv_main.qc.
 2026-12-27: skeleton_crypt / sister / abbot / tomb / king and zombie_tomb (the dungeons). Their model is set in maps/dungeons.py, not in Monster_ModelFor.
+
+make_high_monsters.py <models> [preview.png] [names]   the 11 models for level 41 to 60 (parts and skin that glow: *ember, *hot, *blue, emissive())
+../anim/make_whip_clips.py <models> [names]            whip swings (Whip, WhipSide). Run it again after making a model that carries a whip

@@ -103,7 +103,7 @@ def zombie_stone(d):
     def t(i, l, h, S): n = noise(S, S, 10, 181); q = noise(S, S, 30, 182, 4); K['k'] = cracks(S, 6, 183, 24, .18); o = luma(l * .55 + n * .45 + (q - .5) * .4, (20, 22, 26), (92, 94, 96), (178, 178, 172)); return mix(o, np.array([1., .42, .1]), K['k'] * .85)
     m.tex(t); emissive(m, K['k'], (1., .34, .06)); R = m.R
     def plates(b, c, r, n, s, up=0., sw='stone'):
-        for k in range(n): a = R.uniform(0, 6.28); e = R.uniform(-.9, 1.) if not up else R.uniform(-.1, 1.4); n_ = np.array([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)]); m.put(lump(np.array(c) + n_ * np.array(r), np.array([s, s * .85, s]) * R.uniform(.65, 1.35), R, 1, .30), sw if R.rand() < .8 else 'iron', b)
+        for k in range(n): a = R.uniform(0, 6.28); e = R.uniform(-.9, 1.) if not up else R.uniform(-.1, 1.4); n_ = np.array([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)]); m.put(lump(np.array(c) + n_ * np.array(r), np.array([s, s * .85, s]) * R.uniform(.75, 1.5), R, 0, .34), sw if R.rand() < .8 else 'iron', b)
     plates('Spine2', (0, 1.32, -.05), (.20, .15, .15), 30, .062); plates('Spine1', (0, 1.14, -.02), (.17, .10, .14), 16, .050); plates('Hips', (0, .96, 0), (.17, .08, .13), 14, .048); plates('Head', (0, 1.66, -.03), (.10, .10, .095), 24, .046, 1)
     for s_, L in ((1, 'Left'), (-1, 'Right')):
         plates(L + 'Arm', (s_ * .31, 1.42, -.06), (.12, .13, .13), 20, .062, 1); plates(L + 'ForeArm', (s_ * .60, 1.39, -.06), (.13, .115, .115), 24, .056); plates(L + 'UpLeg', (s_ * .10, .72, -.01), (.135, .16, .145), 22, .058); plates(L + 'Leg', (s_ * .10, .28, -.01), (.125, .15, .13), 20, .054)
