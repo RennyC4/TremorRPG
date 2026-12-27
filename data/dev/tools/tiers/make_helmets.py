@@ -20,6 +20,7 @@ TIERS = {
     'steel':   ((138, 156, 180), (.30, .36, .44), (.85, .70, .38), (.15, .35, .85), .45),
     'mithril': ((172, 202, 230), (.42, .58, .72), (.85, .95, 1.0), (.25, .85, 1.0), .40),
     'sunstone': ((184, 128, 66), (.45, .29, .15), (.95, .75, .42), (1.0, .55, .12), .45),
+    'titan': ((86, 84, 92), (.17, .15, .16), (.80, .44, .24), (1.0, .42, .10), .50),   # the Titan's Forge, level 50
     'aether': ((226, 224, 238), (.34, .28, .50), (.93, .72, .30), (.66, .34, 1.0), .36),   # Aetherion, level 60
 }
 
@@ -427,4 +428,4 @@ if __name__ == '__main__':
     for sfx, (body, off) in BODIES.items():
         head = Head(head_points(models, body, off))
         for tier in sys.argv[2:] or TIERS:
-            print(tier + sfx, write(build(head, tier), tier, f'{models}/helmet_{tier}{sfx}.glb'), 'tris', flush=True)
+            print(tier + sfx, write(build(head, 'sunstone' if tier == 'titan' else tier), tier, f'{models}/helmet_{tier}{sfx}.glb'), 'tris', flush=True)

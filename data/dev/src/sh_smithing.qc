@@ -6,8 +6,8 @@
 //
 // New recipe: a line in Smith_Table (the item needs its itm/<key>.txt and icon as usual), then recipes.py --check.
 
-#define SMITH_TIERS 5
-#define SMITH_RECIPES 55
+#define SMITH_TIERS 6
+#define SMITH_RECIPES 63
 #define SMITH_COOLDOWN 1.5        // seconds between two pieces
 #define SMITH_GAIN_PER_ORE 0.1    // the same as mining gives per ore, so the two skills grow side by side
 
@@ -76,7 +76,15 @@ smith_recipe_t Smith_Table[SMITH_RECIPES] =
 	{"Sunstone Greaves", 5, 23, 5, 1},
 	{"Sunstone Shoulders", 5, 23, 5, 1},
 	{"Sunstone Helmet", 5, 23, 5, 1},
-	{"Sunstone Armor", 5, 29, 8, 1}
+	{"Sunstone Armor", 5, 29, 8, 1},
+	{"Titan Shield", 6, 10, 5, 1}, // sword, dagger, maul and whip come from the Titan's Forge itself
+	{"Titan Bow", 6, 5, 9, 1},
+	{"Titan Gloves", 6, 7, 2, 1},
+	{"Titan Boots", 6, 13, 4, 1},
+	{"Titan Greaves", 6, 20, 5, 1},
+	{"Titan Shoulders", 6, 20, 5, 1},
+	{"Titan Helmet", 6, 20, 5, 1},
+	{"Titan Armor", 6, 27, 8, 1}
 };
 
 string(float tier) Smith_TierName =
@@ -87,8 +95,9 @@ string(float tier) Smith_TierName =
 	case 2: return "Iron";
 	case 3: return "Steel";
 	case 4: return "Mithril";
+	case 5: return "Sunstone";
 	}
-	return "Sunstone";
+	return "Titan";
 };
 
 string(float tier) Smith_OreName = // steel is iron, just a lot more of it
@@ -99,8 +108,9 @@ string(float tier) Smith_OreName = // steel is iron, just a lot more of it
 	case 2:
 	case 3: return "Iron Ore";
 	case 4: return "Mithril Ore";
+	case 5: return "Sunstone Ore";
 	}
-	return "Sunstone Ore";
+	return "Titan Ore";
 };
 
 string(float tier) Smith_WoodName =
@@ -123,8 +133,9 @@ float(float tier) Smith_SkillRequired =
 	case 2: return 20;
 	case 3: return 40;
 	case 4: return 65;
+	case 5: return 110;
 	}
-	return 110;
+	return 160;
 };
 
 float(float tier) Smith_SkillCap = // this tier teaches nothing more from here on
@@ -135,6 +146,7 @@ float(float tier) Smith_SkillCap = // this tier teaches nothing more from here o
 	case 2: return 55;
 	case 3: return 80;
 	case 4: return 130;
+	case 5: return 200;
 	}
-	return 200;
+	return 260;
 };

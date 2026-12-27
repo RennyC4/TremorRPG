@@ -173,6 +173,8 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 		tier = "_drowned";
 	if (substring(itemname, 0, 8) == "Sunless ")
 		tier = "_sunless";
+	if (substring(itemname, 0, 6) == "Titan ") // the Titan's Forge, level 50
+		tier = "_titan";
 	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
 		tier = "_aether";
 	if (tier == "")
@@ -192,6 +194,8 @@ string(string itemname, string piece, string sfx) Gear_TierModel =
 		tier = "_mithril";
 	if (substring(itemname, 0, 9) == "Sunstone ")
 		tier = "_sunstone";
+	if (substring(itemname, 0, 6) == "Titan ") // the Titan's Forge, level 50
+		tier = "_titan";
 	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
 		tier = "_aether";
 	if (tier == "")
@@ -204,7 +208,7 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Aether Armor")
+	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Titan Armor" || armorname == "Aether Armor")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(armorname, "armor", "");
@@ -220,7 +224,7 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Aether Greaves")
+	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Titan Greaves" || greavesname == "Aether Greaves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(greavesname, "greaves", "");
@@ -236,7 +240,7 @@ string(string bootsname, float bodymodel) Boots_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Aether Boots")
+	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Titan Boots" || bootsname == "Aether Boots")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(bootsname, "boots", "");
@@ -252,7 +256,7 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Aether Shoulders")
+	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Titan Shoulders" || shouldersname == "Aether Shoulders")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(shouldersname, "shoulders", "");
@@ -268,7 +272,7 @@ string(string glovesname, float bodymodel) Gloves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Aether Gloves")
+	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Titan Gloves" || glovesname == "Aether Gloves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(glovesname, "gloves", "");

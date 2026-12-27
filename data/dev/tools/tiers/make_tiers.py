@@ -20,6 +20,7 @@ TIERS = {
     'steel':    ((138, 156, 180), (62, 70, 88),  (205, 172, 100), None,           0.45),
     'mithril':  ((172, 202, 230), (88, 122, 158), (226, 242, 252), (80, 215, 245), 0.40),
     'sunstone': ((184, 128, 66),  (100, 62, 34), (240, 196, 108), (255, 140, 30), 0.45),
+    'titan':    ((86, 84, 92),    (38, 30, 30),  (196, 108, 60), (255, 112, 30), 0.50),   # the Titan's Forge, level 50: black iron, copper, molten seams
     'aether':   ((226, 224, 238), (74, 62, 112), (232, 190, 92), (176, 96, 255), 0.36),   # Aetherion, level 60: marble white, gold, violet crystal
 }
 # piece: band axis, band spacing (m), trim width (m), smoothing passes

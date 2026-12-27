@@ -1,0 +1,9 @@
+price=7100
+name=Titan Helmet
+armor=21
+required_level=50
+description=^2Titan Helmet^7
+description=A crown of spikes over black iron.
+description=^5Armor Power:^7 21
+description=
+description=^6Required Level:^7 50

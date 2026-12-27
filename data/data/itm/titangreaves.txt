@@ -1,0 +1,9 @@
+price=7100
+name=Titan Greaves
+armor=22
+required_level=50
+description=^2Titan Greaves^7
+description=Copper-rimmed black iron.
+description=^5Armor Power:^7 22
+description=
+description=^6Required Level:^7 50

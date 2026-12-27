@@ -237,6 +237,7 @@ void() CSQC_Precache =
 	precache_model("models/sword_sunstone.glb");
 	precache_model("models/sword_drowned.glb");
 	precache_model("models/sword_sunless.glb");
+	precache_model("models/sword_titan.glb");
 	precache_model("models/sword_aether.glb");
 	precache_model("models/dagger_iron.glb");
 	precache_model("models/dagger_steel.glb");
@@ -244,6 +245,7 @@ void() CSQC_Precache =
 	precache_model("models/dagger_sunstone.glb");
 	precache_model("models/dagger_drowned.glb");
 	precache_model("models/dagger_sunless.glb");
+	precache_model("models/dagger_titan.glb");
 	precache_model("models/dagger_aether.glb");
 	precache_model("models/shield_iron.glb");
 	precache_model("models/shield_steel.glb");
@@ -251,9 +253,11 @@ void() CSQC_Precache =
 	precache_model("models/shield_sunstone.glb");
 	precache_model("models/shield_drowned.glb");
 	precache_model("models/shield_sunless.glb");
+	precache_model("models/shield_titan.glb");
 	precache_model("models/shield_aether.glb");
 	precache_model("models/bow_mithril.glb");
 	precache_model("models/bow_sunstone.glb");
+	precache_model("models/bow_titan.glb");
 	precache_model("models/bow_aether.glb");
 	precache_model("models/sword1.glb");
 	precache_model("models/dagger0.glb");
@@ -265,6 +269,7 @@ void() CSQC_Precache =
 	precache_model("models/maul_sunstone.glb");
 	precache_model("models/maul_drowned.glb");
 	precache_model("models/maul_sunless.glb");
+	precache_model("models/maul_titan.glb");
 	precache_model("models/armor_iron.glb");
 	precache_model("models/armor_iron_f.glb");
 	precache_model("models/armor_steel.glb");
@@ -272,8 +277,10 @@ void() CSQC_Precache =
 	precache_model("models/armor_mithril.glb");
 	precache_model("models/armor_mithril_f.glb");
 	precache_model("models/armor_sunstone.glb");
+	precache_model("models/armor_titan.glb");
 	precache_model("models/armor_aether.glb");
 	precache_model("models/armor_sunstone_f.glb");
+	precache_model("models/armor_titan_f.glb");
 	precache_model("models/armor_aether_f.glb");
 	precache_model("models/greaves_iron.glb");
 	precache_model("models/greaves_iron_f.glb");
@@ -282,8 +289,10 @@ void() CSQC_Precache =
 	precache_model("models/greaves_mithril.glb");
 	precache_model("models/greaves_mithril_f.glb");
 	precache_model("models/greaves_sunstone.glb");
+	precache_model("models/greaves_titan.glb");
 	precache_model("models/greaves_aether.glb");
 	precache_model("models/greaves_sunstone_f.glb");
+	precache_model("models/greaves_titan_f.glb");
 	precache_model("models/greaves_aether_f.glb");
 	precache_model("models/boots_iron.glb");
 	precache_model("models/boots_iron_f.glb");
@@ -292,8 +301,10 @@ void() CSQC_Precache =
 	precache_model("models/boots_mithril.glb");
 	precache_model("models/boots_mithril_f.glb");
 	precache_model("models/boots_sunstone.glb");
+	precache_model("models/boots_titan.glb");
 	precache_model("models/boots_aether.glb");
 	precache_model("models/boots_sunstone_f.glb");
+	precache_model("models/boots_titan_f.glb");
 	precache_model("models/boots_aether_f.glb");
 	precache_model("models/shoulders_iron.glb");
 	precache_model("models/shoulders_iron_f.glb");
@@ -302,8 +313,10 @@ void() CSQC_Precache =
 	precache_model("models/shoulders_mithril.glb");
 	precache_model("models/shoulders_mithril_f.glb");
 	precache_model("models/shoulders_sunstone.glb");
+	precache_model("models/shoulders_titan.glb");
 	precache_model("models/shoulders_aether.glb");
 	precache_model("models/shoulders_sunstone_f.glb");
+	precache_model("models/shoulders_titan_f.glb");
 	precache_model("models/shoulders_aether_f.glb");
 	precache_model("models/gloves_iron.glb");
 	precache_model("models/gloves_iron_f.glb");
@@ -312,8 +325,10 @@ void() CSQC_Precache =
 	precache_model("models/gloves_mithril.glb");
 	precache_model("models/gloves_mithril_f.glb");
 	precache_model("models/gloves_sunstone.glb");
+	precache_model("models/gloves_titan.glb");
 	precache_model("models/gloves_aether.glb");
 	precache_model("models/gloves_sunstone_f.glb");
+	precache_model("models/gloves_titan_f.glb");
 	precache_model("models/gloves_aether_f.glb");
 	precache_model("models/shield0.glb");
 	precache_model("models/shield1.glb");
@@ -375,12 +390,14 @@ void() CSQC_Precache =
 	precache_model("models/helmet_steel.glb");
 	precache_model("models/helmet_mithril.glb");
 	precache_model("models/helmet_sunstone.glb");
+	precache_model("models/helmet_titan.glb");
 	precache_model("models/helmet_aether.glb");
 	precache_model("models/helmet_padded_f.glb");
 	precache_model("models/helmet_iron_f.glb");
 	precache_model("models/helmet_steel_f.glb");
 	precache_model("models/helmet_mithril_f.glb");
 	precache_model("models/helmet_sunstone_f.glb");
+	precache_model("models/helmet_titan_f.glb");
 	precache_model("models/helmet_aether_f.glb");
 	precache_sound("bonfire2.wav");
 	precache_sound("inwater.wav"); // underwater loop (cl_player.qc)

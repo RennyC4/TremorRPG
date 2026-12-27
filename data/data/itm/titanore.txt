@@ -1,0 +1,5 @@
+price=330
+name=Titan Ore
+description=^2Titan Ore^7
+description=
+description=Black and heavy, with fire inside. Found in the southern Titan Spine

@@ -61,10 +61,10 @@ void() User_SmithingScreen =
 			tname = strcat("^8", tname);
 		else if (t == smith_tier)
 			tname = strcat("^3", tname);
-		if (my_button(strcat("smith_tier_", ftos(t)), [UI(12 + (t - 1) * 89.5), UI(36)], [UI(86), UI(20)], tname, ""))
+		if (my_button(strcat("smith_tier_", ftos(t)), [UI(12 + (t - 1) * 74.8), UI(36)], [UI(72), UI(20)], tname, ""))
 			smith_tier = t;
 		if (t == smith_tier)
-			sui_fill([UI(12 + (t - 1) * 89.5), UI(56)], [UI(86), UI(2)], '1 0.8 0.35', 0.9, 0);
+			sui_fill([UI(12 + (t - 1) * 74.8), UI(56)], [UI(72), UI(2)], '1 0.8 0.35', 0.9, 0);
 	}
 
 	// Left: what this tier can make

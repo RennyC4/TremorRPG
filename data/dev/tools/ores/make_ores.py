@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Iron, Mithril and Sunstone ore nodes. python3 make_ores.py <models dir> [preview.png]
+"""Iron, Mithril, Sunstone and Titan ore nodes. python3 make_ores.py <models dir> [preview.png]
 Same footprint and origin as ore_copper.glb (about 66 units wide, 50 above the ground, 11 below it). One
 texture per model: left half rock, right half metal / crystal."""
 import os, sys
@@ -38,6 +38,13 @@ def build(name, rock, metal, out, seed):
             put(prism([R.uniform(-3,3),7,z],[np.sin(t),np.cos(t),R.uniform(-.3,.3)+z*.018],L,r*.8,r,5,.34,R.rand()*2),1)
         for s in range(0):
             a = R.uniform(0,6.28); sd = R.choice([-1,1]); c = np.array([sd*15,13,0])+np.array([sd*abs(np.cos(a))*15,abs(np.sin(a))*17,R.uniform(-14,14)]); put(prism(c-np.array([sd*2,2,0]),[sd*.8,.7,R.uniform(-.4,.4)],R.uniform(7,11),2.2,2.6,5,.4),1)
+    if name == 'titan': # squat basalt columns broken off at an angle, molten metal welling up between them
+        put(boulder((0,3,0),25,31,cuts=12,squash=(1.15,.55,1.1)),0)
+        for i in range(19):
+            a = i*2.4; q = 4.6*np.sqrt(i); H_ = max(8,33-q*1.05)*R.uniform(.72,1.15); put(prism([np.cos(a)*q,-6,np.sin(a)*q],[np.cos(a)*q*.010,1,np.sin(a)*q*.010],H_+8,5.4,5.0,6,.95,R.rand()*.4),0)
+        for i in range(15):
+            a = i*2.4+1.1; q = 4.8*np.sqrt(i+.7); H_ = max(7,33-q*1.0)*R.uniform(.62,.95); put(prism([np.cos(a)*q,-2,np.sin(a)*q],[np.cos(a)*.18,1,np.sin(a)*.18],H_,3.2,3.4,5,.30,R.rand()),1)
+        for i in range(6): a = R.uniform(0,6.28); put(boulder((np.cos(a)*25,0,np.sin(a)*24),R.uniform(4,8),40+i,cuts=10),0)
     P=[];N=[];UV=[]
     for v,f,h in parts:
         p,n,t = flat(v,f); P.append(p); N.append(n); q = np.zeros((len(p),2)); ax = np.abs(n).argmax(1)
@@ -64,8 +71,9 @@ if __name__=='__main__':
     d=sys.argv[1]
     X=[build('iron',[(.2,(38,38,44)),(.5,(74,74,82)),(.8,(118,114,114))],[(0,(58,56,62)),(.45,(112,108,112)),(.8,(176,172,172)),(1,(222,216,208))],d+'/ore_iron.glb',5),
        build('mithril',[(.2,(44,50,64)),(.5,(84,94,112)),(.8,(140,152,168))],[(0,(44,84,132)),(.35,(92,156,206)),(.7,(168,220,244)),(1,(238,250,255))],d+'/ore_mithril.glb',6),
-       build('sunstone',[(.2,(92,56,36)),(.5,(150,98,62)),(.8,(204,152,100))],[(0,(150,38,8)),(.3,(232,96,12)),(.65,(255,176,40)),(1,(255,244,170))],d+'/ore_sunstone.glb',7)]
+       build('sunstone',[(.2,(92,56,36)),(.5,(150,98,62)),(.8,(204,152,100))],[(0,(150,38,8)),(.3,(232,96,12)),(.65,(255,176,40)),(1,(255,244,170))],d+'/ore_sunstone.glb',7),
+       build('titan',[(.2,(20,18,22)),(.5,(46,42,48)),(.8,(84,76,80))],[(0,(120,20,4)),(.3,(224,70,10)),(.65,(255,140,40)),(1,(255,226,150))],d+'/ore_titan.glb',8)]
     if len(sys.argv)>2:
-        L=[Glb(d+'/ore_copper.glb')]+[Glb(d+f'/ore_{n}.glb') for n in('iron','mithril','sunstone')]; W=Image.new('RGB',(1680,840))
+        L=[Glb(d+'/ore_copper.glb')]+[Glb(d+f'/ore_{n}.glb') for n in('iron','mithril','sunstone','titan')]; W=Image.new('RGB',(2100,840))
         for i,g in enumerate(L): W.paste(render(g,yaw=25,pitch=18),(i*420,0)); W.paste(render(g,yaw=140,pitch=30),(i*420,420))
         W.save(sys.argv[2])

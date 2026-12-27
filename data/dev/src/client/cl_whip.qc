@@ -46,6 +46,7 @@ void() Whip_Precache =
 	precache_model("models/whip_sunstone.glb");
 	precache_model("models/whip_drowned.glb");
 	precache_model("models/whip_sunless.glb");
+	precache_model("models/whip_titan.glb");
 	precache_model("models/whiph0.glb");
 	precache_model("models/whiph_iron.glb");
 	precache_model("models/whiph_steel.glb");
@@ -53,6 +54,7 @@ void() Whip_Precache =
 	precache_model("models/whiph_sunstone.glb");
 	precache_model("models/whiph_drowned.glb");
 	precache_model("models/whiph_sunless.glb");
+	precache_model("models/whiph_titan.glb");
 };
 
 // dark edges, light middle: a flat strip that reads as a round cord
@@ -119,6 +121,7 @@ void(entity e, vector cam) Whip_DrawFor =
 	if (substring(e.main_hand, 0, 6) == "Steel ") col = '0.50 0.55 0.62';
 	if (substring(e.main_hand, 0, 8) == "Mithril ") col = '0.58 0.76 0.90';
 	if (substring(e.main_hand, 0, 9) == "Sunstone ") col = '0.86 0.50 0.20';
+	if (substring(e.main_hand, 0, 6) == "Titan ") col = '0.72 0.26 0.10';
 	col = col * k;
 
 	R_BeginPolygon("tremor_whip", 0, FALSE);
@@ -151,7 +154,7 @@ void(entity e, vector cam) Whip_DrawFor =
 	if (p > 0.15 && p < 0.7 && whip_ember_next < cltime)
 	{
 		whip_ember_next = cltime + 0.03;
-		if (substring(e.main_hand, 0, 5) == "Sunst")
+		if (substring(e.main_hand, 0, 5) == "Sunst" || substring(e.main_hand, 0, 5) == "Titan")
 			pointparticles(particleeffectnum("whip_ember"), p0, '0 0 0', 1);
 		else if (substring(e.main_hand, 0, 5) == "Mithr")
 			pointparticles(particleeffectnum("whip_frost"), p0, '0 0 0', 1);

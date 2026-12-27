@@ -349,6 +349,7 @@ void() worldspawn =
 	precache_model("models/ore_iron.glb");
 	precache_model("models/ore_mithril.glb");
 	precache_model("models/ore_sunstone.glb");
+	precache_model("models/ore_titan.glb");
 	precache_model("models/fishschool.glb");
 	precache_model("models/barrel.glb");
 	precache_model("models/candle.glb");

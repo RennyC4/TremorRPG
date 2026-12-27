@@ -1,0 +1,9 @@
+price=4700
+name=Titan Boots
+armor=12
+required_level=50
+description=^2Titan Boots^7
+description=They leave scorched footprints. Almost.
+description=^5Armor Power:^7 12
+description=
+description=^6Required Level:^7 50
