@@ -2322,6 +2322,9 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.predraw = WallTorch1_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			setmodel(self, "models/walltorch1.glb");
+			self.worldlight = TRUE; // day / night lighting
+			if (timeofday_received)
+				DayNight_ApplyLight(self);
 		}
 		self.origin_x = readcoord();
 		self.origin_y = readcoord();
@@ -2343,6 +2346,9 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.predraw = WallTorch2_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			setmodel(self, "models/walltorch2.glb");
+			self.worldlight = TRUE; // day / night lighting
+			if (timeofday_received)
+				DayNight_ApplyLight(self);
 		}
 		self.origin_x = readcoord();
 		self.origin_y = readcoord();

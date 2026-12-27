@@ -1382,7 +1382,7 @@ void(entity player, string id) Quest_TurnIn =
 	// Unlock next quest
 	//
 
-	if (q.next_quest)
+	if (q.next_quest != "")
 		Quest_Unlock(player, q.next_quest);
 
 	//

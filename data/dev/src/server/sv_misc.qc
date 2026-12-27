@@ -199,6 +199,19 @@ void() set_prop =
         }
         newent.origin += oself.origin;
         callfunction(self.classname);
+        // The engine only turns SOLID_BSP brushes. A trigger in a turned prop stayed where it was in the unturned one
+        // (nobody could enter the Tomb of the Sun King, 2026-12-27): give it the box round its turned brush instead.
+        if (prop_yaw != 0 && newent.solid == SOLID_TRIGGER)
+        {
+            vector tc = (newent.mins + newent.maxs) * 0.5;
+            vector th = (newent.maxs - newent.mins) * 0.5;
+            tc = [tc_x * cy - tc_y * sy, tc_x * sy + tc_y * cy, tc_z];
+            th = [fabs(th_x * cy) + fabs(th_y * sy), fabs(th_x * sy) + fabs(th_y * cy), th_z];
+            newent.angles = '0 0 0';
+            newent.modelindex = 0;
+            setsize(newent, tc - th, tc + th);
+            setorigin(newent, newent.origin);
+        }
         self = oself;
     }
 

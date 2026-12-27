@@ -577,6 +577,19 @@ void(float status) QuestTracker_Collect =
 	}
 };
 
+// One line of the panel, a little smaller when it is too long for it ("Enter the Tomb of the Sun King 0 / 1" ran off the screen)
+void(vector at, string text, float maxw, float alpha) QuestTracker_Text =
+{
+	vector sz = MENU_TEXT_SMALL;
+	float w = stringwidth(text, TRUE, sz);
+	if (w > maxw)
+	{
+		at_y += sz_y * 0.5 * (1 - maxw / w);
+		sz *= maxw / w;
+	}
+	drawstring(at, text, sz, '1 1 1', alpha, 0);
+};
+
 void(vector at, float q) QuestTracker_DrawQuest =
 {
 	float alpha = quest_tracker_alpha[q];
@@ -591,7 +604,7 @@ void(vector at, float q) QuestTracker_DrawQuest =
 	if (complete)
 		color = "^2";
 
-	drawstring(at, strcat(color, quest_log[q].name), MENU_TEXT_SMALL, '1 1 1', alpha, 0);
+	QuestTracker_Text(at, strcat(color, quest_log[q].name), UI(168), alpha);
 
 	at_x += UI(14);
 	at_y += UI(12);
@@ -610,7 +623,7 @@ void(vector at, float q) QuestTracker_DrawQuest =
 			line = strcat(color, quest_log[q].objective_text[objective], " ", ftos(rint(quest_log[q].objective_progress[objective])), " / ", ftos(rint(quest_log[q].objective_needed[objective])));
 		}
 
-		drawstring(at, line, MENU_TEXT_SMALL, '1 1 1', alpha, 0);
+		QuestTracker_Text(at, line, UI(154), alpha);
 
 		at_y += UI(8);
 	}
