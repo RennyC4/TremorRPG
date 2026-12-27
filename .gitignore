@@ -4,3 +4,21 @@ out/
 release-out/
 data/dev/bsps/autosave/
 __pycache__/
+
+# Private keys: never commit
+*.pfx
+qkey
+
+# Personal settings, saves and files the game generates
+/conhistory.txt
+/installed.lst
+/Claude outputs/
+/data/user.cfg
+/data/csprogsvers/
+/data/screenshots/
+/data/data/chr/
+/data/data/editor_backups/
+/data/data/lastlogin*
+/data/data/sparms
+*.ent.bak
+*.lno
