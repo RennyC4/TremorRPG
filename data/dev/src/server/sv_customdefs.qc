@@ -374,6 +374,10 @@ void(entity p) Save_MarkQuests =
 //
 .float hotbar_type[HOTBAR_SLOTS]; // HOTBAR_EMPTY / HOTBAR_ITEM / HOTBAR_SPELL
 .string hotbar_name[HOTBAR_SLOTS]; // item name, or spell name without the "Spell - " prefix
+.float hotbar_sent; // the client has a full copy: Hotbar_Send only sends what differs from hotbar_sent_* below
+.float hotbar_sent_type[HOTBAR_SLOTS];
+.string hotbar_sent_name[HOTBAR_SLOTS];
+.float hotbar_sent_count[HOTBAR_SLOTS];
 .float hotbar_dirty; // send the bar to its owner on the next PlayerPreThink (binding or bound item count changed)
 .float hotbar_save_pending; // bindings changed, written within SAVE_DEFER_TIME (or by any full save)
 .float hotbar_next_use; // flood limit for CSEv_HotbarUse_f

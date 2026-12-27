@@ -15,7 +15,7 @@ objective=kill,crypt_abbot,1,Silence Abbot Morvane
 repeatable=0
 level=20
 
-reward_exp=14000
-reward_gold=3800
+reward_exp=8000
+reward_gold=3000
 reward_item=Tidebell Ring
 reward_item_count=1

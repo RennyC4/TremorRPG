@@ -878,13 +878,13 @@ void(entity q, string filename) Quest_Load =
 
 	// Malformed definitions are dropped by Quest_LoadAll rather than linked with missing
 	// pieces, so a half-written .qst can never be offered to a player.
-	if (!q.quest_id)
+	if (q.quest_id == "")
 	{
 		dprint(sprintf("^1Quest (%s) missing id\n", filename));
 		q.quest_invalid = TRUE;
 	}
 
-	if (!q.quest_name)
+	if (q.quest_name == "")
 	{
 		dprint(sprintf("^1Quest %s (%s) missing name\n", q.quest_id, filename));
 		q.quest_invalid = TRUE;
@@ -1305,7 +1305,7 @@ void(entity player, string id) Quest_TurnIn =
 	string eventlog_print;
 	float rewarded = FALSE;
 
-	if (q.reward_item)
+	if (q.reward_item != "")
 	{
 		if (q.reward_item_count > 0)
 		{
@@ -1382,7 +1382,7 @@ void(entity player, string id) Quest_TurnIn =
 	// Unlock next quest
 	//
 
-	if (q.next_quest)
+	if (q.next_quest != "")
 		Quest_Unlock(player, q.next_quest);
 
 	//

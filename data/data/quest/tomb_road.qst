@@ -13,8 +13,8 @@ objective=visit,tomb of the sun king,1,Enter the Tomb of the Sun King
 repeatable=0
 level=31
 
-reward_exp=6000
-reward_gold=1500
+reward_exp=4000
+reward_gold=1200
 reward_item=Anti-Venom
 reward_item_count=5
 

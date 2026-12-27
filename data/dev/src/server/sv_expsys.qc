@@ -63,6 +63,7 @@ float() Holiday_Multiplier =
 // =======================================
 // Player Level-Up System
 // =======================================
+void(entity p) Spell_SetPower; // sv_magic.qc
 void(entity targ) Player_CheckLevelUp =
 {
     // Loop to handle multiple levels if enough XP is gained, all the way:
@@ -91,6 +92,7 @@ void(entity targ) Player_CheckLevelUp =
     // All the feedback once, for the final level reached
     if (levels > 0)
     {
+		Spell_SetPower(targ); // spells grow with the level
         sound(targ, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
 
         string eventlog_print = strcat("^3Level ", ftos(targ.level), " reached! +", ftos(levels * 15), " SP\n");

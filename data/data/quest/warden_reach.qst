@@ -13,7 +13,7 @@ objective=kill,sunken_boss,1,Defeat the Warden of the Reach
 repeatable=0
 level=28
 
-reward_exp=12000
-reward_gold=4000
+reward_exp=9500
+reward_gold=3500
 reward_item=Steel Sword
 reward_item_count=1

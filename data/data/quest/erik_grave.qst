@@ -17,7 +17,7 @@ repeatable=0
 level=32
 requires=skeleton_captain
 
-reward_exp=18000
-reward_gold=4000
+reward_exp=11000
+reward_gold=3500
 reward_item=Gravelord Cape
 reward_item_count=1

@@ -14,7 +14,7 @@ repeatable=0
 level=24
 requires=walking_dead
 
-reward_exp=9000
+reward_exp=7500
 reward_gold=1800
 reward_item=Mithril Dagger
 reward_item_count=1

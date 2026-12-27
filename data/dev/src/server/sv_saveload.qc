@@ -1901,6 +1901,7 @@ void(entity targ) Hotbar_ReadEntries =
 		targ.hotbar_name[i] = name;
 	}
 
+	targ.hotbar_sent = FALSE;
 	targ.hotbar_dirty = TRUE; // send the loaded bar to CSQC
 	targ.hotbar_save_pending = FALSE;
 };

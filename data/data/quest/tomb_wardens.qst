@@ -16,7 +16,7 @@ cooldown=72000
 level=33
 requires=tomb_king
 
-reward_exp=11000
-reward_gold=2800
+reward_exp=6000
+reward_gold=2200
 reward_item=Sunstone Ore
 reward_item_count=1

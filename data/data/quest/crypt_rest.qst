@@ -15,7 +15,7 @@ cooldown=3600
 level=20
 requires=crypt_bells
 
-reward_exp=3200
-reward_gold=700
+reward_exp=2000
+reward_gold=600
 reward_item=
 reward_item_count=0

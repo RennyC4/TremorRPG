@@ -16,7 +16,7 @@ cooldown=72000
 level=20
 requires=crypt_bells
 
-reward_exp=5000
-reward_gold=1200
+reward_exp=3500
+reward_gold=1000
 reward_item=Mithril Ore
 reward_item_count=2

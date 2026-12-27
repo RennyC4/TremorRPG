@@ -15,7 +15,7 @@ cooldown=3600
 level=33
 requires=tomb_king
 
-reward_exp=6500
-reward_gold=1800
+reward_exp=4000
+reward_gold=1400
 reward_item=
 reward_item_count=0

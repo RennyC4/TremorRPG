@@ -81,9 +81,11 @@ vector HOTBAR_KEY_COLOUR = '1 0.85 0.4';
 void() Hotbar_Parse =
 {
 	float i;
+	float n = readbyte(); // only the slots that changed
 
-	for (i = 0; i < HOTBAR_SLOTS; i++)
+	while (n-- > 0)
 	{
+		i = readbyte();
 		hotbar_type[i] = readbyte();
 		hotbar_name[i] = "";
 		hotbar_count[i] = 0;

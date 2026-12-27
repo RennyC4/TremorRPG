@@ -1232,6 +1232,7 @@ float(float skin, float hair, float eyes) Appearance_Valid =
 // ---- APPEARANCE PALETTE END ----
 
 // Regeneration while in combat, as a part of the normal speed (sv_player.qc). Mana ran at full speed until 2026-12-27.
+#define REGEN_PART 0.01 // health and mana regeneration: this part of the maximum per tick, at least 1
 #define COMBAT_HEALTH_REGEN 0.5
 #define COMBAT_MANA_REGEN 0.5
 

@@ -2331,8 +2331,9 @@ void() PlayerPostThink_Game =
 		calc /= 1 + Jewel_Bonus(self, JEWEL_HEALTH) / 100;
 		if (fighting)
 			calc /= COMBAT_HEALTH_REGEN;
+		// 1 point, or 1% of the maximum once that is more: it took a level 30 four times as long as a level 1 (2026-12-27)
 		if (self.health < self.max_health)
-			self.health += 1;
+			self.health = min(self.max_health, self.health + max(1, floor(self.max_health * REGEN_PART)));
 		else
 			self.health = self.max_health;
 		self.healthregen_finished = time + calc;
@@ -2365,7 +2366,7 @@ void() PlayerPostThink_Game =
 		if (fighting)
 			calc /= COMBAT_MANA_REGEN;
 		if (self.mana < self.max_mana)
-			self.mana += 1;
+			self.mana = min(self.max_mana, self.mana + max(1, rint(self.max_mana * REGEN_PART)));
 		else
 			self.mana = self.max_mana;
 		self.manaregen_finished = time + calc;

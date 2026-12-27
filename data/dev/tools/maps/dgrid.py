@@ -89,6 +89,7 @@ class Dungeon:
     def water(s,x0,y0,x1,y1,z0,z1,tex='*water7_3'): s.m.group('worldspawn'); s.m.box(x0,y0,z0,x1,y1,z1,tex); s.m.group('func_detail')
 
 # ---- monsters: numbers follow the overworld ones by level, dungeon ones hit 12% harder and have 30% more health, and pay for it
+import os,sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../balance')); import rewards
 BASE=dict( # hp, average hit at level 26, exp, gold, extra keys
  zombie=(430,82,980,150,dict(attack_type=0,attack_speed=1.5,attack_length=60,speed=21,dodge_chance=0,block_chance=0,blockvalue=0,stagger_resist=.85,fire_vuln=2)),
  skeleton=(290,92,1200,190,dict(attack_type=1,attack_speed=1.4,attack_length=64,speed=27,dodge_chance=0,block_chance=.2,blockvalue=12,main_hand='Iron Sword',off_hand='Iron Shield')),
@@ -99,6 +100,7 @@ def mob(tpl,lv):
     q=dict(TPL[tpl]); b=BASE[q.pop('base')]; hpm,dm,xm,gm=q.pop('mul',(1,1,1,1)); r=lv/26
     hp=b[0]*r**1.3*1.3*hpm; a=b[1]*r**1.15*1.12*dm; e=b[2]*r**1.4*1.5*xm; g=b[3]*r**1.2*1.3*gm; k=dict(b[4]); k.update(q)
     k.update(level=lv,max_health=round(hp),attack_power_min=round(a*.85),attack_power_max=round(a*1.15),exp=round(e),exp_min=round(e*.72),gold=round(g),gold_min=round(g*.6),canbackstab=1,gender=k.get('gender','Male'),turn_speed=30)
+    k.update(rewards.reward({**k,'monster_id':k['monster_id']},'crypt')) # experience and gold: dev/tools/balance/rewards.py
     if 'spell_name' in k: k.setdefault('spell_power_min',round(a*.42)); k.setdefault('spell_power_max',round(a*.62)); k.setdefault('spell_range',460); k.setdefault('spell_cast_time',1.6)
     k.setdefault('respawn_finished',1200); k.setdefault('sight_range',440); k.setdefault('ai_move_dist',96); k.setdefault('ai_leash_dist',320)
     v=k.pop('voice'); 

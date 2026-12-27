@@ -129,30 +129,52 @@ void(entity p) Hotbar_Clear =
 		p.hotbar_name[i] = "";
 		p.hotbar_slot_next[i] = 0; // a reused client slot starts with no equipment cooldown
 	}
+	p.hotbar_sent = FALSE;
 	p.hotbar_dirty = TRUE;
 	p.hotbar_save_pending = FALSE;
 };
 
-// Send the whole bar to its owner. Item slots carry the current inventory count, so the client can
-// show stack sizes and grey out items that ran out. Called from PlayerPreThink when hotbar_dirty is set.
+// Send the bar to its owner: all of it once, then only the slots that changed (every arrow shot changes a count, and the
+// whole bar is up to half a kilobyte, reliable). Item slots carry the current inventory count, so the client can show stack
+// sizes and grey out items that ran out. Called from PlayerPreThink when hotbar_dirty is set.
+// CSQC_HOTBAR: byte slots, then per slot: byte slot, byte type, [string name], [float count for items]
 void(entity p) Hotbar_Send =
 {
-	float i;
+	float i, n = 0;
+	float change[HOTBAR_SLOTS];
+	float count[HOTBAR_SLOTS];
 
 	if (!Net_IsClient(p))
+		return;
+
+	for (i = 0; i < HOTBAR_SLOTS; i++)
+	{
+		count[i] = (p.hotbar_type[i] == HOTBAR_ITEM) ? GetItemCount(p, p.hotbar_name[i]) : 0;
+		change[i] = (!p.hotbar_sent || p.hotbar_type[i] != p.hotbar_sent_type[i] || p.hotbar_name[i] != p.hotbar_sent_name[i] || count[i] != p.hotbar_sent_count[i]);
+		if (change[i])
+			n++;
+	}
+	p.hotbar_sent = TRUE;
+	if (!n)
 		return;
 
 	msg_entity = p;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_HOTBAR);
-
+	WriteByte(MSG_MULTICAST, n);
 	for (i = 0; i < HOTBAR_SLOTS; i++)
 	{
+		if (!change[i])
+			continue;
+		p.hotbar_sent_type[i] = p.hotbar_type[i];
+		p.hotbar_sent_name[i] = p.hotbar_name[i];
+		p.hotbar_sent_count[i] = count[i];
+		WriteByte(MSG_MULTICAST, i);
 		WriteByte(MSG_MULTICAST, p.hotbar_type[i]);
 		if (p.hotbar_type[i] != HOTBAR_EMPTY)
 			WriteString(MSG_MULTICAST, p.hotbar_name[i]);
 		if (p.hotbar_type[i] == HOTBAR_ITEM)
-			WriteFloat(MSG_MULTICAST, GetItemCount(p, p.hotbar_name[i]));
+			WriteFloat(MSG_MULTICAST, count[i]);
 	}
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
@@ -169,6 +191,7 @@ void(float slot, float type, string name) CSEv_HotbarSet_ffs =
 
 	if (slot < 0 || slot >= HOTBAR_SLOTS || slot != floor(slot))
 		return;
+	self.hotbar_sent_type[slot] = -1; // whatever comes of it, this slot is sent again
 
 	if (type == HOTBAR_EMPTY)
 	{

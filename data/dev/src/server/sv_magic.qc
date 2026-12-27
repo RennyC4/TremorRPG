@@ -66,6 +66,23 @@ string(string s) RemoveSpellPrefix =
     return s; // no prefix, return original string
 };
 
+// Damage of the memorized spell. Grows with the caster's level (2026-12-27), as weapons do with their tiers: without it a
+// level 30 Thorn hit like a level 1 one. Healing spells work from maximum health, so their power (and its display) stays 0.
+void(entity p) Spell_SetPower =
+{
+	p.spell_power_min = p.spell_power_max = 0;
+	if (p.spell_equipped == "Thorn")
+	{
+		p.spell_power_min = floor(5 + p.level * 0.3);
+		p.spell_power_max = floor(10 + p.level * 0.3);
+	}
+	else if (p.spell_equipped == "Fireball") // about 2.2x Thorn at the start, for 2.5x the mana and 3 s of casting
+	{
+		p.spell_power_min = floor(11 + p.level);
+		p.spell_power_max = floor(22 + p.level);
+	}
+};
+
 void(string spellname) CSEv_EquipSpell_s =
 {
 	float i;
@@ -114,34 +131,7 @@ void(string spellname) CSEv_EquipSpell_s =
 
 	self.spell_equipped = requested; // update selected spell
 
-	if (requested == "Thorn")
-	{
-		self.spell_power_min = 5;
-		self.spell_power_max = 10;
-	}
-	else if (requested == "Fireball")
-	{
-		// Fireball contact damage is 11-22 (2.2x Thorn's 5-10)
-		self.spell_power_min = 11;
-		self.spell_power_max = 22;
-	}
-	else if (requested == "Light Heal")
-	{
-		// Light Heal heals from max HP (15-20% + Defensive Magic bonus), not from power,
-		// so the power display is 0/0 (M-8, 2026-12-09) instead of the stale 25-50.
-		self.spell_power_min = 0;
-		self.spell_power_max = 0;
-	}
-	else if (requested == "Light's Grace")
-	{
-		self.spell_power_min = 0;
-		self.spell_power_max = 0;
-	}
-	else // Levitate, the auras, Aegis of Dawn, None
-	{
-		self.spell_power_min = 0;
-		self.spell_power_max = 0;
-	}
+	Spell_SetPower(self);
 
 	Client_PlaySound(self, "equipspell.wav"); // sound
 	sprint(self, PRINT_HIGH, strcat("Magic spell: ", requested, " memorized\n"));
@@ -664,6 +654,7 @@ void(entity ent) Fireball_OnFireTick =
 .float casting_loop;
 void() Player_CastMagic = // called from player postthink
 {
+	Spell_SetPower(self); // the level counts
 	float spellpower = ceil(random_range(self.spell_power_min, self.spell_power_max));
 
 	// Charging sound
@@ -823,6 +814,7 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 	}
 
 	// calculate base spell power by selected spell
+	Spell_SetPower(self); // the level counts
 	float spellpower = ceil(random_range(self.spell_power_min, self.spell_power_max));
 
 	if (self.spell_equipped == "Thorn")
