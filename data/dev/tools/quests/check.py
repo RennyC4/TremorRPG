@@ -39,6 +39,7 @@ for i, k in sorted(Q.items()):
     if k.get('requires') == '': bad.append(f'{i}: empty requires=, leave the line out')
     r = k.get('reward_item', '')
     if r and r.lower() not in items and r.lower().replace(' ', '').replace('-', '') not in items: bad.append(f'{i}: no item {r}')
+    if r in ('Health Potion', 'Mana Potion') and int(k.get('reward_item_count') or 0) > 2: bad.append(f'{i}: rewards more potions than anyone can carry (2), it could never be turned in')
     for o in k['objective']:
         t = o.split(',')
         if t[0] == 'kill' and mon and t[1].lower() not in mon: bad.append(f'{i}: no monster {t[1]} found in the maps')

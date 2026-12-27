@@ -15,7 +15,7 @@ level=19
 
 reward_exp=2500
 reward_gold=600
-reward_item=Health Potion
-reward_item_count=3
+reward_item=Anti-Venom
+reward_item_count=5
 
 next=crypt_bells

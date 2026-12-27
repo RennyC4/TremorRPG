@@ -18,5 +18,5 @@ requires=tomb_king
 
 reward_exp=11000
 reward_gold=2800
-reward_item=Mana Potion
-reward_item_count=2
+reward_item=Sunstone Ore
+reward_item_count=1
