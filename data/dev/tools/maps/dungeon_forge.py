@@ -236,6 +236,8 @@ def forge():
     for x,y in((-470,CY-470),(470,CY-470),(-470,CY+470),(470,CY+470)):
         pour(m,x,y,f-32,f+430); [chain(m,x+q*70,y,f+540,f+832,6) for q in(-1,1)]; m.light((x,y,f+130),330,LAVA,1.)
     for s in(-1,1): brazier(D,s*300,CY+330,f,0,360,HOT); banner(m,s*300,6271,f+520,-90,170,330,'tr_clothr'); colossus(m,s*760,5980,f,-90-s*30,420,3); D.torch(s*250,6271,f+140,-90,300,HOT,dl=False)
+    for ri,ro in((566,624),(690,748)): m.tube(0,CY,f-32,f+1,ro,ri,48,P,.8)                          # rims, so that the moat is round
+    for ri in(560,744): m.tube(0,CY,f-6,f+2,ri+8,ri,48,C_,.6)
     m.cyl(0,CY,f-1,f+.7,300,300,20,{'top':(P,1.2),'side':I}); m.tube(0,CY,f-1,f+1.4,316,300,20,C_,.6); m.tube(0,CY,f-1,f+1.4,150,140,20,C_,.6)
     anvil(m,0,5860,f,0,5.,B); m.light((0,5760,f+230),320,HOT,1.); m.light((0,CY,f+480),680,HOT,.8); [m.light((math.cos(q)*840,CY+math.sin(q)*690,f+260),300,HOT,1.) for q in np.arange(0,6.28,math.pi/6)]; m.dlight((0,5600,f+240),460,'0.7 0.35 0.14')
     for x,y,a in((-520,5700,20),(530,5300,70),(-430,5180,-20)): ingots(m,x,y,f,a,3,I)
