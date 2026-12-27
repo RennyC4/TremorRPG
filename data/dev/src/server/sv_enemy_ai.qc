@@ -94,6 +94,18 @@ string(entity e) Monster_VoiceSet =
 	if (id == "tomb_raider") return "marauder_";
 	if (id == "tomb_zhara") return "bandit_leader_";
 	if (id == "tomb_zombie" || id == "tomb_embalmer") return "zombie_";
+	// level 41 to 60 (2026-12-27): the Greymoor, the southern Titan Spine, the Titan's Forge
+	if (id == "moor_wolf") return "wolf_";
+	if (id == "moor_reaver") return "raider_";
+	if (id == "moor_wight" || id == "forge_guard") return "skeleton_";
+	if (id == "moor_king" || id == "forge_drath") return "skeleton_captain_";
+	if (id == "spine_troll") return "highland_goblin_";
+	if (id == "spine_krag") return "goblin_chief_";
+	if (id == "spine_spider" || id == "forge_spider") return "spider_";
+	if (id == "forge_mother") return "reach_spider_";
+	if (id == "spine_golem" || id == "forge_titan") return "warden_";
+	if (id == "forge_thrall") return "zombie_";
+	if (id == "forge_smith") return "marauder_";
 	return "__none__";
 };
 
@@ -156,7 +168,7 @@ void(entity e, float kind) Monster_Voice =
 
 // Monster spellcasting (2026-12-15, Goblin Chief Thorn): opt-in per spawn via
 // map/.ent keys, unset = never casts, so bandits/regular goblins are unaffected.
-//   "spell_name" "thorn"            which spell (only thorn so far)
+//   "spell_name" "thorn"            which spell: thorn (hits where you stand) or fireball (flies, bursts, sets you on fire)
 //   "spell_cooldown" "10"      seconds between casts (0/unset = 10)
 //   "spell_range" "460"        max cast distance (0/unset = 460, Thorn trace is 500)
 //   "spell_cast_time" "1.6"    telegraphed cast time (0/unset = 1.6)
@@ -199,6 +211,7 @@ void(vector ang) CSEv_DoAttack_Arrow_v;
 void(entity e) NPC_CommitState;
 void(string lootfile, vector pos) Spawn_LootChest;
 void(entity ent) Fireball_OnFireTick; // "On Fire" DoT tick (sv_magic.qc, included after this file)
+void(float damage) Monster_CastFireball; // sv_magic.qc: at self.enemy
 void(float damage, vector ang) Cast_Thorn; // player Thorn (sv_magic.qc, included after this file); reused for monster casts
 
 // range values
@@ -945,7 +958,7 @@ void(entity leaving) Dungeon_ResetIfEmpty =
 // set, player target, cooldown ready, range band, line of sight, facing.
 float(float dist) Monster_TryStartCast =
 {
-	if (self.spell_name != "thorn")
+	if (self.spell_name != "thorn" && self.spell_name != "fireball")
 		return FALSE;
 	if (!self.enemy)
 		return FALSE;
@@ -1028,7 +1041,10 @@ float() Monster_UpdateCast =
 	self.angles = vectoangles((self.enemy.origin + '0 0 28') - source);
 	float dmg_min = self.spell_power_min > 0 ? self.spell_power_min : 8;
 	float dmg_max = self.spell_power_max > 0 ? self.spell_power_max : 14;
-	Cast_Thorn(ceil(random_range(dmg_min, dmg_max)), '0 0 0');
+	if (self.spell_name == "fireball")
+		Monster_CastFireball(ceil(random_range(dmg_min, dmg_max)));
+	else
+		Cast_Thorn(ceil(random_range(dmg_min, dmg_max)), '0 0 0');
 
 	self.spell_cooldown_finished = time + Monster_SpellCooldown();
 	self.melee_finished = time + 0.6; // recovery root, cast gesture holds

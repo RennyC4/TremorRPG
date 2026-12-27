@@ -1,0 +1,20 @@
+id=cinder_krag
+name=Old Krag
+
+description=There is always a biggest troll. This one is called Old Krag, he lives by the southern shore of the Cinder Reach, and the others bring him his share of the arms. Bring friends, and bring back a tooth.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,spine_krag,1,Defeat Old Krag
+
+repeatable=0
+level=55
+requires=cinder_trolls
+
+reward_exp=15000
+reward_gold=9000
+reward_item=Krag Tooth
+reward_item_count=1

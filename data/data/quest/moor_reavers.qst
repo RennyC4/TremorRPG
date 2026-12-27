@@ -1,0 +1,20 @@
+id=moor_reavers
+name=Grave Robbers in Good Boots
+
+description=The fires on the Greymoor belong to the Reavers. They dig up barrows and sell what they find to whoever asks no questions. Sarzac has a question, and you are going to carry it to them.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,moor_reaver,10,Defeat 10 Greymoor Reavers
+
+repeatable=0
+level=42
+requires=moor_road
+
+reward_exp=7500
+reward_gold=3200
+reward_item=Sunstone Gloves
+reward_item_count=1

@@ -1,0 +1,20 @@
+id=moor_howlers
+name=The Howling Hills
+
+description=They are not Verdant wolves and they are not dire wolves. They are bigger, and they hunt whoever sleeps by that last bonfire. Thin out the Moor Howlers.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,moor_wolf,10,Slay 10 Moor Howlers
+
+repeatable=0
+level=41
+requires=moor_road
+
+reward_exp=7000
+reward_gold=2200
+reward_item=Mana Potion
+reward_item_count=2

@@ -1,0 +1,21 @@
+id=cinder_road
+name=A Warm Wind from the South
+
+description=Keldran smells it before you do: hot iron, on a wind that comes from nowhere near a forge. It blows from the foot of the Titan Spine, south of the Stillmere road, a stretch travellers call the Cinder Reach. Go and see what is burning.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=visit,cinder reach,1,Reach the Cinder Reach
+
+repeatable=0
+level=49
+
+reward_exp=4000
+reward_gold=1800
+reward_item=
+reward_item_count=0
+
+next=cinder_ore

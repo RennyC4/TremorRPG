@@ -189,6 +189,13 @@ string(vector org) CoordZone_At =
 		return "Frostfall";
 	if (org_x < -11500 && org_y >= 7600)
 		return "Verdant Highlands";
+	// Levels 41 - 49 and 50 - 58 (2026-12-27, dev/tools/terrain/high_lands.py)
+	if (org_x >= -4700 && org_x < 7600 && org_y >= 18800 && org_y < 28400)
+		return "The Greymoor";
+	if (org_x >= 5600 && org_x < 9900 && org_y >= -20200 && org_y < -15000)
+		return "Cinder Reach";
+	if (org_x >= 3700 && org_x < 13600 && org_y >= -26000 && org_y < -20200)
+		return "Cinder Reach";
 	if (org_x >= -2300 && org_x < 5600 && org_y >= -20200 && org_y < -13700)
 		return "Stillmere";
 	if (org_x >= 7000 && org_x < 17200 && org_y >= -26000 && org_y < -10000)

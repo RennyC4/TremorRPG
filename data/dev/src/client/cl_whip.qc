@@ -4,25 +4,44 @@
 //
 // No server or network part: the shape follows the attack clip, which every client already plays.
 
-#define WHIP_POINTS 18
+#define WHIP_POINTS 40
+#define WHIP_GHOSTS 4                         // in-between pictures of a fast lash, each frame
+#define WHIP_GHOST_POINTS 22
 #define WHIP_DIST 2200
 #define WHIP_TIP_METRES '0.125 0.133 0.027'  // where the lash leaves the handle, Quake axes, like FishingRod_Tip
 #define WHIP_CRACK 0.42                      // part of the clip at which it is straight
 
 .float whip_cracked;   // the puff at the tip was shown in this swing
+.float whip_side;      // this swing: 0 over the shoulder (clip Whip), 1 flat from the side (WhipSide). They take turns
+.float whip_p;         // where it was drawn last frame, for the in-between pictures
+.vector whip_p0;
 float whip_shader_ready;
 float whip_fx;
 float whip_ember_next;
+
+// The clip for a swing of e. fresh: a new swing starts now. Bodies without the two clips (dev/tools/anim/make_whip_clips.py) use Slash
+float(entity e, float fresh) Whip_Clip =
+{
+	float over = frameforname(e.modelindex, "Whip");
+	float flat = frameforname(e.modelindex, "WhipSide");
+	if (over < 0 || flat < 0)
+		return frameforname(e.modelindex, "Slash");
+	if (fresh || (e.frame != over && e.frame != flat))
+		e.whip_side = !e.whip_side;
+	return e.whip_side ? flat : over;
+};
 
 // Swinging a whip right now? Then how far through the clip, 0 .. 1; else -1
 float(entity e) Whip_Progress =
 {
 	float d;
+	string n;
 	if (!Is_Whip(e.main_hand))
 		return -1;
 	if (!Trail_Swinging(e))
 		return -1;
-	if (e.frame != frameforname(e.modelindex, "Slash") && e.frame != frameforname(e.modelindex, "AirMelee"))
+	n = frametoname(e.modelindex, e.frame);
+	if (n != "Whip" && n != "WhipSide" && n != "Slash" && n != "AirMelee")
 		return -1;
 	d = frameduration(e.modelindex, e.frame);
 	if (d <= 0)
@@ -73,16 +92,65 @@ void(vector a, vector b, vector sa, vector sb, vector col, float vis) Whip_Segme
 	R_EndPolygon();
 };
 
+// One picture of the lash at p of the swing, from the handle's end p0. fwd / up / side: the way it is aimed. Leaves the tip in whip_end.
+//   0 .. 0.14     it uncoils and falls back behind the hand
+//   .. 0.42       each part is pulled forward a moment after the part before it: that rolling loop is what makes a whip a whip
+//   0.42          straight, CRACK, and a shiver runs back along it
+//   .. 1          it drops, a wave runs out of it, and it is gathered in again
+vector whip_end;
+void(float p, vector p0, vector fwd, vector up, vector side, vector cam, vector col, float vis, float points, float thin) Whip_Lash =
+{
+	float i, s, open, fall, ang, step, width, out, in, sway;
+	vector p1, s0, s1, dir, tocam;
+
+	out = bound(0, (p + 0.03) / 0.15, 1);
+	out = out * (2 - out);
+	in = bound(0, (p - 0.80) / 0.20, 1);
+	in = in * in * (3 - 2 * in);
+	step = (WHIP_REACH + 6) / (points - 1) * (0.25 + 0.75 * out) * (1 - 0.72 * in);
+	s0 = '0 0 0';
+
+	for (i = 1; i < points; i++)
+	{
+		s = i / (points - 1);
+		open = bound(0, (p - 0.05 - 0.19 * s) / 0.18, 1);
+		open = open * open * open * (open * (open * 6 - 15) + 10);
+		fall = bound(0, (p - WHIP_CRACK - 0.05 - 0.13 * (1 - s)) / 0.40, 1);
+		fall = fall * fall * (3 - 2 * fall);
+		ang = (168 + 34 * s) * (1 - open) - 3 * open - (62 + 34 * s) * fall; // degrees up from the aim
+		// while it hangs behind the hand it sags: the far end lies lower than the near one
+		sway = 8 * sin(s * 9 - p * 26) * (1 - fabs(open * 2 - 1) * 0.6) * (1 - fall);
+		if (p > WHIP_CRACK)
+			sway += 15 * s * sin(s * 13 + (p - WHIP_CRACK) * 62) * bound(0, 1 - (p - WHIP_CRACK) / 0.26, 1);
+		sway += 16 * sin(s * 7 + (p - WHIP_CRACK) * 17) * fall * (1 - fall) * 2;
+		ang += sway;
+		dir = fwd * cos(ang * M_PI / 180) + up * sin(ang * M_PI / 180) + side * (0.30 * (1 - open) - 0.12 * fall * s + 0.10 * sin(s * 8 - p * 15) * fall);
+		p1 = p0 + normalize(dir) * step * (1 - 0.35 * fall);
+
+		tocam = cam - p1;
+		s1 = crossproduct(dir, tocam);
+		width = (1.20 - 0.86 * s) * thin;
+		s1 = (vlen(s1) > 0.001) ? normalize(s1) * width : up * width;
+		if (i == 1)
+			s0 = s1;
+		Whip_Segment(p0, p1, s0, s1, col, vis);
+		p0 = p1;
+		s0 = s1;
+	}
+	whip_end = p0;
+};
+
 void(entity e, vector cam) Whip_DrawFor =
 {
 	entity w = e.weapon_vfx;
-	float p, i, s, open, fall, ang, len, step, vis, width, k;
-	vector fwd, side, p0, p1, s0, s1, dir, tocam, col, lit;
+	float p, i, vis, k, roll, from;
+	vector fwd, side, p0, col, lit, a, b;
 
 	p = Whip_Progress(e);
 	if (p < 0)
 	{
 		e.whip_cracked = FALSE;
+		e.whip_p = 1;
 		return;
 	}
 	if (!w || vlen(e.origin - cam) > WHIP_DIST)
@@ -106,11 +174,15 @@ void(entity e, vector cam) Whip_DrawFor =
 		aim_x = lockon_angles_x;
 	makevectors(aim);
 	fwd = v_forward;
-	side = v_right;
-	vector up = v_up;
+	a = v_right;
+	b = v_up;
+	// from the side: the whole loop lies over to the right
+	roll = 0.10;
+	if (frametoname(e.modelindex, e.frame) == "WhipSide")
+		roll = 1.17;
+	vector up = b * cos(roll) + a * sin(roll);
+	side = a * cos(roll) - b * sin(roll);
 
-	len = WHIP_REACH + 6;
-	step = len / (WHIP_POINTS - 1);
 	vis = w.alpha ? w.alpha : 1;
 	if (vis < 0.02)
 		return;
@@ -124,40 +196,30 @@ void(entity e, vector cam) Whip_DrawFor =
 	if (substring(e.main_hand, 0, 6) == "Titan ") col = '0.72 0.26 0.10';
 	col = col * k;
 
-	R_BeginPolygon("tremor_whip", 0, FALSE);
-	for (i = 1; i < WHIP_POINTS; i++)
+	// The tip crosses the whole screen in a few pictures. Fill in the ones between the last and this one, fainter the older they are
+	from = e.whip_p;
+	if (p > from && p - from < 0.25 && p > 0.05 && from < 0.72)
 	{
-		s = i / (WHIP_POINTS - 1);
-		// each part starts thrown back over the shoulder and is pulled forward a moment after the part before it: that rolling
-		// loop is what makes a whip a whip
-		open = bound(0, (p - 0.08 - 0.20 * s) / 0.15, 1);
-		open = open * open * (3 - 2 * open);
-		fall = bound(0, (p - WHIP_CRACK - 0.06 - 0.14 * (1 - s)) / 0.42, 1);
-		fall = fall * fall * (3 - 2 * fall);
-		ang = 152 * (1 - open) - 3 * open - (68 + 34 * s) * fall; // degrees up from the aim
-		ang += 9 * sin((s * 9) - p * 26) * (1 - fabs(open * 2 - 1) * 0.6) * (1 - fall);
-		dir = fwd * cos(ang * M_PI / 180) + up * sin(ang * M_PI / 180) + side * (0.30 * (1 - open) - 0.10 * fall * s);
-		p1 = p0 + normalize(dir) * step * (1 - 0.35 * fall);
-
-		tocam = cam - p1;
-		s1 = crossproduct(dir, tocam);
-		width = 1.15 - 0.80 * s;
-		s1 = (vlen(s1) > 0.001) ? normalize(s1) * width : up * width;
-		if (i == 1)
-			s0 = s1;
-		Whip_Segment(p0, p1, s0, s1, col, vis);
-		p0 = p1;
-		s0 = s1;
+		R_BeginPolygon("tremor_whip_blur", 0, FALSE);
+		for (i = 1; i <= WHIP_GHOSTS; i++)
+		{
+			k = i / (WHIP_GHOSTS + 1);
+			Whip_Lash(from + (p - from) * k, e.whip_p0 + (p0 - e.whip_p0) * k, fwd, up, side, cam, col, vis * 0.30 * k, WHIP_GHOST_POINTS, 1.25);
+		}
 	}
+	e.whip_p = p;
+	e.whip_p0 = p0;
+	R_BeginPolygon("tremor_whip", 0, FALSE);
+	Whip_Lash(p, p0, fwd, up, side, cam, col, vis, WHIP_POINTS, 1);
 
-	// embers off a sunstone lash, frost off a mithril one
+	// embers off a sunstone or titan lash, frost off a mithril one
 	if (p > 0.15 && p < 0.7 && whip_ember_next < cltime)
 	{
 		whip_ember_next = cltime + 0.03;
 		if (substring(e.main_hand, 0, 5) == "Sunst" || substring(e.main_hand, 0, 5) == "Titan")
-			pointparticles(particleeffectnum("whip_ember"), p0, '0 0 0', 1);
+			pointparticles(particleeffectnum("whip_ember"), whip_end, '0 0 0', 1);
 		else if (substring(e.main_hand, 0, 5) == "Mithr")
-			pointparticles(particleeffectnum("whip_frost"), p0, '0 0 0', 1);
+			pointparticles(particleeffectnum("whip_frost"), whip_end, '0 0 0', 1);
 	}
 
 	if (p >= WHIP_CRACK && !e.whip_cracked)
@@ -165,7 +227,7 @@ void(entity e, vector cam) Whip_DrawFor =
 		e.whip_cracked = TRUE;
 		if (!whip_fx)
 			whip_fx = particleeffectnum("whip_crack");
-		pointparticles(whip_fx, p0, fwd, 1);
+		pointparticles(whip_fx, whip_end, fwd, 1);
 	}
 };
 
@@ -178,6 +240,7 @@ void() Whip_Draw =
 	if (!whip_shader_ready)
 	{
 		shaderforname("tremor_whip", "{\n cull disable\n {\n map $whiteimage\n rgbgen vertex\n alphagen vertex\n blendfunc blend\n depthwrite\n }\n}");
+		shaderforname("tremor_whip_blur", "{\n cull disable\n {\n map $whiteimage\n rgbgen vertex\n alphagen vertex\n blendfunc blend\n }\n}");
 		whip_shader_ready = TRUE;
 	}
 	trail_units = cvar("mod_gltf_scale");

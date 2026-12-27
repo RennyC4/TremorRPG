@@ -1,0 +1,21 @@
+id=cinder_stone
+name=Walking Stones
+
+description=The rocks of the Cinder Reach have started to get up. Something is lighting fires inside them, and small hot things crawl out of the cracks. Keldran thinks it all leads back to one place. Break them.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=kill,spine_golem,6,Shatter 6 Stoneborn
+objective=kill,spine_spider,8,Squash 8 Cinder Crawlers
+
+repeatable=0
+level=52
+requires=cinder_road
+
+reward_exp=10500
+reward_gold=4500
+reward_item=
+reward_item_count=0

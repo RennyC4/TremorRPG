@@ -6,7 +6,7 @@ import os, re
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../data/itm/')
 def item(n):
     s = open(D + n.lower().replace(' ', '') + '.txt', encoding='latin1').read(); return {k: float(v) for k, v in re.findall(r'^(\w+)=([\d.]+)\s*$', s, re.M)}
-for tier, L in (('start', ['Short Sword', 'Rusty Dagger', 'Wood Club', 'Leather Whip', 'Oak Maul']), *((t, [f'{t} {k}' for k in ('Sword', 'Dagger', 'Whip', 'Maul')]) for t in ('Iron', 'Steel', 'Drowned', 'Mithril', 'Sunstone', 'Sunless', 'Aether'))):
+for tier, L in (('start', ['Short Sword', 'Rusty Dagger', 'Wood Club', 'Leather Whip', 'Oak Maul']), *((t, [f'{t} {k}' for k in ('Sword', 'Dagger', 'Whip', 'Maul')]) for t in ('Iron', 'Steel', 'Drowned', 'Mithril', 'Sunstone', 'Sunless', 'Titan', 'Aether'))):
     ref = None
     for n in L:
         if not os.path.exists(D + n.lower().replace(' ', '') + '.txt'): continue

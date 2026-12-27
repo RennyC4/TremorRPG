@@ -3740,7 +3740,8 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 				self.zonename == "The Sunscar Waste" || self.zonename == "Wilderness" ||
 				self.zonename == "Frostfall" || self.zonename == "Verdant Highlands" ||
 				self.zonename == "Stillmere" || self.zonename == "Titan Spine" ||
-				self.zonename == "Mire Coast" || self.zonename == "Sunken Reach")
+				self.zonename == "Mire Coast" || self.zonename == "Sunken Reach" ||
+				self.zonename == "The Greymoor" || self.zonename == "Cinder Reach")
 				zone_here = TRUE;
 			for (zn = world; (zn = find(zn, classname, "trigger_zone")); )
 			{

@@ -4,6 +4,7 @@
 
 void(entity targ, entity attacker, float damage, float silent) DoDamage;
 void(entity targ, entity attacker) Poison_TryBite; // below: a spider bite can poison
+void(entity targ, entity attacker) Monster_TryScorch; // sv_magic.qc: the fire creatures of the Titan Spine
 float(entity attacker, vector org, float radius, float damage, float diminish, float silent) DoRadiusDamage;
 
 // Food buff (Grilled Fish, Fish Stew): +N% of the attacker's base damage. The bonus is worked
@@ -894,6 +895,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     DoDamage(targ, self, damage, FALSE); // hit 'em
     if (!blocked)
         Poison_TryBite(targ, self);
+        Monster_TryScorch(targ, self);
     if (airmelee)
         self.airmelee_connected = TRUE; // swing spent: later sweeps early-out (see airmelee_connected)
     if (jumpattack && !jump_bonus && self.classname == "player")

@@ -1,0 +1,22 @@
+id=forge_titan
+name=The Unfinished
+
+description=The fires are lit and someone is working. Overseer Drath drives the thralls at the bellows, the Slagmother breeds in the slag caves, and the seal they keep lies in front of Vorgrim, the last titan, who has spent an age trying to finish himself. End all three before he does.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=kill,forge_drath,1,Defeat Overseer Drath
+objective=kill,forge_mother,1,Kill the Slagmother
+objective=kill,forge_titan,1,Defeat Vorgrim the Unfinished
+
+repeatable=0
+level=54
+requires=forge_road
+
+reward_exp=24000
+reward_gold=14000
+reward_item=Embergrip Ring
+reward_item_count=1

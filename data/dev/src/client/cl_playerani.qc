@@ -380,7 +380,7 @@ void() OtherPlayer_Anistate =
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Slash"), ANISTATE_SLASH, ANIM_SLASH);
 
 	else if (self.anistate == ANISTATE_STAB)
-		SetOtherPlayerAnim(frameforname(self.modelindex, Is_Whip(self.main_hand) ? "Slash" : "Stab"), ANISTATE_STAB, ANIM_SLASH);
+		SetOtherPlayerAnim(Is_Whip(self.main_hand) ? Whip_Clip(self, FALSE) : frameforname(self.modelindex, "Stab"), ANISTATE_STAB, ANIM_SLASH);
 
 	else if (self.anistate == ANISTATE_PUNCH)
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Punch"), ANISTATE_PUNCH, ANIM_PUNCH);
@@ -1375,7 +1375,7 @@ void() Player_Animate =
 			}
 			else if (self.attack_type == 2)
 			{
-				self.frame = frameforname(self.modelindex, Is_Whip(self.main_hand) ? "Slash" : "Stab"); // whips swing
+				self.frame = Is_Whip(self.main_hand) ? Whip_Clip(self, TRUE) : frameforname(self.modelindex, "Stab"); // whips swing
 				self.anim_state = ANIM_STAB;
 			}
 			else if (self.attack_type == 3)

@@ -15911,3 +15911,206 @@ angles "0 180 0"
 "origin" "-18760 -10010 35"
 "angles" "0 0 0"
 }
+
+// >>>> high_lands.py (2026-12-27): made by dev/tools/terrain/high_lands.py, run it again instead of editing here
+// ---- the Greymoor, levels 41 - 49
+{
+classname "set_prop"
+origin "-595 21402 324"
+angles "0 163 0"
+model "bsps/stones1.bsp"
+}
+{
+classname "set_prop"
+origin "4087 20917 558"
+angles "0 139 0"
+model "bsps/stones1.bsp"
+}
+{
+classname "set_prop"
+origin "1110 21753 233"
+angles "0 301 0"
+model "bsps/stones1.bsp"
+}
+{
+classname "set_prop"
+origin "-2118 21016 210"
+angles "0 214 0"
+model "bsps/stones1.bsp"
+}
+{
+classname "set_prop"
+origin "-535 23706 332"
+angles "0 316 0"
+model "bsps/stones1.bsp"
+}
+{
+classname "set_chest"
+origin "4883 21456 607"
+angles "0 4 0"
+gold "900"
+gold_min "450"
+loottable "chest_moor"
+respawn_finished "1800"
+}
+{
+classname "set_chest"
+origin "1244 22992 312"
+angles "0 297 0"
+gold "900"
+gold_min "450"
+loottable "chest_moor"
+respawn_finished "1800"
+}
+{
+classname "set_chest"
+origin "-1057 25115 513"
+angles "0 87 0"
+gold "900"
+gold_min "450"
+loottable "chest_moor"
+respawn_finished "1800"
+}
+// ---- the Cinder Reach, levels 50 - 58, and the way into the Titan's Forge
+{
+classname "set_prop"
+origin "8584 -15986 211"
+angles "0 79 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "7852 -15416 141"
+angles "0 206 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "4630 -21313 54"
+angles "0 199 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "7467 -16481 102"
+angles "0 294 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "6071 -18679 250"
+angles "0 36 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "6429 -15850 159"
+angles "0 95 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "6762 -18020 153"
+angles "0 359 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "8454 -23408 91"
+angles "0 352 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "7967 -19100 64"
+angles "0 339 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "10204 -24334 62"
+angles "0 165 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "11230 -25028 222"
+angles "0 340 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "6068 -23068 106"
+angles "0 35 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "13048 -25310 69"
+angles "0 188 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "7581 -22143 160"
+angles "0 254 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_prop"
+origin "4112 -22509 35"
+angles "0 344 0"
+model "bsps/basalt1.bsp"
+}
+{
+classname "set_prop"
+origin "5847 -16471 64"
+angles "0 158 0"
+model "bsps/vent1.bsp"
+}
+{
+classname "set_chest"
+origin "7819 -22330 185"
+angles "0 152 0"
+gold "1200"
+gold_min "600"
+loottable "chest_spine"
+respawn_finished "1800"
+}
+{
+classname "set_chest"
+origin "7188 -17877 115"
+angles "0 253 0"
+gold "1200"
+gold_min "600"
+loottable "chest_spine"
+respawn_finished "1800"
+}
+{
+classname "set_chest"
+origin "5320 -20726 45"
+angles "0 226 0"
+gold "1200"
+gold_min "600"
+loottable "chest_spine"
+respawn_finished "1800"
+}
+{
+classname "misc_model"
+origin "-2736 21404 270"
+angles "0 0 0"
+model "models/sign_greymoor.glb"
+}
+{
+classname "misc_model"
+origin "6527 -15500 261"
+angles "0 0 0"
+model "models/sign_cinder.glb"
+}
+{
+classname "misc_model"
+origin "7250 -18300 144"
+angles "0 0 0"
+model "models/sign_forge.glb"
+}
+// <<<< high_lands.py

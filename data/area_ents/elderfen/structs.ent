@@ -624,3 +624,26 @@ classname "potion_shard"
 shard "9"
 origin "12890 6110 1290"
 }
+
+// >>>> high_lands.py (2026-12-27): made by dev/tools/terrain/high_lands.py, run it again instead of editing here
+// ---- the Greymoor, levels 41 - 49
+{
+classname "set_prop"
+origin "-1560 23464 331"
+angles "0 45 0"
+model "bsps/barrow.bsp"
+}
+// ---- the Cinder Reach, levels 50 - 58, and the way into the Titan's Forge
+{
+classname "set_prop"
+origin "8800 -20200 172"
+angles "0 270 0"
+model "bsps/gate_forge.bsp"
+}
+{
+classname "info_player_start"
+origin "8120 -20200 108"
+angles "0 180 0"
+spawnloc "4"
+}
+// <<<< high_lands.py

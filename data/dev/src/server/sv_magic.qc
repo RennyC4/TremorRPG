@@ -437,6 +437,8 @@ void(entity targ, entity attacker) Fireball_Ignite =
 	// On Fire DoT scales with the caster's Offensive Magic (M-6, 2026-12-09):
 	// 3 + 0.05 per point, so at OffMag 100 the burn is 8/s (40 over 5s) instead of 3/s (15).
 	targ.onfire_damage = ceil(FIREBALL_DOT_DAMAGE + attacker.skill_offensivemagic * 0.05);
+	if (attacker.flags & FL_MONSTER)
+		targ.onfire_damage = ceil(FIREBALL_DOT_DAMAGE + attacker.level * 0.2); // no skill to go by
 	targ.onfire_attacker = attacker;
 
 	if (targ.classname == "player")
@@ -587,6 +589,46 @@ void(float damage) Cast_Fireball =
 	fb.nextthink = time + 0.1;
 	fb.touch = Fireball_Touch;
 	fb.fireball_born = time;
+};
+
+// A monster's fireball ("spell_name" "fireball"): the same ball, thrown at where the target stands
+void(float damage) Monster_CastFireball =
+{
+	entity fb;
+	float up = max(1, self.scale) * 34;
+	vector source = self.origin + [0, 0, up];
+	vector dir = normalize(self.enemy.origin + '0 0 20' - source);
+
+	sound(self, CHAN_WEAPON, "magic/fireball_cast.wav", 1, ATTN_NORM);
+	fb = spawn();
+	fb.classname = "fireball";
+	fb.owner = self;
+	fb.fireball_damage = damage;
+	fb.movetype = MOVETYPE_FLY;
+	fb.solid = SOLID_BBOX;
+	setsize(fb, '-4 -4 -4', '4 4 4');
+	setorigin(fb, source + dir * 24);
+	fb.velocity = dir * FIREBALL_SPEED;
+	fb.angles = vectoangles(fb.velocity);
+	fb.think = Fireball_Think;
+	fb.nextthink = time + 0.1;
+	fb.touch = Fireball_Touch;
+	fb.fireball_born = time;
+};
+
+// Creatures of the Titan's Forge: some bites and blows set you on fire (Poison_TryBite, sv_combat.qc)
+void(entity targ, entity attacker) Monster_TryScorch =
+{
+	if (targ.classname != "player" || !(attacker.flags & FL_MONSTER))
+		return;
+	if (attacker.monster_id != "spine_spider" && attacker.monster_id != "forge_spider" && attacker.monster_id != "forge_mother" && attacker.monster_id != "forge_thrall")
+		return;
+	if (targ.health <= 0 || targ.deadflag != DEAD_NO || (targ.flags & FL_GODMODE) || targ.godmode_finished > time || targ.bonfire)
+		return;
+	if (targ.onfire_finished > time)
+		return;
+	if (random() < 0.2)
+		Fireball_Ignite(targ, attacker);
 };
 
 void() set_dlight; // sv_misc.qc

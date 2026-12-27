@@ -1,0 +1,11 @@
+price=5800
+name=Barrow Seal
+armor=0
+required_level=44
+description=^2Barrow Seal^7
+description=Cold iron, pressed into the wax of a hundred graves.
+description=
+description=^5+9% Ranged Damage^7
+description=^5+20% Health Regeneration^7
+description=
+description=^6Required Level:^7 44

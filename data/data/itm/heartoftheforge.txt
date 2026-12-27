@@ -1,0 +1,11 @@
+price=7800
+name=Heart of the Forge
+armor=0
+required_level=55
+description=^2Heart of the Forge^7
+description=It still beats, slowly, like a hammer.
+description=
+description=^5+9% Melee Damage^7
+description=^5+5% Less Damage Taken^7
+description=
+description=^6Required Level:^7 55

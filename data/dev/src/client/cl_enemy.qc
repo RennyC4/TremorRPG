@@ -304,7 +304,10 @@ void() Monster_Animate =
 
 	if (self.anistate == ANISTATE_STAB)
 	{
-		Monster_PlayAttack(Is_Whip(self.main_hand) ? self.pc_slash : self.pc_stab);
+		if (!Is_Whip(self.main_hand))
+			Monster_PlayAttack(self.pc_stab);
+		else
+			Monster_PlayAttack(Whip_Clip(self, self.attack_restart)); // cl_whip.qc
 		return;
 	}
 

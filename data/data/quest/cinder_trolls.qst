@@ -1,0 +1,19 @@
+id=cinder_trolls
+name=Toll of the Mountain
+
+description=Spine Trolls have come down from the Titan Spine and they take a toll from everyone who passes: usually an arm. Sarzac would like the road back.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,spine_troll,8,Defeat 8 Spine Trolls
+
+repeatable=0
+level=50
+
+reward_exp=9500
+reward_gold=4500
+reward_item=Titan Boots
+reward_item_count=1

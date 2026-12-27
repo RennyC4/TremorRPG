@@ -1,0 +1,9 @@
+price=7200
+name=Titanforged Cape
+armor=14
+required_level=55
+description=^2Titanforged Cape^7
+description=Black mail, light as wool, warm as a hearth.
+description=^5Armor Power:^7 14
+description=
+description=^6Required Level:^7 55

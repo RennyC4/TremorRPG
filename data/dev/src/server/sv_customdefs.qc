@@ -552,6 +552,7 @@ void() Boss_Think;
 void() Summon_LieDown;
 void(string group) Summon_Dismiss;
 
+float(entity player, string item, float amount) Loot_Fits; // sv_inventory.qc
 entity() get_spawn_point; // sv_player.qc: info_player_start for self.spawnloc
 void(entity p, string text) Party_Chat; // sv_social.qc: party chat line from p, all map nodes
 float(entity p, string text) Party_HandleChatCommand; // sv_social.qc: /party ... commands, TRUE = handled

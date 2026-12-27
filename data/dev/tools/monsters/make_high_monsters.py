@@ -6,7 +6,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_monsters import *
 import make_monsters as MM
-GLOW = {'*ember': ((1., .30, .05), (.9, .25, .05)), '*hot': ((1., .72, .28), (1., .8, .4)), '*teal': ((.10, .85, .75), (.1, .6, .55)), '*blue': ((.35, .65, 1.), (.3, .5, .8))}
+GLOW = {'*ember': ((1., .30, .05), (.9, .25, .05)), '*hot': ((1., .50, .12), (.55, .22, .06)), '*teal': ((.10, .85, .75), (.1, .6, .55)), '*blue': ((.35, .65, 1.), (.3, .5, .8))}
 
 class H(M):
     def save(s, path, name):

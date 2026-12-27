@@ -11,19 +11,19 @@ rd = lambda p: open(p, encoding='latin1').read()
 item = lambda n: {k: float(v) for k, v in re.findall(r'^(\w+)=([\d.]+)\s*$', rd(D + f'data/itm/{n}.txt'), re.M)}
 bonus = lambda s: s * .1 if s <= 200 else 20 + (s - 200) * .05 if s <= 400 else 30 + (s - 400) * .025
 PIECES = 'armor helmet shoulders greaves boots gloves'.split()
-SH = dict(iron='ironshield', steel='steelshield', mithril='mithrilshield', sunstone='sunstoneshield', aether='aethershield', padded='flimsybuckler')
+SH = dict(iron='ironshield', steel='steelshield', mithril='mithrilshield', sunstone='sunstoneshield', sunless='sunlessshield', titan='titanshield', aether='aethershield', padded='flimsybuckler')
 def player(L):
     sw, sh, arm = item('brokensword'), item('brokenbuckler'), 0
-    for t, s in (('padded', 'shortsword'), ('iron', 'ironsword'), ('steel', 'steelsword'), ('mithril', 'mithrilsword'), ('sunstone', 'sunstonesword'), ('aether', 'aethersword')):
+    for t, s in (('padded', 'shortsword'), ('iron', 'ironsword'), ('steel', 'steelsword'), ('mithril', 'mithrilsword'), ('sunstone', 'sunstonesword'), ('sunless', 'sunlesssword'), ('titan', 'titansword'), ('aether', 'aethersword')):
         i = item(s)
         if i['required_level'] <= L:
             sw = i; sh = item(SH[t])
-            arm = sum(item(t + p)['armor'] for p in PIECES if item(t + p)['required_level'] <= L)
+            if t != 'sunless': arm = sum(item(t + p)['armor'] for p in PIECES if item(t + p)['required_level'] <= L) # there is no sunless armor
     sp = 25 + 15 * (L - 1); cap = L * 10 + 10
     return dict(hp=100 + 12 * (L - 1), hit=(sw['attack_power_min'] + sw['attack_power_max']) / 2 + bonus(min(cap, sp / 2)) * sw['attack_speed'], spd=sw['attack_speed'], sta=sw['attack_stamina'] - .015 * min(400, cap, sp / 4), regen=1 / (.08 - .0001 * min(400, cap, sp / 4)), arm=arm, block=sh.get('block', 0), exp=100 * (L * L - (L - 1) ** 2) * 1.15 if L > 1 else 115)
 def monsters():
     out = []
-    for src, t in [('world', rd(D + 'area_ents/elderfen/monsters.ent'))] + [(m, rd(D + f'maps/{m}.bsp')) for m in ('mines', 'crypt', 'tomb')]:
+    for src, t in [('world', rd(D + 'area_ents/elderfen/monsters.ent'))] + [(m, rd(D + f'maps/{m}.bsp')) for m in ('mines', 'crypt', 'tomb', 'forge')]:
         for b in re.findall(r'\{[^{}]*monster_id[^{}]*\}', t):
             k = dict(re.findall(r'"?(\w+)"?[ \t]+"([^"]*)"', b))
             if 'max_health' in k and not k.get('summoned'): out.append((src, k['monster_id'], k))

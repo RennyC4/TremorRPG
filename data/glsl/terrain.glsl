@@ -125,6 +125,19 @@ float vnoise(vec2 p)
 	return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x), mix(vhash(i + vec2(0.0, 1.0)), vhash(i + 1.0), f.x), f.y);
 }
 
+// The Cinder Reach (x: ash) and the Greymoor (y: bleak moor), 2026-12-27: how much of each at a world position. The rectangles are the ones of
+// CoordZone_At (server/sv_triggers.qc) with ragged edges. The same function is in tremor_grass.glsl.
+float landbox(vec2 q, vec2 c, vec2 h) { vec2 d = abs(q - c) - h; return 1.0 - smoothstep(-700.0, 350.0, max(d.x, d.y)); }
+vec2 lands(vec2 p)
+{
+	if (p.y > 17000.0 ? (p.y > 30000.0 || p.x < -6500.0 || p.x > 9500.0) : (p.y > -13500.0 || p.x < 2000.0 || p.x > 15500.0 || p.y < -27500.0))
+		return vec2(0.0);
+	vec2 q = p + (vec2(vnoise(p / 760.0), vnoise(p / 760.0 + 17.3)) - 0.5) * 1500.0;
+	if (p.y > 0.0)
+		return vec2(0.0, landbox(q, vec2(1450.0, 23600.0), vec2(6150.0, 4800.0)));
+	return vec2(max(landbox(q, vec2(7750.0, -18600.0), vec2(2250.0, 3300.0)), landbox(q, vec2(8650.0, -23000.0), vec2(4900.0, 2900.0))), 0.0);
+}
+
 #if __VERSION__ >= 130
 	#define GTEX(s, uv, k) textureGrad(s, (uv) * (k), dpx * (k), dpy * (k))
 #else
@@ -190,6 +203,27 @@ void main (void)
 
 	float drift = vnoise(wpos.xy / 1900.0) * 0.6 + vnoise(wpos.xy / 430.0) * 0.4;
 	r.rgb *= 0.86 + 0.28 * drift;
+	vec2 land = lands(wpos.xy) * (1.0 - under);
+	float heat = 0.0;
+	if (land.x > 0.0)
+	{	// ash: grey and dark, with glowing cracks where the ground is hottest
+		float g = dot(r.rgb, vec3(0.32, 0.48, 0.20));
+		float soot = vnoise(wpos.xy / 210.0) * 0.6 + vnoise(wpos.xy / 47.0) * 0.4;
+		r.rgb = mix(r.rgb, g * mix(vec3(0.44, 0.40, 0.40), vec3(0.98, 0.93, 0.90), soot), land.x * 0.92);
+		if (vdist < 2600.0)
+		{
+			float vein = abs(vnoise(wpos.xy / 120.0 + vnoise(wpos.xy / 39.0) * 0.9) - 0.5);
+			heat = smoothstep(0.034, 0.006, vein) * smoothstep(0.60, 0.74, vnoise(wpos.xy / 640.0 + 40.0)) * land.x * axw.z * smoothstep(2600.0, 1400.0, vdist);
+			r.rgb *= 1.0 - 0.7 * heat;
+		}
+	}
+	if (land.y > 0.0)
+	{	// moor: the green washed out, heather in patches
+		float g = dot(r.rgb, vec3(0.32, 0.48, 0.20));
+		r.rgb = mix(r.rgb, g * vec3(0.95, 0.90, 0.80), land.y * 0.58);
+		float heather = smoothstep(0.50, 0.78, vnoise(wpos.xy / 330.0) * 0.7 + vnoise(wpos.xy / 61.0) * 0.3) * axw.z;
+		r.rgb = mix(r.rgb, g * vec3(1.02, 0.66, 0.86), land.y * heather * 0.55);
+	}
 	r *= vc;
 
 #ifdef RTLIGHT
@@ -215,6 +249,7 @@ void main (void)
 	float sun = clamp(1.0 + 0.85 * cvar_tremor_terrain_relief * (dot(n, cvar_tremor_water_sun) - cvar_tremor_water_sun.z), 0.38, 1.6);
 	r.rgb *= mix(sun, 1.0, under) * mix(1.0, cvar_tremor_terrain_caves, under);
 	r *= e_lmscale*vec4(m.aaa,1.0);
+	r.rgb += vec3(1.0, 0.30, 0.05) * heat * 0.9;
 	gl_FragColor = fog4(r);
 #endif
 }

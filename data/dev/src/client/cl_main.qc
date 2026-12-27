@@ -370,6 +370,8 @@ void() CSQC_Precache =
 	precache_model("models/cape_frostweave.glb");
 	precache_model("models/cape_gravelord.glb");
 	precache_model("models/cape_sunfire.glb");
+	precache_model("models/cape_raven.glb");
+	precache_model("models/cape_titan.glb");
 
 	precache_sound ("ambience/fountain.wav");
 	precache_sound("bonfire1.wav");

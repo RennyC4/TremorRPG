@@ -22,3 +22,5 @@ if __name__ == "__main__":
         whip(p(f"item_{t}whip"), c, m); maul(p(f"item_{t}maul"), c, m, g); kite(p(f"item_{t}shield"), c, m, g)
     K.jewel_ring(p("item_tidebellring"), (150, 160, 120, 255), (40, 220, 190, 255), "round"); K.jewel_ring(p("item_sunlesssignet"), (232, 172, 66, 255), (52, 34, 48, 255), "square", True)
     K.jewel_neck(p("item_abbotrosary"), (120, 96, 66, 255), "bones", (90, 200, 180, 255)); K.jewel_neck(p("item_eyeofazhar"), (236, 180, 70, 255), "round", (255, 84, 30, 255))
+    K.jewel_ring(p("item_barrowseal"), (120, 128, 140, 255), (120, 190, 255, 255), "square", True); K.jewel_ring(p("item_embergripring"), (74, 66, 72, 255), (255, 110, 30, 255), "round")
+    K.jewel_neck(p("item_kragtooth"), (112, 90, 66, 255), "bones", (226, 214, 180, 255)); K.jewel_neck(p("item_heartoftheforge"), (190, 106, 60, 255), "round", (255, 96, 20, 255))

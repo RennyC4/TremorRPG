@@ -155,6 +155,7 @@ string(string itemname, float female) Helmet_GearModel =
 };
 
 string(entity e) Whip_Model; // cl_whip.qc
+float(entity e, float fresh) Whip_Clip;
 void() Whip_Precache;
 
 // Tier swords, daggers, shields, bows: <kind>_<tier>.glb (dev/tools/tiers/make_weapons.py), else the base model
@@ -305,6 +306,10 @@ string(string capename) Cape_Model =
 		return "models/cape_gravelord.glb";
 	if (capename == "Sunfire Cape")
 		return "models/cape_sunfire.glb";
+	if (capename == "Raven Cape")
+		return "models/cape_raven.glb";
+	if (capename == "Titanforged Cape")
+		return "models/cape_titan.glb";
 	return "";
 };
 

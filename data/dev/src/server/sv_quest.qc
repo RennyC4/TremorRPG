@@ -21,7 +21,7 @@ float(string filename) SaveFile_CommitFile; // sv_saveload.qc, compiled after th
 #define QUEST_COMPLETE  3
 #define QUEST_TURNEDIN  4
 
-#define MAX_QUESTS 64
+#define MAX_QUESTS 96
 #define MAX_QUEST_OBJECTIVES 8
 
 //
@@ -60,20 +60,20 @@ entity quest_list;
 .float player_quest_count;
 .float quest_next_action; // flood limit for the quest events (accept / turn-in / preview / description / abandon)
 
-.string player_quest_id[64];
-.float player_quest_status[64];
-.float player_quest_completions[64]; // times turned in, so repeatable quests still count as done while being repeated
+.string player_quest_id[96];
+.float player_quest_status[96];
+.float player_quest_completions[96]; // times turned in, so repeatable quests still count as done while being repeated
 // Real time (UTC) of the last turn-in, for quest cooldowns. Kept as day + second of day because a single
 // float can't hold a unix timestamp exactly (24 bit mantissa).
-.float player_quest_done_day[64];
-.float player_quest_done_sec[64];
+.float player_quest_done_day[96];
+.float player_quest_done_sec[96];
 .float quest_marker_refresh; // server time to resend NPC markers (a quest cooldown ran out), 0 = none
-.float player_quest_objective_progress[512];
+.float player_quest_objective_progress[768];
 
 //
 // Legacy single progress (can remove later)
 //
-.float player_quest_progress[64];
+.float player_quest_progress[96];
 
 //
 // Quest objectives
@@ -1177,7 +1177,7 @@ void(entity player, string id) Quest_Unlock =
 	// Quest limit
 	//
 
-	if (player.player_quest_count >= 64)
+	if (player.player_quest_count >= MAX_QUESTS)
 	{
 		dprint("^1Quest_Unlock: Quest limit reached\n");
 		return;
@@ -1891,7 +1891,7 @@ void(entity player) Quest_LoadPlayer =
 	// Zero all stored objective progress first: only the values present in the file
 	// are overwritten below, so without this a save listing fewer values than a
 	// previous session's quest at the same slot would leave stale progress behind.
-	for (i = 0; i < 512; i++)
+	for (i = 0; i < MAX_QUESTS * MAX_QUEST_OBJECTIVES; i++)
 		player.player_quest_objective_progress[i] = 0;
 
 	while ((line = fgets(f)))
@@ -1982,14 +1982,14 @@ void(entity player) Quest_LoadPlayer =
 		// Quest limit
 		//
 
-		if (player.player_quest_count >= 64)
+		if (player.player_quest_count >= MAX_QUESTS)
 		{
 			dprint("^1Quest_LoadPlayer: Quest limit reached\n");
 			break;
 		}
 
 		//
-		// Duplicate id: the same quest must not occupy two of the 64 slots
+		// Duplicate id: the same quest must not occupy two of the MAX_QUESTS slots
 		//
 
 		if (Quest_PlayerHas(player, id) >= 0)

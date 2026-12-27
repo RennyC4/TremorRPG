@@ -1,0 +1,11 @@
+price=6600
+name=Krag Tooth
+armor=0
+required_level=50
+description=^2Krag Tooth^7
+description=It took two men to carry it down the mountain.
+description=
+description=^5+9% Ranged Damage^7
+description=^5+4% Less Damage Taken^7
+description=
+description=^6Required Level:^7 50

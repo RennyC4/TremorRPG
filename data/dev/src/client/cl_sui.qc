@@ -49,7 +49,12 @@ float(string id, vector pos, vector size, string text, string label) my_button =
 	}
 
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
-	sui_text([0, 0], MENU_TEXT_SMALL, text, MENU_TEXT_1, 1, 0);	
+	// a label wider than the button (long quest names) is drawn smaller instead of running out over the sides
+	vector textsize = MENU_TEXT_SMALL;
+	float textwidth = stringwidth(text, TRUE, textsize);
+	if (textwidth > size_x - 6)
+		textsize *= max(0.6, (size_x - 6) / textwidth);
+	sui_text([0, 0], textsize, text, MENU_TEXT_1, 1, 0);
 	sui_action_element([0, 0], size, id, sui_noop);
 	sui_pop_frame();
 	

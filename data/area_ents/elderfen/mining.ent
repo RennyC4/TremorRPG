@@ -953,3 +953,152 @@ origin "20913 -12760 34"
 "classname" "misc_ore_copper"
 "origin" "-4826 6236 142"
 }
+
+// >>>> high_lands.py (2026-12-27): made by dev/tools/terrain/high_lands.py, run it again instead of editing here
+// ---- the Greymoor, levels 41 - 49
+{
+classname "misc_ore_copper"
+origin "3176 22288 575"
+angles "0 143 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "781 23296 388"
+angles "0 193 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "-1347 26847 454"
+angles "0 253 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "-1975 25171 561"
+angles "0 219 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "795 26401 161"
+angles "0 335 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "5909 26309 2930"
+angles "0 183 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "1445 21479 228"
+angles "0 241 0"
+level "3"
+}
+{
+classname "misc_ore_copper"
+origin "-1109 22530 307"
+angles "0 264 0"
+level "3"
+}
+// ---- the Cinder Reach, levels 50 - 58, and the way into the Titan's Forge
+{
+classname "misc_ore_copper"
+origin "4071 -21451 65"
+angles "0 96 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "10121 -23263 251"
+angles "0 254 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "6440 -19052 279"
+angles "0 78 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "7880 -23492 160"
+angles "0 158 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "7161 -21362 71"
+angles "0 127 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "12065 -25287 128"
+angles "0 196 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "6345 -22762 200"
+angles "0 183 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "5672 -18017 240"
+angles "0 70 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "6804 -15923 228"
+angles "0 25 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "7925 -22211 162"
+angles "0 91 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "8117 -19587 69"
+angles "0 306 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "4719 -21065 54"
+angles "0 177 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "6293 -17090 188"
+angles "0 31 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "10044 -24735 89"
+angles "0 95 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "8144 -16058 150"
+angles "0 121 0"
+level "5"
+}
+{
+classname "misc_ore_copper"
+origin "7097 -20396 83"
+angles "0 5 0"
+level "5"
+}
+// <<<< high_lands.py

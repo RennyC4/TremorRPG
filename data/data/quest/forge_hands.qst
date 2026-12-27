@@ -1,0 +1,22 @@
+id=forge_hands
+name=Idle Hands
+
+description=A forge that size never stays cold for long. As long as there are smiths at the anvils and thralls at the fires, Keldran will pay you to make sure there are fewer.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=kill,forge_smith,6,Defeat 6 Emberhand Smiths
+objective=kill,forge_thrall,6,Destroy 6 Ashen Thralls
+
+repeatable=1
+cooldown=3600
+level=52
+requires=forge_titan
+
+reward_exp=6500
+reward_gold=2800
+reward_item=
+reward_item_count=0

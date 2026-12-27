@@ -768,7 +768,7 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves" || itemname == "Titan Greaves" || itemname == "Aether Greaves")
 		return EQUIP_GREAVES;
 
-	if (itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape")
+	if (itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Raven Cape" || itemname == "Titanforged Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape")
 		return EQUIP_CAPE;
 
 	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots" || itemname == "Titan Boots" || itemname == "Aether Boots")
@@ -781,10 +781,10 @@ float(string itemname) Item_EquipSlot =
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
-	if (itemname == "Wedding Band" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet" || itemname == "Tidebell Ring" || itemname == "Sunless Signet")
+	if (itemname == "Wedding Band" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet" || itemname == "Tidebell Ring" || itemname == "Sunless Signet" || itemname == "Barrow Seal" || itemname == "Embergrip Ring")
 		return EQUIP_RING1;
 
-	if (itemname == "Angler Charm" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet" || itemname == "Abbot Rosary" || itemname == "Eye of Azhar")
+	if (itemname == "Angler Charm" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet" || itemname == "Abbot Rosary" || itemname == "Eye of Azhar" || itemname == "Krag Tooth" || itemname == "Heart of the Forge")
 		return EQUIP_NECKLACE;
 
 	return EQUIP_NONE;
@@ -917,6 +917,30 @@ float(string itemname, float effect) Jewel_Effect =
 	{
 		if (effect == JEWEL_SPELL) return 9;
 		if (effect == JEWEL_DEFENSE) return 4;
+		return 0;
+	}
+	if (itemname == "Barrow Seal")
+	{
+		if (effect == JEWEL_RANGED) return 9;
+		if (effect == JEWEL_HEALTH) return 20;
+		return 0;
+	}
+	if (itemname == "Embergrip Ring")
+	{
+		if (effect == JEWEL_MELEE) return 9;
+		if (effect == JEWEL_HEALTH) return 20;
+		return 0;
+	}
+	if (itemname == "Krag Tooth")
+	{
+		if (effect == JEWEL_RANGED) return 9;
+		if (effect == JEWEL_DEFENSE) return 4;
+		return 0;
+	}
+	if (itemname == "Heart of the Forge")
+	{
+		if (effect == JEWEL_MELEE) return 9;
+		if (effect == JEWEL_DEFENSE) return 5;
 		return 0;
 	}
 	if (itemname == "Captain Signet")

@@ -1,0 +1,22 @@
+id=forge_wardens
+name=The Whip and the Brood
+
+description=Drath finds a new whip and the Slagmother lays new eggs. Keldran pays a bounty once a day for the pair of them, in black iron.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=kill,forge_drath,1,Defeat Overseer Drath
+objective=kill,forge_mother,1,Kill the Slagmother
+
+repeatable=1
+cooldown=72000
+level=54
+requires=forge_titan
+
+reward_exp=9000
+reward_gold=4000
+reward_item=Titan Ore
+reward_item_count=2

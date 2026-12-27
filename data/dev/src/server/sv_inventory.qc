@@ -918,6 +918,15 @@ void(entity targ, entity client) SendNPCInventory =
 	multicast(self.origin, MULTICAST_ONE_R);
 };
 
+// How many of a pile of loot this player can take: potions up to what they can carry, anything else all of it.
+// (Until 2026-12-27 a pile bigger than the room left was refused whole, so the 3-5 potions of a boss could never be picked up.)
+float(entity player, string item, float amount) Loot_Fits =
+{
+	if (item != "Health Potion" && item != "Mana Potion")
+		return amount;
+	return bound(0, Potion_Cap(player.potion_shards) - GetItemCount(player, item), amount);
+};
+
 void() Item_Touch =
 {
     if (other.classname != "player" || !other.loggedin)
@@ -949,27 +958,23 @@ void() Item_Touch =
 				if (amount <= 0)
 					amount = 1;
 
-				// Same 2-potion cap as the ground-pickup path below: a chest
-				// must not stack Health/Mana Potions past 2. The refused
-				// potions stay in the chest (this loot entity is left in
-				// place), like a refused ground pickup stays on the ground.
-				// No live loot table contains potions today; this is latent.
-				float can_take = TRUE;
-				if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
+				// Potions: only as many as fit, the rest stays in the chest
+				float fits = Loot_Fits(other, e.netname, amount);
+				if (fits > 0)
 				{
-					if (GetItemCount(other, e.netname) + amount > Potion_Cap(other.potion_shards))
-						can_take = FALSE;
-				}
-
-				if (can_take)
-				{
-					if (AddToInventory(other, e.netname, amount))
+					if (AddToInventory(other, e.netname, fits))
 					{
-						string eventlog_print = strcat("Acquired ", ftos(amount), " ", e.netname, "\n");
+						string eventlog_print = strcat("Acquired ", ftos(fits), " ", e.netname, "\n");
 						EventLog(other, eventlog_print);
 						sound(other, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
 						Save_MarkInventory(other); // written within SAVE_DEFER_TIME, see sv_customdefs.qc
-						remove(e);
+						if (fits < amount)
+						{
+							e.loot_amount = amount - fits;
+							all_collected = FALSE;
+						}
+						else
+							remove(e);
 					}
 					else
 					{
@@ -979,7 +984,7 @@ void() Item_Touch =
 				}
 				else
 				{
-					sprint(other, PRINT_HIGH, "Can only hold 2 ", e.netname, "s\n");
+					sprint(other, PRINT_HIGH, sprintf("You can only hold %g %ss.\n", Potion_Cap(other.potion_shards), e.netname));
 					all_collected = FALSE;
 				}
 			}

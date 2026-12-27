@@ -1,0 +1,9 @@
+price=5200
+name=Raven Cape
+armor=12
+required_level=44
+description=^2Raven Cape^7
+description=No two feathers from the same bird.
+description=^5Armor Power:^7 12
+description=
+description=^6Required Level:^7 44

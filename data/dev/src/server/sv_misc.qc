@@ -739,23 +739,23 @@ float(entity chest, entity player) Chest_Collect =
 		if (e.owner == chest)
 		{
 			float amount = e.loot_amount;
-			float can_take = TRUE;
 			if (amount <= 0)
 				amount = 1;
-			// same 2-potion carry cap as monster loot chests (Item_Touch)
-			if (!strcmp(e.netname, "Health Potion") || !strcmp(e.netname, "Mana Potion"))
+			float fits = Loot_Fits(player, e.netname, amount); // potions: only as many as fit, the rest stays (sv_inventory.qc)
+			if (fits > 0)
 			{
-				if (GetItemCount(player, e.netname) + amount > Potion_Cap(player.potion_shards))
-					can_take = FALSE;
-			}
-			if (can_take)
-			{
-				if (AddToInventory(player, e.netname, amount))
+				if (AddToInventory(player, e.netname, fits))
 				{
-					EventLog(player, strcat("Acquired ", ftos(amount), " ", e.netname, "\n"));
+					EventLog(player, strcat("Acquired ", ftos(fits), " ", e.netname, "\n"));
 					sound(player, CHAN_AUTO, "item/get.wav", 1, ATTN_NORM);
 					Save_MarkInventory(player);
-					remove(e);
+					if (fits < amount)
+					{
+						e.loot_amount = amount - fits;
+						all_collected = FALSE;
+					}
+					else
+						remove(e);
 				}
 				else
 				{
@@ -765,7 +765,7 @@ float(entity chest, entity player) Chest_Collect =
 			}
 			else
 			{
-				sprint(player, PRINT_HIGH, "Can only hold 2 ", e.netname, "s\n");
+				sprint(player, PRINT_HIGH, sprintf("You can only hold %g %ss.\n", Potion_Cap(player.potion_shards), e.netname));
 				all_collected = FALSE;
 			}
 		}

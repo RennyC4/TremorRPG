@@ -1,0 +1,21 @@
+id=moor_road
+name=Smoke on the Greymoor
+
+description=Past the lake, north of the old road's last bonfire, the hills open into the Greymoor. Nobody has farmed it in a hundred years, and now there are fires on it every night. Sarzac wants someone strong enough to walk out there and look.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=visit,the greymoor,1,Reach the Greymoor
+
+repeatable=0
+level=40
+
+reward_exp=3500
+reward_gold=1400
+reward_item=
+reward_item_count=0
+
+next=moor_howlers

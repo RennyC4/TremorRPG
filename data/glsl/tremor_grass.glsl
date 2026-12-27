@@ -125,6 +125,7 @@
 varying vec2 tc;
 varying vec4 gdata;		// x = 0 at a blade's foot .. 1 at its tip, y = ground light, z = grass2 share, w = random
 varying float gdry;		// 0 = fresh .. 1 = dry (patches + per tuft)
+varying vec2 gland;		// x = ash of the Cinder Reach, y = the Greymoor
 varying vec3 glamp;		// light from the lamps nearby
 #ifdef RTLIGHT
 	varying vec3 lightvector;
@@ -246,6 +247,18 @@ float grass_noise(vec2 p)
 	float c = grass_hash(i + vec2(0.0, 1.0));
 	float d = grass_hash(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+// The Cinder Reach (x: ash) and the Greymoor (y: bleak moor), 2026-12-27: how much of each at a world position. The rectangles are the ones of
+// CoordZone_At (server/sv_triggers.qc) with ragged edges. The same function is in terrain.glsl.
+float landbox(vec2 q, vec2 c, vec2 h) { vec2 d = abs(q - c) - h; return 1.0 - smoothstep(-700.0, 350.0, max(d.x, d.y)); }
+vec2 lands(vec2 p)
+{
+	if (p.y > 17000.0 ? (p.y > 30000.0 || p.x < -6500.0 || p.x > 9500.0) : (p.y > -13500.0 || p.x < 2000.0 || p.x > 15500.0 || p.y < -27500.0))
+		return vec2(0.0);
+	vec2 q = p + (vec2(grass_noise(p / 760.0), grass_noise(p / 760.0 + 17.3)) - 0.5) * 1500.0;
+	if (p.y > 0.0)
+		return vec2(0.0, landbox(q, vec2(1450.0, 23600.0), vec2(6150.0, 4800.0)));
+	return vec2(max(landbox(q, vec2(7750.0, -18600.0), vec2(2250.0, 3300.0)), landbox(q, vec2(8650.0, -23000.0), vec2(4900.0, 2900.0))), 0.0);
 }
 
 // 1 for the tufts the far ring also has (every other row and column of the tile: FAR_EVERY in grass_assets.py),
@@ -474,7 +487,8 @@ void main ()
 	float growxy = mix(1.0, GRASS_LODGROW_XY, lod * lodkeep);
 	float growz = mix(1.0, GRASS_LODGROW_Z, lod * lodkeep);
 
-	float amount = m.r * (0.75 + 0.5 * patches);			// thinner and thicker patches
+	gland = lands(aw);
+	float amount = m.r * (0.75 + 0.5 * patches) * (1.0 - 0.80 * gland.x);			// thinner and thicker patches, hardly any in the ash
 	float keep = clamp(cvar_tremor_grass_density, 0.0, 1.0) * smoothstep(0.15, 0.45, amount);	// half-grass ground still gets grass
 	float scale = fade * lodshrink * mix(0.65, 1.35, r2) * mix(0.6, 1.0, smoothstep(0.2, 0.6, amount)) * mix(0.8, 1.15, patches);
 
@@ -566,6 +580,9 @@ void main ()
 	col *= 2.0 * mix(0.85, 1.12, gdata.w);	// the texture is about half brightness; a little variety per tuft
 	col *= mix(0.55, 1.0, gdata.x);			// darker down in the grass
 	col *= mix(vec3(1.0), GRASS_DRY_TINT, gdry * GRASS_DRYNESS);	// drier patches
+	float glum = dot(col, vec3(0.32, 0.48, 0.20));
+	col = mix(col, glum * vec3(0.82, 0.70, 0.62), gland.x * 0.85);
+	col = mix(col, glum * mix(vec3(1.04, 0.96, 0.74), vec3(1.10, 0.62, 0.92), step(0.72, gdata.w) * gdata.x), gland.y * 0.62);	// moor grass, every fourth tuft heather
 
 	#ifdef RTLIGHT
 		// the same lighting the terrain gets from dynamic lights (terrain.glsl): distance falloff, an upward normal

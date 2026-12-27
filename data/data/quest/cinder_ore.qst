@@ -1,0 +1,20 @@
+id=cinder_ore
+name=Black Iron
+
+description=What you brought back on your boots is Titan Ore. Keldran had only read about it. He wants 5 veins of it worked, and he will share what he makes of the first one. I'll need Mining 200 to break it.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=mine,titan ore,5,Mine 5 veins of Titan Ore
+
+repeatable=0
+level=50
+requires=cinder_road
+
+reward_exp=9000
+reward_gold=3500
+reward_item=Titan Gloves
+reward_item_count=1

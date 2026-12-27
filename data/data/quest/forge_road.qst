@@ -1,0 +1,22 @@
+id=forge_road
+name=The Door in the Mountain
+
+description=The wind, the ore and the burning stones all come from the same door: an iron gate in the west face of the Titan Spine, with two giants beside it. The books call it the Titan's Forge. Follow the signs through the Cinder Reach and set foot in it, then tell Keldran whether the fires are lit.
+
+giver=Keldran
+turnin=Keldran
+
+zone=elderfen
+
+objective=visit,the titan's forge,1,Enter the Titan's Forge
+
+repeatable=0
+level=50
+requires=cinder_road
+
+reward_exp=5000
+reward_gold=2500
+reward_item=Health Potion
+reward_item_count=2
+
+next=forge_titan

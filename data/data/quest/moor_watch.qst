@@ -1,0 +1,22 @@
+id=moor_watch
+name=Quiet Nights
+
+description=Every barrow has a second door and every pack has another litter. Erik pays for quiet nights on the Greymoor, as often as you like.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,moor_wight,6,Destroy 6 Barrow Wights
+objective=kill,moor_wolf,6,Slay 6 Moor Howlers
+
+repeatable=1
+cooldown=3600
+level=44
+requires=moor_wights
+
+reward_exp=4500
+reward_gold=1700
+reward_item=
+reward_item_count=0

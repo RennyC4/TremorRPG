@@ -196,6 +196,7 @@ def wad(names,path):
                 if im is None and os.path.exists(D+n+e): im=Image.open(D+n+e)
         if n in('skip','trigger','origin','clip') : im=Image.new('RGB',(64,64),(200,0,200))
         if n.startswith('*'): im=Image.new('RGB',(64,64),(40,70,90))
+        if n in('*lava_forge','tr_lavafall'): im=Image.new('RGB',(64,64),(200,70,16)) # drawn by glsl/tremor_lava.glsl
         if im is None: raise SystemExit('no texture '+n)
         S=64 if min(im.size)==64 else TS; A=None
         if im.mode=='RGBA' and n[0]=='{': im=im.resize((S,S),Image.LANCZOS); A=im.split()[3]

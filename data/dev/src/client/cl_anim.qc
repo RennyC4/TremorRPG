@@ -134,7 +134,7 @@ float(entity e, float newframe, float oldframe) Anim_FadeLength =
 		return 0;
 
 	// Attacks: short, so the swing reads instantly
-	if (newname == "Punch" || newname == "Slash" || newname == "Stab" || newname == "Smash" ||
+	if (newname == "Punch" || newname == "Slash" || newname == "Stab" || newname == "Smash" || newname == "Whip" || newname == "WhipSide" ||
 		newname == "Archery" || newname == "AirMelee" || newname == "StepCounter" || newname == "Bash" ||
 		newname == "FishingCast")
 		return 0.08 * scale;
@@ -495,7 +495,7 @@ float(entity e) Anim_ClipClass =
 	if (n == "Idle" || n == "CrouchIdle" || n == "BlockIdle" || n == "Run" || n == "StrafeLeft" ||
 		n == "StrafeRight" || n == "Backpedal" || n == "CrouchWalk" || n == "BlockWalk")
 		c = ACLS_LOCO;
-	else if (n == "Punch" || n == "Slash" || n == "Stab" || n == "Smash" || n == "Archery" ||
+	else if (n == "Punch" || n == "Slash" || n == "Stab" || n == "Smash" || n == "Whip" || n == "WhipSide" || n == "Archery" ||
 		n == "Casting" || n == "CastArea" || n == "CastTarget" || n == "CastSelf" || n == "Drink" ||
 		n == "Block")
 		c = ACLS_UPPER;
@@ -790,7 +790,7 @@ void(entity e, float w) Anim_UpperTwist =
 	n = frametoname(ue.modelindex, ue.frame);
 	if (n == "Archery")
 		mode = 0;
-	else if (n == "Punch" || n == "Slash" || n == "Stab" || n == "Smash")
+	else if (n == "Punch" || n == "Slash" || n == "Stab" || n == "Smash" || n == "Whip" || n == "WhipSide")
 		mode = 1;
 	else
 		mode = 2;

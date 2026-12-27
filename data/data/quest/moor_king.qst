@@ -1,0 +1,20 @@
+id=moor_king
+name=The King Under the Hill
+
+description=The wights are only the household. Hrodvar the Barrow King ruled the Greymoor before there were towns, and he stands at the mouth of his own barrow now, near the old stone circle, with a crown of antlers and a very long memory. End his reign.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,moor_king,1,Defeat Hrodvar the Barrow King
+
+repeatable=0
+level=46
+requires=moor_wights
+
+reward_exp=13500
+reward_gold=7500
+reward_item=Barrow Seal
+reward_item_count=1

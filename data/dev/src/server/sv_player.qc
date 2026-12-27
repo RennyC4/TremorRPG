@@ -1324,10 +1324,28 @@ void() FallDamage_Update =
     self.was_onground = grounded;
 };
 
+// Lava (the Titan's Forge): burns away a part of your health twice a second for as long as you are in it, more the deeper you are,
+// and leaves you on fire. A slip costs a third of your health, falling in and staying there kills in five seconds.
+void(entity targ) Bonfire_Ignite; // sv_npc.qc
+.float lava_finished;
+void() Lava_Burn =
+{
+	if (self.waterlevel < 1 || self.watertype != CONTENT_LAVA || self.lava_finished > time)
+		return;
+	if (self.health <= 0 || self.deadflag != DEAD_NO || (self.flags & FL_GODMODE) || self.godmode_finished > time)
+		return;
+	self.lava_finished = time + 0.5;
+	sound(self, CHAN_BODY, "magic/fireball_explode.wav", 0.5, ATTN_NORM);
+	Bonfire_Ignite(self);
+	DoDamage(self, world, ceil(self.max_health * (0.05 + 0.03 * self.waterlevel)), TRUE);
+};
+
 .float swim_stamina_finished;
 .float drowning_finished;
 void() WaterUpdate =
 {
+	Lava_Burn();
+
 	// The underwater sound loop is played by the client now (Player_UnderwaterSound, cl_player.qc).
 	// It used to be stuffcmd "play"/"stopsound" from here, but FTE's stopsound command stops EVERY
 	// sound (it ignores the name), so coming up for air killed the music.

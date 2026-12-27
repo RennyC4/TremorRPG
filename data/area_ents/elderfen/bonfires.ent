@@ -102,3 +102,12 @@ angles "0 0 0"
 "origin" "-3156 21144 303"
 "angles" "0 0 0"
 }
+
+// >>>> high_lands.py (2026-12-27): made by dev/tools/terrain/high_lands.py, run it again instead of editing here
+// ---- the Cinder Reach, levels 50 - 58, and the way into the Titan's Forge
+{
+classname "set_bonfire"
+origin "7640 -20324 76"
+angles "0 0 0"
+}
+// <<<< high_lands.py

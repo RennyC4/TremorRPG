@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The capes past the Tattered Cape. Same mesh layout, cloth bones and weights as cape0.glb (make_cloth.py), so
 cl_cloth.qc simulates them unchanged; each has its own texture, cut and hem.
-Run: python3 make_capes.py <models dir (has player_m.glb)> <icons dir>     (needs numpy, Pillow)"""
+Run: python3 make_capes.py <models dir (has player_m.glb)> <icons dir> [cape ...]     (needs numpy, Pillow)"""
 import math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -247,9 +247,46 @@ def sunfire():
     hem = hem_line(lambda u: 1020 - 78 * abs(math.sin((u + 1) * math.pi * 2.5)) ** 1.5 - 26 * abs(u) ** 4, 257)
     return finish(col, hem, border=[((246, 200, 96), 0, 13)])
 
+def raven():
+    """rows of raven feathers over grey wool (the Greymoor)"""
+    rng = np.random.default_rng(9)
+    col = cloth(rng, (60, 64, 74), (22, 24, 32), .14)
+    im = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).resize((W * 2, H * 2)); d = ImageDraw.Draw(im)
+    for row in range(17, -1, -1):                               # from the hem up, so each row lies over the one below it
+        y = 30 + row * 56; n = 9 + row % 2
+        for k in range(n):
+            x = (k + (.5 if row % 2 else 0)) * W / 9 + rng.uniform(-5, 5); l = 128 + rng.uniform(-10, 16); w = 34 * ASPECT; b = rng.uniform(.7, 1.25)
+            c = np.array((26, 28, 40)) * b if rng.random() < .88 else np.array((92, 98, 108)) * b
+            q = lambda s_, t: (2 * (x + s_ * w * math.sin(math.pi * min(1, t * .62 + .16)) ** .8 * (1 - t ** 6)), 2 * (y + l * t))
+            L = [q(-1, t) for t in np.linspace(0, 1, 12)]; R = [q(1, t) for t in np.linspace(1, 0, 12)]
+            d.polygon(L + R, fill=tuple(int(v) for v in c), outline=(8, 8, 12)); d.polygon(L + [q(0, t) for t in np.linspace(1, 0, 12)], fill=tuple(int(min(255, v * 1.5 + 6)) for v in c)); d.line([q(0, 0), q(0, .97)], fill=(110, 116, 132), width=3)
+            for t in np.linspace(.25, .9, 6): d.line([q(0, t - .1), q(.92, t)], fill=(10, 10, 14), width=2)
+    col = np.asarray(im.resize((W, H), Image.LANCZOS), np.float32) * (.9 + .22 * noise(rng, 90, 120)[..., None])
+    col += np.array((14, 26, 60), np.float32) * np.clip(noise(rng, 60, 60)[..., None] - .5, 0, 1) * 1.6    # the blue sheen
+    f = np.abs(((np.arange(W) / W * 9) % 1) * 2 - 1)
+    return finish(col, 1018 - 74 * f ** 1.6, border=[((14, 14, 20), 0, 5)])
+
+def titan():
+    """black mail with a glowing anvil and seams of fire (the Titan's Forge)"""
+    rng = np.random.default_rng(10)
+    col = cloth(rng, (40, 37, 42), (24, 20, 22), .16)
+    r = 13.; ring = np.zeros((H, W), np.float32)                # rings of mail
+    for k in (0, 1):
+        yy = (YY / r + k * .5) % 1 - .5; xx = ((XX / (r * ASPECT)) + (np.floor(YY / r + k * .5) % 2) * .5) % 1 - .5; q = np.hypot(xx, yy); ring = np.maximum(ring, np.exp(-((q - .36) / .10) ** 2) * (1.15 - yy))
+    col = col * (.62 + .85 * ring[..., None])
+    n = noise(rng, 120, 170, 3); seam = np.clip(1 - np.abs(n - .5) * 34, 0, 1) * np.clip(VV * 1.7 - .55, 0, 1); glow = np.clip(1 - np.abs(n - .5) * 9, 0, 1) * np.clip(VV * 1.7 - .55, 0, 1)
+    col = col + np.array((150, 44, 8), np.float32) * (glow ** 2)[..., None] * .8; col = col * (1 - seam[..., None]) + np.array((255, 158, 54), np.float32) * seam[..., None]
+    a = Art(); cx, cy = W / 2, 380; X = lambda x, y: (cx + x * ASPECT, cy + y)
+    a.poly([X(-150, -62), X(-96, -74), X(118, -74), X(118, -26), X(70, -14), X(44, 30), X(60, 66), X(96, 78), X(96, 104), X(-84, 104), X(-84, 78), X(-46, 66), X(-30, 30), X(-60, -10), X(-104, -26)])
+    col = a.on(col, (206, 116, 62), shadow=.6)
+    b = Art(); [b.poly([X(-22 + q, -180 + abs(q) * .3), X(0 + q, -214 + abs(q) * .5), X(22 + q, -180 + abs(q) * .3), X(4 + q * .5, -100)]) for q in (-74, 0, 74)]
+    col = b.on(col, (255, 146, 44), shadow=.4)
+    return finish(col, hem_line(lambda u: 1016 - 60 * (abs(((u + 1) * 3.5) % 1 - .5) * 2) ** 1.0, 257), border=[((196, 108, 58), 0, 14), ((26, 22, 24), 14, 19)])
+
 CAPES = {'wool': (wool, 'WoolCape'), 'wolfpelt': (wolf, 'WolfPeltCape'), 'spidersilk': (spidersilk, 'SpidersilkCape'),
          'drowned': (drowned, 'DrownedCape'), 'knight': (knight, 'KnightCape'), 'frostweave': (frostweave, 'FrostweaveCape'),
-         'gravelord': (gravelord, 'GravelordCape'), 'sunfire': (sunfire, 'SunfireCape')}
+         'gravelord': (gravelord, 'GravelordCape'), 'sunfire': (sunfire, 'SunfireCape'),
+         'raven': (raven, 'RavenCape'), 'titan': (titan, 'TitanforgedCape')}
 
 def icon(tex, path):
     """The cape's own texture hung on the Tattered Cape icon's silhouette."""
@@ -280,6 +317,7 @@ def icon(tex, path):
 if __name__ == '__main__':
     models, icons = sys.argv[1], sys.argv[2]
     for key, (make, name) in CAPES.items():
+        if sys.argv[3:] and key not in sys.argv[3:]: continue
         tex = make()
         mc.build_cape(os.path.join(models, 'player_m.glb'), os.path.join(models, f'cape_{key}.glb'), tex=tex, name=name,
                       length=np.ones(mc.MESH_U))                 # the hem is cut by the texture's alpha

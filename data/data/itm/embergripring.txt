@@ -1,0 +1,11 @@
+price=6600
+name=Embergrip Ring
+armor=0
+required_level=50
+description=^2Embergrip Ring^7
+description=It tightens when a fight is near.
+description=
+description=^5+9% Melee Damage^7
+description=^5+20% Health Regeneration^7
+description=
+description=^6Required Level:^7 50
