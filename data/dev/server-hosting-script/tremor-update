@@ -38,12 +38,15 @@ rcon() {
     return 0
 }
 
-# Announce to players, retrying a few times. Returns nonzero (after
+# Announce to players, retrying a few times. ssv_all, because a plain
+# "say" only reaches clients of the gateway process, and with
+# +mapcluster every player is on a map node: it succeeded and nobody
+# ever saw it. Returns nonzero (after
 # logging) if every attempt fails; callers decide whether to proceed.
 announce() {
     local attempt
     for attempt in 1 2 3; do
-        if rcon say "$1"; then
+        if rcon ssv_all say "$1"; then
             return 0
         fi
         log "Announcement attempt $attempt failed, retrying..."
@@ -90,12 +93,22 @@ if ! runuser -u ubuntu -- git -C "$REPO" diff --quiet ||
     exit 1
 fi
 
+REWRITTEN=0
 log "Checking GitHub for updates..."
 runuser -u ubuntu -- git -C "$REPO" fetch origin "$BRANCH"
 
 if ! runuser -u ubuntu -- git -C "$REPO" merge-base --is-ancestor HEAD "origin/$BRANCH"; then
-    log "ERROR: Local repository cannot fast-forward to origin/main."
-    exit 1
+    # main was rewritten (force push) after this copy picked up the old
+    # commit. Follow it if our commit did come from origin/main; a commit
+    # made on this machine is left alone.
+    if runuser -u ubuntu -- git -C "$REPO" reflog show --format=%H "refs/remotes/origin/$BRANCH" 2>/dev/null |
+       grep -x "$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)" >/dev/null; then
+        REWRITTEN=1
+        log "WARNING: origin/main was rewritten. Moving this copy over to it."
+    else
+        log "ERROR: Local repository cannot fast-forward to origin/main."
+        exit 1
+    fi
 fi
 
 COUNT=$(runuser -u ubuntu -- git -C "$REPO" rev-list --count HEAD.."origin/$BRANCH")
@@ -124,7 +137,7 @@ elif ! runuser -u ubuntu -- git -C "$REPO" cat-file -e "${LAST_RESTART_COMMIT}^{
     LAST_RESTART_COMMIT=""
 fi
 
-if [[ "$COUNT" -eq 0 && "$REBOOT_DUE" -eq 0 && "$BACKLOG" -eq 0 ]]; then
+if [[ "$COUNT" -eq 0 && "$REBOOT_DUE" -eq 0 && "$BACKLOG" -eq 0 && "$REWRITTEN" -eq 0 ]]; then
     # Still check the backlog diff below if the running server is
     # behind HEAD (deployed earlier without a restart).
     if [[ "$LAST_RESTART_COMMIT" == "$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)" ]]; then
@@ -163,7 +176,11 @@ OLD_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
 }
 
 # Fast-forward repository.
-runuser -u ubuntu -- git -C "$REPO" merge --ff-only "origin/$BRANCH"
+if [[ "$REWRITTEN" -eq 1 ]]; then
+    runuser -u ubuntu -- git -C "$REPO" reset --keep "origin/$BRANCH"
+else
+    runuser -u ubuntu -- git -C "$REPO" merge --ff-only "origin/$BRANCH"
+fi
 
 NEW_COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse HEAD)
 COMMIT=$(runuser -u ubuntu -- git -C "$REPO" rev-parse --short=12 HEAD)
@@ -359,7 +376,7 @@ if [[ "$STOPPED" -eq 1 ]]; then
     fi
     ANNOUNCED=0
     for attempt in {1..30}; do
-        if rcon say "$BACK_ONLINE"; then
+        if rcon ssv_all say "$BACK_ONLINE"; then
             ANNOUNCED=1
             break
         fi
