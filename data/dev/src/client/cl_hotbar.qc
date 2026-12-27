@@ -381,6 +381,13 @@ void() Hotbar_Layout =
 	hotbar_top = hotbar_origin_y - UI(3); // the panel behind the slots
 };
 
+// Top of the bar for the current screen size, valid before the bar is drawn (quest tracker, cl_hud_quest.qc)
+float() Hotbar_LayoutTop =
+{
+	Hotbar_Layout();
+	return hotbar_top;
+};
+
 // =========================================================
 // DRAG AND DROP (cl_hud.qc InvDrag_*)
 // =========================================================

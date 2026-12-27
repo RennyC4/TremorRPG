@@ -535,84 +535,160 @@ void() QuestTracker_Update =
 //
 // Quest Tracker
 //
+// The panel ends above the chat box (and above the hotbar where that sits over the chat box).
+// When the quests don't all fit, whole quests are shown from quest_tracker_scroll on, with a
+// "+N more" line at the bottom. The mouse wheel over the panel scrolls it in cursor mode.
+//
 
-//
-// Quest Tracker
-//
+float() Hotbar_LayoutTop; // cl_hotbar.qc
+
+float quest_tracker_order[64]; // quest_log indices in display order: active first, then complete
+float quest_tracker_count;
+float quest_tracker_scroll;    // quests skipped at the top
+float quest_tracker_overflow;  // the last drawn panel didn't fit everything
+vector quest_tracker_pos;      // last drawn panel, for the mouse wheel
+vector quest_tracker_size;
+
+// Height of one quest: name, objectives, gap
+float(float q) QuestTracker_QuestHeight =
+{
+	float gap = UI(8);
+
+	if (quest_log[q].status == QUEST_COMPLETE)
+		gap = UI(4);
+
+	return UI(12) + UI(8) * quest_log[q].objective_count + gap;
+};
+
+// Append the visible quests with this status to the display order
+void(float status) QuestTracker_Collect =
+{
+	float i;
+
+	for (i = 0; i < quest_count; i++)
+	{
+		if (quest_log[i].status != status)
+			continue;
+		if (quest_tracker_alpha[i] <= 0)
+			continue;
+
+		quest_tracker_order[quest_tracker_count] = i;
+		quest_tracker_count++;
+	}
+};
+
+void(vector at, float q) QuestTracker_DrawQuest =
+{
+	float alpha = quest_tracker_alpha[q];
+	float complete = (quest_log[q].status == QUEST_COMPLETE);
+	float objective;
+	string color;
+	string line;
+
+	at_x += (1 - alpha) * UI(10); // slides in while fading
+
+	color = "^7";
+	if (complete)
+		color = "^2";
+
+	drawstring(at, strcat(color, quest_log[q].name), MENU_TEXT_SMALL, '1 1 1', alpha, 0);
+
+	at_x += UI(14);
+	at_y += UI(12);
+
+	for (objective = 0; objective < quest_log[q].objective_count; objective++)
+	{
+		if (complete)
+			line = strcat("^2", quest_log[q].objective_text[objective]);
+		else
+		{
+			color = "^3";
+
+			if (quest_log[q].objective_progress[objective] >= quest_log[q].objective_needed[objective])
+				color = "^2";
+
+			line = strcat(color, quest_log[q].objective_text[objective], " ", ftos(rint(quest_log[q].objective_progress[objective])), " / ", ftos(rint(quest_log[q].objective_needed[objective])));
+		}
+
+		drawstring(at, line, MENU_TEXT_SMALL, '1 1 1', alpha, 0);
+
+		at_y += UI(8);
+	}
+};
 
 void() Draw_QuestTracker =
 {
-	float quest_tracker_enabled = TRUE;
-
-	float quest_tracker_width = UI(180);
-	float quest_tracker_padding = UI(6);
+	float padding = UI(6);
+	float header_h = UI(22);
+	float footer_h = UI(14);
 
 	float i;
 	float y;
-	float visible;
-	float alpha;
-	float offset;
-	float objective;
+	float h;
+	float total;
+	float room;
+	float last_start;
+	float below;
 
 	vector pos;
 	vector size;
+	vector chat_pos;
 
-	string color;
-	string progress;
 	string collapse_text;
+	string more;
 
-	if (!quest_tracker_enabled)
+	quest_tracker_overflow = FALSE;
+	quest_tracker_count = 0;
+	QuestTracker_Collect(QUEST_ACTIVE);
+	QuestTracker_Collect(QUEST_COMPLETE);
+
+	if (!quest_tracker_count)
 		return;
 
 	//
-	// Count visible quests
+	// Panel size, limited to the space above the chat box
 	//
 
-	visible = 0;
-	for (i = 0; i < quest_count; i++)
+	size = [UI(180), UI(20), 0];
+	pos = [g_width - size_x - UI(8), UI(200), 0]; // below the System / PvP buttons (cl_hud.qc)
+
+	if (!quest_tracker_collapsed)
 	{
-		if (quest_tracker_alpha[i] > 0)
-			visible++;
-	}
+		chat_pos = ChatBox_Pos();
+		room = min(chat_pos_y, Hotbar_LayoutTop()) - UI(6) - pos_y;
 
-	if (!visible)
-		return;
+		total = header_h;
+		for (i = 0; i < quest_tracker_count; i++)
+			total += QuestTracker_QuestHeight(quest_tracker_order[i]);
 
-	//
-	// Dynamic panel size
-	//
-
-	size_x = quest_tracker_width;
-
-	if (quest_tracker_collapsed)
-		size_y = UI(20);
-	else
-	{
-		size_y = UI(22);
-
-		for (i = 0; i < quest_count; i++)
+		if (total > room)
 		{
-			if (quest_tracker_alpha[i] <= 0)
-				continue;
+			quest_tracker_overflow = TRUE;
+			total = room;
 
-			if (quest_log[i].status != QUEST_ACTIVE &&
-				quest_log[i].status != QUEST_COMPLETE)
-				continue;
+			// Furthest scroll: the first quest from which all the rest fit
+			h = header_h + footer_h;
+			last_start = quest_tracker_count;
+			for (i = quest_tracker_count - 1; i >= 0; i--)
+			{
+				h += QuestTracker_QuestHeight(quest_tracker_order[i]);
+				if (h > room)
+					break;
+				last_start = i;
+			}
+			if (last_start > quest_tracker_count - 1)
+				last_start = quest_tracker_count - 1;
 
-			size_y += UI(12);
-
-			for (objective = 0; objective < quest_log[i].objective_count; objective++)
-				size_y += UI(8);
-
-			size_y += UI(8);
+			quest_tracker_scroll = bound(0, quest_tracker_scroll, last_start);
 		}
+		else
+			quest_tracker_scroll = 0;
+
+		size_y = total;
 	}
 
-	pos_x = g_width - size_x - UI(8);
-	pos_y = UI(200); // below the System / PvP buttons (cl_hud.qc)
-
-	pos = [pos_x, pos_y, 0];
-	size = [size_x, size_y, 0];
+	quest_tracker_pos = pos;
+	quest_tracker_size = size;
 
 	//
 	// Background
@@ -624,7 +700,7 @@ void() Draw_QuestTracker =
 	// Header
 	//
 
-	drawstring(pos + [quest_tracker_padding, UI(8), 0], "^3Quests", MENU_TEXT_SMALL, '1 1 1', 1, 0);
+	drawstring(pos + [padding, UI(8), 0], "^3Quests", MENU_TEXT_SMALL, '1 1 1', 1, 0);
 
 	//
 	// Collapse button
@@ -638,77 +714,84 @@ void() Draw_QuestTracker =
 	my_button("quest_tracker_collapse", pos + [size_x - UI(28), UI(4)], [UI(20), UI(12)], collapse_text, "") ? quest_tracker_collapsed = !quest_tracker_collapsed : 0;
 
 	if (quest_tracker_collapsed)
+	{
+		quest_tracker_overflow = FALSE;
 		return;
-
-	y = UI(22);
-
-	//
-	// PASS 1
-	// Draw ACTIVE quests first
-	//
-
-	for (i = 0; i < quest_count; i++)
-	{
-		if (quest_log[i].status != QUEST_ACTIVE)
-			continue;
-
-		alpha = quest_tracker_alpha[i];
-
-		if (alpha <= 0)
-			continue;
-
-		offset = (1 - alpha) * UI(10);
-
-		drawstring(pos + [quest_tracker_padding + offset, y, 0], strcat("^7", quest_log[i].name), MENU_TEXT_SMALL, '1 1 1', alpha, 0);
-
-		y += UI(12);
-
-		for (objective = 0; objective < quest_log[i].objective_count; objective++)
-		{
-			color = "^3";
-
-			if (quest_log[i].objective_progress[objective] >= quest_log[i].objective_needed[objective])
-				color = "^2";
-
-			progress = strcat(color, quest_log[i].objective_text[objective], " ", ftos(rint(quest_log[i].objective_progress[objective])), " / ", ftos(rint(quest_log[i].objective_needed[objective])));
-
-			drawstring(pos + [quest_tracker_padding + UI(14) + offset, y, 0], progress, MENU_TEXT_SMALL, '1 1 1', alpha, 0);
-
-			y += UI(8);
-		}
-
-		y += UI(8);
 	}
 
 	//
-	// PASS 2
-	// Draw COMPLETED quests
+	// Quests
 	//
 
-	for (i = 0; i < quest_count; i++)
+	room = size_y;
+	if (quest_tracker_overflow)
+		room -= footer_h;
+
+	y = header_h;
+	for (i = quest_tracker_scroll; i < quest_tracker_count; i++)
 	{
-		if (quest_log[i].status != QUEST_COMPLETE)
-			continue;
+		h = QuestTracker_QuestHeight(quest_tracker_order[i]);
+		if (y + h > room + 0.5) // 0.5: rounding when everything fits exactly
+			break;
 
-		alpha = quest_tracker_alpha[i];
-
-		if (alpha <= 0)
-			continue;
-
-		offset = (1 - alpha) * UI(10);
-
-		drawstring(pos + [quest_tracker_padding + offset, y, 0], strcat("^2", quest_log[i].name), MENU_TEXT_SMALL, '1 1 1', alpha, 0);
-
-		y += UI(12);
-
-		for (objective = 0; objective < quest_log[i].objective_count; objective++)
-		{
-			drawstring(pos + [quest_tracker_padding + UI(14) + offset, y, 0], strcat("^2", quest_log[i].objective_text[objective]), MENU_TEXT_SMALL, '1 1 1', alpha, 0);
-			y += UI(8);
-		}
-
-		y += UI(4);
+		QuestTracker_DrawQuest(pos + [padding, y, 0], quest_tracker_order[i]);
+		y += h;
 	}
+
+	//
+	// What is out of view
+	//
+
+	if (quest_tracker_overflow)
+	{
+		below = quest_tracker_count - i;
+
+		if (below > 0)
+			more = strcat("+", ftos(below), " more");
+		else
+			more = strcat("+", ftos(quest_tracker_scroll), " above");
+
+		if (cursor_mode)
+			more = strcat(more, " (mouse wheel)");
+
+		drawstring(pos + [padding, size_y - UI(11), 0], strcat("^3", more), MENU_TEXT_SMALL, '1 1 1', 0.8, 0);
+	}
+};
+
+// TRUE = the wheel scrolled the tracker and is used up (called from CSQC_InputEvent in cl_main.qc).
+// Same rules as Chat_ScrollInput: cursor mode, no menu open, cursor over the panel. One quest a notch.
+float(float evtype, float scanx) QuestTracker_ScrollInput =
+{
+	if (evtype != IE_KEYDOWN)
+		return FALSE;
+	if (scanx != K_MWHEELUP)
+	{
+		if (scanx != K_MWHEELDOWN)
+			return FALSE;
+	}
+	if (!quest_tracker_overflow)
+		return FALSE;
+	if (!cursor_mode)
+		return FALSE;
+	if (!getstatf(STAT_LOGGEDIN))
+		return FALSE;
+	if (getstatf(STAT_MENU) != MENU_OFF)
+		return FALSE;
+	if (cursor_pos_x < quest_tracker_pos_x)
+		return FALSE;
+	if (cursor_pos_x > quest_tracker_pos_x + quest_tracker_size_x)
+		return FALSE;
+	if (cursor_pos_y < quest_tracker_pos_y)
+		return FALSE;
+	if (cursor_pos_y > quest_tracker_pos_y + quest_tracker_size_y)
+		return FALSE;
+
+	if (scanx == K_MWHEELUP)
+		quest_tracker_scroll = max(0, quest_tracker_scroll - 1);
+	else
+		quest_tracker_scroll += 1; // clamped when drawn (Draw_QuestTracker)
+
+	return TRUE;
 };
 
 //

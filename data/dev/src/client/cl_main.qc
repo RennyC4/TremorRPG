@@ -1054,6 +1054,12 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 			player_idle = FALSE;
 			return TRUE;
 		}
+		if (QuestTracker_ScrollInput(evtype, scanx)) // cl_hud_quest.qc
+		{
+			last_input_time = time;
+			player_idle = FALSE;
+			return TRUE;
+		}
 	}
 
 	// Typing in the chat input box (cl_chat.qc): keys type instead of running their binds.
