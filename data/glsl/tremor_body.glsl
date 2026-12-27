@@ -300,16 +300,16 @@ vec3 getIBLContribution(PBRInfo pbrInputs, vec3 n, vec3 reflection)
 
 #ifdef BODYTINT
 // ---- Tremor RPG skin / hair colour (scripts/tremor_body.shader) --------------------------------------
-// e_glowmod.x = skin index + 1, .y = hair index + 1 (QC: Appearance_Glowmod). 1 = natural = unchanged.
-// bmask (script pass 1) is R = skin, G = hair, baked by dev/tools/appearance/body_mask_bake.py.
+// e_glowmod.x = skin index + 1, .y = hair index + 1, .z = eye index + 1 (QC: Appearance_Glowmod). 1 = natural = unchanged.
+// bmask (script pass 1) is R = skin, G = hair, B = iris, baked by dev/tools/appearance/body_mask_bake.py.
 // Skin keeps the painted detail by scaling the target colour with texel / average skin colour, hair with
 // its brightness relative to the average hair brightness.
 #ifdef FEMALE
-#define BODY_SKINREF vec3(0.5887, 0.4478, 0.3658)
-#define BODY_HAIRLUM 0.5047
+#define BODY_SKINREF vec3(0.6400, 0.4900, 0.4000)
+#define BODY_HAIRLUM 0.5108
 #else
 #define BODY_SKINREF vec3(0.7710, 0.5372, 0.4431)
-#define BODY_HAIRLUM 0.0479
+#define BODY_HAIRLUM 0.0337
 #endif
 vec3 body_skin(float i)
 {
@@ -347,6 +347,29 @@ vec3 body_hair(float i)
 	return vec3(0.550, 0.080, 0.100);
 }
 
+#ifndef CLOTHDYE
+#ifdef FEMALE
+#define BODY_EYELUM 0.3771
+#else
+#define BODY_EYELUM 0.4605
+#endif
+vec3 body_eye(float i)
+{
+	if (i < 1.5) return vec3(0.160, 0.100, 0.070);	// 1 Dark Brown
+	if (i < 2.5) return vec3(0.320, 0.200, 0.120);	// 2 Brown
+	if (i < 3.5) return vec3(0.560, 0.370, 0.160);	// 3 Amber
+	if (i < 4.5) return vec3(0.420, 0.360, 0.200);	// 4 Hazel
+	if (i < 5.5) return vec3(0.300, 0.430, 0.260);	// 5 Green
+	if (i < 6.5) return vec3(0.170, 0.480, 0.330);	// 6 Emerald
+	if (i < 7.5) return vec3(0.200, 0.460, 0.480);	// 7 Teal
+	if (i < 8.5) return vec3(0.220, 0.360, 0.580);	// 8 Blue
+	if (i < 9.5) return vec3(0.500, 0.660, 0.760);	// 9 Ice Blue
+	if (i < 10.5) return vec3(0.470, 0.500, 0.530);	// 10 Grey
+	if (i < 11.5) return vec3(0.430, 0.310, 0.570);	// 11 Violet
+	return vec3(0.430, 0.310, 0.570);
+}
+#endif
+
 #ifdef CLOTHDYE
 // Townsfolk (scripts/tremor_folk.shader): the blue channel of the mask is a garment painted in grey, e_glowmod.z = dye index + 1
 vec3 body_dye(float i)
@@ -372,7 +395,7 @@ vec3 body_dye(float i)
 vec3 body_recolour(vec3 c, vec2 uv)
 {
 	vec3 m = texture2D(s_bmask, uv).rgb;
-	// Saturate the soft mask: partial values (blur/mips at triangle edges) left pale crack lines on dark skin.
+	// Steepen the soft mask ramp (boundary stays at 0.5): edge texels fully recolour, clothes/eyes protected.
 	m.r = smoothstep(0.25, 0.75, m.r);
 	m.g = smoothstep(0.25, 0.75, m.g);
 	// v2: exclusive weights, and both colours from the original texel (hair luminance used to
@@ -382,6 +405,16 @@ vec3 body_recolour(vec3 c, vec2 uv)
 	vec3 orig = c;
 #ifdef CLOTHDYE
 	c = mix(c, min(body_dye(floor(e_glowmod.z + 0.5) - 1.0) * dot(orig, vec3(0.2126, 0.7152, 0.0722)) * 1.99, vec3(1.0)), smoothstep(0.25, 0.75, m.b));
+#endif
+#ifndef CLOTHDYE
+	// Iris: the target colour with the painted light and dark (pupil, limbal ring, glint) kept around it. Not steepened:
+	// the iris is a few texels wide and needs its soft edge.
+	float ei = floor(e_glowmod.z + 0.5) - 1.0;
+	if (ei > 0.5 && m.b > 0.0)
+	{
+		float l = dot(orig, vec3(0.2126, 0.7152, 0.0722));
+		c = mix(c, min(body_eye(ei) * clamp(l / BODY_EYELUM, 0.15, 2.0), vec3(1.0)), m.b);
+	}
 #endif
 	float si = floor(e_glowmod.x + 0.5) - 1.0;
 	float hi = floor(e_glowmod.y + 0.5) - 1.0;

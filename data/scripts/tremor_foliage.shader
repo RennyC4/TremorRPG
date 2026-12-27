@@ -126,3 +126,54 @@ frostpine
 		fte_fullbrightfactor 0 0 0 1
 	}
 }
+
+// Hardwood and Elderwood (misc_tree level 2 and 3, 2026-12-26). Their bark is in tremor_matte.shader
+models/tree_hardwood.glb/1/hardwood_leaves
+{
+	cull disable
+	surfaceparm noshadows
+	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 0.9 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#ORM#ALPHATEST=>0.5
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 0.9 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/tree_elderwood.glb/1/elderwood_leaves
+{
+	cull disable
+	surfaceparm noshadows
+	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 0.9 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#ORM#ALPHATEST=>0.5
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 0.9 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}

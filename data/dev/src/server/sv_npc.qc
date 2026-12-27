@@ -986,6 +986,7 @@ void() bonfire_use =
 			// Resting by the fire puts out any burn (the bonfire's own or a Fireball). onfire_finished drives both the ticks
 			// and the debuff icon (STAT_ONFIRE), so zeroing it is all it takes.
 			self.user.onfire_finished = 0;
+			self.user.poison_finished = 0; // and draws the poison (sv_combat.qc)
 			// Remove pvp auto flag
 			self.user.pvp_autoflagged = FALSE;
 			self.user.pvpenable_count = 0;

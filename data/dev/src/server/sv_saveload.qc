@@ -1000,6 +1000,7 @@ float sum_lastplayed; // elapsed seconds, -1 = unknown
 float sum_helmet_visible;
 float sum_skin; // appearance palette indexes of the character, for the select-screen preview
 float sum_hair;
+float sum_eyes;
 string sum_gear[9]; // main, off, armor, helmet, greaves, cape, boots, shoulders, gloves
 
 // Read one character's select-screen summary from its .chr (live, else .bak, verified
@@ -1020,6 +1021,7 @@ void(string charname) Account_LoadCharSummary =
 	sum_helmet_visible = 1;
 	sum_skin = 0;
 	sum_hair = 0;
+	sum_eyes = 0;
 	for (i = 0; i < 9; i++)
 		sum_gear[i] = "";
 
@@ -1042,10 +1044,13 @@ void(string charname) Account_LoadCharSummary =
 	sum_helmet_visible = ReadSaveFloat("HELMET_VISIBLE", 1);
 	sum_skin = ReadSaveFloat("SKIN_TONE", 0);
 	sum_hair = ReadSaveFloat("HAIR_COLOR", 0);
-	if (!Appearance_Valid(sum_skin, 0))
+	sum_eyes = ReadSaveFloat("EYE_COLOR", 0);
+	if (!Appearance_Valid(sum_skin, 0, 0))
 		sum_skin = 0;
-	if (!Appearance_Valid(0, sum_hair))
+	if (!Appearance_Valid(0, sum_hair, 0))
 		sum_hair = 0;
+	if (!Appearance_Valid(0, 0, sum_eyes))
+		sum_eyes = 0;
 	if (sum_helmet_visible != 0)
 		sum_helmet_visible = 1;
 	sum_gear[0] = ReadSaveString("MAIN_HAND");
@@ -1158,6 +1163,7 @@ void(entity p, float selected_slot) Account_SendCharList =
 		WriteString(MSG_MULTICAST, sum_gear[8]);
 		WriteByte(MSG_MULTICAST, sum_skin);
 		WriteByte(MSG_MULTICAST, sum_hair);
+		WriteByte(MSG_MULTICAST, sum_eyes);
 		multicast(p.origin, MULTICAST_ONE_R);
 	}
 };
@@ -1486,7 +1492,7 @@ void(float slot) CSEv_EnterWorld_f =
 // it selected (WoW style; entering the world is a separate EnterWorld). The character
 // is initialised on this entity and written through the normal save path, then the
 // entity is put back into select-screen state — it never spawns.
-void(string charname, string gender_in, float skin_in, float hair_in) CSEv_CreateCharacter_ssff =
+void(string charname, string gender_in, float skin_in, float hair_in, float eyes_in) CSEv_CreateCharacter_ssfff =
 {
 	float slot;
 	float i;
@@ -1497,7 +1503,7 @@ void(string charname, string gender_in, float skin_in, float hair_in) CSEv_Creat
 		return;
 	if (!Account_ActionOk(self))
 		return;
-	if (!Appearance_Valid(skin_in, hair_in)) // a client can send anything: only palette entries (enums.qc)
+	if (!Appearance_Valid(skin_in, hair_in, eyes_in)) // a client can send anything: only palette entries (enums.qc)
 	{
 		Account_AuthResult(self, 1, "Invalid appearance");
 		return;
@@ -1649,6 +1655,7 @@ void(string charname, string gender_in, float skin_in, float hair_in) CSEv_Creat
 	self.pvp = 0;
 	self.pvpenable_count = 0;
 	self.pvp_autoflagged = 0;
+	self.poison_finished = 0;
 
 	self.skill_unarmed = 0;
 	self.skill_slash = 0;
@@ -1700,6 +1707,7 @@ void(string charname, string gender_in, float skin_in, float hair_in) CSEv_Creat
 
 	self.skintone = skin_in; // chosen on the create screen (cl_appearance.qc); validated at the top of this event
 	self.haircolor = hair_in;
+	self.eyecolor = eyes_in;
 
 	self.classname = "player";
 	self.loggedin = TRUE;
@@ -1714,6 +1722,7 @@ void(string charname, string gender_in, float skin_in, float hair_in) CSEv_Creat
 	self.gender = "";
 	self.skintone = 0;
 	self.haircolor = 0;
+	self.eyecolor = 0;
 	self.spouse = "";
 	self.guildname = "";
 	self.inv_count = 0;
@@ -2247,6 +2256,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "HELMET_VISIBLE", targ.helmet_visible);
 	SaveFloat(f, "SKIN_TONE", targ.skintone); // appearance palette indexes (enums.qc); old saves have neither line = natural
 	SaveFloat(f, "HAIR_COLOR", targ.haircolor);
+	SaveFloat(f, "EYE_COLOR", targ.eyecolor);
 
 	SaveString(f, "GREAVES", targ.greavesname);
 	SaveFloat(f, "GREAVES_VALUE", targ.greavesvalue);
@@ -3376,10 +3386,13 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	self.helmet_visible = ReadSaveFloat("HELMET_VISIBLE", 1);
 	self.skintone = ReadSaveFloat("SKIN_TONE", 0);
 	self.haircolor = ReadSaveFloat("HAIR_COLOR", 0);
-	if (!Appearance_Valid(self.skintone, 0)) // hand edited / palette shrunk: fall back per field
+	self.eyecolor = ReadSaveFloat("EYE_COLOR", 0);
+	if (!Appearance_Valid(self.skintone, 0, 0)) // hand edited / palette shrunk: fall back per field
 		self.skintone = 0;
-	if (!Appearance_Valid(0, self.haircolor))
+	if (!Appearance_Valid(0, self.haircolor, 0))
 		self.haircolor = 0;
+	if (!Appearance_Valid(0, 0, self.eyecolor))
+		self.eyecolor = 0;
 
 	// Greaves (2026-12-07): characters saved before the slot existed have no GREAVES line
 	self.greavesname =
@@ -3760,6 +3773,12 @@ void(string charname, string gender_in) CSEv_CreateCharacter_ss =
 {
 	sprint(self, PRINT_HIGH, "^1Please update your client\n");
 	centerprint(self, "^1Please update your client\n");
+};
+
+// Clients from before eye colour (2026-12-26)
+void(string charname, string gender_in, float skin_in, float hair_in) CSEv_CreateCharacter_ssff =
+{
+	CSEv_CreateCharacter_ssfff(charname, gender_in, skin_in, hair_in, 0);
 };
 
 void(string LOGIN_NAME, string LOGIN_TOKEN) CSEv_ResumeCharacterToken_ss =

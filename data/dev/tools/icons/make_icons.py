@@ -964,6 +964,25 @@ def spell_rain(path):
     finish(img, path)
 
 
+def spell_poison(path):
+    """The Poison debuff (spiders): two fangs over a drop of venom."""
+    img = spell_base((44, 84, 30), (8, 22, 10), None)
+    img = glow(img, (130, 255, 70, 255), (128, 170), 130, 0.6)
+    d = ImageDraw.Draw(img)
+    for m in (1, -1):
+        fang = [(128 + m * x, y) for (x, y) in ((18, 34), (74, 34), (82, 62), (74, 98), (54, 132), (34, 150), (42, 112), (36, 78))]
+        poly(d, fang, (232, 226, 200, 255), width=8)
+        d.polygon([(128 + m * x, y) for (x, y) in ((58, 42), (70, 46), (72, 66), (62, 100), (48, 126), (56, 90))], fill=(186, 176, 146, 255))
+    drop = [(128, 112)]
+    for i in range(0, 25):
+        a = math.radians(-32 + i * (244 / 24))
+        drop.append((128 + 44 * math.cos(a), 182 + 44 * math.sin(a)))
+    poly(d, drop, (98, 214, 52, 255), width=8)
+    d.ellipse([106, 168, 126, 200], fill=(214, 255, 176, 255))
+    img = spell_frame(img, (110, 200, 70, 255))
+    finish(img, path)
+
+
 def spell_fireball(path):
     img = spell_base((120, 30, 10), (40, 10, 5), None)
     img = glow(img, (255, 140, 40, 255), (128, 150), 140, 0.9)
@@ -1274,6 +1293,7 @@ def main():
     spell_levitate(p("spell_levitate"))
     spell_rain(p("spell_rain"))
     spell_fireball(p("spell_fireball"))
+    spell_poison(p("spell_poison"))
     spell_unknown(p("spell_unknown"))
 
 

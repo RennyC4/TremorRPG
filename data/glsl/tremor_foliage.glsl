@@ -29,6 +29,7 @@
 //!!permu OCCLUDE		// use an explicit occlusion texturemap (separate from roughness+metalness).
 //!!permu EIGHTBIT		// uses software-style paletted colourmap lookups
 //!!permu LEAF			// Tremor: plain two-sided leaf lighting instead of PBR (scripts/tremor_plants.shader)
+//!!permu MATTE			// Tremor: plain matte lighting, no PBR, no highlights, no wind: bark, logs, the cat (scripts/tremor_matte.shader)
 //!!permu ALPHATEST		// if defined, this is the required alpha level (more versatile than doing it at the q3shader level)
 // Tremor RPG: FTE's defaultskin.glsl (engine git master, same as the July 2026 build) with wind sway
 // for tree leaves added. Used by scripts/tremor_foliage.shader. Only the marked wind lines differ.
@@ -137,14 +138,18 @@ void main ()
 #ifdef NONORMALS
 	vec3 n, w;
 	gl_Position = skeletaltransform_w(w);
+#ifndef MATTE
 	w = tremor_wind(w);	// Tremor RPG wind
 	gl_Position = m_modelviewprojection * vec4(w, 1.0);
+#endif
 	n = vec3(0.0);
 #else
 	vec3 n, s, t, w;
 	gl_Position = skeletaltransform_wnst(w,n,s,t);
+#ifndef MATTE
 	w = tremor_wind(w);	// Tremor RPG wind
 	gl_Position = m_modelviewprojection * vec4(w, 1.0);
+#endif
 	n = normalize(n);
 	s = normalize(s);
 	t = normalize(t);
@@ -442,6 +447,9 @@ void main ()
 		// black at noon. Leaves are thin: most of the light reaches both sides, the side towards the light gets a bit more.
 		col.rgb = texture2D(s_diffuse, tc).rgb * factor_base.rgb * (e_light_ambient*0.36 + e_light_mul*(0.23 + 0.20*max(dot(normalize(invsurface[2]), e_light_dir), 0.0)));
 		col.rgb = mix(col.rgb, vec3(dot(col.rgb, vec3(0.32, 0.55, 0.13))) * vec3(1.08, 1.02, 0.72), 0.22);	// a touch olive, like the grass around them
+	#elif defined(MATTE)
+		// Tremor RPG (2026-12-26): light and shade only, nothing that can glint. Same levels as the leaves above, so a trunk fits its crown.
+		col.rgb = texture2D(s_diffuse, tc).rgb * factor_base.rgb * (e_light_ambient*0.34 + e_light_mul*(0.17 + 0.32*max(dot(bumps, e_light_dir), 0.0)));
 	#elif defined(PBR)
 		//move everything to model space
 		col.rgb = DoPBR(bumps, normalize(eyevector), -e_light_dir, roughness, col.rgb, specrgb, vec3(0.0,1.0,1.0))*e_light_mul + e_light_ambient*.25*ambientrgb;

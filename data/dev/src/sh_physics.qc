@@ -45,6 +45,12 @@
 // .climbing: 1 = going up a wall, 2 = getting over its edge (PM_MantleMove). Networked, so prediction does the same.
 #define CLIMB_WALL 1
 #define CLIMB_MANTLE 2
+// Input button (+button6, otherwise unused) the client holds in its movement commands while the jump key and forward are
+// down: "climb if there's a wall". Set in CSQC_Input_Frame (cl_player.qc), read in SV_RunClientCommand (sv_player.qc) and
+// by the prediction (entity_predict_from, cl_defs.qc). Commands are resent when packets get lost, and both sides move the
+// player with the same code, so lag no longer costs height.
+#define INPUT_CLIMB 32
+#define CLIMB_REST 3          // seconds without climbing after running out of stamina on a wall
 #define PM_CLIMB_DECAY 150    // units / s^2 the climbing speed drops while nothing renews it
 #define PM_MANTLE_UP 125      // units / s up the last bit of the wall
 #define PM_MANTLE_FORWARD 130 // units / s over the edge
@@ -920,7 +926,7 @@ void(entity e) PM_ClientFrame =
 #endif
 
 // Is there something to climb right in front? The whole body looks, not one line at knee height: a window, a gap between
-// stones or a sill used to end the climb halfway up. Shared by PlayerClimb (server) and Player_WallAhead (client).
+// stones or a sill used to end the climb halfway up. Used by the server and the client's prediction.
 #define CLIMB_REACH 10 // from the front of the player's box
 float(entity e, vector org, float yaw) PM_ClimbProbe =
 {
@@ -937,6 +943,71 @@ float(entity e, vector org, float yaw) PM_ClimbProbe =
 	if (trace_fraction == 1 || trace_startsolid)
 		return FALSE;
 	return (trace_plane_normal_z < pm_maxslope && trace_plane_normal_z > -0.7 && trace_plane_normal * fwd < -0.3); // a wall, faced
+};
+
+// Is there an edge to get onto right in front? Raise the player's own box, move it forward over the edge and lower it:
+// it has to fit, and land on something you can stand on. Also works from the ground, for anything too tall to step onto.
+#define MANTLE_REACH 60    // tallest edge above the feet
+#define MANTLE_FORWARD 30  // how far in from the wall there has to be room
+float(entity e, vector fwd) PM_FindLedge =
+{
+	vector up, over;
+
+	tracebox(e.origin, e.mins, e.maxs, e.origin + [0, 0, MANTLE_REACH], MOVE_NOMONSTERS, e);
+	if (trace_startsolid)
+		return FALSE;
+	up = trace_endpos;
+	if (up_z - e.origin_z <= pm_stepheight)
+		return FALSE; // no headroom
+
+	tracebox(up, e.mins, e.maxs, up + fwd * MANTLE_FORWARD, MOVE_NOMONSTERS, e);
+	if (trace_startsolid || trace_fraction * MANTLE_FORWARD < 14)
+		return FALSE; // still wall up there, or too narrow to stand on
+	over = trace_endpos;
+
+	tracebox(over, e.mins, e.maxs, [over_x, over_y, e.origin_z], MOVE_NOMONSTERS, e);
+	if (trace_startsolid || trace_fraction == 1)
+		return FALSE; // nothing to stand on
+	if (trace_plane_normal_z < pm_maxslope)
+		return FALSE;
+	return (trace_endpos_z - e.origin_z > pm_stepheight * 0.5);
+};
+
+// What PM_ClimbProbe hit: the world or a brush model?
+float() PM_ClimbableHit =
+{
+	return (trace_ent == world || trace_ent.solid == SOLID_BSP);
+};
+
+// One movement command's worth of climbing: sets .climbing and the speed, Tremor_PlayerPhysics does the moving. FALSE if
+// there's nothing to climb. Shared, so no stamina or cooldowns in here.
+float pm_climbed; // this movement command climbed: keep the speed for all of it, however long the command (cleared before each one)
+float(entity e, float yaw, float skill) PM_ClimbMove =
+{
+	if (e.climbing == CLIMB_MANTLE)
+		return FALSE;
+	if (!PM_ClimbProbe(e, e.origin, yaw))
+		return FALSE;
+	if (!PM_ClimbableHit())
+		return FALSE;
+
+	pm_climbed = TRUE;
+	e.climbing = CLIMB_WALL;
+	e.velocity = [0, 0, min(50 + skill * 0.35, 400)];
+	e.flags &= ~FL_ONGROUND;
+#ifdef SSQC
+	e.flags &= ~FL_PARTIALGROUND;
+#endif
+
+	// an edge in reach: get over it. (This used to be a hop of 225 straight up, with only air control to get forward onto
+	// the edge, so you often dropped back down the wall.)
+	float rad = yaw * (M_PI / 180);
+	if (pm_enabled && PM_FindLedge(e, [cos(rad), sin(rad), 0]))
+	{
+		e.climbing = CLIMB_MANTLE;
+		e.velocity = '0 0 0';
+	}
+	return TRUE;
 };
 
 // Getting over an edge: straight up until the feet clear it, then forward onto it. Only looks at the wall in front, so
@@ -1108,10 +1179,10 @@ void(entity e) Tremor_PlayerPhysics =
 		float grav = e.gravity;
 		if (!grav)
 			grav = 1;
-		// Climbing up: PlayerClimb sets the speed once per client frame, and with full gravity in between a low frame rate
-		// climbed slower, below about 16 fps not at all. Lose it slowly instead; letting go still ends the climb at once.
+		// Climbing up: PM_ClimbMove sets the speed with every command that holds the climb button. Lose it slowly in between,
+		// so a command or two without it costs nothing; letting go still ends the climb at once.
 		if (climbingup)
-			e.velocity_z = max(0, e.velocity_z - PM_CLIMB_DECAY * dt);
+			e.velocity_z = max(0, e.velocity_z - (pm_climbed ? 0 : PM_CLIMB_DECAY * dt));
 		else
 			e.velocity_z = e.velocity_z - pm_gravity * grav * dt;
 	}

@@ -4443,7 +4443,7 @@ void(entity p, string text) Party_Chat =
 			continue;
 		if (e.party_id != p.party_id)
 			continue;
-		Chat_Send(e, CHATTYPE_PARTY, p.loginname, text, world);
+		Chat_Send(e, Chat_TypeFrom(p, CHATTYPE_PARTY), p.loginname, text, world);
 	}
 	// Whole party on this node: nobody on another node can receive it, so
 	// skip the cluster broadcast. The REV check first closes the window

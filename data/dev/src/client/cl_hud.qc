@@ -702,6 +702,16 @@ void() Draw_NameTag_ChatBubble =
 				drawstring(mpos + [1,1,0], mtag, mscale, '0 0 0', 1, 0); // shadow
 				drawstring(mpos, mtag, mscale, '.95 .65 .75', 1, 0);
 			}
+
+			// Away from keyboard (/afk): above the name, so the lines below don't move
+			if (b.afk)
+			{
+				vector ascale = [9,9];
+				vector apos = project(top) - [stringwidth("<AFK>", FALSE, ascale) * 0.5, 11, 0];
+
+				drawstring(apos + [1,1,0], "<AFK>", ascale, '0 0 0', 1, 0); // shadow
+				drawstring(apos, "<AFK>", ascale, '1 .8 .3', 1, 0);
+			}
 		}
 
         // ----------------------
@@ -2375,7 +2385,8 @@ float(float atype, float amin, float amax, float spd, float pmin, float pmax, fl
 };
 
 // Gear Score (Jeremy, 2026-12-17): one number for equipped gear strength, empty slots 0.
-// Total Armor + half Block + raw weapon DPS, rounded. 1 armor point prevents ~1 damage
+// Total Armor + half Block + raw weapon DPS + the effects of the rings and the necklace (Jewel_Score, enums.qc,
+// 2026-12-26), rounded. 1 armor point prevents ~1 damage
 // per incoming hit, about the same as dealing 1 DPS; Block is the same reduction but
 // only while blocking, so half. Raw DPS only, no skill bonuses: training never moves
 // the score, only gear does. Type 0 (unarmed/Fishing Rod) and arrows without a bow
@@ -2396,6 +2407,7 @@ float(string item) GearScore_SlotFilled =
 };
 
 // Shared gear score calculation: local character and inspected players use the same rules.
+// totalarmor: the armor of every slot plus Jewel_TotalScore of the three jewelry slots.
 float(float totalarmor, float block, string mainhand, string offhand, float atype, float atmin, float atmax, float atspd, float projmin, float projmax) GearScore_Calc =
 {
 	float weapon_dps = 0;
@@ -2431,12 +2443,14 @@ float(float totalarmor, float block, string mainhand, string offhand, float atyp
 
 float() GearScore =
 {
-	return GearScore_Calc(EqCmp_TotalArmor(), getstatf(STAT_BLOCKVALUE), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_ATTACKTYPE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
+	float jewels = Jewel_TotalScore(EqSlot_Item(EQUIP_RING1), EqSlot_Item(EQUIP_RING2), EqSlot_Item(EQUIP_NECKLACE));
+
+	return GearScore_Calc(EqCmp_TotalArmor() + jewels, getstatf(STAT_BLOCKVALUE), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_ATTACKTYPE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
 };
 
 // Per-item Gear Score (Jeremy, 2026-12-17, WoW GearScore addon style): the item's own
 // contribution to the character score above, from its parsed file stats (EqCmp_Parse).
-// Armor piece = its armor, off hand = half its block, main hand = raw DPS (arrows and
+// Armor piece = its armor, ring / necklace = its armor + its effects, off hand = half its block, main hand = raw DPS (arrows and
 // bow split the projectile DPS between them, so the pair sums to the character total).
 // Display rounds each item, the character score rounds the unrounded sum, so a set of
 // displayed item scores can differ from the total by a point. Broken Sword 3 + Broken
@@ -2475,7 +2489,11 @@ string(string itemkey) ItemGearScore_Text =
 			raw += (ecmp_projmin + ecmp_projmax) * 0.5 / 2;
 	}
 	else
+	{
 		raw = max(0, ecmp_armor);
+		if (ecmp_slot == EQUIP_RING1 || ecmp_slot == EQUIP_NECKLACE)
+			raw += Jewel_Score(ecmp_name);
+	}
 
 	return strcat("^6Gear Score: ^xFAB", ftos(floor(max(0, raw) + 0.5)), "\n"); // purple label, pink value (Jeremy emphasis)
 };

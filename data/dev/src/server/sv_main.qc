@@ -119,6 +119,7 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_PROJ_MIN, EV_FLOAT, projectile_power_min);
 	clientstat(STAT_PROJ_MAX, EV_FLOAT, projectile_power_max);
 	clientstat(STAT_GOLD_BANK, EV_FLOAT, gold_bank);
+	clientstat(STAT_POISON, EV_FLOAT, poison_finished); // spider poison end time (sv_combat.qc), debuff icon (cl_social.qc)
 	clientstat(STAT_ONFIRE, EV_FLOAT, onfire_finished); // "On Fire" burn end time (sv_magic.qc), debuff icon (cl_social.qc)
 	clientstat(STAT_HEALTHPOT, EV_FLOAT, healthpot_buff_finished); // health potion HoT end, buff icon (cl_social.qc)
 	clientstat(STAT_MANAPOT, EV_FLOAT, manapot_buff_finished); // mana potion HoT end, buff icon (cl_social.qc)
@@ -277,6 +278,7 @@ void() worldspawn =
 	PART_ARROW_HITWALL = particleeffectnum("arrow_wallhit");
 
 	//
+	PART_POISON = particleeffectnum("poisontick");
 	PART_TREEHIT = particleeffectnum("treehit");
 	PART_TREEFALL = particleeffectnum("treefall");
 	//
@@ -331,6 +333,8 @@ void() worldspawn =
 	precache_model("models/treasure_chest_empty.glb"); // looted/open-empty variant (cl_main.qc)
 	precache_model("models/bonfire.glb");
 	precache_model("models/tree.glb");
+	precache_model("models/tree_hardwood.glb"); // misc_tree level 2
+	precache_model("models/tree_elderwood.glb"); // level 3
 	precache_model("models/tree_frost.glb"); // Frostpine (misc_tree level 4+)
 	precache_model("models/tree2.glb");
 	precache_model("models/lumberbundle.glb");

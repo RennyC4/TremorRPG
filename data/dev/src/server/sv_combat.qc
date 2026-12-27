@@ -3,6 +3,7 @@
 //
 
 void(entity targ, entity attacker, float damage, float silent) DoDamage;
+void(entity targ, entity attacker) Poison_TryBite; // below: a spider bite can poison
 float(entity attacker, vector org, float radius, float damage, float diminish, float silent) DoRadiusDamage;
 
 // Food buff (Grilled Fish, Fish Stew): +N% of the attacker's base damage. The bonus is worked
@@ -818,6 +819,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	}
 
     DoDamage(targ, self, damage, FALSE); // hit 'em
+    if (!blocked)
+        Poison_TryBite(targ, self);
     if (airmelee)
         self.airmelee_connected = TRUE; // swing spent: later sweeps early-out (see airmelee_connected)
     if (jumpattack && !jump_bonus && self.classname == "player")
@@ -1635,6 +1638,57 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		targ.health = 1;
 		Spar_EndMatch(attacker, targ, "");
 	}
+};
+
+// ------------------------------------------------------------------------------------------------
+// Poison (Jeremy 2026-12-26): spiders can leave it with a bite. Numbers: POISON_* in enums.qc.
+// ------------------------------------------------------------------------------------------------
+float(entity e) Monster_IsVenomous =
+{
+	if (!(e.flags & FL_MONSTER))
+		return FALSE;
+	return (e.monster_id == "mire_spider" || e.monster_id == "reach_spider");
+};
+
+void(entity targ, entity attacker) Poison_TryBite =
+{
+	if (targ.classname != "player" || !Monster_IsVenomous(attacker))
+		return;
+	if (targ.health <= 0 || targ.deadflag != DEAD_NO || (targ.flags & FL_GODMODE) || targ.godmode_finished > time || targ.bonfire)
+		return;
+	if (random() >= POISON_CHANCE)
+		return;
+
+	float dmg = max(1, ceil(attacker.level * POISON_LEVEL_MUL));
+	if (targ.poison_finished > time)
+		targ.poison_damage = max(targ.poison_damage, dmg); // still poisoned: renewed, the running tick timer stays
+	else
+	{
+		targ.poison_damage = dmg;
+		targ.poison_tick = time + POISON_TICK;
+		EventLog(targ, "^2You have been poisoned!\n");
+	}
+	targ.poison_attacker = attacker;
+	targ.poison_finished = time + POISON_DURATION + 0.5; // +0.5 so the last tick still lands
+};
+
+// Every frame from PlayerPostThink
+void(entity p) Poison_Think =
+{
+	if (p.poison_finished <= time || p.poison_tick > time)
+		return;
+	if (p.health <= 0 || p.deadflag != DEAD_NO)
+	{
+		p.poison_finished = 0;
+		return;
+	}
+	p.poison_tick = time + POISON_TICK;
+
+	entity attacker = p.poison_attacker;
+	if (!attacker || attacker.health <= 0)
+		attacker = world; // the spider is dead: its poison still works, nobody gets the credit
+	pointparticles(PART_POISON, p.origin + '0 0 36');
+	DoDamage(p, attacker, p.poison_damage, TRUE); // silent: the number floats up, no line in the event log every time
 };
 
 // ======================

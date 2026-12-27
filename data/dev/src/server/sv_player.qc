@@ -340,95 +340,56 @@ void() SetCheckStringParms = // read updated client string parms
 
 //
 
-.float climb_stamina_finished;
-.float mantle_finished; // give up getting over an edge at this time
+.float climb_stamina_time; // climbing done since the last point of stamina was paid
+.float climb_last;         // when the player last climbed: a jump key event arriving late is not a jump off the top
+.float mantle_left;        // seconds of movement left to get over an edge, then give up
 
-// Is there an edge to get onto right in front? Raise the player's own box, move it forward over the edge and lower it:
-// it has to fit, and land on something you can stand on. Also works from the ground, for anything too tall to step onto.
-#define MANTLE_REACH 60    // tallest edge above the feet
-#define MANTLE_FORWARD 30  // how far in from the wall there has to be room
-float(vector fwd) Player_FindLedge =
-{
-	vector up, over;
-
-	tracebox(self.origin, self.mins, self.maxs, self.origin + [0, 0, MANTLE_REACH], MOVE_NOMONSTERS, self);
-	if (trace_startsolid)
-		return FALSE;
-	up = trace_endpos;
-	if (up_z - self.origin_z <= pm_stepheight)
-		return FALSE; // no headroom
-
-	tracebox(up, self.mins, self.maxs, up + fwd * MANTLE_FORWARD, MOVE_NOMONSTERS, self);
-	if (trace_startsolid || trace_fraction * MANTLE_FORWARD < 14)
-		return FALSE; // still wall up there, or too narrow to stand on
-	over = trace_endpos;
-
-	tracebox(over, self.mins, self.maxs, [over_x, over_y, self.origin_z], MOVE_NOMONSTERS, self);
-	if (trace_startsolid || trace_fraction == 1)
-		return FALSE; // nothing to stand on
-	if (trace_plane_normal_z < pm_maxslope)
-		return FALSE;
-	return (trace_endpos_z - self.origin_z > pm_stepheight * 0.5);
-};
-
-void() PlayerClimb =
+// Climb, if there's a wall in front to climb. Runs once for every movement command that holds INPUT_CLIMB
+// (SV_RunClientCommand below), and once from the PlayerJump event for the first press. The moving itself is PM_ClimbMove in
+// sh_physics.qc, which the client's prediction runs as well; dt is the length of the command and pays the stamina.
+void(float dt) PlayerClimb =
 {
 	if (self.climbing == CLIMB_MANTLE)
 		return; // already on the way over (PM_MantleMove, sh_physics.qc)
-
-	// aim with the movement direction (v_angle yaw, set every tick by sh_physics.qc), flat,
-	// so holding forward into a wall always finds it whatever the camera pitch is
-	if (!PM_ClimbProbe(self, self.origin, self.v_angle_y))
-		return;
 	if (self.climb_finished > time)
 		return;
 	if (self.levitate_finished > time)
 		return;
 
-	float climbcalc = 50 + (self.skill_climb * 0.35); // speed calculation
-	float stamcalc = max(0.05, 0.01 + (self.skill_climb * 0.0005)); // stamina interval, floored: max 20/s drain at 0 skill (was 100/s)
-
-	if (trace_ent.solid == SOLID_BSP)
+	if (self.stamina <= 0)
 	{
-		if (self.stamina > 0)
-		{
-			self.inair_count = 0; // reset inair counter on climbing
-			self.fall_maxspeed = 0;
-			self.climbing = CLIMB_WALL;
-			// Jumping into a wall then climbing used to leave ANISTATE_JUMP set for the
-			// whole climb (it only clears on landing): the climber's own client ignored
-			// it and played Climb, but watchers route any nonzero anistate through
-			// OtherPlayer_Anistate and saw the Jump clip replay up the wall.
-			if (self.anistate == ANISTATE_JUMP)
-				self.anistate = ANISTATE_NONE;
-			self.velocity = [0, 0];
-			self.velocity_z = min(self.velocity_z + climbcalc, 400); // cap: stacking is the climb motor, flood-launch is not
-			self.flags &= ~FL_ONGROUND;
-			self.flags &= ~FL_PARTIALGROUND;
-			if (self.climb_stamina_finished < time)
-			{
-				self.stamina -= 1;
-				self.climb_stamina_finished = time + stamcalc;
-			}
-		}
-		else
+		if (PM_ClimbProbe(self, self.origin, self.v_angle_y) && PM_ClimbableHit())
 		{
 			self.stamina = 0;
-			self.climb_finished = time + 3;
+			self.climb_finished = time + CLIMB_REST;
 		}
+		return;
 	}
 
-	// an edge in reach: get over it. (This used to be a hop of 225 straight up, with only air control to get forward onto
-	// the edge, so you often dropped back down the wall.)
-	if (pm_enabled && self.climbing == CLIMB_WALL && Player_FindLedge([cos(self.v_angle_y * M_PI / 180), sin(self.v_angle_y * M_PI / 180), 0]))
+	if (!PM_ClimbMove(self, self.v_angle_y, self.skill_climb))
+		return;
+
+	self.inair_count = 0; // reset inair counter on climbing
+	self.fall_maxspeed = 0;
+	self.climb_last = time;
+	// Jumping into a wall then climbing used to leave ANISTATE_JUMP set for the
+	// whole climb (it only clears on landing): the climber's own client ignored
+	// it and played Climb, but watchers route any nonzero anistate through
+	// OtherPlayer_Anistate and saw the Jump clip replay up the wall.
+	if (self.anistate == ANISTATE_JUMP)
+		self.anistate = ANISTATE_NONE;
+
+	// one point per stamcalc seconds of climbing, counted in command time: late commands arrive in a bunch
+	float stamcalc = max(0.05, 0.01 + (self.skill_climb * 0.0005)) + 0.015;
+	self.climb_stamina_time += dt;
+	while (self.climb_stamina_time >= stamcalc)
 	{
-		self.climbing = CLIMB_MANTLE;
-		self.mantle_finished = time + 1.1;
-		self.velocity = '0 0 0';
-		self.flags &= ~FL_ONGROUND;
-		self.inair_count = 0;
-		self.fall_maxspeed = 0;
+		self.climb_stamina_time -= stamcalc;
+		self.stamina -= 1;
 	}
+
+	if (self.climbing == CLIMB_MANTLE)
+		self.mantle_left = 1.1;
 };
 
 void() Player_RemoveCrouch =
@@ -460,10 +421,12 @@ void() CSEv_PlayerJump =
     if (self.stagger_finished > time)
         return;
 
-    PlayerClimb();
+    PlayerClimb(0);
 
     if (self.climbing)
         return;
+    if (self.climb_last + 0.25 > time)
+        return; // the press that started the climb, delivered late
     if (self.melee_finished > time)
         return;
 	if (self.fishcast_finished > time) // fishing
@@ -699,6 +662,17 @@ void() CSEv_PlayerCrouch =
 void() SV_RunClientCommand =
 {
 	input_buttons &= ~2; // taking over +jump
+
+	// Climbing travels in the movement commands (INPUT_CLIMB, sh_physics.qc), not as an event per frame: events are
+	// reliable, so one lost packet held them all back while the commands went on, and the player slid off the wall.
+	self.v_angle = input_angles; // PlayerClimb aims with it
+	pm_climbed = FALSE;
+	if ((input_buttons & INPUT_CLIMB) && pm_enabled && self.loggedin && self.health > 0 && !self.bonfire && self.movetype == MOVETYPE_WALK
+		&& self.dodge_finished <= time && self.spellani_finished <= time && self.stagger_finished <= time)
+		PlayerClimb(input_timelength);
+	if (self.climbing == CLIMB_MANTLE)
+		self.mantle_left -= input_timelength;
+
 	Tremor_PlayerPhysics(self); // sh_physics.qc, also used by client prediction
 };
 
@@ -1763,7 +1737,7 @@ void() Anistate_Handler =
 		}
 	}
 
-	if (self.climbing == CLIMB_MANTLE && (self.mantle_finished < time || self.health <= 0))
+	if (self.climbing == CLIMB_MANTLE && (self.mantle_left < 0 || self.health <= 0))
 		self.climbing = FALSE; // something is in the way: let go
 
 	if (self.flags & FL_ONGROUND || self.levitate_finished > time)
@@ -2037,7 +2011,9 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_SOCIAL;
         if (self.helmet_visible != self.last_helmet_visible)
             flChanged |= ESF_SOCIAL;
-        if (self.skintone != self.last_skintone || self.haircolor != self.last_haircolor)
+        if (self.skintone != self.last_skintone || self.haircolor != self.last_haircolor || self.eyecolor != self.last_eyecolor)
+            flChanged |= ESF_SOCIAL;
+        if (self.afk != self.last_afk) // <AFK> on the name tag (sv_chat.qc)
             flChanged |= ESF_SOCIAL;
     }
 
@@ -2065,6 +2041,8 @@ void(float flIsNew) Player_SendFlags =
         self.last_helmet_visible = self.helmet_visible;
         self.last_skintone = self.skintone;
         self.last_haircolor = self.haircolor;
+        self.last_eyecolor = self.eyecolor;
+        self.last_afk = self.afk;
     }
     if (flChanged & ESF_HEALTH)
     {
@@ -2312,6 +2290,9 @@ void() PlayerPostThink_Game =
 			{
 				if (hm.enemy == self && hm.health > 0 && hm.deadflag == DEAD_NO && hm.ai_mode != AI_RUNBACK && hm.ai_mode != AI_RETURN)
 				{
+					// still a fight? Not when it can't get here, or is far behind and nobody has landed a blow for a while
+					if (!Monster_StillFighting(hm, self))
+						continue;
 					self.music_hunted = TRUE;
 					break;
 				}
@@ -2366,6 +2347,7 @@ void() PlayerPostThink_Game =
 	// "On Fire" debuff (Fireball): ticks damage while the burn is active, in or out
 	// of combat. Fireball_OnFireTick (sv_magic.qc) is a no-op once the burn ends.
 	Fireball_OnFireTick(self);
+	Poison_Think(self); // spider poison (sv_combat.qc)
 
 	// stamina regeneration (2026-12-22 DS pass): faster base rate, 0.6s
 	// delay after spending, exhausted state, food buff doubles regen
@@ -2415,7 +2397,7 @@ void() PlayerPostThink_Game =
 	// PVP
 	if (self.pvp == 2)
 	{
-		if (self.pvpenable_count >= 900) // 15 minutes
+		if (self.pvpenable_count >= 450) // 7.5 minutes (15 until 2026-12-26)
 		{
 			// No autoflagged guard here on purpose: a player stuck at pvp 2 with
 			// autoflagged already set (e.g. a zone touch reset them after flagging)
@@ -2718,6 +2700,7 @@ void(float type) PlayerSpawn =
 		
 		self.flags |= FL_FINDABLE_NONSOLID;
 		self.stamina = 100;
+		self.poison_finished = 0;
 		self.pvp_autoflagged = FALSE;
 		self.pvp = 0;
 		self.mana = self.max_mana;
@@ -2934,6 +2917,8 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.helmet_visible);
         WriteByte(MSG_ENTITY, self.skintone); // appearance palette indexes (enums.qc), the shader recolours with them
         WriteByte(MSG_ENTITY, self.haircolor);
+        WriteByte(MSG_ENTITY, self.eyecolor);
+        WriteByte(MSG_ENTITY, self.afk);
     }
 
     return TRUE;
@@ -2965,6 +2950,8 @@ void() PutClientInServer =
     self.account_action_next = 0;
     self.loginname = "";
     self.skintone = self.haircolor = self.last_skintone = self.last_haircolor = self.barber_next = 0;
+    self.eyecolor = self.last_eyecolor = self.afk = self.last_afk = 0;
+    self.afk_msg = "";
 
     player_chain_add(self);
 
@@ -3399,6 +3386,8 @@ void() ClientDisconnect =
 	self.account_action_next = 0;
 	self.loginname = "";
 	self.skintone = self.haircolor = self.last_skintone = self.last_haircolor = self.barber_next = 0;
+	self.eyecolor = self.last_eyecolor = self.afk = self.last_afk = 0;
+	self.afk_msg = "";
 	WipeParms();
 	self.SendEntity = 0; // wipe this so CSQC can clean up player ents
 

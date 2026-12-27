@@ -5,6 +5,7 @@
 .float fishing_node_idle_expire;
 .float bobber_in_water;
 .float spawn_time;
+.float fishing_hint_next; // player: next time the "only junk bites here" note may show
 .entity fishing_bobber; // player: the bobber of the current cast, cleared when fishing is cancelled
 
 void() fishing_node_respawn;
@@ -174,10 +175,11 @@ float() Fishing_OwnerGone =
 };
 
 //
-// Fishing progression gate (Jeremy 2026-12-23): node tiers require Fishing
-// skill, same ladder as mining/woodcutting tiers 1-3. This is a hard gate on
-// top of the existing catch-chance curve: below it there is no XP, no loot
-// roll and the node is not consumed. Nodes placed 2026-12-23: Trout in
+// Fishing progression (Jeremy 2026-12-23): node tiers require Fishing skill, same
+// ladder as mining/woodcutting tiers 1-3. Below it a spot can still be fished
+// (Jeremy 2026-12-26: it used to reject you) and trains Fishing like any other,
+// but its fish never bites: only junk comes up, from the plain tier 0 list, not
+// the better finds of deep water. Nodes placed 2026-12-23: Trout in
 // Elderfen Lake/river, Pike on the Mire coast, Bass in the Sunken Reach.
 //
 float(float tier) Fishing_RequiredSkill =
@@ -232,11 +234,14 @@ void() Fishing_Bobber_SearchNode =
 			found = TRUE;
 
 			float gate_required = Fishing_RequiredSkill(targ.level);
-			if (self.owner.skill_fishing < gate_required)
+			float junk_only = (self.owner.skill_fishing < gate_required); // before this cast's skill gain
+			if (junk_only)
 			{
-				centerprint(self.owner, sprintf("%s requires Fishing %.0f (you have %.1f).\n", Fishing_TierName(targ.level), gate_required, self.owner.skill_fishing));
-				EventLog(self.owner, sprintf("^4Fishing:^1 %s requires Fishing %.0f", Fishing_TierName(targ.level), gate_required));
-				break; // no XP, no loot, node not consumed; cast ends below
+				if (time >= self.owner.fishing_hint_next) // say why now and then, not on every cast
+				{
+					self.owner.fishing_hint_next = time + 60;
+					centerprint(self.owner, sprintf("Only junk bites here for you.\n%s needs Fishing %.0f (you have %.1f).\n", Fishing_TierName(targ.level), gate_required, self.owner.skill_fishing));
+				}
 			}
 
 			// Reset idle timer
@@ -284,7 +289,7 @@ void() Fishing_Bobber_SearchNode =
 			else
 				success_chance += diff * 0.002; // softer bonus
 
-			// Rain makes fish bite more often (+5% catch chance, shown in the buff column)
+			// Rain makes fish bite more often (FISHING_RAIN_BONUS more catches, shown in the buff column)
 			if (weather_stat > 0)
 				success_chance = success_chance * (1 + FISHING_RAIN_BONUS);
 
@@ -297,7 +302,9 @@ void() Fishing_Bobber_SearchNode =
 			string item_name;
 
 			// mostly fish, seldomly epic rare valuable for selling
-			if (random() < success_chance)
+			if (junk_only)
+				item_name = Fishing_Junk(0);
+			else if (random() < success_chance)
 			{
 				if (targ.level == 1) item_name = "River Trout";
 				else if (targ.level == 2) item_name = "Mire Pike";

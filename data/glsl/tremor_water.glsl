@@ -625,6 +625,9 @@ void main ()
 	vec3 n2 = texture2D(s_normalmap, uv2).xyz * 2.0 - 1.0;
 	vec2 slope = n1.xy / max(n1.z, 0.2) + n2.xy / max(n2.z, 0.2) * 0.7;
 	float nlen = min(length(n1), length(n2));
+#ifdef REFRACT
+	vec2 refr_slope = n1.xy / max(n1.z, 0.2) + n2.xy / max(n2.z, 0.2) * 0.3;	// what the refraction follows, see there
+#endif
 #else
 	vec2 slope = n1.xy / max(n1.z, 0.2) * 1.3;
 	float nlen = length(n1);
@@ -692,6 +695,9 @@ void main ()
 		wake += water_wake(p, wpos.z, cvar_tremor_water_rip23, cvar_tremor_water_ripz23, cvar_tremor_water_time);
 		float wake_fade = 1.0 - smoothstep(900.0, 1700.0, dist);
 		slope += wake.xy * wake_fade;
+#ifdef REFRACT
+		refr_slope += wake.xy * (wake_fade * 0.15);
+#endif
 		wake_foam = clamp(wake.z, 0.0, 1.0) * wake_fade;
 	}
 #endif
@@ -701,6 +707,9 @@ void main ()
 	nlen = clamp(nlen, 0.05, 1.0);
 	float strength = mix(0.12, 0.42, nearf) * (1.0 + rough * 1.2 + wave_amt * 1.0);
 	vec2 nslope = slope * strength;
+#ifdef REFRACT
+	refr_slope *= strength;
+#endif
 #ifdef WAVE
 	// geometric swell: analytic normal of the local wave-height field (the surface z = h(x, y)
 	// has normal (-dh/dx, -dh/dy, 1)), with the same radial mask and shore fade as the vertex
@@ -712,6 +721,9 @@ void main ()
 	wgrad *= clamp((wdepth - 1.0) / 8.0, 0.0, 1.0);
 #endif
 	nslope -= wgrad * WATER_WAVE_NORMAL;
+#ifdef REFRACT
+	refr_slope -= wgrad * (WATER_WAVE_NORMAL * 0.6);
+#endif
 #endif
 	vec3 N = normalize(vec3(nslope, 1.0));
 	if (below)
@@ -914,10 +926,20 @@ void main ()
 		// One texel of bend per ~view distance, projected through the actual view/projection, so
 		// it stays subtle far away and stronger close in without a separate distance fade.
 		vec2 screen = refr_clip.xy / max(refr_clip.w, 0.001) * 0.5 + 0.5;
-		vec3 nview = (m_view * vec4(N.x, N.y, 0.0, 0.0)).xyz;
+		// The bend follows the broad waves only (refr_slope, 2026-12-26). It used the full normal before, with the
+		// fine layer, the rain rings and the wake rings in it. Those are strongest right round a swimmer, so the body
+		// under the water broke up into noise. It also bent as much in ankle deep water as over the deep, and pulled
+		// the part of the body above the water into the part below: now it grows with the depth, and close to the
+		// player (tremor_water_wavecenter) it is mostly calm.
+		vec2 rn = refr_slope / sqrt(1.0 + dot(refr_slope, refr_slope));
+		float calm = mix(0.30, 1.0, smoothstep(28.0, 180.0, length(p - cvar_tremor_water_wavecenter.xy)));
+#ifdef HQ_SHORE_FX
+		calm *= clamp(depth / 44.0, 0.10, 1.0);
+#endif
+		vec3 nview = (m_view * vec4(rn, 0.0, 0.0)).xyz;
 		vec2 proj = vec2(m_projection[0][0], m_projection[1][1]);
 		vec2 off = nview.xy * proj * (28.0 / max(refr_clip.w, 1.0));
-		off = clamp(off, vec2(-0.06), vec2(0.06));
+		off = clamp(off, vec2(-0.05), vec2(0.05)) * calm;
 		vec2 ruv = clamp(screen + off * 0.5, vec2(0.002), vec2(0.998));
 		// FTE's e_rendertexturescale uniform reads back as (0,0) here (so ruv * scale collapses to one
 		// texel: flat water, no refraction). The $currentrender copy is at full framebuffer size when

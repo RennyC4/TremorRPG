@@ -1237,6 +1237,12 @@ float() Social_OnFireRemaining =
 	return 0;
 };
 
+// Remaining spider poison in seconds, 0 when not poisoned (Poison_TryBite, sv_combat.qc)
+float() Social_PoisonRemaining =
+{
+	return max(0, getstatf(STAT_POISON) - time);
+};
+
 // Remaining potion heal/restore-over-time in seconds, 0 when not active. The
 // server networks the pool end times as STAT_HEALTHPOT / STAT_MANAPOT
 // (sv_main.qc), set on drink and cleared when the pool is spent, full,
@@ -1298,9 +1304,10 @@ void(vector pos, vector size, string pic, string id, string tip) Social_DrawBuff
 void() Social_DrawBuffs =
 {
 	float spouse_near = Social_SpouseNear();
-	float rain = (getstatf(STAT_WEATHER) > 0); // the server gives the +5% fishing bonus while this is set
+	float rain = (getstatf(STAT_WEATHER) > 0); // the server gives the fishing bonus (FISHING_RAIN_BONUS) while this is set
 	float lev = Social_LevitateRemaining();
 	float fire = Social_OnFireRemaining();
+	float poison = Social_PoisonRemaining();
 	float hpot = Social_HealthPotRemaining();
 	float mpot = Social_ManaPotRemaining();
 	float food_type = food_icon_type;
@@ -1327,6 +1334,8 @@ void() Social_DrawBuffs =
 		n = n + 1;
 	if (fire > 0)
 		n = n + 1;
+	if (poison > 0)
+		n = n + 1;
 	if (food_active)
 		n = n + 1;
 	if (hpot > 0)
@@ -1345,6 +1354,8 @@ void() Social_DrawBuffs =
 		total = total + UI(12); // duration line under the Levitate icon
 	if (fire > 0)
 		total = total + UI(12); // duration line under the On Fire icon
+	if (poison > 0)
+		total = total + UI(12); // duration line under the Poison icon
 	if (food_active)
 		total = total + UI(12); // duration line under the food buff icon
 	if (hpot > 0)
@@ -1368,7 +1379,7 @@ void() Social_DrawBuffs =
 		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic("rain"), "buff_rain",
 			strcat("^4Rainy Weather\n",
 				"^7Fish bite more often while it rains.\n",
-				sprintf("^7Fish are %g%% likelier to bite", FISHING_RAIN_BONUS * 100))); // relative x1.05 server-side, not +5 points
+				sprintf("^7Fish are %g%% likelier to bite", FISHING_RAIN_BONUS * 100))); // relative (x1.25) server-side, not points
 		y = y + size_y + gap;
 	}
 	if (food_active)
@@ -1474,6 +1485,20 @@ void() Social_DrawBuffs =
 		fdpos = [fipos_x + (size_x - fdw) * 0.5, fipos_y + size_y + UI(1)];
 		drawstring(fdpos + [UI(1), UI(1)], fdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
 		drawstring(fdpos, fdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
+	if (poison > 0)
+	{
+		// "Poison" debuff (spiders), last in the column
+		string pdur = ftos(ceil(min(poison, POISON_DURATION)));
+		vector pdpos = [pos_x + (size_x - stringwidth(pdur, FALSE, MENU_TEXT_SMALL)) * 0.5, y + size_y + UI(1)];
+
+		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic("poison"), "buff_poison",
+			strcat("^2Poison\n",
+				sprintf("^7Venom from a spider's bite hurts you every %g seconds.\n^7Resting at a bonfire cures it.\n", POISON_TICK),
+				"^7", pdur, " seconds remaining"));
+		drawstring(pdpos + [UI(1), UI(1)], pdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
+		drawstring(pdpos, pdur, MENU_TEXT_SMALL, '0.6 1 0.5', 1, 0);
 		y = y + size_y + UI(12) + gap;
 	}
 };
@@ -2754,7 +2779,8 @@ void(float player_menu) Social_DrawPartyDialog =
 
 float() Social_InspectGearScore =
 {
-	float armor = si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves + si_ring1 + si_ring2 + si_necklace;
+	float armor = si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves + si_ring1 + si_ring2 + si_necklace
+		+ Jewel_TotalScore(si_ring1name, si_ring2name, si_necklacename);
 
 	return GearScore_Calc(armor, si_block, si_mainhand, si_offhand, si_attype, si_atmin, si_atmax, si_atspeed, si_projmin, si_projmax);
 };

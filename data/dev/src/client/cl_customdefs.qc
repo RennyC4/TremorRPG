@@ -658,3 +658,5 @@ void() GroundLight_End =
 .float helmet_visible;
 .float skintone; // appearance palette indexes (enums.qc), from ESF_SOCIAL; Skeleton_ObjectDraw puts them in .glowmod for the shader
 .float haircolor;
+.float eyecolor;
+.float afk; // away from keyboard (ESF_SOCIAL): <AFK> on the name tag (cl_hud.qc)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the skin / hair palette in one place (make_body_shaders.py: SKIN, HAIR) and writes it into enums.qc.
+"""Keeps the skin / hair palette in one place (make_body_shaders.py: SKIN, HAIR, EYES) and writes it into enums.qc.
 
   python3 make_palette_qc.py <data/dev/src/enums.qc>            rewrite the block between the BEGIN / END markers
   python3 make_palette_qc.py <data/dev/src/enums.qc> --check <data/glsl>
@@ -17,13 +17,16 @@ END = "// ---- APPEARANCE PALETTE END ----"
 NATURAL_SKIN = {'m': G.SKINREF['m'], 'f': G.SKINREF['f']}
 NATURAL_HAIR = {'m': (0.0595, 0.0449, 0.0391), 'f': (0.6140, 0.5077, 0.3864)}   # the mean colour of the hair texels, for the swatch only
 
+NATURAL_EYES = {'m': (.42, .47, .485), 'f': (.365, .385, .335)}   # the painted iris without its pupil
+
 def vec(t): return "'%.3f %.3f %.3f'" % tuple(t)
 
 def block():
     o = [BEGIN,
          "#define APPEARANCE_SKINS %d\t// index 0 = natural (the painted texture), then the colours below" % (len(G.SKIN) + 1),
-         "#define APPEARANCE_HAIRS %d" % (len(G.HAIR) + 1), ""]
-    for kind, table, nat in (("Skin", G.SKIN, NATURAL_SKIN), ("Hair", G.HAIR, NATURAL_HAIR)):
+         "#define APPEARANCE_HAIRS %d" % (len(G.HAIR) + 1),
+         "#define APPEARANCE_EYES %d" % (len(G.EYES) + 1), ""]
+    for kind, table, nat in (("Skin", G.SKIN, NATURAL_SKIN), ("Hair", G.HAIR, NATURAL_HAIR), ("Eye", G.EYES, NATURAL_EYES)):
         o.append("string(float i) Appearance_%sName =\n{\n\tif (i < 0.5)\n\t\treturn \"Natural\";" % kind)
         for k, (n, r, g, b) in enumerate(table):
             o.append("\tif (i < %.1f)\n\t\treturn \"%s\";" % (k + 1.5, n))
@@ -32,13 +35,14 @@ def block():
         for k, (n, r, g, b) in enumerate(table):
             o.append("\tif (i < %.1f)\n\t\treturn %s;\t// %s" % (k + 1.5, vec((r, g, b)), n))
         o.append("\treturn %s;\n};\n" % vec(table[-1][1:]))
-    o.append("// What the shader reads from .glowmod (glsl/tremor_body.glsl): x = skin index + 1, y = hair index + 1. A glowmod of 1 1 1 is the natural look.\n"
-             "vector(float skin, float hair) Appearance_Glowmod =\n{\n\treturn [skin + 1, hair + 1, 1];\n};\n")
+    o.append("// What the shader reads from .glowmod (glsl/tremor_body.glsl): x = skin index + 1, y = hair index + 1, z = eye index + 1. A glowmod of 1 1 1 is the natural look.\n"
+             "vector(float skin, float hair, float eyes) Appearance_Glowmod =\n{\n\treturn [skin + 1, hair + 1, eyes + 1];\n};\n")
     o.append("// Whole numbers inside the palette only (the server checks every value a client sends)\n"
-             "float(float skin, float hair) Appearance_Valid =\n{\n"
-             "\tif (skin != floor(skin) || hair != floor(hair))\n\t\treturn FALSE;\n"
+             "float(float skin, float hair, float eyes) Appearance_Valid =\n{\n"
+             "\tif (skin != floor(skin) || hair != floor(hair) || eyes != floor(eyes))\n\t\treturn FALSE;\n"
              "\tif (skin < 0 || skin >= APPEARANCE_SKINS)\n\t\treturn FALSE;\n"
-             "\tif (hair < 0 || hair >= APPEARANCE_HAIRS)\n\t\treturn FALSE;\n\treturn TRUE;\n};")
+             "\tif (hair < 0 || hair >= APPEARANCE_HAIRS)\n\t\treturn FALSE;\n"
+             "\tif (eyes < 0 || eyes >= APPEARANCE_EYES)\n\t\treturn FALSE;\n\treturn TRUE;\n};")
     o.append(END)
     return "\n".join(o) + "\n"
 
@@ -63,7 +67,7 @@ if __name__ == '__main__':
         eng = None
         for name, kind in (('tremor_body.glsl', 'defaultskin.glsl'), ('tremor_body_rtlight.glsl', 'rtlight.glsl')):
             txt = open(os.path.join(gdir, name)).read()
-            for table, fn in ((G.SKIN, 'body_skin'), (G.HAIR, 'body_hair')):
+            for table, fn in ((G.SKIN, 'body_skin'), (G.HAIR, 'body_hair'), (G.EYES, 'body_eye')):
                 if G.chain(fn, table) not in txt:
                     print(name, fn, "palette differs from make_body_shaders.py"); ok = False
         print("palette check:", "OK" if ok else "FAILED"); sys.exit(0 if ok else 1)

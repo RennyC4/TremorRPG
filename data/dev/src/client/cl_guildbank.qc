@@ -276,6 +276,30 @@ void() GBank_BeginOpen =
 	GBank_DragReset();
 };
 
+// Item tooltip while the row is hovered, as in the inventory and the shop: description, what it would change on you,
+// and how many there are. Not while something is being dragged.
+void(string rid, string item, float count) GBank_RowTooltip =
+{
+	string tid;
+
+	if (gbc_drag_active || !cursor_mode)
+		return;
+	if (!sui_is_hovered(rid))
+		return;
+	tid = strcat("gbank/", item);
+	if (tid != tt_cache_id) // read the item file once per item, not every frame
+	{
+		tt_cache_id = tid;
+		tt_cache = Tooltip_ItemText(string_remove_spaces(item));
+		if (tt_cache == "")
+			tt_cache = strcat("^5", item, "\n");
+	}
+	tt_contents = strcat(tt_cache, EquipCompare_Text(string_remove_spaces(item)));
+	if (count > 1)
+		tt_contents = strcat(tt_contents, sprintf("\n^7Stack of ^2%g\n", count));
+	tt_clear_finished = time + 0.1; // cl_player.qc clears it when nothing renews it
+};
+
 // Call for each row right after its Social_Row: a mouse press on the row starts a (possible) drag
 void(string id, float from, string item, float slot) GBank_DragCheckRow =
 {
@@ -485,6 +509,7 @@ void(vector wsize) GBank_DrawTabView =
 			localsound("menu/menu_next.wav");
 		}
 		GBank_DragCheckRow(rid, GBANK_DRAG_BANK, gbc_item[s], s);
+		GBank_RowTooltip(rid, gbc_item[s], gbc_count[s]);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		List_DrawIcon(row, gbc_item[s], FALSE);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
@@ -527,6 +552,7 @@ void(vector wsize) GBank_DrawTabView =
 			localsound("menu/menu_next.wav");
 		}
 		GBank_DragCheckRow(rid, GBANK_DRAG_INV, inventory[li], -1);
+		GBank_RowTooltip(rid, inventory[li], inventory_count[li]);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		List_DrawIcon(row, inventory[li], FALSE);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
@@ -661,6 +687,26 @@ void() GBank_SaveTabName =
 	localsound("menu/menu_next.wav");
 };
 
+// Buy the next tab with gold from the guild bank (Guild Master only). Every tab costs more, see GBank_TabCost (enums.qc).
+void(vector pos, vector size) GBank_BuyTabButton =
+{
+	float cost;
+	string label;
+
+	if (gbc_rank != GUILD_RANK_LEADER || gbc_tabs >= GBANK_TABS)
+		return;
+	cost = GBank_TabCost(gbc_tabs);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	if (gbc_gold >= cost)
+	{
+		label = sprintf("Buy tab %g of %g: ^3%gg", gbc_tabs + 1, GBANK_TABS, cost);
+		if (my_button("gb_buytab", pos, size, label, ""))
+			sendevent("GBankBuyTab", "");
+	}
+	else
+		GBank_DisabledButton(pos, size, sprintf("Tab %g: needs %g guild gold", gbc_tabs + 1, cost));
+};
+
 void(vector wsize) GBank_DrawSettingsView =
 {
 	float r;
@@ -669,7 +715,7 @@ void(vector wsize) GBank_DrawSettingsView =
 	float nextrank;
 	string rname;
 
-	GBank_Panel([UI(10), UI(52)], [wsize_x - UI(20), UI(224)], "^5Daily limits ^8(the Guild Master has none)");
+	GBank_Panel([UI(10), UI(52)], [wsize_x - UI(20), UI(292)], "^5Daily limits ^8(the Guild Master has none)");
 
 	for (r = GUILD_RANK_OFFICER; r >= GUILD_RANK_MEMBER; r--)
 	{
@@ -693,7 +739,7 @@ void(vector wsize) GBank_DrawSettingsView =
 
 	for (t = 0; t < gbc_tabs; t++)
 	{
-		y = UI(144) + t * UI(22);
+		y = UI(142) + t * UI(21);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
 		if (gbc_rename_tab == t)
@@ -728,14 +774,28 @@ void(vector wsize) GBank_DrawSettingsView =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	if (gbc_tabs < GBANK_TABS)
-		Social_Text([UI(16), UI(250)], sprintf("^8The next tab costs ^3%g gold^8 from the guild bank (\"Buy Tab\" at the top).", GBank_TabCost(gbc_tabs)));
+	{
+		Social_Text([UI(16), UI(321)], sprintf("^8The next tab costs ^3%g gold^8 from the guild bank.", GBank_TabCost(gbc_tabs)));
+		GBank_BuyTabButton([wsize_x - UI(205), UI(317)], [UI(190), UI(18)]);
+	}
 	else
-		Social_Text([UI(16), UI(250)], "^8The guild bank has all of its tabs.");
+		Social_Text([UI(16), UI(321)], "^8The guild bank has all of its tabs.");
 };
 
 // =========================================================
 // SCREEN (cl_player.qc, player_menu == MENU_GUILDBANK)
 // =========================================================
+
+// A button that opens a view, lit up while that view is open
+float(string id, vector pos, float w, string label, float open) GBank_TabButton =
+{
+	if (open)
+	{
+		sui_fill(pos, [w, UI(16)], MENU_HIGHLIGHT, 0.35, 0);
+		sui_fill(pos + [0, UI(16)], [w, UI(2)], MENU_HIGHLIGHT, 1, 0);
+	}
+	return my_button(id, pos, [w, UI(16)], label, "");
+};
 
 void() User_GuildBankScreen =
 {
@@ -774,50 +834,23 @@ void() User_GuildBankScreen =
 	}
 	else
 	{
-		// ---- tabs, Log, Settings, Buy Tab
+		// ---- Log, Settings (title line, right)
+		if (GBank_TabButton("gb_tab_log", [wsz_x - UI(150), UI(7)], UI(50), "Log", gbc_view == GBANK_VIEW_LOG))
+			GBank_SetView(GBANK_VIEW_LOG);
+		if (gbc_rank == GUILD_RANK_LEADER)
+		{
+			if (GBank_TabButton("gb_tab_settings", [wsz_x - UI(95), UI(7)], UI(65), "Settings", gbc_view == GBANK_VIEW_SETTINGS))
+				GBank_SetView(GBANK_VIEW_SETTINGS);
+		}
+
+		// ---- the tabs, narrower when there are more than fit
+		float tabw = min(UI(80), (wsz_x - UI(20) - UI(4) * (gbc_tabs - 1)) / gbc_tabs);
 		x = UI(10);
 		for (t = 0; t < gbc_tabs; t++)
 		{
-			if (gbc_view == t)
-			{
-				sui_fill([x, UI(28)], [UI(80), UI(16)], MENU_HIGHLIGHT, 0.35, 0);
-				sui_fill([x, UI(44)], [UI(80), UI(2)], MENU_HIGHLIGHT, 1, 0);
-			}
-			if (my_button(sprintf("gb_tab_%g", t), [x, UI(28)], [UI(80), UI(16)], Social_Fit(GBank_TabLabel(t), UI(74)), ""))
+			if (GBank_TabButton(sprintf("gb_tab_%g", t), [x, UI(28)], tabw, Social_Fit(GBank_TabLabel(t), tabw - UI(6)), gbc_view == t))
 				GBank_SetView(t);
-			x += UI(85);
-		}
-
-		if (gbc_view == GBANK_VIEW_LOG)
-		{
-			sui_fill([x, UI(28)], [UI(55), UI(16)], MENU_HIGHLIGHT, 0.35, 0);
-			sui_fill([x, UI(44)], [UI(55), UI(2)], MENU_HIGHLIGHT, 1, 0);
-		}
-		if (my_button("gb_tab_log", [x, UI(28)], [UI(55), UI(16)], "Log", ""))
-			GBank_SetView(GBANK_VIEW_LOG);
-		x += UI(60);
-
-		if (gbc_rank == GUILD_RANK_LEADER)
-		{
-			if (gbc_view == GBANK_VIEW_SETTINGS)
-			{
-				sui_fill([x, UI(28)], [UI(65), UI(16)], MENU_HIGHLIGHT, 0.35, 0);
-				sui_fill([x, UI(44)], [UI(65), UI(2)], MENU_HIGHLIGHT, 1, 0);
-			}
-			if (my_button("gb_tab_settings", [x, UI(28)], [UI(65), UI(16)], "Settings", ""))
-				GBank_SetView(GBANK_VIEW_SETTINGS);
-
-			if (gbc_tabs < GBANK_TABS)
-			{
-				label = sprintf("Buy Tab (%gg)", GBank_TabCost(gbc_tabs));
-				if (gbc_gold >= GBank_TabCost(gbc_tabs))
-				{
-					if (my_button("gb_buytab", [wsz_x - UI(110), UI(28)], [UI(100), UI(16)], label, ""))
-						sendevent("GBankBuyTab", "");
-				}
-				else
-					GBank_DisabledButton([wsz_x - UI(110), UI(28)], [UI(100), UI(16)], label);
-			}
+			x += tabw + UI(4);
 		}
 
 		// ---- the view
@@ -834,7 +867,9 @@ void() User_GuildBankScreen =
 		else
 			GBank_SetView(0); // lost the rank meanwhile
 
-		// ---- gold
+		// ---- gold (the settings use the whole window)
+		if (gbc_view != GBANK_VIEW_SETTINGS)
+		{
 		y = UI(290);
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		sui_fill([UI(10), y - UI(4)], [wsz_x - UI(20), UI(2)], MENU_BORDER, 0.3, 0);
@@ -858,6 +893,8 @@ void() User_GuildBankScreen =
 		}
 		else
 			GBank_DisabledButton([UI(243), y], [UI(80), UI(18)], "Withdraw");
+		GBank_BuyTabButton([wsz_x - UI(200), y], [UI(190), UI(18)]);
+		}
 	}
 
 	// ---- bottom buttons

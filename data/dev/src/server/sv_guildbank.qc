@@ -44,7 +44,7 @@
 // CSQC side: cl_guildbank.qc. Shared constants: enums.qc. Guild data: sv_social.qc.
 //
 
-#define GBANK_ALL_SLOTS 120 // GBANK_TABS * GBANK_SLOTS
+#define GBANK_ALL_SLOTS 240 // GBANK_TABS * GBANK_SLOTS
 #define GBANK_USED_MAX 128 // members that took something today
 #define GBANK_RANKS 3 // GUILD_RANK_MEMBER .. GUILD_RANK_LEADER
 

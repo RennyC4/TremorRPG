@@ -80,8 +80,15 @@ var float autocvar_tremor_cloth_debug = 0;      // 1 = print setup info, 2 = cap
 #define CAPE_BACK -0.15                         // the cape stays this far behind the spine (sw, along the chest's
 #define CAPE_BACK_SIDE 0.25                     // facing), its side edges up to this much less: never in front
 #define CAPE_SHOULDER_FOLLOW 0.9                // how much the collar's ends follow the shoulders up / down
-#define CAPE_TELEPORT 3                         // collar moved further than this in a frame: start again
-#define CAPE_REBASE 0.75                        // large network/frame-step movement: carry the cloth with the wearer
+#define CAPE_TELEPORT 60                        // collar moved further than this in a frame (sw): a real teleport, start again.
+                                                // Was 3: a lag correction or a slow frame at a run is more than that, and
+                                                // the rest shape hangs straight down, through a runner's forward lean
+#define CAPE_SETTLE 14                          // steps run at once after starting again, so it lies on the body at once
+#define CAPE_CARRY 24                           // sw/s: movement faster than this (lag, a correction from the server, a long
+                                                // frame) carries the cloth along instead of dragging it by the collar
+#define CAPE_STALE 0.5                          // seconds not updated (out of sight, paused): start again from the rest shape
+#define CAPE_REACH 1.25                         // no particle further from its place on the collar than this times the
+                                                // rest distance, whatever happened: the cape can't come off the back
 
 
 // pools
@@ -465,9 +472,9 @@ void(entity w, entity e, float base) Cloth_CapeCollar =
 	// hang the cape by the smoothed facing (once a frame: this can run more than once per frame)
 	if (vlen(e.cloth_hxs) < 0.5 || !e.cloth_live)
 		e.cloth_hxs = cape_fhx;
-	else if (time > e.cloth_lasttime)
+	else if (cltime > e.cloth_lasttime)
 	{
-		e.cloth_hxs = e.cloth_hxs + (cape_fhx - e.cloth_hxs) * (1 - pow(2.718281828, -min(time - e.cloth_lasttime, 0.1) / CAPE_HANG_SMOOTH));
+		e.cloth_hxs = e.cloth_hxs + (cape_fhx - e.cloth_hxs) * (1 - pow(2.718281828, -min(cltime - e.cloth_lasttime, 0.1) / CAPE_HANG_SMOOTH));
 		e.cloth_hxs_z = 0;
 		if (vlen(e.cloth_hxs) < 0.001)
 			e.cloth_hxs = cape_fhx;
@@ -507,6 +514,10 @@ vector(float base, float i) Cloth_CapeTarget =
 	return cape_collar[c] + (cape_hx * d_x + cape_hy * d_y + '0 0 1' * d_z) * cape_sw;
 };
 
+// The clock of the simulation is cltime, NOT time (2026-12-26 fix). time is the server's clock as far as it is known:
+// it stands still while packets are lost, but the local player keeps moving (prediction). The cape then stayed where it
+// was in the world, and because the anchor had followed the player nothing brought it back afterwards.
+
 // Simulate and pose a cape entity worn by w. Call every frame after w's skeleton is built, with the cape
 // model set. FALSE if it can't be posed (then don't draw it, or draw it without a skeleton).
 float(entity e, entity w, float cflags) Cloth_CapeUpdate =
@@ -515,6 +526,7 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 	vector p, o, v, d, nrm, rel, fw, rt, up, org, rw, f1, f2, fn, r1, r2, rnn, hips, sp2, nk, lul, rul, ll, rl, lf, rf, lfa, rfa, la2, ra2, lh, rh;
 	vector b0, b1, b2, sp1, hd;
 	float sc, lim, u;
+	float settle = FALSE;
 	vector delta;
 
 	// the cape entity is drawn where the wearer is, turned only by its yaw (also its rest pose's place
@@ -579,7 +591,7 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 				// (builtins take at most 8 parameters: the format + 7 values, anything past that prints as 0)
 				print(sprintf("cape w%d%s: jump %.2f sw  cam %.0f  dt %.4f  calls %d  steps/0.5s %d\n",
 					w.entnum, (w.entnum == player_localentnum) ? "(local)" : "",
-					vlen(cape_fo - e.cloth_anchor) / sw, vlen(cape_fo - getviewprop(VF_ORIGIN)), time - e.cloth_lasttime,
+					vlen(cape_fo - e.cloth_anchor) / sw, vlen(cape_fo - getviewprop(VF_ORIGIN)), cltime - e.cloth_lasttime,
 					e.cloth_dbgcalls, e.cloth_dbgsteps));
 				e.cloth_dbgsteps = 0;
 			}
@@ -592,12 +604,13 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 	// (2026-12-07 fix: this also reset on every frame with frametime 0. FTE has those often at high frame rates and
 	// when an entity is drawn twice, so every cape was put back to its rest shape all the time and its unspent
 	// time thrown away: no simulation step ever ran. A frame where the clock didn't move now just doesn't step.)
-	if (!e.cloth_live || vlen(cape_fo - e.cloth_anchor) > CAPE_TELEPORT * sw || !Cloth_Near(cape_fo, cflags))
+	if (!e.cloth_live || vlen(cape_fo - e.cloth_anchor) > CAPE_TELEPORT * sw || !Cloth_Near(cape_fo, cflags)
+		|| cltime - e.cloth_lasttime > CAPE_STALE)
 	{
 		if (dbg)
 			print(sprintf("cape w%d%s RESET: live %d  jump %.2f sw  cam %.0f  dt %.4f\n",
 				w.entnum, (w.entnum == player_localentnum) ? "(local)" : "", e.cloth_live,
-				vlen(cape_fo - e.cloth_anchor) / sw, vlen(cape_fo - getviewprop(VF_ORIGIN)), time - e.cloth_lasttime));
+				vlen(cape_fo - e.cloth_anchor) / sw, vlen(cape_fo - getviewprop(VF_ORIGIN)), cltime - e.cloth_lasttime));
 		for (i = 0; i < CLOTH_CAPE_N; i++)
 		{
 			p = Cloth_CapeTarget(base, i);
@@ -607,21 +620,25 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 		}
 		e.cloth_acc = 0;
 		e.cloth_live = Cloth_Near(cape_fo, cflags);
+		settle = e.cloth_live;
 	}
-	else if (e.cloth_lasttime != time) // (once a frame, however many times it's drawn)
+	if (settle || (e.cloth_live && e.cloth_lasttime != cltime)) // (once a frame, however many times it's drawn)
 	{
-		// A delayed snapshot / long frame can move the wearer much farther than the three
-		// fixed cloth steps can cover. Carry the existing cloth state with that large move
-		// instead of leaving the cape stretched out behind in its old world-space position.
-		// Small movement is left untouched so normal cloth inertia and running motion remain.
+		// Lag, a correction from the server or a long frame can move the wearer further than the cloth steps can
+		// follow. What is beyond a fast run is carried: the whole cape moves along, its shape and swing kept.
 		delta = cape_fo - e.cloth_anchor;
-		if (vlen(delta) > CAPE_REBASE * sw)
+		l = vlen(delta);
+		lim = CAPE_CARRY * sw * bound(0, cltime - e.cloth_lasttime, 0.05);
+		if (l > lim && !settle)
+		{
+			delta = delta * ((l - lim) / l);
 			for (i = 0; i < CLOTH_CAPE_N; i++)
 			{
 				cloth_pos[base + i] += delta;
 				cloth_old[base + i] += delta;
 				cloth_pin[base + i] += delta;
 			}
+		}
 
 		cloth_wind = '0 0 0';
 		if (cflags & CLOTH_F_WIND)
@@ -651,9 +668,14 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 		gz = min(lf_z, rf_z) - 0.06 * sw; // the ground, about at the soles (the foot bone is the ankle)
 
 		dt = 1 / max(15, autocvar_tremor_cloth_rate);
-		e.cloth_acc = min(e.cloth_acc + bound(0, time - e.cloth_lasttime, 0.1), dt * CLOTH_MAXSTEPS); // real time since the last update (frametime can be 0)
+		e.cloth_acc = min(e.cloth_acc + bound(0, cltime - e.cloth_lasttime, 0.1), dt * CLOTH_MAXSTEPS); // real time since the last update (frametime can be 0)
 		n = floor(e.cloth_acc / dt);
 		e.cloth_acc -= n * dt;
+		if (settle)
+		{
+			n = CAPE_SETTLE;
+			e.cloth_acc = 0;
+		}
 		e.cloth_dbgsteps += n; // tremor_cloth_debug 2
 
 		for (step = 1; step <= n; step++)
@@ -769,9 +791,24 @@ float(entity e, entity w, float cflags) Cloth_CapeUpdate =
 		if (!n)
 			for (i = 0; i < CLOTH_CAPE_COLS; i++)
 				cloth_pos[base + i] = cloth_pin[base + i]; // no step this frame: keep the collar on the body
+
+		// last resort: nothing hangs further from the collar than the cloth is long
+		for (i = CLOTH_CAPE_COLS; i < CLOTH_CAPE_N; i++)
+		{
+			c = i - floor(i / CLOTH_CAPE_COLS) * CLOTH_CAPE_COLS;
+			d = cloth_pos[base + i] - cape_collar[c];
+			l = vlen(d);
+			lim = vlen(cloth_rest[base + i] - cloth_rest[base + c]) * sw * CAPE_REACH;
+			if (l > lim)
+			{
+				d = d * ((l - lim) / l);
+				cloth_pos[base + i] -= d;
+				cloth_old[base + i] -= d;
+			}
+		}
 	}
 	e.cloth_anchor = cape_fo;
-	e.cloth_lasttime = time;
+	e.cloth_lasttime = cltime;
 
 	// pose the bones: position, and the turn from the rest orientation to the cloth's orientation here
 	for (r = 0; r < CLOTH_CAPE_ROWS; r++)

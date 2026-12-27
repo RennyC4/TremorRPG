@@ -200,7 +200,7 @@ void() Skeleton_ObjectDraw =
 	// skin / hair colour: the body shader reads the palette indexes from .glowmod (glsl/tremor_body.glsl).
 	// Nothing else uses glowmod on a player (the body has no emissive texture); monsters keep the default 1 1 1.
 	if (self.classname == "player")
-		self.glowmod = Appearance_Glowmod(self.skintone, self.haircolor);
+		self.glowmod = Appearance_Glowmod(self.skintone, self.haircolor, self.eyecolor);
 	else
 		self.glowmod = '1 1 1'; // reused slot / NPC on a player body: never inherit a player's tint
 
@@ -1098,6 +1098,36 @@ void() sParms_Wipe =
 //
 //
 
+// Climbing: hold jump and forward against a wall. The intent goes into every movement command as INPUT_CLIMB (sh_physics.qc).
+float climb_rest;	// out of stamina on a wall: the server refuses to climb until then, so don't predict it either (PlayerClimb)
+float climb_held;	// INPUT_CLIMB of the newest command
+
+float() Player_ClimbHeld =
+{
+	if (!User_DoJump || !button_up || button_left || button_right || button_down) // forward only, the others are dodges
+		return FALSE;
+	if (!localplayer || localplayer.health <= 0 || localplayer.bonfire)
+		return FALSE;
+	if (localplayer.melee_finished > time || localplayer.levitate_finished > time || climb_rest > cltime)
+		return FALSE;
+	if (localplayer.anistate == ANISTATE_DODGE || localplayer.anistate == ANISTATE_STEPDODGE)
+		return FALSE;
+	return TRUE;
+};
+
+// Replaying one movement command (entity_predict_from, cl_defs.qc). The newest one isn't through CSQC_Input_Frame yet.
+void(entity e, float newest) PM_PredictClimb =
+{
+	pm_climbed = FALSE;
+	if (newest && climb_held)
+		input_buttons |= INPUT_CLIMB;
+	if (!(input_buttons & INPUT_CLIMB) || getstatf(STAT_STAMINA) <= 0)
+		return;
+	if (e.movetype != MOVETYPE_WALK || !getstatf(STAT_PM_ENABLED))
+		return;
+	PM_ClimbMove(e, input_angles_y, getstatf(STAT_SKILL_CLIMB));
+};
+
 void() Gamepad_InputFrame;
 void() CSQC_Input_Frame =
 {
@@ -1109,6 +1139,16 @@ void() CSQC_Input_Frame =
 
 	if (autocvar_tremor_ca_show)	//when we're using the UI, don't send any attack or jump stuff. these are generally annoying modifiers or so
 		input_buttons = 0;
+
+	climb_held = Player_ClimbHeld();
+	if (climb_held)
+	{
+		input_buttons |= INPUT_CLIMB;
+		if (localplayer.climbing == CLIMB_WALL && getstatf(STAT_STAMINA) <= 0)
+			climb_rest = cltime + CLIMB_REST;
+	}
+	else
+		input_buttons &= ~INPUT_CLIMB;
 };
 
 // Screen tints, all compiled after this file: time of day (cl_daynight.qc), rain (cl_weather.qc),
@@ -2058,21 +2098,6 @@ void() Player_DoAttack =
 	}
 };
 
-// Holding forward into a wall within climbing reach? Same probe as PlayerClimb (sv_player.qc): flat, 24 units
-// ahead, from 16 up. Climbing needs PlayerJump re-sent every frame, so this lifts the press latch below.
-// Forward only (no strafe/back) so it can never repeat a dodge. The server still decides if it's climbable.
-float() Player_WallAhead =
-{
-	if (!button_up)
-		return FALSE;
-	if (button_left || button_right || button_down)
-		return FALSE;
-	if (getstatf(STAT_STAMINA) <= 0)
-		return FALSE;
-
-	return PM_ClimbProbe(self, vPlayerOrigin, view_angles_y); // sh_physics.qc, the same look ahead as the server
-};
-
 // Predict the dodge / step dodge clip on the press when the server will plausibly accept
 // it (same gates CSEv_PlayerDodge_f checks that the client can see). When it is not
 // plausible nothing is predicted and the server echo, if any, plays the clip as before.
@@ -2121,10 +2146,7 @@ void() Player_DoJump =
 	// the key sends PlayerJump again as soon as the player lands, causing rapid
 	// repeated hops and landing sounds.
 	if (JumpPress)
-	{
-		if (!Player_WallAhead())
-			return; // held key, not climbing: still a single press
-	}
+		return; // climbing on a held key goes with the movement commands (INPUT_CLIMB), not from here
 	JumpPress = TRUE;
 
 	// Keep observing key-up while attacking or levitating, but don't act during either state.

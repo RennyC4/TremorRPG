@@ -205,6 +205,7 @@ void(entity targ) Player_UpdateCombat =
 
 	targ.incombat = TRUE;
 	targ.incombat_finished = time + 15;
+	self.chase_since = time; // it is attacking: not a stalled chase
 };
 
 void() monster_death =
@@ -793,6 +794,31 @@ void() Monster_GiveUpTarget =
 	self.avoid_dir = 0;
 	self.avoid_time = 0;
 	self.anistate = ANISTATE_RUN;
+};
+
+// Does monster m, which has player p as its target, still make this combat? (music, regeneration, the combat flag)
+float(entity m, entity p) Monster_StillFighting =
+{
+	if (m.chase_stalled)
+		return FALSE;
+	if (vlen(m.origin - p.origin) > HUNT_MUSIC_DIST && m.fight_time + HUNT_MUSIC_TIME < time)
+		return FALSE;
+	return TRUE;
+};
+
+// Every think with a target: is this chase still going anywhere? (CHASE_STALL_*, sv_customdefs.qc)
+void() Monster_ChaseCheck =
+{
+	if (self.enemy != self.chase_target || self.fight_time + LEASH_FIGHT_TIME > time
+		|| vlen(self.origin - self.chase_org) > CHASE_STALL_MOVE || vlen(self.enemy.origin - self.origin) < 100)
+	{
+		self.chase_target = self.enemy;
+		self.chase_org = self.origin;
+		self.chase_since = time;
+	}
+	self.chase_stalled = (time - self.chase_since > CHASE_STALL_TIME);
+	if (self.chase_stalled && !Monster_InDungeon() && self.ai_mode != AI_RUNBACK)
+		Monster_GiveUpTarget();
 };
 
 // Make monster m give up its target (self is swapped, Monster_GiveUpTarget works on self)
@@ -1775,6 +1801,8 @@ void() monster_ai_update_state =
 		}
 		if (target_gone)
 			Monster_GiveUpTarget();
+		else
+			Monster_ChaseCheck();
 	}
 
 	// ---------------------------
@@ -1940,8 +1968,14 @@ void() monster_ai_update_state =
 				// branches only set it when already FALSE, so a kited or
 				// stuck monster let the 15s timer expire ("You've left
 				// combat") then reapplied it, looping (Jeremy 2026-12-24).
-				if (self.enemy)
+				// But not from a monster that can't get to the player or was left far behind: that kept
+				// combat (music, no health regeneration) up for as long as it stood there (2026-12-26).
+				if (self.enemy && Monster_StillFighting(self, self.enemy))
+				{
+					float since = self.chase_since; // hunting is no attack, the stall clock keeps running
 					Player_UpdateCombat(self.enemy);
+					self.chase_since = since;
+				}
 				// Spellcast (opt-in per spawn, e.g. Goblin Chief Thorn): only in
 				// the range band with LOS, on its long cooldown; melee stays
 				// primary up close and it chases while the spell recharges.

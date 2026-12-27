@@ -16,6 +16,7 @@
 //     /1 /zone /general   everyone on this map (the old zone chat)
 //     /w /whisper /t /tell /msg <name> <text>, /r /reply <text>
 //     /wave, /bow ...     the Social screen emotes (Emote_Name, enums.qc)
+//     /afk [message]      away from keyboard, on / off (sv_chat.qc)
 //     /help               the list
 // - Enter sends, Escape cancels, Up / Down bring back earlier lines, Left / Right / Home / End / Backspace /
 //   Delete edit. While the box is open every key types: no key binds run except the mouse (F1 - F12 are
@@ -49,6 +50,7 @@ float chat_pending_until; // give up if the menu never closes
 float chat_sticky_type; // channel the box opens on, 0 = Say
 string chat_sticky_target; // strzoned
 float chat_party_active; // in a party (CSQC_PARTY, cl_social.qc): party chat is available
+float chat_logged_in; // a character is (or was) in the world on this connection: there is a chat to keep
 string chat_last_tell; // last player who whispered you, for /r, strzoned
 
 float chat_hist_type[CHAT_HISTORY]; // [0] = newest
@@ -92,6 +94,7 @@ string(float ctype) ChatType_Color =
 		case CHATTYPE_WHISPER_TO: return "^xF8F";
 		case CHATTYPE_ZONE: return "^xFCB";
 		case CHATTYPE_PARTY: return "^xAAF"; // WoW party blue
+		case CHATTYPE_AFK: return "^xF8F"; // like the whisper it answers
 	}
 	return "^xFFF";
 };
@@ -114,24 +117,27 @@ vector(float ctype) ChatType_RGB =
 };
 
 // A line for the chat box: "[Name] says: text", "[Guild] [Name]: text", "To [Name]: text" ...
-string(float ctype, string cname, string ctext) Chat_FormatLine =
+string(float ctype, string cname, string ctext, float afk) Chat_FormatLine =
 {
 	string c = ChatType_Color(ctype);
 	string n = strcat("[", Chat_Escape(cname), "]");
 
 	ctext = Chat_Escape(ctext);
+	if (afk)
+		n = strcat("<AFK>", n);
 
 	switch (ctype)
 	{
 		case CHATTYPE_SAY: return strcat(c, n, " says: ", ctext);
 		case CHATTYPE_YELL: return strcat(c, n, " yells: ", ctext);
-		case CHATTYPE_EMOTE: return strcat(c, Chat_Escape(cname), " ", ctext);
+		case CHATTYPE_EMOTE: return strcat(c, afk ? "<AFK>" : "", Chat_Escape(cname), " ", ctext);
 		case CHATTYPE_GUILD: return strcat(c, "[Guild] ", n, ": ", ctext);
 		case CHATTYPE_OFFICER: return strcat(c, "[Officer] ", n, ": ", ctext);
 		case CHATTYPE_WHISPER: return strcat(c, n, " whispers: ", ctext);
 		case CHATTYPE_WHISPER_TO: return strcat(c, "To ", n, ": ", ctext);
 		case CHATTYPE_ZONE: return strcat(c, "[1. Zone] ", n, ": ", ctext);
 		case CHATTYPE_PARTY: return strcat(c, "[Party] ", n, ": ", ctext);
+		case CHATTYPE_AFK: return strcat(c, n, " is AFK: ", ctext);
 	}
 	return strcat(c, n, ": ", ctext);
 };
@@ -153,6 +159,13 @@ void() Chat_Receive =
 	string ctext = readstring();
 	float spk;
 	entity speaker = world;
+	float afk = FALSE;
+
+	if (ctype >= CHATTYPE_FROM_AFK) // the speaker is AFK
+	{
+		afk = TRUE;
+		ctype -= CHATTYPE_FROM_AFK;
+	}
 
 	// say / yell carry the speaking player, for the chat bubble
 	if (ctype == CHATTYPE_SAY || ctype == CHATTYPE_YELL)
@@ -173,7 +186,127 @@ void() Chat_Receive =
 		localsound("misc/talk.wav");
 	}
 
-	CSQC_WrapAndAddChat(Chat_FormatLine(ctype, cname, ctext));
+	CSQC_WrapAndAddChat(Chat_FormatLine(ctype, cname, ctext, afk));
+};
+
+// =========================================================
+// KEEPING THE CHAT OVER A MAP CHANGE (2026-12-26)
+// Every map node is another server: the client connects again and the whole csprogs starts over, so the chat box
+// came up empty. The lines, the open channel, the /r target and the typed history go through a small file.
+// Written when the map is left (Chat_TransferSave), read back when the same character arrives by map transfer
+// (Chat_TransferLoad) and emptied right after, so whispers don't stay on the disk. A normal login doesn't read it
+// and empties it (Chat_TransferWipe, from Login_ClearCharacterState).
+// =========================================================
+
+#define CHAT_TRANSFER_FILE "chatlog"
+#define CHAT_TRANSFER_HEAD "TREMORCHAT1"
+
+void() Chat_TransferWipe =
+{
+	float f = fopen(CHAT_TRANSFER_FILE, FILE_WRITE);
+	if (f < 0)
+		return;
+	fputs(f, "");
+	fclose(f);
+};
+
+// From CSQC_WRITESPARM (the server is sending us to another map) and CSQC_Shutdown (lines that still came after it)
+void() Chat_TransferSave =
+{
+	float f;
+	float i;
+
+	if (LOGIN_CHARACTER == "" || !chat_logged_in)
+		return; // login screen: nothing to keep
+
+	f = fopen(CHAT_TRANSFER_FILE, FILE_WRITE);
+	if (f < 0)
+		return;
+
+	fputs(f, CHAT_TRANSFER_HEAD, "\n");
+	fputs(f, LOGIN_CHARACTER, "\n");
+	fputs(f, ftos(chat_sticky_type), "\n");
+	fputs(f, chat_sticky_target, "\n");
+	fputs(f, chat_last_tell, "\n");
+
+	fputs(f, ftos(chat_hist_count), "\n");
+	for (i = 0; i < chat_hist_count; i++)
+	{
+		fputs(f, ftos(chat_hist_type[i]), "\n");
+		fputs(f, chat_hist_target[i], "\n");
+		fputs(f, chat_hist_text[i], "\n");
+	}
+
+	// newest first, to the end of the file
+	for (i = 0; i < MAX_CHAT_MSGS; i++)
+	{
+		if (chat_msgs[i] == "")
+			break;
+		fputs(f, chat_msgs[i], "\n");
+	}
+	fclose(f);
+};
+
+// From User_ResumeCharacter_MapTransfer (cl_login.qc)
+void(string character) Chat_TransferLoad =
+{
+	float f;
+	float i;
+	float n;
+	string line;
+
+	chat_logged_in = TRUE;
+	f = fopen(CHAT_TRANSFER_FILE, FILE_READ);
+	if (f < 0)
+		return;
+
+	line = fgets(f);
+	if (line != CHAT_TRANSFER_HEAD)
+	{
+		fclose(f);
+		return;
+	}
+	line = fgets(f);
+	if (line != character)
+	{
+		fclose(f);
+		Chat_TransferWipe();
+		return;
+	}
+
+	chat_sticky_type = stof(fgets(f));
+	chat_sticky_target = Chat_SetStr(chat_sticky_target, fgets(f));
+	chat_last_tell = Chat_SetStr(chat_last_tell, fgets(f));
+
+	n = bound(0, stof(fgets(f)), CHAT_HISTORY);
+	for (i = 0; i < n; i++)
+	{
+		chat_hist_type[i] = stof(fgets(f));
+		chat_hist_target[i] = Chat_SetStr(chat_hist_target[i], fgets(f));
+		chat_hist_text[i] = Chat_SetStr(chat_hist_text[i], fgets(f));
+	}
+	chat_hist_count = n;
+
+	// Below whatever this map already said
+	for (i = 0; i < MAX_CHAT_MSGS; i++)
+	{
+		if (chat_msgs[i] == "")
+			break;
+	}
+	while (i < MAX_CHAT_MSGS)
+	{
+		line = fgets(f);
+		if not(line) // end of the file
+			break;
+		if (line == "")
+			continue;
+		chat_msgs[i] = strzone(line);
+		chat_msg_times[i] = time;
+		i++;
+	}
+	fclose(f);
+	chat_wrap_dirty = TRUE;
+	Chat_TransferWipe();
 };
 
 // =========================================================
@@ -411,6 +544,7 @@ void() ChatInput_Help =
 	Chat_System("/g guild, /o officer, /p party");
 	Chat_System("/party invite|kick|promote <name>, /party leave, /party disband");
 	Chat_System("/w <name> <message> whisper, /r <message> reply");
+	Chat_System("/afk [message] away from keyboard: marks your name and answers whispers. /afk again or moving ends it");
 	Chat_System("/played total and session play time");
 	Chat_System("/stuck free yourself if you can't move (once every 30 minutes, not in combat)");
 	Chat_System("/kick <name> [reason], /ban <name> [reason], /unban <name> (admins only)");
@@ -606,6 +740,14 @@ void() ChatInput_Submit =
 	if (lcmd == "/played")
 	{
 		sendevent("Chat", "fs", CHATTYPE_SAY, "/played");
+		ChatInput_Close();
+		return;
+	}
+
+	// /afk [message]: kept as typed for the server, sent like /played
+	if (lcmd == "/afk")
+	{
+		sendevent("Chat", "fs", CHATTYPE_SAY, line);
 		ChatInput_Close();
 		return;
 	}

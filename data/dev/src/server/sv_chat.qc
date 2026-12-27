@@ -11,10 +11,11 @@
 //
 // ACROSS MAP NODES (see the top of sv_social.qc)
 //   Guild / officer chat is broadcast as "tr_gchat", info = guild:type:sender:text.
-//   A whisper to a player who isn't on this node is broadcast as "tr_wsp", from = sender, info = target:text.
+//   A whisper to a player who isn't on this node is broadcast as "tr_wsp", from = sender, info = target:afk:text
+//   (afk: 1 = the sender is AFK). Guild chat carries the same mark in its type (CHATTYPE_FROM_AFK).
 //   The target's node delivers it and answers "tr_wspok", from = target, info = sender:text, which shows the
 //   sender "To [Target]: text". No answer within CHAT_WHISPER_WAIT seconds: "No player named ... is currently
-//   playing." (Chat_Think).
+//   playing." (Chat_Think). A target who is AFK also answers "tr_wspafk", from = target, info = sender:message.
 //
 // NOTE: && and || don't short-circuit in this project (fteqcc.ini "flag lo false").
 //
@@ -59,7 +60,8 @@ void(entity to, float ctype, string cname, string ctext, entity speaker) Chat_Se
 	WriteByte(MSG_MULTICAST, ctype);
 	WriteString(MSG_MULTICAST, cname);
 	WriteString(MSG_MULTICAST, ctext);
-	if (ctype == CHATTYPE_SAY || ctype == CHATTYPE_YELL)
+	if (ctype == CHATTYPE_SAY || ctype == CHATTYPE_YELL
+		|| ctype == CHATTYPE_SAY + CHATTYPE_FROM_AFK || ctype == CHATTYPE_YELL + CHATTYPE_FROM_AFK)
 		WriteEntity(MSG_MULTICAST, speaker);
 	multicast('0 0 0', MULTICAST_ONE_R);
 };
@@ -74,6 +76,79 @@ string(string text) Chat_Clean =
 	if (strlen(text) > CHAT_MAX_CHARS)
 		text = strtrim(substring(text, 0, CHAT_MAX_CHARS));
 	return text;
+};
+
+// =========================================================
+// AFK (/afk, 2026-12-26)
+// "<AFK>" goes on the player's name tag, and in front of every line they still send while AFK. Whoever whispers
+// them is told, with their message. Ends with /afk again, or when they move away or attack.
+// =========================================================
+
+#define AFK_DEFAULT_MSG "Away from keyboard"
+#define AFK_MSG_MAX 100
+#define AFK_MOVE_DIST 48 // units from the spot they went AFK on
+
+// Type of a line p sends, with the AFK mark
+float(entity p, float ctype) Chat_TypeFrom =
+{
+	if (p.afk)
+		return ctype + CHATTYPE_FROM_AFK;
+	return ctype;
+};
+
+void(entity p) AFK_End =
+{
+	if (!p.afk)
+		return;
+	p.afk = FALSE;
+	p.afk_msg = "";
+	Social_Notify(p, "^xFF0You are no longer AFK.");
+};
+
+// "/afk" or "/afk <message>": on, off when already AFK without a new message
+void(entity p, string msg) AFK_Command =
+{
+	msg = strtrim(msg);
+	if (strlen(msg) > AFK_MSG_MAX)
+		msg = strtrim(substring(msg, 0, AFK_MSG_MAX));
+	if (stof(infokey(p, INFOKEY_P_ISMUTED)) > 0)
+		msg = ""; // a muted player can't talk through the auto-reply either
+
+	if (p.afk && msg == "")
+	{
+		AFK_End(p);
+		return;
+	}
+	if (msg == "")
+		msg = AFK_DEFAULT_MSG;
+
+	p.afk = TRUE;
+	p.afk_msg = msg;
+	p.afk_org = p.origin;
+	p.afk_grace = time + 1.5;
+	Social_Notify(p, strcat("^xFF0You are now AFK: ", strreplace("^", "^^", msg)));
+};
+
+// Every frame (Chat_Think)
+void(entity p) AFK_Think =
+{
+	if (!p.afk)
+		return;
+	if (time < p.afk_grace)
+	{
+		p.afk_org = p.origin;
+		return;
+	}
+	if (vlen(p.origin - p.afk_org) > AFK_MOVE_DIST || p.button0)
+		AFK_End(p);
+};
+
+// from whispered e, who is on this node: tell them e is AFK
+void(entity from, entity e) AFK_Reply =
+{
+	if (!e.afk || from == e)
+		return;
+	Chat_Send(from, CHATTYPE_AFK, e.loginname, e.afk_msg, world);
 };
 
 // May p send a chat line now? Says why not. Counts towards the flood limit.
@@ -107,7 +182,7 @@ void(entity p, float ctype, string ctext, float dist) Chat_SendNear =
 		d = e.origin - p.origin;
 		if (d * d > dist * dist)
 			continue;
-		Chat_Send(e, ctype, p.loginname, ctext, p);
+		Chat_Send(e, Chat_TypeFrom(p, ctype), p.loginname, ctext, p);
 	}
 };
 
@@ -124,7 +199,7 @@ void(string gname, float ctype, string cname, string ctext) Chat_GuildLocal =
 			continue;
 		if (!Social_SameName(e.guildname, gname))
 			continue;
-		if (ctype == CHATTYPE_OFFICER)
+		if (ctype == CHATTYPE_OFFICER || ctype == CHATTYPE_OFFICER + CHATTYPE_FROM_AFK)
 		{
 			if (e.guild_rank < GUILD_RANK_OFFICER)
 				continue;
@@ -167,6 +242,15 @@ void(float ctype, string text) CSEv_Chat_fs =
 		if (CheckChatFlood(self))
 			return;
 		Stuck_Command(self);
+		return;
+	}
+
+	// /afk [message]: same handling. The message is checked for the mute penalty in AFK_Command.
+	if (strtolower(text) == "/afk" || substring(strtolower(text), 0, 5) == "/afk ")
+	{
+		if (CheckChatFlood(self))
+			return;
+		AFK_Command(self, substring(text, 4, strlen(text) - 4));
 		return;
 	}
 
@@ -239,7 +323,7 @@ void(float ctype, string text) CSEv_Chat_fs =
 		{
 			if (!e.loggedin)
 				continue;
-			Chat_Send(e, ctype, self.loginname, text, world);
+			Chat_Send(e, Chat_TypeFrom(self, ctype), self.loginname, text, world);
 		}
 		print(strcat("[Zone] ", self.loginname, ": ", text, "\n"));
 		return;
@@ -247,6 +331,7 @@ void(float ctype, string text) CSEv_Chat_fs =
 
 	// Guild / officer: this node now, the other nodes through the cluster
 	gname = self.guildname;
+	ctype = Chat_TypeFrom(self, ctype);
 	Chat_GuildLocal(gname, ctype, self.loginname, text);
 	clusterevent("", Social_NodeToken(), "tr_gchat", strcat(gname, ":", ftos(ctype), ":", self.loginname, ":", text));
 };
@@ -279,8 +364,9 @@ void(string wto, string text) CSEv_ChatWhisper_ss =
 	e = Social_FindPlayer(wto);
 	if (e)
 	{
-		Chat_Send(e, CHATTYPE_WHISPER, self.loginname, text, world);
+		Chat_Send(e, Chat_TypeFrom(self, CHATTYPE_WHISPER), self.loginname, text, world);
 		Chat_Send(self, CHATTYPE_WHISPER_TO, e.loginname, text, world);
+		AFK_Reply(self, e);
 		return;
 	}
 
@@ -288,12 +374,13 @@ void(string wto, string text) CSEv_ChatWhisper_ss =
 	// they're not playing once CHAT_WHISPER_WAIT has passed
 	self.whisper_wait_name = wto;
 	self.whisper_wait_time = time + CHAT_WHISPER_WAIT;
-	clusterevent("", self.loginname, "tr_wsp", strcat(wto, ":", text));
+	clusterevent("", self.loginname, "tr_wsp", strcat(wto, ":", (self.afk ? "1" : "0"), ":", text));
 };
 
 // Every frame for logged in players (Social_Think)
 void(entity p) Chat_Think =
 {
+	AFK_Think(p); // ends AFK when they move or attack
 	Stuck_Think(p); // sv_stuck.qc: loads the /stuck file once per login, records bonfires, finishes transfers
 
 	if (p.whisper_wait_name != "")
@@ -311,6 +398,8 @@ void(entity p) Chat_PlayerLeft =
 {
 	p.whisper_wait_name = "";
 	p.whisper_wait_time = 0;
+	p.afk = FALSE;
+	p.afk_msg = "";
 	Stuck_PlayerLeft(p); // sv_stuck.qc
 };
 
@@ -333,12 +422,13 @@ float(string from, string cmd, string info) Chat_ClusterEvent =
 		ctype = stof(Social_Part(info, 1));
 		sender = Social_Part(info, 2);
 		text = Social_Rest(info, 3);
-		if (ctype == CHATTYPE_GUILD || ctype == CHATTYPE_OFFICER)
+		if (ctype == CHATTYPE_GUILD || ctype == CHATTYPE_OFFICER
+			|| ctype == CHATTYPE_GUILD + CHATTYPE_FROM_AFK || ctype == CHATTYPE_OFFICER + CHATTYPE_FROM_AFK)
 			Chat_GuildLocal(gname, ctype, sender, text);
 		return TRUE;
 	}
 
-	// Whisper from a player of another node. from = sender, info = target:text
+	// Whisper from a player of another node. from = sender, info = target:afk:text
 	if (cmd == "tr_wsp")
 	{
 		if (Social_FindPlayer(from))
@@ -348,9 +438,14 @@ float(string from, string cmd, string info) Chat_ClusterEvent =
 		if (!e)
 			return TRUE;
 
-		text = Social_Rest(info, 1);
-		Chat_Send(e, CHATTYPE_WHISPER, from, text, world);
+		text = Social_Rest(info, 2);
+		ctype = CHATTYPE_WHISPER;
+		if (stof(Social_Part(info, 1)))
+			ctype += CHATTYPE_FROM_AFK;
+		Chat_Send(e, ctype, from, text, world);
 		clusterevent("", e.loginname, "tr_wspok", strcat(from, ":", text));
+		if (e.afk)
+			clusterevent("", e.loginname, "tr_wspafk", strcat(from, ":", e.afk_msg));
 		return TRUE;
 	}
 
@@ -364,6 +459,15 @@ float(string from, string cmd, string info) Chat_ClusterEvent =
 		if (Social_SameName(e.whisper_wait_name, from))
 			e.whisper_wait_name = "";
 		Chat_Send(e, CHATTYPE_WHISPER_TO, from, Social_Rest(info, 1), world);
+		return TRUE;
+	}
+
+	// ... and that player is AFK. from = target, info = sender:message
+	if (cmd == "tr_wspafk")
+	{
+		e = Social_FindPlayer(Social_Part(info, 0));
+		if (e)
+			Chat_Send(e, CHATTYPE_AFK, from, Social_Rest(info, 1), world);
 		return TRUE;
 	}
 

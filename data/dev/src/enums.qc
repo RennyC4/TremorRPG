@@ -132,7 +132,7 @@ float() Net_ReadVelQ =
 #define STAT_WEATHER 114
 // Rain helps fishing: while the target rain intensity above is non-zero, every catch roll gets this
 // much more chance to land (sv_job_fishing.qc). The client shows it in the buff column (cl_social.qc).
-#define FISHING_RAIN_BONUS 0.05
+#define FISHING_RAIN_BONUS 0.25
 #define STAT_WIND 133 // target dry-wind strength 0 .. 1 (sv_weather.qc), clients ease towards it (cl_wind.qc).
                       // Independent of the rain: a windy spell can overlap a shower, and the wind strength
                       // adds to the rain and storm wind, so a windy thunderstorm sways the trees and grass most.
@@ -141,7 +141,13 @@ float() Net_ReadVelQ =
 #define STAT_HEALTHPOT 136 // health potion heal-over-time end time (sv_items.qc/sv_player.qc), buff icon (cl_social.qc)
 #define STAT_MANAPOT 137 // mana potion restore-over-time end time, buff icon (cl_social.qc)
 #define STAT_DEATH_GOLD 138 // gold lost on the current death (sv_player.qc), death screen (cl_hud.qc). Old client ignores it; new client on old server reads 0.
-// 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 140
+// 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 141
+#define STAT_POISON 140 // "Poison" end time (Poison_Apply, sv_combat.qc), debuff icon (cl_social.qc)
+// Poison: a spider's bite can leave it. Weaker per tick than a burn, but it lasts. A new bite only renews it.
+#define POISON_CHANCE 0.2     // per bite that gets through (blocked, parried and dodged bites never poison)
+#define POISON_DURATION 10    // seconds
+#define POISON_TICK 2         // seconds between ticks
+#define POISON_LEVEL_MUL 0.25 // damage per tick = spider level x this: 5 at level 17, so 25 in all
 #define RENOWN_MIN_LEVEL 100 // minimum level to Renown (sv_expsys.qc, cl_hud.qc)
 
 //
@@ -335,7 +341,7 @@ string(float id, string who) Emote_Text =
 #define CSQC_GBANK_TAB 38 // byte tab, byte n, n x (byte slot, string item, float count): the contents of one tab
 #define CSQC_GBANK_LOG 39 // byte total, byte index, string line (total 0 = empty log). CSQC_CHAT (40) is below
 
-#define GBANK_TABS 4
+#define GBANK_TABS 8 // 4 until 2026-12-27. GBANK_ALL_SLOTS (sv_guildbank.qc) goes with it, and it must stay below GBANK_VIEW_LOG
 #define GBANK_SLOTS 30 // per tab, one item type per slot (stacks have no limit, like the inventory)
 #define GBANK_LOG_MAX 30
 #define GBANK_TABNAME_MAX 16
@@ -348,7 +354,7 @@ string(float id, string who) Emote_Text =
 #define GBANK_LIMIT_GOLD 0
 #define GBANK_LIMIT_ITEMS 1
 
-// Gold from the guild bank that unlocks tab t (tab 0 is free)
+// Gold from the guild bank that unlocks tab t (tab 0 is free). Every tab costs more than the one before.
 float(float t) GBank_TabCost =
 {
 	if (t == 1)
@@ -357,6 +363,14 @@ float(float t) GBank_TabCost =
 		return 1000;
 	if (t == 3)
 		return 2500;
+	if (t == 4)
+		return 5000;
+	if (t == 5)
+		return 10000;
+	if (t == 6)
+		return 20000;
+	if (t == 7)
+		return 40000;
 	return 0;
 };
 
@@ -444,7 +458,7 @@ string(string tname) GBank_CleanTabName =
 // Shared between SSQC and CSQC; payloads must match sv_saveload.qc / cl_login.qc exactly.
 //
 #define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
-#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor (palette indexes, see Appearance_* below)
+#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below)
 #define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message
 #define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone (count 0 = no party)
 #define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting
@@ -622,6 +636,8 @@ string(string itemname) Item_RenamedName =
 #define CHATTYPE_WHISPER_TO 7 // only received: your own whisper went through, name = who it went to
 #define CHATTYPE_ZONE 8 // everyone on this map node (the old zone chat)
 #define CHATTYPE_PARTY 9 // /p: your party, all map nodes
+#define CHATTYPE_AFK 10 // only received: you whispered someone who is AFK. name = who, text = their /afk message
+#define CHATTYPE_FROM_AFK 128 // added to a received type: the speaker is AFK, the line starts with <AFK> (sv_chat.qc)
 
 #define CHAT_MAX_CHARS 255 // one chat message
 #define CHAT_SAY_DIST 1250 // the old nearby chat range, chat bubbles are drawn this far too
@@ -846,6 +862,36 @@ float(string ring1, string ring2, string necklace, float effect) Jewel_Total =
 	return total;
 };
 
+// Gear score (cl_hud.qc GearScore_Calc) of a ring's or necklace's effects, for its armor see the caller. One point is worth about
+// one armor or one damage a second, like the rest of the score. Fighting effects count most, conveniences least.
+float(float effect) Jewel_ScoreWeight =
+{
+	if (effect == JEWEL_DEFENSE) return 1.5;
+	if (effect == JEWEL_MELEE || effect == JEWEL_RANGED || effect == JEWEL_SPELL) return 1;
+	if (effect == JEWEL_STAMINA || effect == JEWEL_HEALTH || effect == JEWEL_MANA) return 0.2;
+	if (effect == JEWEL_GOLD || effect == JEWEL_EXP) return 0.25;
+	return 0.1; // spell resistance (in skill points), catch chance
+};
+
+float(string itemname) Jewel_Score =
+{
+	float score = 0;
+	float i;
+
+	for (i = 1; i <= JEWEL_EFFECTS; i++)
+		score += Jewel_Effect(itemname, i) * Jewel_ScoreWeight(i);
+	return score;
+};
+
+// All three slots, same rule as Jewel_Total: the same ring twice counts once
+float(string ring1, string ring2, string necklace) Jewel_TotalScore =
+{
+	float score = Jewel_Score(necklace) + Jewel_Score(ring1);
+	if (ring2 != ring1)
+		score += Jewel_Score(ring2);
+	return score;
+};
+
 string(float effect) Jewel_EffectName =
 {
 	if (effect == JEWEL_RESIST) return " Spell Resistance";
@@ -885,6 +931,7 @@ string(string itemname) Helmet_ModelPath =
 // ---- APPEARANCE PALETTE BEGIN (generated by dev/tools/appearance/make_palette_qc.py, do not edit by hand) ----
 #define APPEARANCE_SKINS 12	// index 0 = natural (the painted texture), then the colours below
 #define APPEARANCE_HAIRS 16
+#define APPEARANCE_EYES 12
 
 string(float i) Appearance_SkinName =
 {
@@ -920,8 +967,8 @@ vector(float i, float female) Appearance_SkinRGB =
 	if (i < 0.5)
 	{
 		if (female)
-			return '0.583 0.445 0.359';
-		return '0.760 0.524 0.428';
+			return '0.640 0.490 0.400';
+		return '0.771 0.537 0.443';
 	}
 	if (i < 1.5)
 		return '0.930 0.800 0.720';	// Porcelain
@@ -1026,20 +1073,84 @@ vector(float i, float female) Appearance_HairRGB =
 	return '0.550 0.080 0.100';
 };
 
-// What the shader reads from .glowmod (glsl/tremor_body.glsl): x = skin index + 1, y = hair index + 1. A glowmod of 1 1 1 is the natural look.
-vector(float skin, float hair) Appearance_Glowmod =
+string(float i) Appearance_EyeName =
 {
-	return [skin + 1, hair + 1, 1];
+	if (i < 0.5)
+		return "Natural";
+	if (i < 1.5)
+		return "Dark Brown";
+	if (i < 2.5)
+		return "Brown";
+	if (i < 3.5)
+		return "Amber";
+	if (i < 4.5)
+		return "Hazel";
+	if (i < 5.5)
+		return "Green";
+	if (i < 6.5)
+		return "Emerald";
+	if (i < 7.5)
+		return "Teal";
+	if (i < 8.5)
+		return "Blue";
+	if (i < 9.5)
+		return "Ice Blue";
+	if (i < 10.5)
+		return "Grey";
+	if (i < 11.5)
+		return "Violet";
+	return "Violet";
+};
+
+vector(float i, float female) Appearance_EyeRGB =
+{
+	if (i < 0.5)
+	{
+		if (female)
+			return '0.365 0.385 0.335';
+		return '0.420 0.470 0.485';
+	}
+	if (i < 1.5)
+		return '0.160 0.100 0.070';	// Dark Brown
+	if (i < 2.5)
+		return '0.320 0.200 0.120';	// Brown
+	if (i < 3.5)
+		return '0.560 0.370 0.160';	// Amber
+	if (i < 4.5)
+		return '0.420 0.360 0.200';	// Hazel
+	if (i < 5.5)
+		return '0.300 0.430 0.260';	// Green
+	if (i < 6.5)
+		return '0.170 0.480 0.330';	// Emerald
+	if (i < 7.5)
+		return '0.200 0.460 0.480';	// Teal
+	if (i < 8.5)
+		return '0.220 0.360 0.580';	// Blue
+	if (i < 9.5)
+		return '0.500 0.660 0.760';	// Ice Blue
+	if (i < 10.5)
+		return '0.470 0.500 0.530';	// Grey
+	if (i < 11.5)
+		return '0.430 0.310 0.570';	// Violet
+	return '0.430 0.310 0.570';
+};
+
+// What the shader reads from .glowmod (glsl/tremor_body.glsl): x = skin index + 1, y = hair index + 1, z = eye index + 1. A glowmod of 1 1 1 is the natural look.
+vector(float skin, float hair, float eyes) Appearance_Glowmod =
+{
+	return [skin + 1, hair + 1, eyes + 1];
 };
 
 // Whole numbers inside the palette only (the server checks every value a client sends)
-float(float skin, float hair) Appearance_Valid =
+float(float skin, float hair, float eyes) Appearance_Valid =
 {
-	if (skin != floor(skin) || hair != floor(hair))
+	if (skin != floor(skin) || hair != floor(hair) || eyes != floor(eyes))
 		return FALSE;
 	if (skin < 0 || skin >= APPEARANCE_SKINS)
 		return FALSE;
 	if (hair < 0 || hair >= APPEARANCE_HAIRS)
+		return FALSE;
+	if (eyes < 0 || eyes >= APPEARANCE_EYES)
 		return FALSE;
 	return TRUE;
 };

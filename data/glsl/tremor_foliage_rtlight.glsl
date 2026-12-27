@@ -132,8 +132,10 @@ void main ()
 {
 	vec3 n, s, t, w;
 	gl_Position = skeletaltransform_wnst(w,n,s,t);
+#ifndef MATTE
 	w = tremor_wind(w);	// Tremor RPG wind
 	gl_Position = m_modelviewprojection * vec4(w, 1.0);
+#endif
 n = normalize(n);
 s = normalize(s);
 t = normalize(t);
@@ -350,7 +352,7 @@ void main ()
 	vec4 specs = texture2D(s_specular, tcbase)*factor_spec; // Tremor: match base pass (ORM factor was ignored here)
 #endif
 
-	#define dielectricSpecular 0.04
+	#define dielectricSpecular 0.0	// Tremor (2026-12-26, was 0.04): bark and leaves have no highlight at all, not even a white glint at a flat angle
 	#ifdef SPECULAR
 		#ifdef ORM	//pbr-style occlusion+roughness+metalness
 			#define occlusion specs.r
@@ -377,7 +379,9 @@ void main ()
 		#define specrgb bases.rgb //vec3(dielectricSpecular)
 	#endif
 
-#ifdef PBR
+#ifdef MATTE
+	vec3 diff = bases.rgb * (l_lightcolourscale.x + l_lightcolourscale.y * max(dot(bumps, normalize(lightvector)), 0.0));
+#elif defined(PBR)
 	vec3 diff = DoPBR(bumps, normalize(eyevector), normalize(lightvector), roughness, bases.rgb, specrgb, l_lightcolourscale);
 #else
 	vec3 diff;

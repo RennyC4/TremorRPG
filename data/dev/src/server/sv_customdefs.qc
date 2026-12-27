@@ -408,8 +408,10 @@ void(entity p) Save_MarkHotbar =
 .float helmet_visible; // character preference: TRUE = render the equipped helmet
 .float skintone; // appearance (sv_appearance.qc): index into the skin palette (enums.qc), 0 = natural; saved in the .chr, networked with ESF_SOCIAL
 .float haircolor; // same for the hair palette
+.float eyecolor; // same for the eye palette
 .float last_skintone; // last sent (Player_SendFlags)
 .float last_haircolor;
+.float last_eyecolor;
 .float barber_next; // flood limit for the barber events
 .float barber_ui_next; // flood limit for opening/backing out of the barber window
 .float barber_quoted; // price quoted when the barber window opened (charged at apply, even if the cvar changes)
@@ -522,8 +524,16 @@ void(entity p) Bonfire_StandUp; // sv_player.qc: clear bonfire sitting state (te
 //
 .string whisper_wait_name; // whispered someone on another map node: "not playing" if no node answers in time
 .float whisper_wait_time;
+
+// /afk (sv_chat.qc)
+.float afk; // away from keyboard: <AFK> on the name tag and in chat; networked with ESF_SOCIAL
+.float last_afk; // last sent (Player_SendFlags)
+.string afk_msg; // what whisperers are told
+.vector afk_org; // where they stood when they went AFK: moving off that spot ends it
+.float afk_grace; // moving / attacking doesn't end it before this time (still sliding to a stop)
 void(entity p) Chat_Think; // sv_chat.qc: every frame, from Social_Think
 float(string from, string cmd, string info) Chat_ClusterEvent; // sv_chat.qc: TRUE = it was a chat event
+float(entity p, float ctype) Chat_TypeFrom; // sv_chat.qc
 void(entity p) Chat_PlayerLeft; // sv_chat.qc: from Social_PlayerLeft
 float(entity a, entity b) Party_SameParty; // sv_social.qc: both in the same party (friendly fire / sharing)
 void(entity to, float ctype, string cname, string ctext, entity speaker) Chat_Send; // sv_chat.qc: one chat line for one player
@@ -547,6 +557,19 @@ void(entity p) GBank_GuildChanged; // sv_guildbank.qc: the player's guild / rank
 //   tremor_sv_undead_dayspeed  speed by day, 0.75 = 25% slower, 1 = off
 //   tremor_sv_undead_dayfire   fire damage by day, 3 = triple, 0 = off
 //
+// A monster that still has a target but can't get to it: up a mountain, over the river, on a roof. It used to stand at the
+// bottom for good, as long as the player stayed inside its leash, and kept combat music on and health regeneration off.
+// Overworld ones give up and run home now; dungeon ones keep waiting (no leash there) but no longer count as a fight.
+#define CHASE_STALL_TIME 12   // seconds without a blow, an attack or getting anywhere
+#define CHASE_STALL_MOVE 200  // "getting anywhere": this far from where the clock started
+#define HUNT_MUSIC_DIST 1200  // farther away than this with no blow for HUNT_MUSIC_TIME, it isn't combat any more
+#define HUNT_MUSIC_TIME 8
+.vector chase_org;
+.float chase_since;
+.entity chase_target;
+.float chase_stalled;
+float(entity m, entity p) Monster_StillFighting; // sv_enemy_ai.qc
+
 #define LEASH_FIGHT_TIME 4 // seconds after the last blow either way that still count as fighting
 
 .float fight_time;   // when this one last hit something or was hit

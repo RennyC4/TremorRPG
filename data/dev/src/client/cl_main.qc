@@ -1685,6 +1685,7 @@ void() CSQC_Parse_Event =
 		{
 			appearance_skin = localplayer.skintone;
 			appearance_hair = localplayer.haircolor;
+			appearance_eyes = localplayer.eyecolor;
 		}
 		barber_seen = time;
 	}
@@ -1698,7 +1699,10 @@ void() CSQC_Parse_Event =
 	if (event == CSQC_PLAYTEST)
 		ee_parse_playtest();
 	if (event == CSQC_WRITESPARM)
+	{
 		sParms_Write();
+		Chat_TransferSave(); // the chat box survives the map change (cl_chat.qc)
+	}
 	if (event == CSQC_READSPARM)
 		sParms_Read();
 	if (event == CSQC_WIPESPARM)
@@ -2110,7 +2114,7 @@ void(float flIsNew) CSQC_Ent_Update =
                 self.attack_buffer_counter = FALSE;
             }
         }
-        if (deltaFlags & ESF_MISC) { self.climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
+        if (deltaFlags & ESF_MISC) { self.climbing = self.last_climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
         if (deltaFlags & ESF_SOCIAL) // guild + spouse names + admin flag, drawn under the name tag (cl_social.qc)
         {
             self.guildname = readstring();
@@ -2119,6 +2123,8 @@ void(float flIsNew) CSQC_Ent_Update =
             self.helmet_visible = readbyte();
             self.skintone = readbyte();
             self.haircolor = readbyte();
+            self.eyecolor = readbyte();
+            self.afk = readbyte();
         }
 
         // Keep the prediction bounding box in sync with the server's crouch state,
@@ -2794,4 +2800,5 @@ noref void CSQC_Shutdown() =
 {
 	ee_world_loaded(); // CSAddon ents: no queued live ops survive shutdown (editor_ents.qc)
 	Gamepad_Shutdown(); // rumble off (cl_gamepad.qc)
+	Chat_TransferSave(); // cl_chat.qc
 };

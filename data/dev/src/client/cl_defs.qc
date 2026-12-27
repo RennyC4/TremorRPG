@@ -3319,6 +3319,7 @@ float(entity target,vector i_move, vector i_angles,float i_buttons,float i_impul
 void(entity e) Tremor_PlayerPhysics; // sh_physics.qc
 void(entity e, float netflags) PM_SetNetFlags; // sh_physics.qc
 void(entity e) PM_ClientFrame; // sh_physics.qc
+void(entity e, float held) PM_PredictClimb; // cl_player.qc
 
 // Prediction smoothing state (local player only)
 .vector pred_base_origin;	// server state the last prediction started from
@@ -3326,16 +3327,19 @@ void(entity e) PM_ClientFrame; // sh_physics.qc
 .float pred_base_frame;		// servercommandframe that state belongs to
 .float pred_base_netflags;	// and its ground state (network flags byte)
 .float last_netflags;		// last network flags byte from the server (1 = on ground, 2 = client, 4 = sliding)
+.float last_climbing;		// .climbing as the server last sent it: the replay changes .climbing itself
+.float pred_base_climbing;
 .vector pred_smooth_error;	// visual offset that eases out prediction corrections
 
 const float PRED_ERROR_HALFLIFE = 0.035;	// seconds for a correction to shrink by half
 const float PRED_ERROR_MAX = 64;			// bigger corrections (teleports, respawns) snap instead of easing
 
 // Replay every input the server hasn't acknowledged yet, starting from a given server state
-vector(entity target, vector base_org, vector base_vel, float base_netflags, float first_frame, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict_from =
+vector(entity target, vector base_org, vector base_vel, float base_netflags, float base_climbing, float first_frame, float(entity targ_p,vector i_move, vector i_angles,float i_buttons,float i_impulse, float delta,float sequence,float sequence_max) callback) entity_predict_from =
 {
 	target.origin = base_org;
 	target.velocity = base_vel;
+	target.climbing = base_climbing;
 	PM_SetNetFlags(target, base_netflags); // the physics needs last tick's ground state, not the end of the previous replay
 
 	for (float i = first_frame; i <= clientcommandframe; i+=1)
@@ -3346,7 +3350,10 @@ vector(entity target, vector base_org, vector base_vel, float base_netflags, flo
 		callback(target, input_movevalues, input_angles, input_buttons, input_impulse, input_timelength, servercommandframe+1, clientcommandframe);
 
 		input_buttons &= ~2; // taking over +jump
+		PM_PredictClimb(target, i == clientcommandframe);
 		Tremor_PlayerPhysics(target); // sh_physics.qc, same code the server runs
+		if (target.flags & FL_ONGROUND)
+			target.climbing = FALSE; // as PlayerPostThink does
 	}
 	return target.origin;
 };
@@ -3365,13 +3372,13 @@ void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_b
 	// because of it, and hide that jump by easing it out instead of snapping
 	float rebased = (target.pred_base_frame && (servercommandframe != target.pred_base_frame
 		|| target.last_origin != target.pred_base_origin || target.last_velocity != target.pred_base_velocity
-		|| target.last_netflags != target.pred_base_netflags));
+		|| target.last_netflags != target.pred_base_netflags || target.last_climbing != target.pred_base_climbing));
 
 	vector old_pred = '0 0 0';
 	if (rebased)
-		old_pred = entity_predict_from(target, target.pred_base_origin, target.pred_base_velocity, target.pred_base_netflags, target.pred_base_frame+1, callback);
+		old_pred = entity_predict_from(target, target.pred_base_origin, target.pred_base_velocity, target.pred_base_netflags, target.pred_base_climbing, target.pred_base_frame+1, callback);
 
-	vector new_pred = entity_predict_from(target, target.last_origin, target.last_velocity, target.last_netflags, servercommandframe+1, callback);
+	vector new_pred = entity_predict_from(target, target.last_origin, target.last_velocity, target.last_netflags, target.last_climbing, servercommandframe+1, callback);
 
 	if (rebased)
 	{
@@ -3384,6 +3391,7 @@ void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_b
 	target.pred_base_velocity = target.last_velocity;
 	target.pred_base_frame = servercommandframe;
 	target.pred_base_netflags = target.last_netflags;
+	target.pred_base_climbing = target.last_climbing;
 
 	// Draw position = prediction + easing offset. Next frame starts again from the server state,
 	// so this offset never feeds back into the physics.

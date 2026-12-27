@@ -25,9 +25,16 @@ HAIR = [
     ("Auburn", .45, .18, .10), ("Ginger", .62, .27, .10), ("Strawberry", .72, .40, .24), ("Golden Brown", .50, .36, .18),
     ("Dark Blond", .60, .46, .24), ("Blond", .80, .67, .38), ("Platinum", .92, .87, .74), ("Grey", .55, .55, .56),
     ("White", .90, .90, .92), ("Midnight Blue", .12, .17, .38), ("Crimson", .55, .08, .10)]
-# measured by body_mask_bake.py on the shipped player_m / player_f textures (only the masked texels)
-SKINREF = {'m': (0.7710, 0.5372, 0.4431), 'f': (0.5887, 0.4478, 0.3658)}
-HAIRLUM = {'m': 0.0479, 'f': 0.5047}
+EYES = [  # average colour of the iris; the painted pupil, ring and glint are kept around it
+    ("Dark Brown", .16, .10, .07), ("Brown", .32, .20, .12), ("Amber", .56, .37, .16), ("Hazel", .42, .36, .20),
+    ("Green", .30, .43, .26), ("Emerald", .17, .48, .33), ("Teal", .20, .46, .48), ("Blue", .22, .36, .58),
+    ("Ice Blue", .50, .66, .76), ("Grey", .47, .50, .53), ("Violet", .43, .31, .57)]
+# colour of the painted iris without its pupil (cleanup_v7/clean.py IRIS)
+EYEREF = {'m': (.420, .470, .485), 'f': (.365, .385, .335)}
+# measured on the shipped player_m / player_f textures, only the masked texels (cleanup_v7/lids.py prints them). The female skin
+# value sits between her face (darker) and her neck and arms, so neither clips on pale or dark tones
+SKINREF = {'m': (0.7710, 0.5372, 0.4431), 'f': (0.6400, 0.4900, 0.4000)}
+HAIRLUM = {'m': 0.0337, 'f': 0.5108}
 
 def chain(fn, table):
     out = ["vec3 %s(float i)\n{" % fn]
@@ -39,8 +46,8 @@ def chain(fn, table):
 
 CODE = """
 // ---- Tremor RPG skin / hair colour (scripts/tremor_body.shader) --------------------------------------
-// e_glowmod.x = skin index + 1, .y = hair index + 1 (QC: Appearance_Glowmod). 1 = natural = unchanged.
-// bmask (script pass 1) is R = skin, G = hair, baked by dev/tools/appearance/body_mask_bake.py.
+// e_glowmod.x = skin index + 1, .y = hair index + 1, .z = eye index + 1 (QC: Appearance_Glowmod). 1 = natural = unchanged.
+// bmask (script pass 1) is R = skin, G = hair, B = iris, baked by dev/tools/appearance/body_mask_bake.py.
 // Skin keeps the painted detail by scaling the target colour with texel / average skin colour, hair with
 // its brightness relative to the average hair brightness.
 #ifdef FEMALE
@@ -53,6 +60,15 @@ CODE = """
 %(skin)s
 
 %(hair)s
+
+#ifndef CLOTHDYE
+#ifdef FEMALE
+#define BODY_EYELUM %(ef)s
+#else
+#define BODY_EYELUM %(em)s
+#endif
+%(eyes)s
+#endif
 
 #ifdef CLOTHDYE
 // Townsfolk (scripts/tremor_folk.shader): the blue channel of the mask is a garment painted in grey, e_glowmod.z = dye index + 1
@@ -90,6 +106,16 @@ vec3 body_recolour(vec3 c, vec2 uv)
 #ifdef CLOTHDYE
 	c = mix(c, min(body_dye(floor(e_glowmod.z + 0.5) - 1.0) * dot(orig, vec3(0.2126, 0.7152, 0.0722)) * 1.99, vec3(1.0)), smoothstep(0.25, 0.75, m.b));
 #endif
+#ifndef CLOTHDYE
+	// Iris: the target colour with the painted light and dark (pupil, limbal ring, glint) kept around it. Not steepened:
+	// the iris is a few texels wide and needs its soft edge.
+	float ei = floor(e_glowmod.z + 0.5) - 1.0;
+	if (ei > 0.5 && m.b > 0.0)
+	{
+		float l = dot(orig, vec3(0.2126, 0.7152, 0.0722));
+		c = mix(c, min(body_eye(ei) * clamp(l / BODY_EYELUM, 0.15, 2.0), vec3(1.0)), m.b);
+	}
+#endif
 	float si = floor(e_glowmod.x + 0.5) - 1.0;
 	float hi = floor(e_glowmod.y + 0.5) - 1.0;
 	if (si > 0.5 && m.r > 0.0)
@@ -108,11 +134,14 @@ vec3 body_recolour(vec3 c, vec2 uv)
 // ----------------------------------------------------------------------------------------------------
 """
 
+def lum(c): return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+
 def fmt(v): return "%.4f, %.4f, %.4f" % v
 
 def build(src, kind):
     s = open(src, 'rb').read().decode('utf-8').replace('\r\n', '\n')
     code = CODE % dict(sf=fmt(SKINREF['f']), sm=fmt(SKINREF['m']), hf="%.4f" % HAIRLUM['f'], hm="%.4f" % HAIRLUM['m'],
+                       eyes=chain("body_eye", EYES), ef="%.4f" % lum(EYEREF['f']), em="%.4f" % lum(EYEREF['m']),
                        skin=chain("body_skin", SKIN), hair=chain("body_hair", HAIR))
     # 1. the extra texture: pass 1 of the script shader
     marker = "!!samps =USE_VOLUME" if kind == 'defaultskin.glsl' else "!!samps =CUBE projectionmap"

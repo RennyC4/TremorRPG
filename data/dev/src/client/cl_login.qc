@@ -48,6 +48,7 @@ float charlist_lastplayed[CHARLIST_MAX]; // elapsed seconds, -1 = unknown
 float charlist_helmetvis[CHARLIST_MAX];
 float charlist_skin[CHARLIST_MAX]; // appearance palette indexes (enums.qc)
 float charlist_hair[CHARLIST_MAX];
+float charlist_eyes[CHARLIST_MAX];
 string charlist_weapon[CHARLIST_MAX];
 string charlist_offhand[CHARLIST_MAX];
 string charlist_armor[CHARLIST_MAX];
@@ -122,6 +123,8 @@ void() User_ResumeCharacter_MapTransfer =
 	LOGIN_NAME = account;
 	LOGIN_CHARACTER = character;
 	LOGIN_TOKEN = token;
+
+	Chat_TransferLoad(character); // the chat from before the map change (cl_chat.qc)
 };
 
 // ===============
@@ -267,6 +270,7 @@ void(float slot) User_EnterWorld =
 
 	login_auto_done = TRUE;
 	LOGIN_CHARACTER = charlist_name[slot];
+	chat_logged_in = TRUE; // from here on there is a chat to keep over map changes (cl_chat.qc)
 	LOGIN_PASSWORD = "";
 	sendevent("EnterWorld", "f", slot); // NOTE: spec said "b" (byte) but fteqcc does not recognise that sendevent type (F333); slot travels as float, server handler is CSEv_EnterWorld_f
 	localsound("menu/btn_login.wav");
@@ -299,7 +303,7 @@ void() User_CreateCharacter =
 	// No password: creation happens inside the authed account session.
 	// Success comes back as a fresh character list (WoW style: back to
 	// select with the new character selected, not straight into the world).
-	sendevent("CreateCharacter", "ssff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair); // look from the Appearance tab (cl_appearance.qc)
+	sendevent("CreateCharacter", "ssfff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes); // look from the Appearance tab (cl_appearance.qc)
 	localsound("menu/btn_login.wav");
 };
 
@@ -420,6 +424,8 @@ void() Login_ClearCharacterState =
 		chat_msg_times[i] = 0;
 	}
 	chat_wrap_dirty = TRUE;
+	chat_logged_in = FALSE;
+	Chat_TransferWipe(); // another character may be next (cl_chat.qc)
 
 	doll_weapon = "";
 	doll_offhand = "";
@@ -499,6 +505,7 @@ void() Login_ParseCharEntry =
 	string cgloves;
 	float cskin;
 	float chair;
+	float ceyes;
 
 	// Read the whole entry into locals first (contract order), then store
 	// it if the slot fits; entries past CHARLIST_MAX are read and dropped.
@@ -521,6 +528,7 @@ void() Login_ParseCharEntry =
 	cgloves = readstring();
 	cskin = readbyte();
 	chair = readbyte();
+	ceyes = readbyte();
 
 	if (slot < 0)
 		return;
@@ -546,6 +554,7 @@ void() Login_ParseCharEntry =
 	charlist_gloves[slot] = cgloves;
 	charlist_skin[slot] = cskin;
 	charlist_hair[slot] = chair;
+	charlist_eyes[slot] = ceyes;
 };
 
 void() Login_ParseAuthResult =
@@ -914,6 +923,7 @@ void(float centre_x, float top_y) Login_DrawSelectedPreview =
 
 	doll_skin = charlist_skin[slot]; // the shared doll recolours skin / hair from these (cl_hud_doll.qc)
 	doll_hair = charlist_hair[slot];
+	doll_eyes = charlist_eyes[slot];
 	Login_DrawPreview(centre_x, top_y, gender,
 		charlist_weapon[slot], charlist_offhand[slot], charlist_armor[slot],
 		charlist_helmet[slot], charlist_greaves[slot], charlist_cape[slot],
@@ -1397,6 +1407,7 @@ void() Login_CreatePanel =
 		LOGIN_GENDER = "Male";
 	doll_skin = appearance_skin; // the shared doll recolours skin / hair from these (cl_hud_doll.qc)
 	doll_hair = appearance_hair;
+	doll_eyes = appearance_eyes;
 	Login_DrawPreview(centre_x, UI(105), LOGIN_GENDER,
 		"Broken Sword", "Broken Buckler", "Plain Clothes",
 		"None", "None", "None", "None", "None", "None", TRUE);
@@ -1411,7 +1422,7 @@ void() Login_CreatePanel =
 	sui_text([0, y], MENU_TEXT_MEDIUM, "Create Character", '0 1 1', 1, 0);
 	y += UI(24);
 
-	// ---- TABS: Details (name, gender) | Appearance (skin / hair colour, cl_appearance.qc) ----
+	// ---- TABS: Details (name, gender) | Appearance (skin / hair / eye colour, cl_appearance.qc) ----
 	// The preview on the right shows the result of both. (Two grids of swatches don't fit under the name and gender
 	// fields: the panel can't grow without its frame running into the logo.)
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
@@ -1445,9 +1456,9 @@ void() Login_CreatePanel =
 	}
 	else
 	{
-		// ---- SKIN / HAIR ----
-		Appearance_DrawSwatches([start_x, y], LOGIN_GENDER == "Female", "create");
-		y += UI(126);
+		// ---- SKIN / HAIR / EYES ----
+		Appearance_DrawSwatches([start_x, y], LOGIN_GENDER == "Female", "create", TRUE);
+		y += UI(APPEARANCE_SWATCHES_H);
 	}
 
 	// ---- STATUS / ERROR ----

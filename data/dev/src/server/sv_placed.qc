@@ -640,6 +640,8 @@ void(entity e) Placed_ClearRefs =
 				child.user = world;
 			if (child.onfire_attacker == e)
 				child.onfire_attacker = world;
+			if (child.poison_attacker == e)
+				child.poison_attacker = world;
 			if (child.spar_with == e)
 				child.spar_with = world;
 			for (ai = 0; ai < 8; ai++)

@@ -2654,6 +2654,7 @@ var float PART_MANAPOTION;
 var float PART_BLOCK;
 var float PART_PARRY;
 var float PART_TREEHIT;
+var float PART_POISON; // spider poison tick (sv_combat.qc)
 var float PART_TREEFALL;
 var float PART_OREHIT;
 var float PART_OREDIE;
@@ -2692,6 +2693,12 @@ float developer_cached; // cvar("developer") refreshed once per frame in StartFr
 .float onfire_tick;
 .float onfire_damage;
 .entity onfire_attacker;
+
+// "Poison" debuff (spiders, Poison_Apply in sv_combat.qc), players only. Same idea as the burn above.
+.float poison_finished;
+.float poison_tick;
+.float poison_damage;
+.entity poison_attacker;
 
 // Day/Night
 float timeofday;
