@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The five tier helmets, shaped to each player head: helmet_<tier>.glb (male) and _f (female).
+"""The six tier helmets, shaped to each player head: helmet_<tier>.glb (male) and _f (female).
 Space: x forward, y up, z sideways, origin at the game's attach point on the head bone.
 Run: python3 make_helmets.py <models dir>     (needs numpy, scipy, Pillow)"""
 import io, os, sys, json, struct
@@ -20,6 +20,7 @@ TIERS = {
     'steel':   ((138, 156, 180), (.30, .36, .44), (.85, .70, .38), (.15, .35, .85), .45),
     'mithril': ((172, 202, 230), (.42, .58, .72), (.85, .95, 1.0), (.25, .85, 1.0), .40),
     'sunstone': ((184, 128, 66), (.45, .29, .15), (.95, .75, .42), (1.0, .55, .12), .45),
+    'aether': ((226, 224, 238), (.34, .28, .50), (.93, .72, .30), (.66, .34, 1.0), .36),   # Aetherion, level 60
 }
 
 def unit(v):
@@ -189,7 +190,7 @@ def edge_el(head, az, lift=0.0):
 
 def build(head, tier):
     M = Mesh()
-    spike = {'padded': .004, 'iron': .016, 'steel': .028, 'mithril': .034, 'sunstone': .022}[tier]
+    spike = {'padded': .004, 'iron': .016, 'steel': .028, 'mithril': .034, 'sunstone': .022, 'aether': .040}[tier]
     az = np.linspace(0, 2 * np.pi, 57)[:-1]
     e0 = edge_el(head, az)
     t = np.linspace(0, 1, 16)
@@ -250,7 +251,7 @@ def build(head, tier):
         bow = .004 * np.sin(np.linspace(0, np.pi, 11))[None, :]
         G = np.stack([CX + np.cos(a) * (R + bow), y, np.sin(a) * (R + bow)], -1)
         N = np.stack([np.cos(a), np.zeros_like(a), np.sin(a)], -1)
-        M.plate('base', G, N, .004, rim='accent' if tier in ('mithril', 'sunstone') else 'trim')
+        M.plate('base', G, N, .004, rim='accent' if tier in ('mithril', 'sunstone', 'aether') else 'trim')
         for j in (3, 7):
             M.ball('accent', G[2, j] + N[2, j] * .002, .0045, .0045, .0045, n=6)
     # nose guard: springs from the brow band and follows the nose
@@ -266,7 +267,7 @@ def build(head, tier):
                       np.repeat(y[:, None], 7, 1), half[:, None] * z[None, :]], -1)
         M.plate('base', G, np.repeat([[[1., 0, 0]]], 18, 0).repeat(7, 1), .0035, rim='trim', rim_r=.0021)
     # neck guard: overlapping lames below the back of the rim
-    lames = {'steel': 2, 'mithril': 2, 'sunstone': 3}.get(tier, 0)
+    lames = {'steel': 2, 'mithril': 2, 'sunstone': 3, 'aether': 3}.get(tier, 0)
     back = np.radians(np.linspace(118, 242, 41))
     for k in range(lames):
         base = head.point(back, edge_el(head, back), 0, spike)
@@ -275,12 +276,14 @@ def build(head, tier):
                       for v in np.linspace(0, 1, 5)], 1)
         M.plate('base', G, np.repeat((d + [0, .5, 0])[:, None], 5, 1), .0035, rim='accent' if k == lames - 1 else 'trim', rim_r=.0028)
     front = head.point(0, edge_el(head, np.array(0.0)) + .09, .006, spike)
-    if tier in ('steel', 'mithril', 'sunstone'):
+    if tier in ('steel', 'mithril', 'sunstone', 'aether'):
         M.gem(front, front - [CX, CY, 0])
-    if tier == 'mithril':
+    if tier in ('mithril', 'aether'):
         wings(M, head, edge_el(head, np.array(np.pi / 2)), spike)
     if tier == 'sunstone':
         sunburst(M, head, spike)
+    if tier == 'aether':
+        crown(M, head, spike)
     return M
 
 def feather(M, root, tip, lift, out, width, mat):
@@ -330,6 +333,15 @@ def sunburst(M, head, spike):
             G = root + n[i] * length * u[:, None] + tang * (half * v[None, :])[..., None]
             G = G + np.array([0, 0, th]) * ((1 - np.abs(v))[None, :] * (1 - u))[..., None]
             M.grid('accent', G, out=np.array([0, 0, 1.0 * z]))
+
+def crown(M, head, spike):
+    """Violet crystal points standing on the brow band, the tallest over the forehead."""
+    for deg, h in ((0, .062), (24, .046), (-24, .046), (46, .034), (-46, .034)):
+        a = np.radians(deg)
+        root = head.point(a, edge_el(head, np.array(a)) + .24, .003, spike)
+        up = unit(np.array([np.cos(a) * .45, 1.0, np.sin(a) * .45]))
+        M.tube('accent', [root - up * .004, root + up * h * .22], [.0082, .0068], sides=8)
+        M.tube('gem', [root + up * h * .15, root + up * h * .55, root + up * h], [.0050, .0066, .0004], sides=6)
 
 def texture(tier):
     base = np.array(TIERS[tier][0], float)
@@ -414,5 +426,5 @@ if __name__ == '__main__':
     models = sys.argv[1]
     for sfx, (body, off) in BODIES.items():
         head = Head(head_points(models, body, off))
-        for tier in TIERS:
+        for tier in sys.argv[2:] or TIERS:
             print(tier + sfx, write(build(head, tier), tier, f'{models}/helmet_{tier}{sfx}.glb'), 'tris', flush=True)

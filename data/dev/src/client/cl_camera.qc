@@ -255,7 +255,7 @@ void() Camera_IdleOrbit =
 		cam_offset = -v_forward * 128 + v_up * 32;
     vector cam_target = plyr_pos + cam_offset;
 
-	tracebox(plyr_pos, [-4, -4, -4], [4, 4, 4], cam_target, MOVE_NORMAL, world);
+	tracebox(plyr_pos, [-4, -4, -4], [4, 4, 4], cam_target, MOVE_NOMONSTERS, world); // buildings and terrain only: trees and creatures don't push the camera
 
 	vector final_pos;
     if (trace_fraction <= 1) // hit wall

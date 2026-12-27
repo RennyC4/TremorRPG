@@ -3182,6 +3182,7 @@ const float ANISTATE_LUNGE = 26; // beast leap attack (telegraph+leap+bite, sv_e
 #define ANIM_IMPACT			32
 #define ANIM_FISHCAST		33
 #define ANIM_FISHIDLE		34
+#define ANIM_CLIMBUP		35 // over the edge of a wall (.climbing == CLIMB_MANTLE)
 
 // Chat setup
 // The chat box keeps the raw messages and wraps them by pixel width when it draws

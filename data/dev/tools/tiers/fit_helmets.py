@@ -93,7 +93,7 @@ def fit(src, dst, hair):
 if __name__ == '__main__':
     models = sys.argv[1]
     hair = {s: head_points(models, *v) for s, v in BODIES.items()}
-    for t in ('padded', 'iron', 'steel', 'mithril', 'sunstone'):
+    for t in sys.argv[2:] or ('padded', 'iron', 'steel', 'mithril', 'sunstone', 'aether'):
         src = f'{models}/helmet_{t}.glb'
         # female first: it starts from the unfitted male shell
         print(t, fit(src, f'{models}/helmet_{t}_f.glb', hair['_f']), fit(src, src, hair['']))

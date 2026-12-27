@@ -17,6 +17,15 @@ void() m_init =
 		fputs(v, "");
 		fclose(v);
 	}
+
+	// Deferred lighting is the default since 2026-12-26 (default.cfg). A saved config still has the old 0, which wins over
+	// default.cfg, so switch it over once. Whoever turns it off after that keeps it off.
+	if (!cvar("tremor_lightprepass_set"))
+	{
+		localcmd("\nseta tremor_lightprepass_set 1\n");
+		if (!cvar("r_lightprepass"))
+			localcmd("seta r_lightprepass 1\nvid_reload\n");
+	}
 };
 
 float m_pad_cursor; // the mouse pointer is hidden because the controller is in use

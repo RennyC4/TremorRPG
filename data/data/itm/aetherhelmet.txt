@@ -1,0 +1,9 @@
+price=9000
+name=Aether Helmet
+armor=23
+required_level=60
+description=^2Aether Helmet^7
+description=Winged, with a crown of crystal points.
+description=^5Armor Power:^7 23
+description=
+description=^6Required Level:^7 60

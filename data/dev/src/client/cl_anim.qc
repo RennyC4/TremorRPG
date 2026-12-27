@@ -141,7 +141,7 @@ float(entity e, float newframe, float oldframe) Anim_FadeLength =
 
 	// Quick reactions
 	if (newname == "Dodge" || newname == "StepDodge" || newname == "Parry" || newname == "Impact" ||
-		newname == "Jump")
+		newname == "Jump" || newname == "ClimbUp")
 		return 0.1 * scale;
 
 	// Movement, idles, casting, death...
@@ -936,18 +936,112 @@ void(entity e, float w) Anim_BuildUpper =
 		Anim_Build(ue, s, e.upper_first3, e.upper_last3, 1 - w, w);
 };
 
+// ----------------------------------------------------------------------------
+// Swimming (2026-12-26): real clips, "Swim" (breaststroke) and "SwimIdle" (treading water), made by
+// dev/tools/anim/make_clips.py. They replace a pose that was bent together from Idle in code.
+//   tremor_swim 1 = on (default), 0 = off (walks and runs in the water)
+// ----------------------------------------------------------------------------
+var float autocvar_tremor_swim = 1;
+
+.float swim_on;       // swimming this frame
+.float swim_moving;   // stroke (1) or treading water (0)
+.float swim_frame;    // the clip and its time
+.float swim_time;
+.vector swim_lastorg;
+.float swim_speed;    // smoothed speed, flat and up / down
+.float swim_vz;
+.float swim_tilt;     // degrees, + = head down
+.float swim_model;    // modelindex swim_hips was found for
+.float swim_hips;
+
+// Swimming? Picks the clip and advances it. acting = an attack, spell or drink is playing: tread water under it.
+float(entity e, float acting) Anim_SwimUpdate =
+{
+	vector d = e.origin - e.swim_lastorg;
+	e.swim_lastorg = e.origin;
+
+	if (autocvar_tremor_swim <= 0 || e.waterlevel < 2 || e.health <= 0 || e.climbing)
+	{
+		e.swim_on = FALSE;
+		return FALSE;
+	}
+
+	float idle = frameforname(e.modelindex, "SwimIdle");
+	float stroke = frameforname(e.modelindex, "Swim");
+	if (idle < 0 || stroke < 0)
+	{
+		e.swim_on = FALSE;
+		return FALSE; // an older player model
+	}
+
+	// From the way it moved, so it's the same for every player
+	float flat = 0, vz = 0;
+	makevectors([0, e.angles_y, 0]);
+	vector dir = [d_x, d_y, 0];
+	if (frametime > 0)
+	{
+		flat = min(vlen(dir) / frametime, 400);
+		vz = bound(-400, d_z / frametime, 400);
+	}
+	if (!e.swim_on)
+	{
+		e.swim_on = TRUE;
+		e.swim_speed = flat;
+		e.swim_vz = vz;
+		e.swim_moving = FALSE;
+		e.swim_frame = idle;
+		e.swim_time = 0;
+	}
+	float k = bound(0, frametime * 6, 1);
+	e.swim_speed += (flat - e.swim_speed) * k;
+	e.swim_vz += (vz - e.swim_vz) * k;
+
+	// Stroke when it goes somewhere, forward or steeply up / down. Backwards, sideways and drifting: tread water
+	float ahead = normalize(dir) * v_forward;
+	float go = e.swim_moving;
+	if (e.swim_speed > 40)
+		go = (ahead > 0.4);
+	else if (e.swim_speed < 24)
+		go = (fabs(e.swim_vz) > 90);
+	if (acting)
+		go = FALSE;
+
+	if (go != e.swim_moving || (e.swim_frame != idle && e.swim_frame != stroke))
+	{
+		e.swim_moving = go;
+		e.swim_frame = go ? stroke : idle;
+		e.swim_time = 0;
+	}
+
+	float all = sqrt(e.swim_speed * e.swim_speed + e.swim_vz * e.swim_vz);
+	if (go)
+		e.swim_time += frametime * bound(0.75, 0.55 + all / 260, 1.6);
+	else
+		e.swim_time += frametime * bound(0.9, 0.8 + all / 200, 1.6);
+	return TRUE;
+};
+
 // Players: Anim_Pose with the legs and the upper body playing separate clips when that makes sense.
 // .frame / .frame1time are left as the animation code set them.
 void(entity e) Anim_PosePlayer =
 {
-	float realframe, realtime, realreverse, legclock, cls, onground, split, mainframe, maintime, wasclean, hold, len;
+	float realframe, realtime, realreverse, legclock, cls, onground, split, mainframe, maintime, wasclean, hold, len, swimming;
 	entity ue;
 
 	// First frame of a model (no skeleton object yet), a model without bones, or the split switched off:
 	// the whole body plays the clip
 	if (!e.modelindex || e.ablend_model != e.modelindex || !e.skeletonindex || autocvar_tremor_animsplit <= 0)
 	{
+		realframe = e.frame;
+		realtime = e.frame1time;
+		if (e.ablend_model == e.modelindex && Anim_SwimUpdate(e, FALSE))
+		{
+			e.frame = e.swim_frame;
+			e.frame1time = e.swim_time;
+		}
 		Anim_Pose(e);
+		e.frame = realframe;
+		e.frame1time = realtime;
 		e.upper_w = 0;
 		e.leg_frame = e.frame;
 		e.leg_time = e.frame1time;
@@ -967,16 +1061,22 @@ void(entity e) Anim_PosePlayer =
 	cls = Anim_ClipClass(e);
 	Anim_LegsUpdate(e);
 	onground = (e.flags & FL_ONGROUND) ? TRUE : FALSE;
+	swimming = Anim_SwimUpdate(e, cls & ACLS_UPPER);
 
 	split = FALSE;
-	if (e.upper_runs > 0 && (cls & ACLS_UPPER) && e.leg_moving && onground)
+	if (e.upper_runs > 0 && (cls & ACLS_UPPER) && ((e.leg_moving && onground) || swimming))
 		split = TRUE;
 
 	// The clip for the whole skeleton. Movement clips always run on the legs' clock so the stride carries on
 	// through actions; on the ground the legs pick the movement clip too, which also hides the one frame of
 	// Idle Player_Animate shows when an attack ends while moving.
 	legclock = FALSE;
-	if (split)
+	if (swimming) // the whole body swims, an action only takes the upper body
+	{
+		mainframe = e.swim_frame;
+		maintime = e.swim_time;
+	}
+	else if (split)
 	{
 		mainframe = e.leg_frame;
 		maintime = e.leg_time;
@@ -2320,111 +2420,27 @@ void(entity e) Anim_HeadTrack =
 };
 
 // ----------------------------------------------------------------------------
-// Procedural swimming (2026-12-22): no Swim clip on the player models, so
-// drive the Mixamo bones directly on top of the Idle pose. Body pitched
-// forward, breaststroke arm sweep, flutter kick, head up. Works on armor
-// pieces too (shared skeleton). Amount eases in/out with waterlevel so
-// entering/leaving water doesn't pop. Still = treading water (upright,
-// slow sculling); moving = full stroke, rate scales with speed.
-//   tremor_swim 1 = on (default), 0 = off
+// Swimming, second half: point the body along the way it swims (up, down). The clips are picked in Anim_SwimUpdate.
 // ----------------------------------------------------------------------------
-
-var float autocvar_tremor_swim = 1;
-
-.float swim_amt;    // 0..1 eased in-water amount
-.float swim_phase;  // stroke cycle phase, radians
-.float swim_model;  // modelindex the bones below were found for
-.float swim_hips;
-.float swim_spine;
-.float swim_neck;
-.float swim_larm;
-.float swim_rarm;
-.float swim_lfore;
-.float swim_rfore;
-.float swim_lleg;
-.float swim_rleg;
-.float swim_lshin;
-.float swim_rshin;
-.vector swim_lastorg;
-
-void(entity e) Anim_Swim =
+void(entity e) Anim_SwimTilt =
 {
-	float s = e.skeletonindex;
-	if (!s || !e.modelindex)
+	if (!e.skeletonindex || !e.modelindex)
 		return;
 
-	float target = 0;
-	if (autocvar_tremor_swim > 0 && e.waterlevel >= 2 && e.health > 0)
-		target = 1;
-	e.swim_amt += bound(-frametime * 2.5, target - e.swim_amt, frametime * 2.5);
-	if (e.swim_amt <= 0.01)
-	{
-		e.swim_lastorg = e.origin;
+	float want = 0;
+	if (e.swim_on && e.swim_moving)
+		want = bound(-55, -e.swim_vz / max(e.swim_speed, 40) * 45, 55); // + = head down
+	e.swim_tilt += (want - e.swim_tilt) * bound(0, frametime * 4, 1);
+	if (!e.swim_on)
+		if (fabs(e.swim_tilt) < 1)
+			e.swim_tilt = 0;
+	if (!e.swim_tilt)
 		return;
-	}
 
 	if (e.swim_model != e.modelindex)
 	{
 		e.swim_model = e.modelindex;
-		e.swim_hips = skel_find_bone(s, "mixamorig:Hips");
-		e.swim_spine = skel_find_bone(s, "mixamorig:Spine1");
-		e.swim_neck = skel_find_bone(s, "mixamorig:Neck");
-		e.swim_larm = skel_find_bone(s, "mixamorig:LeftArm");
-		e.swim_rarm = skel_find_bone(s, "mixamorig:RightArm");
-		e.swim_lfore = skel_find_bone(s, "mixamorig:LeftForeArm");
-		e.swim_rfore = skel_find_bone(s, "mixamorig:RightForeArm");
-		e.swim_lleg = skel_find_bone(s, "mixamorig:LeftUpLeg");
-		e.swim_rleg = skel_find_bone(s, "mixamorig:RightUpLeg");
-		e.swim_lshin = skel_find_bone(s, "mixamorig:LeftLeg");
-		e.swim_rshin = skel_find_bone(s, "mixamorig:RightLeg");
-		e.swim_lastorg = e.origin;
+		e.swim_hips = skel_find_bone(e.skeletonindex, "mixamorig:Hips");
 	}
-	if (!e.swim_hips || !e.swim_larm || !e.swim_rarm)
-		return; // not a Mixamo rig
-
-	// Horizontal speed from origin delta (works for remote players too)
-	vector d = e.origin - e.swim_lastorg;
-	e.swim_lastorg = e.origin;
-	float speed = 0;
-	if (frametime > 0)
-		speed = vlen([d_x, d_y, 0]) / frametime;
-	float moving = bound(0, speed / 45, 1); // v5: swim speed is low, ramp sooner // v4: lean into stroke sooner // 0 treading, 1 full stroke
-
-	e.swim_phase += frametime * (1.4 + moving * 1.8); // v5 calmer
-	float ph = e.swim_phase;
-	float amt = e.swim_amt;
-	vector pitchaxis = '0 1 0'; // model faces +X; pitch is around Y
-	vector rollaxis = '1 0 0';
-
-	// Body pitch: near-horizontal when moving, upright-ish treading.
-	// Sign: negative around +Y tips the head forward/down (+X).
-	float body = (30 + moving * 38) * amt; // v5: prone even treading deep (was upright walking) // v3: less prone, head/shoulders out // sign flipped after video review: negative leaned back
-	Anim_TurnBone(s, e.swim_hips, pitchaxis, body * 0.65);
-	Anim_TurnBone(s, e.swim_spine, pitchaxis, body * 0.35);
-	// Head up out of the water
-	Anim_TurnBone(s, e.swim_neck, pitchaxis, -body * 0.55);
-	// Gentle roll with the stroke
-	Anim_TurnBone(s, e.swim_spine, rollaxis, sin(ph) * 6 * moving * amt);
-
-	// Breaststroke arms: reach forward overhead, sweep out and back,
-	// recover under the chest. Phase-shifted sine pair per axis.
-	float reach = (0.5 + 0.5 * sin(ph));        // 0..1 reach
-	float sweep = (0.5 + 0.5 * sin(ph - 1.2));  // lags the reach
-	float armpitch = (10 + reach * 62) * amt; // v5: no overhead arm // v3: no overhead windmill // arms up/forward at full reach
-	float armspread = (6 + sweep * 42) * amt;  // out to the sides on the sweep
-	Anim_TurnBone(s, e.swim_larm, pitchaxis, armpitch);
-	Anim_TurnBone(s, e.swim_rarm, pitchaxis, armpitch);
-	Anim_TurnBone(s, e.swim_larm, rollaxis, armspread);
-	Anim_TurnBone(s, e.swim_rarm, rollaxis, -armspread);
-	// Elbows bend on the pull, straighten on the reach
-	float elbow = (10 + sweep * 36) * amt;
-	Anim_TurnBone(s, e.swim_lfore, pitchaxis, elbow);
-	Anim_TurnBone(s, e.swim_rfore, pitchaxis, elbow);
-
-	// Flutter kick: legs alternate, knees lag
-	float kick = (10 + moving * 12) * amt;
-	Anim_TurnBone(s, e.swim_lleg, pitchaxis, sin(ph * 2) * kick);
-	Anim_TurnBone(s, e.swim_rleg, pitchaxis, sin(ph * 2 + M_PI) * kick);
-	Anim_TurnBone(s, e.swim_lshin, pitchaxis, sin(ph * 2 - 0.7) * kick * 0.8);
-	Anim_TurnBone(s, e.swim_rshin, pitchaxis, sin(ph * 2 + M_PI - 0.7) * kick * 0.8);
+	Anim_TurnBone(e.skeletonindex, e.swim_hips, '0 1 0', e.swim_tilt);
 };

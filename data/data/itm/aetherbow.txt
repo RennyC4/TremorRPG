@@ -1,0 +1,16 @@
+price=3000
+name=Aether Bow
+attack_type=4
+attack_power_min=28
+attack_power_max=45
+attack_speed=1.6
+attack_stamina=15
+attack_length=64
+required_level=60
+block=0
+description=^2Aether Bow^7
+description=
+description=^5Type:^7 Archery
+description=^5Power:^7 28 - 45
+description=
+description=^6Required Level:^7 60

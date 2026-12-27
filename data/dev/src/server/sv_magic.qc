@@ -432,8 +432,7 @@ void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
 		damage = damage - (targ.blockvalue / 3);
 
 	// Fire vulnerability (zombies fire_vuln 2): double what gets through.
-	if (targ.fire_vuln > 0)
-		damage = damage * targ.fire_vuln;
+	damage = damage * Fire_Mul(targ); // and undead by day (sv_customdefs.qc)
 
 	damage = ceil(damage);
 	DoDamage(targ, attacker, damage, FALSE);
@@ -648,8 +647,7 @@ void(entity ent) Fireball_OnFireTick =
 		attacker = world;
 
 	float burn = ent.onfire_damage;
-	if (ent.fire_vuln > 0)
-		burn = ceil(burn * ent.fire_vuln); // zombies burn for double too
+	burn = ceil(burn * Fire_Mul(ent)); // zombies burn for double too, undead by day for triple
 	DoDamage(ent, attacker, burn, TRUE); // silent: no "You've taken" spam
 	pointparticles(PART_FIREBALL, ent.origin + '0 0 24');
 	Fireball_BurnLight(ent); // faint orange light with the tick flames

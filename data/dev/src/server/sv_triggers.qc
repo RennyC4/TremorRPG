@@ -386,6 +386,9 @@ void() info_teleport_destination =
 	self.modelindex = 0;
 };
 
+.float minlevel;        // trigger_teleport: lowest player level it takes, 0 = anyone
+.float teleport_denied; // next time the "not yet" line may show
+
 void() trigger_teleport_touch =
 {
 	entity dest;
@@ -416,6 +419,18 @@ void() trigger_teleport_touch =
 
 	if (!self.target)
 		return;
+
+	// "minlevel" on the trigger: the pad under the world tree needs 60 (structs.ent). Admins always get through.
+	if (self.minlevel > 0 && other.classname == "player" && other.level < self.minlevel && !other.is_admin)
+	{
+		if (other.teleport_denied < time)
+		{
+			other.teleport_denied = time + 4;
+			sprint(other, PRINT_HIGH, "^3The way to the floating city opens at level ", ftos(self.minlevel), "^3. You are level ", ftos(other.level), "^3.\n");
+			sound(other, CHAN_AUTO, "magic/levitateend.wav", 0.5, ATTN_NORM);
+		}
+		return;
+	}
 
 	// Target must resolve to an info_teleport_destination (ignore other
 	// entities that happen to share the targetname).

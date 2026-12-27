@@ -2,11 +2,8 @@
 // Town folk (2026-12-22)
 //
 // Ambient townspeople for Elderfen town, CSQC-local only: nothing networked,
-// every client sees its own crowd, zero server cost. No dedicated models:
-//   - wanderers use player_m/player_f (Idle/Run clips; Run slowed to a stroll)
-//     with skin/hair palette variation (Appearance_Glowmod) and clothing tint
-//   - standing folk use the shop models (merchant/banker/barber/lumberjack/
-//     wizard, single idle clip) with tint/scale variation at fixed spots
+// every client sees its own crowd, zero server cost. Everyone is one of the six folk_* models (Stand / Walk / Sit), with
+// their own skin, hair and dye colours, see TF_Dress.
 // Spawned while the local player is near town on the overworld (.hmp),
 // removed when they leave. Waypoints are town1.map local coords + the
 // set_prop offset (-2194 -2046 60, area_ents/elderfen/structs.ent); ground
@@ -450,50 +447,77 @@ void(entity e, float dist) TF_Pose =
 	Anim_Pose(e);
 };
 
+// Generic townsfolk (2026-12-26, dev/tools/folk/make_folk.py): six models with Stand, Walk and Sit. Skin, hair and one
+// garment are coloured per person (.glowmod, scripts/tremor_folk.shader), so two of the same model don't look like twins.
+#define TF_MODELS 6
+#define TF_DYES 14     // colours in body_dye (glsl/tremor_body.glsl)
+#define TF_STRIDE 40.5 // units one Walk cycle covers at scale 1 (STRIDE in make_folk.py x 30): keeps the feet from sliding
+string(float n) TF_ModelName =
+{
+	if (n == 1) return "models/folk_f1.glb"; // long skirt, white apron
+	if (n == 2) return "models/folk_m2.glb"; // coat and cap
+	if (n == 3) return "models/folk_f2.glb"; // headscarf
+	if (n == 4) return "models/folk_m3.glb"; // beard, vest
+	if (n == 5) return "models/folk_f3.glb"; // straw hat, short skirt
+	return "models/folk_m1.glb"; // straw hat, leather apron
+};
+
+// Model and colours for person i. The steps spread the choices evenly, so neighbours in the list always differ.
+void(entity e, float i) TF_Dress =
+{
+	float k = i + tf_town * 5;
+	float n = k % TF_MODELS;
+	float u = k * 0.618;
+	float skin = 1 + floor((u - floor(u)) * (APPEARANCE_SKINS - 1));
+
+	// Natural hair only (the palette's last two are blue and crimson), dark hair on the darkest skins, now and then grey
+	float hair = 1 + floor(TF_Rand(e.tf_seed + 11) * 11);
+	if (skin >= 8)
+		hair = 1 + floor(TF_Rand(e.tf_seed + 11) * 3);
+	if (TF_Rand(e.tf_seed + 25) < 0.18)
+		hair = 12 + floor(TF_Rand(e.tf_seed + 26) * 2);
+
+	u = k * 0.381 + 0.17;
+	float dye = floor((u - floor(u)) * TF_DYES);
+
+	string mdl = TF_ModelName(n);
+	precache_model(mdl);
+	setmodel(e, mdl);
+	e.glowmod = [skin + 1, hair + 1, dye + 1];
+	e.colormod = '1 1 1';
+};
+
 entity(float i) TF_Spawn =
 {
 	entity e = spawn();
-	string mdl;
-	float t;
 	e.classname = "townfolk";
 	e.tf_seed = i * 17.31 + 3.7;
 	e.tf_nextpose = time + TF_Rand(e.tf_seed + 21) * (1.0 / 30); // stagger poses
 	e.tf_nextchat = time + TF_Rand(e.tf_seed + 22) * 0.25;
 	e.solid = SOLID_NOT;
 	e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
+	e.worldlight = TRUE; // day / night lighting like everything else (they were near black next to a player)
+	DayNight_ApplyLight(e);
 
 	if (i < TF_STANDING)
 	{
 		// Standing folk at fixed spots, facing the fountain/street
 		e.tf_kind = 1;
-		mdl = "models/merchant_m.glb";
-		if (i == 1) mdl = "models/banker_m.glb";
-		if (i == 2) mdl = "models/barber_m.glb";
-		if (i == 3) mdl = "models/lumberjack_m.glb";
-		if (i == 4) mdl = "models/wizard_f.glb";
 		vector spot = TF_StandSpot(i); // sets tf_standyaw
 		float yaw = tf_standyaw;
-		precache_model(mdl);
-		setmodel(e, mdl);
+		TF_Dress(e, i);
 		e.origin = TF_ClearSpot(spot, 14, 56, 96);
 		e.angles = [0, yaw, 0];
 		e.scale = 0.96 + TF_Rand(e.tf_seed) * 0.08;
-		// clothing tint so they don't clone the real shopkeepers
-		t = TF_Rand(e.tf_seed + 1);
-		e.colormod = [0.75 + t * 0.45, 0.75 + TF_Rand(e.tf_seed + 2) * 0.4, 0.8 + TF_Rand(e.tf_seed + 3) * 0.4];
-		e.frame = 0;
-		e.frame1time = TF_Rand(e.tf_seed + 4) * 4; // desync idles
+		e.frame = max(0, frameforname(e.modelindex, "Stand"));
+		e.frame1time = TF_Rand(e.tf_seed + 4) * 6; // desync idles
 	}
 	else
 	{
 		e.tf_kind = 0;
 		if (i >= TF_MAX - TF_MILL) // only spawned at Elderfen
 			e.tf_area = 1;
-		mdl = "models/player_m.glb";
-		if (TF_Rand(e.tf_seed) > 0.5)
-			mdl = "models/player_f.glb";
-		precache_model(mdl);
-		setmodel(e, mdl);
+		TF_Dress(e, i);
 		if (e.tf_area)
 			e.origin = TF_MILL_CENTRE + [(TF_Rand(e.tf_seed + 5) - 0.5) * 700, (TF_Rand(e.tf_seed + 18) - 0.5) * 700, 0];
 		else
@@ -503,15 +527,11 @@ entity(float i) TF_Spawn =
 		e.origin = TF_ClearSpot(e.origin, 14, 56, 256);
 		e.angles = [0, TF_Rand(e.tf_seed + 8) * 360, 0];
 		e.scale = 0.95 + TF_Rand(e.tf_seed + 9) * 0.1;
-		e.glowmod = Appearance_Glowmod(floor(TF_Rand(e.tf_seed + 10) * APPEARANCE_SKINS),
-			floor(TF_Rand(e.tf_seed + 11) * APPEARANCE_HAIRS));
-		t = TF_Rand(e.tf_seed + 12);
-		e.colormod = [0.7 + t * 0.55, 0.7 + TF_Rand(e.tf_seed + 13) * 0.5, 0.75 + TF_Rand(e.tf_seed + 14) * 0.5];
-		e.tf_speed = 55 + TF_Rand(e.tf_seed + 15) * 30; // stroll, units/sec
+		e.tf_speed = 36 + TF_Rand(e.tf_seed + 15) * 16; // stroll, units/sec
 		e.tf_state = 1;
 		e.tf_timer = time + TF_Rand(e.tf_seed + 16) * 6;
-		e.tf_fr_idle = frameforname(e.modelindex, "Idle");
-		e.tf_fr_run = frameforname(e.modelindex, "Run");
+		e.tf_fr_idle = frameforname(e.modelindex, "Stand");
+		e.tf_fr_run = frameforname(e.modelindex, "Walk");
 		e.tf_fr_sit = frameforname(e.modelindex, "Sit");
 		e.tf_tag_hand = gettagindex(e, "mixamorig:RightHand");
 		e.tf_nextprobe = time + TF_Rand(e.tf_seed + 20) * 0.033; // stagger probes
@@ -524,6 +544,8 @@ entity(float i) TF_Spawn =
 			e.tf_prop.classname = "townfolk_prop";
 			e.tf_prop.solid = SOLID_NOT;
 			e.tf_prop.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
+			e.tf_prop.worldlight = TRUE; // day / night lighting like everything else (they were near black next to a player)
+			DayNight_ApplyLight(e.tf_prop);
 			precache_model("models/lumberbundle.glb");
 			setmodel(e.tf_prop, "models/lumberbundle.glb");
 			e.tf_prop.scale = 0.45;
@@ -897,8 +919,8 @@ void(entity e) TF_Wander =
 		e.frame = e.tf_fr_run;
 		e.frame1time = 0;
 	}
-	// Run clip slowed to stroll pace (no Walk clip on player models)
-	e.frame1time += frametime * (e.tf_speed / 150);
+	// one cycle of the clip (a second) per stride, with the same hurry in rain and storm as the steps above
+	e.frame1time += frametime * e.tf_speed * (1 + bound(0, weather_level, 1) * 0.7 + bound(0, storm_level, 1) * 0.5) / (TF_STRIDE * max(0.5, e.scale));
 };
 
 float tf_world_next;
@@ -1277,7 +1299,7 @@ void() Townfolk_Emotes =
 
 // Ravens at the fountain (CC0 OpenGameArt model, Teh_Bucket): peck/shuffle on the
 // ground, flush and circle when the player gets close, land again.
-#define TF_PIGEONS 7
+#define TF_PIGEONS 3 // ravens. 7 until 2026-12-26, animals halved (12 -> 6 a town)
 entity tf_pig[TF_PIGEONS];
 float tf_pig_state[TF_PIGEONS]; // 0 ground, 1 flying, 2 landing (glide down)
 float tf_pig_phase[TF_PIGEONS];
@@ -1318,6 +1340,8 @@ void() TF_Pigeons =
 			e.classname = "pigeon";
 			e.solid = SOLID_NOT;
 			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
+			e.worldlight = TRUE; // day / night lighting like everything else (they were near black next to a player)
+			DayNight_ApplyLight(e);
 			setmodel(e, "models/raven.glb");
 			e.scale = 1; // raven pre-scaled in Blender (0.40m long, feet at origin)
 			e.colormod = '1 1 1';
@@ -1502,7 +1526,8 @@ void() TF_React =
 
 // Town dogs (Quaternius CC0 Shiba Inu + Husky, models/dog_*.glb):
 // wander waypoints like folk, trot, pause to idle/eat, follow nobody.
-#define TF_DOGS 5
+#define TF_DOGS 3     // dogs first, then cats (5 until 2026-12-26)
+#define TF_FIRSTCAT 2  // two dogs, one cat
 entity tf_dog[TF_DOGS];
 float tf_dog_init;
 
@@ -1669,9 +1694,11 @@ void() TF_Dogs =
 			e.classname = "towndog";
 			e.solid = SOLID_NOT;
 			e.drawmask = 0; // manual addentity only (MASK_ENGINE double-draws)
+			e.worldlight = TRUE; // day / night lighting like everything else (they were near black next to a player)
+			DayNight_ApplyLight(e);
 			string mdl = "models/dog_shiba.glb";
 			if (i == 1 || tf_town == TF_T_FROSTHAVEN) mdl = "models/dog_husky.glb"; // sled dogs up north
-			if (i >= 3) mdl = "models/cat.glb"; // Maine Coon, Grab3D CC0
+			if (i >= TF_FIRSTCAT) mdl = "models/cat.glb"; // Maine Coon, Grab3D CC0
 			precache_model(mdl);
 			setmodel(e, mdl);
 			e.scale = 1;
@@ -1710,7 +1737,7 @@ void() TF_Dogs =
 		if (!e)
 			continue;
 		float desired = TRUE;
-		if (i < 3)
+		if (i < TF_FIRSTCAT)
 			desired = (dogact > 0.25 + i * 0.3); // staggered thresholds
 		if (time >= e.tf_nextvis)
 		{
@@ -1980,7 +2007,7 @@ void() TF_AnimalSounds =
 		e = tf_dog[i];
 		if (e && e.tf_life == 0 && vlen(e.origin - localplayer.origin) < 900)
 		{
-			if (i >= 3)
+			if (i >= TF_FIRSTCAT)
 				pointsound(e.origin + '0 0 16', "animals/cat_meow.wav", 0.4, ATTN_NORM);
 			else if (random() < 0.6) // barks are the most annoying: rarer
 				pointsound(e.origin + '0 0 24', "animals/dog_bark.wav", 0.45, ATTN_NORM);

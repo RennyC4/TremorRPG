@@ -1531,6 +1531,9 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		targ.health -= damage;
 		RegisterAttacker(targ, attacker, damage);
+		targ.fight_time = time; // monsters: no giving up while blows land (leash, sv_enemy_ai.qc)
+		if (attacker != world) // drowning, falling: nobody's blow
+			attacker.fight_time = time;
 	}
 
 	// Event log lines go out as a byte id + the number, the client builds the text (EVLOG_* in enums.qc)

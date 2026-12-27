@@ -50,6 +50,7 @@ void() StartFrame =
 	Developer_ForceCheats();
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
+	Creature_UpdateVars(); // leash floor, undead by day (sv_customdefs.qc)
 	SpinDown_Frame(); // slow the tick rate while nobody is connected (sv_spindown.qc)
 	Editor_ListPump(); // at most one reliable editor-list chunk per client per frame
 };
@@ -630,6 +631,9 @@ void() worldspawn =
 	globalstat(STAT_NETCULL_SCENERY, EV_FLOAT, "net_scenery_stat");
 
 	Weather_Init(); // random rain on the overworld, see sv_weather.qc
+	Cvar_EnsureDefault("tremor_sv_leash_min", "2000"); // a monster in a fight never gives up closer to home than this (sv_enemy_ai.qc)
+	Cvar_EnsureDefault("tremor_sv_undead_dayspeed", "0.75"); // undead by day (sv_customdefs.qc)
+	Cvar_EnsureDefault("tremor_sv_undead_dayfire", "3");
 	SpinDown_Init(); // spin down while nobody is connected, see sv_spindown.qc
 
 	// Tremor player physics, see sh_physics.qc

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Iron / Steel / Mithril / Sunstone body armor, derived from the finished padded pieces.
+"""Iron / Steel / Mithril / Sunstone / Aether body armor, derived from the finished padded pieces.
 
 Keeps each padded GLB's skin, weights, skeleton and animations. Smooths the quilting out of the mesh
 and paints a new texture in 3D (plates, rolled trim, rivets, straps) in the tier helmets' colours.
-Run: python3 make_tiers.py <models dir>      (needs numpy, scipy, Pillow)
+Run: python3 make_tiers.py <models dir> [tier ...]     (needs numpy, scipy, Pillow)
 """
 import io, os, sys, copy, json, struct
 import numpy as np
@@ -20,6 +20,7 @@ TIERS = {
     'steel':    ((138, 156, 180), (62, 70, 88),  (205, 172, 100), None,           0.45),
     'mithril':  ((172, 202, 230), (88, 122, 158), (226, 242, 252), (80, 215, 245), 0.40),
     'sunstone': ((184, 128, 66),  (100, 62, 34), (240, 196, 108), (255, 140, 30), 0.45),
+    'aether':   ((226, 224, 238), (74, 62, 112), (232, 190, 92), (176, 96, 255), 0.36),   # Aetherion, level 60: marble white, gold, violet crystal
 }
 # piece: band axis, band spacing (m), trim width (m), smoothing passes
 PIECES = {'armor': (1, .078, .016, 6), 'greaves': (1, .095, .016, 8), 'boots': (1, .062, .010, 4),
@@ -206,6 +207,6 @@ if __name__ == '__main__':
     d = sys.argv[1]
     for piece in PIECES:
         for sfx in ('', '_f'):
-            for tier in TIERS:
+            for tier in sys.argv[2:] or TIERS:
                 build(f'{d}/{piece}0{sfx}.glb', f'{d}/{piece}_{tier}{sfx}.glb', tier, piece)
             print(piece + sfx, 'done', flush=True)

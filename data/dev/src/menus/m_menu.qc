@@ -282,8 +282,33 @@ void(vector pos, vector size) settings_grassdistance =
 // 16384 is _drawdist in maps/world.hmp, more can't be drawn. Applies at once, saved with seta.
 // The default must match cl_main.qc and default.cfg.
 var float autocvar_tremor_draw_distance = 10240;
+var float autocvar_tremor_draw_auto = 0;
 void(vector pos, vector size) settings_drawdistance =
 {
+	// Auto box in the label row: the distance follows the Framerate slider below (cl_customdefs.qc, DrawAuto_Frame)
+	float is_auto = (autocvar_tremor_draw_auto > 0);
+	float box_x = pos_x + size_x * 0.5 - 8;
+	float hovered = sui_is_hovered("draw_auto");
+	sui_fill([box_x, pos_y - 1], [8, 8], is_auto ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER, is_auto ? 1 : 0.35, 0);
+	sui_border_box([box_x, pos_y - 1], [8, 8], 1, hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+	sui_text([box_x + 11, pos_y], MENU_TEXT_SMALL, "Auto", '1 1 1', 1, 0);
+	sui_action_element([box_x, pos_y - 2], [40, 11], "draw_auto", sui_noop);
+	if (sui_is_clicked("draw_auto"))
+		localcmd(sprintf("seta tremor_draw_auto %g\n", is_auto ? 0 : 1));
+
+	if (is_auto)
+	{
+		float now_dist = cvar("tremor_draw_auto_now");
+		sui_text(pos, MENU_TEXT_SMALL, "Draw Distance", MENU_TEXT_1, 1, 0);
+		sui_push_frame(pos, [size_x, size_y * 0.5 - 4]);
+		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
+		sui_text([0, 0], MENU_TEXT_SMALL, now_dist > 0 ? sprintf("%.0f", now_dist) : "-", MENU_TEXT_1, 1, 0);
+		sui_pop_frame();
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_text([pos_x, pos_y + size_y * 0.5], MENU_TEXT_SMALL, sprintf("Holds %.0f fps (Framerate, below)", cvar("cl_maxfps")), MENU_TEXT_2, 0.9, 0);
+		return;
+	}
+
 	float old = autocvar_tremor_draw_distance;
 	cvar_slider(pos, size, [4096, 16384, 12], "tremor_draw_distance", "Draw Distance", "%.0f");
 	float now = cvar("tremor_draw_distance");
@@ -906,6 +931,7 @@ void() settings_autoreconnect =
 };
 
 vector binds_scroll;
+float(string id, vector pos, float width, string label, float on) settings_checkbox; // below, with the controller page
 void() settings_menu =
 {
 	vector realsize = getproperty(VF_SCREENVSIZE);
@@ -1050,6 +1076,9 @@ void() settings_menu =
 	// Auto-Reconnect checkbox: reconnect after a server restart / dropped
 	// connection (AutoReconnect_Update above). Default on.
 	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Connection", MENU_TEXT_1, 1, 0);
+	// Auto-Login: skip character select, in with the character played last (cl_login.qc)
+	if (settings_checkbox("auto_login", [xpos + width - 82, ypos - 3], 82, "Auto-Login", cvar("tremor_autologin")))
+		localcmd(sprintf("seta tremor_autologin %g\n", cvar("tremor_autologin") ? 0 : 1));
 	ypos += 16;
 	{
 		float ar_on = (autocvar_tremor_autoreconnect != 0);

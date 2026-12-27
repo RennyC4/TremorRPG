@@ -235,16 +235,20 @@ void() CSQC_Precache =
 	precache_model("models/sword_steel.glb");
 	precache_model("models/sword_mithril.glb");
 	precache_model("models/sword_sunstone.glb");
+	precache_model("models/sword_aether.glb");
 	precache_model("models/dagger_iron.glb");
 	precache_model("models/dagger_steel.glb");
 	precache_model("models/dagger_mithril.glb");
 	precache_model("models/dagger_sunstone.glb");
+	precache_model("models/dagger_aether.glb");
 	precache_model("models/shield_iron.glb");
 	precache_model("models/shield_steel.glb");
 	precache_model("models/shield_mithril.glb");
 	precache_model("models/shield_sunstone.glb");
+	precache_model("models/shield_aether.glb");
 	precache_model("models/bow_mithril.glb");
 	precache_model("models/bow_sunstone.glb");
+	precache_model("models/bow_aether.glb");
 	precache_model("models/sword1.glb");
 	precache_model("models/dagger0.glb");
 	precache_model("models/armor_iron.glb");
@@ -254,7 +258,9 @@ void() CSQC_Precache =
 	precache_model("models/armor_mithril.glb");
 	precache_model("models/armor_mithril_f.glb");
 	precache_model("models/armor_sunstone.glb");
+	precache_model("models/armor_aether.glb");
 	precache_model("models/armor_sunstone_f.glb");
+	precache_model("models/armor_aether_f.glb");
 	precache_model("models/greaves_iron.glb");
 	precache_model("models/greaves_iron_f.glb");
 	precache_model("models/greaves_steel.glb");
@@ -262,7 +268,9 @@ void() CSQC_Precache =
 	precache_model("models/greaves_mithril.glb");
 	precache_model("models/greaves_mithril_f.glb");
 	precache_model("models/greaves_sunstone.glb");
+	precache_model("models/greaves_aether.glb");
 	precache_model("models/greaves_sunstone_f.glb");
+	precache_model("models/greaves_aether_f.glb");
 	precache_model("models/boots_iron.glb");
 	precache_model("models/boots_iron_f.glb");
 	precache_model("models/boots_steel.glb");
@@ -270,7 +278,9 @@ void() CSQC_Precache =
 	precache_model("models/boots_mithril.glb");
 	precache_model("models/boots_mithril_f.glb");
 	precache_model("models/boots_sunstone.glb");
+	precache_model("models/boots_aether.glb");
 	precache_model("models/boots_sunstone_f.glb");
+	precache_model("models/boots_aether_f.glb");
 	precache_model("models/shoulders_iron.glb");
 	precache_model("models/shoulders_iron_f.glb");
 	precache_model("models/shoulders_steel.glb");
@@ -278,7 +288,9 @@ void() CSQC_Precache =
 	precache_model("models/shoulders_mithril.glb");
 	precache_model("models/shoulders_mithril_f.glb");
 	precache_model("models/shoulders_sunstone.glb");
+	precache_model("models/shoulders_aether.glb");
 	precache_model("models/shoulders_sunstone_f.glb");
+	precache_model("models/shoulders_aether_f.glb");
 	precache_model("models/gloves_iron.glb");
 	precache_model("models/gloves_iron_f.glb");
 	precache_model("models/gloves_steel.glb");
@@ -286,7 +298,9 @@ void() CSQC_Precache =
 	precache_model("models/gloves_mithril.glb");
 	precache_model("models/gloves_mithril_f.glb");
 	precache_model("models/gloves_sunstone.glb");
+	precache_model("models/gloves_aether.glb");
 	precache_model("models/gloves_sunstone_f.glb");
+	precache_model("models/gloves_aether_f.glb");
 	precache_model("models/shield0.glb");
 	precache_model("models/shield1.glb");
 	precache_model("models/club0.glb");
@@ -345,11 +359,13 @@ void() CSQC_Precache =
 	precache_model("models/helmet_steel.glb");
 	precache_model("models/helmet_mithril.glb");
 	precache_model("models/helmet_sunstone.glb");
+	precache_model("models/helmet_aether.glb");
 	precache_model("models/helmet_padded_f.glb");
 	precache_model("models/helmet_iron_f.glb");
 	precache_model("models/helmet_steel_f.glb");
 	precache_model("models/helmet_mithril_f.glb");
 	precache_model("models/helmet_sunstone_f.glb");
+	precache_model("models/helmet_aether_f.glb");
 	precache_sound("bonfire2.wav");
 	precache_sound("inwater.wav"); // underwater loop (cl_player.qc)
 };
@@ -712,6 +728,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	float minimap_listener = Minimap_PreRender();
 
 	clearscene(); // clear and update our global screen resolution vars
+	DrawAuto_Frame(); // Draw Distance on Auto (cl_customdefs.qc)
 	draw_distance_now = DrawDistance();
 	if (draw_distance_now > 0)
 		setproperty(VF_MAXDIST, draw_distance_now); // Settings, Draw Distance (cl_customdefs.qc)
@@ -2356,6 +2373,7 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.classname = "npc";
 			self.solid = SOLID_SLIDEBOX;
+			setsize(self, [-16, -16, 0], [16, 16, 56]); // as set_npc: had no size, so prediction walked through them
 			self.predraw = NPC_PreDraw;
 			self.drawmask = MASK_ENGINE;
 			self.view_ofs = '0 0 48';
@@ -2576,6 +2594,22 @@ void(float flIsNew) CSQC_Ent_Update =
 				self.alpha = 1;
 			}
 			self.rn_time0 = time - readbyte() / 10; // how far into this state the server already was
+
+			// Solid for the movement prediction, same boxes as the server (sv_job_wood.qc, sv_job_mining.qc). They were
+			// SOLID_NOT here: you predicted straight through a trunk, the server stopped you, and you got pulled back.
+			if (self.rn_state == RN_STANDING && rn_model)
+			{
+				string rn_name = modelnameforindex(rn_model);
+				self.solid = SOLID_SLIDEBOX;
+				if (rn_name == "models/tree2.glb")
+					setsize(self, [-12, -12, 0], [12, 12, 100]);
+				else if (substring(rn_name, 0, 10) == "models/ore")
+					setsize(self, [-16, -16, 0], [16, 16, 48]);
+				else
+					setsize(self, [-16, -16, 0], [16, 16, 100]);
+			}
+			else
+				self.solid = SOLID_NOT;
 		}
 
 		if (flIsNew && timeofday_received)

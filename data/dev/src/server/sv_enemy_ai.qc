@@ -537,7 +537,7 @@ float() monster_ai_move =
     if (self.ai_retreat_until > time)
         dir = dir * -1; // archer backpedal: keep facing the target, step away
 
-    float move_dist = self.speed;
+    float move_dist = self.speed * Undead_SpeedMul(self); // slower by day (sv_customdefs.qc)
     if (self.ai_mode == AI_PATROL)
         move_dist *= 0.25;
     else if (self.ai_mode == AI_RETURN)
@@ -1594,6 +1594,14 @@ void() monster_ai_update_state =
 		if (self.ai_leash_dist > 0)
 			ai_move_dist_check = self.ai_leash_dist;
 		ai_move_dist_check *= 2; // double leash range when in combat
+
+		// Leash sweep (2026-12-26): 20 bandits and 11 dire wolves had 400 (= 800 units, under 3 seconds of sprinting), so a
+		// fight that moved at all made them give up, heal and run home. Nobody gives up closer to home than
+		// tremor_sv_leash_min now, and one that is still trading blows keeps going half as far again.
+		if (ai_move_dist_check < leash_min)
+			ai_move_dist_check = leash_min;
+		if (self.fight_time + LEASH_FIGHT_TIME > time)
+			ai_move_dist_check *= 1.5;
 	}
 
     // Dungeon monsters have no combat leash at all: pulled any distance

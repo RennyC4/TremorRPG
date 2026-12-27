@@ -1,0 +1,9 @@
+price=9000
+name=Aether Shoulders
+armor=24
+required_level=60
+description=^2Aether Shoulders^7
+description=
+description=^5Armor Power:^7 24
+description=
+description=^6Required Level:^7 60

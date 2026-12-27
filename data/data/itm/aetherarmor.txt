@@ -1,0 +1,9 @@
+price=12000
+name=Aether Armor
+armor=31
+required_level=60
+description=^2Aether Armor^7
+description=Pearl plate from the sky forges, inlaid with violet crystal.
+description=^5Armor Power:^7 31
+description=
+description=^6Required Level:^7 60

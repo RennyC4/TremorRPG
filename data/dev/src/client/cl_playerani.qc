@@ -342,9 +342,23 @@ void(float newframe, float animstate, float animenum) SetOtherPlayerAnim =
 	self.anistate = animstate;
 };
 
+// ClimbUp is made for an edge LEDGE_TALLEST above the feet (dev/tools/anim/make_clips.py). A lower one: start further in,
+// so the hands are on the edge all the same. The body rises at PM_MANTLE_UP
+#define LEDGE_TALLEST 58
+float() Player_MantleStart =
+{
+	makevectors([0, self.angles_y, 0]);
+	vector p = self.origin + v_forward * 28;
+	traceline(p + [0, 0, 66], p, MOVE_NOMONSTERS, self);
+	if (trace_startsolid || trace_fraction == 1)
+		return 0;
+	return bound(0, (LEDGE_TALLEST - (trace_endpos_z - self.origin_z)) / PM_MANTLE_UP, 0.35);
+};
+
 void() OtherPlayer_Anistate =
 {
 	float speed = 1;
+	float mantle = FALSE;
 	float f;
 
 	self.anim_reverse = FALSE; // only BlockWalk plays backwards (Player_Animate)
@@ -452,6 +466,15 @@ void() OtherPlayer_Anistate =
 		// (cl_enemy.qc) showed the Block pose. Speed 1 matches the local path.
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Block"), ANISTATE_BLOCK, ANIM_BLOCK);
 
+	else if (self.anistate == ANISTATE_JUMP && self.climbing == CLIMB_MANTLE)
+	{
+		if (self.frame != frameforname(self.modelindex, "ClimbUp"))
+			mantle = TRUE;
+		SetOtherPlayerAnim(frameforname(self.modelindex, "ClimbUp"), ANISTATE_JUMP, ANIM_CLIMBUP);
+		if (mantle)
+			self.frame1time = Player_MantleStart();
+	}
+
 	else if (self.anistate == ANISTATE_JUMP && self.climbing)
 	{
 		// Jumped into the wall, then climbed: anistate can still read JUMP here (older
@@ -506,7 +529,7 @@ void() OtherPlayer_Anistate =
 	// Loop clips keep wrapping: Sit, Casting while charging, FishingIdle, and
 	// Climb under a stale JUMP.
 	if (self.anistate == ANISTATE_SIT || self.anistate == ANISTATE_CASTING ||
-		self.anistate == ANISTATE_FISHIDLE || (self.anistate == ANISTATE_JUMP && self.climbing))
+		self.anistate == ANISTATE_FISHIDLE || (self.anistate == ANISTATE_JUMP && self.climbing == CLIMB_WALL))
 		self.frame1time += speed;
 	else
 	{
@@ -1420,6 +1443,21 @@ void() Player_Animate =
     // -----------------------------
     // Climb Animation
     // -----------------------------
+    else if (self.climbing == CLIMB_MANTLE && frameforname(self.modelindex, "ClimbUp") >= 0)
+    {
+        if (self.anim_state != ANIM_CLIMBUP)
+        {
+            self.frame = frameforname(self.modelindex, "ClimbUp");
+            self.frame1time = Player_MantleStart();
+            self.anim_state = ANIM_CLIMBUP;
+            self.anim_attacking = FALSE;
+        }
+        else if (self.frame1time >= duration - 0.1) // once, then hold the end
+        {
+            self.frame1time = duration - 0.1;
+            speed = 0;
+        }
+    }
     else if (self.climbing)
     {
         if (self.anim_state != ANIM_CLIMB)

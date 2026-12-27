@@ -631,7 +631,8 @@ float(void) ResNode_PreDraw =
 .float decor_speed;
 .float decor_time0;
 .float decor_small; // cached: model is small indoor furniture (see below), -1 = unchecked
-.float decor_fx; // cached r_effect particle number (below), -1 = none, 0 = unchecked
+.float decor_fx; // cached r_effect particle number (below), 0 = none. Can be negative: that is how the engine numbers effects the server didn't precache
+.float decor_fx_checked; // TRUE once the model was looked at
 .float decor_fx_interval; // seconds between emissions for decor_fx
 .float decor_fx_time; // next emission time
 
@@ -674,10 +675,11 @@ float(void) Decor_IsSmall =
 // engine path emits r_effect again and this code never runs (no double).
 void(void) Decor_EmitFx =
 {
-	if (!self.decor_fx)
+	if (!self.decor_fx_checked)
 	{
 		string m = modelnameforindex(self.modelindex);
-		self.decor_fx = -1;
+		self.decor_fx_checked = TRUE;
+		self.decor_fx = 0;
 		self.decor_fx_interval = 0.5;
 		if (m == "models/lanternceil.glb")
 		{
@@ -691,7 +693,7 @@ void(void) Decor_EmitFx =
 		// barrels intentionally get no particles (Jeremy, 2026-12-24)
 		self.decor_fx_time = time + random() * self.decor_fx_interval; // stagger, no synced bursts
 	}
-	if (self.decor_fx <= 0)
+	if (!self.decor_fx) // not "<= 0": all three of these have negative numbers, so none of them ever showed
 		return;
 	if (time < self.decor_fx_time)
 		return;

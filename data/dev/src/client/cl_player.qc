@@ -213,19 +213,12 @@ void() Skeleton_ObjectDraw =
 	}
 
 	// build the skeleton, cross-fading between clips (cl_anim.qc)
-	if (self.classname == "player" && self.health > 0 && self.waterlevel >= 2 && autocvar_tremor_swim > 0)
+	if (self.classname == "player")
 	{
-		// Swimming (health gate: the dead play Death, not Idle+stroke): plain Idle base so Run legs/arms don't fight the
-		// procedural stroke (Anim_Swim below)
-		self.frame = frameforname(self.modelindex, "Idle");
-		Anim_Pose(self);
-		Anim_Orthonormalize(self);
-	}
-	else if (self.classname == "player")
-	{
-		Anim_PosePlayer(self); // legs and upper body can play separate clips
+		Anim_PosePlayer(self); // legs and upper body can play separate clips, and swimming (sets .swim_on)
 		Anim_Orthonormalize(self); // undo matrix-lerp axis shrink before turn/lean/IK/tags
-		Anim_TurnInPlace(self); // standing: legs stay planted and shuffle round when turning
+		if (!self.swim_on)
+			Anim_TurnInPlace(self); // standing: legs stay planted and shuffle round when turning
 	}
 	else
 	{
@@ -235,11 +228,9 @@ void() Skeleton_ObjectDraw =
 	Skeleton_Animate();  // dodge rotation on top
 	if (self.classname == "player")
 	{
-		if (self.health > 0 && self.waterlevel >= 2 && autocvar_tremor_swim > 0)
-			Anim_Swim(self); // procedural breaststroke/treading (cl_anim.qc)
-		else
+		Anim_SwimTilt(self); // the body points where it swims, and eases out of that after leaving the water
+		if (!self.swim_on)
 		{
-			Anim_Swim(self); // eases the swim pose out after leaving water
 			Anim_Lean(self); // bend the spine with the look pitch
 			Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
 			Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
@@ -327,11 +318,11 @@ void() Skeleton_ObjectDraw =
 				// Swords
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
-				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword")
+				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Aether Sword")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "sword", "models/sword1.glb"));
 
 				// Daggers
-				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger")
+				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Aether Dagger")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "dagger", "models/dagger0.glb"));
 
 				// Clubs
@@ -466,11 +457,11 @@ void() Skeleton_ObjectDraw =
 				// Shields
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
-				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield")
+				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Aether Shield")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "shield", "models/shield1.glb"));
 
 				// Bows
-				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow")
+				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Aether Bow")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "bow", "models/bow0.glb"));
 			}
 			else
@@ -2079,10 +2070,7 @@ float() Player_WallAhead =
 	if (getstatf(STAT_STAMINA) <= 0)
 		return FALSE;
 
-	float wall_yaw = view_angles_y * (M_PI / 180);
-	vector wall_src = vPlayerOrigin + '0 0 16';
-	traceline(wall_src, wall_src + [cos(wall_yaw), sin(wall_yaw), 0] * 24, MOVE_NOMONSTERS, self);
-	return (trace_fraction < 1);
+	return PM_ClimbProbe(self, vPlayerOrigin, view_angles_y); // sh_physics.qc, the same look ahead as the server
 };
 
 // Predict the dodge / step dodge clip on the press when the server will plausibly accept

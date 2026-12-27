@@ -39,6 +39,16 @@
 // Lifting the upper box by one network quantum keeps both boxes' traces clear.
 #define PM_ENTITY_GAP 0.25
 
+// How much of the step height counts in the air (PM_StepSlideMove)
+#define PM_AIRSTEP 0.67
+
+// .climbing: 1 = going up a wall, 2 = getting over its edge (PM_MantleMove). Networked, so prediction does the same.
+#define CLIMB_WALL 1
+#define CLIMB_MANTLE 2
+#define PM_CLIMB_DECAY 150    // units / s^2 the climbing speed drops while nothing renews it
+#define PM_MANTLE_UP 125      // units / s up the last bit of the wall
+#define PM_MANTLE_FORWARD 130 // units / s over the edge
+
 #define PM_GROUND_NONE 0
 #define PM_GROUND_WALK 1
 #define PM_GROUND_SLIDE 2
@@ -430,12 +440,105 @@ float(vector vel, vector n) PM_LandImpact =
 	return into;
 };
 
+// Trees, ore, chests and NPCs: things that stand still and have a square hitbox round something round.
+// Players and monsters are left out, so holding forward in a fight doesn't slide you round your target.
+float(entity ent) PM_IsScenery =
+{
+	if (ent == world || ent.solid != SOLID_SLIDEBOX)
+		return FALSE;
+	return (ent.classname != "monster" && ent.classname != "player" && ent.classname != "ally");
+};
+
+// Ran into the flat side of a scenery hitbox: go round it instead of stopping dead. Keeps the speed along the
+// side, and turns most of the speed into it towards the nearer corner (or the way you were already going).
+#define PM_ROUND_KEEP 0.8
+vector(entity e, entity ent, vector vel, vector n) PM_RoundScenery =
+{
+	float into = -(vel * n);
+	if (into <= 0)
+		return vel;
+	vector side = [-n_y, n_x, 0]; // along the side, flat
+	float along = vel * side;
+	float dir;
+	if (fabs(along) > into * 0.25)
+		dir = (along > 0) ? 1 : -1;
+	else
+	{
+		vector c = ent.origin + (ent.mins + ent.maxs) * 0.5;
+		dir = ((e.origin - c) * side >= 0) ? 1 : -1;
+	}
+	float sp = vlen([vel_x, vel_y, 0]) * PM_ROUND_KEEP;
+	if (fabs(along) > sp)
+		sp = fabs(along);
+	vector v = side * (dir * sp) + n * 0.5; // a touch away from the side, so the next trace starts clear
+	v_z = vel_z;
+	return v;
+};
+
+// Running or landing on ground you can walk on: keep your speed and turn it along the ground, instead of losing
+// the part that points into the slope. Falling speed doesn't count, only the speed over the ground.
+vector(vector vel, vector clipped, vector n) PM_KeepGroundSpeed =
+{
+	vector h = vel;
+	if (h_z < 0)
+		h_z = 0;
+	float sp = vlen(h);
+	vector along = h - n * (h * n);
+	float al = vlen(along);
+	if (al < 1 || al < sp * 0.2)
+		return clipped; // straight into it, nothing to turn
+	along = along * (sp / al) + n * 0.1;
+	if (vlen(along) > vlen(clipped))
+		return along;
+	return clipped; // falling onto a downhill already gives more
+};
+
+// Wedged between surfaces: the way out that goes down the most, along the crease of any two of them. '0 0 0' if there is none.
+vector pm_planes[PM_MAXCLIPPLANES];
+vector(float num) PM_WayDown =
+{
+	vector best = '0 0 0';
+	float i, j, k, s, len, ok;
+	for (i = 0; i < num; i++)
+	{
+		for (j = i; j < num; j++)
+		{
+			vector d;
+			if (i == j)
+			{
+				d = pm_planes[i];
+				d = '0 0 -1' + d * d_z; // straight down that surface
+			}
+			else
+				d = PM_Cross(pm_planes[i], pm_planes[j]);
+			len = vlen(d);
+			if (len < 0.01)
+				continue;
+			d = d * (1 / len);
+			for (s = 0; s < 2; s++)
+			{
+				if (d_z < best_z - 0.001)
+				{
+					ok = TRUE;
+					for (k = 0; k < num; k++)
+						if (d * pm_planes[k] < -0.01)
+							ok = FALSE;
+					if (ok)
+						best = d;
+				}
+				d = d * -1;
+			}
+		}
+	}
+	return best;
+};
+
 // Quake's SV_FlyMove: move along velocity for dt, sliding along anything hit.
 // Returns bit 1 if a walkable floor was hit, bit 2 if something too steep to walk on (wall / ledge).
 // Also keeps pm_impact: the fastest speed into any ground or slide surface hit (for fall damage).
+float pm_moveground; // the player was on the ground or a slide when this move started
 float(entity e, float dt) PM_SlideMove =
 {
-	vector planes[PM_MAXCLIPPLANES];
 	float numplanes = 0;
 	vector primal_velocity = e.velocity;
 	vector original_velocity = e.velocity;
@@ -452,20 +555,27 @@ float(entity e, float dt) PM_SlideMove =
 		if (e.velocity == '0 0 0')
 			break;
 
-		float unstick_tried = FALSE;
-		float attempt = 0;
-		while (attempt < 2)
+		tracebox(e.origin, e.mins, e.maxs, e.origin + e.velocity * time_left, MOVE_NORMAL, e);
+		if (trace_startsolid)
 		{
-			tracebox(e.origin, e.mins, e.maxs, e.origin + e.velocity * time_left, MOVE_NORMAL, e);
-			if (!trace_startsolid)
-				break;
-			if (trace_ent == world)
-				break;
-			if (unstick_tried)
-				break;
-			unstick_tried = TRUE;
+			// Started inside something. Get out of it and carry on with the same speed: this used to stop you dead.
+			// (The trace can name the world even when it's a tree or a creature you're in, so look at both.)
+			e.pm_safevalid = (e.pm_safevalid && e.origin != e.pm_safeorigin); // "this spot is free" was wrong
+			PM_Unstick(e);
 			PM_UnstickEntity(e);
-			attempt = attempt + 1;
+			tracebox(e.origin, e.mins, e.maxs, e.origin + e.velocity * time_left, MOVE_NORMAL, e);
+
+			// Terrain can say "free" for standing at a spot but "solid" for any move from it (the feet exactly on a
+			// triangle edge). A hair higher is clear; the snap to the ground puts you back down after the move.
+			vector lift = e.origin;
+			float up;
+			for (up = 0.25; trace_startsolid && up < 5; up = up * 2)
+			{
+				vector lifted = lift + [0, 0, up];
+				tracebox(lifted, e.mins, e.maxs, lifted + e.velocity * time_left, MOVE_NORMAL, e);
+				if (!trace_startsolid)
+					e.origin = lifted;
+			}
 		}
 
 		if (trace_allsolid)
@@ -510,16 +620,37 @@ float(entity e, float dt) PM_SlideMove =
 			return 3;
 		}
 
-		planes[numplanes] = trace_plane_normal;
+		pm_planes[numplanes] = trace_plane_normal;
 		numplanes++;
+
+		// a tree trunk or the like: round it
+		if (trace_ent != world && fabs(trace_plane_normal_z) < 0.1 && PM_IsScenery(trace_ent))
+		{
+			new_velocity = PM_RoundScenery(e, trace_ent, original_velocity, trace_plane_normal);
+			for (j = 0; j < numplanes - 1; j++)
+			{
+				if (new_velocity * pm_planes[j] < 0)
+					break;
+			}
+			if (j == numplanes - 1)
+			{
+				e.velocity = new_velocity;
+				original_velocity = new_velocity;
+				primal_velocity = new_velocity;
+				continue;
+			}
+		}
 
 		// find a velocity that runs along every plane we're touching
 		for (i = 0; i < numplanes; i++)
 		{
-			new_velocity = PM_ClipVelocity(original_velocity, planes[i], 1.001); // slightly away from the plane so we never sink into it
+			new_velocity = PM_ClipVelocity(original_velocity, pm_planes[i], 1.001); // slightly away from the plane so we never sink into it
+			vector pn = pm_planes[i];
+			if (pn_z >= pm_maxslope)
+				new_velocity = PM_KeepGroundSpeed(original_velocity, new_velocity, pm_planes[i]);
 			for (j = 0; j < numplanes; j++)
 			{
-				if (j != i && new_velocity * planes[j] < 0)
+				if (j != i && new_velocity * pm_planes[j] < 0)
 					break;
 			}
 			if (j == numplanes)
@@ -531,24 +662,43 @@ float(entity e, float dt) PM_SlideMove =
 		else
 		{
 			// stuck in a crease between two planes, slide along it
-			if (numplanes != 2)
-			{
-				e.velocity = '0 0 0';
-				return 3;
-			}
 			// The crease direction must be a unit vector: the raw cross product has length sin(angle between the
 			// planes), so using it as is scaled the speed by sin^2. Two terrain triangles meeting at a shallow valley
 			// or ridge line (or a steep gully) took most of your speed every time you touched both, which is what made
 			// bumpy terrain feel sticky.
-			vector crease = PM_Cross(planes[0], planes[1]);
-			float creaselen = vlen(crease);
-			if (creaselen < 0.001)
+			vector crease = '0 0 0';
+			float creaselen = 0;
+			if (numplanes == 2)
 			{
-				e.velocity = '0 0 0'; // (almost) parallel planes, nowhere to slide
-				break;
+				crease = PM_Cross(pm_planes[0], pm_planes[1]);
+				creaselen = vlen(crease);
 			}
-			crease = crease * (1 / creaselen);
-			e.velocity = crease * (crease * e.velocity);
+			if (creaselen >= 0.001)
+			{
+				crease = crease * (1 / creaselen);
+				new_velocity = crease * (crease * original_velocity);
+			}
+			else
+				new_velocity = '0 0 0';
+
+			// Nowhere to go that way. In the air, slide down out of the pocket instead of hanging there.
+			if (new_velocity * primal_velocity <= 0 || new_velocity == '0 0 0')
+			{
+				new_velocity = '0 0 0';
+				if (!pm_moveground)
+				{
+					vector down = PM_WayDown(numplanes);
+					float fall = original_velocity * down;
+					if (down != '0 0 0' && fall > 0)
+						new_velocity = down * fall;
+				}
+				e.velocity = new_velocity;
+				if (new_velocity == '0 0 0')
+					break;
+				primal_velocity = new_velocity;
+				continue;
+			}
+			e.velocity = new_velocity;
 		}
 
 		// don't bounce back the way we came
@@ -571,9 +721,19 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 	vector oldorg = e.origin;
 	vector oldvel = e.velocity;
 
+	pm_moveground = onground;
 	float clip = PM_SlideMove(e, dt);
 
-	if (!onground || !clip || pm_stepheight <= 0)
+	float stepup = pm_stepheight;
+	if (!onground)
+	{
+		// In the air, catching a lip with your feet used to kill your speed. Near the top of a jump or falling,
+		// small lips are stepped onto as well. Not while climbing: that has its own way over an edge (PM_MantleMove).
+		if (!(clip & 2) || oldvel_z > 100 || e.climbing)
+			return;
+		stepup = pm_stepheight * PM_AIRSTEP;
+	}
+	if (!clip || stepup <= 0)
 		return;
 
 	vector nosteporg = e.origin;
@@ -583,7 +743,7 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 	e.origin = oldorg;
 	e.velocity = oldvel;
 
-	tracebox(e.origin, e.mins, e.maxs, e.origin + [0, 0, pm_stepheight], MOVE_NORMAL, e);
+	tracebox(e.origin, e.mins, e.maxs, e.origin + [0, 0, stepup], MOVE_NORMAL, e);
 	if (trace_allsolid || trace_startsolid)
 	{
 		e.origin = nosteporg;
@@ -596,7 +756,7 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 	PM_SlideMove(e, dt);
 
 	// and back down onto the ground
-	tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, raised + pm_stepheight], MOVE_NORMAL, e);
+	tracebox(e.origin, e.mins, e.maxs, e.origin - [0, 0, raised + (onground ? stepup : 0)], MOVE_NORMAL, e);
 	if (trace_allsolid || trace_startsolid || trace_fraction == 1)
 	{
 		e.origin = nosteporg;
@@ -621,7 +781,12 @@ void(entity e, float dt, float onground) PM_StepSlideMove =
 	d_nostep_z = 0;
 	d_step_z = 0;
 
-	if (vlen(d_step) <= vlen(d_nostep) + 0.01)
+	// Got (nearly) as far either way: take the one that kept its speed. A lip met at the very end of a move leaves
+	// both at the same spot, and the plain move has already lost the speed that the step would have kept.
+	float gain = vlen(d_step) - vlen(d_nostep);
+	float stepspeed = vlen([e.velocity_x, e.velocity_y, 0]);
+	float nostepspeed = vlen([nostepvel_x, nostepvel_y, 0]);
+	if (gain < -0.05 || (gain <= 0.01 && stepspeed <= nostepspeed + 1))
 	{
 		e.origin = nosteporg;
 		e.velocity = nostepvel;
@@ -754,11 +919,72 @@ void(entity e) PM_ClientFrame =
 };
 #endif
 
+// Is there something to climb right in front? The whole body looks, not one line at knee height: a window, a gap between
+// stones or a sill used to end the climb halfway up. Shared by PlayerClimb (server) and Player_WallAhead (client).
+#define CLIMB_REACH 10 // from the front of the player's box
+float(entity e, vector org, float yaw) PM_ClimbProbe =
+{
+	float rad = yaw * (M_PI / 180);
+	vector fwd = [cos(rad), sin(rad), 0];
+	vector from = org + '0 0 6';
+	tracebox(from, e.mins, e.maxs - '0 0 6', from + fwd * CLIMB_REACH, MOVE_NOMONSTERS, e);
+	if (trace_startsolid)
+	{
+		// touching something with the head or a shoulder: the old thin look ahead
+		from = org + '0 0 16';
+		traceline(from, from + fwd * 24, MOVE_NOMONSTERS, e);
+	}
+	if (trace_fraction == 1 || trace_startsolid)
+		return FALSE;
+	return (trace_plane_normal_z < pm_maxslope && trace_plane_normal_z > -0.7 && trace_plane_normal * fwd < -0.3); // a wall, faced
+};
+
+// Getting over an edge: straight up until the feet clear it, then forward onto it. Only looks at the wall in front, so
+// the server and the client's prediction need nothing but .climbing. PlayerClimb (sv_player.qc) starts it, after checking
+// that there's room to stand up there, and gives up on it if it takes too long.
+void(entity e, float dt) PM_MantleMove =
+{
+	makevectors([0, input_angles_y, 0]);
+	vector fwd = v_forward;
+	pm_moveground = FALSE;
+
+	tracebox(e.origin, e.mins, e.maxs, e.origin + fwd * 20, MOVE_NOMONSTERS, e);
+	if (trace_fraction < 1 && !trace_startsolid && trace_plane_normal_z < pm_maxslope)
+		e.velocity = [fwd_x * 12, fwd_y * 12, PM_MANTLE_UP];
+	else
+		e.velocity = fwd * PM_MANTLE_FORWARD;
+	float rising = (e.velocity_z > 0);
+
+	e.flags &= ~FL_ONGROUND;
+	e.pm_sliding = FALSE;
+	vector want = e.velocity;
+	PM_SlideMove(e, dt);
+	e.velocity = want;
+
+	// over the edge with ground underneath: done, walk on
+	if (!rising && PM_GroundTrace(e, 4) == PM_GROUND_WALK)
+		e.flags |= FL_ONGROUND;
+
+	PM_CategorizeWater(e);
+	setorigin(e, e.origin);
+#ifdef SSQC
+	if (e.flags & FL_ONGROUND)
+		e.groundentity = pm_groundent;
+	touchtriggers(e);
+#endif
+};
+
 void(entity e) Tremor_PlayerPhysics =
 {
 #ifdef SSQC
 	e.v_angle = input_angles; // before the engine physics branch too: wall climbing aims with v_angle
 #endif
+
+	if (pm_enabled && e.movetype == MOVETYPE_WALK && e.climbing == CLIMB_MANTLE && input_timelength > 0 && !(e.flags & FL_ONGROUND))
+	{
+		PM_MantleMove(e, input_timelength); // out of the water too
+		return;
+	}
 
 	if (!pm_enabled || e.movetype != MOVETYPE_WALK || e.waterlevel >= 2)
 	{
@@ -795,6 +1021,8 @@ void(entity e) Tremor_PlayerPhysics =
 		{
 			if (vn > 0)
 				PM_FollowSurface(e, pm_groundnormal); // crest / slope change: follow the new surface
+			else if (vn < 0 && ground == PM_GROUND_WALK)
+				e.velocity = PM_KeepGroundSpeed(e.velocity, e.velocity - pm_groundnormal * vn, pm_groundnormal); // the ground gets steeper: run up it, don't lose the speed into it
 		}
 		else
 			PM_Landed(e, PM_LandImpact(e.velocity, pm_groundnormal));
@@ -880,7 +1108,12 @@ void(entity e) Tremor_PlayerPhysics =
 		float grav = e.gravity;
 		if (!grav)
 			grav = 1;
-		e.velocity_z = e.velocity_z - pm_gravity * grav * dt;
+		// Climbing up: PlayerClimb sets the speed once per client frame, and with full gravity in between a low frame rate
+		// climbed slower, below about 16 fps not at all. Lose it slowly instead; letting go still ends the climb at once.
+		if (climbingup)
+			e.velocity_z = max(0, e.velocity_z - PM_CLIMB_DECAY * dt);
+		else
+			e.velocity_z = e.velocity_z - pm_gravity * grav * dt;
 	}
 
 	float premovespeed = vlen(e.velocity);
@@ -914,6 +1147,16 @@ void(entity e) Tremor_PlayerPhysics =
 
 	// final ground state, used by jumping, fall damage and animations
 	float endground = PM_GroundTrace(e, 2);
+
+	// Falling, but jammed in a pocket with no way down (between rocks, a steep gully's end): nothing moved and nothing
+	// can. Count it as standing, so you can walk, jump or climb out. You used to hang there until you typed /stuck.
+	if (ground == PM_GROUND_NONE && endground == PM_GROUND_NONE && !climbingup && e.velocity == '0 0 0' && premovespeed > 0
+		&& vlen(e.origin - premoveorg) < 0.05)
+	{
+		endground = PM_GROUND_WALK;
+		pm_groundnormal = '0 0 1';
+		pm_groundent = world;
+	}
 	if (endground != PM_GROUND_NONE && climbingup && e.velocity_z > 0)
 		endground = PM_GROUND_NONE; // still climbing up (see climbingup above)
 	if (endground != PM_GROUND_NONE)

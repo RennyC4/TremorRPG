@@ -48,7 +48,7 @@ void(entity p) Player_FlushPendingSaves; // sv_saveload.qc
 void(entity p) Hotbar_Send; // sv_hotbar.qc
 void(entity p) Hotbar_Clear; // sv_hotbar.qc
 void() ClientKill = {};
-void() SetNewParms = {};
+void() SetNewParms = { SpinDown_PlayerComing(); };
 void(float elapsedtime) SV_PausedTic = {};
 void() info_player_start = {};
 float(string charname) Character_LoadAndSpawn; // sv_saveload.qc: shared load+spawn core (caller verified ownership)
@@ -341,15 +341,44 @@ void() SetCheckStringParms = // read updated client string parms
 //
 
 .float climb_stamina_finished;
+.float mantle_finished; // give up getting over an edge at this time
+
+// Is there an edge to get onto right in front? Raise the player's own box, move it forward over the edge and lower it:
+// it has to fit, and land on something you can stand on. Also works from the ground, for anything too tall to step onto.
+#define MANTLE_REACH 60    // tallest edge above the feet
+#define MANTLE_FORWARD 30  // how far in from the wall there has to be room
+float(vector fwd) Player_FindLedge =
+{
+	vector up, over;
+
+	tracebox(self.origin, self.mins, self.maxs, self.origin + [0, 0, MANTLE_REACH], MOVE_NOMONSTERS, self);
+	if (trace_startsolid)
+		return FALSE;
+	up = trace_endpos;
+	if (up_z - self.origin_z <= pm_stepheight)
+		return FALSE; // no headroom
+
+	tracebox(up, self.mins, self.maxs, up + fwd * MANTLE_FORWARD, MOVE_NOMONSTERS, self);
+	if (trace_startsolid || trace_fraction * MANTLE_FORWARD < 14)
+		return FALSE; // still wall up there, or too narrow to stand on
+	over = trace_endpos;
+
+	tracebox(over, self.mins, self.maxs, [over_x, over_y, self.origin_z], MOVE_NOMONSTERS, self);
+	if (trace_startsolid || trace_fraction == 1)
+		return FALSE; // nothing to stand on
+	if (trace_plane_normal_z < pm_maxslope)
+		return FALSE;
+	return (trace_endpos_z - self.origin_z > pm_stepheight * 0.5);
+};
+
 void() PlayerClimb =
 {
+	if (self.climbing == CLIMB_MANTLE)
+		return; // already on the way over (PM_MantleMove, sh_physics.qc)
+
 	// aim with the movement direction (v_angle yaw, set every tick by sh_physics.qc), flat,
 	// so holding forward into a wall always finds it whatever the camera pitch is
-	makevectors ([0, self.v_angle_y, 0]);
-	vector source = self.origin + '0 0 16';
-	traceline (source, source + v_forward * 24, MOVE_NORMAL, self);
-
-	if (trace_fraction == 1)
+	if (!PM_ClimbProbe(self, self.origin, self.v_angle_y))
 		return;
 	if (self.climb_finished > time)
 		return;
@@ -365,7 +394,7 @@ void() PlayerClimb =
 		{
 			self.inair_count = 0; // reset inair counter on climbing
 			self.fall_maxspeed = 0;
-			self.climbing = TRUE;
+			self.climbing = CLIMB_WALL;
 			// Jumping into a wall then climbing used to leave ANISTATE_JUMP set for the
 			// whole climb (it only clears on landing): the climber's own client ignored
 			// it and played Climb, but watchers route any nonzero anistate through
@@ -389,27 +418,16 @@ void() PlayerClimb =
 		}
 	}
 
-	// check for ledge to climb over
-	makevectors ([0, self.v_angle_y, 0]);
-	vector start = self.origin;
-	start_z += 8;
-	v_forward_z = 0;
-	normalize(v_forward);
-	vector end = start + v_forward * 24;
-
-	traceline (start, end, TRUE, self);
-	if (trace_fraction < 1)
+	// an edge in reach: get over it. (This used to be a hop of 225 straight up, with only air control to get forward onto
+	// the edge, so you often dropped back down the wall.)
+	if (pm_enabled && self.climbing == CLIMB_WALL && Player_FindLedge([cos(self.v_angle_y * M_PI / 180), sin(self.v_angle_y * M_PI / 180), 0]))
 	{
-		start_z = start_z + self.maxs_z - 8;
-		end = start + v_forward * 24;
-		self.movedir = trace_plane_normal * -50;
-
-		traceline (start, end, TRUE, self);
-		if (trace_fraction == 1) // empty air
-		{
-			self.velocity_z = 225;
-			self.flags &= ~FL_ONGROUND; // take off (sh_physics.qc would otherwise keep you glued to the ground)
-		}
+		self.climbing = CLIMB_MANTLE;
+		self.mantle_finished = time + 1.1;
+		self.velocity = '0 0 0';
+		self.flags &= ~FL_ONGROUND;
+		self.inair_count = 0;
+		self.fall_maxspeed = 0;
 	}
 };
 
@@ -1356,6 +1374,9 @@ void() WaterUpdate =
 		float swimming = (self.waterlevel >= 3) || !(self.flags & FL_ONGROUND);
 		// Swimming skill stretches stamina: 0 skill drains 20/s, 20/s max at 0 skill, 100 skill ~4/s, 300 skill ~1.3/s.
 		float stamcalc = max(0.05, 0.01 + (self.skill_swim * 0.0025)); // floored: max 20/s drain at 0 skill (was 100/s)
+		float tireless = (self.flags & FL_GODMODE); // console "god": swimming costs nothing, and no sinking
+		if (tireless && self.stamina < 1)
+			self.stamina = 1;
 		if (swimming && self.stamina <= 0 && self.health > 0)
 		{
 			// Exhausted swimmers sink: no treading water, weak strokes.
@@ -1369,7 +1390,7 @@ void() WaterUpdate =
 		}
 		if (swimming && self.stamina > 0)
 		{
-			if (self.swim_stamina_finished < time)
+			if (self.swim_stamina_finished < time && !tireless)
 			{
 				self.stamina -= 1;
 				self.swim_stamina_finished = time + stamcalc;
@@ -1729,10 +1750,21 @@ void() Anistate_Handler =
 			self.anistate = ANISTATE_NONE;
 			self.dodgedir = 0;
 			if (self.flags & FL_ONGROUND)
-				self.velocity_x = self.velocity_y = 0; // remove velocity from roll
+			{
+				// Come out of the roll at walking pace or less, and let friction do the rest. It used to be set to 0.
+				float rollspeed = vlen([self.velocity_x, self.velocity_y, 0]);
+				if (rollspeed > 180)
+				{
+					self.velocity_x = self.velocity_x * (180 / rollspeed);
+					self.velocity_y = self.velocity_y * (180 / rollspeed);
+				}
+			}
 			self.melee_finished = time;
 		}
 	}
+
+	if (self.climbing == CLIMB_MANTLE && (self.mantle_finished < time || self.health <= 0))
+		self.climbing = FALSE; // something is in the way: let go
 
 	if (self.flags & FL_ONGROUND || self.levitate_finished > time)
 	{
@@ -1745,6 +1777,11 @@ void() Anistate_Handler =
 // Ran before physics
 void() PlayerPreThink =
 {
+	// Console "god" (engine command, sv_cheats 1 only): DoDamage already took no health for FL_GODMODE, but hits still staggered,
+	// broke casts and showed numbers. Refreshing the dodge immunity every tick makes them miss altogether.
+	if (self.flags & FL_GODMODE)
+		self.godmode_finished = time + 0.25;
+
 	// use button
 	if (self.button3)
 	{

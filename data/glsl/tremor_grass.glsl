@@ -5,6 +5,7 @@
 !!samps =CUBE projectionmap
 !!cvarf tremor_grass_density=1.0
 !!cvarf tremor_grass_distance=1024
+!!cvarf tremor_grass_autoscale=1
 !!cvar3f tremor_grass_tint=0.31 0.31 0.11
 !!cvar3f tremor_grass_tint2=0.57 0.53 0.36
 !!cvar3f tremor_wind=0.8 0.6 0.25
@@ -146,6 +147,7 @@ uniform vec3 e_eyepos;		// model space
 uniform float e_time;
 uniform float cvar_tremor_grass_density;
 uniform float cvar_tremor_grass_distance;
+uniform float cvar_tremor_grass_autoscale; // Settings, Draw Distance: Auto (cl_customdefs.qc, DrawAuto_Frame), 1 = as set
 uniform vec3 cvar_tremor_wind;
 uniform float cvar_tremor_wind_speed;
 uniform float cvar_tremor_grass_debug;	// 1 = every tuft, ignore the mask; 2 = also ignore the height texture
@@ -344,7 +346,7 @@ void main ()
 	// mode overrides keep/scale, so it keeps the full path. Preview strokes
 	// only change the mask, so they don't affect these tests either.
 	float dist = length(anchor - e_eyepos.xy);
-	float maxd = clamp(cvar_tremor_grass_distance, 64.0, GRASS_MAXDIST);
+	float maxd = clamp(cvar_tremor_grass_distance * clamp(cvar_tremor_grass_autoscale, 0.25, 1.0), 64.0, GRASS_MAXDIST);
 	float fade = 1.0 - smoothstep(maxd * 0.7, maxd, dist);
 	// far ring drawn (cl_grass.qc draws it exactly when the distance is past GRASS_NEARDIST): blend towards
 	// its thinner, bigger tufts. Tufts it doesn't have are gone by GRASS_LOD1, before the near field ends.

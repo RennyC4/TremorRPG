@@ -11,6 +11,9 @@
 // Server cvars:
 //   sv_spindown        1 = on (default), 0 = off (setting it to 0 also wakes a spun-down server)
 //   sv_spindown_delay  seconds with nobody connected before spinning down (default 30, at least 5)
+//   sv_nodeclose       minutes with nobody on this map before its server process closes, 0 = never (default 30).
+//                      Only with +mapcluster, and never the overworld or node 1. The cluster starts the map again by
+//                      itself the next time somebody goes there (a fresh map: monsters, ore and chests are back).
 //   sv_spindown_tic    seconds between physics ticks while spun down (default 1 = 1 tick a second, 0.05 .. 2).
 //                      1s is plenty for an empty map: respawn/chest/day-night timers all run on server
 //                      time and nobody is there to see coarser steps. Wake-up can lag by up to one
@@ -34,6 +37,7 @@ float spindown_next_check;
 float spindown_frames;       // physics frames since spindown_rate_start
 float spindown_rate_start;
 float spindown_tickrate;     // last measured physics ticks per second while awake (0 = not measured yet)
+float node_closing;          // the quit has been sent
 float spindown_failed;       // the engine wouldn't take the change: don't retry until the next map
 
 float() SpinDown_IsDown =
@@ -138,12 +142,43 @@ void() SpinDown_Down =
 		cvar_string("sv_mintic"), " s until someone connects", was, "\n");
 };
 
+// Close this map's server process once nobody has been here for sv_nodeclose minutes. The root process notices and forgets
+// the node, and MSV_FindSubServerName (engine) starts a new one when a player asks for the map again.
+float() Area_IsOverworld; // sv_areaload.qc
+
+void() Node_CheckClose =
+{
+	float mins = cvar("sv_nodeclose");
+
+	if (mins <= 0 || node_closing)
+		return;
+	if (serverid <= 1) // not a cluster node (0), or the first one: that's where everybody logs in
+		return;
+	if (Area_IsOverworld())
+		return;
+	if (time - spindown_empty_since < mins * 60)
+		return;
+
+	node_closing = TRUE;
+	print("Node ", itos(serverid), " (", mapname, "): nobody here for ", ftos(mins), " minutes, closing. It starts again when someone comes back.\n");
+	localcmd("quit\n");
+};
+
+// SetNewParms: the cluster has just reserved a slot for somebody on their way here. They don't count as a client until
+// they've connected, a few seconds later, so without this the node could close with a player at the door.
+void() SpinDown_PlayerComing =
+{
+	spindown_empty_since = time;
+};
+
 // worldspawn
 void() SpinDown_Init =
 {
 	SpinDown_EnsureCvar("sv_spindown", "1");
 	SpinDown_EnsureCvar("sv_spindown_delay", "30");
 	SpinDown_EnsureCvar("sv_spindown_tic", "1");
+	SpinDown_EnsureCvar("sv_nodeclose", "30");
+	node_closing = FALSE;
 	registercvar("tremor_sv_spindown_saved_mintic", ""); // empty = awake
 	registercvar("tremor_sv_spindown_saved_maxtic", "");
 
@@ -192,6 +227,8 @@ void() SpinDown_Frame =
 		spindown_empty = TRUE;
 		spindown_empty_since = time;
 	}
+
+	Node_CheckClose();
 
 	if (!cvar("sv_spindown"))
 	{

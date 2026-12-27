@@ -1,0 +1,27 @@
+13
+Health Potion
+60
+Mana Potion
+80
+Scrap Arrow
+10
+Aether Sword
+10000
+Aether Dagger
+12000
+Aether Bow
+7500
+Aether Shield
+10000
+Aether Armor
+30000
+Aether Helmet
+22500
+Aether Shoulders
+22500
+Aether Greaves
+22500
+Aether Boots
+15000
+Aether Gloves
+7500

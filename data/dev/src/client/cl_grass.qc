@@ -232,7 +232,7 @@ void(vector vieworg) Grass_Draw =
 	// the far ring: same origin, so its tufts line up with the near field's. The shader blends towards it
 	// exactly when this is true (it compares the same distance with the same GRASS_NEARDIST).
 	// (nested ifs: this project compiles with && / || not short-circuiting)
-	if (cvar("tremor_grass_distance") > GRASS_NEARDIST)
+	if (cvar("tremor_grass_distance") * draw_auto_grass > GRASS_NEARDIST) // draw_auto_grass: Draw Distance on Auto (cl_customdefs.qc)
 	if (grass_far_ent)
 	if (!wasfreed(grass_far_ent))
 	{

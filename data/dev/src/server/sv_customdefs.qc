@@ -539,3 +539,64 @@ void(string gname) GBank_Wipe; // sv_guildbank.qc: empty bank for a guild that's
 float(string gname) GBank_HasContents; // sv_guildbank.qc: gold or items left in it?
 void(string gname) GBank_RefreshViewers; // sv_guildbank.qc: resend to this node's players who have it open
 void(entity p) GBank_GuildChanged; // sv_guildbank.qc: the player's guild / rank changed
+
+//
+// Undead by day (2026-12-26): in daylight zombies and skeletons are 25% slower and take 3x fire damage (Fireball, its burn, a
+// bonfire). At night they are what they were: zombies still take 2x (fire_vuln in monsters.ent). Overworld only, the sun
+// doesn't reach a dungeon. "Day" is the clock's day phase, about 6:30 AM to 6:05 PM.
+//   tremor_sv_undead_dayspeed  speed by day, 0.75 = 25% slower, 1 = off
+//   tremor_sv_undead_dayfire   fire damage by day, 3 = triple, 0 = off
+//
+#define LEASH_FIGHT_TIME 4 // seconds after the last blow either way that still count as fighting
+
+.float fight_time;   // when this one last hit something or was hit
+.float undead_kind;  // 0 = not looked at yet, 1 = undead, -1 = not
+float leash_min, undead_dayspeed, undead_dayfire; // cvars, read once a frame (Creature_UpdateVars)
+
+float() Area_IsOverworld; // sv_areaload.qc
+float undead_daylight;    // the sun is up on this map, updated with the cvars
+float undead_overworld, undead_overworld_known;
+
+float(entity e) Is_Undead =
+{
+	if (!e.undead_kind)
+	{
+		string id = strtolower(e.monster_id);
+		if (id == "mire_zombie" || id == "drowned_zombie" || id == "frost_skeleton" || id == "skeleton_captain"
+			|| strstrofs(id, "zombie", 0) >= 0 || strstrofs(id, "skeleton", 0) >= 0 || strstrofs(id, "undead", 0) >= 0)
+			e.undead_kind = 1;
+		else
+			e.undead_kind = -1;
+	}
+	return e.undead_kind > 0;
+};
+
+float(entity e) Undead_SpeedMul =
+{
+	if (undead_daylight && undead_dayspeed > 0)
+		if (Is_Undead(e))
+			return undead_dayspeed;
+	return 1;
+};
+
+float(entity e) Fire_Mul =
+{
+	float mul = (e.fire_vuln > 0) ? e.fire_vuln : 1;
+	if (undead_daylight && (e.flags & FL_MONSTER))
+		if (Is_Undead(e))
+			mul = max(mul, undead_dayfire);
+	return mul;
+};
+
+void() Creature_UpdateVars = // StartFrame
+{
+	leash_min = cvar("tremor_sv_leash_min");
+	undead_dayspeed = cvar("tremor_sv_undead_dayspeed");
+	undead_dayfire = cvar("tremor_sv_undead_dayfire");
+	if (!undead_overworld_known)
+	{
+		undead_overworld_known = TRUE;
+		undead_overworld = Area_IsOverworld();
+	}
+	undead_daylight = (undead_overworld && timeofday == TIME_DAY);
+};

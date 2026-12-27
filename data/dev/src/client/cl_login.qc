@@ -68,6 +68,7 @@ float charlist_last_click_time;
 
 void() sParms_Write;
 void(string name, string token) WriteLastLogin;
+float login_auto_done; // auto-login had its turn on this connection (Login_AutoBox)
 
 void(string msg) Login_SetError =
 {
@@ -264,6 +265,7 @@ void(float slot) User_EnterWorld =
 	if (!charlist_have[slot])
 		return;
 
+	login_auto_done = TRUE;
 	LOGIN_CHARACTER = charlist_name[slot];
 	LOGIN_PASSWORD = "";
 	sendevent("EnterWorld", "f", slot); // NOTE: spec said "b" (byte) but fteqcc does not recognise that sendevent type (F333); slot travels as float, server handler is CSEv_EnterWorld_f
@@ -356,6 +358,31 @@ void() Login_Disconnect =
 	cvar_set("tremor_no_autoreconnect", "1");
 	cvar_set("tremor_autoreconnect_login", "0");
 	localcmd("disconnect\n");
+};
+
+// Auto-login (2026-12-26): after the account login go straight into the world with the character played last (the server
+// preselects it), without stopping at character select. Once per connection, so coming back to that screen, a failed entry
+// or choosing by hand never gets overruled. The checkbox is on the login panel (before it can happen), here and in Settings.
+//   tremor_autologin  1 = on, 0 = off (default)
+var float autocvar_tremor_autologin = 0;
+
+void(vector pos, float width, string id) Login_AutoBox =
+{
+	float on = (autocvar_tremor_autologin > 0);
+	vector box = [UI(11), UI(11)];
+	sui_fill([pos_x, pos_y], box, on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER, on ? 1 : 0.35, 0);
+	sui_border_box([pos_x, pos_y], box, 1, sui_is_hovered(id) ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
+	sui_text([pos_x + UI(17), pos_y + UI(1)], MENU_TEXT_SMALL * max(1, UI_TextScale() * 1.3), "Skip character select", '1 1 1', 1, 0);
+	sui_action_element([pos_x, pos_y - UI(2)], [width, UI(15)], id, sui_noop);
+	if (sui_is_clicked(id))
+	{
+		if (!login_delete_open)
+		{
+			cvar_set("tremor_autologin", on ? "0" : "1");
+			localcmd(sprintf("seta tremor_autologin %g\n", on ? 0 : 1)); // keep it over a restart
+			localsound("menu/menu_next.wav");
+		}
+	}
 };
 
 void() Login_ClearCharacterState =
@@ -937,6 +964,77 @@ float(string id, vector pos, vector size, string text, float selected) Login_Gen
 };
 
 // ============================================================
+// SERVER MOTD
+// ============================================================
+// The box used to be a fixed 70 tall (times the UI scale) while the text is always 8 pixels a line, so in a small window
+// the last lines ran off the bottom of the screen. The box is now as tall as the text and grows upwards.
+float motd_lines;   // wrapped lines at motd_width / motd_scale (-1 = measure again)
+float motd_width;
+float motd_scale;
+string motd_measured;
+
+#define MOTD_LINE 12 // height of a line in this font at scale 1
+float(float width, float scale) Login_MotdLines =
+{
+	if (motd_measured != motd || motd_width != width || motd_scale != scale)
+	{
+		// drawtextfield returns the number of lines it wrapped to: draw it once well below the screen
+		while (substring(motd, 0, 1) == "\n")
+			motd = strzone(substring(motd, 1, -1)); // no empty lines on top
+		motd_measured = motd;
+		motd_width = width;
+		motd_scale = scale;
+		motd_lines = max(1, drawtextfield([0, g_height * 4, 0], [width - 12, 8192, 0], 3, motd));
+	}
+	return motd_lines;
+};
+
+void() Login_DrawMotd =
+{
+	vector oldscale = drawfontscale;
+	float gap = UI(10);
+	float side = UI(100); // the Disconnect button in the corner
+	float left, width, high, top;
+	float scale = 1;
+
+	// normally bottom centre, under the login panel
+	width = min(UI(500), g_width - side * 2);
+	left = (g_width - width) * 0.5;
+	float bottom = g_height - gap;
+	float room = g_height * 0.5 - UI(211) - gap; // below the panel's frame
+	drawfontscale = '1 1 0';
+	high = Login_MotdLines(width, scale) * MOTD_LINE + 12;
+
+	if (high > room)
+	{
+		// too tall for that: beside the panel, above the Disconnect button
+		float panel_right = UI(58) + UI(360) + UI(53);
+		if (g_width - panel_right - gap >= 160)
+		{
+			left = panel_right;
+			width = min(UI(500), g_width - panel_right - gap);
+			bottom = g_height - gap * 2 - UI(18);
+			room = bottom - gap;
+			high = Login_MotdLines(width, scale) * MOTD_LINE + 12;
+		}
+		else
+			room = bottom - gap; // no room beside it either: over the panel is still better than off the screen
+
+		while (high > room && scale > 0.6) // a very long one: smaller letters
+		{
+			scale -= 0.1;
+			drawfontscale = [scale, scale, 0];
+			high = Login_MotdLines(width, scale) * MOTD_LINE * scale + 12;
+		}
+	}
+
+	top = max(0, bottom - high);
+	drawfill([left, top, 0], [width, high, 0], MENU_BG_DARK, 0.85, 0);
+	drawtextfield([left + 6, top + 6, 0], [width - 12, high - 6, 0], 3, motd);
+	drawfontscale = oldscale;
+};
+
+// ============================================================
 // ACCOUNT PANEL (MENU_LOGIN)
 // ============================================================
 void() Login_AccountPanel =
@@ -947,7 +1045,7 @@ void() Login_AccountPanel =
 	// from any screen edge the frame faces, and headers start at UI(28)
 	// so they clear the frame's top centre ornament (which reaches
 	// ~UI(24) inside the panel). Same rules on select/create/delete.
-	vector size = [UI(360), UI(308)];
+	vector size = [UI(360), UI(328)];
 	float margin = UI(58);
 	vector pos;
 	float y;
@@ -1012,6 +1110,9 @@ void() Login_AccountPanel =
 	my_button("login_lastlogin", [UI(184), y], [UI(160), btn_h], "Use Last Login", "") ? User_AccountLogin(TRUE) : 0;
 	y += UI(36);
 
+	Login_AutoBox([UI(16), y], UI(200), "login_auto");
+	y += UI(20);
+
 	// ---- CREATE ACCOUNT ----
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
 	sui_text([0, y], MENU_TEXT_SMALL, "New here?", '0 1 1', 1, 0);
@@ -1031,12 +1132,7 @@ void() Login_AccountPanel =
 
 	if (motd != "")
 	{
-		vector msize = [UI(500), UI(70), 0];
-		vector mpos;
-		mpos_x = (g_width - msize_x) * 0.5;
-		mpos_y = g_height - UI(70) - UI(10);
-		drawfill(mpos, msize, MENU_BG_DARK, 0.85, 0);
-		drawtextfield(mpos, msize, 3, motd);
+		Login_DrawMotd();
 	}
 };
 
@@ -1069,7 +1165,7 @@ void() Login_SelectScreen =
 	else
 		row_h = UI(56);
 
-	panel_h = header_h + charlist_max * (row_h + row_gap) + UI(4) + btn_h + UI(6) + btn_h + UI(14);
+	panel_h = header_h + charlist_max * (row_h + row_gap) + UI(4) + btn_h + UI(6) + btn_h + UI(8) + UI(14) + UI(14);
 	// Model centred in the space left of the list frame. At the 800x600
 	// base: list panel 442..742 (frame 389..795), model box 75..315.
 	centre_x = (list_x - UI(53)) * 0.5;
@@ -1229,6 +1325,9 @@ void() Login_SelectScreen =
 	}
 	else
 		HUD_DisabledButton([UI(14), y], [list_w - UI(28), btn_h], "Delete Character");
+	y += btn_h + UI(8);
+
+	Login_AutoBox([UI(14), y], UI(200), "charsel_auto");
 
 	sui_frame_9slice([0, 0], [list_w, panel_h], UI(36));
 	sui_pop_frame();
@@ -1487,6 +1586,22 @@ void() User_LoginScreen =
 				User_EnterWorld(charlist_selected);
 		}
 	}
+
+	// Auto-login: once, when the list has arrived
+	if (menu == MENU_CHARSELECT)
+		if (!login_auto_done)
+			if (charlist_max > 0)
+			{
+				float auto_slot = charlist_selected;
+				if (auto_slot < 0 && charlist_count == 1) // never played yet, but there's only the one
+					for (float ai = 0; ai < CHARLIST_MAX; ai++)
+						if (charlist_have[ai])
+							auto_slot = ai;
+				if (autocvar_tremor_autologin <= 0 || auto_slot < 0)
+					login_auto_done = TRUE;
+				else if (charlist_have[auto_slot]) // its row is here too
+					User_EnterWorld(auto_slot);
+			}
 
 	if (menu == MENU_CHARSELECT)
 	{

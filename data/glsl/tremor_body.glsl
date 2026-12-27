@@ -347,6 +347,28 @@ vec3 body_hair(float i)
 	return vec3(0.550, 0.080, 0.100);
 }
 
+#ifdef CLOTHDYE
+// Townsfolk (scripts/tremor_folk.shader): the blue channel of the mask is a garment painted in grey, e_glowmod.z = dye index + 1
+vec3 body_dye(float i)
+{
+	if (i < 0.5) return vec3(0.62, 0.56, 0.46);	// 0 Undyed
+	if (i < 1.5) return vec3(0.52, 0.17, 0.14);	// 1 Madder
+	if (i < 2.5) return vec3(0.17, 0.28, 0.44);	// 2 Woad
+	if (i < 3.5) return vec3(0.28, 0.36, 0.18);	// 3 Moss
+	if (i < 4.5) return vec3(0.34, 0.22, 0.13);	// 4 Walnut
+	if (i < 5.5) return vec3(0.62, 0.44, 0.15);	// 5 Mustard
+	if (i < 6.5) return vec3(0.36, 0.18, 0.30);	// 6 Plum
+	if (i < 7.5) return vec3(0.13, 0.36, 0.36);	// 7 Teal
+	if (i < 8.5) return vec3(0.34, 0.38, 0.43);	// 8 Slate
+	if (i < 9.5) return vec3(0.56, 0.28, 0.12);	// 9 Rust
+	if (i < 10.5) return vec3(0.12, 0.26, 0.17);	// 10 Forest
+	if (i < 11.5) return vec3(0.60, 0.36, 0.36);	// 11 Rose
+	if (i < 12.5) return vec3(0.76, 0.70, 0.58);	// 12 Cream
+	if (i < 13.5) return vec3(0.17, 0.17, 0.18);	// 13 Charcoal
+	return vec3(0.62, 0.56, 0.46);
+}
+#endif
+
 vec3 body_recolour(vec3 c, vec2 uv)
 {
 	vec3 m = texture2D(s_bmask, uv).rgb;
@@ -358,6 +380,9 @@ vec3 body_recolour(vec3 c, vec2 uv)
 	float tot = m.r + m.g;
 	if (tot > 1.0) { m.r /= tot; m.g /= tot; }
 	vec3 orig = c;
+#ifdef CLOTHDYE
+	c = mix(c, min(body_dye(floor(e_glowmod.z + 0.5) - 1.0) * dot(orig, vec3(0.2126, 0.7152, 0.0722)) * 1.99, vec3(1.0)), smoothstep(0.25, 0.75, m.b));
+#endif
 	float si = floor(e_glowmod.x + 0.5) - 1.0;
 	float hi = floor(e_glowmod.y + 0.5) - 1.0;
 	if (si > 0.5 && m.r > 0.0)

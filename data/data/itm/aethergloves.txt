@@ -1,0 +1,9 @@
+price=3000
+name=Aether Gloves
+armor=7
+required_level=60
+description=^2Aether Gloves^7
+description=
+description=^5Armor Power:^7 7
+description=
+description=^6Required Level:^7 60

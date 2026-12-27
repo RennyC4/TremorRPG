@@ -15804,3 +15804,25 @@ angles "0 77 0"
 "loottable" "frostfall"
 "respawn_finished" "1800"
 }
+
+// Aetherion (2026-12-26): Iselle sells the Aether gear (level 60), beside the plaza where the teleporter arrives
+{
+classname "set_npc"
+model "models/wizard_f.glb"
+netname "Iselle"
+type "0"
+origin "-128 -2050 2645"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/prop_weaponstand.glb"
+origin "-136 -1990 2617"
+angles "0 0 0"
+}
+{
+classname "misc_model"
+model "models/prop_anvil.glb"
+origin "-132 -2112 2617"
+angles "0 90 0"
+}

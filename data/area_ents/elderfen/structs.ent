@@ -151,6 +151,7 @@ angles "0 90 0"
 {
 classname "trigger_teleport"
 target "aetherion_up"
+minlevel "60"
 spawnflags "1"
 origin "450 -3522 495"
 mins "-72 -72 -40"

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_helmets import Mesh, TIERS, unit, write
 
 V = lambda *a: np.array(a, float)
-T4 = ('iron', 'steel', 'mithril', 'sunstone')
+T4 = ('iron', 'steel', 'mithril', 'sunstone', 'aether')
 TAU = 2 * np.pi
 
 def strip(M, mat, a, b, out):
@@ -73,17 +73,19 @@ def hilted(tier, kind):
     pommel = -.115 if d else -.138
     guard = .055 if d else .072
     k = .70 if d else 1.0                              # size of the fittings
-    w = (.0235 if d else .034) * {'iron': 1.0, 'steel': 1.0, 'mithril': .94, 'sunstone': 1.14}[tier]
+    w = (.0235 if d else .034) * {'iron': 1.0, 'steel': 1.0, 'mithril': .94, 'sunstone': 1.14, 'aether': 1.22}[tier]
     shape = {
         'iron':     lambda u: w * (1 - .18 * u) * np.clip((1 - u) / .13, 0, 1) ** .9,
         'steel':    lambda u: w * (1.05 - .30 * u) * np.clip((1 - u) / .17, 0, 1) ** .85,
         'mithril':  lambda u: w * (.92 - .34 * np.sin(np.pi * np.clip(u / .55, 0, 1)) + .30 * np.exp(-((u - .72) / .16) ** 2))
                               * np.clip((1 - u) / .22, 0, 1) ** .8,
+        'aether':   lambda u: w * (.90 - .20 * np.sin(np.pi * np.clip(u / .5, 0, 1)) + .24 * np.exp(-((u - .62) / .13) ** 2) + .10 * np.exp(-((u - .1) / .05) ** 2))
+                              * np.clip((1 - u) / .30, 0, 1) ** .75,
         'sunstone': lambda u: w * (.88 + .42 * np.exp(-((u - .76) / .11) ** 2) - .14 * np.sin(np.pi * np.clip(u / .6, 0, 1)))
                               * np.clip((1 - u) / .19, 0, 1) ** .8,
     }[tier]
     blade(M, c, guard + .012 * k, tip, shape, .0075 * k + .001,
-          {'iron': 'trim', 'steel': 'trim', 'mithril': 'gem', 'sunstone': 'gem'}[tier])
+          {'iron': 'trim', 'steel': 'trim', 'mithril': 'gem', 'sunstone': 'gem', 'aether': 'gem'}[tier])
     grip(M, c, pommel + .025 * k, guard - .012 * k, .0165 * k + .001)
     g = c + V(0, 0, guard)
     for z, r in ((guard - .014 * k, .0205 * k), (pommel + .026 * k, .019 * k)):      # collars
@@ -102,14 +104,20 @@ def hilted(tier, kind):
         M.ball('accent', p, .024 * k, .024 * k, .032 * k, n=8)
         jewel(M, g, .017 * k, .010 * k)
         jewel(M, p, .022 * k, .007 * k)
-    elif tier == 'mithril':                             # swept wings, pointed pommel
+    elif tier in ('mithril', 'aether'):                             # swept wings, pointed pommel
         for s in (1, -1):
             for i, (x, z) in enumerate([(.098, .085), (.090, .046), (.074, .016)]):
                 quillon(M, g, s, [(0, -.004 * i), (.075 * k, -.022 * k), (x * k, z * k)],
                         (.0085 * k, .0055 * k, .0022 * k))
         M.ball('accent', p, .019 * k, .015 * k, .030 * k, n=10)
         M.tube('accent', [p - V(0, 0, .025 * k), p - V(0, 0, .060 * k)], [.008 * k, .001])
-        jewel(M, g, .017 * k, .012 * k)
+        jewel(M, g, .017 * k, (.016 if tier == 'aether' else .012) * k)
+        if tier == 'aether':                            # crystals growing from the guard along the blade
+            for s in (1, -1):
+                for x, z0, h in ((.030, .012, .060), (.046, .004, .040)):
+                    M.tube('gem', [g + V(s * x * k, 0, z0 * k), g + V(s * (x + .003) * k, 0, (z0 + h * .5) * k), g + V(s * (x - .002) * k, 0, (z0 + h) * k)],
+                           [.0045 * k, .0060 * k, .0003], sides=6)
+            M.ball('gem', p, .013 * k, .018 * k, .018 * k, n=8)
     else:                                               # half sun over the guard, ring pommel
         for s in (1, -1):
             quillon(M, g, s, [(0, 0), (.050 * k, -.014 * k), (.090 * k, .004 * k)], (.012 * k, .009 * k, .006 * k))
@@ -151,7 +159,7 @@ def shield(tier):
             for s in (1, -1):
                 edge = np.array([on(ang, x, .0015) for x in u]) + s * side * half[:, None]
                 M.grid(mat, np.stack([edge, mid], 1), out=V(0, -1, 0))
-    ring('accent' if tier in ('mithril', 'sunstone') else 'trim', 1.0, .0125)
+    ring('accent' if tier in ('mithril', 'sunstone', 'aether') else 'trim', 1.0, .0125)
     ring('trim', 1.0, .0075, -.009)                               # rim backing
     boss = {'iron': .052, 'steel': .046, 'mithril': .042, 'sunstone': .050}[tier]
     if tier == 'iron':
@@ -166,7 +174,7 @@ def shield(tier):
         star(4, .24, .83, .034, off=.5)
         star(4, .24, .60, .022)
         studs(16, .93, .0065, .5)
-    elif tier == 'mithril':
+    elif tier in ('mithril', 'aether'):
         ring('trim', .80, .0045, .001)
         star(8, .22, .96, .019)
         star(8, .22, .62, .014, 'gem', .5)
@@ -203,11 +211,11 @@ def kite(tier):
     """Steel, mithril and sunstone: kite shields. Measured from the LeftHand bone in Idle, Block and BlockIdle:
     the face looks along -Y and world up is -Z, so the point of the kite is at +Z."""
     M = Mesh()
-    W, SH, TIP = .205, -.115, {'steel': .425, 'mithril': .455, 'sunstone': .435}[tier]
+    W, SH, TIP = .205, -.115, {'steel': .425, 'mithril': .455, 'sunstone': .435, 'aether': .475}[tier]
     x = np.linspace(-1, 1, 33)
     if tier == 'steel':                                     # plain arched top
         top = SH - .115 * np.sqrt(np.maximum(1 - x ** 2, 0))
-    elif tier == 'mithril':                                 # swept up to a peak
+    elif tier in ('mithril', 'aether'):                                 # swept up to a peak
         top = SH - .150 * (1 - np.abs(x)) ** 1.5 - .030 * np.sin(np.pi * np.abs(x))
     else:                                                   # raised crown between two shoulders
         top = SH - .125 * np.exp(-(x / .42) ** 2) - .042 * np.exp(-((np.abs(x) - .82) / .13) ** 2)
@@ -229,7 +237,7 @@ def kite(tier):
     seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.concatenate([rim, rim[:1]]), axis=0), axis=1))]
     for d in np.arange(26) / 26 * seg[-1]:
         q = np.array([np.interp(d, seg, np.r_[rim[:, i], rim[0, i]]) for i in (0, 1)])
-        M.ball('accent' if tier != 'mithril' else 'trim', on(q, .002), .0055, .0045, .0055, n=6)
+        M.ball('accent' if tier not in ('mithril', 'aether') else 'trim', on(q, .002), .0055, .0045, .0055, n=6)
 
     def ray(ang, r0, r1, wide, mat='accent', lift=.0065):
         """Raised pointed ray; ang 0 = toward the point of the kite, turning toward +X."""
@@ -245,7 +253,7 @@ def kite(tier):
             ray(a_, .035, reach(a_, .85), .030)
         for a_ in (np.pi / 4, 3 * np.pi / 4, -np.pi / 4, -3 * np.pi / 4):
             ray(a_, .035, .110, .020, 'trim')
-    elif tier == 'mithril':                                  # long star over folded wings
+    elif tier in ('mithril', 'aether'):                                  # long star over folded wings
         for a_ in (0, np.pi):
             ray(a_, .03, reach(a_, .85), .024)
         for s in (1, -1):
@@ -262,6 +270,11 @@ def kite(tier):
             ray(s * np.radians(24), .04, .185, .012, 'gem')
         for z in (.285, .325):
             M.ball('gem', on(np.array([0, z]), .007), .007, .006, .012, n=8)
+        if tier == 'aether':                                 # a halo behind the stone, crystal points on it
+            h_ = np.linspace(0, TAU, 49)[:-1]
+            M.tube('accent', on(np.stack([np.cos(h_), np.sin(h_)], 1) * .088, .004), .0048, closed=True, sides=8)
+            for i in range(12):
+                ray(TAU * (i + .5) / 12, .055, .112, .011, 'gem', lift=.0100)
     else:                                                    # sun, with flames running down to the point
         for i in range(16):
             a_ = TAU * i / 16
@@ -314,7 +327,12 @@ def bow(tier):
         M.tube('accent', [V(.002, .027, tipz), V(.022, .027, tipz + e * .030), V(.046, .027, tipz + e * .034)],
                [.0075, .0052, .0008], sides=8)
         root = V(np.interp(.45, np.abs(s[30:]), x[30:]), .027, e * .20)
-        if tier == 'mithril':                      # feathers swept along the back of each limb
+        if tier == 'aether':                       # crystal thorns between the feathers
+            for i in range(3):
+                zz = e * (.225 + .065 * i)
+                p0 = V(np.interp(abs(zz) / .448, np.abs(s[30:]), x[30:]) + .006, .027, zz)
+                M.tube('gem', [p0, p0 + V(.016, 0, e * .010), p0 + V(.036 - .006 * i, 0, e * .034)], [.0060, .0072, .0004], sides=6)
+        if tier in ('mithril', 'aether'):                      # feathers swept along the back of each limb
             for i in range(4):
                 p0 = root + V(.006, 0, e * .045 * i)
                 p0[0] = np.interp(abs(p0[2]) / .448, np.abs(s[30:]), x[30:]) + .006
@@ -347,9 +365,11 @@ def save(M, tier, path):
     return n
 
 JOBS = [('sword', t) for t in T4] + [('dagger', t) for t in T4] + [('shield', t) for t in T4] + \
-       [('bow', t) for t in ('mithril', 'sunstone')]          # there are no iron or steel bows
+       [('bow', t) for t in ('mithril', 'sunstone', 'aether')]          # there are no iron or steel bows
 
 if __name__ == '__main__':
     for kind, tier in JOBS:
+        if sys.argv[2:] and tier not in sys.argv[2:]:
+            continue
         M = (shield if tier == 'iron' else kite)(tier) if kind == 'shield' else bow(tier) if kind == 'bow' else hilted(tier, kind)
         print(kind, tier, save(M, tier, f'{sys.argv[1]}/{kind}_{tier}.glb'), 'tris', flush=True)

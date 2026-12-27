@@ -1,0 +1,9 @@
+price=9000
+name=Aether Greaves
+armor=24
+required_level=60
+description=^2Aether Greaves^7
+description=
+description=^5Armor Power:^7 24
+description=
+description=^6Required Level:^7 60

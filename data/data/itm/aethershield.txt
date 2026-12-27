@@ -1,0 +1,9 @@
+price=4000
+name=Aether Shield
+block=48
+required_level=60
+description=^2Aether Shield^7
+description=
+description=^5Block:^7 48
+description=
+description=^6Required Level:^7 60

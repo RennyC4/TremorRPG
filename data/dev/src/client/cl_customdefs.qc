@@ -166,6 +166,8 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 		tier = "_mithril";
 	if (substring(itemname, 0, 9) == "Sunstone ")
 		tier = "_sunstone";
+	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
+		tier = "_aether";
 	if (tier == "")
 		return basemodel;
 	return strcat("models/", kind, tier, ".glb");
@@ -183,6 +185,8 @@ string(string itemname, string piece, string sfx) Gear_TierModel =
 		tier = "_mithril";
 	if (substring(itemname, 0, 9) == "Sunstone ")
 		tier = "_sunstone";
+	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
+		tier = "_aether";
 	if (tier == "")
 		tier = "0";
 	return strcat("models/", piece, tier, sfx, ".glb");
@@ -193,7 +197,7 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor")
+	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Aether Armor")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(armorname, "armor", "");
@@ -209,7 +213,7 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves")
+	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Aether Greaves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(greavesname, "greaves", "");
@@ -225,7 +229,7 @@ string(string bootsname, float bodymodel) Boots_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots")
+	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Aether Boots")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(bootsname, "boots", "");
@@ -241,7 +245,7 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders")
+	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Aether Shoulders")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(shouldersname, "shoulders", "");
@@ -257,7 +261,7 @@ string(string glovesname, float bodymodel) Gloves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves")
+	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Aether Gloves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(glovesname, "gloves", "");
@@ -405,11 +409,139 @@ float(entity e) Blink_Stage =
 
 var float autocvar_tremor_draw_distance = 10240;
 
+// Auto (2026-12-26): the draw distance follows the frame rate instead of the slider. The target is the Framerate slider
+// (cl_maxfps). Too slow: pulled in quickly. On target: let out again bit by bit, and not past the point where it was too
+// slow the last time until a while later, so it doesn't swing back and forth. When the draw distance is down
+// to about half, the grass is drawn less far as well (that saves the most on the graphics card).
+//   tremor_draw_auto      1 = on (Settings, the Auto box next to Draw Distance), 0 = the slider (default)
+//   tremor_draw_auto_now  the distance in use, for the Settings page. Not a setting
+#define DRAWAUTO_MIN 4096
+#define DRAWAUTO_MAX 16384
+#define DRAWAUTO_GRASS_MIN 0.35   // least share of the chosen grass distance
+#define DRAWAUTO_STEP 0.5         // seconds between decisions
+var float autocvar_tremor_draw_auto = 0;
+
+float draw_auto_dist;     // where it is heading
+float draw_auto_cur;      // in use, eases to draw_auto_dist so nothing pops
+var float draw_auto_grass = 1;
+float draw_auto_ceiling;  // too slow at this distance the last time ...
+float draw_auto_ceiling_until; // ... don't try it again before this
+float draw_auto_frames, draw_auto_since, draw_auto_good;
+float draw_auto_shown, draw_auto_grass_set;
+float draw_auto_reach;       // best this machine does with the shortest view, when that is under the target (vsync on
+float draw_auto_reach_until; // a slower monitor, or a slow processor): aim for this instead, until then
+float draw_auto_atmin;
+
+// Once per rendered frame on the overworld (CSQC_UpdateView)
+void() DrawAuto_Frame =
+{
+	if (!draw_auto_grass_set)
+	{
+		draw_auto_grass_set = 1;
+		registercvar("tremor_grass_autoscale", "1");
+		registercvar("tremor_draw_auto_now", "0");
+	}
+	if (autocvar_tremor_draw_auto <= 0 || substring(world.model, -3, 3) != "hmp")
+	{
+		if (draw_auto_cur)
+		{
+			draw_auto_cur = 0;
+			draw_auto_grass = 1;
+			cvar_set("tremor_grass_autoscale", "1");
+		}
+		draw_auto_frames = 0;
+		draw_auto_since = cltime;
+		return;
+	}
+	if (!draw_auto_cur) // just switched on: start from the slider
+	{
+		draw_auto_cur = draw_auto_dist = bound(DRAWAUTO_MIN, autocvar_tremor_draw_distance, DRAWAUTO_MAX);
+		draw_auto_ceiling_until = 0;
+		draw_auto_good = 0;
+		draw_auto_frames = 0;
+		draw_auto_since = cltime + 1;
+	}
+
+	draw_auto_frames += 1;
+	float span = cltime - draw_auto_since;
+	if (span < 0)
+		draw_auto_frames = 0;
+	if (span >= DRAWAUTO_STEP)
+	{
+		float fps = draw_auto_frames / span;
+		draw_auto_frames = 0;
+		draw_auto_since = cltime;
+
+		float want = cvar("cl_maxfps");
+		if (want < 20)
+			want = 60; // no limit set
+		want = min(want, 240);
+		if (cltime < draw_auto_reach_until)
+			want = min(want, draw_auto_reach);
+
+		if (span > 2)
+			draw_auto_good = 0; // loading, or the window was out of focus: that says nothing about the view
+		else if (fps < want * 0.93)
+		{
+			draw_auto_good = 0;
+			if (draw_auto_dist > DRAWAUTO_MIN)
+			{
+				draw_auto_ceiling = draw_auto_dist;
+				draw_auto_ceiling_until = cltime + 25;
+				draw_auto_dist = max(DRAWAUTO_MIN, draw_auto_dist * bound(0.7, fps / want + 0.03, 0.93));
+				draw_auto_atmin = 0;
+			}
+			else
+			{
+				// as short as it goes and still too slow: a shorter view isn't what's needed. Settle for this frame rate
+				draw_auto_atmin += 1;
+				if (draw_auto_atmin >= 6)
+				{
+					draw_auto_atmin = 0;
+					draw_auto_reach = fps;
+					draw_auto_reach_until = cltime + 90;
+					draw_auto_ceiling_until = 0;
+				}
+			}
+		}
+		else if (fps >= want * 0.95)
+		{
+			draw_auto_good += 1;
+			if (draw_auto_good >= 4) // 2 seconds on target
+			{
+				float up = min(DRAWAUTO_MAX, draw_auto_dist + 384);
+				if (cltime < draw_auto_ceiling_until)
+					up = min(up, max(draw_auto_dist, draw_auto_ceiling * 0.92));
+				draw_auto_dist = up;
+				draw_auto_good = 2;
+			}
+		}
+	}
+
+	draw_auto_cur = draw_auto_cur + (draw_auto_dist - draw_auto_cur) * bound(0, frametime * 2.5, 1);
+
+	// grass: full from the middle of the range up
+	float g = bound(DRAWAUTO_GRASS_MIN, DRAWAUTO_GRASS_MIN + (1 - DRAWAUTO_GRASS_MIN) * (draw_auto_cur - DRAWAUTO_MIN) / 5120, 1);
+	if (fabs(g - draw_auto_grass) > 0.01 || (g == 1 && draw_auto_grass != 1))
+	{
+		draw_auto_grass = g;
+		cvar_set("tremor_grass_autoscale", ftos(g));
+	}
+	float shown = rint(draw_auto_cur / 128) * 128;
+	if (shown != draw_auto_shown)
+	{
+		draw_auto_shown = shown;
+		cvar_set("tremor_draw_auto_now", ftos(shown));
+	}
+};
+
 // 0 = no limit (dungeons)
 float() DrawDistance =
 {
 	if (substring(world.model, -3, 3) != "hmp")
 		return 0;
+	if (draw_auto_cur)
+		return bound(DRAWAUTO_MIN, draw_auto_cur, DRAWAUTO_MAX);
 	if (autocvar_tremor_draw_distance <= 0)
 		return 0;
 	return bound(4096, autocvar_tremor_draw_distance, 16384);
