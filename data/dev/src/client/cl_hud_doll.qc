@@ -46,6 +46,7 @@ string doll_gender; // "Male" / "Female" body currently on the doll, "" before f
 float doll_helmet_visible; // preview honours the character's Show Helmet preference
 float doll_skin; // skin / hair palette indexes (enums.qc) the doll is drawn with: set by whoever draws it
 float doll_eyes;
+float doll_style; // hair style
 float doll_hair; // (character screen: the local player, select / create screens: the character shown)
 
 // Empty-slot sentinels are inconsistent in the save data ("" / "None" /
@@ -147,16 +148,29 @@ void() Doll_ObjectDraw =
 			setmodel(doll.weapon_vfx, "models/sword0.glb");
 			matched = TRUE;
 		}
-		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Aether Sword")
+		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Aether Sword")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "sword", "models/sword1.glb"));
 			matched = TRUE;
 		}
 
 		// Daggers
-		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger" || doll_weapon == "Aether Dagger")
+		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger" || doll_weapon == "Drowned Dagger" || doll_weapon == "Sunless Dagger" || doll_weapon == "Aether Dagger")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "dagger", "models/dagger0.glb"));
+			matched = TRUE;
+		}
+
+		// Whips
+		if (Is_Whip(doll_weapon))
+		{
+			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "whip", "models/whip0.glb"));
+			matched = TRUE;
+		}
+
+		if (Is_Maul(doll_weapon))
+		{
+			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "maul", "models/maul0.glb"));
 			matched = TRUE;
 		}
 
@@ -225,7 +239,7 @@ void() Doll_ObjectDraw =
 			setmodel(doll.offhand_vfx, "models/shield0.glb");
 			matched = TRUE;
 		}
-		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield" || doll_offhand == "Aether Shield")
+		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield" || doll_offhand == "Drowned Shield" || doll_offhand == "Sunless Shield" || doll_offhand == "Aether Shield")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "shield", "models/shield1.glb"));
 			matched = TRUE;
@@ -501,6 +515,20 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 		}
 	}
 
+	// hair: skinned like the armor. The helmet the doll wears hides it like in the world
+	string hair_mdl = Hair_SkinnedModel(doll.modelindex, doll_style, doll_helmet_visible ? doll_helmet : "");
+	if (hair_mdl != "")
+	{
+		if (!doll.hair_vfx)
+			doll.hair_vfx = Doll_SpawnAttachment();
+		doll.hair_vfx.glowmod = doll.glowmod;
+		if (Armor_Pose(doll.hair_vfx, doll, hair_mdl))
+		{
+			entdraw(doll.hair_vfx, pos, size, cam_x, cam_z);
+			addentity(doll.hair_vfx);
+		}
+	}
+
 	if (doll.cape_vfx)
 	if (doll.cape_vfx.model != "")
 	{
@@ -589,6 +617,8 @@ void(string gender, string weapon, string offhand, string armor, string helmet, 
 			doll.gloves_vfx.skeletonindex = 0;
 		if (doll.eyelid_vfx)
 			doll.eyelid_vfx.skeletonindex = 0;
+		if (doll.hair_vfx)
+			doll.hair_vfx.skeletonindex = 0;
 		if (doll.helmet_vfx)
 			doll.helmet_vfx.scale = 1;
 		if (doll.weapon_vfx)
@@ -709,12 +739,14 @@ void(vector pos, float turn_rate) Draw_3DPDoll =
 		doll_skin = localplayer.skintone;
 		doll_hair = localplayer.haircolor;
 		doll_eyes = localplayer.eyecolor;
+		doll_style = localplayer.hairstyle;
 	}
 	else
 	{
 		doll_skin = 0;
 		doll_hair = 0;
 		doll_eyes = 0;
+		doll_style = HAIRSTYLE_CLASSIC;
 	}
 	Doll_SetPreview(gender, doll_weapon, doll_offhand, doll_armor, doll_helmet, doll_greaves, doll_cape, doll_boots, doll_shoulders, doll_gloves, TRUE);
 	// Original camera (-245, z 0) and viewport: unchanged.

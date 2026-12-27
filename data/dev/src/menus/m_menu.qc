@@ -1262,9 +1262,9 @@ void() controller_menu =
 	y = 112;
 	controller_row([x, y], K_GP_A, "Jump / Dodge");		controller_row([x + 88, y], K_GP_RTRIGGER, "Attack");
 	y += 14;
-	controller_row([x, y], K_GP_B, "Block");			controller_row([x + 88, y], K_GP_LSHOULDER, "Lock on");
+	controller_row([x, y], K_GP_B, "Next Target");		controller_row([x + 88, y], K_GP_LSHOULDER, "Block");
 	y += 14;
-	controller_row([x, y], K_GP_X, "Use / Talk");		controller_row([x + 88, y], K_GP_RSHOULDER, "Next Target");
+	controller_row([x, y], K_GP_X, "Use / Talk");		controller_row([x + 88, y], K_GP_RSHOULDER, "Lock on");
 	y += 14;
 	controller_row([x, y], K_GP_Y, "Cast Magic");		controller_row([x + 88, y], K_GP_LTHUMB, "Sprint");
 	y += 14;
@@ -1309,36 +1309,7 @@ void() controller_menu =
 	sui_pop_frame();
 };
 
-void() help_menu =
-{
-	vector pos = [0, 0];
-	vector size = [360, 280];
-	vector realsize = getproperty(VF_SCREENVSIZE);
-	
-	// Draw background
-	vector bg_size = [realsize_x, realsize_y];
-	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
-
-	sui_push_frame(pos, size);
-
-	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
-
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	sui_text([0, 4], MENU_TEXT_MEDIUM, "Help", MENU_TEXT_1, 1, 0);
-
-	float xpos = 0;
-	float ypos = 32;
-	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Bunch of Help and About", MENU_TEXT_1, 1, 0);
-
-	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_END]);
-	my_button("hlp_back", [-8, -8], [80, 20], "Back") ? current_menu = MENU_MAIN : 0;
-
-	if (sui_listen_back())
-		current_menu = MENU_MAIN;
-
-	sui_pop_frame();	
-};
+#include "m_help.qc" // help_menu
 
 void() credits_menu =
 {

@@ -1,0 +1,21 @@
+id=crypt_road
+name=The Bell in the Marsh
+
+description=Omar's fishermen hear a bell at night, out in the Sunken Reach, where no church stands. Follow the signs to the ruined chapel south-east of the Reach road, set foot in the Drowned Crypt below it, then tell Sarzac in Elderfen what you found.
+
+giver=Omar
+turnin=Sarzac
+
+zone=elderfen
+
+objective=visit,the drowned crypt,1,Enter the Drowned Crypt
+
+repeatable=0
+level=19
+
+reward_exp=2500
+reward_gold=600
+reward_item=Health Potion
+reward_item_count=3
+
+next=crypt_bells

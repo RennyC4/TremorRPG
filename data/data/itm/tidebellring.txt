@@ -1,0 +1,11 @@
+price=1900
+name=Tidebell Ring
+armor=0
+required_level=24
+description=^2Tidebell Ring^7
+description=Hold it to your ear and a bell tolls under water.
+description=
+description=^5+5% Melee Damage^7
+description=^5+15% Health Regeneration^7
+description=
+description=^6Required Level:^7 24

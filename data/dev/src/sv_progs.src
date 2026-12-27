@@ -4,6 +4,8 @@ server/sv_defs.qc
 sh_customdefs.qc
 math.qc
 enums.qc
+sh_smithing.qc
+sh_auras.qc
 sh_daynight.qc
 server/sv_customdefs.qc
 server/sv_spindown.qc
@@ -17,6 +19,7 @@ server/sv_enemy.qc
 server/sv_ally_ai.qc
 server/sv_ally.qc
 server/sv_quest.qc
+server/sv_auras.qc
 server/sv_combat.qc
 server/sv_magic.qc
 server/sv_triggers.qc
@@ -29,11 +32,13 @@ server/sv_items.qc
 server/sv_inventory.qc
 server/sv_hotbar.qc
 server/sv_funcs.qc
+server/sv_dungeon.qc
 server/sv_bank.qc
 server/sv_job_wood.qc
 server/sv_job_mining.qc
 server/sv_job_fishing.qc
 server/sv_job_cooking.qc
+server/sv_job_smithing.qc
 server/sv_social.qc
 server/sv_admin.qc
 server/sv_chat.qc

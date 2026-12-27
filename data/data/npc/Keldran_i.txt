@@ -1,4 +1,4 @@
-41
+43
 Short Sword
 200
 Health Potion
@@ -81,3 +81,7 @@ Copper Ring
 180
 Mender Ring
 540
+Leather Whip
+140
+Oak Maul
+160

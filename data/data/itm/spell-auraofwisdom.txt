@@ -1,0 +1,13 @@
+price=600
+required_level=5
+description=^6Magic Spell:^2 Aura of Wisdom^7
+description=
+description=^5Power:^7 +10% spell damage, +40% mana regeneration
+description=^5Type:^7 Neutral
+description=^5Duration:^7 5 minutes + 3s per point of Neutral Magic
+description=^5Cast Time:^7 2s
+description=^5Mana Use:^7 40
+description=^5Distance:^7 You and your party (1000)
+description=
+description=One aura per caster: the next one replaces it
+description=A clear head in a loud world

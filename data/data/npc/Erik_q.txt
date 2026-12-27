@@ -7,3 +7,7 @@ offer=erik_watch
 turnin=erik_watch
 offer=erik_grave
 turnin=erik_grave
+offer=crypt_rest
+turnin=crypt_rest
+offer=crypt_keepers
+turnin=crypt_keepers

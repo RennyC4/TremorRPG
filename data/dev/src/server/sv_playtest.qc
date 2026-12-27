@@ -85,6 +85,7 @@ void(entity p) Playtest_InitChar =
 	p.skintone = 0;
 	p.haircolor = 0;
 	p.eyecolor = 0;
+	p.hairstyle = HAIRSTYLE_CLASSIC;
 	p.afk = 0;
 	p.spawnloc = 0;
 	p.lantern = 0;
@@ -185,6 +186,8 @@ void(entity p) Playtest_InitChar =
 	p.skill_fishing = 0;
 	p.skill_woodcutting = 0;
 	p.skill_cooking = 0;
+	p.skill_smithing = 0;
+	Aura_Clear(p);
 	p.inv_count = 0;
 	for (i = 0; i < MAX_INVENTORY; i++)
 	{

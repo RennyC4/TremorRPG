@@ -37,7 +37,7 @@ void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
 #define SOCIAL_CONFIRM_PARTYDISBAND 7
 
 #define SOCIAL_PICK_DIST 1250 // same as the name tags (Draw_NameTag_ChatBubble)
-#define SOCIAL_SKILLS 22 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
+#define SOCIAL_SKILLS 23 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
 
 // ---- Friends (CSQC_SOCIAL_FRIENDS / CSQC_SOCIAL_FRIEND, updated by CSQC_SOCIAL_PRESENCE)
 float social_friend_count;
@@ -1342,6 +1342,19 @@ void() Social_DrawBuffs =
 		n = n + 1;
 	if (mpot > 0)
 		n = n + 1;
+
+	// party auras and Aegis of Dawn (cl_auras.qc)
+	float aura;
+	float aura_n = 0;
+	for (aura = 1; aura <= AURAS; aura++)
+	{
+		if (aura_until[aura] > time)
+			aura_n++;
+	}
+	if (aegis_until > time)
+		aura_n++;
+	n += aura_n;
+
 	if (n == 0)
 		return;
 
@@ -1362,9 +1375,33 @@ void() Social_DrawBuffs =
 		total = total + UI(12); // duration line under the health potion icon
 	if (mpot > 0)
 		total = total + UI(12); // duration line under the mana potion icon
+	total = total + UI(12) * aura_n;
 	pos = [UI(8), (g_height - total) * 0.5];
 
 	y = pos_y;
+	for (aura = 1; aura <= AURAS + 1; aura++)
+	{
+		float aleft = ((aura <= AURAS) ? aura_until[aura] : aegis_until) - time;
+		string atip, akey, atime;
+		if (aleft <= 0)
+			continue;
+		if (aura <= AURAS)
+		{
+			atip = Auras_Tip(aura);
+			akey = Icon_Key(Aura_Name(aura));
+		}
+		else
+		{
+			atip = strcat("^3", AEGIS_NAME, "\n^7Being hurt raises a ward that soaks up the next blows,\n", sprintf("^7once every %g seconds.", AEGIS_WARD_TIME));
+			akey = "aegisofdawn";
+		}
+		atime = Auras_TimeText(aleft);
+		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic(akey), strcat("buff_aura", ftos(aura)), strcat(atip, "\n^7", atime, (aleft > 60) ? " left" : " seconds left"));
+		vector atpos = [pos_x + (size_x - stringwidth(atime, FALSE, MENU_TEXT_SMALL)) * 0.5, y + size_y + UI(1)];
+		drawstring(atpos + [UI(1), UI(1)], atime, MENU_TEXT_SMALL, '0 0 0', 1, 0);
+		drawstring(atpos, atime, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
 	if (spouse_near)
 	{
 		Social_DrawBuffIcon([pos_x, y], size, "progs/spouse.png", "buff_spouse",
@@ -2871,13 +2908,13 @@ void() Social_DrawInspect =
 	for (i = 0; i < SOCIAL_SKILLS; i++)
 	{
 		sui_text(p, Social_TextSize() * 0.85, strcat("^7", SkillName(i)), MENU_TEXT_1, 1, 0);
-		// job skills (18-21: Mining, Fishing, Wood Cutting, Cooking) have one decimal, like the Skills screen (cl_hud.qc)
+		// job skills (18-22: Mining, Fishing, Wood Cutting, Cooking, Blacksmithing) have one decimal, like the Skills screen (cl_hud.qc)
 		if (i > 17)
 			sval_str = sprintf("%.1f", si_skill[i]);
 		else
 			sval_str = ftos(si_skill[i]);
 		sui_text(p + [UI(108), 0], Social_TextSize() * 0.85, strcat("^3", sval_str), MENU_TEXT_1, 1, 0);
-		p_y += UI(7.8);
+		p_y += UI(7.5);
 	}
 
 	// ---- buttons

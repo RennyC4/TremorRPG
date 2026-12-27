@@ -1,0 +1,10 @@
+price=3600
+name=Sunless Shield
+block=43
+required_level=42
+description=^2Sunless Shield^7
+description=The eclipse is hammered into its face.
+description=
+description=^5Block:^7 43
+description=
+description=^6Required Level:^7 42

@@ -1,0 +1,22 @@
+id=crypt_keepers
+name=Keepers of the Seal
+
+description=Sister Ysolde and the Brood Matron never stay down for long, and while they walk the deep gate stays shut. Erik pays a bounty once a day for the pair of them.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,crypt_sister,1,Defeat Sister Ysolde
+objective=kill,crypt_brood,1,Kill the Brood Matron
+
+repeatable=1
+cooldown=72000
+level=20
+requires=crypt_bells
+
+reward_exp=5000
+reward_gold=1200
+reward_item=Mana Potion
+reward_item_count=2

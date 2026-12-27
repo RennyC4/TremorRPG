@@ -1,0 +1,11 @@
+5
+Grilled Fish
+60
+Fish Stew
+110
+Grilled Trout
+150
+Recipe - Grilled Trout
+150
+Recipe - Mire Pike Stew
+300

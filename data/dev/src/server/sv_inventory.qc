@@ -783,9 +783,12 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(8, itemname);
 	if (itemname == "Sunken Bass Feast")
 		Player_UseItem(9, itemname);
+	if (itemname == "Skyhall Banquet")
+		Player_UseItem(10, itemname);
 
 	// Magic spells
-	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace")
+	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace"
+		|| itemname == "Spell - Aegis of Dawn" || Aura_Find(Hotbar_SpellName(itemname)))
 		Player_UseItem(3, itemname);
 
 	// Equippables: main hand, armor, off hand, helmet, greaves, cape, boots, shoulders, gloves, rings, necklace. The item -> slot list is shared with the

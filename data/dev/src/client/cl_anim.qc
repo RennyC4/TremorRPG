@@ -2138,6 +2138,47 @@ void(entity e) Anim_FootIK =
 };
 
 // -----------------------------------------------------------------------------
+// Players: both hands on a two-handed weapon (mauls, 2026-12-27)
+// -----------------------------------------------------------------------------
+//
+// The clips are one-handed, so the left arm is bent (Anim_LegIK works for arms too) until its hand is on the haft, TWOHAND_GRIP
+// units from the right one towards the head. Call after the pose is built and before attachments are placed.
+
+#define TWOHAND_GRIP 9
+.float twohand_model;
+.float twohand_arm;
+.float twohand_fore;
+.float twohand_hand;
+.float twohand_right;
+
+void(entity e) Anim_TwoHands =
+{
+	float s = e.skeletonindex;
+	vector org, axis;
+
+	if (!s || !Is_Maul(e.main_hand))
+		return;
+	if (e.bonfire || e.climbing || e.anistate == ANISTATE_DEATH || e.health <= 0)
+		return;
+	if (!(Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER)))
+		return; // rolling, swimming, falling over ...
+	if (e.twohand_model != e.modelindex)
+	{
+		e.twohand_model = e.modelindex;
+		e.twohand_arm = skel_find_bone(s, "mixamorig:LeftArm");
+		e.twohand_fore = skel_find_bone(s, "mixamorig:LeftForeArm");
+		e.twohand_hand = skel_find_bone(s, "mixamorig:LeftHand");
+		e.twohand_right = skel_find_bone(s, "mixamorig:RightHand");
+	}
+	if (!e.twohand_right)
+		return;
+	org = skel_get_boneabs(s, e.twohand_right); // the haft runs along the hand's forward axis, as the attachment code places it
+	axis = v_forward;
+	org += axis * TWOHAND_GRIP - v_right * 4;
+	Anim_LegIK(s, e.twohand_arm, e.twohand_fore, e.twohand_hand, '0 0 -1', org);
+};
+
+// -----------------------------------------------------------------------------
 // Players: head tracking
 // -----------------------------------------------------------------------------
 //
@@ -2151,21 +2192,34 @@ void(entity e) Anim_FootIK =
 // tremor_headtrack_yaw degrees either side and tremor_headtrack_pitch degrees up or
 // down, and smoothed so changing targets or losing sight eases the head back.
 //
+// The limit that keeps it natural is the neck's own: head against CHEST, never more than tremor_headtrack_neck degrees.
+// Until 2026-12-27 only the angle added to the clip was limited. Most stances already turn the chest 35 to 60 degrees away
+// from the head (sword and shield side on), so 75 more made 110 to 150: the head sat nearly backwards. A clip that turns the
+// head further by itself is left alone, tracking just never adds to it.
+// Bent far over or rolling (swimming, crouch walk, dodge) there is no sensible "left and right", so tracking fades out.
+//
 // tremor_headtrack: 1 = on, 0 = off
 // tremor_headtrack_dist: targets further than this are ignored (0 = no limit)
-// tremor_headtrack_yaw: most the head turns either way from the body's forward, degrees
+// tremor_headtrack_yaw: how far to the side of the body a target may be, degrees
+// tremor_headtrack_neck: most the head turns either way from the chest, degrees
 // tremor_headtrack_pitch: most the head looks up or down, degrees
 // tremor_headtrack_speed: how quickly the head follows a target (per second)
 
 var float autocvar_tremor_headtrack = 1;
 var float autocvar_tremor_headtrack_dist = 400;
 var float autocvar_tremor_headtrack_yaw = 75;
+var float autocvar_tremor_headtrack_neck = 65;
 var float autocvar_tremor_headtrack_pitch = 30;
 var float autocvar_tremor_headtrack_speed = 10;
+
+#define HEADTRACK_GIVEUP 45     // a target this much further round than the neck goes is not looked at (fades over that range)
+#define HEADTRACK_LEVEL_MIN 0.3 // head and chest direction, length of the level part: no tracking below this (72 degrees up or down) ...
+#define HEADTRACK_LEVEL_MAX 0.6 // ... all of it from here (53 degrees)
 
 .float headtrack_model; // modelindex the bones/tag below were found for
 .float headtrack_neck;  // mixamorig:Neck
 .float headtrack_head;  // mixamorig:Head
+.float headtrack_chest; // mixamorig:Spine2
 .float headtrack_tag;   // tag number (gettaginfo) of mixamorig:Head
 .float headtrack_yaw;   // current yaw offset, degrees (+ = left)
 .float headtrack_pitch; // current pitch offset, degrees (+ = up)
@@ -2262,6 +2316,7 @@ void(entity e) Anim_HeadTrack =
 {
 	float s = e.skeletonindex;
 	float rad, c, sn, baseyaw, basepitch, tyaw, tpitch, dyaw, dpitch, maxyaw, maxpitch, rate, yaw, pitch;
+	float maxneck, chestyaw, baserel, trel, level, want;
 	vector f, f1, d, dm, pyaxis;
 
 	if (!s || !e.modelindex)
@@ -2280,6 +2335,7 @@ void(entity e) Anim_HeadTrack =
 		e.headtrack_model = e.modelindex;
 		e.headtrack_neck = skel_find_bone(s, "mixamorig:Neck");
 		e.headtrack_head = skel_find_bone(s, "mixamorig:Head");
+		e.headtrack_chest = skel_find_bone(s, "mixamorig:Spine2");
 		e.headtrack_tag = gettagindex(e, "mixamorig:Head");
 		e.headtrack_yaw = 0;
 		e.headtrack_pitch = 0;
@@ -2287,7 +2343,7 @@ void(entity e) Anim_HeadTrack =
 		e.headtrack_nextscan = time + (e.entnum % 10) * 0.015; // stagger first scans too
 	}
 
-	if (!e.headtrack_head || !e.headtrack_neck || !e.headtrack_tag)
+	if (!e.headtrack_head || !e.headtrack_neck || !e.headtrack_chest || !e.headtrack_tag)
 		return; // not a Mixamo rig
 
 	if (autocvar_tremor_headtrack <= 0)
@@ -2315,6 +2371,18 @@ void(entity e) Anim_HeadTrack =
 
 	baseyaw = atan2(f_y, f_x) * (180 / M_PI);
 	basepitch = atan2(f_z, sqrt(f_x * f_x + f_y * f_y)) * (180 / M_PI);
+	level = sqrt(f_x * f_x + f_y * f_y);
+
+	// Where the chest points (its bone has the same axes), and how far the clip itself turns the head from it
+	skel_get_boneabs(s, e.headtrack_chest);
+	if (vlen(v_up) <= 0.0001)
+		return;
+	d = normalize(v_up);
+	chestyaw = atan2(d_y, d_x) * (180 / M_PI);
+	baserel = Anim_Wrap180(baseyaw - chestyaw);
+	level = min(level, sqrt(d_x * d_x + d_y * d_y));
+	level = bound(0, (level - HEADTRACK_LEVEL_MIN) / (HEADTRACK_LEVEL_MAX - HEADTRACK_LEVEL_MIN), 1);
+	maxneck = max(autocvar_tremor_headtrack_neck, 0);
 
 	// Find the nearest visible target in front of the body. The full
 	// candidate scan (find loops + a traceline per in-cone candidate)
@@ -2378,18 +2446,17 @@ void(entity e) Anim_HeadTrack =
 		tyaw = bound(-maxyaw, tyaw, maxyaw);
 		tpitch = bound(-maxpitch, tpitch, maxpitch);
 
-		// Desired offset from the animated head pose to that aim direction.
-		// Clamp the OFFSET too, not just the aim: baseyaw includes the leg-turn
-		// spine twist and the clip's own head turn, so tyaw-baseyaw could ask
-		// the neck for 75+twist degrees relative to the chest (head turned
-		// visibly too far, caught once in game).
-		dyaw = bound(-maxyaw, Anim_Wrap180(tyaw - baseyaw), maxyaw);
-		dpitch = bound(-maxpitch, tpitch - basepitch, maxpitch);
+		// The turn to add to the clip: from where the clip has the head to where the target is, both seen from the chest, and
+		// no further round than the neck goes. Not wrapped: the head always takes the way past the front of the chest
+		trel = Anim_Wrap180(tyaw - chestyaw);
+		want = bound(0, 1 - (fabs(trel) - maxneck) / HEADTRACK_GIVEUP, 1);
+		dyaw = (bound(-maxneck, trel, maxneck) - baserel) * want;
+		dpitch = (tpitch - basepitch) * want;
 	}
 
 	// Smooth toward the target, or back to the animation when there is none
 	rate = bound(0, frametime * autocvar_tremor_headtrack_speed, 1);
-	e.headtrack_yaw = bound(-maxyaw, Anim_Wrap180(e.headtrack_yaw + Anim_Wrap180(dyaw - e.headtrack_yaw) * rate), maxyaw);
+	e.headtrack_yaw = e.headtrack_yaw + (dyaw - e.headtrack_yaw) * rate;
 	e.headtrack_pitch = bound(-maxpitch, e.headtrack_pitch + (dpitch - e.headtrack_pitch) * rate, maxpitch);
 
 	if (fabs(e.headtrack_yaw) < 0.01 && fabs(e.headtrack_pitch) < 0.01)
@@ -2400,8 +2467,9 @@ void(entity e) Anim_HeadTrack =
 	}
 
 	// Apply the turn as a model-space yaw then pitch, shared by neck and head
-	yaw = e.headtrack_yaw;
-	pitch = e.headtrack_pitch;
+	// Limited here again, against this frame's pose: the smoothed turn lags behind while a swing moves the chest and head.
+	yaw = bound(min(-maxneck, baserel) - baserel, e.headtrack_yaw, max(maxneck, baserel) - baserel) * level;
+	pitch = bound(min(-maxpitch, basepitch) - basepitch, e.headtrack_pitch, max(maxpitch, basepitch) - basepitch) * level;
 	rad = yaw * (M_PI / 180);
 	c = cos(rad);
 	sn = sin(rad);

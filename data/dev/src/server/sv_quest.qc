@@ -976,7 +976,7 @@ float(entity player, string id) Quest_CanOffer =
 	// Has prerequisite?
 	//
 
-	if (q.required_quest)
+	if (q.required_quest != "") // an empty "requires=" line is a string too: a plain if () took it for a quest
 	{
 		if (!Quest_IsCompleted(player, q.required_quest))
 			return FALSE;

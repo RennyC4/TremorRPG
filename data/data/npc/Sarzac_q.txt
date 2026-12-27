@@ -22,3 +22,6 @@ offer=sarzac_waters
 turnin=sarzac_waters
 offer=sarzac_edges
 turnin=sarzac_edges
+turnin=crypt_road
+offer=crypt_bells
+turnin=crypt_bells

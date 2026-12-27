@@ -127,7 +127,9 @@ frostpine
 	}
 }
 
-// Hardwood and Elderwood (misc_tree level 2 and 3, 2026-12-26). Their bark is in tremor_matte.shader
+// Hardwood and Elderwood (misc_tree level 2 and 3, 2026-12-26). Their bark is in tremor_matte.shader.
+// #LEAF lights both sides of a leaf, about 2.4 times what the regular trees (tree.glb) get: at full base colour these glowed among them.
+// fte_basefactor takes them down to match (2026-12-27).
 models/tree_hardwood.glb/1/hardwood_leaves
 {
 	cull disable
@@ -136,7 +138,7 @@ models/tree_hardwood.glb/1/hardwood_leaves
 	{
 		map $diffuse
 	}
-	fte_basefactor 1 1 1 1
+	fte_basefactor 0.46 0.46 0.46 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
 
@@ -147,7 +149,7 @@ models/tree_hardwood.glb/1/hardwood_leaves
 			map $diffuse
 			blendfunc add
 		}
-		fte_basefactor 1 1 1 1
+		fte_basefactor 0.46 0.46 0.46 1
 		fte_specularfactor 1 0.9 0 1
 		fte_fullbrightfactor 0 0 0 1
 	}
@@ -161,7 +163,7 @@ models/tree_elderwood.glb/1/elderwood_leaves
 	{
 		map $diffuse
 	}
-	fte_basefactor 1 1 1 1
+	fte_basefactor 0.46 0.46 0.46 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
 
@@ -172,7 +174,7 @@ models/tree_elderwood.glb/1/elderwood_leaves
 			map $diffuse
 			blendfunc add
 		}
-		fte_basefactor 1 1 1 1
+		fte_basefactor 0.46 0.46 0.46 1
 		fte_specularfactor 1 0.9 0 1
 		fte_fullbrightfactor 0 0 0 1
 	}

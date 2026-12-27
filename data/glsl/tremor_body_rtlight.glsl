@@ -336,7 +336,11 @@ vec3 body_dye(float i)
 
 vec3 body_recolour(vec3 c, vec2 uv)
 {
+#ifdef HAIRONLY
+	vec3 m = vec3(0.0, 1.0, 0.0);	// a hair style model (scripts/tremor_hair.shader): all of it is hair, no mask
+#else
 	vec3 m = texture2D(s_bmask, uv).rgb;
+#endif
 	// Steepen the soft mask ramp (boundary stays at 0.5): edge texels fully recolour, clothes/eyes protected.
 	m.r = smoothstep(0.25, 0.75, m.r);
 	m.g = smoothstep(0.25, 0.75, m.g);
@@ -405,6 +409,10 @@ void main ()
 	vec4 bases = texture2D(s_diffuse, tcbase);
 #ifdef BODYTINT
 	bases.rgb = body_recolour(bases.rgb, tcbase);	// Tremor RPG
+#endif
+#ifdef HAIRONLY
+	if (bases.a < 0.5) discard;	// between the strands
+	bases.a = 1.0;
 #endif
 	#ifdef VERTEXCOLOURS
 		bases.rgb *= bases.a;

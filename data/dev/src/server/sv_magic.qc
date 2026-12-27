@@ -137,7 +137,7 @@ void(string spellname) CSEv_EquipSpell_s =
 		self.spell_power_min = 0;
 		self.spell_power_max = 0;
 	}
-	else if (requested == "Levitate" || requested == "None")
+	else // Levitate, the auras, Aegis of Dawn, None
 	{
 		self.spell_power_min = 0;
 		self.spell_power_max = 0;
@@ -746,6 +746,21 @@ void() Player_CastMagic = // called from player postthink
 					self.mana = 0;
 			}
 		}
+		if (Aura_Find(self.cast_finished_spell))
+		{
+			if (self.mana < AURA_MANA) // same re-check
+			{
+				sprint(self, PRINT_HIGH, "^1Not enough mana!\n");
+				self.cast_finished_spell = "";
+			}
+			else
+			{
+				self.anistate = ANISTATE_CASTAOE;
+				self.spellani_finished = time + 1.5;
+				Cast_Aura(Aura_Find(self.cast_finished_spell));
+				self.mana -= AURA_MANA;
+			}
+		}
 		if (self.cast_finished_spell == "Fireball")
 		{
 			// Same re-check: the cast start check was 3 seconds ago
@@ -863,6 +878,29 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 			self.cast_finished = time + FIREBALL_CAST_TIME; // casting time
 			self.cast_aim_angles = ang; // lock-on angles, or '0 0 0' unlocked; Cast_Fireball fires from these 3s later
 			self.cast_aim_locked = (ang != '0 0 0');
+		}
+		else
+			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
+	}
+	else if (Aura_Find(self.spell_equipped)) // party auras (sv_auras.qc)
+	{
+		if (self.mana >= AURA_MANA)
+		{
+			self.cast_finished_spell = self.spell_equipped;
+			self.cast_finished = time + AURA_CAST_TIME;
+		}
+		else
+			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
+	}
+	else if (self.spell_equipped == AEGIS_NAME) // instant, usable in the middle of a fight
+	{
+		if (self.mana >= AEGIS_MANA)
+		{
+			self.spellani_finished = time + 0.5;
+			self.anistate = ANISTATE_CASTSELF;
+			self.cancast_finished = time + 1.5; // the global cooldown
+			self.mana -= AEGIS_MANA;
+			Cast_Aegis(ang);
 		}
 		else
 			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");

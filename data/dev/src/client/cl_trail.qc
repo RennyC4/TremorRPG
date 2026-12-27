@@ -99,6 +99,8 @@ float(entity e) Trail_WeaponPoints =
 	name = e.main_hand;
 	if (name == "" || name == "Unarmed" || name == "Fishing Rod")
 		return FALSE;
+	if (Is_Whip(name))
+		return FALSE; // its lash is drawn itself (cl_whip.qc)
 	if (strstrofs(string_tolower(name), "arrow", 0) != -1)
 		return FALSE; // quiver on the back, the bow is in the off hand
 
@@ -122,6 +124,8 @@ float(entity e) Trail_WeaponPoints =
 		base_m = '0.38 0.14 0.032', tip_m = '0.598 0.32 0.032';
 	else if (name == "Mining Pick")
 		base_m = '0.25 0.114 0.026', tip_m = '0.45 0.114 0.026';
+	else if (Is_Maul(name))
+		base_m = '0.40 0.138 0.030', tip_m = '0.72 0.138 0.030';
 	else // a weapon added later, not measured yet: a generic sword length until it gets a row
 		base_m = '0.18 0.134 0.032', tip_m = '0.68 0.134 0.032';
 

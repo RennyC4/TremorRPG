@@ -43,3 +43,11 @@ brigid_mithril
 hallvard_rafters
 erik_watch
 erik_grave
+crypt_bells
+crypt_rest
+tomb_king
+tomb_raiders
+crypt_road
+crypt_keepers
+tomb_road
+tomb_wardens

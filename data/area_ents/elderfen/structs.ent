@@ -481,3 +481,85 @@ angles "0 0 0"
 "origin" "-5312 7808 128"
 "angles" "0 -180 0"
 }
+// Elderfen: smithy, under the covered walk behind Keldran's store (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/smithy_e.bsp"
+"origin" "-1554 -1490 78"
+"angles" "0 0 0"
+}
+// Elderfen: restaurant, upstairs in the town hall (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/tavern_e.bsp"
+"origin" "-2194 -2046 316"
+"angles" "0 0 0"
+}
+// Dunewatch: smithy (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/smithy_d.bsp"
+"origin" "-17074 -10035 89"
+"angles" "0 180 0"
+}
+// Dunewatch: restaurant (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/tavern_d.bsp"
+"origin" "-17969 -10975 89"
+"angles" "0 90 0"
+}
+// Frosthaven: smithy (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/smithy_f.bsp"
+"origin" "15831 14350 249"
+"angles" "0 180 0"
+}
+// Frosthaven: restaurant (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/tavern_f.bsp"
+"origin" "15499 13820 249"
+"angles" "0 270 0"
+}
+// Aetherion: smithy (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/smithy_a.bsp"
+"origin" "-215 -1774 2617"
+"angles" "0 90 0"
+}
+// Aetherion: restaurant (dev/tools/maps/trades.py)
+{
+"classname" "set_prop"
+"model" "bsps/tavern_a.bsp"
+"origin" "215 -1779 2617"
+"angles" "0 270 0"
+}
+
+// ---- dungeons 2026-12-27 (dev/tools/maps/dungeon_gates.py): the entrances, and where their players come out again ----
+{
+classname "set_prop"
+model "bsps/gate_crypt.bsp"
+origin "17600 -5056 108"
+angles "0 0 0"
+}
+{
+classname "info_player_start"
+spawnloc "2"
+origin "17600 -5680 100"
+angles "0 270 0"
+}
+{
+classname "set_prop"
+model "bsps/gate_tomb.bsp"
+origin "-20224 -10176 188"
+angles "0 90 0"
+}
+{
+classname "info_player_start"
+spawnloc "3"
+origin "-19600 -10176 215"
+angles "0 0 0"
+}

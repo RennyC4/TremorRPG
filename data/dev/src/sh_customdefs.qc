@@ -151,6 +151,29 @@ string(string s) String_StripNonNumeric =
 // Where in an attack animation the hit lands, as a fraction of the clip.
 // Shared by the server (monster attack timing) and the client (when your attack is sent,
 // how monster attack clips are played) so animation and damage line up.
+// Whips (2026-12-27): piercing weapons with a long reach. "<tier> Whip", or any item name with "Whip" in it
+#define WHIP_REACH 110 // attack_length in data/itm/*whip.txt; the lash is drawn this long (cl_whip.qc)
+#define WHIP_TIP_FROM 0.7  // from this part of the reach on ...
+#define WHIP_TIP_BONUS 1.25 // ... a hit does this much more (Whip_TipDamage, sv_combat.qc)
+float(string itemname) Is_Whip =
+{
+	return (strstrofs(itemname, "Whip", 0) >= 0);
+};
+
+// Mauls (2026-12-27): two-handed bashing weapons. Slow, and every swing hits the ground: everything in front within MAUL_RADIUS of the
+// impact is hurt, less towards the edge. No shield or bow with them. "<tier> Maul" (or any item name with "Maul" in it)
+#define MAUL_AHEAD 62   // the impact, units in front of the wielder
+#define MAUL_RADIUS 92
+// A slam breaks a raised shield (Maul_BreakGuard, sv_combat.qc): the block stops only half and the target is stunned. A parry still beats it.
+// The stun is shorter on players than one swing (1.9 s), so it never makes the next slam a sure hit
+#define MAUL_STUN 2.5
+#define MAUL_STUN_PLAYER 1.5
+#define MAUL_STUN_STAMINA 30 // what a player loses with it, as from a shield bash
+float(string itemname) Is_Maul =
+{
+	return (strstrofs(itemname, "Maul", 0) >= 0);
+};
+
 float(float atype) Attack_HitFraction =
 {
 	if (atype == 0)
@@ -162,4 +185,15 @@ float(float atype) Attack_HitFraction =
 	if (atype == 4)
 		return 0.5;  // bow
 	return 0.4;      // smash / bash
+};
+
+// The same for a given weapon: a whip needs to roll out before it bites
+float(string itemname, float atype) Weapon_HitFraction =
+{
+	if (atype == 2)
+	{
+		if (Is_Whip(itemname))
+			return 0.28;
+	}
+	return Attack_HitFraction(atype);
 };

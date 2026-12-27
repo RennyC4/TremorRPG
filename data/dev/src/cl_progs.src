@@ -9,6 +9,8 @@ sui_keyboard.qc
 sui_pad.qc
 math.qc
 enums.qc
+sh_smithing.qc
+sh_auras.qc
 sh_daynight.qc
 
 client/csaddon/csfixups.qc
@@ -28,10 +30,12 @@ client/cl_lockon.qc
 client/cl_hud.qc
 client/cl_voice.qc
 client/cl_cooking.qc
+client/cl_smithing.qc
 client/cl_chat.qc
 client/cl_hud_doll.qc
 client/cl_hud_quest.qc
 client/cl_hotbar.qc
+client/cl_auras.qc
 client/cl_social.qc
 client/cl_guildbank.qc
 client/cl_appearance.qc
@@ -55,8 +59,11 @@ client/cl_rocks.qc
 client/cl_daynight.qc
 client/cl_sky.qc
 client/cl_birds.qc
+client/cl_smoke.qc
 client/cl_townfolk.qc
 client/cl_trail.qc
+client/cl_whip.qc
+client/cl_maul.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc

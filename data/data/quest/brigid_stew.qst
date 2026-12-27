@@ -1,14 +1,14 @@
 id=brigid_stew
 name=Something Warm
 
-description=The night watch at Frosthaven is living on frozen bread. Brigid wants 2 bowls of Mire Pike Stew to show her cook how it's done. Sarzac sells the recipe, and I'll need Fishing 40 and Cooking 40.
+description=The night watch at Frosthaven is living on frozen bread. Brigid wants 2 bowls of Mire Pike Stew to show her cook how it's done. Zahra, the cook in Dunewatch, sells the recipe, and I'll need Fishing 40 and Cooking 40.
 
 giver=Brigid
 turnin=Brigid
 
 zone=elderfen
 
-objective=collect,mire pike stew,2,Cook 2 Mire Pike Stew
+objective=cook,mire pike stew,2,Cook 2 Mire Pike Stew
 
 repeatable=0
 level=22

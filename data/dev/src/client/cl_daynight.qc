@@ -245,6 +245,8 @@ void() DayNight_Update =
 		timeofday = TIME_DAWN;
 		DN_Weights(12);
 		dn_abslight = 254;
+		if (dn_abslight_w != dn_abslight) // on arrival: entities made before the first update had light 0 and stayed black
+			CSQC_DayNight_Update();
 		dn_tint_alpha = 0;
 		dn_was_hmp = FALSE;
 		DayNight_Lamps(1, 1, 1);

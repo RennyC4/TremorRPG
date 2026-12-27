@@ -1,0 +1,9 @@
+4
+Fish Stew
+110
+Grilled Trout
+150
+Mire Pike Stew
+300
+Recipe - Sunken Bass Feast
+600

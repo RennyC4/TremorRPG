@@ -1,0 +1,21 @@
+id=tomb_road
+name=Tracks in the Sand
+
+description=Sef lost two couriers west of Dunewatch, and their tracks end at an open tomb. Follow the sign out of Dunewatch into the dunes, set foot in the Tomb of the Sun King, then warn Yasmin about what is in there.
+
+giver=Sef
+turnin=Yasmin
+
+zone=elderfen
+
+objective=visit,tomb of the sun king,1,Enter the Tomb of the Sun King
+
+repeatable=0
+level=31
+
+reward_exp=6000
+reward_gold=1500
+reward_item=Health Potion
+reward_item_count=3
+
+next=tomb_king

@@ -14,5 +14,6 @@ description=^5Power:^7 3 - 10
 description=^5Speed:^7 0.4s per swing
 description=^5Stamina Use:^7 10
 description=^5Length:^7 40
+description=^5Backstab:^7 +150% damage from behind
 description=
 description=^6Required Level:^7 22

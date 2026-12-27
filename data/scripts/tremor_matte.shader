@@ -150,3 +150,196 @@ models/cat.glb/0/CatCoat
 		fte_fullbrightfactor 0 0 0 1
 	}
 }
+
+// barrels (dev/tools/barrel/make_barrel.py)
+models/barrel.glb/0/barrel_mat
+{
+	program tremor_foliage#MATTE#ORM#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+// Sarzac, the cooks and the blacksmiths: by lamplight their skin and cloth looked like polished metal
+models/wizard_f.glb/0/tripo_mat_53dd38c3
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/wizard_f.glb/1/witch_face
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/wizard_f.glb/2/witch_hair
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/chef_m.glb/0/tripo_mat_b3501fb2
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/chef_m.glb/1/chef_extra
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/smith_m.glb/0/tripo_mat_f77455a3
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}
+
+models/smith_m.glb/1/smith_extra
+{
+	cull disable
+	program tremor_foliage#MATTE#ORM#VC#IOR=1.00#NOOCCLUDE
+	{
+		map $diffuse
+	}
+	fte_basefactor 1 1 1 1
+	fte_specularfactor 1 1 0 1
+	fte_fullbrightfactor 0 0 0 1
+
+	bemode rtlight
+	{
+		program tremor_foliage_rtlight#MATTE#ORM
+		{
+			map $diffuse
+			blendfunc add
+		}
+		fte_basefactor 1 1 1 1
+		fte_specularfactor 1 1 0 1
+		fte_fullbrightfactor 0 0 0 1
+	}
+}

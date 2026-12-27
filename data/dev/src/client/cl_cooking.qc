@@ -73,7 +73,7 @@ void() User_CookingScreen =
 	if (known_count == 0)
 	{
 		sui_text([UI(8), UI(38)], MENU_TEXT_SMALL, "No recipe cards carried.", MENU_TEXT_2, 1, 0);
-		sui_text([UI(8), UI(58)], MENU_TEXT_SMALL, "Buy recipe cards from Sarzac", MENU_TEXT_2, 1, 0);
+		sui_text([UI(8), UI(58)], MENU_TEXT_SMALL, "Buy recipe cards from the cooks", MENU_TEXT_2, 1, 0);
 		sui_text([UI(8), UI(72)], MENU_TEXT_SMALL, "or find them in bandit loot.", MENU_TEXT_2, 1, 0);
 	}
 	sui_pop_frame();
@@ -87,7 +87,7 @@ void() User_CookingScreen =
 	if (known_count == 0)
 	{
 		sui_text([UI(12), UI(12)], MENU_TEXT_LARGE, "No recipes learned", MENU_TEXT_1, 1, 0);
-		sui_text([UI(12), UI(50)], MENU_TEXT_SMALL, "Buy recipe cards from Sarzac", MENU_TEXT_1, 1, 0);
+		sui_text([UI(12), UI(50)], MENU_TEXT_SMALL, "Buy recipe cards from the cooks", MENU_TEXT_1, 1, 0);
 		sui_text([UI(12), UI(68)], MENU_TEXT_SMALL, "or find them in bandit loot.", MENU_TEXT_1, 1, 0);
 		sui_text([UI(12), UI(98)], MENU_TEXT_SMALL, "Recipe cards in your inventory", MENU_TEXT_2, 1, 0);
 		sui_text([UI(12), UI(114)], MENU_TEXT_SMALL, "appear in the list on the left.", MENU_TEXT_2, 1, 0);

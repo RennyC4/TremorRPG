@@ -383,3 +383,22 @@ models/shrub_dry.glb/0/shrub_dry
 		}
 	}
 }
+
+// spider webs in the dungeons
+{tr_web
+{
+	cull disable
+	surfaceparm noshadows
+	program defaultwall#MASK=0.666#MASKLT
+	{
+		map $diffuse
+	}
+	bemode rtlight
+	{
+		program tremor_plant_rtlight#ALPHATEST=>=0.666
+		{
+			map $diffuse
+			blendfunc add
+		}
+	}
+}

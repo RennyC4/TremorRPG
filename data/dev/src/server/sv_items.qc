@@ -175,6 +175,21 @@ void(string itemname, float id) Player_EquipItem =
 			return;
 		}
 
+		// Two-handed: whatever is in the other hand goes back to the bags first
+		if (Is_Maul(itemname))
+		{
+			if (self.off_hand != "Empty" && self.off_hand != "")
+			{
+				if (!Equip_ReturnOld(self.off_hand, "Empty")) // says "Inventory full!" itself
+					return;
+				sprint(self, PRINT_HIGH, sprintf("A maul takes both hands: %s put away\n", self.off_hand));
+				self.off_hand = "Empty";
+				self.blockvalue = 0;
+				self.projectile_power_min = 0;
+				self.projectile_power_max = 0;
+			}
+		}
+
 		string lname = string_tolower(itemname);
 		string lname2 = string_tolower(self.main_hand);
 
@@ -249,6 +264,13 @@ void(string itemname, float id) Player_EquipItem =
 		{
 			sprint(self, PRINT_HIGH, "Level requirement has not been met\n");
 			return;
+		}
+
+		if (Is_Maul(self.main_hand)) // both hands are on it: the maul goes back to the bags
+		{
+			Player_UnequipMainhand(TRUE);
+			if (Is_Maul(self.main_hand))
+				return; // no room for it
 		}
 
 		RemoveFromInventory(self, itemname, 1);
@@ -508,7 +530,7 @@ void(float id, string itemname) Player_UseItem =
 {
 	// Fish/food: shared 1s cooldown, no eating while fishing or casting.
 	// (Small Fish was instant unthrottled +5HP/+5stam, macro-eatable.)
-	if (id == 4 || id == 5 || id == 6)
+	if (id >= 4) // every fish and dish (7-9 were missing here: trout, pike and bass dishes skipped these checks)
 	{
 		if (self.consumable_finished > time)
 			return;
@@ -667,6 +689,8 @@ void(float id, string itemname) Player_UseItem =
 		Food_Eat(itemname, FOOD_PIKE_STEW);
 	else if (id == 9)
 		Food_Eat(itemname, FOOD_BASS_FEAST);
+	else if (id == 10)
+		Food_Eat(itemname, FOOD_SKYHALL);
 	else
 		print("Player_UseItem: Item use ID not found\n");
 };

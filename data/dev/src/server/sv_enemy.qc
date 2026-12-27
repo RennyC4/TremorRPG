@@ -496,4 +496,6 @@ void() set_monster =
 	
 	self.SendEntity = Monster_SendEntity;
 	NPC_CommitState(self);
+	if (self.summoned != "")
+		Summon_LieDown(); // until its boss calls (sv_dungeon.qc)
 };

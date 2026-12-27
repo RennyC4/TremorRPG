@@ -15826,3 +15826,88 @@ model "models/prop_anvil.glb"
 origin "-132 -2112 2617"
 angles "0 90 0"
 }
+// Blacksmiths and cooks (2026-12-27), inside the props of dev/tools/maps/trades.py
+{
+classname "set_npc"
+model "models/smith_m.glb"
+netname "Bram"
+type "4"
+origin "-1574 -1516 90"
+angles "0 270 0"
+}
+{
+classname "set_npc"
+model "models/smith_m.glb"
+netname "Tariq"
+type "4"
+origin "-17052 -10045 101"
+angles "0 90 0"
+}
+{
+classname "set_npc"
+model "models/smith_m.glb"
+netname "Torvald"
+type "4"
+origin "15853 14340 261"
+angles "0 90 0"
+}
+{
+classname "set_npc"
+model "models/smith_m.glb"
+netname "Aurelio"
+type "4"
+origin "-225 -1796 2629"
+angles "0 0 0"
+}
+{
+classname "set_npc"
+model "models/chef_m.glb"
+netname "Odo"
+type "0"
+origin "-2690 -2696 328"
+angles "0 0 0"
+}
+{
+classname "set_npc"
+model "models/chef_m.glb"
+netname "Zahra"
+type "0"
+origin "-18015 -10967 101"
+angles "0 0 0"
+}
+{
+classname "set_npc"
+model "models/chef_m.glb"
+netname "Ragna"
+type "0"
+origin "15545 13812 261"
+angles "0 180 0"
+}
+{
+classname "set_npc"
+model "models/chef_m.glb"
+netname "Celeste"
+type "0"
+origin "261 -1787 2629"
+angles "0 180 0"
+}
+
+// signs to the dungeons 2026-12-27 (dev/tools/terrain/dungeon_signs.py)
+{
+"classname" "misc_model"
+"model" "models/sign_crypt_n.glb"
+"origin" "15890 -1960 86"
+"angles" "0 0 0"
+}
+{
+"classname" "misc_model"
+"model" "models/sign_crypt_w.glb"
+"origin" "16160 -5900 264"
+"angles" "0 0 0"
+}
+{
+"classname" "misc_model"
+"model" "models/sign_tomb.glb"
+"origin" "-18760 -10010 35"
+"angles" "0 0 0"
+}

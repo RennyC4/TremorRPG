@@ -6,9 +6,15 @@
 .float bobber_in_water;
 .float spawn_time;
 .float fishing_hint_next; // player: next time the "only junk bites here" note may show
-.entity fishing_bobber; // player: the bobber of the current cast, cleared when fishing is cancelled
 
 void() fishing_node_respawn;
+
+void(entity e, float duration) Fishing_Lock =
+{
+	e.fishcast_finished = time + duration;
+	e.melee_finished = time + duration;
+	e.lockview_finished = time + duration;
+};
 
 void(entity e) Fishing_ForceOff =
 {
@@ -18,6 +24,23 @@ void(entity e) Fishing_ForceOff =
 	e.lockview_finished = time;
 	e.anistate = ANISTATE_NONE;
 	e.fishing_bobber = world; // a bobber still out (e.g. fishing cancelled by taking damage) no longer counts
+};
+
+// The player stops fishing: moving, jumping, or attacking while the line is out (Fishing_ReelInput, cl_player.qc)
+void() CSEv_FishingReel =
+{
+	entity b;
+
+	if (self.classname != "player" || !self.loggedin)
+		return;
+	if (self.fishcast_finished <= time && self.fishing_finished <= time && self.anistate != ANISTATE_FISHCAST && self.anistate != ANISTATE_FISHIDLE)
+		return;
+	b = self.fishing_bobber;
+	Fishing_ForceOff(self);
+	self.melee_finished = time + 0.35; // the press that reels in doesn't cast again
+	if (b)
+		remove(b);
+	EventLog(self, "^4Fishing:^7 You reel in your line");
 };
 
 //
@@ -401,6 +424,8 @@ void() DoJob_Fishing_Bobber =
 
 			self.owner.anistate = ANISTATE_FISHIDLE;
 			self.owner.fishing_finished = time + delay;
+			Fishing_Lock(self.owner, delay + 1);
+			self.owner.lockview_finished = time; // free to look around while waiting
 
 			self.think = Fishing_Bobber_SearchNode;
 			self.nextthink = time + delay;
@@ -447,7 +472,8 @@ void() DoJob_Fishing =
 
 	sound(self, CHAN_WEAPON, "fishcast.wav", 1, ATTN_NORM);
 
-	string eventlog_print = (strcat("^4Fishing:^2 Line cast ..."));
+	Fishing_Lock(self, FISH_FLIGHT_MAX);
+	string eventlog_print = (strcat("^4Fishing:^2 Line cast ... ^8(move to reel in)"));
 	EventLog(self, eventlog_print);
 
 	makevectors(self.angles);

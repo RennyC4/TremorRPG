@@ -248,7 +248,76 @@ def skeleton_captain(d):
     m.put(ring((0,.985,-.01),(.145,.115),.05,.1,18),'leather','Hips'); m.put(prism((0,1.01,.105),(0,0,1),.02,.03,.03,6,.2),'gold','Hips')
     for x in (-.09,0,.09): m.put(curve([(x,.99,.105),(x*1.1,.85,.13),(x*1.15,.72,.14)],[.036,.042,.03],6,.2),'leather','Hips')
     return m
+# ---- the dungeons (2026-12-27)
+def bone_(m,seed,a,b,c):
+    """another colour of bone"""
+    g=m.g; n=noise(512,512,10,seed); im=luma(n*.8+.1,a,b,c); t=g.texture(Image.fromarray((np.clip(im,0,1)*255).astype('u1')),'bone'); pb=g.j['materials'][0]['pbrMetallicRoughness']; pb['baseColorTexture']={'index':t}; pb['baseColorFactor']=[1,1,1,1]
+def box_(m,b):
+    pr=m.g.j['meshes'][0]['primitives'][0]['attributes']; v=m.g.get(pr['POSITION']); jo=m.g.get(pr['JOINTS_0']); w=m.g.get(pr['WEIGHTS_0']); q=v[(w*(jo==m.names.index(b))).sum(1)>.6]; return q.min(0),q.max(0)
+def head_(m): lo,hi=box_(m,'Head'); return (lo+hi)/2,(hi-lo)/2
+def eyes_(m,sw):
+    c,r=head_(m)
+    for x in (-.024,.024): m.put(ball((x,c[1]-r[1]*.02,c[2]+r[2]*.72),(.013,.012,.012),2),sw,'Head')
+def robe(m,sw,x0=.15,low=.12,n=16,w=.05,open_=0):
+    """a long robe from the belt down, hung on the hips"""
+    for k in range(n):
+        a=2*np.pi*(k+.5)/n
+        if open_ and abs(np.sin(a/2-np.pi/4))<open_: continue
+        d=np.array([np.cos(a),0,np.sin(a)*.85]); m.put(curve([(0,1.02,0)+d*x0*.92,(0,.72,0)+d*x0*1.25,(0,.40,0)+d*x0*1.55,(0,low+m.R.rand()*.07,0)+d*x0*1.75],[w,w*1.2,w*1.35,w*.5],5,.3),sw,'Hips')
+def chest_(m,sw,trim):
+    lo,hi=box_(m,'Spine2'); z=hi[2]; v,f=ico(3); k=v.copy(); k[:,2]=np.maximum(k[:,2],-.85); m.put((k*[.178,.17,.115]+[0,1.28,z-.095],f),sw,'Spine2'); m.put(ring((0,1.43,z-.10),(.105,.085),.03,.18,16),trim,'Spine2'); m.put(ring((0,.985,-.01),(.155,.125),.05,.1,18),trim,'Hips'); return z
+def pads(m,sw,trim,r=(.105,.085,.11)):
+    lo,hi=box_(m,'LeftArm'); X=max(lo[0]+.02,.15)+.02; z=(lo[2]+hi[2])/2; m.put(dome((X,hi[1]-.01,z),r,-.15),sw,'LeftArm','RightArm'); m.put(ring((X,hi[1]-.032,z),(r[0]*1.06,r[2]*1.06),.018,.1,16),trim,'LeftArm','RightArm')
+def skeleton_crypt(d):
+    m=M(d+'/skeleton_m.glb',21); bone_(m,71,(22,28,22),(92,104,80),(176,182,150)); c,r=head_(m)
+    m.put(dome((c[0],c[1]+r[1]*.16,c[2]-.004),(r[0]*1.24,r[1]*.95,r[2]*1.17),.05),'iron','Head'); m.put(prism((0,c[1]+r[1]*.2,c[2]+r[2]*1.18),(0,-1,.05),.07,.012,.009,4,.4),'iron','Head'); eyes_(m,'teal')
+    pads(m,'iron','leather',(.09,.07,.10)); m.put(ring((0,.985,-.01),(.145,.115),.045,.1,18),'leather','Hips')
+    for k in range(13): a=m.R.uniform(0,6.28); m.put(strand((np.cos(a)*.145,.99,np.sin(a)*.12),m.R.uniform(.25,.5),.024,m.R),'moss' if k%3 else 'cloth','Hips')
+    for k in range(6): m.put(strand((m.R.uniform(-.13,.13),1.42,m.R.choice([-.10,.05])),m.R.uniform(.15,.4),.016,m.R),'moss','Spine2')
+    return m
+def skeleton_sister(d):
+    m=M(d+'/skeleton_m.glb',22); bone_(m,72,(60,64,70),(170,176,180),(236,240,238)); c,r=head_(m); robe(m,'stone',.14,.10); chest_(m,'stone','gold')
+    m.put(dome((c[0],c[1]+r[1]*.10,c[2]-.012),(r[0]*1.36,r[1]*1.12,r[2]*1.22),.02),'white','Head'); m.put(ring((c[0],c[1]+r[1]*.12,c[2]-.008),(r[0]*1.40,r[2]*1.28),.02,.1,18),'gold','Head')
+    for a in np.linspace(.75,5.53,13): x,z=np.sin(a)*r[0]*1.30,np.cos(a)*r[2]*1.16; m.put(curve([(x,c[1]+.02,c[2]+z),(x*1.35,c[1]-.16,c[2]+z*1.35-.02),(x*1.5,c[1]-.40,c[2]+z*1.5-.05),(x*1.5,c[1]-.60-m.R.rand()*.06,c[2]+z*1.55-.06)],[.034,.042,.044,.014],5,.3),'white','Head' if 0 else 'Spine2' if abs(x)<0 else 'Head')
+    eyes_(m,'teal'); m.put(curve([(-.10,1.42,.07),(-.05,1.25,.135),(0,1.16,.15),(.05,1.25,.135),(.10,1.42,.07)],[.008]*5,5),'gold','Spine2'); m.put(prism((0,1.16,.155),(0,-1,.1),.07,.020,.010,4,.8),'gold','Spine2'); return m
+def skeleton_abbot(d):
+    m=M(d+'/skeleton_m.glb',23); bone_(m,73,(18,26,26),(70,92,86),(160,180,160)); c,r=head_(m); robe(m,'cloth',.17,.08,18,.056); z=chest_(m,'cloth','gold'); pads(m,'cloth','gold',(.125,.10,.13))
+    for s_ in (1,-1): v,f=prism((0,c[1]+r[1]*.35,c[2]+s_*.018),(0,1,s_*-.02),.27,r[0]*1.35,.030,6,.18); m.put((v,f),'white','Head')
+    m.put(ring((c[0],c[1]+r[1]*.30,c[2]-.004),(r[0]*1.32,r[2]*1.24),.045,.12,20),'gold','Head'); m.put(prism((0,c[1]+r[1]*.6,c[2]+.058),(0,1,-.12),.15,.012,.008,4,.8),'gold','Head'); m.put(prism((-.0,c[1]+r[1]*1.35,c[2]+.052),(1,0,0),.05,.010,.008,4,.8),'gold','Head','Head')
+    eyes_(m,'teal'); 
+    for x in (-.055,.055): m.put(curve([(x,1.44,z+.0),(x*1.1,1.2,z+.04),(x*1.15,.98,.16),(x*1.3,.62,.23),(x*1.4,.36,.27)],[.028]*4+[.024],4,.25),'white','Hips' if 0 else 'Spine1')
+    for x in (-.15,-.05,.05,.15): m.put(curve([(x,1.44,-.13),(x*1.2,1.1,-.20),(x*1.35,.7,-.25),(x*1.5,.22+m.R.rand()*.06,-.30)],[.065,.085,.095,.03],6,.16),'moss' if abs(x)>.1 else 'cloth','cape')
+    return m
+def nemes(m,a,b,scale=1.):
+    """striped royal head cloth"""
+    c,r=head_(m); m.put(dome((c[0],c[1]+r[1]*.12,c[2]-.012),(r[0]*1.36*scale,r[1]*1.04,r[2]*1.22),.03),a,'Head'); m.put(ring((c[0],c[1]+r[1]*.14,c[2]-.008),(r[0]*1.40*scale,r[2]*1.28),.026,.1,18),b,'Head')
+    for s_ in (1,-1):
+        for k in range(5): y=c[1]-.01-k*.042; m.put(prism((s_*(r[0]*1.25+k*.007),y,c[2]-.03+k*.008),(s_*.18,-1,.12),.040,.036,.030+k*.004,6,.95),a if k%2 else b,'Head')
+    m.put(prism((0,c[1]+r[1]*.3,c[2]+r[2]*1.22),(0,1,.4),.06,.012,.016,5,.4),b,'Head')
+def skeleton_tomb(d):
+    m=M(d+'/skeleton_m.glb',24); bone_(m,74,(66,40,18),(190,146,86),(244,214,150)); nemes(m,'cloth','gold'); eyes_(m,'ember'); lo,hi=box_(m,'Spine2'); z=hi[2]
+    for k,(q,sw) in enumerate(((.115,'gold'),(.145,'teal'),(.175,'gold'))): m.put(ring((0,1.44-k*.030,z-.105),(q,q*.80),.028,.16,20),sw,'Spine2')
+    m.put(ring((0,.985,-.01),(.148,.118),.05,.1,18),'gold','Hips')
+    for x in (-.05,0,.05): m.put(curve([(x,.99,.108),(x*1.2,.80,.135),(x*1.3,.56,.14)],[.030,.036,.022],6,.2),'white' if x else 'gold','Hips')
+    for k in range(9): a=np.pi*(.95+k*.14); m.put(curve([(np.cos(a)*.14,.99,np.sin(a)*.115),(np.cos(a)*.17,.8,np.sin(a)*.14),(np.cos(a)*.19,.62,np.sin(a)*.16)],[.034,.040,.018],5,.25),'white','Hips')
+    return m
+def zombie_tomb(d):
+    m=M(d+'/zombie_m.glb',25)
+    def f(i,l,h,S):
+        n=noise(S,S,14,81); y=np.linspace(0,1,S)[:,None]; x=np.linspace(0,1,S)[None]; q=((y*30+np.sin(x*17)*.35+n*1.3)%1); w=luma(.45+l*.5+(n-.5)*.35,(70,50,30),(182,152,106),(236,216,176)); return w*(1-.55*np.clip(1-np.abs(q-.5)*0-np.minimum(q,1-q)*9,0,1))[...,None]
+    m.tex(f)
+    for b,p,l_ in (('Head',(.05,1.62,-.10),.35),('Head',(-.06,1.58,-.09),.28),('LeftForeArm',None,.3),('RightForeArm',None,.34),('LeftArm',None,.25),('Spine1',(.12,1.15,.1),.4),('Hips',(-.13,.98,.08),.45),('Hips',(.12,.98,-.1),.4),('Hips',(.02,.98,.13),.35)): m.put(strand(m.J[b] if p is None else p,l_,.013,m.R,.5),'white',b)
+    m.put(ring((0,.985,.0),(.165,.135),.05,.1,18),'gold','Hips'); return m
+def skeleton_king(d):
+    m=M(d+'/skeleton_m.glb',26); bone_(m,75,(8,7,10),(46,40,44),(120,104,92)); nemes(m,'gold','ember',1.06); eyes_(m,'ember'); c,r=head_(m); z=chest_(m,'gold','ember'); pads(m,'gold','ember',(.135,.105,.14)); robe(m,'cloth',.15,.30,14,.05)
+    m.put(ring((0,c[1]+r[1]*.55,c[2]-.01),(r[0]*1.2,r[2]*1.12),.05,.12,18,.05),'gold','Head')
+    a=np.linspace(0,2*np.pi,25)[:-1]; o=np.array([0,c[1]+r[1]*1.0+.17,c[2]-.02]); m.put(curve([o+[np.cos(t)*.105,np.sin(t)*.105,0] for t in np.r_[a,a[0]]],[.013]*25,6),'gold','Head'); v,f=ball(o,(.090,.090,.012),3); m.put((v,f),'dark' if 'dark' in NAMES else 'iron','Head')
+    for k in range(12): t=k*np.pi/6; q=np.array([np.cos(t),np.sin(t),0]); m.put(prism(o+q*.112,q,.055 if k%2 else .085,.014,.009,4,.2),'gold','Head')
+    for s_ in (1,-1): m.put(prism((s_*.02,c[1]+r[1]*.9,c[2]-.02),(s_*.25,1,0),.09,.012,.012,5,.7),'gold','Head')
+    for x in (-.16,-.055,.055,.16): m.put(curve([(x,1.44,-.13),(x*1.25,1.1,-.20),(x*1.4,.7,-.26),(x*1.55,.16+m.R.rand()*.08,-.30)],[.070,.090,.100,.03],6,.16),'cloth','cape')
+    return m
 ALL=[('bandit_leader_m',bandit_leader),('raider_m',raider),('marauder_m',marauder),('goblin_highland_m',goblin_highland),('goblin_frost_m',goblin_frost),('goblin_mire_m',goblin_mire),('goblin_king_m',goblin_king),('warden_m',warden),('wolf_highland',wolf_highland),('spider_reach',spider_reach),('zombie_drowned_m',zombie_drowned),('skeleton_captain_m',skeleton_captain)]
+ALL+=[('skeleton_crypt_m',skeleton_crypt),('skeleton_sister_m',skeleton_sister),('skeleton_abbot_m',skeleton_abbot),('skeleton_tomb_m',skeleton_tomb),('zombie_tomb_m',zombie_tomb),('skeleton_king_m',skeleton_king)]
 if __name__=='__main__':
     d=sys.argv[1]; only=sys.argv[3].split(',') if len(sys.argv)>3 else None; L=[(n,f(d).save(f'{d}/{n}.glb',n)) for n,f in ALL if not only or n in only]
     if len(sys.argv)>2:

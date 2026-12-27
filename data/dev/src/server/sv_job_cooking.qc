@@ -72,6 +72,7 @@ void(entity p, float recipe) Cooking_Craft =
 	RemoveFromInventory(p, Cooking_Ingredient(recipe), fish);
 	AddToInventory(p, Food_Name(recipe), 1); // fits: checked above
 	Cooking_GrantSkill(p, recipe);
+	Quest_Event(p, "cook", strtolower(Food_Name(recipe)), 1); // cooked by yourself: buying the dish at a restaurant doesn't count
 	EventLog(p, sprintf("^5Cooking:^2 %s prepared", Food_Name(recipe)));
 };
 

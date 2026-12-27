@@ -235,22 +235,36 @@ void() CSQC_Precache =
 	precache_model("models/sword_steel.glb");
 	precache_model("models/sword_mithril.glb");
 	precache_model("models/sword_sunstone.glb");
+	precache_model("models/sword_drowned.glb");
+	precache_model("models/sword_sunless.glb");
 	precache_model("models/sword_aether.glb");
 	precache_model("models/dagger_iron.glb");
 	precache_model("models/dagger_steel.glb");
 	precache_model("models/dagger_mithril.glb");
 	precache_model("models/dagger_sunstone.glb");
+	precache_model("models/dagger_drowned.glb");
+	precache_model("models/dagger_sunless.glb");
 	precache_model("models/dagger_aether.glb");
 	precache_model("models/shield_iron.glb");
 	precache_model("models/shield_steel.glb");
 	precache_model("models/shield_mithril.glb");
 	precache_model("models/shield_sunstone.glb");
+	precache_model("models/shield_drowned.glb");
+	precache_model("models/shield_sunless.glb");
 	precache_model("models/shield_aether.glb");
 	precache_model("models/bow_mithril.glb");
 	precache_model("models/bow_sunstone.glb");
 	precache_model("models/bow_aether.glb");
 	precache_model("models/sword1.glb");
 	precache_model("models/dagger0.glb");
+	Whip_Precache();
+	precache_model("models/maul0.glb");
+	precache_model("models/maul_iron.glb");
+	precache_model("models/maul_steel.glb");
+	precache_model("models/maul_mithril.glb");
+	precache_model("models/maul_sunstone.glb");
+	precache_model("models/maul_drowned.glb");
+	precache_model("models/maul_sunless.glb");
 	precache_model("models/armor_iron.glb");
 	precache_model("models/armor_iron_f.glb");
 	precache_model("models/armor_steel.glb");
@@ -320,6 +334,7 @@ void() CSQC_Precache =
 	precache_model("models/eyelids2_m.glb"); // blink, closed, male rig
 	precache_model("models/eyelids1_f.glb"); // and the female rig's
 	precache_model("models/eyelids2_f.glb");
+	Hair_Precache(); // hair styles (cl_customdefs.qc)
 	precache_model("models/arrow2.glb");
 	precache_model("models/arrow.glb"); // arrows in flight are CSQC entities now (ENT_ARROW)
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
@@ -423,6 +438,11 @@ void() CSQC_Ent_Remove =
 		self.eyelid_vfx.skeletonindex = 0; // the wearer's skeleton, not the eyelids'
 		remove(self.eyelid_vfx);
 	}
+	if (self.hair_vfx)
+	{
+		self.hair_vfx.skeletonindex = 0; // the wearer's skeleton, not the hair's
+		remove(self.hair_vfx);
+	}
 	if (self.upper_ent) // players' upper body animation state (cl_anim.qc)
 		remove(self.upper_ent);
 	if (self.upper_skel) // and its skeleton object
@@ -458,6 +478,32 @@ void() DefaultBinds_Migrate =
 			if (keyname != "")
 				localcmd(sprintf("unbind %s\n", keyname));
 		}
+	}
+
+	// The first controller layout had sneak on L3 (left stick click). Configs saved with it kept that over the new default,
+	// so those players had no sprint. Once only: whoever binds sneak there again afterwards keeps it
+	if (!cvar("tremor_pad_l3_set"))
+	{
+		if (getkeybind(K_GP_LTHUMB) == "toggle_crouch")
+			localcmd("bindlevel gp_lthumb 30 \"+sprint\"\n");
+		localcmd("seta tremor_pad_l3_set 1\n");
+		cvar_set("tremor_pad_l3_set", "1");
+	}
+
+	// Block moved from B to LB (2026-12-27), so the left hand blocks and the right hand attacks. Saved binds win over the
+	// new defaults, so move them once - only for players who still have all three where they used to be
+	if (!cvar("tremor_pad_block_set"))
+	{
+		if (getkeybind(K_GP_B) == "+button4")
+		{
+			if (getkeybind(K_GP_LSHOULDER) == "target")
+			{
+				if (getkeybind(K_GP_RSHOULDER) == "targetcycle")
+					localcmd("bindlevel gp_lshoulder 30 \"+button4\"; bindlevel gp_rshoulder 30 \"target\"; bindlevel gp_b 30 \"targetcycle\"\n");
+			}
+		}
+		localcmd("seta tremor_pad_block_set 1\n");
+		cvar_set("tremor_pad_block_set", "1");
 	}
 };
 
@@ -810,9 +856,12 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)
+	Smoke_Update(getproperty(VF_ORIGIN)); // chimney smoke in the towns (cl_smoke.qc)
 	Townfolk_Update(); // ambient CSQC-local townspeople near Elderfen town (cl_townfolk.qc)
 	TF_Pigeons(); TF_React(); TF_Dogs(); TF_AnimalSounds(); // town life extras (cl_townfolk.qc)
 	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
+	Whip_Draw(); // (cl_whip.qc)
+	Maul_Update(); // (cl_maul.qc)
 	renderscene(); // does what you think it does
 	if (minimap_listener)
 		Minimap_RestoreListener(); // the tremor_minimap rendered first this frame and took the sound listener (cl_hud.qc)
@@ -1407,6 +1456,9 @@ void() CSQC_Parse_Event =
 		Social_FoodBuffUpdate(food_type_in, food_secs_in);
 	}
 
+	if (event == CSQC_AURAS)
+		Auras_Read();
+
 	// inventory update: full list (mode 0) or only the changed slots (mode 1, sv_inventory.qc).
 	// The delta arrives on the reliable channel, in order, so the local list stays in sync.
 	if (event == CSQC_INVENTORY)
@@ -1686,6 +1738,7 @@ void() CSQC_Parse_Event =
 			appearance_skin = localplayer.skintone;
 			appearance_hair = localplayer.haircolor;
 			appearance_eyes = localplayer.eyecolor;
+			appearance_style = localplayer.hairstyle;
 		}
 		barber_seen = time;
 	}
@@ -2124,6 +2177,7 @@ void(float flIsNew) CSQC_Ent_Update =
             self.skintone = readbyte();
             self.haircolor = readbyte();
             self.eyecolor = readbyte();
+            self.hairstyle = readbyte();
             self.afk = readbyte();
         }
 

@@ -1,4 +1,4 @@
-13
+14
 Spell - Thorn
 100
 Spell - Light Heal
@@ -9,19 +9,21 @@ Spell - Fireball
 1000
 Mana Potion
 30
-Recipe - Grilled Fish
-75
-Recipe - Fish Stew
-125
 Spell - Light's Grace
 750
-Recipe - Grilled Trout
-150
-Recipe - Mire Pike Stew
-300
-Recipe - Sunken Bass Feast
-600
 Clarity Amulet
 960
 Ward Ring
 1500
+Spell - Aura of Might
+900
+Spell - Aura of Life
+900
+Spell - Aura of Wisdom
+1800
+Spell - Aura of Stone
+2700
+Spell - Aura of Kings
+7500
+Spell - Aegis of Dawn
+4500

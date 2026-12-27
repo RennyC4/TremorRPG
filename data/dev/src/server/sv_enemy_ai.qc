@@ -84,6 +84,16 @@ string(entity e) Monster_VoiceSet =
 	if (id == "highland_wolf") return "highland_wolf_";
 	if (id == "mire_spider") return "spider_";
 	if (id == "reach_spider") return "reach_spider_";
+	// dungeons (dev/tools/maps/dungeons.py)
+	if (id == "crypt_zombie") return "drowned_zombie_";
+	if (id == "crypt_skeleton" || id == "tomb_skeleton") return "skeleton_";
+	if (id == "crypt_spider" || id == "crypt_brood") return "reach_spider_";
+	if (id == "tomb_spider") return "spider_";
+	if (id == "crypt_sister" || id == "tomb_king") return "skeleton_captain_";
+	if (id == "crypt_abbot") return "warden_";
+	if (id == "tomb_raider") return "marauder_";
+	if (id == "tomb_zhara") return "bandit_leader_";
+	if (id == "tomb_zombie" || id == "tomb_embalmer") return "zombie_";
 	return "__none__";
 };
 
@@ -241,6 +251,10 @@ void() monster_death =
 
 	self.think = monster_respawn;
 	self.nextthink = time + self.respawn_finished;
+	if (self.summoned != "")
+		self.nextthink = 0; // gets up again only when its boss calls (sv_dungeon.qc)
+	if (self.summon != "")
+		Summon_Dismiss(self.summon);
     Monster_SendFlags(FALSE);    // delta compare
     NPC_CommitState(self);   // snapshot
 };
@@ -378,7 +392,7 @@ void() monster_ai_attack =
 			self.anistate = ANISTATE_ARCHERY;
 
 		// Hit lands at the same point of the clip the client shows (the clip spans one attack_speed)
-		self.ai_doattack = time + (self.attack_speed * Attack_HitFraction(self.attack_type));
+		self.ai_doattack = time + (self.attack_speed * Weapon_HitFraction(self.main_hand, self.attack_type));
 		self.attack_seq = (self.attack_seq + 1) % 256; // tells clients a new attack started
 
 		self.melee_finished = time + self.attack_speed;
@@ -884,6 +898,12 @@ void(entity leaving) Dungeon_ResetIfEmpty =
 	{
 		if (m.health <= 0)
 			continue; // dead stay dead, respawn timer untouched
+		if (m.summoned != "")
+		{
+			self = m;
+			Summon_LieDown(); // called up by a boss: back to the floor
+			continue;
+		}
 		if (m.deadflag != DEAD_NO)
 			continue;
 
@@ -2165,6 +2185,9 @@ void() monster_ai_think =
 	// monster_death runs on the very next think.
 	if (self.health <= 0 || self.deadflag == DEAD_DEAD)
 		return;
+
+	if (self.summon != "")
+		Boss_Think(); // (sv_dungeon.qc)
 
 	// Watchdog: no combat state may lock a live monster forever, whatever
 	// set it (stale edict fields, interrupted timers, state combos).

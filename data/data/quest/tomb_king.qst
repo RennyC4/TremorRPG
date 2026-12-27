@@ -1,0 +1,21 @@
+id=tomb_king
+name=The King Who Put Out the Sun
+
+description=Looters broke open the Tomb of the Sun King in the dunes west of Dunewatch, and something inside woke up. Zhara leads the looters, the Embalmer tends the dead, and both stand between you and Azhar the Sunless. End all three before he remembers the way out.
+
+giver=Yasmin
+turnin=Yasmin
+
+zone=elderfen
+
+objective=kill,tomb_zhara,1,Defeat Zhara the Looter
+objective=kill,tomb_embalmer,1,Destroy the Embalmer
+objective=kill,tomb_king,1,Defeat Azhar the Sunless
+
+repeatable=0
+level=33
+
+reward_exp=42000
+reward_gold=9500
+reward_item=Sunless Signet
+reward_item_count=1

@@ -356,6 +356,24 @@ float(float scanx, float ui_active, float player_menu, float health) Gamepad_Key
 		return TRUE;
 	}
 
+	if (ui_active && player_menu == MENU_BUYSELL && !SuiKeyboard_IsOpen()) // the shop's own buttons (User_NPCBuySell, cl_npc.qc)
+	{
+		if (scanx == K_GP_LSHOULDER || scanx == K_GP_RSHOULDER || scanx == K_GP_X || scanx == K_GP_Y)
+		{
+			if (scanx == K_GP_X)
+				shop_pad_all = TRUE;
+			else if (scanx == K_GP_Y)
+				shop_pad_talk = TRUE;
+			else
+			{
+				deactivate_mouse_cursor(); // back from the pointer to the rows
+				shop_pad_flip = TRUE;
+			}
+			Gamepad_Eat(scanx);
+			return TRUE;
+		}
+	}
+
 	if (ui_active)
 	{
 		if (scanx == K_GP_LSHOULDER || scanx == K_GP_RSHOULDER)
@@ -756,7 +774,16 @@ void(float player_menu) Gamepad_DrawMenuHints =
 		if (Gamepad_ScreenMenu(i) == player_menu)
 			own = TRUE;
 	}
-	Pad_Hint(K_GP_A, 0, "Select");
+	if (player_menu == MENU_BUYSELL)
+	{
+		Pad_Hint(K_GP_A, 0, (shop_nav && shop_nav_id != "") ? (shop_nav_side ? "Buy" : "Sell") : "Select");
+		if (!shop_nav_side)
+			Pad_Hint(K_GP_X, 0, "Sell all");
+		Pad_Hint(K_GP_LSHOULDER, K_GP_RSHOULDER, "Bags / wares");
+		Pad_Hint(K_GP_Y, 0, "Dialogue");
+	}
+	else
+		Pad_Hint(K_GP_A, 0, "Select");
 	if (player_menu != MENU_LOGIN && player_menu != MENU_CHARSELECT)
 		Pad_Hint(K_GP_B, 0, player_menu ? "Close" : "Cursor off");
 	if (own)

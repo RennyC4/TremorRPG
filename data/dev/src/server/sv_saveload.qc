@@ -1001,6 +1001,7 @@ float sum_helmet_visible;
 float sum_skin; // appearance palette indexes of the character, for the select-screen preview
 float sum_hair;
 float sum_eyes;
+float sum_style;
 string sum_gear[9]; // main, off, armor, helmet, greaves, cape, boots, shoulders, gloves
 
 // Read one character's select-screen summary from its .chr (live, else .bak, verified
@@ -1045,6 +1046,9 @@ void(string charname) Account_LoadCharSummary =
 	sum_skin = ReadSaveFloat("SKIN_TONE", 0);
 	sum_hair = ReadSaveFloat("HAIR_COLOR", 0);
 	sum_eyes = ReadSaveFloat("EYE_COLOR", 0);
+	sum_style = ReadSaveFloat("HAIR_STYLE", HAIRSTYLE_CLASSIC); // characters from before the styles keep their hair
+	if (!Appearance_StyleValid(sum_style))
+		sum_style = HAIRSTYLE_CLASSIC;
 	if (!Appearance_Valid(sum_skin, 0, 0))
 		sum_skin = 0;
 	if (!Appearance_Valid(0, sum_hair, 0))
@@ -1164,6 +1168,7 @@ void(entity p, float selected_slot) Account_SendCharList =
 		WriteByte(MSG_MULTICAST, sum_skin);
 		WriteByte(MSG_MULTICAST, sum_hair);
 		WriteByte(MSG_MULTICAST, sum_eyes);
+		WriteByte(MSG_MULTICAST, sum_style);
 		multicast(p.origin, MULTICAST_ONE_R);
 	}
 };
@@ -1492,7 +1497,7 @@ void(float slot) CSEv_EnterWorld_f =
 // it selected (WoW style; entering the world is a separate EnterWorld). The character
 // is initialised on this entity and written through the normal save path, then the
 // entity is put back into select-screen state — it never spawns.
-void(string charname, string gender_in, float skin_in, float hair_in, float eyes_in) CSEv_CreateCharacter_ssfff =
+void(string charname, string gender_in, float skin_in, float hair_in, float eyes_in, float style_in) CSEv_CreateCharacter_ssffff =
 {
 	float slot;
 	float i;
@@ -1503,7 +1508,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 		return;
 	if (!Account_ActionOk(self))
 		return;
-	if (!Appearance_Valid(skin_in, hair_in, eyes_in)) // a client can send anything: only palette entries (enums.qc)
+	if (!Appearance_Valid(skin_in, hair_in, eyes_in) || !Appearance_StyleValid(style_in)) // a client can send anything: only palette entries (enums.qc)
 	{
 		Account_AuthResult(self, 1, "Invalid appearance");
 		return;
@@ -1679,6 +1684,8 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skill_fishing = 0;
 	self.skill_woodcutting = 0;
 	self.skill_cooking = 0;
+	self.skill_smithing = 0;
+	Aura_Clear(self);
 
 	self.food_buff_type = 0;
 	self.food_damage_bonus = 0;
@@ -1708,6 +1715,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skintone = skin_in; // chosen on the create screen (cl_appearance.qc); validated at the top of this event
 	self.haircolor = hair_in;
 	self.eyecolor = eyes_in;
+	self.hairstyle = style_in;
 
 	self.classname = "player";
 	self.loggedin = TRUE;
@@ -1723,6 +1731,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skintone = 0;
 	self.haircolor = 0;
 	self.eyecolor = 0;
+	self.hairstyle = 0;
 	self.spouse = "";
 	self.guildname = "";
 	self.inv_count = 0;
@@ -2257,6 +2266,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "SKIN_TONE", targ.skintone); // appearance palette indexes (enums.qc); old saves have neither line = natural
 	SaveFloat(f, "HAIR_COLOR", targ.haircolor);
 	SaveFloat(f, "EYE_COLOR", targ.eyecolor);
+	SaveFloat(f, "HAIR_STYLE", targ.hairstyle);
 
 	SaveString(f, "GREAVES", targ.greavesname);
 	SaveFloat(f, "GREAVES_VALUE", targ.greavesvalue);
@@ -2328,6 +2338,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "FISHING", targ.skill_fishing);
 	SaveFloat(f, "WOODCUTTING", targ.skill_woodcutting);
 	SaveFloat(f, "COOKING", targ.skill_cooking);
+	SaveFloat(f, "BLACKSMITHING", targ.skill_smithing);
 
 	// ========================================================
 	// BUFFS
@@ -2344,6 +2355,16 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveSection(f, "FOOD");
 	SaveFloat(f, "FOODTYPE", food_remaining > 0 ? targ.food_buff_type : 0);
 	SaveFloat(f, "FOODREMAIN", food_remaining);
+
+	// Auras (sv_auras.qc): remaining seconds as well, and who cast them
+	float aura_i;
+	for (aura_i = 1; aura_i <= AURAS; aura_i++)
+	{
+		if (targ.aura_end[aura_i] <= time)
+			continue;
+		SaveFloat(f, sprintf("AURA%g", aura_i), targ.aura_end[aura_i] - time);
+		SaveString(f, sprintf("AURABY%g", aura_i), targ.aura_by[aura_i]);
+	}
 
 	// ========================================================
 	// INVENTORY
@@ -2839,6 +2860,11 @@ void() Save_ValidateSpellEquipped =
 		if (!Save_HasLearnedSpell("Spell - Fireball"))
 			eq = "None";
 	}
+	else if (Aura_Find(eq) || eq == AEGIS_NAME)
+	{
+		if (!Save_HasLearnedSpell(strcat("Spell - ", eq)))
+			eq = "None";
+	}
 	else
 		eq = "None";
 
@@ -3017,6 +3043,7 @@ void() Save_ValidatePlayer =
 	self.skill_fishing = Save_Clamp(self.skill_fishing, 0, SAVE_MAX_JOB_SKILL);
 	self.skill_woodcutting = Save_Clamp(self.skill_woodcutting, 0, SAVE_MAX_JOB_SKILL);
 	self.skill_cooking = Save_Clamp(self.skill_cooking, 0, SAVE_MAX_JOB_SKILL);
+	self.skill_smithing = Save_Clamp(self.skill_smithing, 0, SAVE_MAX_JOB_SKILL);
 
 	// Equipment: every combat/armor value must come from the equipped item's file
 	// (sv_items.qc Player_EquipItem). Unknown or wrong-slot items are unequipped.
@@ -3129,6 +3156,10 @@ float(string s) Save_IsKnownSpell =
 	if (s == "Spell - Fireball")
 		return TRUE;
 	if (s == "Spell - Light's Grace")
+		return TRUE;
+	if (s == "Spell - Aegis of Dawn")
+		return TRUE;
+	if (Aura_Find(Hotbar_SpellName(s)))
 		return TRUE;
 	return FALSE;
 };
@@ -3387,6 +3418,10 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	self.skintone = ReadSaveFloat("SKIN_TONE", 0);
 	self.haircolor = ReadSaveFloat("HAIR_COLOR", 0);
 	self.eyecolor = ReadSaveFloat("EYE_COLOR", 0);
+	// Characters saved before the styles existed (2026-12-27) have no line: they keep the hair they always had
+	self.hairstyle = ReadSaveFloat("HAIR_STYLE", HAIRSTYLE_CLASSIC);
+	if (!Appearance_StyleValid(self.hairstyle))
+		self.hairstyle = HAIRSTYLE_CLASSIC;
 	if (!Appearance_Valid(self.skintone, 0, 0)) // hand edited / palette shrunk: fall back per field
 		self.skintone = 0;
 	if (!Appearance_Valid(0, self.haircolor, 0))
@@ -3538,6 +3573,8 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	self.skill_woodcutting =
 		ReadSaveFloat("WOODCUTTING",0);
 
+	self.skill_smithing =
+		ReadSaveFloat("BLACKSMITHING",0);
 	self.skill_cooking =
 		ReadSaveFloat("COOKING",0);
 
@@ -3561,6 +3598,18 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 		self.food_damage_bonus = Food_Bonus(food_saved_type);
 		self.food_buff_finished = time + food_saved_remaining;
 	}
+
+	Aura_Clear(self);
+	float aura_load;
+	for (aura_load = 1; aura_load <= AURAS; aura_load++)
+	{
+		float aura_left = Save_Clamp(ReadSaveFloat(sprintf("AURA%g", aura_load), 0), 0, AURA_TIME_MAX);
+		if (aura_left <= 0)
+			continue;
+		self.aura_end[aura_load] = time + aura_left;
+		self.aura_by[aura_load] = ReadSaveString(sprintf("AURABY%g", aura_load));
+	}
+	Aura_Recount(self);
 
 	// ========================================================
 	// INVENTORY
@@ -3778,7 +3827,13 @@ void(string charname, string gender_in) CSEv_CreateCharacter_ss =
 // Clients from before eye colour (2026-12-26)
 void(string charname, string gender_in, float skin_in, float hair_in) CSEv_CreateCharacter_ssff =
 {
-	CSEv_CreateCharacter_ssfff(charname, gender_in, skin_in, hair_in, 0);
+	CSEv_CreateCharacter_ssffff(charname, gender_in, skin_in, hair_in, 0, HAIRSTYLE_CLASSIC);
+};
+
+// and from before hair styles (2026-12-27)
+void(string charname, string gender_in, float skin_in, float hair_in, float eyes_in) CSEv_CreateCharacter_ssfff =
+{
+	CSEv_CreateCharacter_ssffff(charname, gender_in, skin_in, hair_in, eyes_in, HAIRSTYLE_CLASSIC);
 };
 
 void(string LOGIN_NAME, string LOGIN_TOKEN) CSEv_ResumeCharacterToken_ss =

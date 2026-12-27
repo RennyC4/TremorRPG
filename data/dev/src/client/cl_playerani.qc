@@ -380,7 +380,7 @@ void() OtherPlayer_Anistate =
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Slash"), ANISTATE_SLASH, ANIM_SLASH);
 
 	else if (self.anistate == ANISTATE_STAB)
-		SetOtherPlayerAnim(frameforname(self.modelindex, "Stab"), ANISTATE_STAB, ANIM_SLASH);
+		SetOtherPlayerAnim(frameforname(self.modelindex, Is_Whip(self.main_hand) ? "Slash" : "Stab"), ANISTATE_STAB, ANIM_SLASH);
 
 	else if (self.anistate == ANISTATE_PUNCH)
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Punch"), ANISTATE_PUNCH, ANIM_PUNCH);
@@ -1375,7 +1375,7 @@ void() Player_Animate =
 			}
 			else if (self.attack_type == 2)
 			{
-				self.frame = frameforname(self.modelindex, "Stab");
+				self.frame = frameforname(self.modelindex, Is_Whip(self.main_hand) ? "Slash" : "Stab"); // whips swing
 				self.anim_state = ANIM_STAB;
 			}
 			else if (self.attack_type == 3)
@@ -1403,7 +1403,7 @@ void() Player_Animate =
 		// Only send the hit once the server has started this attack, it would be rejected otherwise
 		if (!self.attack_triggered && Attack_Confirmed())
 		{
-			if (self.frame1time >= duration * Attack_HitFraction(self.attack_type)) // same table the server uses for monsters
+			if (self.frame1time >= duration * Weapon_HitFraction(self.main_hand, self.attack_type)) // same table the server uses for monsters
 			{
 				if (lock_on_active)
 					sendevent("DoAttack_Melee", "v", lockon_angles);

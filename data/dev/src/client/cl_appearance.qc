@@ -1,8 +1,9 @@
-// Skin / hair colour (2026-12-15), eye colour (2026-12-26): the swatch picker, a live preview and the barber window.
+// Skin / hair colour (2026-12-15), eye colour (2026-12-26), hair style (2026-12-27): the swatch picker, a live preview and the barber window.
 //
 // The look is three palette indexes (enums.qc: APPEARANCE_SKINS / _HAIRS / _EYES, index 0 = natural). They reach the
 // shader as .glowmod (Appearance_Glowmod): glsl/tremor_body.glsl recolours the texels that textures/tremor_body_mask_*.png
 // marks as skin (R), hair (G) or iris (B).
+// The hair itself is a model on the bald body (Hair_SkinnedModel, cl_customdefs.qc), picked by HAIRSTYLE_* in enums.qc.
 //   * creation screen: an Appearance tab of the create panel (cl_login.qc) draws the swatches, the shared doll preview shows the
 //     result, and the indexes go out with CreateCharacter;
 //   * later: a barber NPC (map key "type" "3") has a Barber button in its dialogue, which opens this window (MENU_BARBER).
@@ -13,18 +14,39 @@ void(entity e) Anim_Orthonormalize; // cl_anim.qc: undo matrix-lerp axis shrink
 float appearance_skin; // what the picker currently shows (creation screen and barber window)
 float appearance_hair;
 float appearance_eyes;
+float appearance_style; // HAIRSTYLE_*
+float appearance_female; // the gender appearance_style was picked for (creation screen)
+float app_spin; // cltime the preview's full turn started: a new hair style is shown from all sides once
 float barber_price; // gold, from CSQC_BARBER_INFO when the window opens
 float barber_price_seen; // FALSE until that packet arrives: Apply stays disabled (global initializers are const in QuakeC)
 float barber_seen; // time the barber window was last drawn: a gap means it was closed, so it starts from the current look again
 
 // the 3D preview
 entity app_prev;
+entity app_prev_hair;
 float app_prev_female;
+
+void() Hair_Precache =
+{
+	float i, g;
+	string f;
+
+	for (i = 1; i < APPEARANCE_STYLES; i++)
+	{
+		for (g = 0; g < 2; g++)
+		{
+			f = strcat("models/hair_", Appearance_StyleFile(i), g ? "_f" : "_m");
+			precache_model(strcat(f, ".glb"));
+			if (Appearance_StyleHangs(i))
+				precache_model(strcat(f, "_h.glb"));
+		}
+	}
+};
 
 // ------------------------------------------------------------------------------------------------
 // preview: head and shoulders of the body model, slowly turning, with the chosen colours
 // ------------------------------------------------------------------------------------------------
-void(vector pos, vector size, float female, float skin, float hair, float eyes) Appearance_DrawPreview =
+void(vector pos, vector size, float female, float skin, float hair, float eyes, float style) Appearance_DrawPreview =
 {
 	string mdl = "models/player_m.glb";
 	if (female)
@@ -63,7 +85,12 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes) 
 	}
 
 	setorigin(app_prev, '0 0 0');
-	app_prev.angles = [0, 180 + 30 * sin(time * 0.8), 0]; // models face +X, the camera looks along +X from the front: 180 faces it
+	float turn = (cltime - app_spin) / 5;
+	if (turn >= 0 && turn < 1)
+		turn = 360 * turn * turn * (3 - 2 * turn); // once round after a new hair style
+	else
+		turn = 0;
+	app_prev.angles = [0, 180 + 30 * sin(time * 0.8) + turn, 0]; // models face +X, the camera looks along +X from the front: 180 faces it
 	app_prev.glowmod = Appearance_Glowmod(skin, hair, eyes);
 
 	// Camera: measured from the posed skeleton, so it doesn't depend on the model scale. The head bone's height is
@@ -89,8 +116,9 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes) 
 	float zoom = cvar("tremor_appearance_zoom");
 	if (zoom <= 0)
 		zoom = 1;
-	float dist = 0.24 * headz / 0.4434 * zoom;
-	float centrez = headz * (1.035 + cvar("tremor_appearance_lift"));
+	// (a little further back than for the colours alone, so a mohawk and long hair fit)
+	float dist = 0.285 * headz / 0.4434 * zoom;
+	float centrez = headz * (1.02 + cvar("tremor_appearance_lift"));
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	vector sp = pos;
@@ -104,6 +132,19 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes) 
 	setviewprop(VF_AFOV, 25);
 	setviewprop(VF_ORIGIN, [headx - dist, heady, centrez]);
 	addentity(app_prev);
+	string hair_mdl = Hair_SkinnedModel(app_prev.modelindex, style, "");
+	if (hair_mdl != "")
+	{
+		if (!app_prev_hair)
+		{
+			app_prev_hair = spawn();
+			app_prev_hair.drawflags = 7;
+			app_prev_hair.abslight = 500;
+		}
+		app_prev_hair.glowmod = app_prev.glowmod;
+		if (Armor_Pose(app_prev_hair, app_prev, hair_mdl))
+			addentity(app_prev_hair);
+	}
 	renderscene();
 };
 
@@ -111,7 +152,8 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes) 
 // swatches: 12 skin tones, 16 hair colours, 12 eye colours. Edits appearance_skin / appearance_hair / appearance_eyes.
 // pos is inside the current frame (START aligned).
 //   wide:  one row each, for the creation panel: UI(304) x UI(APPEARANCE_SWATCHES_H)
-//   else:  two rows each, for the barber window: UI(184) x UI(201)
+//   else:  two rows each, for the barber window: UI(184) x UI(232)
+// Both have the hair style on top: < name >.
 // ------------------------------------------------------------------------------------------------
 #define APPEARANCE_SWATCHES_H 126
 
@@ -168,6 +210,29 @@ float(vector pos, float kind, float count, float cols, float cur, float sw, floa
 	return cur;
 };
 
+// Hair style: < name >, wraps round. Anything wrong in appearance_style can't be drawn, so it needs no check here.
+void(vector pos, float width, float female, string idpre) Appearance_StyleRow =
+{
+	float bw = UI(24);
+	float bh = UI(20);
+	float step = 0;
+
+	if (my_button(strcat(idpre, "_style_prev"), pos, [bw, bh], "<", ""))
+		step = APPEARANCE_STYLES - 1;
+	if (my_button(strcat(idpre, "_style_next"), [pos_x + width - bw, pos_y], [bw, bh], ">", ""))
+		step = 1;
+	if (step)
+	{
+		appearance_style = (appearance_style + step) % APPEARANCE_STYLES;
+		app_spin = cltime;
+		localsound("menu/menu_next.wav");
+	}
+	sui_fill([pos_x + bw + UI(3), pos_y], [width - 2 * bw - UI(6), bh], MENU_BG_DARK, 0.75, 0);
+	string txt = Appearance_StyleName(appearance_style, female);
+	float w = stringwidth(txt, TRUE, MENU_TEXT_SMALL);
+	sui_text([pos_x + (width - w) * 0.5, pos_y + (bh - MENU_TEXT_SMALL_y) * 0.5], MENU_TEXT_SMALL, txt, MENU_TEXT_MEDIUM, 1, 0);
+};
+
 void(vector pos, float female, string idpre, float wide) Appearance_DrawSwatches =
 {
 	float sw = UI(20);
@@ -180,12 +245,14 @@ void(vector pos, float female, string idpre, float wide) Appearance_DrawSwatches
 	{
 		sw = UI(17);
 		gap = UI(2);
-		step = UI(42);
+		step = UI(34);
 		skincols = APPEARANCE_SKINS;
 		haircols = APPEARANCE_HAIRS;
 	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Appearance_StyleRow(pos, wide ? UI(308) : UI(184), female, idpre);
+	pos_y += wide ? UI(25) : UI(30);
 	appearance_skin = Appearance_SwatchGroup(pos, APP_SKIN, APPEARANCE_SKINS, skincols, appearance_skin, sw, gap, female, strcat(idpre, "_skin"));
 	pos_y += step;
 	appearance_hair = Appearance_SwatchGroup(pos, APP_HAIR, APPEARANCE_HAIRS, haircols, appearance_hair, sw, gap, female, strcat(idpre, "_hair"));
@@ -199,9 +266,21 @@ void(vector pos, float female, string idpre, float wide) Appearance_DrawSwatches
 // ------------------------------------------------------------------------------------------------
 void() Appearance_ResetCreate =
 {
+	appearance_female = FALSE;
+	appearance_style = Appearance_DefaultStyle(FALSE);
 	appearance_skin = 0;
 	appearance_hair = 0;
 	appearance_eyes = 0;
+};
+
+// The other gender was picked: its own starting hair, unless a style was chosen already
+void(float female) Appearance_FollowGender =
+{
+	if (female == appearance_female)
+		return;
+	if (appearance_style == Appearance_DefaultStyle(appearance_female))
+		appearance_style = Appearance_DefaultStyle(female);
+	appearance_female = female;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -216,7 +295,7 @@ void() User_BarberScreen =
 
 	drawfill('0 0', [g_width, g_height], '0 0 0', 0.65);
 
-	vector size = [UI(352), UI(315)];
+	vector size = [UI(352), UI(345)];
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
 	sui_push_frame([0, 0], size);
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
@@ -226,24 +305,24 @@ void() User_BarberScreen =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	vector bpos = [UI(14), UI(48)];
-	vector bsize = [UI(120), UI(196)];
+	vector bsize = [UI(120), UI(226)];
 	sui_fill(bpos, bsize, MENU_BG_DARK, 0.75, 0);
-	Appearance_DrawPreview(bpos, bsize, female, appearance_skin, appearance_hair, appearance_eyes);
+	Appearance_DrawPreview(bpos, bsize, female, appearance_skin, appearance_hair, appearance_eyes, appearance_style);
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	sui_border_box(bpos, bsize, 2, MENU_BORDER, 0.3, 0);
 
 	Appearance_DrawSwatches([UI(148), UI(48)], female, "barber", FALSE);
 
 	// price, your gold
-	float same = (localplayer && appearance_skin == localplayer.skintone && appearance_hair == localplayer.haircolor && appearance_eyes == localplayer.eyecolor);
+	float same = (localplayer && appearance_skin == localplayer.skintone && appearance_hair == localplayer.haircolor && appearance_eyes == localplayer.eyecolor && appearance_style == localplayer.hairstyle);
 	string pricetxt = "A new look is free";
 	if (!barber_price_seen)
 		pricetxt = "Asking the price...";
 	else if (barber_price > 0)
 		pricetxt = strcat("A new look costs ^3", ftos(barber_price), "^7 gold");
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(148), UI(254)], MENU_TEXT_SMALL, pricetxt, MENU_TEXT_MEDIUM, 1, 0);
-	sui_text([UI(148), UI(266)], MENU_TEXT_SMALL, strcat("Your gold: ^3", ftos(gold)), MENU_TEXT_MEDIUM, 1, 0);
+	sui_text([UI(148), UI(284)], MENU_TEXT_SMALL, pricetxt, MENU_TEXT_MEDIUM, 1, 0);
+	sui_text([UI(148), UI(296)], MENU_TEXT_SMALL, strcat("Your gold: ^3", ftos(gold)), MENU_TEXT_MEDIUM, 1, 0);
 
 	// buttons
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
@@ -257,7 +336,7 @@ void() User_BarberScreen =
 	else if (gold < barber_price)
 		applytxt = "Too expensive";
 	if (my_button("barber_apply", [UI(-10), UI(-10)], [UI(100), UI(22)], applytxt, "") && !same && barber_price_seen && gold >= barber_price)
-		sendevent("BarberApply", "fff", appearance_skin, appearance_hair, appearance_eyes);
+		sendevent("BarberApply", "ffff", appearance_skin, appearance_hair, appearance_eyes, appearance_style);
 
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 	if (my_button("barber_close", [UI(-6), UI(6)], [UI(16), UI(16)], "X", ""))

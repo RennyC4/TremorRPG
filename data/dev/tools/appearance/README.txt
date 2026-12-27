@@ -39,3 +39,8 @@ that read as a pale band down the shin. The script removes the facing-dependent 
 Lab, lightness multiplicative) and keeps creases and stitching. Only the embedded texture changes; geometry, weights and
 animations stay bit-identical (checked accessor by accessor). Needs mask_cleanup_v6.py in the same folder (shared
 geometry helpers). body_mask_bake.py gives byte-identical masks before and after.
+
+2026-12-27: the bodies are bald now
+-----------------------------------
+models/player_m.glb and player_f.glb are made by ../hair/bald.py from dev/models/player_*_hair.glb (the old bodies with their
+hair on). The scripts above belong to those: run them there, then bald.py, then ../hair/hair.py (the hair styles).

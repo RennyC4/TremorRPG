@@ -1,0 +1,5 @@
+price=900
+name=Recipe - Skyhall Banquet
+description=^2Recipe - Skyhall Banquet^7
+description=
+description=A recipe card for a Skyhall Banquet at a bonfire.

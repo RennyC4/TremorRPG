@@ -1,0 +1,11 @@
+price=5600
+name=Eye of Azhar
+armor=0
+required_level=40
+description=^2Eye of Azhar^7
+description=It has never once blinked.
+description=
+description=^5+9% Spell Damage^7
+description=^5+4% Less Damage Taken^7
+description=
+description=^6Required Level:^7 40

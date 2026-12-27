@@ -104,6 +104,8 @@ struct
 		"\"classname\" \"set_npc\"\n\"model\" \"models/lumberjack_m.glb\"\n\"netname\" \"Halvar\"\n\"type\" \"2\"\n"},
 	{"NPC barber (type 3)", "set_npc",
 		"\"classname\" \"set_npc\"\n\"model\" \"models/barber_m.glb\"\n\"netname\" \"Barber\"\n\"type\" \"3\"\n"},
+	{"NPC blacksmith (type 4)", "set_npc",
+		"\"classname\" \"set_npc\"\n\"model\" \"models/smith_m.glb\"\n\"netname\" \"Bram\"\n\"type\" \"4\"\n"},
 	{"Monster bandit", "set_monster",
 		"\"classname\" \"set_monster\"\n\"model\" \"models/bandit_m.glb\"\n\"displayname\" \"Bandit\"\n\"monster_id\" \"bandit\"\n\"max_health\" \"19\"\n\"level\" \"2\"\n\"exp\" \"50\"\n\"exp_min\" \"25\"\n\"gold\" \"10\"\n\"gold_min\" \"3\"\n\"attack_power_min\" \"5\"\n\"attack_power_max\" \"10\"\n\"respawn_finished\" \"20\"\n\"speed\" \"25\"\n\"noise\" \"monsters/sight1.wav\"\n\"noise1\" \"monsters/attack1.wav\"\n\"noise2\" \"monsters/pain1.wav\"\n\"noise3\" \"monsters/death1.wav\"\n\"attack_speed\" \"0.8\"\n\"attack_length\" \"55\"\n\"turn_speed\" \"30\"\n\"canbackstab\" \"1\"\n\"gender\" \"Male\"\n\"main_hand\" \"Rusty Dagger\"\n\"attack_type\" \"2\"\n\"dodge_chance\" \"0.35\"\n\"loottable\" \"bandit2\"\n"},
 	{"Monster goblin", "set_monster",

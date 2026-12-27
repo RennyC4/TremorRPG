@@ -721,8 +721,11 @@ void() Draw_NameTag_ChatBubble =
     }
 };
 
+vector tt_anchor; // instead of beside the pointer, for one frame: x, y, 1 = its left edge / 2 = its right edge there
 void() Draw_ToolTip =
 {
+	vector anchor = tt_anchor;
+	tt_anchor = '0 0 0';
 	if (!tt_contents)
 		return;
 
@@ -750,11 +753,17 @@ void() Draw_ToolTip =
 	}
 
 	tt_size[0] = largest_x * 1.7;
-	tt_size[1] = linepos_y + 10;
+	tt_size[1] = linepos_y + 20; // the last line used to hang out of the box
 
 	if (_cursor_position_x > g_width / 1.5)
 	{
 		tt_pos_x = _cursor_position_x - (g_width / 12) - tt_size[0];
+	}
+
+	if (anchor_z)
+	{
+		tt_pos_x = max(0, (anchor_z == 2) ? anchor_x - tt_size[0] : min(anchor_x, g_width - tt_size[0]));
+		tt_pos_y = anchor_y;
 	}
 
 	// keep long tooltips (equip comparison, 2026-12-07) on screen: move up when it would run off the bottom
@@ -1709,7 +1718,7 @@ void() Draw_EventLog =
 	// TEXT POSITION
 	// =============
 	vector tpos = [UI(5), g_height - UI(146)];
-	vector tsize = [UI(228), UI(100)];
+	vector tsize = [size_x - 2 * tpos_x, UI(100)]; // the same margin on the right: it was wider than the box, so a full line ran over the edge
 
 	// ===========
 	// FONT SWITCH
@@ -1980,6 +1989,7 @@ string(float i) SkillName =
 		case 19: return "Fishing";
 		case 20: return "Wood Cutting";
 		case 21: return "Cooking";
+		case 22: return "Blacksmithing";
 	}
 	return "Unknown";
 };
@@ -2012,6 +2022,7 @@ float(float i) SkillValue =
 		case 19: return getstatf(STAT_FISHING);
 		case 20: return getstatf(STAT_WOODCUTTING);
 		case 21: return getstatf(STAT_COOKING);
+		case 22: return getstatf(STAT_SMITHING);
 	}
 	return 0;
 };
@@ -3391,7 +3402,7 @@ void() User_SkillsScreen =
 	vector row = [UI(5), UI(2)];
 
 	float i;
-	float MAX_SKILLS = 22;
+	float MAX_SKILLS = 23;
 
 	for (i = 0; i < MAX_SKILLS; i++)
 	{
@@ -3458,7 +3469,7 @@ void() User_SkillsScreen =
 	{
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 		vector renown_btn_size = [UI(90), UI(16)];
-		vector renown_btn_pos = [(UI(250) - renown_btn_size_x) * 0.5, UI(258)];
+		vector renown_btn_pos = [(UI(250) - renown_btn_size_x) * 0.5, UI(272)];
 		if (level >= RENOWN_MIN_LEVEL && !renown_confirm)
 		{
 			if (my_button("renown", renown_btn_pos, renown_btn_size, "^3Renown", "Start over stronger: level and skills reset, Renown +1"))
@@ -3510,7 +3521,7 @@ void() User_SkillsScreen =
 		sui_text(rpos + [UI(10), UI(10)], MENU_TEXT_MEDIUM * UI_TextScale(), "^1Renown?", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(30)], MENU_TEXT_SMALL * UI_TextScale(), "Level and skills return to 0.", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(42)], MENU_TEXT_SMALL * UI_TextScale(), "Job skills are kept:", MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Woodcutting, Fishing, Cooking)", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Wood, Fishing, Cooking, Smithing)", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(66)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Renown becomes %g.", new_renown), MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(78)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.1 * new_renown), MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(90)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);

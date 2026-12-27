@@ -35,7 +35,7 @@ float(entity who, float effect) Jewel_Bonus =
 {
 	if (who.classname != "player")
 		return 0;
-	return Jewel_Total(who.ring1name, who.ring2name, who.necklacename, effect);
+	return Jewel_Total(who.ring1name, who.ring2name, who.necklacename, effect) + Aura_Bonus(who, effect); // + party auras (sv_auras.qc)
 };
 
 // +N% on the raw damage, rounded up or down at random like Food_ScaleDamage so small bonuses still average out
@@ -99,6 +99,20 @@ float(entity enemy, entity defender) check_block =
     return FALSE;
 };
 
+// Backstabbing is what daggers are for: the skill bonus for piercing weapons, plus DAGGER_BACKSTAB times the dagger's own average hit
+// for players (2026-12-27). Whips pierce too but are no daggers: they get neither.
+#define DAGGER_BACKSTAB 1.5
+float(entity attacker) Dagger_Backstab =
+{
+	float bonus;
+	if (attacker.attack_type != 2 || Is_Whip(attacker.main_hand))
+		return 0;
+	bonus = Skill_DamageBonus(attacker.skill_pierce) * attacker.attack_speed / 1.5;
+	if (attacker.classname == "player")
+		bonus += (attacker.attack_power_min + attacker.attack_power_max) * 0.5 * DAGGER_BACKSTAB;
+	return ceil(bonus);
+};
+
 // Return TRUE only when this attacker is behind the defender.
 float(entity attacker, entity defender) check_backstab =
 {
@@ -158,6 +172,29 @@ float(entity targ, float duration) Combat_ParryStagger =
 		targ.stagger_finished = stun_end;
 	targ.stagger_immune_finished = targ.stagger_finished + 0.5;
 	return TRUE;
+};
+
+// A maul came down on a raised shield (MAUL_*, sh_customdefs.qc). The caller has checked that the target faces the attacker, blocks and
+// didn't parry, and takes half the block value off the damage
+void(entity attacker, entity targ) Maul_BreakGuard =
+{
+	float stun = MAUL_STUN;
+	targ.blocking = FALSE;
+	if (targ.classname == "player")
+	{
+		stun = MAUL_STUN_PLAYER;
+		targ.stamina = max(0, targ.stamina - MAUL_STUN_STAMINA);
+		EventLog(targ, "^1Your guard is broken!");
+	}
+	if (Combat_TryStagger(targ, stun))
+	{
+		targ.anistate = ANISTATE_IMPACT;
+		targ.lockview_finished = time + stun;
+		targ.stagger_immune_finished = targ.stagger_finished + 2.0; // no stunlock, as for the other guard breaks
+	}
+	if (attacker.classname == "player")
+		EventLog(attacker, "^2Guard broken!");
+	sound(targ, CHAN_BODY, "shield2.wav", 1, ATTN_NORM);
 };
 
 // Shield bash cooldown (M-4, 2026-12-08): a bash can only be used once
@@ -331,6 +368,28 @@ void() DoAttack_ShieldBash =
 // sweep sets it) -- so a stale flag from the previous swing can never eat
 // the next swing's opening sweep.
 .float airmelee_connected;
+string() Whip_Sound = // wa-PISH, by what the lash is made of (dev/tools/sounds/make_whips.py)
+{
+	string tier = substring(self.main_hand, 0, 4);
+	float r = floor(random() * 2.99) + 1;
+	if (tier == "Mith")
+		return (r > 1.5) ? "whipi1.wav" : "whipi2.wav";
+	if (tier == "Suns")
+		return (r > 1.5) ? "whipf1.wav" : "whipf2.wav";
+	return sprintf((tier == "Iron" || tier == "Stee") ? "whipc%g.wav" : "whip%g.wav", r);
+};
+
+// The end of the lash is the part that bites: +25% from there, for players
+float(entity targ, float dmg) Whip_TipDamage =
+{
+	vector d = targ.origin - self.origin;
+	d_z = 0;
+	if (self.classname != "player" || !Is_Whip(self.main_hand) || vlen(d) < WHIP_REACH * WHIP_TIP_FROM)
+		return dmg;
+	EventLog(self, "^3Whip crack!");
+	return dmg * WHIP_TIP_BONUS;
+};
+
 void(vector ang) CSEv_DoAttack_Melee_v =
 {
 	float blocked = FALSE;
@@ -396,9 +455,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	}
 	if (self.main_hand == "Fishing Rod")
 	{
-		self.fishcast_finished = time + 9999;
-		self.melee_finished = time + 9999;
-		DoJob_Fishing();
+		DoJob_Fishing(); // sets the locks
 		return;
 	}
 
@@ -504,12 +561,27 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         else if (self.attack_type == 1)
             sound(self, CHAN_WEAPON, "sword1.wav", 1, ATTN_NORM);
         else if (self.attack_type == 2)
-            sound(self, CHAN_WEAPON, "dagger1.wav", 1, ATTN_NORM);
+            sound(self, CHAN_WEAPON, Is_Whip(self.main_hand) ? Whip_Sound() : "dagger1.wav", 1, ATTN_NORM);
         else if (self.attack_type == 3)
             sound(self, CHAN_WEAPON, "club1.wav", 1, ATTN_NORM);
     }
     if (!(self.flags & FL_ONGROUND) || airmelee)
         self.inair_swing_sfx = TRUE; // landing sweep included: one swing, one sound
+
+	// Mauls: the blow lands on the ground, whether or not somebody stood in the way (MAUL_*, sh_customdefs.qc). The cracks, dust and
+	// shaking are drawn by the clients (cl_maul.qc)
+	if (Is_Maul(self.main_hand))
+	{
+		vector slam = v_forward;
+		slam_z = 0;
+		slam = self.origin + '0 0 20' + normalize(slam) * MAUL_AHEAD;
+		if (!airmelee || (self.flags & FL_ONGROUND)) // jumping: once, on landing
+		{
+			sound(self, CHAN_BODY, random() < 0.5 ? "maul1.wav" : "maul2.wav", 1, ATTN_NORM);
+			DoRadiusDamage(self, slam, MAUL_RADIUS, damage, TRUE, FALSE);
+		}
+		return;
+	}
 
 	if (trace_fraction == 1.0) // hit nothing
 	{
@@ -547,6 +619,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 		if (airmelee)
 			self.inair_wall_sfx = TRUE;
 	}
+
+    damage = Whip_TipDamage(trace_ent, damage);
 
     // ===========================
     // RADIUS DAMAGE FOR SLASH
@@ -638,8 +712,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     if (check_backstab(self, targ) && !jump_bonus) // suppressed only when the bonus actually applies; an immunity-withheld jump hit from behind still backstabs
     {
         bs_damage = Skill_DamageBonus(self.skill_backstab);
-        if (self.attack_type == 2)
-            bs_damage += ceil(Skill_DamageBonus(self.skill_pierce) * self.attack_speed / 1.5);
+        bs_damage += Dagger_Backstab(self);
         if (bs_damage < 1)
             bs_damage = 1;
         backstab = TRUE;
@@ -834,6 +907,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 
     if (!self.attack_type)
         sound(targ, CHAN_AUTO, random() < 0.5 ? "punchhit.wav" : "punchhit2.wav", 1, ATTN_NORM);
+    else if (self.attack_type == 2 && Is_Whip(self.main_hand))
+        sound(targ, CHAN_AUTO, "whiphit.wav", 1, ATTN_NORM);
     else if (self.attack_type == 2)
         sound(targ, CHAN_AUTO, random() < 0.5 ? "daggerhit.wav" : "daggerhit2.wav", 1, ATTN_NORM);
     else
@@ -1505,6 +1580,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		if (Marriage_SpouseNear(targ))
 			damage *= 0.98;
 		damage *= 1 - Jewel_Bonus(targ, JEWEL_DEFENSE) / 100;
+		if (!(targ.flags & FL_GODMODE))
+			damage = Aegis_Absorb(targ, damage); // can be 0 from here on: the ward took it all
 	}
 
 	// Sparring (2026-12-09): a hit that would kill your spar partner drops them to 1 HP
@@ -1542,8 +1619,10 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	// Event log lines go out as a byte id + the number, the client builds the text (EVLOG_* in enums.qc)
 
 	// attacker feedback: "You hit for ^2<damage> ^7damage"
-	if (attacker.classname == "player")
+	if (attacker.classname == "player" && damage > 0)
 		EventLogId(attacker, EVLOG_HIT, damage);
+	else if (attacker.classname == "player")
+		EventLog(attacker, "^3Absorbed by a ward");
 
 	// Floating damage numbers (client toggle tremor_damagenumbers):
 	// dealt numbers to the attacker, taken numbers to the victim.
@@ -1573,8 +1652,10 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	}
 
 	// victim feedback: "You've taken ^1<damage> ^7damage"
-	if (targ.classname == "player" && !silent)
+	if (targ.classname == "player" && !silent && damage > 0)
 		EventLogId(targ, EVLOG_TAKEN, damage);
+	if (targ.classname == "player")
+		Aegis_Hurt(targ); // Aegis of Dawn: a ward against the next blows
 
 	// PVP engage
 	if (targ.classname == "player" && attacker.classname == "player")
@@ -1614,7 +1695,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	}
 
 	// cancel Fishing
-	if (targ.fishcast_finished > time || targ.fishing_finished > time)
+	if (targ.fishcast_finished > time || targ.fishing_finished > time || targ.anistate == ANISTATE_FISHCAST || targ.anistate == ANISTATE_FISHIDLE)
 		Fishing_ForceOff(targ);
 
 	// monsters
@@ -1647,7 +1728,7 @@ float(entity e) Monster_IsVenomous =
 {
 	if (!(e.flags & FL_MONSTER))
 		return FALSE;
-	return (e.monster_id == "mire_spider" || e.monster_id == "reach_spider");
+	return (e.monster_id == "mire_spider" || e.monster_id == "reach_spider" || e.monster_id == "crypt_spider" || e.monster_id == "crypt_brood" || e.monster_id == "tomb_spider");
 };
 
 void(entity targ, entity attacker) Poison_TryBite =
@@ -1874,8 +1955,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		if (check_backstab(attacker, targ) && !jump_bonus) // see direct melee: immunity-withheld jump hit can still backstab
 		{
 			bs_damage = Skill_DamageBonus(attacker.skill_backstab);
-			if (attacker.attack_type == 2)
-				bs_damage += ceil(Skill_DamageBonus(attacker.skill_pierce) * attacker.attack_speed / 1.5);
+			bs_damage += Dagger_Backstab(attacker);
 			if (bs_damage < 1)
 				bs_damage = 1;
 			backstab = TRUE;
@@ -1929,7 +2009,12 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
             if (targ.parry_finished < time)
             {
-                if (targ.stamina >= stamcalc_block)
+                if (Is_Maul(attacker.main_hand))
+                {
+                    dmg -= ceil(targ.blockvalue / 2);
+                    Maul_BreakGuard(attacker, targ);
+                }
+                else if (targ.stamina >= stamcalc_block)
                 {
                     dmg -= targ.blockvalue;
                     targ.stamina -= stamcalc_block;

@@ -1,11 +1,11 @@
-// Skin / hair colour (2026-12-15), eye colour (2026-12-26).
+// Skin / hair colour (2026-12-15), eye colour (2026-12-26), hair style (2026-12-27).
 //
 // The look is three palette indexes on the player (.skintone, .haircolor, .eyecolor; the palette is in enums.qc, index 0 =
-// natural = the painted texture). They are chosen on the character creation screen (CSEv_CreateCharacter_ssfff in
+// natural = the painted texture) and a hair style (.hairstyle, HAIRSTYLE_* in enums.qc). They are chosen on the character creation screen (CSEv_CreateCharacter_ssffff in
 // sv_saveload.qc validates them) and can be changed later at a barber: an NPC with the map key "type" "3".
 // The barber asks gold (cvar sv_barber_price, default 50, 0 = free).
 //
-// Saved in the .chr as SKIN_TONE / HAIR_COLOR / EYE_COLOR (sv_saveload.qc), sent to every client with ESF_SOCIAL (Player_SendFlags),
+// Saved in the .chr as SKIN_TONE / HAIR_COLOR / EYE_COLOR / HAIR_STYLE (sv_saveload.qc), sent to every client with ESF_SOCIAL (Player_SendFlags),
 // drawn by glsl/tremor_body.glsl through .glowmod on the client (cl_appearance.qc).
 
 float barber_cvar_ready;
@@ -74,7 +74,7 @@ void() CSEv_PlayerBarberBack =
 };
 
 // "Apply": the new look. Gold is only taken together with the change.
-void(float skin, float hair, float eyes) CSEv_BarberApply_fff =
+void(float skin, float hair, float eyes, float style) CSEv_BarberApply_ffff =
 {
 	if (self.menu != MENU_BARBER)
 		return;
@@ -88,9 +88,9 @@ void(float skin, float hair, float eyes) CSEv_BarberApply_fff =
 		return;
 	self.barber_next = time + 2;
 
-	if (!Appearance_Valid(skin, hair, eyes)) // a client can send anything
+	if (!Appearance_Valid(skin, hair, eyes) || !Appearance_StyleValid(style)) // a client can send anything
 		return;
-	if (skin == self.skintone && hair == self.haircolor && eyes == self.eyecolor)
+	if (skin == self.skintone && hair == self.haircolor && eyes == self.eyecolor && style == self.hairstyle)
 	{
 		sprint(self, PRINT_HIGH, "That is how you look already.\n");
 		return;
@@ -107,6 +107,7 @@ void(float skin, float hair, float eyes) CSEv_BarberApply_fff =
 	self.skintone = skin;
 	self.haircolor = hair;
 	self.eyecolor = eyes;
+	self.hairstyle = style;
 	CSEv_Player_SaveChar(self, 1); // gold and look are saved together (sv_saveload.qc)
 
 	if (price > 0)

@@ -1,0 +1,10 @@
+price=620
+name=Drowned Shield
+block=24
+required_level=26
+description=^2Drowned Shield^7
+description=The drowned do not let go of it easily.
+description=
+description=^5Block:^7 24
+description=
+description=^6Required Level:^7 26

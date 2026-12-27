@@ -9,9 +9,10 @@ both sticks and the button list.
 | Left stick | Move. A light tilt walks, full tilt runs |
 | Right stick | Turn / look. **Locked on: flick left / right = next target on that side** |
 | RT | Attack |
-| LB / RB | Lock on / off, next target |
+| LB | Block (hold) |
+| RB | Lock on / off |
 | A | Jump (stick forward) / dodge (any other direction). Dead: respawn |
-| B | Block (hold) |
+| B | Next target |
 | X | Use / interact |
 | Y | Cast |
 | D-pad | Hotbar 1 (up) 2 (right) 3 (down) 4 (left) |
@@ -38,6 +39,15 @@ In menus:
 | LT / RT | Scroll up / down (the list under the pointer) |
 | LB / RB | Previous / next screen: Character, Inventory, Magic, Quest Log, Social |
 | X | Right mouse button: player menu, friend menu, clear a hotbar slot |
+
+In a shop the D-pad walks the item rows, with the item's description and comparison beside them:
+
+| | |
+|---|---|
+| A | Buy one / sell one |
+| X | Sell the whole stack |
+| LB / RB | Between your bags and the wares |
+| Y | Back to talking |
 
 The game switches between key names and button pictures by itself, whichever was used last.
 

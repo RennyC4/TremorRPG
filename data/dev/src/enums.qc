@@ -141,7 +141,8 @@ float() Net_ReadVelQ =
 #define STAT_HEALTHPOT 136 // health potion heal-over-time end time (sv_items.qc/sv_player.qc), buff icon (cl_social.qc)
 #define STAT_MANAPOT 137 // mana potion restore-over-time end time, buff icon (cl_social.qc)
 #define STAT_DEATH_GOLD 138 // gold lost on the current death (sv_player.qc), death screen (cl_hud.qc). Old client ignores it; new client on old server reads 0.
-// 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 141
+// 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 142
+#define STAT_SMITHING 141 // Blacksmithing skill (sh_smithing.qc)
 #define STAT_POISON 140 // "Poison" end time (Poison_Apply, sv_combat.qc), debuff icon (cl_social.qc)
 // Poison: a spider's bite can leave it. Weaker per tick than a burn, but it lasts. A new bite only renews it.
 #define POISON_CHANCE 0.2     // per bite that gets through (blocked, parried and dodged bites never poison)
@@ -458,14 +459,15 @@ string(string tname) GBank_CleanTabName =
 // Shared between SSQC and CSQC; payloads must match sv_saveload.qc / cl_login.qc exactly.
 //
 #define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
-#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below)
+#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below), byte hairstyle (HAIRSTYLE_*)
 #define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message
 #define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone (count 0 = no party)
 #define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting
 #define CSQC_BARBER_INFO 53 // float price in gold of changing skin / hair colour at the barber (sv_appearance.qc)
 #define CSQC_PLACED 54 // string ack, short chunk, short chunks, byte count; per ent float id, byte template, coord org x/y/z, float yaw, float pitch, float roll, string keys (sv_placed.qc)
 #define CSQC_AREA 55 // string ack, string files_csv, float rev, short chunk, short chunks, byte count; per ent float area_id, byte file_id, string classname, coord org x/y/z, float pitch, float yaw, float roll, byte flags (1=readonly,2=deleted), string keys (sv_areaedit.qc)
-#define CSQC_PLAYTEST 56 // byte state (1=spawned, 0=ended/refused), string message, coord org x/y/z, float yaw (sv_playtest.qc). Next free CGAMEPACKET id: 57
+#define CSQC_PLAYTEST 56 // byte state (1=spawned, 0=ended/refused), string message, coord org x/y/z, float yaw (sv_playtest.qc). see CSQC_AURAS for the next one
+#define CSQC_AURAS 58 // byte count, per aura: byte aura, float seconds left; then float Aegis of Dawn seconds left (sv_auras.qc). 57 is CSQC_DAMAGENUM (sv_defs.qc, cl_defs.qc). Next free CGAMEPACKET id: 59
 
 // Party (2026-12-15): WoW-style groups. See sv_social.qc / cl_social.qc.
 #define PARTY_MAX 5 // members, leader included (Jeremy)
@@ -485,7 +487,8 @@ string(string tname) GBank_CleanTabName =
 #define FOOD_GRILLED_TROUT 3
 #define FOOD_PIKE_STEW 4
 #define FOOD_BASS_FEAST 5
-#define COOKING_RECIPES 5
+#define FOOD_SKYHALL 6 // Aetherion (2026-12-27)
+#define COOKING_RECIPES 6
 #define COOKING_INGREDIENT "Small Fish"
 #define COOKING_SKILL_GAIN 0.1 // per cook, until the recipe's skill cap
 #define COOKING_COOLDOWN 1 // seconds between two successful cooks
@@ -503,6 +506,8 @@ float(float ftype) Food_Bonus = // percent melee and ranged damage
 		return 10;
 	if (ftype == FOOD_BASS_FEAST)
 		return 15;
+	if (ftype == FOOD_SKYHALL)
+		return 18;
 	return 0;
 };
 
@@ -518,6 +523,8 @@ string(float ftype) Food_Name = // inventory item name of the cooked food
 		return "Mire Pike Stew";
 	if (ftype == FOOD_BASS_FEAST)
 		return "Sunken Bass Feast";
+	if (ftype == FOOD_SKYHALL)
+		return "Skyhall Banquet";
 	return "";
 };
 
@@ -533,6 +540,8 @@ string(float ftype) Food_IconKey = // gfx/icons/item_<key>.png
 		return "pikestew";
 	if (ftype == FOOD_BASS_FEAST)
 		return "bassfeast";
+	if (ftype == FOOD_SKYHALL)
+		return "skyhallbanquet";
 	return "";
 };
 
@@ -548,6 +557,8 @@ string(float recipe) Cooking_CardName = // recipe card item that has to be carri
 		return "Recipe - Mire Pike Stew";
 	if (recipe == FOOD_BASS_FEAST)
 		return "Recipe - Sunken Bass Feast";
+	if (recipe == FOOD_SKYHALL)
+		return "Recipe - Skyhall Banquet";
 	return "";
 };
 
@@ -563,6 +574,8 @@ string(float recipe) Cooking_CardIconKey =
 		return "recipe-pikestew";
 	if (recipe == FOOD_BASS_FEAST)
 		return "recipe-bassfeast";
+	if (recipe == FOOD_SKYHALL)
+		return "recipe-skyhallbanquet";
 	return "";
 };
 
@@ -572,7 +585,7 @@ string(float recipe) Cooking_Ingredient =
 		return "River Trout";
 	if (recipe == FOOD_PIKE_STEW)
 		return "Mire Pike";
-	if (recipe == FOOD_BASS_FEAST)
+	if (recipe == FOOD_BASS_FEAST || recipe == FOOD_SKYHALL)
 		return "Sunken Bass";
 	return COOKING_INGREDIENT; // Small Fish
 };
@@ -583,6 +596,8 @@ float(float recipe) Cooking_FishNeeded =
 		return 1;
 	if (recipe == FOOD_FISH_STEW)
 		return 2;
+	if (recipe == FOOD_SKYHALL)
+		return 3;
 	if (recipe >= FOOD_GRILLED_TROUT)
 		return 1;
 	return 0;
@@ -600,6 +615,8 @@ float(float recipe) Cooking_SkillCap = // the recipe stops raising Cooking at th
 		return 70;
 	if (recipe == FOOD_BASS_FEAST)
 		return 110;
+	if (recipe == FOOD_SKYHALL)
+		return 160;
 	return 0;
 };
 
@@ -613,6 +630,8 @@ float(float recipe) Cooking_SkillRequired = // progression gate (Jeremy 2026-12-
 		return 40;
 	if (recipe == FOOD_BASS_FEAST)
 		return 80;
+	if (recipe == FOOD_SKYHALL)
+		return 110;
 	return 0; // Grilled Fish: starter recipe
 };
 
@@ -700,7 +719,11 @@ float(string itemname) Item_EquipSlot =
 	// IMPORTANT: capital letters count
 	if (itemname == "Hatchet" || itemname == "Mining Pick" || itemname == "Fishing Rod")
 		return EQUIP_MAINHAND;
-	if (itemname == "Broken Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Aether Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Aether Dagger")
+	if (itemname == "Broken Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Drowned Sword" || itemname == "Sunless Sword" || itemname == "Aether Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Drowned Dagger" || itemname == "Sunless Dagger" || itemname == "Aether Dagger")
+		return EQUIP_MAINHAND;
+	if (itemname == "Oak Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul")
+		return EQUIP_MAINHAND; // two-handed: Player_EquipItem empties the off hand (sv_items.qc)
+	if (itemname == "Leather Whip" || itemname == "Iron Whip" || itemname == "Steel Whip" || itemname == "Mithril Whip" || itemname == "Sunstone Whip" || itemname == "Drowned Whip" || itemname == "Sunless Whip")
 		return EQUIP_MAINHAND;
 	if (itemname == "Scrap Arrow")
 		return EQUIP_MAINHAND;
@@ -708,7 +731,7 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor" || itemname == "Aether Armor")
 		return EQUIP_ARMOR;
 
-	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Aether Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Aether Bow")
+	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Drowned Shield" || itemname == "Sunless Shield" || itemname == "Aether Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Aether Bow")
 		return EQUIP_OFFHAND;
 
 	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet" || itemname == "Aether Helmet")
@@ -730,10 +753,10 @@ float(string itemname) Item_EquipSlot =
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
-	if (itemname == "Wedding Band" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet")
+	if (itemname == "Wedding Band" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet" || itemname == "Tidebell Ring" || itemname == "Sunless Signet")
 		return EQUIP_RING1;
 
-	if (itemname == "Angler Charm" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet")
+	if (itemname == "Angler Charm" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet" || itemname == "Abbot Rosary" || itemname == "Eye of Azhar")
 		return EQUIP_NECKLACE;
 
 	return EQUIP_NONE;
@@ -842,6 +865,30 @@ float(string itemname, float effect) Jewel_Effect =
 	if (itemname == "Sunfire Amulet")
 	{
 		if (effect == JEWEL_SPELL) return 10;
+		return 0;
+	}
+	if (itemname == "Tidebell Ring")
+	{
+		if (effect == JEWEL_MELEE) return 5;
+		if (effect == JEWEL_HEALTH) return 15;
+		return 0;
+	}
+	if (itemname == "Abbot Rosary")
+	{
+		if (effect == JEWEL_SPELL) return 7;
+		if (effect == JEWEL_MANA) return 20;
+		return 0;
+	}
+	if (itemname == "Sunless Signet")
+	{
+		if (effect == JEWEL_MELEE) return 8;
+		if (effect == JEWEL_STAMINA) return 10;
+		return 0;
+	}
+	if (itemname == "Eye of Azhar")
+	{
+		if (effect == JEWEL_SPELL) return 9;
+		if (effect == JEWEL_DEFENSE) return 4;
 		return 0;
 	}
 	if (itemname == "Captain Signet")
@@ -1155,3 +1202,88 @@ float(float skin, float hair, float eyes) Appearance_Valid =
 	return TRUE;
 };
 // ---- APPEARANCE PALETTE END ----
+
+// Regeneration while in combat, as a part of the normal speed (sv_player.qc). Mana ran at full speed until 2026-12-27.
+#define COMBAT_HEALTH_REGEN 0.5
+#define COMBAT_MANA_REGEN 0.5
+
+// ---- Hair styles (2026-12-27): the player bodies are bald, the hair is a model of its own (dev/tools/hair) ----
+// Saved as HAIR_STYLE. Only add at the end, or saved characters get another style. New style: its name and file here, the
+// model from dev/tools/hair/hair.py, a block in scripts/tremor_hair.shader (written by that tool too).
+#define HAIRSTYLE_BALD 0
+#define HAIRSTYLE_CLASSIC 1	// the hair the bodies had before: short crop (male), pinned up (female)
+#define HAIRSTYLE_BUZZ 2
+#define HAIRSTYLE_MOHAWK 10
+#define APPEARANCE_STYLES 12
+
+string(float i, float female) Appearance_StyleName =
+{
+	if (i == HAIRSTYLE_BALD) return "Bald";
+	if (i == HAIRSTYLE_CLASSIC) return female ? "Pinned Up" : "Short Crop";
+	if (i == HAIRSTYLE_BUZZ) return "Buzz Cut";
+	if (i == 3) return "Slicked Back";
+	if (i == 4) return "Tousled";
+	if (i == 5) return "Bob";
+	if (i == 6) return "Long";
+	if (i == 7) return "Ponytail";
+	if (i == 8) return "Top Knot";
+	if (i == 9) return "Braid";
+	if (i == HAIRSTYLE_MOHAWK) return "Mohawk";
+	return "Pigtails";
+};
+
+// models/hair_<this>_<m|f>.glb
+string(float i) Appearance_StyleFile =
+{
+	if (i == HAIRSTYLE_CLASSIC) return "classic";
+	if (i == HAIRSTYLE_BUZZ) return "buzz";
+	if (i == 3) return "slick";
+	if (i == 4) return "tousled";
+	if (i == 5) return "bob";
+	if (i == 6) return "long";
+	if (i == 7) return "ponytail";
+	if (i == 8) return "topknot";
+	if (i == 9) return "braid";
+	if (i == HAIRSTYLE_MOHAWK) return "mohawk";
+	return "pigtails";
+};
+
+// styles with a second model for under a helmet: only what hangs out below the rim (models/hair_<style>_<m|f>_h.glb)
+float(float i) Appearance_StyleHangs =
+{
+	return (i == 5 || i == 6 || i == 7 || i == 9 || i == 11);
+};
+
+// What a new character starts with: men bald, women with the hair their model always had
+float(float female) Appearance_DefaultStyle =
+{
+	return female ? HAIRSTYLE_CLASSIC : HAIRSTYLE_BALD;
+};
+
+float(float i) Appearance_StyleValid =
+{
+	if (i != floor(i))
+		return FALSE;
+	return (i >= 0 && i < APPEARANCE_STYLES);
+};
+
+// The hair model for a body, "" = none. helmet = the helmet that is drawn on it, "" or "None" if none is.
+string(float i, float female, string helmet) Appearance_HairModel =
+{
+	string sfx = female ? "_f" : "_m";
+
+	if (i <= HAIRSTYLE_BALD || i >= APPEARANCE_STYLES)
+		return "";
+	if (i != HAIRSTYLE_CLASSIC) // the helmets were made round the classic hair: it stays on under them
+	{
+		if (Helmet_ModelPath(helmet) != "")
+		{
+			if (i == HAIRSTYLE_MOHAWK)
+				return "";
+			if (Appearance_StyleHangs(i) && helmet != "Bandit Hood")
+				return strcat("models/hair_", Appearance_StyleFile(i), sfx, "_h.glb");
+			i = HAIRSTYLE_BUZZ; // close to the head, so nothing comes through the helmet
+		}
+	}
+	return strcat("models/hair_", Appearance_StyleFile(i), sfx, ".glb");
+};

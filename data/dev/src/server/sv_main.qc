@@ -151,6 +151,7 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_FISHING, EV_FLOAT, skill_fishing);
 	clientstat(STAT_WOODCUTTING, EV_FLOAT, skill_woodcutting);
 	clientstat(STAT_COOKING, EV_FLOAT, skill_cooking);
+	clientstat(STAT_SMITHING, EV_FLOAT, skill_smithing);
 	clientstat(STAT_PM_MAXSPEED, EV_FLOAT, maxspeed); // player physics prediction
 };
 
@@ -236,6 +237,7 @@ void(string name) PrecacheSoundOnce =
 	precache_sound(name);
 };
 
+void() Aura_Precache; // sv_auras.qc
 void() worldspawn =
 {
 	developer_cached = cvar("developer"); // before the first StartFrame / player think
@@ -292,6 +294,8 @@ void() worldspawn =
 	PART_MAGIC_LEVITATE = particleeffectnum("levitate");
 	PART_FIREBALL = particleeffectnum("fireball");
 	PART_FIREBALL_EXPLODE = particleeffectnum("fireball_explode");
+	Aura_Precache(); // party auras, Aegis of Dawn (sv_auras.qc)
+	precache_sound("smithing.wav");
 	//
 
 	precache_gen++; // new map, new engine precache list: spawn-function dedupe flags reset (see above)
@@ -310,6 +314,8 @@ void() worldspawn =
 	precache_model("models/banker_m.glb");
 	precache_model("models/lumberjack_m.glb");
 	precache_model("models/barber_m.glb");
+	precache_model("models/smith_m.glb");
+	precache_model("models/chef_m.glb");
 	precache_model("models/bandit_m.glb");
 	precache_model("models/bandit_leader_m.glb");
 	precache_model("models/raider_m.glb");
@@ -568,6 +574,19 @@ void() worldspawn =
 	precache_sound ("sword1.wav");
 	precache_sound ("punch1.wav");
 	precache_sound ("dagger1.wav");
+	precache_sound ("whip1.wav");
+	precache_sound ("whip2.wav");
+	precache_sound ("whip3.wav");
+	precache_sound ("whiphit.wav");
+	precache_sound ("maul1.wav");
+	precache_sound ("maul2.wav");
+	precache_sound ("whipc1.wav");
+	precache_sound ("whipc2.wav");
+	precache_sound ("whipc3.wav");
+	precache_sound ("whipi1.wav");
+	precache_sound ("whipi2.wav");
+	precache_sound ("whipf1.wav");
+	precache_sound ("whipf2.wav");
 	precache_sound ("club1.wav");
 	precache_sound ("punchhit.wav");
 	precache_sound ("punchhit2.wav");

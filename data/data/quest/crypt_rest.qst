@@ -1,0 +1,21 @@
+id=crypt_rest
+name=Rest for the Drowned
+
+description=The acolytes of the drowned abbey keep getting up again. Erik pays for every 12 laid to rest in the Drowned Crypt.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,crypt_zombie,12,Lay 12 Drowned Acolytes to rest
+
+repeatable=1
+cooldown=3600
+level=20
+requires=crypt_bells
+
+reward_exp=3200
+reward_gold=700
+reward_item=
+reward_item_count=0

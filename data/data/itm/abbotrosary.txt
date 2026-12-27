@@ -1,0 +1,11 @@
+price=2100
+name=Abbot Rosary
+armor=0
+required_level=26
+description=^2Abbot Rosary^7
+description=Worn smooth by a hundred years of prayer in the dark.
+description=
+description=^5+7% Spell Damage^7
+description=^5+20% Mana Regeneration^7
+description=
+description=^6Required Level:^7 26

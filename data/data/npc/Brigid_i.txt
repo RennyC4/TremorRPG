@@ -1,4 +1,4 @@
-12
+13
 Health Potion
 60
 Mana Potion
@@ -23,3 +23,5 @@ Frostweave Cape
 3750
 Frostheart Amulet
 4800
+Iron Maul
+990

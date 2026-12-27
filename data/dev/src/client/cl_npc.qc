@@ -426,6 +426,8 @@ void() User_NPCDialogue =
 		sui_set_default_kb_focus("npc_wood");
 	else if (getstatf(STAT_VENDOR) == 4)
 		sui_set_default_kb_focus("npc_barber");
+	else if (getstatf(STAT_VENDOR) == 5)
+		sui_set_default_kb_focus("npc_smith");
 	if (my_button("npc_leave", [UI(2.5), UI(-2.5)], btn_small, "Leave", ""))
 		sendevent("ShutDownMenus", "");
 
@@ -464,6 +466,11 @@ void() User_NPCDialogue =
 			barber_price_seen = FALSE; // until CSQC_BARBER_INFO quotes the price
 			sendevent("PlayerShowBarber", "");
 		}
+	}
+	else if (buysell == 5)
+	{
+		if (my_button("npc_smith", [UI(-2.5), UI(-2.5)], btn_large, "Smithing", ""))
+			sendevent("PlayerShowSmithing", "");
 	}
 
 	//
@@ -645,6 +652,75 @@ vector shop_bag_box_pos; // the two panels in screen coordinates (drop targets)
 vector shop_bag_box_size;
 vector shop_ware_box_pos;
 vector shop_ware_box_size;
+
+// ---- controller: the D-pad walks the rows themselves (A buys / sells one, X sells the stack, LB / RB changes panel,
+// Y goes back to talking), so the row's tooltip shows as it does under the mouse. The right stick's pointer uses the
+// buttons and drags like a mouse.
+float shop_nav;       // this frame: the controller's selection, not a pointer
+float shop_nav_side;  // the row it is on: 0 bags, 1 wares
+float shop_nav_row;
+string shop_nav_id;   // "" = not on a row (Leave, Dialogue)
+float shop_nav_there; // that row was drawn this frame
+string shop_nav_near[2]; // per panel: the row in the same place, or the last one above it
+float shop_pad_flip;  // LB / RB, X, Y since the last frame (Gamepad_KeyDown, cl_gamepad.qc)
+float shop_pad_all;
+float shop_pad_talk;
+
+// Call for every row that is drawn, after its sui_action_element. TRUE = A was pressed on it
+float(string id, float side, float li) Shop_NavRow =
+{
+	if (!shop_nav)
+		return FALSE;
+	if (shop_nav_near[side] == "")
+		shop_nav_near[side] = id;
+	if (li <= shop_nav_row)
+		shop_nav_near[side] = id;
+	if (id == shop_nav_id)
+		shop_nav_there = TRUE;
+	if (sui_is_hovered(id))
+	{
+		shop_nav_id = id;
+		shop_nav_side = side;
+		shop_nav_row = li;
+		shop_nav_there = TRUE;
+	}
+	return sui_is_clicked(id); // like my_button
+};
+
+// After both lists. Sold the last one: stay in that place in the list instead of jumping to the first ware
+void() Shop_NavFinish =
+{
+	float side = shop_nav_side;
+	if (!shop_nav)
+	{
+		shop_nav_id = "";
+		return;
+	}
+	if (shop_pad_flip)
+		side = 1 - side;
+	else if (shop_nav_id == "" || shop_nav_there)
+		return;
+	if (shop_nav_near[side] == "")
+		side = 1 - side; // that list is empty
+	shop_nav_id = shop_nav_near[side];
+	shop_nav_side = side;
+	if (shop_nav_id != "")
+		sui_focus(shop_nav_id);
+};
+
+// A row's button. The controller's selection is on the whole row, so there it is only a label
+float(string id, vector pos, vector size, string text) Shop_Button =
+{
+	if (!shop_nav)
+		return my_button(id, pos, size, text, "");
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BUTTON, 0.6, 0);
+	sui_border_box([0, 0], size, 1, MENU_BUTTON_BORDER, 0.4, 0);
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
+	sui_text([0, 0], Social_TextSize(), text, MENU_TEXT_1, 1, 0);
+	sui_pop_frame();
+	return FALSE;
+};
 
 // Called from CSQC_Parse_Event (cl_main.qc). Reads every entry, keeps what fits.
 void() Shop_ParsePrices =
@@ -988,9 +1064,19 @@ void() User_NPCBuySell =
 		shop_gold_last = gold;
 		shop_gold_flash = -100;
 		Shop_DragReset();
+		shop_nav_id = "";
+		shop_nav_side = 1;
+		shop_nav_row = 0;
+		shop_pad_flip = FALSE;
+		shop_pad_all = FALSE;
+		shop_pad_talk = FALSE;
 	}
 	shop_last_frame = framecount;
 	shop_hover_id = "";
+	shop_nav = (pad_active && !_cursor_is_mouse_active);
+	shop_nav_there = FALSE;
+	shop_nav_near[0] = "";
+	shop_nav_near[1] = "";
 
 	// gold flash
 	if (gold != shop_gold_last)
@@ -1058,8 +1144,14 @@ void() User_NPCBuySell =
 		rid = strcat("shop_bag_", item);
 
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-		sui_action_element(row, [handle_w, row_size_y], rid, sui_noop, TRUE); // mouse only: keyboard nav goes to the buttons
+		sui_action_element(row, [handle_w, row_size_y], rid, sui_noop, !shop_nav); // keyboard nav goes to the buttons, the controller's to the rows
 		Shop_DragCheckRow(rid, SHOP_DRAG_SELL, item);
+		if (li == 0 && shop_nav && npc_inv_count <= 0)
+			sui_set_default_kb_focus(rid);
+		if (Shop_NavRow(rid, 0, li))
+			sendevent("PlayerSellItem", "s", item);
+		if (shop_pad_all && shop_nav && sui_is_hovered(rid))
+			sendevent("PlayerSellItems", "sf", item, inventory_count[i]);
 
 		if (sui_is_hovered(rid))
 		{
@@ -1073,8 +1165,11 @@ void() User_NPCBuySell =
 					extra = sprintf("\n^7Sells for ^3%s^7 each, ^3%s^7 for all %g\n", Shop_GoldText(unit), Shop_GoldText(unit * inventory_count[i]), inventory_count[i]);
 				else
 					extra = sprintf("\n^7Sells for ^3%s\n", Shop_GoldText(unit));
-				extra = strcat(extra, "^8Drag onto ", npc_name, " to sell the whole stack\n");
+				if (!shop_nav)
+					extra = strcat(extra, "^8Drag onto ", npc_name, " to sell the whole stack\n");
 				Shop_Tooltip(sprintf("shop/s/%s/%g/%g", item, unit, inventory_count[i]), item, extra);
+				if (shop_nav)
+					tt_anchor = [shop_ware_box_pos_x + UI(2), _cursor_position_y - UI(8), 1]; // beside the row, over the other list
 			}
 		}
 
@@ -1091,11 +1186,11 @@ void() User_NPCBuySell =
 		Social_Text(row + [UI(LIST_ICON_TEXT_X), UI(6)], Social_Fit(line, handle_w - UI(LIST_ICON_TEXT_X) - stringwidth(ptext, TRUE, Social_TextSize()) - UI(10)));
 
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
-		if (my_button(strcat("shop_s_", item), row + [-UI(4), UI(4)], btn_size, "Sell", ""))
+		if (Shop_Button(strcat("shop_s_", item), row + [-UI(4), UI(4)], btn_size, "Sell"))
 			sendevent("PlayerSellItem", "s", item);
 		if (inventory_count[i] > 1)
 		{
-			if (my_button(strcat("shop_sa_", item), row + [-UI(38), UI(4)], btn_size, "All", ""))
+			if (Shop_Button(strcat("shop_sa_", item), row + [-UI(38), UI(4)], btn_size, "All"))
 				sendevent("PlayerSellItems", "sf", item, inventory_count[i]);
 		}
 	}
@@ -1130,8 +1225,10 @@ void() User_NPCBuySell =
 		rid = strcat("shop_ware_", item);
 
 		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-		sui_action_element(row, [handle_w, row_size_y], rid, sui_noop, TRUE); // mouse only: keyboard nav goes to the buttons
+		sui_action_element(row, [handle_w, row_size_y], rid, sui_noop, !shop_nav); // keyboard nav goes to the buttons, the controller's to the rows
 		Shop_DragCheckRow(rid, SHOP_DRAG_BUY, item);
+		if (Shop_NavRow(rid, 1, li))
+			sendevent("PlayerBuyItem", "sf", item, stock);
 
 		if (sui_is_hovered(rid))
 		{
@@ -1145,9 +1242,11 @@ void() User_NPCBuySell =
 					extra = sprintf("\n^7Costs ^3%s\n", Shop_GoldText(cost));
 				if (cost > gold)
 					extra = strcat(extra, "^1You can't afford this\n");
-				else
+				else if (!shop_nav)
 					extra = strcat(extra, "^8Drag into your bags to buy\n");
 				Shop_Tooltip(sprintf("shop/b/%s/%g/%g", item, cost, cost > gold), item, extra);
+				if (shop_nav)
+					tt_anchor = [shop_ware_box_pos_x - UI(2), _cursor_position_y - UI(8), 2];
 			}
 		}
 
@@ -1168,14 +1267,20 @@ void() User_NPCBuySell =
 
 		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 		if (li == 0)
-			sui_set_default_kb_focus(strcat("shop_b_", item)); // the controller starts here
-		if (my_button(strcat("shop_b_", item), row + [-UI(4), UI(4)], btn_size, "Buy", ""))
+			sui_set_default_kb_focus(shop_nav ? rid : strcat("shop_b_", item)); // the controller starts here
+		if (Shop_Button(strcat("shop_b_", item), row + [-UI(4), UI(4)], btn_size, "Buy"))
 			sendevent("PlayerBuyItem", "sf", item, stock);
 	}
 	sui_list_view_end();
 
 	// ---- drag and drop: light up the panel it can go to, drop it on release
 	Shop_UpdateDrag();
+	Shop_NavFinish();
+	if (shop_pad_talk)
+		sendevent("PlayerShowDialogue", "");
+	shop_pad_flip = FALSE;
+	shop_pad_all = FALSE;
+	shop_pad_talk = FALSE;
 
 	// No row hovered this frame: let the tooltip go (nothing else on this screen clears it)
 	if (shop_hover_id == "")
@@ -1205,7 +1310,7 @@ void() User_NPCBuySell =
 		}
 	}
 
-	sui_text([0, UI(-9)], Social_TextSize(), "^8Drag items across to buy or sell", MENU_TEXT_1, 0.9, 0);
+	sui_text([0, UI(-9)], Social_TextSize(), shop_nav ? "^8A buys or sells one, X sells the whole stack" : "^8Drag items across to buy or sell", MENU_TEXT_1, 0.9, 0);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);
 	if (my_button("npc_leave", [UI(5), UI(-5)], [UI(50), UI(22.5)], "Leave", ""))

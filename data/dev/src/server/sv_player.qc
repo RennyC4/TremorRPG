@@ -32,7 +32,7 @@ void() CSEv_ShutDownMenus =
 	Client_PlaySound(self, "menu/menu_close.wav");
 
 	// Leaving an NPC window: the NPC says goodbye (sv_npc.qc)
-	if (self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_QUESTPREVIEW || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
+	if (self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_QUESTPREVIEW || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING)
 	{
 		if (NPC_PlayerNear(self))
 			NPC_PlayVoice(self.npc_last_talk, self, TRUE);
@@ -437,7 +437,7 @@ void() CSEv_PlayerJump =
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
-        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
+        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING)
         return;
 
     // Skill-based calculations
@@ -530,7 +530,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING)
 		return;
 
 	float dodge_cost = max(5, 25 - (self.skill_endurance * 0.015));
@@ -1558,7 +1558,10 @@ void() CSEv_User_StartAttack_ =
             if (self.attack_type == 0)
 			{
 				if (self.main_hand == "Fishing Rod")
+				{
 					self.anistate = ANISTATE_FISHCAST;
+					self.fishcast_started = time;
+				}
 				else
 					self.anistate = ANISTATE_PUNCH;
 			}
@@ -1619,7 +1622,7 @@ void() CSEv_User_StartAttack_ =
                     self.flags &= ~FL_PARTIALGROUND;
                 }
 				if (self.main_hand == "Fishing Rod")
-						self.melee_finished = time + 9999;
+						Fishing_Lock(self, FISH_SWING_MAX); // until the bobber is out (sv_job_fishing.qc)
 					else
 						self.melee_finished = time + swing_speed;
 
@@ -1629,7 +1632,7 @@ void() CSEv_User_StartAttack_ =
 						self.velocitypush_finished = time + (swing_speed / 4);
 
 					if (self.main_hand == "Fishing Rod")
-						self.lockview_finished = time + 9999;
+						self.lockview_finished = time + FISH_SWING_MAX;
 					else
 						self.lockview_finished = time + swing_speed; // bows don't lock player view
 				}
@@ -1662,10 +1665,26 @@ void() Anistate_Handler =
 			self.anistate = ANISTATE_NONE;
 	}
 
-	if (self.anistate == ANISTATE_FISHCAST)
+	if (self.anistate == ANISTATE_FISHCAST || self.anistate == ANISTATE_FISHIDLE)
 	{
-		if (self.fishing_finished > time)
+		if (self.anistate == ANISTATE_FISHCAST && self.fishing_finished > time)
 			self.anistate = ANISTATE_FISHIDLE;
+		if (self.fishing_bobber)
+		{
+			if (self.fishcast_finished > time)
+				return;
+		}
+		else if (self.fishcast_finished > time)
+		{
+			// The swing is over but the client never sent its cast event: cast here, or nothing ever would
+			if (!self.attack_event_fired && time > self.fishcast_started + FISH_SWING_LATE)
+			{
+				self.attack_event_fired = TRUE;
+				DoJob_Fishing();
+			}
+			return;
+		}
+		Fishing_ForceOff(self); // nothing left to wait for: never stay stuck in the pose
 		return;
 	}
 
@@ -1778,7 +1797,7 @@ void() PlayerPreThink =
 	if (self.stagger_finished < time)
 	{
 		// attack / dodge / magic commitment / npc interaction menus
-		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_COOKING
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_COOKING
 			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
 			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
 			self.maxspeed = 1;
@@ -1838,7 +1857,7 @@ void() PlayerPreThink =
 		// valid while connected, so SendPlayerInventory can delta against it. Full sends are
 		// only for login / transfer / character switch, where the client has no baseline.
 	}
-	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING) && self.inv_dirty)
+	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING || self.menu == MENU_SMITHING) && self.inv_dirty)
 	{
 		SendPlayerInventory(self); // send inventory to CSQC
 		if (self.menu == MENU_BUYSELL)
@@ -2011,7 +2030,7 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_SOCIAL;
         if (self.helmet_visible != self.last_helmet_visible)
             flChanged |= ESF_SOCIAL;
-        if (self.skintone != self.last_skintone || self.haircolor != self.last_haircolor || self.eyecolor != self.last_eyecolor)
+        if (self.skintone != self.last_skintone || self.haircolor != self.last_haircolor || self.eyecolor != self.last_eyecolor || self.hairstyle != self.last_hairstyle)
             flChanged |= ESF_SOCIAL;
         if (self.afk != self.last_afk) // <AFK> on the name tag (sv_chat.qc)
             flChanged |= ESF_SOCIAL;
@@ -2042,6 +2061,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_skintone = self.skintone;
         self.last_haircolor = self.haircolor;
         self.last_eyecolor = self.eyecolor;
+        self.last_hairstyle = self.hairstyle;
         self.last_afk = self.afk;
     }
     if (flChanged & ESF_HEALTH)
@@ -2302,20 +2322,25 @@ void() PlayerPostThink_Game =
 	else
 		self.music_hunted = FALSE;
 
-	// not in combat
-	if (!self.incombat && !self.music_hunted)
+	float fighting = (self.incombat || self.music_hunted);
+
+	// health regeneration, slower in combat (COMBAT_HEALTH_REGEN, enums.qc; none at all before 2026-12-27)
+	if (self.healthregen_finished < time)
 	{
-		// health regeneration
-		if (self.healthregen_finished < time)
-		{
-			calc = max(12 - (self.skill_healthregen * 0.04375), 1.5); // balance 2026-12-22: smooth curve, no 10x cliff at cap (5/min base, 40/min at 240)
-			calc /= 1 + Jewel_Bonus(self, JEWEL_HEALTH) / 100;
-			if (self.health < self.max_health)
-				self.health += 1;
-			else
-				self.health = self.max_health;
-			self.healthregen_finished = time + calc;
-		}
+		calc = max(12 - (self.skill_healthregen * 0.04375), 1.5); // balance 2026-12-22: smooth curve, no 10x cliff at cap (5/min base, 40/min at 240)
+		calc /= 1 + Jewel_Bonus(self, JEWEL_HEALTH) / 100;
+		if (fighting)
+			calc /= COMBAT_HEALTH_REGEN;
+		if (self.health < self.max_health)
+			self.health += 1;
+		else
+			self.health = self.max_health;
+		self.healthregen_finished = time + calc;
+	}
+
+	// not in combat
+	if (!fighting)
+	{
 		if (self.music == MUSIC_COMBAT) // not in combat, return to previous music
 			self.music = self.old_music;
 	}
@@ -2337,6 +2362,8 @@ void() PlayerPostThink_Game =
 			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration
 		calc /= 1 + Jewel_Bonus(self, JEWEL_MANA) / 100;
 		calc = max(calc, 1.0); // never zero or negative (Mana Regen hard cap 240 would make it 0)
+		if (fighting)
+			calc /= COMBAT_MANA_REGEN;
 		if (self.mana < self.max_mana)
 			self.mana += 1;
 		else
@@ -2348,6 +2375,7 @@ void() PlayerPostThink_Game =
 	// of combat. Fireball_OnFireTick (sv_magic.qc) is a no-op once the burn ends.
 	Fireball_OnFireTick(self);
 	Poison_Think(self); // spider poison (sv_combat.qc)
+	Aura_Frame(self); // party auras (sv_auras.qc)
 
 	// stamina regeneration (2026-12-22 DS pass): faster base rate, 0.6s
 	// delay after spending, exhausted state, food buff doubles regen
@@ -2548,6 +2576,7 @@ void() PlayerDeath =
 	// through DoDamage — fall / lava / drowning — would otherwise leave the player fishing
 	// on respawn). Same call ClientDisconnect makes for a reused client slot.
 	Fishing_ForceOff(self);
+	Aura_Clear(self); // auras and the Aegis end with their wearer
 
 	// Dying pauses the food buff instead of burning its remaining time: the countdown
 	// resumes on respawn (PlayerSpawn) and the character save keeps it across logins.
@@ -2918,6 +2947,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.skintone); // appearance palette indexes (enums.qc), the shader recolours with them
         WriteByte(MSG_ENTITY, self.haircolor);
         WriteByte(MSG_ENTITY, self.eyecolor);
+        WriteByte(MSG_ENTITY, self.hairstyle);
         WriteByte(MSG_ENTITY, self.afk);
     }
 
@@ -2950,6 +2980,7 @@ void() PutClientInServer =
     self.account_action_next = 0;
     self.loginname = "";
     self.skintone = self.haircolor = self.last_skintone = self.last_haircolor = self.barber_next = 0;
+    self.hairstyle = self.last_hairstyle = 0;
     self.eyecolor = self.last_eyecolor = self.afk = self.last_afk = 0;
     self.afk_msg = "";
 
@@ -3213,6 +3244,7 @@ float() CombatLog_ApplyDeath =
 			self.food_buff_paused = self.food_buff_finished - time;
 		self.food_buff_finished = 0;
 	}
+	Aura_Clear(self);
 	self.health = self.max_health;
 	self.mana = self.max_mana;
 	self.stamina = 100;
@@ -3347,6 +3379,7 @@ void() ClientDisconnect =
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
+	Aura_Clear(self);
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
 	Social_PlayerLeft(self, TRUE); // disconnect: may be a map transfer, party removal deferred to the arrival check (sv_social.qc)
 
@@ -3386,6 +3419,7 @@ void() ClientDisconnect =
 	self.account_action_next = 0;
 	self.loginname = "";
 	self.skintone = self.haircolor = self.last_skintone = self.last_haircolor = self.barber_next = 0;
+	self.hairstyle = self.last_hairstyle = 0;
 	self.eyecolor = self.last_eyecolor = self.afk = self.last_afk = 0;
 	self.afk_msg = "";
 	WipeParms();
@@ -3620,6 +3654,7 @@ void() CSEv_LogoutToSelect =
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
+	Aura_Clear(self);
 	Hotbar_Clear(self);
 	self.cluster_transferring = FALSE; // logout-to-select leaves for good, even mid-transfer
 	Social_PlayerLeft(self, FALSE); // logout-to-select: leaves for good, party removal immediate

@@ -1,0 +1,13 @@
+price=900
+required_level=7
+description=^6Magic Spell:^2 Aura of Stone^7
+description=
+description=^5Power:^7 10% less damage taken, +30 spell resistance
+description=^5Type:^7 Neutral
+description=^5Duration:^7 5 minutes + 3s per point of Neutral Magic
+description=^5Cast Time:^7 2s
+description=^5Mana Use:^7 40
+description=^5Distance:^7 You and your party (1000)
+description=
+description=One aura per caster: the next one replaces it
+description=Stand. Let them break on you

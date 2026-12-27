@@ -1,4 +1,4 @@
-14
+15
 Health Potion
 60
 Mana Potion
@@ -27,3 +27,5 @@ Marksman Ring
 1260
 Ember Ring
 3300
+Steel Whip
+1250

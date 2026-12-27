@@ -106,6 +106,8 @@ void() trigger_zone_touch =
 			other.zonename_finished = time + 3;
 
 		Quest_Event(other, "visit", self.zonename, 1); // quest event tracker
+		if (self.message != "")
+			sprint(other, PRINT_HIGH, "^3", self.message, "\n"); // dungeons: levels, how many players
 	}
 
 	//

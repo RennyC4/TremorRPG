@@ -1,0 +1,22 @@
+id=tomb_wardens
+name=The Looter and the Embalmer
+
+description=Zhara always finds more looters, and the Embalmer always finds more thread. Yasmin pays a bounty once a day for the pair of them.
+
+giver=Yasmin
+turnin=Yasmin
+
+zone=elderfen
+
+objective=kill,tomb_zhara,1,Defeat Zhara the Looter
+objective=kill,tomb_embalmer,1,Destroy the Embalmer
+
+repeatable=1
+cooldown=72000
+level=33
+requires=tomb_king
+
+reward_exp=11000
+reward_gold=2800
+reward_item=Mana Potion
+reward_item_count=2

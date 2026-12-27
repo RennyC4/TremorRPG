@@ -25,3 +25,16 @@ Good to know
 - M.rock(root=...) lets a boulder run on below the ground: use it for anything that is placed on slopes.
 - Leaf textures need a block in scripts/tremor_plants.shader, or lights draw the whole card.
 - ../checks has the scripts that look for floating, blocked or wall-stuck things. Run them after a rebuild.
+
+2026-12-27
+- trades.py  the smithies and restaurants (bsps/smithy_*, tavern_*): e = Elderfen, d = Dunewatch, f = Frosthaven, a = Aetherion.
+  Fire is client/cl_smoke.qc (forge / oven flames, chimney smoke), not in the map.
+
+Dungeons (2026-12-27)
+- mktex_dungeon.py <textures>    tr_glyphs, tr_tracery, tr_sanddrift, tr_scarab, {tr_web
+- dungeons.py [crypt] [tomb]     maps/crypt.bsp, maps/tomb.bsp: rooms, light, monsters, chests, all in one file. -fast = quick test compile.
+  dgrid.py is the shell: rooms are cut out of a grid of 32 unit cells, so a map can't leak. Monster numbers: BASE and TPL.
+- dcheck.py <bsp>                walks the finished map with the player's box; prints what can't be reached. No output below the first line = fine.
+- dungeon_gates.py               bsps/gate_crypt.bsp, gate_tomb.bsp: the entrances (area_ents/elderfen/structs.ent). dungeon_ground.py clears their grass.
+- ../terrain/dungeon_signs.py    their signposts.  Rules (func_gate, summon, guards): src/server/sv_dungeon.qc
+- Copy the results to data/maps and data/bsps. Return points: info_player_start with spawnloc 2 (crypt) and 3 (tomb) in structs.ent.

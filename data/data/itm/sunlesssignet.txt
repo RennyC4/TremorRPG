@@ -1,0 +1,11 @@
+price=5200
+name=Sunless Signet
+armor=0
+required_level=40
+description=^2Sunless Signet^7
+description=The seal of a king who put out the sun.
+description=
+description=^5+8% Melee Damage^7
+description=^5+10% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 40

@@ -1,0 +1,13 @@
+price=1500
+required_level=8
+description=^6Magic Spell:^2 Aegis of Dawn^7
+description=
+description=^5Power:^7 Each time you are hurt, a ward soaks up the next 10 damage
+description=(+ 5% of max HP + 0.3 per Neutral Magic). Lasts 6s, once every 6s
+description=^5Type:^7 Neutral
+description=^5Duration:^7 30s + 0.3s per point of Neutral Magic
+description=^5Cast Time:^7 Instant
+description=^5Mana Use:^7 35
+description=^5Distance:^7 Self, or the ally you look at (500)
+description=
+description=First light turns the blade aside

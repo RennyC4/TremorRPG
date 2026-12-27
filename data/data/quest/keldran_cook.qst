@@ -1,14 +1,14 @@
 id=keldran_cook
 name=A Proper Meal
 
-description=Keldran won't sell a blade to someone who eats raw fish. Sarzac sells the Grilled Fish recipe. Once I have it, I'm to rest at a bonfire and cook 3 Grilled Fish.
+description=Keldran won't sell a blade to someone who eats raw fish. Odo, the cook upstairs in the town hall, sells the Grilled Fish recipe. Once I have it, I'm to rest at a bonfire and cook 3 Grilled Fish.
 
 giver=Keldran
 turnin=Keldran
 
 zone=elderfen
 
-objective=collect,grilled fish,3,Cook 3 Grilled Fish
+objective=cook,grilled fish,3,Cook 3 Grilled Fish
 
 repeatable=0
 level=2

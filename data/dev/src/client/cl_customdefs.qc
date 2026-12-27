@@ -154,6 +154,9 @@ string(string itemname, float female) Helmet_GearModel =
 	return mdl;
 };
 
+string(entity e) Whip_Model; // cl_whip.qc
+void() Whip_Precache;
+
 // Tier swords, daggers, shields, bows: <kind>_<tier>.glb (dev/tools/tiers/make_weapons.py), else the base model
 string(string itemname, string kind, string basemodel) Gear_HandModel =
 {
@@ -166,6 +169,10 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 		tier = "_mithril";
 	if (substring(itemname, 0, 9) == "Sunstone ")
 		tier = "_sunstone";
+	if (substring(itemname, 0, 8) == "Drowned ") // dungeon bosses (dev/tools/tiers/make_dungeon_weapons.py)
+		tier = "_drowned";
+	if (substring(itemname, 0, 8) == "Sunless ")
+		tier = "_sunless";
 	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
 		tier = "_aether";
 	if (tier == "")
@@ -311,6 +318,27 @@ float(entity armor, entity wearer, string mdl) Armor_Pose =
 	armor.angles = wearer.angles;
 	armor.scale = wearer.scale;
 	return TRUE;
+};
+
+//
+// Hair (2026-12-27)
+//
+// The bodies are bald. The hair is a model skinned to the same rig (dev/tools/hair), drawn with the wearer's skeleton like
+// the armor and coloured by the same .glowmod. The files have no animations of their own.
+//
+.entity hair_vfx;
+string(float i, float female, string helmet) Appearance_HairModel; // enums.qc
+
+// "" = no hair to draw. helmet: the one that is shown on this character, "" if none is
+string(float bodymodel, float style, string helmet) Hair_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+
+	if (body == "models/player_m.glb")
+		return Appearance_HairModel(style, FALSE, helmet);
+	if (body == "models/player_f.glb")
+		return Appearance_HairModel(style, TRUE, helmet);
+	return ""; // monsters, NPCs: theirs is part of the model
 };
 
 //
@@ -659,4 +687,5 @@ void() GroundLight_End =
 .float skintone; // appearance palette indexes (enums.qc), from ESF_SOCIAL; Skeleton_ObjectDraw puts them in .glowmod for the shader
 .float haircolor;
 .float eyecolor;
+.float hairstyle; // HAIRSTYLE_* (enums.qc)
 .float afk; // away from keyboard (ESF_SOCIAL): <AFK> on the name tag (cl_hud.qc)

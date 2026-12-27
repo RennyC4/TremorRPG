@@ -49,6 +49,7 @@ float charlist_helmetvis[CHARLIST_MAX];
 float charlist_skin[CHARLIST_MAX]; // appearance palette indexes (enums.qc)
 float charlist_hair[CHARLIST_MAX];
 float charlist_eyes[CHARLIST_MAX];
+float charlist_style[CHARLIST_MAX];
 string charlist_weapon[CHARLIST_MAX];
 string charlist_offhand[CHARLIST_MAX];
 string charlist_armor[CHARLIST_MAX];
@@ -303,7 +304,7 @@ void() User_CreateCharacter =
 	// No password: creation happens inside the authed account session.
 	// Success comes back as a fresh character list (WoW style: back to
 	// select with the new character selected, not straight into the world).
-	sendevent("CreateCharacter", "ssfff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes); // look from the Appearance tab (cl_appearance.qc)
+	sendevent("CreateCharacter", "ssffff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes, appearance_style); // look from the Appearance tab (cl_appearance.qc)
 	localsound("menu/btn_login.wav");
 };
 
@@ -505,6 +506,7 @@ void() Login_ParseCharEntry =
 	string cgloves;
 	float cskin;
 	float chair;
+	float cstyle;
 	float ceyes;
 
 	// Read the whole entry into locals first (contract order), then store
@@ -529,6 +531,7 @@ void() Login_ParseCharEntry =
 	cskin = readbyte();
 	chair = readbyte();
 	ceyes = readbyte();
+	cstyle = readbyte();
 
 	if (slot < 0)
 		return;
@@ -555,6 +558,7 @@ void() Login_ParseCharEntry =
 	charlist_skin[slot] = cskin;
 	charlist_hair[slot] = chair;
 	charlist_eyes[slot] = ceyes;
+	charlist_style[slot] = cstyle;
 };
 
 void() Login_ParseAuthResult =
@@ -656,6 +660,7 @@ void() Login_Precache =
 	// up front so the doll doesn't hitch or pop in on the select screen.
 	precache_model("models/player_m.glb");
 	precache_model("models/player_f.glb");
+	Hair_Precache(); // cl_appearance.qc
 };
 
 // The background is drawn overscanned and panned (Ken Burns): 3% overscan each
@@ -924,6 +929,7 @@ void(float centre_x, float top_y) Login_DrawSelectedPreview =
 	doll_skin = charlist_skin[slot]; // the shared doll recolours skin / hair from these (cl_hud_doll.qc)
 	doll_hair = charlist_hair[slot];
 	doll_eyes = charlist_eyes[slot];
+	doll_style = charlist_style[slot];
 	Login_DrawPreview(centre_x, top_y, gender,
 		charlist_weapon[slot], charlist_offhand[slot], charlist_armor[slot],
 		charlist_helmet[slot], charlist_greaves[slot], charlist_cape[slot],
@@ -1408,6 +1414,8 @@ void() Login_CreatePanel =
 	doll_skin = appearance_skin; // the shared doll recolours skin / hair from these (cl_hud_doll.qc)
 	doll_hair = appearance_hair;
 	doll_eyes = appearance_eyes;
+	Appearance_FollowGender(LOGIN_GENDER == "Female");
+	doll_style = appearance_style;
 	Login_DrawPreview(centre_x, UI(105), LOGIN_GENDER,
 		"Broken Sword", "Broken Buckler", "Plain Clothes",
 		"None", "None", "None", "None", "None", "None", TRUE);
@@ -1456,7 +1464,7 @@ void() Login_CreatePanel =
 	}
 	else
 	{
-		// ---- SKIN / HAIR / EYES ----
+		// ---- HAIR STYLE / SKIN / HAIR / EYES ----
 		Appearance_DrawSwatches([start_x, y], LOGIN_GENDER == "Female", "create", TRUE);
 		y += UI(APPEARANCE_SWATCHES_H);
 	}

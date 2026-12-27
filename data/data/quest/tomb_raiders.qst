@@ -1,0 +1,21 @@
+id=tomb_raiders
+name=Finders, Keepers
+
+description=Every looter who leaves the Tomb of the Sun King with full pockets brings two more back. Yasmin pays for every 10 who do not leave.
+
+giver=Yasmin
+turnin=Yasmin
+
+zone=elderfen
+
+objective=kill,tomb_raider,10,Kill 10 Tomb Raiders
+
+repeatable=1
+cooldown=3600
+level=33
+requires=tomb_king
+
+reward_exp=6500
+reward_gold=1800
+reward_item=
+reward_item_count=0

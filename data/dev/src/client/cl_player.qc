@@ -233,6 +233,7 @@ void() Skeleton_ObjectDraw =
 		{
 			Anim_Lean(self); // bend the spine with the look pitch
 			Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
+			Anim_TwoHands(self); // left hand on the haft of a maul (cl_anim.qc)
 			Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
 		}
 	}
@@ -318,12 +319,19 @@ void() Skeleton_ObjectDraw =
 				// Swords
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
-				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Aether Sword")
+				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Aether Sword")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "sword", "models/sword1.glb"));
 
 				// Daggers
-				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Aether Dagger")
+				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Aether Dagger")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "dagger", "models/dagger0.glb"));
+
+				// Whips: coiled in the hand, only the handle while it swings (cl_whip.qc draws the lash)
+				if (Is_Whip(self.main_hand))
+					setmodel(self.weapon_vfx, Whip_Model(self));
+
+				if (Is_Maul(self.main_hand))
+					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "maul", "models/maul0.glb"));
 
 				// Clubs
 				if (self.main_hand == "Wood Club")
@@ -457,7 +465,7 @@ void() Skeleton_ObjectDraw =
 				// Shields
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
-				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Aether Shield")
+				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Aether Shield")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "shield", "models/shield1.glb"));
 
 				// Bows
@@ -832,6 +840,58 @@ void() Skeleton_ObjectDraw =
 		self.eyelid_vfx.drawmask = 0; // eyes open
 
 	//
+	// Hair (2026-12-27): its own model on the wearer's skeleton, same rules as the armor. A helmet hides all of it or all
+	// but what hangs out below (Appearance_HairModel, enums.qc)
+	//
+
+	string hair_mdl = Hair_SkinnedModel(self.modelindex, (self.classname == "player") ? self.hairstyle : HAIRSTYLE_CLASSIC, self.helmet_visible ? self.helmetname : "");
+
+	if (hair_mdl != "")
+	{
+		if (!self.hair_vfx)
+		{
+			self.hair_vfx = spawn();
+			self.hair_vfx.owner = self;
+			self.hair_vfx.worldlight = TRUE;
+			self.hair_vfx.drawmask = MASK_ENGINE;
+		}
+
+		self.hair_vfx.glowmod = self.glowmod; // hair colour
+		if (!Armor_Pose(self.hair_vfx, self, hair_mdl))
+			self.hair_vfx.drawmask = 0; // no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.hair_vfx.drawmask = MASK_ENGINE;
+				self.hair_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.hair_vfx.drawmask = MASK_ENGINE;
+				self.hair_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.hair_vfx.drawmask = 0;
+				self.hair_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.hair_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.hair_vfx.effects = self.effects;
+			self.hair_vfx.alpha = self.alpha;
+		}
+		else
+			self.hair_vfx.effects = 0;
+	}
+	else if (self.hair_vfx)
+		self.hair_vfx.drawmask = 0; // bald, or all under the helmet
+
+	//
 	// Draw helmet
 	//
 
@@ -1026,6 +1086,7 @@ void() Skeleton_ObjectDraw =
 	Attach_MatchLight(self.shoulders_vfx, self);
 	Attach_MatchLight(self.gloves_vfx, self);
 	Attach_MatchLight(self.eyelid_vfx, self);
+	Attach_MatchLight(self.hair_vfx, self);
 };
 
 //
@@ -1390,6 +1451,11 @@ void() Player_Screen =
 		{
 			User_CookingScreen(); // cl_cooking.qc
 		}
+		if (player_menu == MENU_SMITHING)
+		{
+			Draw_EventLog();
+			User_SmithingScreen(); // cl_smithing.qc
+		}
 		if (player_menu == MENU_BARBER)
 		{
 			Draw_EventLog();
@@ -1658,6 +1724,7 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.shoulders_vfx, lit);
 	Hover_ApplyTo(pl.gloves_vfx, lit);
 	Hover_ApplyTo(pl.eyelid_vfx, lit);
+	Hover_ApplyTo(pl.hair_vfx, lit);
 };
 
 float SERVER_FRAME_INTERVAL = 0.05;
@@ -1918,8 +1985,30 @@ void(float trig) Player_PredictTransient =
 	self.anim_attacking = FALSE;
 };
 
+// Fishing: a movement key or the stick pressed anew, or a jump, reels the line in. So does attack, once the bobber floats.
+// Keys that were already down when the rod swung don't count until they are let go.
+float fish_dir_was;
+float fish_reel_next;
+void(float attack) Fishing_ReelInput =
+{
+	float dir = (button_up || button_down || button_left || button_right || User_DoJump);
+	float pressed = (dir && !fish_dir_was);
+
+	fish_dir_was = dir;
+	if (self.anistate != ANISTATE_FISHCAST && self.anistate != ANISTATE_FISHIDLE)
+		return;
+	if (attack && self.anistate == ANISTATE_FISHIDLE)
+		pressed = TRUE;
+	if (!pressed || cltime < fish_reel_next)
+		return;
+	fish_reel_next = cltime + 0.3;
+	sendevent("FishingReel", "");
+};
+
 void() Player_DoAttack =
 {
+	Fishing_ReelInput(User_DoAttack);
+
 	float player_menu = getstatf(STAT_MENU);
 	float atbonfire = getstatf(STAT_BONFIRE);
 

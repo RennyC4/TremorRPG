@@ -409,9 +409,11 @@ void(entity p) Save_MarkHotbar =
 .float skintone; // appearance (sv_appearance.qc): index into the skin palette (enums.qc), 0 = natural; saved in the .chr, networked with ESF_SOCIAL
 .float haircolor; // same for the hair palette
 .float eyecolor; // same for the eye palette
+.float hairstyle; // HAIRSTYLE_* (enums.qc), HAIR_STYLE in the .chr
 .float last_skintone; // last sent (Player_SendFlags)
 .float last_haircolor;
 .float last_eyecolor;
+.float last_hairstyle;
 .float barber_next; // flood limit for the barber events
 .float barber_ui_next; // flood limit for opening/backing out of the barber window
 .float barber_quoted; // price quoted when the barber window opened (charged at apply, even if the cvar changes)
@@ -537,6 +539,15 @@ float(entity p, float ctype) Chat_TypeFrom; // sv_chat.qc
 void(entity p) Chat_PlayerLeft; // sv_chat.qc: from Social_PlayerLeft
 float(entity a, entity b) Party_SameParty; // sv_social.qc: both in the same party (friendly fire / sharing)
 void(entity to, float ctype, string cname, string ctext, entity speaker) Chat_Send; // sv_chat.qc: one chat line for one player
+// Dungeon bosses and gates (sv_dungeon.qc)
+.string guards;     // set_monster: name of the func_gate it keeps shut
+.string summon;     // set_monster: a boss, calls the group "summoned" with this name
+.string summoned;
+.float summon_stage;
+void() Boss_Think;
+void() Summon_LieDown;
+void(string group) Summon_Dismiss;
+
 entity() get_spawn_point; // sv_player.qc: info_player_start for self.spawnloc
 void(entity p, string text) Party_Chat; // sv_social.qc: party chat line from p, all map nodes
 float(entity p, string text) Party_HandleChatCommand; // sv_social.qc: /party ... commands, TRUE = handled
@@ -623,3 +634,17 @@ void() Creature_UpdateVars = // StartFrame
 	}
 	undead_daylight = (undead_overworld && timeofday == TIME_DAY);
 };
+
+//
+// Fishing locks (sv_job_fishing.qc)
+//
+// Every fishing lock has a real end (2026-12-27). They used to be "time + 9999" from the moment the rod swung, to be cleared by
+// the bobber. If the client's cast event never came (a lost update right after a catch, a hit during the swing) there was no
+// bobber, and the player could not move, dodge or change weapons any more.
+#define FISH_SWING_MAX 4    // the swing, until the bobber is out
+#define FISH_SWING_LATE 2.5 // no cast event from the client by then: the server casts by itself (Anistate_Handler)
+#define FISH_FLIGHT_MAX 12  // bobber in the air (it gives up after 10)
+
+.entity fishing_bobber; // player: the bobber of the current cast, cleared when fishing is cancelled
+.float fishcast_started; // when the rod was swung
+void(entity e, float duration) Fishing_Lock; // sv_job_fishing.qc

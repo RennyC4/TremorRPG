@@ -6,3 +6,4 @@ Monster, ore and Sarzac models (2026-12-26). Python 3 with numpy, scipy, Pillow.
   python3 dev/tools/npc/fix_wizard_face.py dev/models/wizard_f_original.glb models/player_f.glb models/wizard_f.glb
 glbkit.py: GLB reader / writer, preview renderer and shapes used by all of them.
 New monster look: add a function to make_monsters.py, its id to Monster_ModelFor (server/sv_enemy.qc) and a precache in sv_main.qc.
+2026-12-27: skeleton_crypt / sister / abbot / tomb / king and zombie_tomb (the dungeons). Their model is set in maps/dungeons.py, not in Monster_ModelFor.

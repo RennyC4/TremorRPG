@@ -1,0 +1,21 @@
+id=crypt_bells
+name=Bells Under the Water
+
+description=An abbey sank into the marsh of the Sunken Reach, and at night its bells still ring. The Drowned Crypt lies under the ruined chapel, south-east of the Reach road. Sister Ysolde and the Brood Matron hold the seal on its deepest gate. Put them down, then silence Abbot Morvane. Do not go alone.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,crypt_sister,1,Defeat Sister Ysolde
+objective=kill,crypt_brood,1,Kill the Brood Matron
+objective=kill,crypt_abbot,1,Silence Abbot Morvane
+
+repeatable=0
+level=20
+
+reward_exp=14000
+reward_gold=3800
+reward_item=Tidebell Ring
+reward_item_count=1
