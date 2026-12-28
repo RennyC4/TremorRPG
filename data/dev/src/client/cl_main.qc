@@ -2205,7 +2205,11 @@ void(float flIsNew) CSQC_Ent_Update =
 	//
 	if (flEntType == ENT_MONSTER)
 	{
-        deltaFlags = readshort();
+		// MW_* in enums.qc. Must match Monster_SendEntity (sv_enemy.qc)
+		float mw = readbyte();
+		float mw2 = 0;
+		if (mw & MW_MORE)
+			mw2 = readbyte();
 
 		if (flIsNew)
 		{
@@ -2230,64 +2234,49 @@ void(float flIsNew) CSQC_Ent_Update =
 			self.velocity = self.last_velocity;
 		}
 
-		if (deltaFlags & ESF_ORIGIN)
-		{
-			self.origin_x = readcoord();
-			self.origin_y = readcoord();
-			self.origin_z = readcoord();
-		}
-
-		// Must match Monster_SendEntity (sv_enemy.qc)
-		if (deltaFlags & ESF_ANGLES)
-		{
-			// pitch isn't sent; yaw and roll in hundredths of a degree
-			self.angles_y = readshort() / 100;
+		if (mw2 & MW2_BASE)
+			self.net_base = Net_ReadOrgQ3();
+		if (mw & MW_ORG)
+			self.origin = (mw & MW_FAR) ? Net_ReadOrgQ3() : Net_ReadBased(self);
+		if (mw & MW_YAW)
+			self.angles_y = readshort() / 100; // pitch isn't sent; yaw and roll in hundredths of a degree
+		if (mw2 & MW2_ROLL)
 			self.angles_z = readshort() / 100;
-		}
-
-		if (deltaFlags & ESF_VELOCITY)
+		if (mw & MW_VEL)
 		{
-			self.velocity_x = readcoord();
-			self.velocity_y = readcoord();
-			self.velocity_z = readcoord();
+			self.velocity_x = Net_ReadVelQ();
+			self.velocity_y = Net_ReadVelQ();
+			self.velocity_z = Net_ReadVelQ();
 		}
-
-		if (deltaFlags & ESF_FLAGS)
+		if (mw2 & MW2_FLAGS)
 			self.flags = readfloat();
-
-		if (deltaFlags & ESF_EFFECTS)
+		if (mw2 & MW2_EFFECTS)
 			self.effects = readfloat();
-
-		if (deltaFlags & ESF_MODEL)
+		if (mw2 & MW2_MODEL)
 			self.modelindex = readshort();
-
-		if (deltaFlags & ESF_HEALTH)
+		if (mw & MW_HEALTH)
 		{
 			self.health = readshort();
 			self.max_health = readshort();
 		}
-
-		if (deltaFlags & ESF_MISC)
+		if (mw2 & MW2_NAME)
 		{
 			self.displayname = readstring();
 			self.speed = readbyte();
 			self.level = readbyte();
 		}
-
-		if (deltaFlags & ESF_STATE)
+		if (mw & MW_STATE)
 		{
 			self.alpha = readbyte() / 255; // 0 = opaque
 			self.ai_mode = readbyte();
 			self.movetype = readbyte();
 		}
-
-		if (deltaFlags & ESF_EQUIPMENT)
+		if (mw2 & MW2_HANDS)
 		{
 			self.main_hand = readstring();
 			self.off_hand = readstring();
 		}
-
-		if (deltaFlags & ESF_ANIMATION)
+		if (mw & MW_ANIM)
 		{
 			self.anistate = readbyte();
 			self.attack_speed = readbyte() / 10; // sent in tenths
@@ -2299,7 +2288,7 @@ void(float flIsNew) CSQC_Ent_Update =
 			}
 		}
 
-		if (flIsNew || (deltaFlags & (ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY)))
+		if (flIsNew || (mw & (MW_ORG | MW_YAW | MW_VEL)))
 			entity_state_update(self, self.origin, self.angles, self.velocity, time);
 	}
 
@@ -2499,16 +2488,25 @@ void(float flIsNew) CSQC_Ent_Update =
 		{
 			self.modelindex = readshort();
 			self.attack_speed = readbyte() / 10; // sent in tenths
+			self.net_base = Net_ReadOrgQ3();
 		}
 
 		if (deltaFlags & ALLY_SEND_XY)
 		{
-			self.origin_x = readcoord();
-			self.origin_y = readcoord();
+			if (deltaFlags & ALLY_WIRE_FAR)
+			{
+				self.origin_x = Net_ReadOrgQ();
+				self.origin_y = Net_ReadOrgQ();
+			}
+			else
+			{
+				self.origin_x = self.net_base_x + readshort() / 8;
+				self.origin_y = self.net_base_y + readshort() / 8;
+			}
 		}
 
 		if (deltaFlags & ALLY_SEND_Z)
-			self.origin_z = readcoord();
+			self.origin_z = (deltaFlags & ALLY_WIRE_FAR) ? Net_ReadOrgQ() : self.net_base_z + readshort() / 8;
 
 		if (deltaFlags & ALLY_SEND_YAW)
 		{
@@ -2632,12 +2630,10 @@ void(float flIsNew) CSQC_Ent_Update =
 
 		if (rn_flags & RN_SEND_INIT)
 		{
-			self.origin_x = readcoord();
-			self.origin_y = readcoord();
-			self.origin_z = readcoord();
+			self.origin = Net_ReadOrgQ3();
 			self.angles_y = readshort() / 100;
-			self.angles_z = readshort() / 100;
-			self.scale = readfloat();
+			self.angles_z = (rn_flags & RN_WIRE_ROLL) ? readshort() / 100 : 0;
+			self.scale = readshort() / 1000;
 			setorigin(self, self.origin);
 		}
 
@@ -2665,7 +2661,7 @@ void(float flIsNew) CSQC_Ent_Update =
 				self.angles_x = 0; // a respawned tree stands upright, not at the fall pitch
 				self.alpha = 1;
 			}
-			self.rn_time0 = time - readbyte() / 10; // how far into this state the server already was
+			self.rn_time0 = time - ((rn_flags & RN_WIRE_OLD) ? 25.5 : readbyte() / 10); // how far into this state the server already was
 
 			// Solid for the movement prediction, same boxes as the server (sv_job_wood.qc, sv_job_mining.qc). They were
 			// SOLID_NOT here: you predicted straight through a trunk, the server stopped you, and you got pulled back.
@@ -2798,27 +2794,42 @@ void(float flIsNew) CSQC_Ent_Update =
 		if (decor_flags & DECOR_SEND_INIT)
 		{
 			float decor_model;
-			self.origin_x = readcoord();
-			self.origin_y = readcoord();
-			self.origin_z = readcoord();
-			self.angles_x = readshort() / 100;
+			self.origin = Net_ReadOrgQ3();
+			self.angles = '0 0 0';
 			self.angles_y = readshort() / 100;
-			self.angles_z = readshort() / 100;
-			self.scale = readfloat();
+			if (decor_flags & DECOR_WIRE_TILT)
+			{
+				self.angles_x = readshort() / 100;
+				self.angles_z = readshort() / 100;
+			}
+			self.scale = (decor_flags & DECOR_WIRE_SCALE) ? readfloat() : 1;
 			decor_model = readshort();
-			self.decor_frame0 = readshort();
-			self.decor_first = readshort();
-			self.decor_last = readshort();
-			self.decor_speed = readfloat();
-			self.alpha = readbyte() / 255;
-			self.effects = readshort(); // EF_FULLBRIGHT is 512, does not fit a byte
-			self.solid = readbyte();
-			self.mins_x = readcoord();
-			self.mins_y = readcoord();
-			self.mins_z = readcoord();
-			self.maxs_x = readcoord();
-			self.maxs_y = readcoord();
-			self.maxs_z = readcoord();
+			self.decor_frame0 = self.decor_first = self.decor_last = self.decor_speed = 0;
+			if (decor_flags & DECOR_WIRE_FRAMES)
+			{
+				self.decor_frame0 = readshort();
+				self.decor_first = readshort();
+				self.decor_last = readshort();
+				self.decor_speed = readfloat();
+			}
+			self.alpha = self.effects = 0;
+			if (decor_flags & DECOR_WIRE_LOOK)
+			{
+				self.alpha = readbyte() / 255;
+				self.effects = readshort(); // EF_FULLBRIGHT is 512, does not fit a byte
+			}
+			vector decor_mins = '0 0 0', decor_maxs = '0 0 0';
+			self.solid = SOLID_NOT;
+			if (decor_flags & DECOR_WIRE_SOLID)
+			{
+				self.solid = readbyte();
+				decor_mins_x = readshort() / 8;
+				decor_mins_y = readshort() / 8;
+				decor_mins_z = readshort() / 8;
+				decor_maxs_x = readshort() / 8;
+				decor_maxs_y = readshort() / 8;
+				decor_maxs_z = readshort() / 8;
+			}
 			self.decor_time0 = time;
 			self.frame = self.decor_frame0;
 			// setmodel (not bare modelindex) so model state/bounds/
@@ -2827,9 +2838,15 @@ void(float flIsNew) CSQC_Ent_Update =
 				setmodel(self, modelnameforindex(decor_model));
 			else
 				setmodel(self, __NULL__);
+			if (self.solid)
+				setsize(self, decor_mins, decor_maxs); // the server's box, for the movement prediction: setmodel put the model's own there
 			setorigin(self, self.origin);
 		}
 	}
+
+	// Windmill sails, floating crystals
+	if (flEntType == ENT_MOVER)
+		Mover_Read(flIsNew);
 
 	//
 	// Fishing bobber: must match Bobber_SendEntity (sv_job_fishing.qc)

@@ -20,10 +20,18 @@
 #define ENT_SHARD 17 // potion upgrade, only sent to those who have not taken it (sv_shards.qc / cl_shards.qc)
 #define ENT_GIANT 18 // the three giants that roam the world (sh_giants.qc, sv_giants.qc, cl_giants.qc)
 #define ENT_GIANTSHOT 19 // what they throw: sent once, start, end and flight time
+#define MOVER_SPIN 1
+#define MOVER_BOB 2
+#define ENT_MOVER 20 // windmill sails and floating crystals (func_rotate, func_bob): sent once, every client turns them itself (sv_funcs.qc, cl_misc.qc)
 #define ENT_TELEPORTPAD 16 // point trigger_teleport, ambient pad sparkles client-side (sv_triggers.qc / cl_misc.qc)
 
 // ENT_DECOR send flags
-#define DECOR_SEND_INIT 1 // origin, angles, scale, modelindex, frames, speed, alpha, effects, solid/size
+#define DECOR_SEND_INIT 1 // origin, yaw, modelindex, and what differs from the usual:
+#define DECOR_WIRE_TILT 2   // pitch, roll
+#define DECOR_WIRE_SCALE 4
+#define DECOR_WIRE_FRAMES 8 // frame, first, last, speed
+#define DECOR_WIRE_LOOK 16  // alpha, effects
+#define DECOR_WIRE_SOLID 32 // solid, size
 
 // ENT_CHEST send flags and states
 #define CHEST_SEND_INIT 1 // origin, yaw, scale, modelindex
@@ -37,6 +45,8 @@
 // ENT_RESNODE send flags and states
 #define RN_SEND_INIT 1 // origin, yaw / roll, scale
 #define RN_SEND_STATE 2 // state, modelindex, time since the state started
+#define RN_WIRE_ROLL 4  // it leans
+#define RN_WIRE_OLD 8   // in this state for more than 25 s: no time
 #define RN_HIDDEN 0 // no model (chopped down / mined out, waiting to respawn)
 #define RN_STANDING 1
 #define RN_FALLING 2 // tree falling over and fading out
@@ -53,12 +63,31 @@
 // ENT_ALLY (town guards) send flags, one byte (2026-12-07). Clients only draw guards, so only what drawing
 // needs is sent: no name, level, health, velocity, flags, effects or equipment (the client never read them).
 // Must match Ally_SendEntity (sv_ally.qc) and the ENT_ALLY reader in cl_main.qc.
-#define ALLY_SEND_INIT 1   // modelindex (short), attack_speed (byte, tenths): at spawn, or if they ever change
-#define ALLY_SEND_XY 2     // origin x, y (coords)
-#define ALLY_SEND_Z 4      // origin z (coord), apart from x / y: flat ground doesn't resend it
+#define ALLY_SEND_INIT 1   // modelindex (short), attack_speed (byte, tenths), base: at spawn, or if they ever change
+#define ALLY_SEND_XY 2     // origin x, y (shorts from the base, sent with INIT)
+#define ALLY_SEND_Z 4      // origin z (short), apart from x / y: flat ground doesn't resend it
 #define ALLY_SEND_YAW 8    // yaw (short, hundredths of a degree). Guards never pitch or roll
 #define ALLY_SEND_ANIM 16  // anistate (byte), + ALLY_ANIM_WALK while patrolling (Walk clip instead of Run)
 #define ALLY_SEND_ALL 31
+#define ALLY_WIRE_FAR 32   // only on the wire: x, y, z are absolute (Net_WriteOrgQ), the guard is too far from its base for shorts
+
+// ENT_MONSTER on the wire (2026-12-27). Monsters are most of what moves, so the bits of a step fit one byte, and the position goes as
+// shorts from the monster's base (where it was first sent from), an eighth of a unit each: 8 bytes a step instead of 15.
+#define MW_ORG 1       // 3 shorts, 1/8 units from the base
+#define MW_YAW 2       // short, hundredths of a degree
+#define MW_VEL 4       // 3 signed bytes, 8 units/s each
+#define MW_ANIM 8      // anistate, attack_speed (tenths), attack_seq
+#define MW_STATE 16    // alpha, ai_mode, movetype
+#define MW_HEALTH 32   // health, max_health (shorts)
+#define MW_FAR 64      // the position is absolute instead (9 bytes): more than 4095 units from the base
+#define MW_MORE 128    // a second byte follows:
+#define MW2_BASE 1     // the base (9 bytes): to every new viewer
+#define MW2_FLAGS 2
+#define MW2_EFFECTS 4
+#define MW2_MODEL 8
+#define MW2_NAME 16    // displayname, speed, level
+#define MW2_HANDS 32   // main_hand, off_hand
+#define MW2_ROLL 64
 #define ALLY_ANIM_WALK 128
 
 // CGAMEPACKET events, continuing after CSQC_NPCMARKERS (21)
@@ -106,6 +135,37 @@ void(float v) Net_WriteOrgQ =
 	WriteByte(MSG_ENTITY, v - hi * 256);
 };
 
+void(vector v) Net_WriteOrgQ3 =
+{
+	Net_WriteOrgQ(v_x);
+	Net_WriteOrgQ(v_y);
+	Net_WriteOrgQ(v_z);
+};
+
+// Positions as shorts from a fixed base, for things that stay in one area
+.vector net_base; // rounded to what goes over the wire
+.float net_based;
+void(entity e) Net_SetBase =
+{
+	e.net_base = [rint(e.origin_x * 8) / 8, rint(e.origin_y * 8) / 8, rint(e.origin_z * 8) / 8];
+	e.net_based = TRUE;
+};
+void(entity e) Net_WriteBased =
+{
+	WriteShort(MSG_ENTITY, rint((e.origin_x - e.net_base_x) * 8));
+	WriteShort(MSG_ENTITY, rint((e.origin_y - e.net_base_y) * 8));
+	WriteShort(MSG_ENTITY, rint((e.origin_z - e.net_base_z) * 8));
+};
+float(entity e) Net_NearBase =
+{
+	vector d = e.origin - e.net_base;
+	if (fabs(d_x) > 4090)
+		return FALSE;
+	if (fabs(d_y) > 4090)
+		return FALSE;
+	return fabs(d_z) <= 4090;
+};
+
 void(float v) Net_WriteVelQ =
 {
 	WriteChar(MSG_ENTITY, bound(-127, rint(v / 8), 127));
@@ -118,6 +178,24 @@ float() Net_ReadOrgQ =
 	float hi = readshort();
 	float lo = readbyte();
 	return (hi * 256 + lo) / 8;
+};
+
+vector() Net_ReadOrgQ3 =
+{
+	vector v;
+	v_x = Net_ReadOrgQ();
+	v_y = Net_ReadOrgQ();
+	v_z = Net_ReadOrgQ();
+	return v;
+};
+.vector net_base;
+vector(entity e) Net_ReadBased =
+{
+	vector v;
+	v_x = readshort();
+	v_y = readshort();
+	v_z = readshort();
+	return e.net_base + v * 0.125;
 };
 
 float() Net_ReadVelQ =

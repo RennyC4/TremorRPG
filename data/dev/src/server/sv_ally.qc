@@ -47,6 +47,12 @@ float(entity ePVEnt, float flChanged) Ally_SendEntity =
 	// New to this client: the engine passes every bit, keep only ours so they fit the byte
 	float bits = flChanged & ALLY_SEND_ALL;
 
+	if (!self.net_based)
+		Net_SetBase(self);
+	if (bits & (ALLY_SEND_XY | ALLY_SEND_Z))
+		if (!Net_NearBase(self))
+			bits |= ALLY_WIRE_FAR;
+
 	WriteByte(MSG_ENTITY, ENT_ALLY);
 	WriteByte(MSG_ENTITY, bits);
 
@@ -54,16 +60,30 @@ float(entity ePVEnt, float flChanged) Ally_SendEntity =
 	{
 		WriteShort(MSG_ENTITY, self.modelindex);
 		WriteByte(MSG_ENTITY, rint(self.attack_speed * 10)); // tenths, so fractional speeds survive the byte
+		Net_WriteOrgQ3(self.net_base);
 	}
 
 	if (bits & ALLY_SEND_XY)
 	{
-		WriteCoord(MSG_ENTITY, self.origin_x);
-		WriteCoord(MSG_ENTITY, self.origin_y);
+		if (bits & ALLY_WIRE_FAR)
+		{
+			Net_WriteOrgQ(self.origin_x);
+			Net_WriteOrgQ(self.origin_y);
+		}
+		else
+		{
+			WriteShort(MSG_ENTITY, rint((self.origin_x - self.net_base_x) * 8));
+			WriteShort(MSG_ENTITY, rint((self.origin_y - self.net_base_y) * 8));
+		}
 	}
 
 	if (bits & ALLY_SEND_Z)
-		WriteCoord(MSG_ENTITY, self.origin_z);
+	{
+		if (bits & ALLY_WIRE_FAR)
+			Net_WriteOrgQ(self.origin_z);
+		else
+			WriteShort(MSG_ENTITY, rint((self.origin_z - self.net_base_z) * 8));
+	}
 
 	if (bits & ALLY_SEND_YAW)
 		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y)); // hundredths of a degree, -180..180

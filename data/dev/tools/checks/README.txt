@@ -16,3 +16,6 @@ These two CHANGED the world on 2026-12-26 and are kept as a record; they start f
 
 After placing a new monster or bonfire by hand: keep them 2500 (plus the monster's ai_move_dist) apart.
 Order after any of this: grass_bake.py, rocks_bake.py.
+
+netsize.py   the longest message every list can make: run it after adding items, quests, vendors or spells (a reliable message over about
+             1200 bytes throws the player off the server)

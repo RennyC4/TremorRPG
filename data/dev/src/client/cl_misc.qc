@@ -703,6 +703,66 @@ void(void) Decor_EmitFx =
 		pointparticles(self.decor_fx, self.origin, '0 0 0', self.decor_fx_interval * lod);
 };
 
+// ENT_MOVER: see sv_funcs.qc
+.float mover_kind;
+.vector mover_base, mover_dir, mover_ang;
+.float mover_period, mover_shape, mover_phase, mover_t0;
+
+void() Mover_Place =
+{
+	float t = time - self.mover_t0, s;
+	if (self.mover_kind == MOVER_SPIN)
+	{
+		self.angles_x = anglemod(self.mover_ang_x + self.mover_dir_x * t);
+		self.angles_y = anglemod(self.mover_ang_y + self.mover_dir_y * t);
+		self.angles_z = anglemod(self.mover_ang_z + self.mover_dir_z * t);
+		return;
+	}
+	s = sin((self.mover_phase + t / self.mover_period) * 6.2831853);
+	if (self.mover_shape != 1) // func_bob_shape_sin
+		s = (s >= 0) ? pow(s, self.mover_shape) : -pow(-s, self.mover_shape);
+	setorigin(self, self.mover_base + self.mover_dir * s);
+};
+
+float(void) Mover_PreDraw =
+{
+	Mover_Place();
+	return PREDRAW_AUTOADD;
+};
+
+void(float isnew) Mover_Read =
+{
+	float mdl;
+	self.classname = "mover";
+	self.movetype = MOVETYPE_NONE;
+	self.predraw = Mover_PreDraw;
+	self.drawmask = MASK_ENGINE;
+	self.mover_kind = readbyte();
+	mdl = readshort();
+	self.solid = readbyte();
+	self.mover_base_x = readcoord();
+	self.mover_base_y = readcoord();
+	self.mover_base_z = readcoord();
+	self.mover_ang_x = readshort() / 100;
+	self.mover_ang_y = readshort() / 100;
+	self.mover_ang_z = readshort() / 100;
+	self.mover_dir_x = readfloat();
+	self.mover_dir_y = readfloat();
+	self.mover_dir_z = readfloat();
+	self.mover_t0 = readfloat();
+	self.mover_period = 1;
+	if (self.mover_kind == MOVER_BOB)
+	{
+		self.mover_period = readfloat();
+		self.mover_phase = readfloat();
+		self.mover_shape = readfloat();
+	}
+	setmodel(self, modelnameforindex(mdl));
+	self.angles = self.mover_ang;
+	setorigin(self, self.mover_base);
+	Mover_Place();
+};
+
 float(void) Decor_PreDraw =
 {
 	float fade = Net_FadeFactor(self, NET_CLASS_SCENERY);

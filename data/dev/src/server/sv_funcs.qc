@@ -63,6 +63,43 @@ void() func_rotate_spin =
 	self.nextthink = time + 0.05;
 };
 
+//
+// ENT_MOVER (2026-12-27): windmill sails and Aetherion's floating crystals. The engine used to send the height or angle of each of them in
+// every packet, to every player on the map: 8 of them were more than half of all the traffic of somebody standing still. Their way is
+// known, so now it is sent once and every client works it out from the time (Mover_PreDraw, cl_misc.qc). The brush still moves on the
+// server, for whoever walks into it.
+//
+.float mover_kind; // MOVER_*
+.vector mover_base, mover_dir;
+.float mover_period, mover_shape, mover_phase, mover_t0;
+
+float(entity viewer, float bits) Mover_SendEntity =
+{
+	WriteByte(MSG_ENTITY, ENT_MOVER);
+	WriteByte(MSG_ENTITY, self.mover_kind);
+	WriteShort(MSG_ENTITY, self.modelindex);
+	WriteByte(MSG_ENTITY, self.solid);
+	WriteCoord(MSG_ENTITY, self.mover_kind == MOVER_BOB ? self.mover_base_x : self.origin_x);
+	WriteCoord(MSG_ENTITY, self.mover_kind == MOVER_BOB ? self.mover_base_y : self.origin_y);
+	WriteCoord(MSG_ENTITY, self.mover_kind == MOVER_BOB ? self.mover_base_z : self.origin_z);
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+	WriteFloat(MSG_ENTITY, self.mover_dir_x);
+	WriteFloat(MSG_ENTITY, self.mover_dir_y);
+	WriteFloat(MSG_ENTITY, self.mover_dir_z);
+	if (self.mover_kind == MOVER_SPIN)
+		WriteFloat(MSG_ENTITY, time); // the angles above are those of now
+	else
+	{
+		WriteFloat(MSG_ENTITY, self.mover_t0);
+		WriteFloat(MSG_ENTITY, self.mover_period);
+		WriteFloat(MSG_ENTITY, self.mover_phase);
+		WriteFloat(MSG_ENTITY, self.mover_shape);
+	}
+	return TRUE;
+};
+
 // Is e a living body that can block a doorway (player/NPC/monster)?
 float(entity e) func_rotate_blocker =
 {
@@ -359,6 +396,10 @@ void() func_rotate =
 		self.avelocity = self.rotate_axis * self.speed; // pusher physics integrates; think keeps entity active
 		self.think = func_rotate_spin;
 		self.nextthink = time + 0.05;
+		self.mover_kind = MOVER_SPIN;
+		self.mover_dir = self.avelocity;
+		self.SendEntity = Mover_SendEntity;
+		self.SendFlags = 1;
 		return;
 	}
 
@@ -680,4 +721,16 @@ void() func_bob =
 		return;
 	}
 	func_bob_start();
+	if (self.targetname == "") // one that can be switched off goes the old way
+	{
+		self.mover_kind = MOVER_BOB;
+		self.mover_base = self.bob_base;
+		self.mover_dir = self.bob_dir * self.bob_amp;
+		self.mover_period = self.bob_period;
+		self.mover_phase = self.bob_phase0;
+		self.mover_shape = self.bob_shape;
+		self.mover_t0 = self.bob_t0;
+		self.SendEntity = Mover_SendEntity;
+		self.SendFlags = 1;
+	}
 };

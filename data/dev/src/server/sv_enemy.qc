@@ -225,78 +225,102 @@ void(float flIsNew) Monster_SendFlags =
     self.SendFlags |= flChanged; // OR in: assigning would wipe bits raised earlier this frame
 };
 
+.float net_rolled; // the last roll sent wasn't 0
+
 float(entity ePVEnt, float flChanged) Monster_SendEntity =
 {
 	if (!Net_InRange(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
 
-    WriteByte(MSG_ENTITY, ENT_MONSTER);
-	WriteShort(MSG_ENTITY, flChanged);
+	// The wire format: MW_* in enums.qc
+	float bits = 0, more = 0;
 
-    if (flChanged & ESF_ORIGIN)
-    {
-        WriteCoord(MSG_ENTITY, self.origin_x);
-        WriteCoord(MSG_ENTITY, self.origin_y);
-        WriteCoord(MSG_ENTITY, self.origin_z);
-    }
+	if (!self.net_based)
+		Net_SetBase(self);
+	if (flChanged & ESF_MODEL) more |= MW2_MODEL | MW2_BASE; // every new viewer gets all bits, so the base goes with the model
+	if (flChanged & ESF_FLAGS) more |= MW2_FLAGS;
+	if (flChanged & ESF_EFFECTS) more |= MW2_EFFECTS;
+	if (flChanged & ESF_MISC) more |= MW2_NAME;
+	if (flChanged & ESF_EQUIPMENT) more |= MW2_HANDS;
+	if (flChanged & ESF_ANGLES)
+	{
+		bits |= MW_YAW;
+		if (self.angles_z || (flChanged & ESF_MODEL) || self.net_rolled)
+			more |= MW2_ROLL;
+		self.net_rolled = (self.angles_z != 0); // back to level goes out too
+	}
+	if (flChanged & ESF_ORIGIN)
+	{
+		bits |= MW_ORG;
+		if (!Net_NearBase(self))
+			bits |= MW_FAR;
+	}
+	if (flChanged & ESF_VELOCITY) bits |= MW_VEL;
+	if (flChanged & ESF_ANIMATION) bits |= MW_ANIM;
+	if (flChanged & ESF_STATE) bits |= MW_STATE;
+	if (flChanged & ESF_HEALTH) bits |= MW_HEALTH;
+	if (more) bits |= MW_MORE;
 
-    if (flChanged & ESF_ANGLES)
-    {
-        // hundredths of a degree, -180..180
-        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
-        WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
-    }
+	WriteByte(MSG_ENTITY, ENT_MONSTER);
+	WriteByte(MSG_ENTITY, bits);
+	if (bits & MW_MORE)
+		WriteByte(MSG_ENTITY, more);
+	if (more & MW2_BASE)
+		Net_WriteOrgQ3(self.net_base);
 
-    if (flChanged & ESF_VELOCITY)
-    {
-        WriteCoord(MSG_ENTITY, self.velocity_x);
-        WriteCoord(MSG_ENTITY, self.velocity_y);
-        WriteCoord(MSG_ENTITY, self.velocity_z);
-    }
-
-    if (flChanged & ESF_FLAGS)
-        WriteFloat(MSG_ENTITY, self.flags);
-
-    if (flChanged & ESF_EFFECTS)
-        WriteFloat(MSG_ENTITY, self.effects);
-
-    if (flChanged & ESF_MODEL)
-        WriteShort(MSG_ENTITY, self.modelindex);
-
-    if (flChanged & ESF_HEALTH)
-    {
-        WriteShort(MSG_ENTITY, self.health);
-        WriteShort(MSG_ENTITY, self.max_health);
-    }
-
-    if (flChanged & ESF_MISC)
-    {
+	if (bits & MW_ORG)
+	{
+		if (bits & MW_FAR)
+			Net_WriteOrgQ3(self.origin);
+		else
+			Net_WriteBased(self);
+	}
+	if (bits & MW_YAW)
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y)); // hundredths of a degree, -180..180
+	if (more & MW2_ROLL)
+		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+	if (bits & MW_VEL)
+	{
+		Net_WriteVelQ(self.velocity_x);
+		Net_WriteVelQ(self.velocity_y);
+		Net_WriteVelQ(self.velocity_z);
+	}
+	if (more & MW2_FLAGS)
+		WriteFloat(MSG_ENTITY, self.flags);
+	if (more & MW2_EFFECTS)
+		WriteFloat(MSG_ENTITY, self.effects);
+	if (more & MW2_MODEL)
+		WriteShort(MSG_ENTITY, self.modelindex);
+	if (bits & MW_HEALTH)
+	{
+		WriteShort(MSG_ENTITY, self.health);
+		WriteShort(MSG_ENTITY, self.max_health);
+	}
+	if (more & MW2_NAME)
+	{
 		WriteString(MSG_ENTITY, self.displayname);
 		WriteByte(MSG_ENTITY, self.speed);
 		WriteByte(MSG_ENTITY, self.level);
-    }
-
-    if (flChanged & ESF_STATE)
-    {
+	}
+	if (bits & MW_STATE)
+	{
 		WriteByte(MSG_ENTITY, rint(self.alpha * 255)); // was WriteByte(alpha), which turned 0.25 into 0
 		WriteByte(MSG_ENTITY, self.ai_mode);
 		WriteByte(MSG_ENTITY, self.movetype);
-    }
-
-    if (flChanged & ESF_EQUIPMENT)
-    {
-        WriteString(MSG_ENTITY, self.main_hand);
-        WriteString(MSG_ENTITY, self.off_hand);
-    }
-
-    if (flChanged & ESF_ANIMATION)
-    {
-        WriteByte(MSG_ENTITY, self.anistate);
-        WriteByte(MSG_ENTITY, self.attack_speed * 10); // tenths, so fractional speeds survive the byte
+	}
+	if (more & MW2_HANDS)
+	{
+		WriteString(MSG_ENTITY, self.main_hand);
+		WriteString(MSG_ENTITY, self.off_hand);
+	}
+	if (bits & MW_ANIM)
+	{
+		WriteByte(MSG_ENTITY, self.anistate);
+		WriteByte(MSG_ENTITY, self.attack_speed * 10); // tenths, so fractional speeds survive the byte
 		WriteByte(MSG_ENTITY, self.attack_seq); // changes on every attack so the client restarts the clip
-    }
+	}
 
-    return TRUE;
+	return TRUE;
 };
 
 void() monster_respawn =

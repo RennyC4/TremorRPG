@@ -403,32 +403,54 @@ float(entity ePVEnt, float flChanged) Decor_SendEntity =
 			return FALSE;
 	}
 
-	WriteByte(MSG_ENTITY, ENT_DECOR);
-	WriteByte(MSG_ENTITY, flChanged & DECOR_SEND_INIT);
-
+	// Only what differs from a plain model goes along: 17 bytes for most of them instead of 64 (2026-12-27). There are more than a thousand
+	// in the world, and everybody who joins gets the ones around at once.
+	float bits = 0;
 	if (flChanged & DECOR_SEND_INIT)
 	{
-		WriteCoord(MSG_ENTITY, self.origin_x);
-		WriteCoord(MSG_ENTITY, self.origin_y);
-		WriteCoord(MSG_ENTITY, self.origin_z);
+		bits = DECOR_SEND_INIT;
+		if (self.angles_x || self.angles_z) bits |= DECOR_WIRE_TILT;
+		if (self.scale && self.scale != 1) bits |= DECOR_WIRE_SCALE;
+		if (self.frame || self.last_frame) bits |= DECOR_WIRE_FRAMES;
+		if (self.effects || (self.alpha && self.alpha != 1)) bits |= DECOR_WIRE_LOOK;
+		if (self.solid) bits |= DECOR_WIRE_SOLID;
+	}
+	WriteByte(MSG_ENTITY, ENT_DECOR);
+	WriteByte(MSG_ENTITY, bits);
+	if (!bits)
+		return TRUE;
+
+	Net_WriteOrgQ3(self.origin);
+	WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
+	if (bits & DECOR_WIRE_TILT)
+	{
 		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_x));
-		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y));
 		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+	}
+	if (bits & DECOR_WIRE_SCALE)
 		WriteFloat(MSG_ENTITY, self.scale);
-		WriteShort(MSG_ENTITY, self.modelindex);
+	WriteShort(MSG_ENTITY, self.modelindex);
+	if (bits & DECOR_WIRE_FRAMES)
+	{
 		WriteShort(MSG_ENTITY, self.frame);
 		WriteShort(MSG_ENTITY, self.first_frame);
 		WriteShort(MSG_ENTITY, self.last_frame);
 		WriteFloat(MSG_ENTITY, self.speed);
+	}
+	if (bits & DECOR_WIRE_LOOK)
+	{
 		WriteByte(MSG_ENTITY, bound(0, rint(self.alpha * 255), 255));
 		WriteShort(MSG_ENTITY, self.effects); // EF_FULLBRIGHT is 512, does not fit a byte
+	}
+	if (bits & DECOR_WIRE_SOLID)
+	{
 		WriteByte(MSG_ENTITY, self.solid);
-		WriteCoord(MSG_ENTITY, self.mins_x);
-		WriteCoord(MSG_ENTITY, self.mins_y);
-		WriteCoord(MSG_ENTITY, self.mins_z);
-		WriteCoord(MSG_ENTITY, self.maxs_x);
-		WriteCoord(MSG_ENTITY, self.maxs_y);
-		WriteCoord(MSG_ENTITY, self.maxs_z);
+		WriteShort(MSG_ENTITY, rint(self.mins_x * 8));
+		WriteShort(MSG_ENTITY, rint(self.mins_y * 8));
+		WriteShort(MSG_ENTITY, rint(self.mins_z * 8));
+		WriteShort(MSG_ENTITY, rint(self.maxs_x * 8));
+		WriteShort(MSG_ENTITY, rint(self.maxs_y * 8));
+		WriteShort(MSG_ENTITY, rint(self.maxs_z * 8));
 	}
 
 	return TRUE;
@@ -579,30 +601,31 @@ float(entity ePVEnt, float flChanged) ResNode_SendEntity =
 			return FALSE;
 	}
 
-	WriteByte(MSG_ENTITY, ENT_RESNODE);
-	WriteByte(MSG_ENTITY, flChanged & (RN_SEND_INIT | RN_SEND_STATE));
+	float bits = flChanged & (RN_SEND_INIT | RN_SEND_STATE);
+	float elapsed = bound(0, rint((time - self.rn_state_time) * 10), 255); // tenths of a second, so late joiners see the same point of the animation
+	if ((bits & RN_SEND_INIT) && self.angles_z)
+		bits |= RN_WIRE_ROLL;
+	if ((bits & RN_SEND_STATE) && elapsed >= 255)
+		bits |= RN_WIRE_OLD;
 
-	if (flChanged & RN_SEND_INIT)
+	WriteByte(MSG_ENTITY, ENT_RESNODE);
+	WriteByte(MSG_ENTITY, bits);
+
+	if (bits & RN_SEND_INIT)
 	{
-		WriteCoord(MSG_ENTITY, self.origin_x);
-		WriteCoord(MSG_ENTITY, self.origin_y);
-		WriteCoord(MSG_ENTITY, self.origin_z);
+		Net_WriteOrgQ3(self.origin);
 		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_y)); // pitch is the fall animation, client-side
-		WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
-		WriteFloat(MSG_ENTITY, self.scale);
+		if (bits & RN_WIRE_ROLL)
+			WriteShort(MSG_ENTITY, Net_AngleQ(self.angles_z));
+		WriteShort(MSG_ENTITY, rint(self.scale * 1000));
 	}
 
-	if (flChanged & RN_SEND_STATE)
+	if (bits & RN_SEND_STATE)
 	{
-		float elapsed = rint((time - self.rn_state_time) * 10); // tenths of a second, so late joiners see the same point of the animation
-		if (elapsed > 255)
-			elapsed = 255;
-		if (elapsed < 0)
-			elapsed = 0;
-
 		WriteByte(MSG_ENTITY, self.rn_state);
 		WriteShort(MSG_ENTITY, self.modelindex); // 0 while hidden (setmodel __NULL__)
-		WriteByte(MSG_ENTITY, elapsed);
+		if (!(bits & RN_WIRE_OLD))
+			WriteByte(MSG_ENTITY, elapsed);
 	}
 
 	return TRUE;
