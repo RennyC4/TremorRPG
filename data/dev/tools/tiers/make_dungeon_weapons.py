@@ -4,7 +4,7 @@ whips: the shapes of the mithril and sunstone ones in metals of their own. Run: 
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_helmets
-from make_helmets import TIERS, write
+from make_helmets import TIERS
 from make_weapons import hilted, kite, save
 from make_mauls import maul
 from make_whips import whip
@@ -15,5 +15,5 @@ d = sys.argv[1]
 for tier, shape in (('drowned', 'mithril'), ('sunless', 'sunstone')):
     for kind in ('sword', 'dagger'): save(hilted(shape, kind), tier, f'{d}/{kind}_{tier}.glb')
     save(kite(shape), tier, f'{d}/shield_{tier}.glb')
-    write(maul(shape), tier, f'{d}/maul_{tier}.glb')
-    write(whip(shape, 1), tier, f'{d}/whip_{tier}.glb'); write(whip(shape, 0), tier, f'{d}/whiph_{tier}.glb')
+    save(maul(shape), tier, f'{d}/maul_{tier}.glb')
+    save(whip(shape, 1), tier, f'{d}/whip_{tier}.glb'); save(whip(shape, 0), tier, f'{d}/whiph_{tier}.glb')

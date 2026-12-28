@@ -5,8 +5,8 @@ The lash leaves the handle at z = .115 (WHIP_TIP_METRES in cl_whip.qc).   Run: p
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_helmets import Mesh, TIERS, write
-from make_weapons import V, TAU, grip, jewel
+from make_helmets import Mesh, TIERS
+from make_weapons import V, TAU, grip, jewel, save      # save, not write: write is for helmets and turns the model round
 
 TIERS['plain'] = TIERS['padded']      # the same browns without the quilting
 
@@ -34,4 +34,4 @@ def whip(tier, coil):
 if __name__ == '__main__':
     d = sys.argv[1]
     for tier in ('padded', 'iron', 'steel', 'mithril', 'sunstone'):
-        for coil in (1, 0): p = f"{d}/{'whip' if coil else 'whiph'}{'0' if tier == 'padded' else '_' + tier}.glb"; write(whip(tier, coil), 'plain' if tier == 'padded' else tier, p); print(p, os.path.getsize(p))
+        for coil in (1, 0): p = f"{d}/{'whip' if coil else 'whiph'}{'0' if tier == 'padded' else '_' + tier}.glb"; save(whip(tier, coil), 'plain' if tier == 'padded' else tier, p); print(p, os.path.getsize(p))

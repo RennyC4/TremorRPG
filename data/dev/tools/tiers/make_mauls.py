@@ -4,8 +4,8 @@ Run: python3 make_mauls.py <models dir>"""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_helmets import Mesh, TIERS, write
-from make_weapons import V, TAU, jewel
+from make_helmets import Mesh, TIERS
+from make_weapons import V, TAU, jewel, save      # save, not write: write is for helmets and turns the model round
 
 TIERS['plain'] = TIERS['padded']      # the same browns without the quilting
 
@@ -68,4 +68,4 @@ def maul(tier):
 
 
 if __name__ == '__main__':
-    for tier in ('padded', 'iron', 'steel', 'mithril', 'sunstone'): p = f"{sys.argv[1]}/maul{'0' if tier == 'padded' else '_' + tier}.glb"; write(maul(tier), 'plain' if tier == 'padded' else tier, p); print(p, os.path.getsize(p))
+    for tier in ('padded', 'iron', 'steel', 'mithril', 'sunstone'): p = f"{sys.argv[1]}/maul{'0' if tier == 'padded' else '_' + tier}.glb"; save(maul(tier), 'plain' if tier == 'padded' else tier, p); print(p, os.path.getsize(p))

@@ -109,6 +109,7 @@ void(float p, vector p0, vector fwd, vector up, vector side, vector cam, vector 
 	in = in * in * (3 - 2 * in);
 	step = (WHIP_REACH + 6) / (points - 1) * (0.25 + 0.75 * out) * (1 - 0.72 * in);
 	s0 = '0 0 0';
+	thin = thin * bound(1, vlen(cam - p0) / 140, 2.2); // no thicker than its handle close by, but still seen from far off
 
 	for (i = 1; i < points; i++)
 	{
@@ -129,7 +130,7 @@ void(float p, vector p0, vector fwd, vector up, vector side, vector cam, vector 
 
 		tocam = cam - p1;
 		s1 = crossproduct(dir, tocam);
-		width = (1.20 - 0.86 * s) * thin;
+		width = (0.62 - 0.38 * s) * thin;
 		s1 = (vlen(s1) > 0.001) ? normalize(s1) * width : up * width;
 		if (i == 1)
 			s0 = s1;

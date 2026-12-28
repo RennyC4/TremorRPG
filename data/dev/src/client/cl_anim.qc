@@ -2141,41 +2141,195 @@ void(entity e) Anim_FootIK =
 // Players: both hands on a two-handed weapon (mauls, 2026-12-27)
 // -----------------------------------------------------------------------------
 //
-// The clips are one-handed, so the left arm is bent (Anim_LegIK works for arms too) until its hand is on the haft, TWOHAND_GRIP
-// units from the right one towards the head. Call after the pose is built and before attachments are placed.
+// The clips are made for one hand. So:
+// - Standing, walking and jumping, both arms hold the maul in front of the chest: head by the right shoulder, the left hand at the end of the
+//   haft. Blocking, the haft is held up across the body.
+// - In a blow the right arm follows the clip. The left hand stays on the haft while the arm gets there without going through the chest, else
+//   it lets go and takes hold again after.
+// The arms are bent with Anim_LegIK (works for arms too). Call after the pose is built and before attachments are placed.
 
-#define TWOHAND_GRIP 9
+#define TWOHAND_GRIP -6.6      // the left hand on the haft, from the right one (+ = towards the head)
+#define TWOHAND_PALM_Y 4.0     // middle of the closed hand from the wrist, along the fingers ...
+#define TWOHAND_PALM_Z 0.87    // ... and out of the palm. Every weapon's grip runs through this point (dev/tools/tiers/make_weapons.py)
+#define TWOHAND_CLEAR 5        // the arm passes at least this far in front of the middle of the chest
 .float twohand_model;
-.float twohand_arm;
-.float twohand_fore;
-.float twohand_hand;
-.float twohand_right;
+.float twohand_larm;
+.float twohand_lfore;
+.float twohand_lhand;
+.float twohand_rarm;
+.float twohand_rfore;
+.float twohand_rhand;
+.float twohand_chest;
+.float twohand_time;
+.float twohand_carry;          // 0 .. 1, right arm: the clip's .. held in front
+.float twohand_hold;           // 0 .. 1, left hand on the haft
+.float twohand_block;          // 0 .. 1, haft across the body
+
+// One hand closed round a haft: grip a point on it, x the hand's forward axis (towards the thumb for a right hand, away from it for a left
+// one), pole the way the elbow points, w 0 .. 1 how much of it
+void(float s, float arm, float fore, float hand, vector grip, vector x, vector pole, float w) TwoHands_Place =
+{
+	float i, ang;
+	vector x0, y0, y, z, wrist, a, d, u, p;
+
+	Anim_BoneAbsAxes(s, hand); // as the clip has it
+	x0 = anim_ax0;
+	y0 = anim_ax1;
+	wrist = skel_get_boneabs(s, hand);
+	if (w < 1)
+	{
+		x = x0 + (x - x0) * w;
+		if (vlen(x) < 0.1)
+			return;
+		x = normalize(x);
+	}
+
+	for (i = 0; i < 2; i++) // the second time from where the elbow ended up
+	{
+		y = grip - skel_get_boneabs(s, fore); // the fingers in line with the forearm
+		y = normalize(y - x * dotproduct(x, y));
+		if (w < 1)
+			y = y0 + (y - y0) * w;
+		y -= x * dotproduct(x, y);
+		if (vlen(y) < 0.1)
+			return;
+		y = normalize(y);
+		z = crossproduct(x, y);
+		Anim_SetBoneAbsAxes(s, hand, x, y, z);
+		p = grip - y * TWOHAND_PALM_Y - z * TWOHAND_PALM_Z;
+		Anim_LegIK(s, arm, fore, hand, '0 0 -1', wrist + (p - wrist) * w);
+
+		// Swing the elbow round the line from the shoulder to the wrist, to where an elbow goes
+		a = skel_get_boneabs(s, arm);
+		d = normalize(skel_get_boneabs(s, hand) - a);
+		u = skel_get_boneabs(s, fore) - a;
+		u -= d * dotproduct(d, u);
+		p = pole - d * dotproduct(d, pole);
+		if (vlen(u) > 0.2 && vlen(p) > 0.1)
+		{
+			ang = atan2(dotproduct(crossproduct(u, p), d), dotproduct(u, p));
+			Anim_TurnBone(s, arm, d, ang * (180 / M_PI) * w);
+			Anim_SetBoneAbsAxes(s, hand, x, y, z);
+		}
+	}
+};
+
+float(entity e, float s) TwoHands_Bones =
+{
+	if (e.twohand_model != e.modelindex)
+	{
+		e.twohand_model = e.modelindex;
+		e.twohand_larm = skel_find_bone(s, "mixamorig:LeftArm");
+		e.twohand_lfore = skel_find_bone(s, "mixamorig:LeftForeArm");
+		e.twohand_lhand = skel_find_bone(s, "mixamorig:LeftHand");
+		e.twohand_rarm = skel_find_bone(s, "mixamorig:RightArm");
+		e.twohand_rfore = skel_find_bone(s, "mixamorig:RightForeArm");
+		e.twohand_rhand = skel_find_bone(s, "mixamorig:RightHand");
+		e.twohand_chest = skel_find_bone(s, "mixamorig:Spine2");
+	}
+	return e.twohand_larm && e.twohand_lfore && e.twohand_lhand && e.twohand_rarm && e.twohand_rfore && e.twohand_rhand && e.twohand_chest;
+};
+
+// The right arm: carry and block 0 .. 1
+void(entity e, float s, float carry, float block) TwoHands_Right =
+{
+	vector org, f, l, u, axis, grip;
+
+	org = skel_get_boneabs(s, e.twohand_chest);
+	Anim_BoneAbsAxes(s, e.twohand_chest); // a spine bone's own axes: left, up, forward
+	f = anim_ax2;
+	l = anim_ax0;
+	u = anim_ax1;
+	axis = f * (0.25 - 0.10 * block) - l * (0.55 + 0.35 * block) + u * (0.80 - 0.42 * block);
+	grip = org + f * (9.5 + 2.5 * block) - l * (3 + 3 * block) - u * (3 - 5 * block);
+	TwoHands_Place(s, e.twohand_rarm, e.twohand_rfore, e.twohand_rhand, grip, normalize(axis), l * -1 - u - f * 0.4, carry);
+};
+
+// The left one, after the right. Returns FALSE where it can't get to the haft (nothing is done then if hold is 0)
+float twohand_ok;
+void(entity e, float s, float hold) TwoHands_Left =
+{
+	vector org, f, l, u, axis, grip, shoulder, elbow, d;
+	float reach, side, ahead, out;
+
+	Anim_BoneAbsAxes(s, e.twohand_rhand);
+	axis = anim_ax0;
+	grip = anim_ax1 * TWOHAND_PALM_Y + anim_ax2 * TWOHAND_PALM_Z + axis * TWOHAND_GRIP;
+	grip += skel_get_boneabs(s, e.twohand_rhand);
+
+	org = skel_get_boneabs(s, e.twohand_chest);
+	Anim_BoneAbsAxes(s, e.twohand_chest); // a spine bone's own axes: left, up, forward
+	f = anim_ax2;
+	l = anim_ax0;
+	u = anim_ax1;
+	shoulder = skel_get_boneabs(s, e.twohand_larm);
+	elbow = skel_get_boneabs(s, e.twohand_lfore);
+	reach = vlen(elbow - shoulder) + vlen(skel_get_boneabs(s, e.twohand_lhand) - elbow) + TWOHAND_PALM_Y;
+
+	d = grip - org;
+	ahead = dotproduct(d, f);
+	side = dotproduct(d, l);
+	out = dotproduct(shoulder - org, l);
+	if (side < 0) // on the other side: how far in front the arm is where it crosses the middle
+		ahead = ahead * out / (out - side);
+	twohand_ok = (vlen(grip - shoulder) < reach * 0.98 && ahead > TWOHAND_CLEAR);
+	if (hold > 0)
+		TwoHands_Place(s, e.twohand_larm, e.twohand_lfore, e.twohand_lhand, grip, axis * -1, l - u - f * 0.4, hold);
+};
+
+// 0 .. 1 towards want at its own pace, dt seconds
+float(float now, float want, float dt) TwoHands_Fade =
+{
+	if (dt > 0.5)
+		return want; // just came into sight
+	if (now < want)
+		return min(want, now + dt * 7);
+	return max(want, now - dt * 7);
+};
 
 void(entity e) Anim_TwoHands =
 {
 	float s = e.skeletonindex;
-	vector org, axis;
+	float cls, dt, free;
+	string n;
 
-	if (!s || !Is_Maul(e.main_hand))
-		return;
-	if (e.bonfire || e.climbing || e.anistate == ANISTATE_DEATH || e.health <= 0)
-		return;
-	if (!(Anim_ClipClass(e) & (ACLS_LOCO | ACLS_UPPER)))
-		return; // rolling, swimming, falling over ...
-	if (e.twohand_model != e.modelindex)
+	if (!s || !Is_Maul(e.main_hand) || e.bonfire || e.climbing || e.anistate == ANISTATE_DEATH || e.health <= 0)
 	{
-		e.twohand_model = e.modelindex;
-		e.twohand_arm = skel_find_bone(s, "mixamorig:LeftArm");
-		e.twohand_fore = skel_find_bone(s, "mixamorig:LeftForeArm");
-		e.twohand_hand = skel_find_bone(s, "mixamorig:LeftHand");
-		e.twohand_right = skel_find_bone(s, "mixamorig:RightHand");
-	}
-	if (!e.twohand_right)
+		e.twohand_carry = 0;
+		e.twohand_hold = 0;
 		return;
-	org = skel_get_boneabs(s, e.twohand_right); // the haft runs along the hand's forward axis, as the attachment code places it
-	axis = v_forward;
-	org += axis * TWOHAND_GRIP - v_right * 4;
-	Anim_LegIK(s, e.twohand_arm, e.twohand_fore, e.twohand_hand, '0 0 -1', org);
+	}
+	if (!TwoHands_Bones(e, s))
+		return;
+
+	cls = Anim_ClipClass(e);
+	n = frametoname(e.modelindex, e.frame);
+	free = FALSE; // TRUE: the arms have nothing else to do
+	if (cls & ACLS_LOCO)
+		free = TRUE;
+	if (n == "Jump" || n == "Block")
+		free = TRUE;
+	dt = cltime - e.twohand_time;
+	e.twohand_time = cltime;
+	e.twohand_carry = TwoHands_Fade(e.twohand_carry, free, dt);
+	e.twohand_block = TwoHands_Fade(e.twohand_block, substring(n, 0, 5) == "Block", dt);
+
+	if (e.twohand_carry > 0)
+		TwoHands_Right(e, s, e.twohand_carry * e.twohand_carry * (3 - 2 * e.twohand_carry), e.twohand_block);
+	TwoHands_Left(e, s, e.twohand_hold * e.twohand_hold * (3 - 2 * e.twohand_hold));
+	// next frame's: on the haft while it can be reached, in a clip that leaves the left arm to us
+	if (!free && n != "Smash" && n != "Slash")
+		twohand_ok = FALSE;
+	e.twohand_hold = TwoHands_Fade(e.twohand_hold, twohand_ok, dt);
+};
+
+// The paper doll and the character screens: standing still, both hands on it
+void(entity e) Anim_TwoHandsDoll =
+{
+	if (!e.skeletonindex || !TwoHands_Bones(e, e.skeletonindex))
+		return;
+	TwoHands_Right(e, e.skeletonindex, 1, 0);
+	TwoHands_Left(e, e.skeletonindex, 1);
 };
 
 // -----------------------------------------------------------------------------
