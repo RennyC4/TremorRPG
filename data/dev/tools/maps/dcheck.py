@@ -1,9 +1,13 @@
 """Walks a dungeon with the player's box from the start (gate open) and lists every monster, chest and teleporter it can't reach.
-python dcheck.py <bsp>"""
-import sys,re,math,numpy as np
+python dcheck.py <name.map>    The .bsp of the game has no clipping hulls (FTE collides with the list of brushes), so one with them is made for this"""
+import sys,re,math,os,shutil,subprocess,tempfile,numpy as np
 from trace import Tr
 from collections import deque
-t=Tr(sys.argv[1]); E=[dict(re.findall(r'"([^"]+)" "([^"]*)"',q)) for q in re.findall(r'\{([^{}]*)\}',t.b.ents)]
+from bl import BIN
+def hulls(p):
+    if p.endswith('.bsp'): return p
+    d=tempfile.mkdtemp(); shutil.copy(p,d+'/x.map'); r=subprocess.run([BIN+'qbsp/qbsp','-nopercent','-bsp2','-wrbrushes','-maxnodesize','0','-notex',d+'/x.map',d+'/x.bsp'],capture_output=True,text=True); assert os.path.exists(d+'/x.bsp'),r.stdout[-600:]; return d+'/x.bsp'
+t=Tr(hulls(sys.argv[1])); E=[dict(re.findall(r'"([^"]+)" "([^"]*)"',q)) for q in re.findall(r'\{([^{}]*)\}',t.b.ents)]
 C=lambda x,y,z:t.cont((x,y,z+24),1)      # hull 1 origin is 24 above the feet
 def drop(x,y,z,m=700):
     q=0

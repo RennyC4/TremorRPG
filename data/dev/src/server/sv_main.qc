@@ -30,6 +30,7 @@ void() Editor_ListPump; // sv_areaedit.qc: paced CSQC_AREA / CSQC_PLACED list se
 // operator's own process. Checked in worldspawn and per frame so turning
 // developer on mid-map (editor alias on a listen server) also latches it.
 float cheats_latched_by_developer;
+float developer_told; // what serverinfo tremor_dev says
 void() Developer_ForceCheats =
 {
 	if (developer_cached <= 0)
@@ -47,6 +48,11 @@ void() Developer_ForceCheats =
 void() StartFrame =
 {
 	developer_cached = cvar("developer"); // once per frame, not once per player per think (sv_player.qc)
+	if ((developer_cached > 0) != developer_told)
+	{
+		developer_told = developer_cached > 0;
+		forceinfokey(world, "tremor_dev", developer_told ? "1" : ""); // clients: the editor view may open (Dev_Mode, cl_customdefs.qc)
+	}
 	Developer_ForceCheats();
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
@@ -579,7 +585,16 @@ void() worldspawn =
 	precache_sound ("whip1.wav");
 	precache_sound ("whip2.wav");
 	precache_sound ("whip3.wav");
-	precache_sound ("whiphit.wav");
+	precache_sound ("whiphit1.wav");
+	precache_sound ("whiphit2.wav");
+	precache_sound ("whiphit3.wav");
+	precache_sound ("whiphitc1.wav");
+	precache_sound ("whiphitc2.wav");
+	precache_sound ("whiphitc3.wav");
+	precache_sound ("whiphiti1.wav");
+	precache_sound ("whiphiti2.wav");
+	precache_sound ("whiphitf1.wav");
+	precache_sound ("whiphitf2.wav");
 	precache_sound ("maul1.wav");
 	precache_sound ("maul2.wav");
 	precache_sound ("whipc1.wav");

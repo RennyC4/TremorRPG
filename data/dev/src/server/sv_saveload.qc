@@ -1181,7 +1181,10 @@ void(entity p, float selected_slot) Account_SendCharList =
 float(entity p, string account, float token_login) Account_FrontDoorOk =
 {
 	if (cvar("developer") > 0)
+	{
+		Account_AuthResult(p, 1, "The server is in map editor mode (developer 1), nobody can log in");
 		return FALSE;
+	}
 	if (p.classname == "player" || p.loggedin)
 		return FALSE;
 	if (strlen(account) < 1 || strlen(account) > CHARNAME_MAX || !CharName_IsSafe(account))
@@ -1497,10 +1500,18 @@ void(float slot) CSEv_EnterWorld_f =
 // it selected (WoW style; entering the world is a separate EnterWorld). The character
 // is initialised on this entity and written through the normal save path, then the
 // entity is put back into select-screen state — it never spawns.
+void(float kit) Starter_Equip; // sv_itemcache.qc
+
 void(string charname, string gender_in, float skin_in, float hair_in, float eyes_in, float style_in) CSEv_CreateCharacter_ssffff =
 {
 	float slot;
 	float i;
+	float kit = floor(style_in / STARTKIT_PACK); // the starting weapon rides along (older clients: 0, the sword)
+
+	if (kit >= 0 && kit < STARTKITS)
+		style_in = style_in - kit * STARTKIT_PACK;
+	else
+		kit = 0; // then the style isn't valid either, and is refused below
 
 	if (cvar("developer") > 0)
 		return;
@@ -1618,17 +1629,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.gold = 0;
 	self.gold_bank = 0;
 
-	self.attack_power_min = 2;
-	self.attack_power_max = 6;
-	self.attack_speed = 1.2;
-	self.attack_stamina = 25;
-	self.attack_type = 1; // slashing weapon
-	self.attack_length = 64;
-	self.main_hand = "Broken Sword";
-	self.off_hand = "Broken Buckler";
-	self.blockvalue = 4;
-	self.projectile_power_min = 0;
-	self.projectile_power_max = 0;
+	Starter_Equip(kit);
 	self.spell_equipped = "None";
 	self.spell_power_min = 0;
 	self.spell_power_max = 0;
@@ -1700,6 +1701,14 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	{
 		self.inventory[i] = "";
 		self.inventory_count[i] = 0;
+	}
+	if (kit == 5) // the bow eats arrows, so it doesn't come alone
+	{
+		self.inventory[0] = "Scrap Arrow";
+		self.inventory_count[0] = 100;
+		self.inventory[1] = "Rusty Dagger";
+		self.inventory_count[1] = 1;
+		self.inv_count = 2;
 	}
 	self.spell_count = 0;
 	for (i = 0; i < MAX_SPELLS; i++)

@@ -710,3 +710,17 @@ void() GroundLight_End =
 // The three giants that roam the world (cl_giants.qc): "monster" entities with .giant set
 .float giant;
 .float g_kind; // GIANT_* (sh_giants.qc)
+
+// The map editor's view (developer 1: no HUD, free camera). "developer" is a cvar of its own on each side, so this wants it on both: a game
+// this program hosts itself (one cvar for both), or a server that says so (serverinfo tremor_dev, StartFrame in sv_main.qc). Anywhere else it
+// only turns on the engine's debug messages, and the game goes on as normal.
+float() Dev_Server =
+{
+	return isserver() != 0 || serverkeyfloat("tremor_dev") > 0;
+};
+float() Dev_Mode =
+{
+	if (cvar("developer") <= 0)
+		return FALSE;
+	return Dev_Server();
+};

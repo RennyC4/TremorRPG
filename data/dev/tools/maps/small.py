@@ -10,7 +10,7 @@ def bridge1():
         a,b=piers[i][1],piers[i+1][0]; c=(a+b)/2;R=(b-a)/2; sp=-74; ri=min(H(a),H(b),H(c))-10-sp-18; n=10; th=15
         for j in range(n):
             t0,t1=[math.pi*(j+q)/n for q in(0,1)]; p=lambda t,o:(c-(R+o)*math.cos(t),sp+(ri+o)*math.sin(t))
-            q=[p(t0,0),p(t1,0),p(t0,th),p(t1,th)]; m.hull([(x,*v) for x in(-117,117) for v in q],'tr_marble' if 0 else 'tr_mossbrk',.7)
+            q=[p(t0,0),p(t1,0),p(t0,th),p(t1,th)]; T_=(0,-(R+th/2)*math.sin((t0+t1)/2)*-1,(ri+th/2)*math.cos((t0+t1)/2)); m.hull([(x,*v) for x in(-117,117) for v in q],lambda n:('tr_mossbrk','stone') if abs(n[0])>.9 else 'tr_mossbrk',.7,axis=T_,stack=True)
             u,v=p(t0,th),p(t1,th); u=(max(a,min(b,u[0])),u[1]);v=(max(a,min(b,v[0])),v[1])
             m.hull([(x,*w) for x in(-112,112) for w in(u,v,(u[0],H(u[0])-10),(v[0],H(v[0])-10))],S,1.)
     for k,(a,b) in enumerate(piers):
@@ -44,7 +44,7 @@ def house():
     # porch
     for x in(-112,-8): m.beam((x,-205,-20),(x,-205,104),7,7,'tr_boards',.4); m.beam((x,-205,82),(x,-163,104),4,5,'tr_boards',.4)
     m.hull([(x,y,z+o) for x in(-122,2) for y,z in((-160,128),(-216,100)) for o in(0,6)],lambda n:'tr_shingle' if n[2]>.5 else 'tr_boards',1.); m.box(-118,-216,-30,-2,-166,-2,'tr_graystone',.8)
-    furnish(m,364,322,0,90)
+    furnish(m,364,322,0,90,lamp=(270,'1 0.62 0.32'))
     bush(m,-150,-176,-20,26); bush(m,60,-180,-20,24); bush(m,140,-178,-20,28); ivy(m,186,40,140,120,110,90,4); m.dlight((0,0,110),320)
     return m
 def sr_house():

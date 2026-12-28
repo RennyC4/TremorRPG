@@ -14,7 +14,8 @@
 #define LOGIN_STATE_CREATE 2
 
 float login_state;
-float login_create_page; // create screen tab: 0 = Details (name, gender), 1 = Appearance (skin / hair colour)
+float login_create_page; // create screen tab: 0 = Details (name, gender), 1 = Appearance (skin / hair colour), 2 = Weapon
+float login_create_kit;  // the starting weapon, 0 .. STARTKITS - 1 (StartKit_*, sh_customdefs.qc)
 string login_status; // last CSQC_AUTHRESULT message, shown on the panel
 float login_status_error; // TRUE = red, FALSE = green
 float login_enter_pressed; // Enter key, set from CSQC_InputEvent (cl_main.qc)
@@ -304,7 +305,7 @@ void() User_CreateCharacter =
 	// No password: creation happens inside the authed account session.
 	// Success comes back as a fresh character list (WoW style: back to
 	// select with the new character selected, not straight into the world).
-	sendevent("CreateCharacter", "ssffff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes, appearance_style); // look from the Appearance tab (cl_appearance.qc)
+	sendevent("CreateCharacter", "ssffff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes, appearance_style + login_create_kit * STARTKIT_PACK); // look from the Appearance tab (cl_appearance.qc), weapon from the Weapon tab
 	localsound("menu/btn_login.wav");
 };
 
@@ -979,6 +980,20 @@ float(string id, vector pos, vector size, string text, float selected) Login_Gen
 	return sui_is_clicked(id);
 };
 
+// The same button with the picture of a starting weapon on its left (creation screen, Weapon tab)
+float(string id, vector pos, vector size, float kit, float selected) Login_KitButton =
+{
+	float side = size_y - UI(8);
+	float clicked = Login_GenderButton(id, pos, size, "", selected);
+
+	sui_push_frame(pos, size);
+	sui_pic([UI(4), UI(4)], [side, side], Icon_ItemPic(Icon_Key((kit == 5) ? "Short Bow" : StartKit_Main(kit))), '1 1 1', 1, 0);
+	sui_text([side + UI(9), (size_y - MENU_TEXT_SMALL_y) * 0.5], MENU_TEXT_SMALL, StartKit_Label(kit), selected ? '1 1 1' : MENU_TEXT_1, 1, 0);
+	sui_pop_frame();
+
+	return clicked;
+};
+
 // ============================================================
 // SERVER MOTD
 // ============================================================
@@ -1417,7 +1432,7 @@ void() Login_CreatePanel =
 	Appearance_FollowGender(LOGIN_GENDER == "Female");
 	doll_style = appearance_style;
 	Login_DrawPreview(centre_x, UI(105), LOGIN_GENDER,
-		"Broken Sword", "Broken Buckler", "Plain Clothes",
+		StartKit_Main(login_create_kit), StartKit_Off(login_create_kit), "Plain Clothes",
 		"None", "None", "None", "None", "None", "None", TRUE);
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
@@ -1434,10 +1449,13 @@ void() Login_CreatePanel =
 	// The preview on the right shows the result of both. (Two grids of swatches don't fit under the name and gender
 	// fields: the panel can't grow without its frame running into the logo.)
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	if (Login_GenderButton("create_tab_details", [start_x, y], [btn_w, UI(24)], "Details", login_create_page == 0))
+	float tab_w = (UI(308) - gap * 2) / 3;
+	if (Login_GenderButton("create_tab_details", [start_x, y], [tab_w, UI(24)], "Details", login_create_page == 0))
 		login_create_page = 0;
-	if (Login_GenderButton("create_tab_look", [start_x + btn_w + gap, y], [btn_w, UI(24)], "Appearance", login_create_page == 1))
+	if (Login_GenderButton("create_tab_look", [start_x + tab_w + gap, y], [tab_w, UI(24)], "Appearance", login_create_page == 1))
 		login_create_page = 1;
+	if (Login_GenderButton("create_tab_weapon", [start_x + (tab_w + gap) * 2, y], [tab_w, UI(24)], "Weapon", login_create_page == 2))
+		login_create_page = 2;
 	y += UI(32);
 
 	if (login_create_page == 0)
@@ -1461,6 +1479,25 @@ void() Login_CreatePanel =
 		Login_GenderButton("create_male", [start_x, y], [btn_w, UI(32)], "Male", LOGIN_GENDER == "Male") ? SetGender(0) : 0;
 		Login_GenderButton("create_female", [start_x + btn_w + gap, y], [btn_w, UI(32)], "Female", LOGIN_GENDER == "Female") ? SetGender(1) : 0;
 		y += UI(44);
+	}
+	else if (login_create_page == 2)
+	{
+		// ---- STARTING WEAPON: two rows of three, the picked one in the hands of the preview ----
+		float k;
+		vector kp;
+		for (k = 0; k < STARTKITS; k++)
+		{
+			kp = [start_x + (tab_w + gap) * (k % 3), y + UI(50) * floor(k / 3)];
+			if (Login_KitButton(strcat("create_kit", ftos(k)), kp, [tab_w, UI(44)], k, login_create_kit == k))
+			{
+				login_create_kit = k;
+				localsound("menu/menu_next.wav");
+			}
+		}
+		sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+		sui_text([0, y + UI(103)], MENU_TEXT_SMALL, StartKit_Info(login_create_kit), MENU_TEXT_MEDIUM, 1, 0);
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		y += UI(APPEARANCE_SWATCHES_H);
 	}
 	else
 	{

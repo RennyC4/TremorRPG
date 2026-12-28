@@ -2683,12 +2683,6 @@ angles "0 308 0"
 }
 {
 classname "misc_model"
-model "models/barrel.glb"
-origin "-5955 -5351 60"
-angles "0 341 0"
-}
-{
-classname "misc_model"
 model "models/chair1.glb"
 origin "-5767 -5226 60"
 angles "0 37 0"
@@ -3188,7 +3182,7 @@ classname "set_npc"
 model "models/wizard_f.glb"
 netname "Omar"
 type "0"
-origin "-17044 -9845 150"
+origin "-17035 -9854 150"
 angles "0 270 0"
 }
 {
@@ -4193,7 +4187,7 @@ angles "0 77 0"
 {
 "classname" "misc_model"
 "model" "models/sign_mine.glb"
-"origin" "-2350 8520 477"
+"origin" "-2350 8520 434"
 "angles" "0 0 0"
 }
 // CAL_E: Elderfen Mines, Frosthaven, Elderfen, Sunken Reach
@@ -6372,13 +6366,6 @@ angles "0 77 0"
 "origin" "-29765 74 89"
 "angles" "0 289 0"
 "scale" "0.97"
-}
-{
-"classname" "misc_model"
-"model" "models/cactus1.glb"
-"origin" "-20820 -10371 171"
-"angles" "0 196 0"
-"scale" "1.01"
 }
 {
 "classname" "misc_model"
@@ -15697,8 +15684,8 @@ angles "0 77 0"
 // summit: Rimefang
 {
 "classname" "set_chest"
-"origin" "16260 25812 4670"
-"angles" "0 200 0"
+"origin" "16365 25834 4677"
+"angles" "0 133 0"
 "gold" "1135"
 "gold_min" "454"
 "loottable" "frostfall"
@@ -15707,8 +15694,8 @@ angles "0 77 0"
 // summit: Hoarhorn
 {
 "classname" "set_chest"
-"origin" "21956 21268 2092"
-"angles" "0 200 0"
+"origin" "22015 21310 2093"
+"angles" "0 181 0"
 "gold" "618"
 "gold_min" "247"
 "loottable" "frostfall"
@@ -15717,8 +15704,8 @@ angles "0 77 0"
 // summit: Westrim
 {
 "classname" "set_chest"
-"origin" "-10748 12948 2440"
-"angles" "0 200 0"
+"origin" "-10685 12866 2447"
+"angles" "0 3 0"
 "gold" "688"
 "gold_min" "275"
 "loottable" "verdant"
@@ -15727,8 +15714,8 @@ angles "0 77 0"
 // summit: Crown Peak
 {
 "classname" "set_chest"
-"origin" "-9596 24980 4403"
-"angles" "0 200 0"
+"origin" "-9493 25005 4402"
+"angles" "0 136 0"
 "gold" "1080"
 "gold_min" "432"
 "loottable" "frostfall"
@@ -15737,8 +15724,8 @@ angles "0 77 0"
 // summit: Old Shepherd
 {
 "classname" "set_chest"
-"origin" "-16444 26068 3090"
-"angles" "0 200 0"
+"origin" "-16335 26010 3085"
+"angles" "0 52 0"
 "gold" "816"
 "gold_min" "326"
 "loottable" "frostfall"
@@ -15747,8 +15734,8 @@ angles "0 77 0"
 // summit: The Titan
 {
 "classname" "set_chest"
-"origin" "12420 -17644 5195"
-"angles" "0 200 0"
+"origin" "12534 -17633 5195"
+"angles" "0 120 0"
 "gold" "1239"
 "gold_min" "495"
 "loottable" "frostfall"
@@ -15757,8 +15744,8 @@ angles "0 77 0"
 // summit: The Anvil
 {
 "classname" "set_chest"
-"origin" "-25916 -2732 3604"
-"angles" "0 200 0"
+"origin" "-25794 -2750 3596"
+"angles" "0 92 0"
 "gold" "919"
 "gold_min" "367"
 "loottable" "ember"
@@ -15767,8 +15754,8 @@ angles "0 77 0"
 // summit: Red Throne
 {
 "classname" "set_chest"
-"origin" "-23228 -21612 2067"
-"angles" "0 200 0"
+"origin" "-23106 -21624 2064"
+"angles" "0 97 0"
 "gold" "612"
 "gold_min" "244"
 "loottable" "ember"
@@ -15777,8 +15764,8 @@ angles "0 77 0"
 // summit: Heartwood
 {
 "classname" "set_chest"
-"origin" "9092 -3564 1575"
-"angles" "0 200 0"
+"origin" "9214 -3583 1571"
+"angles" "0 91 0"
 "gold" "513"
 "gold_min" "205"
 "loottable" "verdant"
@@ -15787,8 +15774,8 @@ angles "0 77 0"
 // summit: Midlands
 {
 "classname" "set_chest"
-"origin" "12932 6228 1197"
-"angles" "0 200 0"
+"origin" "12930 6200 1200"
+"angles" "0 277 0"
 "gold" "439"
 "gold_min" "175"
 "loottable" "verdant"
@@ -15797,8 +15784,8 @@ angles "0 77 0"
 // summit: Greywatch
 {
 "classname" "set_chest"
-"origin" "5252 25044 3694"
-"angles" "0 200 0"
+"origin" "5258 25055 3699"
+"angles" "0 240 0"
 "gold" "939"
 "gold_min" "375"
 "loottable" "frostfall"
@@ -15872,7 +15859,7 @@ classname "set_npc"
 model "models/chef_m.glb"
 netname "Zahra"
 type "0"
-origin "-18015 -10967 101"
+origin "-18018 -10967 101"
 angles "0 0 0"
 }
 {
@@ -15880,7 +15867,7 @@ classname "set_npc"
 model "models/chef_m.glb"
 netname "Ragna"
 type "0"
-origin "15545 13812 261"
+origin "15548 13812 261"
 angles "0 180 0"
 }
 {
@@ -15888,7 +15875,7 @@ classname "set_npc"
 model "models/chef_m.glb"
 netname "Celeste"
 type "0"
-origin "261 -1787 2629"
+origin "264 -1787 2629"
 angles "0 180 0"
 }
 

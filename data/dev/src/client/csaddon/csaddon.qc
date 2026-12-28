@@ -590,7 +590,15 @@ void() ca_clamp_mode =
 void() ca_shell_gate =
 {
 	ca_clamp_mode();
-	if (autocvar_tremor_ca_show)
+	if (autocvar_tremor_ca_show && !Dev_Server())
+	{
+		print("The editor only works in a game you host yourself: this server would refuse every change.\n");
+		cvar_set("tremor_ca_show", "0");
+		if (cvar("developer") > 0)
+			cvar_set("developer", "0"); // the editor aliases set both
+		ca_show_dev_latched = FALSE;
+	}
+	else if (autocvar_tremor_ca_show)
 	{
 		//A fresh tremor_ca_show on-edge is enough to reopen the editor:
 		//Close/Esc clear both cvars, and a key can be bound to just
@@ -602,7 +610,7 @@ void() ca_shell_gate =
 			if (cvar("developer") <= 0)
 				cvar_set("developer", "1");
 		}
-		if (cvar("developer") > 0)
+		if (Dev_Mode())
 		{
 			ca_shell_active = TRUE;
 			return;
@@ -618,7 +626,7 @@ void() ca_shell_gate =
 };
 float() ca_editor_open =
 {
-	if (cvar("developer") <= 0)
+	if (!Dev_Mode())
 		return FALSE;
 	return autocvar_tremor_ca_show != 0;
 };

@@ -197,3 +197,61 @@ float(string itemname, float atype) Weapon_HitFraction =
 	}
 	return Attack_HitFraction(atype);
 };
+
+// ---- What a new character starts with: picked on the creation screen (cl_login.qc), handed out by Starter_Equip (sv_saveload.qc)
+#define STARTKITS 6
+#define STARTKIT_PACK 100 // the choice travels in the hair style's number, + this * kit: sendevent takes no more arguments
+string(float kit) StartKit_Main =
+{
+	if (kit == 1)
+		return "Rusty Dagger";
+	if (kit == 2)
+		return "Frayed Whip";
+	if (kit == 3)
+		return "Wood Club";
+	if (kit == 4)
+		return "Cracked Maul";
+	if (kit == 5)
+		return "Scrap Arrow";
+	return "Broken Sword";
+};
+
+string(float kit) StartKit_Off =
+{
+	if (kit == 4)
+		return "Empty"; // takes both hands
+	if (kit == 5)
+		return "Short Bow";
+	return "Broken Buckler";
+};
+
+string(float kit) StartKit_Label =
+{
+	if (kit == 1)
+		return "Dagger";
+	if (kit == 2)
+		return "Whip";
+	if (kit == 3)
+		return "Club";
+	if (kit == 4)
+		return "Maul";
+	if (kit == 5)
+		return "Bow";
+	return "Sword";
+};
+
+// one line under the choice: the skill it trains, and what comes with it
+string(float kit) StartKit_Info =
+{
+	if (kit == 1)
+		return "Pierce skill. Quick, and close. With a shield.";
+	if (kit == 2)
+		return "Pierce skill. Keeps them at a distance. With a shield.";
+	if (kit == 3)
+		return "Bash skill. Slow and heavy. With a shield.";
+	if (kit == 4)
+		return "Bash skill. Takes both hands. Very slow, very heavy.";
+	if (kit == 5)
+		return "Archery skill. 100 arrows, and a dagger for up close.";
+	return "Slash skill. Good at everything. With a shield.";
+};

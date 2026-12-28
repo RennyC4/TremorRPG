@@ -371,3 +371,41 @@ float(string npcname, float at) VendorCache_ItemPrice =
 	}
 	return -1;
 };
+
+// The weapon a new character picked (StartKit_*, sh_customdefs.qc): everything that Player_EquipItem would set, straight from the item files
+void(float kit) Starter_Equip =
+{
+	float c = ItemCache_Index(StartKit_Main(kit));
+	string off = StartKit_Off(kit);
+
+	self.main_hand = "Broken Sword"; // if an item file is missing: what everybody used to start with
+	self.off_hand = "Empty";
+	self.attack_type = 1;
+	self.attack_power_min = 2;
+	self.attack_power_max = 6;
+	self.attack_speed = 1.2;
+	self.attack_stamina = 25;
+	self.attack_length = 64;
+	self.blockvalue = 0;
+	self.projectile_power_min = 0;
+	self.projectile_power_max = 0;
+	if (c >= 0)
+	{
+		self.main_hand = StartKit_Main(kit);
+		self.attack_type = itemcache_attack_type[c];
+		self.attack_power_min = itemcache_attack_min[c];
+		self.attack_power_max = itemcache_attack_max[c];
+		self.attack_speed = (self.attack_type == 4) ? 1.6 : itemcache_attack_speed[c]; // bows: as in Player_EquipItem
+		self.attack_stamina = itemcache_attack_stamina[c];
+		self.attack_length = itemcache_attack_length[c];
+	}
+	if (off == "Empty")
+		return;
+	c = ItemCache_Index(off);
+	if (c < 0)
+		return;
+	self.off_hand = off;
+	self.blockvalue = itemcache_block[c];
+	self.projectile_power_min = itemcache_proj_min[c];
+	self.projectile_power_max = itemcache_proj_max[c];
+};

@@ -15706,7 +15706,7 @@ gold_min "260"
 }
 {
 classname "set_monster"
-origin "-751 21598 319"
+origin "-460 20964 364"
 angles "0 358 0"
 displayname "Barrow Wight"
 monster_id "moor_wight"
@@ -15886,7 +15886,7 @@ gold_min "280"
 }
 {
 classname "set_monster"
-origin "-2344 20909 228"
+origin "61 21263 348"
 angles "0 167 0"
 displayname "Barrow Wight"
 monster_id "moor_wight"
@@ -15922,7 +15922,7 @@ gold_min "250"
 }
 {
 classname "set_monster"
-origin "-1944 20836 211"
+origin "461 21190 363"
 angles "0 311 0"
 displayname "Barrow Wight"
 monster_id "moor_wight"
@@ -15958,7 +15958,7 @@ gold_min "250"
 }
 {
 classname "set_monster"
-origin "-2004 21238 207"
+origin "401 21592 238"
 angles "0 173 0"
 displayname "Barrow Wight"
 monster_id "moor_wight"
@@ -16102,7 +16102,7 @@ gold_min "270"
 }
 {
 classname "set_monster"
-origin "-2391 21651 236"
+origin "-2557 23772 290"
 angles "0 7 0"
 displayname "Moor Howler"
 monster_id "moor_wolf"
@@ -16141,7 +16141,7 @@ gold_min "73"
 }
 {
 classname "set_monster"
-origin "-2293 21922 246"
+origin "-2459 24044 343"
 angles "0 10 0"
 displayname "Moor Howler"
 monster_id "moor_wolf"
@@ -16180,7 +16180,7 @@ gold_min "73"
 }
 {
 classname "set_monster"
-origin "-3972 20374 318"
+origin "45 22670 368"
 angles "0 167 0"
 displayname "Greymoor Reaver"
 monster_id "moor_reaver"
@@ -16215,7 +16215,7 @@ gold_min "200"
 }
 {
 classname "set_monster"
-origin "-4214 20417 341"
+origin "-197 22714 327"
 angles "0 299 0"
 displayname "Greymoor Reaver"
 monster_id "moor_reaver"
@@ -16250,7 +16250,7 @@ gold_min "194"
 }
 {
 classname "set_monster"
-origin "-1253 20954 271"
+origin "966 20933 396"
 angles "0 7 0"
 displayname "Moor Howler"
 monster_id "moor_wolf"
@@ -16289,7 +16289,7 @@ gold_min "77"
 }
 {
 classname "set_monster"
-origin "-1161 21016 286"
+origin "1058 20995 402"
 angles "0 224 0"
 displayname "Moor Howler"
 monster_id "moor_wolf"
@@ -16363,7 +16363,7 @@ gold_min "210"
 }
 {
 classname "set_monster"
-origin "-980 22312 295"
+origin "372 23012 414"
 angles "0 282 0"
 displayname "Greymoor Reaver"
 monster_id "moor_reaver"
@@ -17904,7 +17904,7 @@ gold_min "179"
 }
 {
 classname "set_monster"
-origin "6470 -18540 196"
+origin "6200 -18027 272"
 angles "0 280 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -17941,7 +17941,7 @@ gold_min "450"
 }
 {
 classname "set_monster"
-origin "6351 -18694 220"
+origin "6080 -18181 284"
 angles "0 135 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -17978,7 +17978,7 @@ gold_min "430"
 }
 {
 classname "set_monster"
-origin "7426 -18154 123"
+origin "7421 -17515 80"
 angles "0 70 0"
 displayname "Spine Troll"
 monster_id "spine_troll"
@@ -18015,7 +18015,7 @@ gold_min "410"
 }
 {
 classname "set_monster"
-origin "7635 -18283 131"
+origin "7630 -17644 95"
 angles "0 140 0"
 displayname "Spine Troll"
 monster_id "spine_troll"
@@ -18052,7 +18052,7 @@ gold_min "400"
 }
 {
 classname "set_monster"
-origin "8394 -18703 73"
+origin "6586 -16891 162"
 angles "0 15 0"
 displayname "Cinder Crawler"
 monster_id "spine_spider"
@@ -18088,7 +18088,7 @@ gold_min "193"
 }
 {
 classname "set_monster"
-origin "8283 -18877 88"
+origin "6475 -17065 172"
 angles "0 206 0"
 displayname "Cinder Crawler"
 monster_id "spine_spider"
@@ -18124,7 +18124,7 @@ gold_min "193"
 }
 {
 classname "set_monster"
-origin "8512 -18903 103"
+origin "6704 -17091 165"
 angles "0 176 0"
 displayname "Cinder Crawler"
 monster_id "spine_spider"
@@ -18160,7 +18160,7 @@ gold_min "200"
 }
 {
 classname "set_monster"
-origin "5921 -20532 54"
+origin "4988 -20536 40"
 angles "0 324 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -18197,7 +18197,7 @@ gold_min "460"
 }
 {
 classname "set_monster"
-origin "6738 -19727 235"
+origin "5115 -21158 55"
 angles "0 199 0"
 displayname "Spine Troll"
 monster_id "spine_troll"
@@ -18234,7 +18234,7 @@ gold_min "430"
 }
 {
 classname "set_monster"
-origin "6612 -19635 238"
+origin "4989 -21066 47"
 angles "0 223 0"
 displayname "Spine Troll"
 monster_id "spine_troll"
@@ -18379,7 +18379,7 @@ gold_min "210"
 }
 {
 classname "set_monster"
-origin "5935 -21898 61"
+origin "5372 -21816 61"
 angles "0 168 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -18453,7 +18453,7 @@ gold_min "520"
 }
 {
 classname "set_monster"
-origin "7933 -21777 174"
+origin "9210 -22489 390"
 angles "0 322 0"
 displayname "Spine Troll"
 monster_id "spine_troll"
@@ -18490,7 +18490,7 @@ gold_min "460"
 }
 {
 classname "set_monster"
-origin "8064 -21711 181"
+origin "9342 -22423 431"
 angles "0 127 0"
 displayname "Spine Troll"
 monster_id "spine_troll"
@@ -18527,7 +18527,7 @@ gold_min "440"
 }
 {
 classname "set_monster"
-origin "6924 -22002 130"
+origin "6028 -22539 132"
 angles "0 115 0"
 displayname "Cinder Crawler"
 monster_id "spine_spider"
@@ -18563,7 +18563,7 @@ gold_min "210"
 }
 {
 classname "set_monster"
-origin "7098 -22039 161"
+origin "6202 -22576 143"
 angles "0 188 0"
 displayname "Cinder Crawler"
 monster_id "spine_spider"
@@ -18599,7 +18599,7 @@ gold_min "220"
 }
 {
 classname "set_monster"
-origin "6893 -22101 136"
+origin "5997 -22638 152"
 angles "0 285 0"
 displayname "Cinder Crawler"
 monster_id "spine_spider"
@@ -18854,7 +18854,7 @@ gold_min "210"
 }
 {
 classname "set_monster"
-origin "9119 -22006 449"
+origin "8086 -23542 100"
 angles "0 211 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -18891,7 +18891,7 @@ gold_min "500"
 }
 {
 classname "set_monster"
-origin "8939 -22265 385"
+origin "7906 -23802 46"
 angles "0 271 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -19403,7 +19403,7 @@ gold_min "550"
 }
 {
 classname "set_monster"
-origin "7979 -22282 161"
+origin "6780 -22840 221"
 angles "0 206 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -19440,7 +19440,7 @@ gold_min "500"
 }
 {
 classname "set_monster"
-origin "7405 -17873 87"
+origin "7400 -17234 79"
 angles "0 146 0"
 displayname "Stoneborn"
 monster_id "spine_golem"
@@ -19477,7 +19477,7 @@ gold_min "450"
 }
 {
 classname "set_monster"
-origin "5480 -20777 49"
+origin "4860 -21560 59"
 angles "0 90 0"
 displayname "Stoneborn"
 monster_id "spine_golem"

@@ -295,5 +295,5 @@ def gate_forge():
 if __name__=='__main__':
     a=[q for q in sys.argv[1:] if q[0]!='-'] or ['forge']
     for q in a:
-        if q=='gate_forge': b=build(gate_forge(),light=('-extra','-dirt','-dirtdepth','48','-dirtscale','.7','-bspxhdr')); print(b,os.path.getsize(b)//1024,'KB')
+        if q=='gate_forge': b=build(gate_forge(),light=('-extra4','-dirt','-dirtdepth','48','-dirtscale','.7','-bspxhdr')); print(b,os.path.getsize(b)//1024,'KB')
         if q=='forge': D=forge(); print('entities',len(D.m.ents),'dlights',sum(e['classname']=='set_dlight' for e in D.m.ents),'lights',sum(e['classname']=='light' for e in D.m.ents)); D.m.write('/home/claude/out/forge.map') if '-map' in sys.argv else compile_(D,'-fast' in sys.argv)

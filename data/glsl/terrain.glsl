@@ -91,11 +91,13 @@ void main (void)
 		vec2 c = floor(g + 0.5);
 		float l = hgt(c - vec2(1.0, 0.0)), r = hgt(c + vec2(1.0, 0.0));
 		float d = hgt(c - vec2(0.0, 1.0)), u = hgt(c + vec2(0.0, 1.0));
-		// ground height here: exact on the grid, near enough between its points (cave walls)
-		vec2 f = g - c;
-		float h = hgt(c);
-		h += f.x * (f.x > 0.0 ? r - h : h - l) + f.y * (f.y > 0.0 ? u - h : h - d);
-		wnorm = vec4(normalize(vec3(l - r, d - u, 128.0)), h - v_position.z);
+		// How deep under the surface: under the LOWEST ground within two cells all round. On a cliff the mesh and the height texture can be hundreds
+		// of units apart, and measured against the nearest point alone its steep faces had black blotches (2026-12-27)
+		float low = min(min(hgt(c), min(l, r)), min(d, u));
+		low = min(low, min(min(hgt(c + vec2(1.0, 1.0)), hgt(c + vec2(-1.0, 1.0))), min(hgt(c + vec2(1.0, -1.0)), hgt(c - vec2(1.0, 1.0)))));
+		low = min(low, min(min(hgt(c + vec2(2.0, 0.0)), hgt(c - vec2(2.0, 0.0))), min(hgt(c + vec2(0.0, 2.0)), hgt(c - vec2(0.0, 2.0)))));
+		low = min(low, min(min(hgt(c + vec2(2.0, 2.0)), hgt(c + vec2(-2.0, 2.0))), min(hgt(c + vec2(2.0, -2.0)), hgt(c - vec2(2.0, 2.0)))));
+		wnorm = vec4(normalize(vec3(l - r, d - u, 128.0)), low - v_position.z);
 	#endif
 }
 #endif
@@ -246,7 +248,7 @@ void main (void)
 	gl_FragColor = fog4additive(r);
 #else
 	// sun / moon on the slopes, relative to flat ground so the plains keep the brightness they had
-	float sun = clamp(1.0 + 0.85 * cvar_tremor_terrain_relief * (dot(n, cvar_tremor_water_sun) - cvar_tremor_water_sun.z), 0.38, 1.6);
+	float sun = clamp(1.0 + 0.85 * cvar_tremor_terrain_relief * (dot(n, cvar_tremor_water_sun) - cvar_tremor_water_sun.z), 0.48, 1.6);
 	r.rgb *= mix(sun, 1.0, under) * mix(1.0, cvar_tremor_terrain_caves, under);
 	r *= e_lmscale*vec4(m.aaa,1.0);
 	r.rgb += vec3(1.0, 0.30, 0.05) * heat * 0.9;

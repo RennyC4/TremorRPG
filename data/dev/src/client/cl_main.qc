@@ -733,7 +733,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	//================
 	// DEVELOPER MODE: used for terrain editing
 	//================
-	if (cvar("developer") > 0)
+	if (Dev_Mode())
 	{
 		clearscene();
 		hover_player = world; // no hover highlight in developer mode (cl_social.qc)
@@ -956,7 +956,7 @@ float(string strCommand) CSQC_ConsoleCommand =
 	// Brush editor commands (brushedit_*, editor_brushes.qc): consume the command
 	// only when the editor actually handles it (it returns FALSE for anything else),
 	// so hotbar/jump/dodge/etc. still run while developer mode is on
-	if (cvar("developer") > 0)
+	if (Dev_Mode())
 	{
 		if (editor_brushes_command())
 			return TRUE;
@@ -1143,7 +1143,7 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 		}
 	}
 
-	if (cvar("developer") > 0) // Terrain editor
+	if (Dev_Mode()) // Terrain editor
 	{
 		if (input_active)
 		{

@@ -149,6 +149,26 @@ def dead(m):                                                                 # m
     ash = (5600 < x < 9900 and -20200 <= y < -15000) or (3700 < x < 13600 and -26000 < y < -20200); moor = -4700 < x < 7600 and 18800 < y < 28400
     return re.sub(r'"level" "\d+"\r?\n', '', re.sub(r'misc_tree\b', 'misc_tree2', b, count=1)) if h < (80 if ash else 45 if moor else 0) else b
 t = open(ENT + 'trees.ent', encoding='latin1', newline='').read(); n = re.sub(r'\{[^{}]*\}', dead, t); open(ENT + 'trees.ent', 'w', encoding='latin1', newline='').write(n); print('dead trees', n.count('misc_tree2') - t.count('misc_tree2'))
+# ================================================================ the FIRE rule (tools/checks/README.txt): no monster within 2500 of a bonfire. A group that stands too near
+# moves as it is to the nearest free ground outside (2026-12-27: 32 stood inside the circles of the two fires up here)
+def off_fires(rule=2550, apart=2650, own=470):
+    B = re.findall(r'\{[^{}]*\}', NEW['monsters.ent']); P = np.array([[float(v) for v in kv(b)['origin'].split()[:2]] for b in B]); fires = np.array(FIRES + [(fire[1], fire[2])]); T = P.copy()
+    near = lambda x, y: np.hypot(fires[:, 0] - x, fires[:, 1] - y).min(); left = [i for i in range(len(B)) if near(*P[i]) < rule]; still = [i for i in range(len(B)) if i not in left]; n = len(left)
+    while left:
+        g = [left.pop(0)]
+        for i in g: g += [j for j in left if math.hypot(*(P[i] - P[j])) < 430 and j not in g]; left = [j for j in left if j not in g]
+        c = P[g].mean(0); L = M if c[1] > 0 else R; box = (-4300, 19300, 7000, 27700) if L is M else (3900, -25400, 13200, -15300); best = None
+        for x in range(int(box[0]), int(box[2]), 64):
+            for y in range(int(box[1]), int(box[3]), 64):
+                d0 = math.hypot(x - (FIRE[0] if L is M else IN[0]), y - (FIRE[1] if L is M else IN[1])); q = math.hypot(x - c[0], y - c[1]) + 700 * max(0, (41 + (d0 - 900) / 650 if L is M else 50 + (d0 - 700) / 1190) - float(kv(B[g[0]])['level']) - 2)   # not among much stronger ones
+                if best and q >= best[0]: continue
+                N = P[g] + (x - c[0], y - c[1])
+                if all(near(*k) >= apart and L.ok(*k, 0, .42) and all(math.hypot(k[0] - a, k[1] - b) > r_ + 90 for a, b, r_ in PROPS) for k in N) and all(np.hypot(*(T[still] - k).T).min() > own for k in N): best = (q, N)
+        T[g] = best[1]; still += g; print('off the fire', [kv(B[i])['monster_id'] + kv(B[i])['level'] for i in g], c.round(), 'by', round(best[0]))
+    for i in range(len(B)):
+        if (T[i] != P[i]).any(): NEW['monsters.ent'] = NEW['monsters.ent'].replace(B[i], re.sub(r'origin "[^"]*"', f'origin "{round(T[i][0])} {round(T[i][1])} {round(terr(*T[i]) + 2)}"', B[i], count=1), 1)
+    print(n, 'monsters moved, nearest to a fire', round(min(near(*k) for k in T)))
+off_fires()
 for f in OLD:
     t = OLD[f] + (f'\n{A0} (2026-12-27): made by dev/tools/terrain/high_lands.py, run it again instead of editing here\n{NEW[f]}{A1}\n' if NEW[f].strip() else '')
     open(ENT + f, 'w', encoding='latin1', newline='').write(t)

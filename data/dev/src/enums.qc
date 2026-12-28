@@ -829,9 +829,9 @@ float(string itemname) Item_EquipSlot =
 		return EQUIP_MAINHAND;
 	if (itemname == "Broken Sword" || itemname == "Cinderfang Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Drowned Sword" || itemname == "Sunless Sword" || itemname == "Titan Sword" || itemname == "Aether Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Drowned Dagger" || itemname == "Sunless Dagger" || itemname == "Titan Dagger" || itemname == "Aether Dagger")
 		return EQUIP_MAINHAND;
-	if (itemname == "Oak Maul" || itemname == "Hillbreaker Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul" || itemname == "Titan Maul")
+	if (itemname == "Oak Maul" || itemname == "Cracked Maul" || itemname == "Hillbreaker Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul" || itemname == "Titan Maul")
 		return EQUIP_MAINHAND; // two-handed: Player_EquipItem empties the off hand (sv_items.qc)
-	if (itemname == "Leather Whip" || itemname == "Iron Whip" || itemname == "Steel Whip" || itemname == "Mithril Whip" || itemname == "Sunstone Whip" || itemname == "Drowned Whip" || itemname == "Sunless Whip" || itemname == "Titan Whip")
+	if (itemname == "Leather Whip" || itemname == "Frayed Whip" || itemname == "Iron Whip" || itemname == "Steel Whip" || itemname == "Mithril Whip" || itemname == "Sunstone Whip" || itemname == "Drowned Whip" || itemname == "Sunless Whip" || itemname == "Titan Whip")
 		return EQUIP_MAINHAND;
 	if (itemname == "Scrap Arrow")
 		return EQUIP_MAINHAND;

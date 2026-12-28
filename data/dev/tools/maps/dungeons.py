@@ -376,9 +376,9 @@ def tomb():
 def compile_(D,fast=False):
     import os
     o='/home/claude/out/'+D.m.name; os.makedirs(o,exist_ok=True); p=f'{o}/{D.m.name}.map'; D.m.write(p); wad(D.m.tex|{'skip'},o+'/tremor_maps.wad'); b=p[:-4]+'.bsp'; os.chdir(o)
-    t=run([BIN+'qbsp/qbsp','-nopercent','-leaktest','-bsp2','-wrbrushes','-maxnodesize','0','-wadpath',o,p,b],True); print(t[-700:])
-    run([BIN+'vis/vis']+(['-fast'] if fast else [])+[b],True); run([BIN+'light/light','-nopercent','-threads','2']+([] if fast else ['-extra','-soft'])+['-dirt','-bspxlit',b],True)
-    strip(b); print(D.m.name,'brushes',D.m.nb,'monsters',len(D.mon),'size',os.path.getsize(b)//1024,'KB')
+    t=run([BIN+'qbsp/qbsp','-nopercent','-leaktest','-bsp2','-wrbrushesonly','-maxnodesize','0','-wadpath',o,p,b],True); print(t[-700:])
+    run([BIN+'vis/vis']+(['-fast'] if fast else [])+[b],True); run([BIN+'light/light','-nopercent','-threads','2','-wrnormals']+([] if fast else ['-extra4','-soft'])+['-dirt','-bspxlit',b],True)
+    strip(b); packn(b); print(D.m.name,'brushes',D.m.nb,'monsters',len(D.mon),'size',os.path.getsize(b)//1024,'KB')
 if __name__=='__main__':
     a=[q for q in sys.argv[1:] if q[0]!='-'] or ['crypt','tomb']
     for q in a: D={'crypt':crypt,'tomb':tomb}[q](); D.m.write(f'/home/claude/out/{q}.map') if '-map' in sys.argv else compile_(D,'-fast' in sys.argv)

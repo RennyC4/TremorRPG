@@ -356,6 +356,28 @@ void() DoJob_Hatchet =
 };
 
 //
+// Trees, dead trees and ore are dropped as a 32x32 box, which stops on the highest ground under it. On a steep
+// slope that left the foot of the model in the air (Jeremy's world sweep 2026-12-27: 77 trees, up to 36u). So:
+// never higher over the ground at the centre than what the model has below its origin, less what the slope falls
+// away until the edge of the trunk. foot = depth of the model below its origin, trunk = radius down there.
+//
+void(float foot, float trunk) ResNode_Root =
+{
+	traceline(self.origin + '0 0 16', self.origin - '0 0 160', TRUE, self);
+	if (trace_startsolid || trace_fraction == 1)
+		return;
+
+	float nz = trace_plane_normal_z;
+	if (nz < 0.35) nz = 0.35;
+	float top = trace_endpos_z + foot - 1 - trunk * sqrt(1 - nz * nz) / nz;
+	if (self.origin_z <= top)
+		return;
+
+	self.origin_z = top;
+	setorigin(self, self.origin);
+};
+
+//
 // misc_tree1 - regular tree
 //
 
@@ -380,15 +402,20 @@ void() misc_tree =
 	self.worldlight = TRUE;
 	self.classname = "tree";
 	self.takedamage = DAMAGE_AIM;
-	self.max_health = 6 + floor(random() * 4); // 6 - 9 health
-	self.health = self.max_health;
+	self.max_health = 6 + floor(random() * 4); // 6 - 9 health, and more by tier below
 	self.alpha = 1;
 	self.mdl = "models/tree.glb";
 	if (!self.level) self.level = 1; // entity level key = tier (2 Hardwood, 3 Elderwood, 4 Frostpine)
 	if (self.level == 2) self.mdl = "models/tree_hardwood.glb"; // every tier has its own look since 2026-12-26 (dev/tools/terrain/trees.py)
 	if (self.level == 3) self.mdl = "models/tree_elderwood.glb";
 	if (self.level >= 4) self.mdl = "models/tree_frost.glb"; // Frostpines grow in the snow and look like it (2026-12-25)
-	self.max_health = self.max_health + self.level * 3;
+	// A chop takes 1 + skill / 20 (DoJob_Hatchet). So a tree falls in 6 or 7 chops for somebody who can just cut its tier (Wood_RequiredSkill)
+	// and in fewer later on. .health was set before this was added: until its first regrowth no tree had the health of its tier (2026-12-27)
+	if (self.level >= 4) self.max_health += 42;
+	else if (self.level == 3) self.max_health += 24;
+	else if (self.level == 2) self.max_health += 12;
+	else self.max_health += 3;
+	self.health = self.max_health;
 	self.deadflag = DEAD_DEAD; // Prevent thorn and other spells from hitting me
 	self.tree_id = "tree1";
 
@@ -406,6 +433,10 @@ void() misc_tree =
 	self.origin_z += 64;
 	if (!droptofloor())
 		setorigin(self, self.origin);
+	if (self.level == 2) ResNode_Root(29, 30);
+	else if (self.level == 3) ResNode_Root(31, 40);
+	else if (self.level >= 4) ResNode_Root(20, 17);
+	else ResNode_Root(100, 24);
 
 	ResNode_Init(self, RN_STANDING); // networked as a CSQC entity (sv_misc.qc)
 };
@@ -446,6 +477,7 @@ void() misc_tree2 =
 	self.origin_z += 64;
 	if (!droptofloor())
 		setorigin(self, self.origin);
+	ResNode_Root(13, 16);
 
 	ResNode_Init(self, RN_STANDING); // networked as a CSQC entity (sv_misc.qc)
 };

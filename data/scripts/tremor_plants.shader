@@ -46,7 +46,7 @@
 	}
 }
 
-{tr_ivy
+{tr_leafd
 {
 	cull disable
 	surfaceparm noshadows
@@ -64,16 +64,17 @@
 	}
 }
 
-tr_leaf
+{tr_ivyt
 {
+	cull disable
 	surfaceparm noshadows
-	program defaultwall
+	program defaultwall#MASK=0.666#MASKLT
 	{
 		map $diffuse
 	}
 	bemode rtlight
 	{
-		program tremor_plant_rtlight
+		program tremor_plant_rtlight#ALPHATEST=>=0.666
 		{
 			map $diffuse
 			blendfunc add
@@ -81,33 +82,17 @@ tr_leaf
 	}
 }
 
-tr_pine
+{tr_ivy
 {
+	cull disable
 	surfaceparm noshadows
-	program defaultwall
+	program defaultwall#MASK=0.666#MASKLT
 	{
 		map $diffuse
 	}
 	bemode rtlight
 	{
-		program tremor_plant_rtlight
-		{
-			map $diffuse
-			blendfunc add
-		}
-	}
-}
-
-tr_pines
-{
-	surfaceparm noshadows
-	program defaultwall
-	{
-		map $diffuse
-	}
-	bemode rtlight
-	{
-		program tremor_plant_rtlight
+		program tremor_plant_rtlight#ALPHATEST=>=0.666
 		{
 			map $diffuse
 			blendfunc add

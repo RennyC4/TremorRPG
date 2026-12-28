@@ -11,7 +11,8 @@ def const(n):
         m = re.search(r'^#define %s (\d+)' % n, rd(f), re.M)
         if m: return int(m[1])
     sys.exit('no ' + n)
-items = sorted((key(rd(f), 'name') for f in glob.glob(D + 'itm/*.txt')), key=len, reverse=True); L = [len(n) for n in items]
+def itemname(f): t = rd(f); return key(t, 'name') or re.sub(r'\^\w', '', key(t, 'description')) or os.path.basename(f)[:-4]      # some have it only as the first line of the description
+items = sorted((itemname(f) for f in glob.glob(D + 'itm/*.txt')), key=len, reverse=True); L = [len(n) for n in items]
 spells = [len(n) - 8 + 9 for n in items if n.startswith('Spell - ')]
 quests = {}
 for f in glob.glob(D + 'quest/*.qst'):

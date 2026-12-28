@@ -200,7 +200,7 @@ void(float health, float atbonfire, float player_menu) CameraOrbit_Update =
 // death camera
 void() Camera_DeathCam =
 {
-	if (cvar("developer") > 0)
+	if (Dev_Mode())
 		return;
 
 	vector plyr_pos = getproperty(VF_ORIGIN);
@@ -230,7 +230,7 @@ void() Camera_DeathCam =
 // idle + bonfire camera
 void() Camera_IdleOrbit =
 {
-	if (cvar("developer") > 0)
+	if (Dev_Mode())
 		return;
 
     float health = getstatf(STAT_HEALTH);
@@ -271,7 +271,7 @@ void() Camera_IdleOrbit =
 // regular 3rd person camera
 void() Camera_Third =
 {
-	if (cvar("developer") > 0)
+	if (Dev_Mode())
 		return;
 
 	float health = getstatf(STAT_HEALTH);

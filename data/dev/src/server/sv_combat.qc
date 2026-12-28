@@ -379,9 +379,20 @@ string() Whip_Sound = // wa-PISH, by what the lash is made of (dev/tools/sounds/
 	float r = floor(random() * 2.99) + 1;
 	if (tier == "Mith")
 		return (r > 1.5) ? "whipi1.wav" : "whipi2.wav";
-	if (tier == "Suns")
+	if (tier == "Suns" || tier == "Tita") // both glow
 		return (r > 1.5) ? "whipf1.wav" : "whipf2.wav";
 	return sprintf((tier == "Iron" || tier == "Stee") ? "whipc%g.wav" : "whip%g.wav", r);
+};
+
+string() Whip_HitSound = // the same lash when it hits: a bigger WA-PISH
+{
+	string tier = substring(self.main_hand, 0, 4);
+	float r = floor(random() * 2.99) + 1;
+	if (tier == "Mith")
+		return (r > 1.5) ? "whiphiti1.wav" : "whiphiti2.wav";
+	if (tier == "Suns" || tier == "Tita") // both glow
+		return (r > 1.5) ? "whiphitf1.wav" : "whiphitf2.wav";
+	return sprintf((tier == "Iron" || tier == "Stee") ? "whiphitc%g.wav" : "whiphit%g.wav", r);
 };
 
 // The end of the lash is the part that bites: +25% from there, for players
@@ -407,7 +418,6 @@ float(entity targ, float dmg) Whip_TipDamage =
 	d_z = 0;
 	if (self.classname != "player" || !Is_Whip(self.main_hand) || vlen(d) < WHIP_REACH * WHIP_TIP_FROM)
 		return dmg;
-	EventLog(self, "^3Whip crack!");
 	return dmg * WHIP_TIP_BONUS;
 };
 
@@ -933,7 +943,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     if (!self.attack_type)
         sound(targ, CHAN_AUTO, random() < 0.5 ? "punchhit.wav" : "punchhit2.wav", 1, ATTN_NORM);
     else if (self.attack_type == 2 && Is_Whip(self.main_hand))
-        sound(targ, CHAN_AUTO, "whiphit.wav", 1, ATTN_NORM);
+        sound(self, CHAN_WEAPON, Whip_HitSound(), 1, ATTN_NORM); // takes the place of the swing's own sound: one WA-PISH, the blow on the crack
     else if (self.attack_type == 2)
         sound(targ, CHAN_AUTO, random() < 0.5 ? "daggerhit.wav" : "daggerhit2.wav", 1, ATTN_NORM);
     else

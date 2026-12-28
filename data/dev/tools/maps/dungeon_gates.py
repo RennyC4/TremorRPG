@@ -54,4 +54,4 @@ def gate_tomb():
 if __name__=='__main__':
     for q in sys.argv[1:] or ['gate_crypt','gate_tomb']:
         import shutil
-        b=build({'gate_crypt':gate_crypt,'gate_tomb':gate_tomb}[q](),light=('-extra','-dirt','-dirtdepth','48','-dirtscale','.7','-bspxhdr')); print(b,os.path.getsize(b)//1024,'KB')
+        b=build({'gate_crypt':gate_crypt,'gate_tomb':gate_tomb}[q](),light=('-extra4','-dirt','-dirtdepth','48','-dirtscale','.7','-bspxhdr')); print(b,os.path.getsize(b)//1024,'KB')

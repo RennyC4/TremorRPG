@@ -1,8 +1,7 @@
 """Elderfen (town1): keeps every brush, door, NPC, trigger and zone of dev/bsps/town1.map; new textures and light, dressing added.
 Reads the map before the pass (town1_base.map), writes town1.map. Local z: terrain about 3, paths 16."""
 import re,sys,os,math,shutil; from bl import *; import bl; from parts import *; from towns import merlons,tower,stall,lamp,pots
-from mktex import N as TN
-R_='/home/claude/repo/r/data/'; BASE=R_+'dev/bsps/town1_base.map'
+R_=os.path.abspath(os.path.dirname(os.path.abspath(__file__))+'/../../..')+'/'; BASE=R_+'dev/bsps/town1_base.map'
 def textures():
     """timber frame wall in the layout of the old buildwall6: 128 units, post on the right 14, rail at the bottom 16"""
     from PIL import Image
@@ -21,6 +20,7 @@ MAP={'buildwall6':('tr_frame',None),'buildwall5':('tr_boards',1.),'dlv_woodgen2'
  'dlv_metalgen2':('tr_boards',.6),'sign-mnts-wood':('tr_boards',.8),'sign-vlg-wood':('tr_boards',.7),'dlv_wood1a':('tr_boards',.6),'dlv_woodstp1a':('dlv_wood1c',1.),'dlv_woodstp1b':('dlv_wood1c',1.),'dlv_woodgen1':('tr_boards',.8),'dlv_wood2a':('dlv_wood1c',1.),
  'wdcord0':('tr_logs',.6),'dlv_stoneflr2a':('tr_flag',.6),'dlv_slategen2':('tr_flags',1.),'dr_met0':('tr_iron',.5),'kmetr_16h':('tr_iron',.5),'carpet1':('tr_rug','fit'),'cix254':('tr_window','fit'),'cix000':('tr_boards',.7),'cix202':('tr_boards',.7),'cix204':('tr_boards',.7),
  'med_door1c':('tr_gothdoor',None),'door':('tr_studded',None),'wddoor04cath':('tr_irondoor',None)}      # mktex_elder.py
+SC={nm_ for nm_,k_ in MAP.values() if isinstance(k_,float) and (nm_ in ROWS or nm_ in PLANK)}      # pictures that align() may lay again
 OLDW={'buildwall6':(128,128),'buildwall5':(64,128),'med_door1c':(256,512),'door':(64,64),'wddoor04cath':(64,128)}
 def split(t):
     E=[];d=0;c=[]
@@ -67,6 +67,30 @@ def brush(L):
             if nm=='tr_shingle' and (n[2]<-.2 or n[2]>.95): t='tr_boards'      # the inside of a roof is boarded
         o.append((p,t,u,v,su,sv))
     return o,V
+def align(BR):
+    """the old brushes get the picture laid on them the way bl.hull() does it: courses that run on round corners and from brush to brush, whole courses
+    on pieces that stand alone, one board along a post. BR: {key: (faces, vertices)}, changed in place; planes stay as they are"""
+    S=M('x'); KEEP={nm for nm,k in MAP.values() if not isinstance(k,float)}|{'tr_window','tr_frame'}; n=0
+    for q,(B,V) in BR.items():
+        if len(V)<4 or all(f[1] in KEEP or f[1] not in SC for f in B): continue
+        N=[]; 
+        for p,*_ in B: v=np.cross(p[2]-p[0],p[1]-p[0]); N.append(v/np.linalg.norm(v))
+        N=np.array(N); d=np.ptp(V,axis=0); box_=len(B)==6 and all(np.abs(x).max()>.9999 for x in N); wood={f[1] for f in B if f[1] in PLANK}
+        def mat(n): f=B[int(np.argmax(N@n))]; return (f[1],abs(f[4])) if f[1] in SC else 'skip'
+        kw={}
+        if box_ and wood: kw=S._timber(wood.pop(),d,{}); kw.pop('ends',None)
+        S.cur=('func_detail',0,('id',str(q))); S.kv[S.cur]={}; S.hull(V,mat,1.,trim=box_ and not kw,**kw)
+    S.settle()
+    for q,(B,V) in BR.items():
+        L=S.grp.get(('func_detail',0,('id',str(q))))
+        if not L: continue
+        G=[(lambda v:v/np.linalg.norm(v))(np.cross(f[2]-f[0],f[1]-f[0])) for f in L[0]]; post=any(f[3] in PLANK for f in L[0]) and len(B)==6 and np.sort(np.ptp(V,axis=0))[1]<=30
+        for i,(p,nm,u,v,su,sv) in enumerate(B):
+            if nm not in SC or (nm in PLANK and not post): continue
+            x=np.cross(p[2]-p[0],p[1]-p[0]); x=x/np.linalg.norm(x); j=int(np.argmax([x@g for g in G])); f=L[0][j]
+            if x@G[j]<.9999 or f[3]!=nm: continue
+            B[i]=(p,nm,[*f[4],f[5]],[*f[6],f[7]],f[8],f[9]); n+=1
+    print('faces aligned',n,'trims',S.trims)
 def town():
     m=M('town1',77); m.sky(up=88,key=44,minl=17); r=m.r
     # Lamps are baked on lightstyle 20 (outdoors) and 21 (rooms). cl_daynight.qc raises those styles as the night dims
@@ -75,6 +99,14 @@ def town():
     f3=lambda x:f'{x:.4f}'.rstrip('0').rstrip('.')
     def emit(B): 
         return ['{']+[f"( {' '.join(map(f3,p[0]))} ) ( {' '.join(map(f3,p[1]))} ) ( {' '.join(map(f3,p[2]))} ) {t} [ {' '.join(f3(q) for q in u)} ] [ {' '.join(f3(q) for q in v)} ] 0 {su:.6f} {sv:.6f}" for p,t,u,v,su,sv in B]+['}']
+    BR={}
+    for e in E:
+        cur=None
+        for i_,l in enumerate(e[1:-1]):
+            if l=='{': cur=[]
+            elif l=='}': BR[id(e),len([1 for q in BR if q[0]==id(e)])]=brush(cur); cur=None
+            elif cur is not None: cur.append(l)
+    align(BR)
     for e in E:
         kv=[];bs=[];cur=None
         for l in e[1:-1]:
@@ -85,8 +117,8 @@ def town():
         k=dict(kv); c=k['classname']
         if c=='light': continue
         out=[]
-        for b in bs:
-            B,V=brush(b); 
+        for bi,b in enumerate(bs):
+            B,V=BR[id(e),bi]
             if any(t=='clip' for _,t,*_ in B): B=[(p,'clip',u,v,a,s) for p,t,u,v,a,s in B]
             if len(V) and any(x[1].startswith('{dlv_tapestry') for x in B): FLAGS.append((V.min(0),V.max(0))); continue      # replaced by a new banner on a pole
             out+=emit(B)
@@ -228,5 +260,5 @@ def build_town(m,out='/home/claude/out'):
     t=t[:k]+'\n'.join(m.town_world)+'\n'+t[k:]+'\n'.join(m.town_ents)+'\n'; open(p,'w').write(t)
     own={n for n in m.tex if any(os.path.exists(bl.NT+n+e) for e in('.png','.jpg'))}|{n for n in m.tex if n in('skip','trigger','origin','clip') or n.startswith('*')}|{n for n in m.tex if n.startswith('dlv_wood1c')}
     wad(own|{'skip'},f'{out}/tremor_maps.wad'); [shutil.copy(R_+'dev/bsps/'+w,out) for w in('fence_tex.wad','str_delven.wad','taov.wad','misc.wad','colours.wad')]; print('from old wads',sorted(m.tex-own))
-    return comp(p,('-bspxhdr','-extra','-dirt','-dirtdepth','56','-dirtscale','.7'))
+    return comp(p,('-bspxhdr','-extra4','-dirt','-dirtdepth','56','-dirtscale','.7'))
 if __name__=='__main__': textures(); m=town(); b=build_town(m); print('brushes',m.nb,'size',os.path.getsize(b))

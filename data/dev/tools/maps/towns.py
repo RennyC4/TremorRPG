@@ -81,7 +81,7 @@ def frond(m,c,d,q,L,w):
         l=np.linalg.norm(b-a); org=m.R@a+m.t; U=m.R@dd; V=m.R@q; n0=len(m.grp.get(('x',),[])); m.hull(P,lambda t:'{tr_palm' if abs(np.dot(t,nn))>.9 else 'skip',1.,axis=q)
         key=[g for g in m.grp if g[0]=='func_illusionary' and ('_tr_part',str(m._card)) in g][0]; F=m.grp[key][-1]
         for i,s in enumerate(F):
-            if s[3]=='{tr_palm': su=l*2/128; sv=w/128; F[i]=(*s[:4],U,-np.dot(org,U)/su+64*k,V,-np.dot(org,V)/sv+64,su,sv)
+            if s[3]=='{tr_palm': su=l*2/128; sv=w/128; F[i]=(*s[:4],U,-np.dot(org,U)/su+64*k,V,-np.dot(org,V)/sv+64,su,sv,None)
     m._card=None
 def lamp(m,x,y,z=16,h=118,style=0,dl=True):
     if style==0:   # iron post with lantern
@@ -156,8 +156,13 @@ def skin(m,O,mat,R=1165,lo=13,sc=2.):
                 if max(p[2] for p in P)>=lo: m.tri(*P,-30,mat,sc); n+=1
     m.group(); print('skin',n)
 def road(m,p,q,w,z,mat,kerb,h=2.):
-    p=np.array(p,float);q=np.array(q,float);d=q-p;L=np.linalg.norm(d)
-    with m.push(p[0],p[1],0,math.degrees(math.atan2(d[1],d[0]))): m.box(0,-w/2,z-8,L,w/2,z+h,mat,1.); [m.box(0,min(s*w/2,s*(w/2+8)),z-8,L,max(s*w/2,s*(w/2+8)),z+h+2,kerb,.8) for s in(-1,1)]
+    """a paved way with kerbs. Every town has a round square (r 300, rim 298-310) in the middle: the kerbs end in its rim instead of running on across it"""
+    p=np.array(p,float);q=np.array(q,float);d=q-p;L=np.linalg.norm(d);e=d/L;n=np.array([-e[1],e[0]])
+    def cut(o):        # the part of the line p + e*x + n*o that is outside the square
+        a_=(p+n*o)@e; b_=304.**2-((p+n*o)@n)**2; x0=0. if np.linalg.norm(p+n*o)>304 else -a_+math.sqrt(b_); x1=L if np.linalg.norm(q+n*o)>304 else -a_-math.sqrt(b_); return x0,x1
+    with m.push(p[0],p[1],0,math.degrees(math.atan2(d[1],d[0]))):
+        m.box(0,-w/2,z-8,L,w/2,z+h,mat,1.)
+        for s in(-1,1): x0,x1=cut(s*(w/2+4)); m.box(x0,min(s*w/2,s*(w/2+8)),z-8,x1,max(s*w/2,s*(w/2+8)),z+h+2,kerb,.8)
 def dunewatch():
     m=M('dunewatch',101); m.sky(col='222 226 246'); m.group(); r=m.r
     ground(m,1225,16,'desert_sand','tr_sandblk'); citywall(m,'tr_sandblk','tr_flags','tr_flags',-260,168,mer=True); skin(m,(-17664,-10240,70),'desert_sand')
@@ -247,7 +252,7 @@ def frosthaven():
     m.cyl(-540,350,16,42,16,14,10,{'top':('tr_logend','fit'),'side':'tr_bark'},.5); m.prop('prop_well',(285,385,16)); m.prop('prop_grindstone',(600,392,16),20); m.prop('prop_signpost',(120,-330,18),200); m.prop('prop_weaponstand',(700,494,16),180)
     # rune stones and ice crystals
     for x,y,a in((-200,320,20),(230,470,-30),(-170,-760,10),(190,-800,-14)): 
-        with m.push(x,y,0,a): m.hull([(i*22,j*9,0) for i in(-1,1) for j in(-1,1)]+[(i*17,j*7,92) for i in(-1,1) for j in(-1,1)]+[(4,0,112)],'tr_cliff',1.); m.box(-11,-9.6,30,11,-8,74,{'side':('tr_banice','fit')}); m.rock((0,0,18),26,'tr_snow',1.,14,(1.3,.9,.4))
+        with m.push(x,y,0,a): m.hull([(i*22,j*9,0) for i in(-1,1) for j in(-1,1)]+[(i*17,j*7,92) for i in(-1,1) for j in(-1,1)]+[(4,0,112)],'tr_cliffs',1.); m.box(-11,-9.6,30,11,-8,74,{'side':('tr_banice','fit')}); m.rock((0,0,18),26,'tr_snow',1.,14,(1.3,.9,.4))
     # pines and boulders keep clear of the halls (roof included), the wall, the roads and the terraces' edges
     HL=((66,826,0,300,236),(-760,640,38,330,210),(640,640,0,340,240),(975,-160,-90,290,190),(-900,-90,90,300,210),(-780,-620,146,280,200),(640,-690,-150,280,200)); RDS=(((0,-1290),(0,-130),55),((130,0),(690,-60),42),((-130,0),(-735,30),42),((0,130),(0,640),46),((100,95),(560,455),35),((-118,82),(-628,208),35),((690,-60),(830,-60),60),((-628,208),(-760,370),60))
     def free(x,y,q):
@@ -280,7 +285,7 @@ def frosthaven():
     for x,y,q in((-380,-790,95),(-300,-760,60),(320,-930,60),(880,-640,70),(-300,930,80),(1010,330,70)):
         p=settle(x,y,q*.8)
         if p is None: print('no room for rock',x,y); continue
-        x,y=p; z=gz_(x,y,0); m.rock((x,y,z),q,lambda n:'tr_snow' if n[2]>.55 else 'tr_cliff',1.6,sq=(1.1,1,.9))
+        x,y=p; z=gz_(x,y,0); m.rock((x,y,z),q,'tr_cliffs',1.6,sq=(1.1,1,.9))
     m.group('func_detail',60)
     for x,y,q in((-200,-560,60),(220,-720,70),(-560,-240,80),(560,-240,60),(420,560,60),(-240,820,70),(560,240,64)): m.rock((x,y,10),q,'tr_snow',1.6,20,(1.3,1,.42))
     m.group()
@@ -422,7 +427,7 @@ def banditcamp():
     for p,q in zip(rail[::3],rail[3::3]):
         if p and q: m.beam(p,q,8,9,'tr_logs',.4,round_=6)
         if p and q and r.random()<.4: g=T(p[0]*.86,p[1]*.86); m.beam(p,(p[0]*.86,p[1]*.86,g-6),8,8,'tr_logs',.4,round_=6)
-    for a in(134,128,122,66,60): t=math.radians(a); x,y=510*math.cos(t),510*math.sin(t); m.rock((x,y,T(x,y)+10),95,lambda n:'tr_cliffm' if n[2]>.45 else 'tr_cliff',2.,sq=(1,1,1.1))
+    for a in(134,128,122,66,60): t=math.radians(a); x,y=510*math.cos(t),510*math.sin(t); m.rock((x,y,T(x,y)+10),95,'tr_cliffm',2.,sq=(1,1,1.1))
     # gate on the south side
     gy=-R; g=T(0,gy)
     for s in(-1,1):
@@ -506,4 +511,4 @@ def night(f,n):
 if __name__=='__main__':
     import time
     for n in sys.argv[1:] or ALL:
-        t=time.time(); m=night(ALL[n],n); b=build(m,light=('-bspxhdr','-extra','-dirt','-dirtdepth','48','-dirtscale','.7')); print(n,'brushes',m.nb,'size',os.path.getsize(b),round(time.time()-t))
+        t=time.time(); m=night(ALL[n],n); b=build(m,light=('-bspxhdr','-extra4','-dirt','-dirtdepth','48','-dirtscale','.7')); print(n,'brushes',m.nb,'size',os.path.getsize(b),round(time.time()-t))

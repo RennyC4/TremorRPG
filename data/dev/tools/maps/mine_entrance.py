@@ -78,7 +78,7 @@ def main(tex, out):
     cx, cy = ROOM[0], ROOM[1]
     for x, y in ((cx - 150, cy + 120), (cx + 165, cy - 120), (cx - 140, cy - 130)): m.beam((x, y, -20), (x + r.uniform(-8, 8), y + r.uniform(-8, 8), 330), 26, 26, 'tr_logs', .6, round_=8); m.beam((x - 50, y, 262), (x + 50, y, 262), 20, 20, 'tr_logs', .5, ends='tr_logend', round_=8); m.box(x - 20, y - 20, -20, x + 20, y + 20, 8, 'tr_graystone', .6)
     cart(m, cx + 118, cy + 20, 24); rubble(m, cx + 190, cy + 60, 0, 70, 14, 10, 30, 'px_rock05'); rubble(m, cx - 190, cy - 20, 0, 60, 12, 10, 34, 'cliff'); rubble(m, cx + 60, cy - 190, 0, 50, 8, 8, 24, 'px_rock05')
-    m.prop('prop_crate', (cx - 120, cy + 60, 0), 20); m.prop('barrel', (cx - 165, cy + 78, 0)); m.prop('barrel', (cx - 150, cy + 118, 0), 60); m.prop('lantern', (cx - 118, cy + 62, 33)); m.light((cx - 118, cy + 62, 62), 230, '1 0.66 0.38', wait=1.4); m.dlight((cx - 110, cy + 58, 74), 380, '1 0.6 0.3')
+    m.prop('prop_crate', (cx - 120, cy + 60, 0), 20); m.prop('barrel', (cx - 165, cy + 78, 0)); m.prop('barrel', (cx - 196, cy + 93, 0), 60); m.prop('lantern', (cx - 118, cy + 62, 33)); m.light((cx - 118, cy + 62, 62), 230, '1 0.66 0.38', wait=1.4); m.dlight((cx - 110, cy + 58, 74), 380, '1 0.6 0.3')
     for a, q in ((2.3, 250), (-.35, 262)):       # teal crystals in the wall: a taste of what is below
         x, y = cx + q * math.cos(a), cy + q * math.sin(a)
         for k in range(5): b = a + math.pi + r.uniform(-1.1, 1.1); l = r.uniform(26, 60); v = np.array([math.cos(b) * .55, math.sin(b) * .55, 1]); m.beam((x, y, -8), np.array([x, y, 0]) + v * l, l * .2, l * .2, 'tr_crystal', .4, round_=6, taper=.12)

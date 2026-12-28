@@ -153,6 +153,11 @@ def maul(path, head, band, gem):
         poly(d, [q(s * 62, -46), q(s * 92, -46), q(s * 92, 48), q(s * 62, 48)], tuple(min(255, int(c * 1.18)) for c in head[:3]) + (255,), width=9)
         d.line([q(s * 46, -32), q(s * 46, 34)], fill=band, width=8)
     d.line([q(-58, 26), q(56, 26)], fill=tuple(min(255, c + 46) for c in head[:3]) + (255,), width=6)
+    if "cracked" in path:       # a split right through the head, wedged with a splinter
+        c = [q(-30, -34), q(-14, -12), q(-26, 4), q(-6, 20), q(-14, 36)]
+        d.line(c, fill=OUTLINE, width=11, joint="curve")
+        d.line([q(-14, -12), q(12, -20)], fill=OUTLINE, width=7)
+        d.line([q(-6, 20), q(22, 14)], fill=OUTLINE, width=6)
     if gem:
         x, y = q(0, 0)
         d.ellipse([x - 19, y - 19, x + 19, y + 19], fill=gem, outline=OUTLINE, width=6)
@@ -171,9 +176,9 @@ if __name__ == "__main__":
     aegis(p("spell_aegisofdawn"))
     banquet(p("item_skyhallbanquet"))
     K.recipe_card(p("item_recipe-skyhallbanquet"), "fish")
-    for n, c, m in (("leather", (126, 80, 46, 255), (170, 128, 74, 255)), ("iron", (96, 92, 94, 255), (176, 178, 186, 255)), ("steel", (112, 128, 152, 255), (226, 196, 110, 255)),
+    for n, c, m in (("frayed", (112, 100, 86, 255), (128, 118, 100, 255)), ("leather", (126, 80, 46, 255), (170, 128, 74, 255)), ("iron", (96, 92, 94, 255), (176, 178, 186, 255)), ("steel", (112, 128, 152, 255), (226, 196, 110, 255)),
                     ("mithril", (112, 176, 214, 255), (226, 244, 255, 255)), ("sunstone", (214, 122, 48, 255), (255, 214, 120, 255))):
         whip(p(f"item_{n}whip"), c, m)
-    for n, c, m, g in (("oak", (134, 92, 54, 255), (120, 122, 130, 255), None), ("iron", (98, 98, 106, 255), (184, 186, 194, 255), None), ("steel", (128, 146, 172, 255), (226, 196, 110, 255), (56, 104, 226, 255)),
+    for n, c, m, g in (("cracked", (112, 98, 84, 255), (96, 92, 88, 255), None), ("oak", (134, 92, 54, 255), (120, 122, 130, 255), None), ("iron", (98, 98, 106, 255), (184, 186, 194, 255), None), ("steel", (128, 146, 172, 255), (226, 196, 110, 255), (56, 104, 226, 255)),
                        ("mithril", (150, 190, 222, 255), (232, 246, 255, 255), (70, 214, 250, 255)), ("sunstone", (206, 126, 54, 255), (255, 216, 124, 255), (255, 150, 40, 255))):
         maul(p(f"item_{n}maul"), c, m, g)

@@ -328,6 +328,7 @@ void() misc_ore_copper =
 	self.origin_z += 64;
 	if (!droptofloor())
 		setorigin(self, self.origin);
+	ResNode_Root(8, 24);
 
 	self.think = ore_respawn;
 	self.nextthink = time + respawn_time;

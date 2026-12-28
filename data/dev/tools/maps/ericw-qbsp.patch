@@ -1,0 +1,54 @@
+diff --git a/include/qbsp/brushbsp.hh b/include/qbsp/brushbsp.hh
+index d10f2eb..3b64697 100644
+--- a/include/qbsp/brushbsp.hh
++++ b/include/qbsp/brushbsp.hh
+@@ -37,7 +37,7 @@ struct face_t;
+ class mapentity_t;
+ struct tree_t;
+ 
+-constexpr double EDGE_LENGTH_EPSILON = 0.2;
++constexpr double EDGE_LENGTH_EPSILON = 0.02; // Tremor RPG: 0.2 dropped long slivers of a face up to a fifth of a unit wide: hairline holes
+ 
+ /*
+ ================
+diff --git a/qbsp/portals.cc b/qbsp/portals.cc
+index ad294e2..55c7ac9 100644
+--- a/qbsp/portals.cc
++++ b/qbsp/portals.cc
+@@ -1104,6 +1104,36 @@ static void FindPortalSide(portal_t *p, visible_faces_stats_t &stats)
+         }
+     }
+ 
++    if (!bestside[0] && !bestside[1]) {
++        // Tremor RPG: SplitBrush leaves a brush whole if only 0.1 of it sticks out over the node, so a solid leaf can end a little beside every
++        // side of its brushes. Leaving the face out made a hairline hole; take the side that lies nearest instead.
++        double nearest = 1e9;
++        for (int j = 0; j < 2; j++) {
++            for (auto *brush : p->nodes[j]->get_leafdata()->original_brushes) {
++                const bool outside = contentflags_t::portal_generates_face(viscontents, brush->contents, SIDE_FRONT);
++                const bool inside = contentflags_t::portal_generates_face(viscontents, brush->contents, SIDE_BACK);
++                if (!(outside || inside))
++                    continue;
++                for (auto &side : brush->sides) {
++                    if (side.bevel)
++                        continue;
++                    const double dot = std::fabs(qv::dot(p1.get_normal(), side.get_positive_plane().get_normal()));
++                    const double score = p->winding.max_dist_off_plane(side.get_plane()) + 4.0 * (1.0 - dot);
++                    if (dot > 0.5 && score < nearest) {
++                        nearest = score;
++                        bestside[0] = bestside[1] = nullptr;
++                        if (outside)
++                            bestside[!j] = &side;
++                        if (inside)
++                            bestside[j] = &side;
++                    }
++                }
++            }
++        }
++        if (bestside[0] || bestside[1])
++            logging::print(logging::flag::VERBOSE, "portal side at {} filled in, {} off\n", p->winding.center(), nearest);
++    }
++
+     if (!bestside[0] && !bestside[1]) {
+         stats.sides_not_found++;
+         logging::print(logging::flag::VERBOSE, "couldn't find portal side at {}\n", p->winding.center());

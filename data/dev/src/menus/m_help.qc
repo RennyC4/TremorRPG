@@ -94,7 +94,7 @@ string help_fight[] = {
 	"- Swords cut through everyone in front of you. Best against groups.",
 	"- Daggers are quick, and deal a lot more from behind.",
 	"- Clubs hit hard and can stagger.",
-	"- Whips are quick and reach far. The tip hurts most, so keep your distance.",
+	"- Whips are quick and reach far.",
 	"- Mauls need both hands and are slow. The slam hits everyone near it and breaks a raised shield.",
 	"- Bows go in the off hand, with arrows in the main hand.",
 	"",

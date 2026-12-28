@@ -473,7 +473,7 @@ void() DoJob_Fishing =
 	sound(self, CHAN_WEAPON, "fishcast.wav", 1, ATTN_NORM);
 
 	Fishing_Lock(self, FISH_FLIGHT_MAX);
-	string eventlog_print = (strcat("^4Fishing:^2 Line cast ... ^8(move to reel in)"));
+	string eventlog_print = (strcat("^4Fishing:^2 Line cast ..."));
 	EventLog(self, eventlog_print);
 
 	makevectors(self.angles);

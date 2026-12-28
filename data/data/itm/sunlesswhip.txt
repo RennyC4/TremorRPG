@@ -15,6 +15,5 @@ description=^5Power:^7 11 - 25
 description=^5Speed:^7 0.55s per swing
 description=^5Stamina Use:^7 13
 description=^5Length:^7 110
-description=^5Tip:^7 +25% damage with the end of the lash
 description=
 description=^6Required Level:^7 42

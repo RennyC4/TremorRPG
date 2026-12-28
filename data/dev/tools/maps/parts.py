@@ -1,5 +1,5 @@
 import math, numpy as np
-from bl import M, unit
+from bl import M, unit, ROWS, PHASE, pick
 def column(m,x,y,z,h,r,mat='tr_marble',trim=None,broken=0,n=12,sq=True):
     trim=trim or mat
     if sq: m.bev(x-r*1.5,y-r*1.5,z,x+r*1.5,y+r*1.5,z+r*.5,trim,1.5,.6)
@@ -7,7 +7,7 @@ def column(m,x,y,z,h,r,mat='tr_marble',trim=None,broken=0,n=12,sq=True):
     if broken:
         g=m.r; H=h*broken; P=[(px,py,z+r*.9) for px,py in m.ngon(x,y,r,n,math.pi/n)]
         t=g.random(2)*r*.9-r*.45; P+=[(px,py,z+H+(px-x)*t[0]/r+(py-y)*t[1]/r+g.uniform(-3,3)) for px,py in m.ngon(x,y,r*.94,n,math.pi/n)]
-        m.hull(P,mat,.6); return z+H
+        a_=max(1,round(6.283*r/(128*.6))); m.hull(P,mat,.6,uv=[(i/n*a_,-(p[2]-z)/76.8) for i,p in zip([*range(n),*range(n)],P)],wrap=a_,caps=(0,0,1)); return z+H
     m.cyl(x,y,z+r*.9,z+h-r*1.1,r,r*.86,n,mat,.6); m.cyl(x,y,z+h-r*1.1,z+h-r*.5,r*.9,r*1.4,n,trim,.6); m.bev(x-r*1.5,y-r*1.5,z+h-r*.5,x+r*1.5,y+r*1.5,z+h,trim,1,.6); return z+h
 def rubble(m,x,y,z,rad,n,s0,s1,mat,sc=.6):
     for i in range(n):
@@ -38,20 +38,23 @@ def gable_roof(m,x0,x1,y0,y1,z,h,over=26,gover=20,mat='tr_shingle',th=8,under='t
     for s in(-1,1):
         E=(ym+s*(hw+over),z-k*over); R=(ym,z+h); L=math.hypot(hw+over,h+k*over); nx,nz=s*(h+k*over)/L,(hw+over)/L
         P=lambda t,o:(E[0]+(R[0]-E[0])*t+nx*o,E[1]+(R[1]-E[1])*t+nz*o)
+        top=lambda t,o:P(1+(h+k*over)/L*o/(hw+over) if t==1 else t,o)      # the upper ends are cut upright, so the two sides close in the ridge
+        roof=mat                                                       # whole courses from the eave to the ridge, the first one starts at the eave
+        if mat in ROWS: rw=ROWS[mat]; sv=L/(rw*max(1,round(L/(rw*sc)))); pt=P(0,th); roof=(mat,{'at':(x0,pt[0],pt[1]+PHASE.get(mat,0)*sv*(h+k*over)/L*0),'sv':sv,'su':sv,'phase':PHASE.get(mat,0)})
         hs=[(a,b,c,d) for q,a,b,c,d in holes if q==s]; xs=sorted({X0,X1,*[q for a in hs for q in a[:2]]})
         for a,b in zip(xs,xs[1:]):
             t=0; cuts=[(c,d) for h0,h1,c,d in hs if h0<=a+.1 and h1>=b-.1]
             for c,d in cuts+[(1,1)]:
                 if c>t+.01:
-                    Q=[(x,*P(tt,oo)) for x in(a,b) for tt in(t,c) for oo in(0,th)]
-                    m.hull(Q,lambda n:mat if n[2]>.1 else under,sc)
+                    Q=[(x,*top(tt,oo)) for x in(a,b) for tt in(t,c) for oo in(0,th)]
+                    m.hull(Q,lambda n:roof if n[2]>.1 else under,sc)
                     if snow: 
-                        t1=c-(.0 if c<1 else 0); m.hull([(x+(3 if x==a and a==X0 else -3 if x==b and b==X1 else 0),*P(tt,oo)) for x in(a,b) for tt,oo in((max(t,.0)+.012,th),(c,th),(max(t,0)+.03,th+snow),(c,th+snow))],'tr_snow',1.)
+                        t1=c-(.0 if c<1 else 0); m.hull([(x+(3 if x==a and a==X0 else -3 if x==b and b==X1 else 0),*top(tt,oo)) for x in(a,b) for tt,oo in((max(t,.0)+.012,th),(c,th),(max(t,0)+.03,th+snow),(c,th+snow))],'tr_snow',1.)
                 t=d
         nr=max(2,int((X1-X0)/44))
         for i in range(nr+1):
             x=X0+5+(X1-X0-10)*i/nr; m.beam((x,*P(0,-3.5)),(x,*P(.995,-3.5)),5,7,trim,.4)
-        for x in(X0-2,X1+2): m.beam((x,*P(-.015,1.5)),(x,*P(1.0,1.5)),4,14,trim,.4)
+        for x in(X0-2,X1+2): m.hull([(x+q,*top(tt,oo)) for q in(-2,2) for tt in(-.015,1) for oo in(-5.5,8.5)],trim,.4,axis=(0,R[0]-E[0],R[1]-E[1]))      # bargeboards, mitred at the top
         m.beam((X0-3,*P(0,3)),(X1+3,*P(0,3)),4,10,trim,.4,up=(0,1,0))
     rz=z+h+th*math.hypot(1,k)
     if snow: m.beam((X0-2,ym,rz+snow*.4),(X1+2,ym,rz+snow*.4),18,9,'tr_snow',1.,round_=6)
@@ -105,23 +108,27 @@ def timber_house(m,w,d,h,rh,z=0,wall='tr_plaster',base='tr_field',frame='tr_boar
         for i in range(nst): m.box(door-dw/2-10-i*3,-Y-8-(i+1)*14,z-found,door+dw/2+10+i*3,-Y-6,z-4-i*sr,'tr_flag',.7)
     if chim: x,s=chim; chimney(m,x-24,(Y-14 if s>0 else -Y-26),x+24,(Y+26 if s>0 else -Y+14),z-found*.8,z+h+rh+26,base)
 def ivy(m,x,y,z,w,h,a=0,off=1.2):
-    with m.push(x,y,z,a): 
-        g=m.cur; m.group('func_detail_illusionary'); m.card((0,-off,-h/2),(1,0,0),(0,0,1),w,h,'{tr_ivy',.3); m.cur=g
+    """ivy on a wall (the wall behind it along yaw a, z = about its upper edge): strips that start at different heights, with leaves over their ends"""
+    with m.push(x,y,z,a):
+        g=m.cur; m.group('func_detail_illusionary'); n=max(3,round(w/30)); q=np.random.default_rng(int(pick(*m.t,w,h)*1e6)); u0=q.random()
+        for i in range(n):
+            e=(i+.5)/n-.5; top=-h*(.02+.22*q.random()+.25*e*e); H=(h+top)*q.uniform(.80,1.); X=e*w; m.strip((X,-off,top-H/2),(1,0,0),w/n*1.04,H,'{tr_ivy',u0+i/n*max(1,w/h),1/n*max(1,w/h)); s=w/n*q.uniform(1.7,2.3)
+            m.card((X+q.uniform(-3,3),-off-.7,top-s*.10),(1,0,q.uniform(-.35,.35)),(0,0,1),s,s*.75,'{tr_ivyt',.3)
+        m.cur=g
 def bush(m,x,y,z,r,mat='tr_leaf',n=3,cards=5):
-    g=m.cur; m.group('func_detail_illusionary',89)
-    for i in range(n):
-        a=6.28*i/n+m.r.random(); q=r*.45 if n>1 else 0; m.rock((x+q*math.cos(a),y+q*math.sin(a),z+r*.45*m.r.uniform(.8,1.2)),r*m.r.uniform(.6,.8),mat,.5,14,(1,1,.85),.25)
-    m.group('func_detail_illusionary')
-    for i in range(cards):
-        a=m.r.random()*6.28; m.card((x+r*.5*math.cos(a),y+r*.5*math.sin(a),z+r*.6),(math.cos(a+1.3),math.sin(a+1.3),m.r.uniform(-.2,.2)),(0,0,1),r*1.7,r*1.5,'{tr_leafc',.3)
-    m.cur=g
+    """a round bush: clumps with sprays of leaves all over them"""
+    from organic import crown
+    with m.own(n*19+cards*2):
+        a0=m.r.random()*6.28; B=[]
+        for i in range(n): a=a0+6.28*i/n+m.r.uniform(-.4,.4); q=r*.45 if n>1 else 0; B.append(((x+q*math.cos(a),y+q*math.sin(a),z+r*.42*m.r.uniform(.8,1.25)),r*m.r.uniform(.60,.80)))
+        crown(m,B,mat,cards=max(5,cards),size=1.25,heart=.84,parts=2,sq=(1,1,.85),low=-.2)
 def torch(m,x,y,z,yaw,lit=160): m.ent('misc_walltorch1',(x,y,z),yaw=yaw)
-def furnish(m,w,d,z,fx,fy=1,bed=True):
+def furnish(m,w,d,z,fx,fy=1,bed=True,lamp=(215,'1 0.76 0.52')):
     X,Y=w/2-12,d/2-12
     # hearth
     m.box(fx-34,Y-22,z,fx-18,Y,z+48,'tr_field',.6); m.box(fx+18,Y-22,z,fx+34,Y,z+48,'tr_field',.6); m.box(fx-38,Y-25,z+48,fx+38,Y,z+56,'tr_boards',.4); m.hull([(fx+i*34,Y-20,z+56) for i in(-1,1)]+[(fx+i*34,Y,z+56) for i in(-1,1)]+[(fx+i*22,Y-10,z+120) for i in(-1,1)]+[(fx+i*22,Y,z+120) for i in(-1,1)],'tr_field',.6); m.box(fx-18,Y-3,z,fx+18,Y,z+48,'tr_iron',.5); m.box(fx-30,Y-34,z,fx+30,Y-22,z+3,'tr_graystone',.5)
     for i in(-1,0,1): m.beam((fx-12,Y-12+i*5,z+2.2),(fx+12,Y-12-i*4,z+3),5,5,'tr_logs',.3,ends='tr_logend',round_=6)
-    m.light((fx,Y-34,z+26),190,wait=1.5); m.light((0,0,z+96),215,col='1 0.76 0.52',wait=1.4)
+    m.light((fx,Y-34,z+26),190,wait=1.5); m.light((0,0,z+96),lamp[0],col=lamp[1],wait=1.4)
     m.box(-X*.45,-Y*.35,z,X*.35,Y*.35,z+.6,{'top':('tr_rug','fit'),'side':'tr_clothr'})
     m.prop('table1',(-X*.05,0,z)); m.prop('chair1',(-X*.05-42,0,z),90); m.prop('chair1',(-X*.05+42,0,z),270); m.prop('candle',(-X*.05,0,z+26))
     if bed: m.prop('bed',((-X+49,Y-32,z) if fx>0 else (X-49,Y-32,z)),0 if fx>0 else 180)      # headboard on the wall, on the side away from the hearth

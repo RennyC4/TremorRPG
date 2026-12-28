@@ -19,3 +19,10 @@ Order after any of this: grass_bake.py, rocks_bake.py.
 
 netsize.py   the longest message every list can make: run it after adding items, quests, vendors or spells (a reliable message over about
              1200 bytes throws the player off the server)
+
+2026-12-27
+texalign.py <bsp ...> [-v]   where the picture jumps at the join of two faces; the towns are at 2 to 6 %, props 0 to 5 %
+holes.py <bsp ...> [-s]      looks at a prop from 24 sides for places where you can see into it; should say 0
+cover.py <map> <bsp> [-v]    is every visible bit of every brush really drawn? (a few hundred units on a town is only rounding)
+clash.py                     models that stand in the walls of any placed building, gate or bridge
+
