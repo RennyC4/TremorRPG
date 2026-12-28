@@ -1,0 +1,11 @@
+price=14000
+name=Knuckle of Grumhold
+armor=0
+required_level=90
+description=^2Knuckle of Grumhold^7
+description=A pebble, for somebody that size.
+description=
+description=^5+8% Less Damage Taken^7
+description=^5+30% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 90

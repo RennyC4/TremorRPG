@@ -135,6 +135,8 @@ float(entity attacker, entity defender) check_backstab =
 // view should set lockview_finished only when this returns TRUE.
 float(entity targ, float duration) Combat_TryStagger =
 {
+	if (targ.giant) // goes down after enough of a beating, not from one blow (sv_giants.qc)
+		return FALSE;
 	// Run-back monsters are invulnerable (DoDamage) and must keep moving
 	// home: staggering one froze it in the dizzy pose while party hits
 	// kept refreshing the stagger (2026-12-23 stuck bandit).
@@ -166,6 +168,8 @@ float(entity targ, float duration) Combat_TryStagger =
 // (the original GB-1 goal). Returns TRUE always.
 float(entity targ, float duration) Combat_ParryStagger =
 {
+	if (targ.giant)
+		return FALSE;
 	if ((targ.flags & FL_MONSTER) && targ.ai_mode == AI_RUNBACK)
 		return FALSE;
 	float stun_end = time + duration;
@@ -381,9 +385,25 @@ string() Whip_Sound = // wa-PISH, by what the lash is made of (dev/tools/sounds/
 };
 
 // The end of the lash is the part that bites: +25% from there, for players
+// After a player's trace from a to b: did it pass within pad of a giant? Then that is what it hit. Giants are SOLID_CORPSE (nobody
+// gets stuck in their legs), which a player's own traces don't see, and a box says little about something with a neck and a tail
+void(vector a, vector b, float pad) Giant_Meet =
+{
+	entity g;
+	if (self.classname != "player")
+		return;
+	g = Giant_Trace(a, b, pad);
+	if (!g)
+		return;
+	trace_ent = g;
+	trace_fraction = 0.5;
+	trace_endpos = giant_hit;
+	trace_plane_normal = normalize(a - b);
+};
+
 float(entity targ, float dmg) Whip_TipDamage =
 {
-	vector d = targ.origin - self.origin;
+	vector d = (targ.giant ? Giant_Near(targ, self.origin + '0 0 32') : targ.origin) - self.origin;
 	d_z = 0;
 	if (self.classname != "player" || !Is_Whip(self.main_hand) || vlen(d) < WHIP_REACH * WHIP_TIP_FROM)
 		return dmg;
@@ -553,6 +573,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         tracebox(source, [-14, -14, -28], [14, 14, 28], source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
     else
         traceline(source, source + v_forward * self.attack_length, MOVE_TRIGGERS, self);
+	Giant_Meet(source, trace_endpos, 14);
 
     // Play swing SFX (only once per air-swing)
     if (!self.inair_swing_sfx)
@@ -905,6 +926,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     vector mid = targ.origin;
     vector vel = [crandom(), crandom(), fabs(crandom())] * 100;
     mid_z += (targ.mins_z + targ.maxs_z) * 0.5;
+	if (targ.giant)
+		mid = Giant_Near(targ, self.origin + '0 0 40');
     te_blood(mid, vel, 12);
 
     if (!self.attack_type)
@@ -972,8 +995,31 @@ void(entity a) Arrow_Resync =
 	a.SendFlags |= 1;
 };
 
+// Giants (sv_giants.qc) are something an arrow flies through: its way since the last look is held against their body instead
+.vector arrow_last;
+void() arrow_touch;
+float() Arrow_MeetGiant =
+{
+	entity g;
+	vector from = self.arrow_last;
+	self.arrow_last = self.origin;
+	if (from == '0 0 0')
+		from = self.origin;
+	if (self.velocity == '0 0 0' || self.owner.classname != "player")
+		return FALSE;
+	g = Giant_Trace(from, self.origin, 7);
+	if (!g)
+		return FALSE;
+	setorigin(self, giant_hit);
+	other = g;
+	arrow_touch();
+	return TRUE;
+};
+
 void() arrow_think =
 {
+	if (Arrow_MeetGiant())
+		return;
 	if (self.velocity == '0 0 0')
 	{
 		// Stopped without sticking (landed on something that isn't BSP): tell clients once, so they stop simulating it
@@ -1159,6 +1205,8 @@ void() arrow_touch =
 			vector mid = other.origin;
 			vector vel = [crandom(), crandom(), fabs(crandom())] * 100;
 			mid_z += (other.mins_z + other.maxs_z) * 0.5;
+			if (other.giant)
+				mid = self.origin;
 			te_blood(mid, vel, 6);
 
 			// Apply damage
@@ -1508,6 +1556,8 @@ void(entity targ, entity attacker) DoDeath =
 		// stale damage behind for the monster's next life.
 		float total_dmg = Combat_TotalDamage(targ);
 
+		if (targ.giant)
+			Giant_CountChests(targ);
 		Combat_QuestKillCredit(targ, total_dmg);
 		MonsterReward(targ, attacker);
     }
@@ -1575,6 +1625,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 
 	if (damage <= 0)
 		damage = 1;
+	if (targ.giant)
+		damage = ceil(damage * Giant_Soft(targ));
 
 	// Combat Bond: 2% less damage taken when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
 	if (targ.classname == "player")
@@ -1613,6 +1665,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		targ.health -= damage;
 		RegisterAttacker(targ, attacker, damage);
+		if (targ.giant)
+			Giant_Struck(targ, attacker, damage);
 		targ.fight_time = time; // monsters: no giving up while blows land (leash, sv_enemy_ai.qc)
 		if (attacker != world) // drowning, falling: nobody's blow
 			attacker.fight_time = time;
@@ -1631,6 +1685,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	if (damage >= 1)
 	{
 		vector dpos = targ.origin + [0, 0, targ.maxs_z + 8];
+		if (targ.giant) // where the blow fell, its head is far up
+			dpos = Giant_Near(targ, attacker.origin + '0 0 70') + '0 0 14';
 		if (attacker.classname == "player" && attacker != targ)
 		{
 			msg_entity = attacker;
@@ -1826,7 +1882,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 			continue; // guards can't be hurt
 		if (targ == self)
 			continue;
-        vector rdist = targ.origin - org;
+		vector hit_at = targ.origin;
+		if (targ.giant)
+			hit_at = Giant_Near(targ, org);
+        vector rdist = hit_at - org;
         if (rdist * rdist > radius * radius) // squared, no square root for the targets out of range
             continue;
         if (targ.godmode_finished > time)
@@ -1855,9 +1914,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		// the attacker gets hit. Generous front half-plane (yaw only, so
 		// height and look pitch don't matter) — side targets at the edge
 		// of the swing still get hit. Same yaw-only pattern as check_block.
-		vector to_targ = targ.origin - attacker.origin;
+		vector to_targ = hit_at - attacker.origin;
 		to_targ_z = 0;
-		if (normalize(to_targ) * aim_forward <= 0)
+		if (normalize(to_targ) * aim_forward <= 0 && !(targ.giant && vlen(to_targ) < 24)) // (standing in its leg)
 			continue;
 
         // PVP / party rejects (the incombat flagging for a fightable
@@ -1886,7 +1945,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 		// the hit. Feet-to-feet (origin -> origin) grazed the floor, so
 		// any step, slope break or pool rim between two combatants in
 		// the mines silently ate the hit (2026-12-17).
-		traceline(attacker.origin + '0 0 32', targ.origin + '0 0 32', MOVE_NOMONSTERS, attacker);
+		traceline(attacker.origin + '0 0 32', targ.giant ? hit_at + '0 0 8' : targ.origin + '0 0 32', MOVE_NOMONSTERS, attacker);
 		if (trace_fraction < 1)
 			continue;
 
@@ -2116,6 +2175,8 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         vector mid = targ.origin;
         vector vel = [crandom(), crandom(), fabs(crandom())] * 100;
         mid_z += (targ.mins_z + targ.maxs_z) * 0.5;
+		if (targ.giant)
+			mid = hit_at;
         te_blood(mid, vel, 12);
 
         if (!attacker.attack_type)

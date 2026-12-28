@@ -86,10 +86,18 @@ float(entity e) LockOn_IsShort =
 	return h > 0 && h < 56;
 };
 
+// Giants (cl_giants.qc): what is in front of you, not the soles of their feet: the higher the farther away they are
+vector(entity e) LockOn_GiantPoint =
+{
+	return e.origin + [0, 0, bound(44, vlen(e.origin - vPlayerOrigin) * 0.36, e.view_ofs_z)];
+};
+
 // Focus point: short entities aim mid-body; normal entities keep the
 // original origin + view_ofs exactly.
 vector(entity e) LockOn_FocusPoint =
 {
+	if (e.giant)
+		return LockOn_GiantPoint(e);
 	if (LockOn_IsShort(e))
 		return e.origin + [0, 0, LockOn_ShortHeight(e) * 0.55];
 	return e.origin + e.view_ofs;
@@ -99,7 +107,7 @@ vector(entity e) LockOn_FocusPoint =
 // for normal entities.
 vector(entity e) LockOn_AimOrigin =
 {
-	if (LockOn_IsShort(e))
+	if (LockOn_IsShort(e) || e.giant)
 	{
 		float vh = getstatf(STAT_VIEWHEIGHT);
 		if (vh < 8 || vh > 64)
@@ -113,6 +121,8 @@ vector(entity e) LockOn_AimOrigin =
 // (feet) for normal entities.
 vector(entity e) LockOn_PitchPoint =
 {
+	if (e.giant)
+		return LockOn_GiantPoint(e);
 	if (LockOn_IsShort(e))
 		return e.origin + [0, 0, LockOn_ShortHeight(e) * 0.55];
 	return e.origin;

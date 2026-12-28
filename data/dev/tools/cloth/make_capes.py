@@ -283,10 +283,36 @@ def titan():
     col = b.on(col, (255, 146, 44), shadow=.4)
     return finish(col, hem_line(lambda u: 1016 - 60 * (abs(((u + 1) * 3.5) % 1 - .5) * 2) ** 1.0, 257), border=[((196, 108, 58), 0, 14), ((26, 22, 24), 14, 19)])
 
+def cinderwing():
+    """a piece of the dragon's wing: skin between long finger bones, veins, a collar of scales (Vharaxis, tools/giants)"""
+    rng = np.random.default_rng(11)
+    n = noise(rng, 120, 200, 4); f = noise(rng, 22, 30, 3)
+    t = np.clip(VV * .9 + .25 * (n - .5), 0, 1)[..., None]
+    col = np.array((74, 18, 14), np.float32) * (1 - t) + np.array((206, 88, 34), np.float32) * t
+    col = col * (.72 + .5 * n[..., None]) * (.90 + .2 * f[..., None])
+    v = np.clip(1 - np.abs(noise(rng, 80, 120, 3) - .5) * 26, 0, 1) * np.clip(VV * 3 - .3, 0, 1)      # veins
+    col = col * (1 - .42 * v[..., None])
+    cx = W / 2; bones = (-1.06, -.62, -.2, .22, .64, 1.08)
+    for k, b in enumerate(bones):                                   # fingers fan out from the collar
+        x = cx + (.16 * b + (b - .16 * b) * np.clip(VV, 0, 1) ** .86) * W * .47 + 5 * np.sin(VV * 7 + k)
+        d = np.abs(XX - x) / ASPECT; w = 15 - 9 * VV
+        sh = np.exp(-(np.clip(d - w, 0, None) / 13) ** 2)[..., None]; col = col * (1 - .42 * sh)
+        m = np.clip((w - d) / 2.5, 0, 1)[..., None]; hi = (1.12 - .5 * np.clip(d / np.maximum(w, 1), 0, 1))[..., None]
+        col = col * (1 - m) + np.array((62, 30, 28), np.float32) * hi * (.8 + .4 * f[..., None]) * m
+    r = 30.                                                         # scales at the shoulders
+    for row in range(9, -1, -1):
+        y0 = 46 + row * r * .72; xx = (XX / (r * ASPECT) + row * .5) % 1 - .5; q = np.hypot(xx * 1.0, (YY - y0) / (r * 1.15)); m = ((q < .5) & (YY >= y0 - 4) | (YY < y0) & (YY >= y0 - r)).astype(np.float32)[..., None] * (1 if row < 7 else .0)
+        shade = np.clip(1.25 - 1.5 * q, .35, 1.2)[..., None]; col = col * (1 - m) + np.array((104, 34, 26), np.float32) * shade * (.8 + .4 * n[..., None]) * m
+    edge = np.clip((VV - .72) / .28, 0, 1)[..., None] ** 2; col = col + np.array((90, 40, 6), np.float32) * edge
+    def hem(u):                                                     # scalloped between the fingers
+        q = [b * .94 for b in bones]; k = max(0, min(4, sum(u >= z for z in q) - 1)); s = np.clip((u - q[k]) / (q[k + 1] - q[k]), 0, 1); return 1014 - 118 * 4 * s * (1 - s)
+    return finish(col, hem_line(hem, 257), border=[((52, 24, 22), 0, 9)])
+
 CAPES = {'wool': (wool, 'WoolCape'), 'wolfpelt': (wolf, 'WolfPeltCape'), 'spidersilk': (spidersilk, 'SpidersilkCape'),
          'drowned': (drowned, 'DrownedCape'), 'knight': (knight, 'KnightCape'), 'frostweave': (frostweave, 'FrostweaveCape'),
          'gravelord': (gravelord, 'GravelordCape'), 'sunfire': (sunfire, 'SunfireCape'),
-         'raven': (raven, 'RavenCape'), 'titan': (titan, 'TitanforgedCape')}
+         'raven': (raven, 'RavenCape'), 'titan': (titan, 'TitanforgedCape'),
+         'cinderwing': (cinderwing, 'CinderwingCape')}
 
 def icon(tex, path):
     """The cape's own texture hung on the Tattered Cape icon's silhouette."""

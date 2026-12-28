@@ -1,0 +1,11 @@
+price=14000
+name=Star of Ysmere
+armor=0
+required_level=90
+description=^2Star of Ysmere^7
+description=It weighs nothing, and it is always a little night around it.
+description=
+description=^5+14% Spell Damage^7
+description=^5+40% Mana Regeneration^7
+description=
+description=^6Required Level:^7 90

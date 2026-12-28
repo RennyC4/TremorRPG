@@ -311,7 +311,7 @@ void(entity ent, entity killer) MonsterReward =
             continue;
         if (total_damage <= 0)
             continue;
-        if (d < total_damage * 0.10)
+        if (d < total_damage * (ent.giant ? 0.02 : 0.10)) // giants are made for ten players: each does a tenth at best (GIANT_SHARE)
             continue;
         {
             float dup = FALSE;

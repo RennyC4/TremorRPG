@@ -1,0 +1,9 @@
+price=15000
+name=Cinderwing Cape
+armor=20
+required_level=90
+description=^2Cinderwing Cape^7
+description=Cut from the wing of Vharaxis. It still remembers how to fly.
+description=^5Armor Power:^7 20
+description=
+description=^6Required Level:^7 90

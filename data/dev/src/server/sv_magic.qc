@@ -205,6 +205,7 @@ void(float damage, vector ang) Cast_Thorn =
 	damage = damage + Skill_DamageBonus(self.skill_offensivemagic); // initial damage
 	damage = Jewel_ScaleDamage(self, damage, JEWEL_SPELL);
 	traceline (source, source + v_forward * spell_length, MOVE_TRIGGERS, self);
+	Giant_Meet(source, trace_endpos, 6);
 
 	if (trace_fraction == 1)
 	{
@@ -252,7 +253,7 @@ void(float damage, vector ang) Cast_Thorn =
 				damage = damage - (trace_ent.blockvalue / 3);
 
 			// blood logic + effects
-			vector mid = trace_ent.origin;
+			vector mid = trace_ent.giant ? trace_endpos - [0, 0, (trace_ent.mins_z + trace_ent.maxs_z) * 0.5] : trace_ent.origin;
 			mid_z += (trace_ent.mins_z + trace_ent.maxs_z) * 0.5;
 			vector vel = [crandom(), crandom(), fabs(crandom())] * 100;
 			te_blood(mid, vel, 12);
@@ -475,6 +476,17 @@ void(entity fb) Fireball_Explode =
 		if (targ.health > 0 && targ.deadflag != DEAD_DEAD)
 			Fireball_Ignite(targ, caster);
 	}
+	// a giant: findradius measures to its middle, which is far above a blast at its feet
+	if (caster.classname == "player")
+	{
+		entity big = Giant_Trace(blast_org, blast_org, FIREBALL_RADIUS);
+		if (big && vlen(big.origin + (big.mins + big.maxs) * 0.5 - blast_org) >= FIREBALL_RADIUS)
+		{
+			Fireball_DamageTarget(big, caster, damage);
+			if (big.health > 0)
+				Fireball_Ignite(big, caster);
+		}
+	}
 };
 
 void() Fireball_Touch =
@@ -523,6 +535,8 @@ void() Fireball_Think =
 		if (!Fireball_ValidTarget(targ, self.owner))
 			continue;
 		vector to_targ = targ.origin - self.origin;
+		if (targ.giant)
+			to_targ_z += 150; // not at its feet
 		float dist = vlen(to_targ);
 		if (dist >= best_dist)
 			continue;

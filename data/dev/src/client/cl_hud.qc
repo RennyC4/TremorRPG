@@ -264,6 +264,8 @@ void() CSQC_DrawMonsterPlaques =
         vector head_pos;
         head_pos = mon.origin;
         head_pos_z += mon.maxs_z + 48;
+		if (mon.giant)
+			head_pos = LockOn_GiantPoint(mon); // no plaque, it has a bar of its own (Giant_Bar): only the reticle
 
         vector plaque_coord = project(head_pos);
         float onscreen = TRUE;
@@ -312,6 +314,8 @@ void() CSQC_DrawMonsterPlaques =
         plaque_coord_x -= 25;
         plaque_coord_y -= 14;
 
+		if (!mon.giant)
+		{
         // -------------------
         // NAME
         // -------------------
@@ -351,6 +355,7 @@ void() CSQC_DrawMonsterPlaques =
                    [10,10], '0 0 0', alpha, 0);
         drawstring(level_pos, lvl_display,
                    [10,10], '1 .8 0', alpha, 0);
+		}
 
         // -------------------
         // LOCK-ON RETICLE WITH SCALE
@@ -366,7 +371,7 @@ void() CSQC_DrawMonsterPlaques =
                 (target_scale - mon.lockon_reticle_scale) *
                 min(1, LOCKON_SCALE_SPEED * frametime);
 
-            vector target_coord = project(mon.origin + [0,0, mon.maxs_z * 0.6]);
+            vector target_coord = project(mon.giant ? LockOn_GiantPoint(mon) : mon.origin + [0,0, mon.maxs_z * 0.6]);
             if (target_coord_z > 0)
             {
                 float s = mon.lockon_reticle_scale;
@@ -1209,8 +1214,15 @@ void(vector center, float scale, float half_px) WorldMap_DrawDots =
 
 	for (e = world; (e = find(e, classname, "monster")); )
 	{
-		if (e.health > 0)
+		if (e.health > 0 && !e.giant)
 			WorldMap_Dot(e.origin, '1 0.25 0.2', center, scale, half_px);
+		if (e.health > 0 && e.giant)
+		{
+			WorldMap_Dot(e.origin + [1.5 / scale, 0, 0], '0.85 0.3 1', center, scale, half_px);
+			WorldMap_Dot(e.origin - [1.5 / scale, 0, 0], '0.85 0.3 1', center, scale, half_px);
+			WorldMap_Dot(e.origin + [0, 1.5 / scale, 0], '0.85 0.3 1', center, scale, half_px);
+			WorldMap_Dot(e.origin - [0, 1.5 / scale, 0], '0.85 0.3 1', center, scale, half_px);
+		}
 	}
 	for (e = world; (e = find(e, classname, "npc")); )
 	{

@@ -17,3 +17,5 @@ offer=moor_king
 turnin=moor_king
 offer=moor_watch
 turnin=moor_watch
+offer=giant_spirit
+turnin=giant_spirit

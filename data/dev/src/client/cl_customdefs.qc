@@ -178,6 +178,12 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 		tier = "_titan";
 	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
 		tier = "_aether";
+	if (substring(itemname, 0, 11) == "Cinderfang ") // the three giants, level 90 (dev/tools/tiers/make_giants.py)
+		tier = "_cinderfang";
+	if (substring(itemname, 0, 12) == "Hillbreaker ")
+		tier = "_hillbreaker";
+	if (substring(itemname, 0, 9) == "Starfall ")
+		tier = "_starfall";
 	if (tier == "")
 		return basemodel;
 	return strcat("models/", kind, tier, ".glb");
@@ -310,6 +316,8 @@ string(string capename) Cape_Model =
 		return "models/cape_raven.glb";
 	if (capename == "Titanforged Cape")
 		return "models/cape_titan.glb";
+	if (capename == "Cinderwing Cape")
+		return "models/cape_cinderwing.glb";
 	return "";
 };
 
@@ -698,3 +706,7 @@ void() GroundLight_End =
 .float eyecolor;
 .float hairstyle; // HAIRSTYLE_* (enums.qc)
 .float afk; // away from keyboard (ESF_SOCIAL): <AFK> on the name tag (cl_hud.qc)
+
+// The three giants that roam the world (cl_giants.qc): "monster" entities with .giant set
+.float giant;
+.float g_kind; // GIANT_* (sh_giants.qc)

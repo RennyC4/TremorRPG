@@ -355,6 +355,7 @@ void() CSQC_Precache =
 	precache_model("models/fishingbobber.glb"); // so is the fishing bobber (ENT_BOBBER)
 	precache_model("models/bonfire.glb");
 	Shards_Precache(); // cl_shards.qc
+	Giants_Precache(); // cl_giants.qc
 
 	precache_model("models/hatchet0.glb");
 	precache_model("models/pick0.glb");
@@ -372,6 +373,10 @@ void() CSQC_Precache =
 	precache_model("models/cape_sunfire.glb");
 	precache_model("models/cape_raven.glb");
 	precache_model("models/cape_titan.glb");
+	precache_model("models/cape_cinderwing.glb");
+	precache_model("models/sword_cinderfang.glb");
+	precache_model("models/maul_hillbreaker.glb");
+	precache_model("models/bow_starfall.glb");
 
 	precache_sound ("ambience/fountain.wav");
 	precache_sound("bonfire1.wav");
@@ -866,6 +871,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
 	Whip_Draw(); // (cl_whip.qc)
 	Maul_Update(); // (cl_maul.qc)
+	Giant_RingsDraw(); // (cl_giants.qc)
 	renderscene(); // does what you think it does
 	if (minimap_listener)
 		Minimap_RestoreListener(); // the tremor_minimap rendered first this frame and took the sound listener (cl_hud.qc)
@@ -875,6 +881,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Voice_Update(); // voice chat on/off enforcement + who is transmitting (cl_voice.qc), before the HUD draws
 
 	CSQC_DrawMonsterPlaques();
+	Giant_Bar(); // (cl_giants.qc)
 	CSQC_DrawNPCMarkers(); // "!" / "?" over quest NPCs
 	Townfolk_Emotes(); // rare ambient town folk lines (cl_townfolk.qc)
 	TF_PetEmotes(); // "<3" over a petted cat/dog (cl_townfolk.qc)
@@ -2685,6 +2692,10 @@ void(float flIsNew) CSQC_Ent_Update =
 	//
 	if (flEntType == ENT_SHARD)
 		Shard_Parse(flIsNew);
+	if (flEntType == ENT_GIANT)
+		Giant_Parse(flIsNew); // cl_giants.qc
+	if (flEntType == ENT_GIANTSHOT)
+		GiantShot_Parse(flIsNew);
 
 	if (flEntType == ENT_CHEST)
 	{

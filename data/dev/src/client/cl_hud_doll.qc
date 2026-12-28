@@ -12,6 +12,7 @@
 // Player_Think re-syncs the doll_* globals once back in the world.
 //
 
+void(entity e) Anim_TwoHandsDoll; // cl_anim.qc
 void(entity e) Anim_Orthonormalize; // cl_anim.qc: undo matrix-lerp axis shrink
 
 void(entity ent, vector pos, vector canvas_size, float zoom, float cam_z) entdraw =
@@ -112,6 +113,8 @@ void() Doll_ObjectDraw =
 	}
 	skel_build(doll.skeletonindex, doll, doll.modelindex, 0, 0, 0, 1);
 	Anim_Orthonormalize(doll);
+	if (Is_Maul(doll_weapon))
+		Anim_TwoHandsDoll(doll); // both hands on the haft
 
 	//
 	// draw weapon
@@ -148,7 +151,7 @@ void() Doll_ObjectDraw =
 			setmodel(doll.weapon_vfx, "models/sword0.glb");
 			matched = TRUE;
 		}
-		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Titan Sword" || doll_weapon == "Aether Sword")
+		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Titan Sword" || doll_weapon == "Aether Sword" || doll_weapon == "Cinderfang Sword")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "sword", "models/sword1.glb"));
 			matched = TRUE;
@@ -246,7 +249,7 @@ void() Doll_ObjectDraw =
 		}
 
 		// Bows
-		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow")
+		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow" || doll_offhand == "Starfall Bow")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "bow", "models/bow0.glb"));
 			matched = TRUE;

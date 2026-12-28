@@ -35,3 +35,5 @@ offer=cinder_trolls
 turnin=cinder_trolls
 offer=cinder_krag
 turnin=cinder_krag
+offer=giant_ogre
+turnin=giant_ogre

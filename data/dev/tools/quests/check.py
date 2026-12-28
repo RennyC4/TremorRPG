@@ -30,6 +30,8 @@ for p in glob.glob(D + '*.pk3'):
         if n.endswith(('.ent', '.ents', '.hmp', '.bsp')):
             mon |= {m.decode().lower() for m in re.findall(rb'"?monster_id"?[ \t]+"([^"]+)"', z.read(n))}
 npc = lambda n: rd(D + f'data/npc/{n}_q.txt').split('\n') if os.path.exists(D + f'data/npc/{n}_q.txt') else []
+src = os.path.join(D, 'dev/src/server/sv_giants.qc')                            # these three are made by the server, not by a map
+if mon and os.path.exists(src): mon |= set(re.findall(r'"(giant_\w+)"', open(src, encoding='latin1').read()))
 for i, k in sorted(Q.items()):
     if k.get('id') != i: bad.append(f'{i}: id= says {k.get("id")}')
     if 'offer=' + i not in npc(k.get('giver')): bad.append(f'{i}: {k.get("giver")} does not offer it')

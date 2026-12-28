@@ -9,3 +9,5 @@ offer=tomb_raiders
 turnin=tomb_raiders
 offer=tomb_wardens
 turnin=tomb_wardens
+offer=giant_dragon
+turnin=giant_dragon

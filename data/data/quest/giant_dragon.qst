@@ -1,0 +1,19 @@
+id=giant_dragon
+name=Cinderwing
+
+description=You have seen the shadow go over, everybody has. Vharaxis crosses the whole country in an afternoon and comes down to sleep where the ground is flat and nobody lives. That is where you will find him. It wants ten seasoned fighters, no fewer, or he heals faster than you can hurt him. Do not stand in front of him, do not stand behind him, and when he takes to the air, watch the ground: it shows you where the fire will fall.
+
+giver=Yasmin
+turnin=Yasmin
+
+zone=elderfen
+
+objective=kill,giant_dragon,1,Slay Vharaxis the Cinderwing
+
+repeatable=0
+level=95
+
+reward_exp=17500
+reward_gold=12500
+reward_item=Cinderwing Cape
+reward_item_count=1

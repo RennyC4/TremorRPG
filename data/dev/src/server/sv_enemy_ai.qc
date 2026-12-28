@@ -116,6 +116,8 @@ void(entity e, float kind) Monster_Voice =
 	string varnt = "1";
 	float vol = 1;
 	float attn = ATTN_NORM;
+	if (e.giant) // sv_giants.qc
+		return;
 	if (kind == 2)
 	{
 		if (e.ai_voice_finished > time)
@@ -782,6 +784,11 @@ void(float cooldown) Monster_CancelCast =
 // vulnerable, health stays damaged, re-aggro possible on the way.
 void() Monster_GiveUpTarget =
 {
+	if (self.giant) // has its own rules (sv_giants.qc)
+	{
+		self.enemy = world;
+		return;
+	}
 	Monster_CancelCast(MONSTER_SPELL_FIZZLE_COOLDOWN);
 	Monster_CancelLunge(MONSTER_SPELL_FIZZLE_COOLDOWN);
 	self.angles_x = 0;

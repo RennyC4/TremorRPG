@@ -7,6 +7,7 @@ enums.qc
 sh_smithing.qc
 sh_auras.qc
 sh_daynight.qc
+sh_giants.qc
 server/sv_customdefs.qc
 server/sv_spindown.qc
 sh_physics.qc
@@ -34,6 +35,7 @@ server/sv_hotbar.qc
 server/sv_funcs.qc
 server/sv_shards.qc
 server/sv_dungeon.qc
+server/sv_giants.qc
 server/sv_bank.qc
 server/sv_job_wood.qc
 server/sv_job_mining.qc

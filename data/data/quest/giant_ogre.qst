@@ -1,0 +1,19 @@
+id=giant_ogre
+name=The Hill That Walks
+
+description=There is a hill that isn't on my maps, and last week it was somewhere else. It is an ogre, friend, with birches growing on his back. Grumhold minds his own business until somebody makes himself his business, and then he pulls up trees. He walks all over the country, far from any town. Do not go alone, and do not go with three: his wounds close as fast as a handful can make them. Ten of the best, that is what it takes. When he stamps, jump. When he goes down on one knee, that is your moment.
+
+giver=Sarzac
+turnin=Sarzac
+
+zone=elderfen
+
+objective=kill,giant_ogre,1,Bring down Grumhold, the Walking Hill
+
+repeatable=0
+level=95
+
+reward_exp=15000
+reward_gold=10000
+reward_item=Knuckle of Grumhold
+reward_item_count=1

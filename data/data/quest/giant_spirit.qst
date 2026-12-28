@@ -1,0 +1,19 @@
+id=giant_spirit
+name=A Light That Passes
+
+description=On clear nights a pale light goes by outside the walls, as tall as the tower, and the dogs will not bark at it. The old ones call her Ysmere, the Veil Between. She does no harm until she is touched, but where she lingers, people forget their own names. Follow the light, and bring ten who know what they are doing: fewer, and she mends before your eyes. When she pulls you in, run, and do not stop until the sky has burst.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,giant_spirit,1,Lay Ysmere, the Veil Between, to rest
+
+repeatable=0
+level=95
+
+reward_exp=15500
+reward_gold=10500
+reward_item=Star of Ysmere
+reward_item_count=1

@@ -653,3 +653,17 @@ void() Creature_UpdateVars = // StartFrame
 .entity fishing_bobber; // player: the bobber of the current cast, cleared when fishing is cancelled
 .float fishcast_started; // when the rod was swung
 void(entity e, float duration) Fishing_Lock; // sv_job_fishing.qc
+
+//
+// The three giants that roam the world (sv_giants.qc). They are "monster" entities like the others, with .giant set
+//
+.float giant;
+.float g_kind;    // GIANT_* (sh_giants.qc)
+vector giant_hit; // where a blow met it (Giant_Trace)
+entity(vector a, vector b, float pad) Giant_Trace;      // the giant that a line from a to b passes within pad of
+vector(entity g, vector p) Giant_Near;                  // the nearest place of its body
+float(entity g) Giant_Soft;                             // damage multiplier, more while it is down
+void(entity g, entity by, float dmg) Giant_Struck;      // it was hurt
+void(entity g) Giant_CountChests;
+void() Giants_Precache;
+void() Giants_Spawn;

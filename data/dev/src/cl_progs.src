@@ -12,6 +12,7 @@ enums.qc
 sh_smithing.qc
 sh_auras.qc
 sh_daynight.qc
+sh_giants.qc
 
 client/csaddon/csfixups.qc
 client/csaddon/ca_ui.qc
@@ -65,6 +66,7 @@ client/cl_trail.qc
 client/cl_whip.qc
 client/cl_maul.qc
 client/cl_shards.qc
+client/cl_giants.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc

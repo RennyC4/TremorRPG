@@ -660,6 +660,11 @@ void() worldspawn =
 	Cvar_EnsureDefault("tremor_sv_undead_dayspeed", "0.75"); // undead by day (sv_customdefs.qc)
 	Cvar_EnsureDefault("tremor_sv_undead_dayfire", "3");
 	SpinDown_Init(); // spin down while nobody is connected, see sv_spindown.qc
+	if (substring(world.model, -3, 3) == "hmp")
+	{
+		Giants_Precache();
+		Giants_Spawn(); // the three giants that roam the world, see sv_giants.qc
+	}
 
 	// Tremor player physics, see sh_physics.qc
 	registercvar("tremor_physics", "1"); // 0 = engine physics

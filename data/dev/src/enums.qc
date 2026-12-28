@@ -18,6 +18,8 @@
 #define ENT_BOBBER 14 // fishing bobber, flight simulated client-side, draws the fishing line (sv_job_fishing.qc / cl_misc.qc)
 #define ENT_CHEST 15 // treasure chest (set_chest), lid clip animated client-side (sv_misc.qc / cl_misc.qc)
 #define ENT_SHARD 17 // potion upgrade, only sent to those who have not taken it (sv_shards.qc / cl_shards.qc)
+#define ENT_GIANT 18 // the three giants that roam the world (sh_giants.qc, sv_giants.qc, cl_giants.qc)
+#define ENT_GIANTSHOT 19 // what they throw: sent once, start, end and flight time
 #define ENT_TELEPORTPAD 16 // point trigger_teleport, ambient pad sparkles client-side (sv_triggers.qc / cl_misc.qc)
 
 // ENT_DECOR send flags
@@ -747,9 +749,9 @@ float(string itemname) Item_EquipSlot =
 	// IMPORTANT: capital letters count
 	if (itemname == "Hatchet" || itemname == "Mining Pick" || itemname == "Fishing Rod")
 		return EQUIP_MAINHAND;
-	if (itemname == "Broken Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Drowned Sword" || itemname == "Sunless Sword" || itemname == "Titan Sword" || itemname == "Aether Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Drowned Dagger" || itemname == "Sunless Dagger" || itemname == "Titan Dagger" || itemname == "Aether Dagger")
+	if (itemname == "Broken Sword" || itemname == "Cinderfang Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Drowned Sword" || itemname == "Sunless Sword" || itemname == "Titan Sword" || itemname == "Aether Sword" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Drowned Dagger" || itemname == "Sunless Dagger" || itemname == "Titan Dagger" || itemname == "Aether Dagger")
 		return EQUIP_MAINHAND;
-	if (itemname == "Oak Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul" || itemname == "Titan Maul")
+	if (itemname == "Oak Maul" || itemname == "Hillbreaker Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul" || itemname == "Titan Maul")
 		return EQUIP_MAINHAND; // two-handed: Player_EquipItem empties the off hand (sv_items.qc)
 	if (itemname == "Leather Whip" || itemname == "Iron Whip" || itemname == "Steel Whip" || itemname == "Mithril Whip" || itemname == "Sunstone Whip" || itemname == "Drowned Whip" || itemname == "Sunless Whip" || itemname == "Titan Whip")
 		return EQUIP_MAINHAND;
@@ -759,7 +761,7 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor" || itemname == "Titan Armor" || itemname == "Aether Armor")
 		return EQUIP_ARMOR;
 
-	if (itemname == "Broken Buckler" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Drowned Shield" || itemname == "Sunless Shield" || itemname == "Titan Shield" || itemname == "Aether Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Titan Bow" || itemname == "Aether Bow")
+	if (itemname == "Broken Buckler" || itemname == "Starfall Bow" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Drowned Shield" || itemname == "Sunless Shield" || itemname == "Titan Shield" || itemname == "Aether Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Titan Bow" || itemname == "Aether Bow")
 		return EQUIP_OFFHAND;
 
 	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet" || itemname == "Titan Helmet" || itemname == "Aether Helmet")
@@ -768,7 +770,7 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves" || itemname == "Titan Greaves" || itemname == "Aether Greaves")
 		return EQUIP_GREAVES;
 
-	if (itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Raven Cape" || itemname == "Titanforged Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape")
+	if (itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Raven Cape" || itemname == "Titanforged Cape" || itemname == "Cinderwing Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape")
 		return EQUIP_CAPE;
 
 	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots" || itemname == "Titan Boots" || itemname == "Aether Boots")
@@ -781,10 +783,10 @@ float(string itemname) Item_EquipSlot =
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
-	if (itemname == "Wedding Band" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet" || itemname == "Tidebell Ring" || itemname == "Sunless Signet" || itemname == "Barrow Seal" || itemname == "Embergrip Ring")
+	if (itemname == "Wedding Band" || itemname == "Knuckle of Grumhold" || itemname == "Copper Ring" || itemname == "Mender Ring" || itemname == "Scholar Ring" || itemname == "Fortune Ring" || itemname == "Duelist Ring" || itemname == "Marksman Ring" || itemname == "Ward Ring" || itemname == "Windrunner Ring" || itemname == "Ember Ring" || itemname == "Captain Signet" || itemname == "Tidebell Ring" || itemname == "Sunless Signet" || itemname == "Barrow Seal" || itemname == "Embergrip Ring")
 		return EQUIP_RING1;
 
-	if (itemname == "Angler Charm" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet" || itemname == "Abbot Rosary" || itemname == "Eye of Azhar" || itemname == "Krag Tooth" || itemname == "Heart of the Forge")
+	if (itemname == "Angler Charm" || itemname == "Star of Ysmere" || itemname == "Bone Necklace" || itemname == "Wolf Fang Necklace" || itemname == "Clarity Amulet" || itemname == "Warding Amulet" || itemname == "Warden Pendant" || itemname == "Frostheart Amulet" || itemname == "Sunfire Amulet" || itemname == "Abbot Rosary" || itemname == "Eye of Azhar" || itemname == "Krag Tooth" || itemname == "Heart of the Forge")
 		return EQUIP_NECKLACE;
 
 	return EQUIP_NONE;
@@ -929,6 +931,18 @@ float(string itemname, float effect) Jewel_Effect =
 	{
 		if (effect == JEWEL_MELEE) return 9;
 		if (effect == JEWEL_HEALTH) return 20;
+		return 0;
+	}
+	if (itemname == "Knuckle of Grumhold") // the three giants (sv_giants.qc)
+	{
+		if (effect == JEWEL_DEFENSE) return 8;
+		if (effect == JEWEL_STAMINA) return 30;
+		return 0;
+	}
+	if (itemname == "Star of Ysmere")
+	{
+		if (effect == JEWEL_SPELL) return 14;
+		if (effect == JEWEL_MANA) return 40;
 		return 0;
 	}
 	if (itemname == "Krag Tooth")

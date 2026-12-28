@@ -66,3 +66,6 @@ forge_road
 forge_titan
 forge_hands
 forge_wardens
+giant_ogre
+giant_spirit
+giant_dragon

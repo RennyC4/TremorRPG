@@ -250,6 +250,8 @@ float(entity m) Guard_ValidEnemy =
 		return FALSE;
 	if (!m.takedamage) // running back to its spawn (can't be hurt then)
 		return FALSE;
+	if (m.giant) // no match for those
+		return FALSE;
 	if (m.ai_mode == AI_RUNBACK)
 		return FALSE;
 	return TRUE;
