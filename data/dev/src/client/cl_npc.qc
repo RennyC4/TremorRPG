@@ -722,23 +722,22 @@ float(string id, vector pos, vector size, string text) Shop_Button =
 	return FALSE;
 };
 
-// Called from CSQC_Parse_Event (cl_main.qc). Reads every entry, keeps what fits.
+// Called from CSQC_Parse_Event (cl_main.qc). Reads every entry, keeps what fits. Only prices come over the net, in the order of the
+// vendor's stock and of your bags as they were sent before.
 void() Shop_ParsePrices =
 {
 	float n;
 	float i;
-	string iname;
 	float iprice;
 
 	n = readbyte();
 	shop_buy_count = 0;
 	for (i = 0; i < n; i++)
 	{
-		iname = readstring();
 		iprice = readfloat();
-		if (shop_buy_count < MAX_VENDOR_STOCK)
+		if (i < npc_inv_count && i < MAX_VENDOR_STOCK)
 		{
-			shop_buy_item[shop_buy_count] = iname;
+			shop_buy_item[shop_buy_count] = npc_inventory[i];
 			shop_buy_price[shop_buy_count] = iprice;
 			shop_buy_count = shop_buy_count + 1;
 		}
@@ -748,11 +747,10 @@ void() Shop_ParsePrices =
 	shop_sell_count = 0;
 	for (i = 0; i < n; i++)
 	{
-		iname = readstring();
 		iprice = readfloat();
-		if (shop_sell_count < MAX_INVENTORY)
+		if (i < inv_count && i < MAX_INVENTORY)
 		{
-			shop_sell_item[shop_sell_count] = iname;
+			shop_sell_item[shop_sell_count] = inventory[i];
 			shop_sell_price[shop_sell_count] = iprice;
 			shop_sell_count = shop_sell_count + 1;
 		}

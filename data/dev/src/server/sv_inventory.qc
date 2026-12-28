@@ -454,17 +454,16 @@ void(entity player) Shop_SendPrices =
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_SHOP_PRICES);
 
+	// Prices only, in the order of the two lists the client already has (SendNPCInventory when the talk began, SendPlayerInventory just
+	// before this). With the names in it, Keldran's stock and a full bag made 1258 bytes: more than one message holds, and the player was
+	// thrown off the server.
 	WriteByte(MSG_MULTICAST, nbuy);
 	for (k = 0; k < nbuy; k++)
-	{
-		WriteString(MSG_MULTICAST, vendor.inventory[k]);
 		WriteFloat(MSG_MULTICAST, Shop_BuyPrice(player, vendor.inventory_count[k])); // NPCs use item count as the price
-	}
 
 	WriteByte(MSG_MULTICAST, player.inv_count);
 	for (i = 0; i < player.inv_count; i++)
 	{
-		WriteString(MSG_MULTICAST, player.inventory[i]);
 		base = Shop_ItemFilePrice(player.inventory[i]);
 		if (base < 0)
 			WriteFloat(MSG_MULTICAST, -1);
@@ -903,19 +902,31 @@ void(entity targ, entity client) SendNPCInventory =
 	if (client.classname != "player")
 		return;
 
-    float i;
+	float i = 0, k, n, bytes;
 
-	msg_entity = client;
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_INVENTORY_NPC);
-	WriteByte(MSG_MULTICAST, targ.inv_count);
-
-    for (i = 0; i < targ.inv_count; i++)
-    {
-        WriteString(MSG_MULTICAST, targ.inventory[i]);
-        WriteFloat(MSG_MULTICAST, targ.inventory_count[i]);
-    }
-	multicast(self.origin, MULTICAST_ONE_R);
+	// As many packets as it takes: one reliable message may not be longer than about 1200 bytes, or the client is dropped
+	do
+	{
+		bytes = 0;
+		for (n = 0; i + n < targ.inv_count; n++)
+		{
+			bytes += strlen(targ.inventory[i + n]) + 5; // string + NUL + float
+			if (bytes > NET_MESSAGE_MAX)
+				break;
+		}
+		msg_entity = client;
+		WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
+		WriteByte(MSG_MULTICAST, CSQC_INVENTORY_NPC);
+		WriteByte(MSG_MULTICAST, i); // first line of this packet
+		WriteByte(MSG_MULTICAST, n);
+		for (k = 0; k < n; k++)
+		{
+			WriteString(MSG_MULTICAST, targ.inventory[i + k]);
+			WriteFloat(MSG_MULTICAST, targ.inventory_count[i + k]);
+		}
+		multicast(self.origin, MULTICAST_ONE_R);
+		i += n;
+	} while (i < targ.inv_count && n > 0);
 };
 
 // How many of a pile of loot this player can take: potions up to what they can carry, anything else all of it.

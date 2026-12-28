@@ -1620,8 +1620,9 @@ void() CSQC_Parse_Event =
 	// inventory update from an NPC
 	if (event == CSQC_INVENTORY_NPC)
 	{
-        npc_inv_count = readbyte();
-        for (i = 0; i < npc_inv_count; i++)
+        float npc_first = readbyte(); // a long stock comes in several packets
+        npc_inv_count = npc_first + readbyte();
+        for (i = npc_first; i < npc_inv_count; i++)
         {
             // Read every entry even when there is no room, so nothing is left
             // unread in the message; only store the first MAX_VENDOR_STOCK.
