@@ -318,6 +318,7 @@ def tomb():
         if (abs(y-2496)<120 and (x<1100 or x>2200)): continue
         f,c=D.at(min(max(x,1000),2290),min(max(y,1896),3128)); 
         if y<2060 and 1230<x<1900: continue
+        if y<2060 and 1860<x<2070: x+=220                                # the way to the spider's chest stays clear
         m.rock((x,y,f),r.uniform(30,70),'tr_mesa',.7,15,(1,1,r.uniform(.8,1.8)))
     for k in range(16): x,y=r.uniform(1100,2200),r.uniform(1960,3080); L=r.uniform(50,130); m.cyl(x,y,192-L,196,2,L*.16+4,7,'tr_mesa',.7)
     [m.light((x,y,60),420,'1 0.72 0.46',.9) for x,y in((1200,2200),(1200,2800),(1648,2496),(2100,2200),(2100,2800))]; [m.light((x,y,-540),330,'0.34 0.54 0.95',1.) for x,y in((1500,2780),(1850,2850),(1500,2250),(1850,2250))]; m.light((1950,1600,-520),220,FIRE,1.2); m.dlight((1648,2760,-560),360,'0.16 0.26 0.5'); D.torch(1000,2380,Z+100,0); D.torch(2296,2620,Z+100,180)
