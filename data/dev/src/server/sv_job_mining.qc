@@ -230,7 +230,7 @@ void() DoJob_Pick =
 		if (skill < required)
 		{
 			// Gated: no node damage, no XP, no pick wear (all below this return)
-			centerprint(self, sprintf("%s requires Mining %.0f (you have %.1f).\n", trace_ent.netname, required, skill));
+			EventLog(self, sprintf("^1%s requires Mining %.0f^7 (you have %.1f)", trace_ent.netname, required, skill));
 			return;
 		}
 

@@ -263,7 +263,7 @@ void() Fishing_Bobber_SearchNode =
 				if (time >= self.owner.fishing_hint_next) // say why now and then, not on every cast
 				{
 					self.owner.fishing_hint_next = time + 60;
-					centerprint(self.owner, sprintf("Only junk bites here for you.\n%s needs Fishing %.0f (you have %.1f).\n", Fishing_TierName(targ.level), gate_required, self.owner.skill_fishing));
+					EventLog(self.owner, sprintf("^1Only junk bites here:^7 %s needs Fishing %.0f (you have %.1f)", Fishing_TierName(targ.level), gate_required, self.owner.skill_fishing));
 				}
 			}
 

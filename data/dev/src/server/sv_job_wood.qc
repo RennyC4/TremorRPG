@@ -310,7 +310,7 @@ void() DoJob_Hatchet =
         if (skill < required)
         {
             // Gated: no tree damage, no XP, no hatchet wear (all below this return)
-            centerprint(self, sprintf("%s requires Woodcutting %.0f (you have %.1f).\n", Wood_TierName(trace_ent.level), required, skill));
+            EventLog(self, sprintf("^1%s requires Woodcutting %.0f^7 (you have %.1f)", Wood_TierName(trace_ent.level), required, skill));
             return;
         }
 

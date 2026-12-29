@@ -42,12 +42,10 @@ void() Shard_Touch =
 	sound(other, CHAN_AUTO, "levelup.wav", 0.8, ATTN_NORM);
 	if (Shard_IsVessel(self.shard))
 	{
-		centerprint(other, sprintf("Vessel Shard\nYou can now carry %g of each potion.\n", Potion_Cap(other.potion_shards)));
 		EventLog(other, sprintf("^3Vessel Shard found:^7 %g health and %g mana potions fit in your bags\n", Potion_Cap(other.potion_shards), Potion_Cap(other.potion_shards)));
 	}
 	else
 	{
-		centerprint(other, sprintf("Essence Shard\nHealth Potions now restore %g%%, Mana Potions %g%%.\n", Potion_HealthPart(other.potion_shards) * 100, Potion_ManaPart(other.potion_shards) * 100));
 		EventLog(other, sprintf("^3Essence Shard found:^7 health potions %g%%, mana potions %g%%\n", Potion_HealthPart(other.potion_shards) * 100, Potion_ManaPart(other.potion_shards) * 100));
 	}
 
