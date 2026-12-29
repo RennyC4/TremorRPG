@@ -472,8 +472,9 @@ void(float what, float num) CSEv_WG_ff =
 	if (what == WGO_OPEN)
 	{
 		if (self.menu != MENU_OFF && self.menu != MENU_DIALOGUE && self.menu != MENU_WARGAMES)
+		if (self.menu != MENU_CHARACTER && self.menu != MENU_INVENTORY && self.menu != MENU_MAGIC && self.menu != MENU_QUESTLOG && self.menu != MENU_SOCIAL)
 			return;
-		if (self.health <= 0 || self.mount || WG_Active())
+		if (self.health <= 0 || WG_Active()) // on horseback too: the PvP switch is in this window
 			return;
 		WG_SendWindow(self);
 		if (self.menu != MENU_WARGAMES)

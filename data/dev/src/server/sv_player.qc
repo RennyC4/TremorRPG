@@ -922,7 +922,11 @@ void() CSEv_User_TogglePVP_ =
 	if (self.deadflag != DEAD_NO)
 		return;
 	if (self.pvp_autoflagged)
+	{
+		sprint(self, PRINT_HIGH, "PVP: ^3The wilds have flagged you. It ends when you reach a town.\n");
+		Client_PlaySound(self, "menu/btn_generic.wav");
 		return;
+	}
 
 	if (!self.pvp)
 	{

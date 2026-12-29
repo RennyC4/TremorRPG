@@ -1672,6 +1672,7 @@ void() Draw_ChatLog =
 	sui_pop_frame();
 };
 
+void() WG_HudButton; // cl_wargames.qc
 void() Draw_HUDIcons =
 {
 	// =========================================================
@@ -1718,7 +1719,7 @@ void() Draw_HUDIcons =
 
 	pos_x -= UI(40);
 
-	my_button_gfx("button_pvp", pos, size, "progs/pvp.png", "PvP Toggle") ? sendevent("User_TogglePVP", "") : 0;
+	my_button_gfx("button_pvp", pos, size, "progs/pvp.png", "War Games / PvP") ? WG_HudButton() : 0; // the PvP switch is in that window
 
 };
 

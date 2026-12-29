@@ -182,6 +182,28 @@ void() WG_ShopPage =
 	sui_text([UI(18), UI(86)], MENU_TEXT_SMALL, sprintf("Every piece takes %g%% off the blows of other players.", WG_RESOLVE), MENU_TEXT_2, 1, 0);
 };
 
+// PvP out in the world: on or off. Nothing to choose where it isn't allowed (STAT_PVP 0: towns)
+void(float y) WG_PvpSwitch =
+{
+	float pvp = getstatf(STAT_PVP);
+	sui_text([UI(18), UI(y + 5)], MENU_TEXT_SMALL, (pvp == 1) ? "Open world PvP: ^1On" : "Open world PvP: ^2Off", MENU_TEXT_1, 1, 0);
+	if (!pvp)
+		HUD_DisabledButton([UI(150), UI(y)], [UI(90), UI(22)], "Not here");
+	else if (my_button("wg_pvp", [UI(150), UI(y)], [UI(90), UI(22)], (pvp == 1) ? "Turn Off" : "Turn On", ""))
+		sendevent("User_TogglePVP", "");
+};
+
+// The crossed swords under the compass (cl_hud.qc): opens the window, or closes it
+void() WG_HudButton =
+{
+	if (WG_Active())
+		Chat_System("You are in a battle. /leavebattle ends it for you, without a reward.");
+	else if (getstatf(STAT_MENU) == MENU_WARGAMES)
+		sendevent("ShutDownMenus", "");
+	else
+		sendevent("WG", "ff", WGO_OPEN, 0);
+};
+
 void() User_WarGamesScreen =
 {
 	vector size = [UI(440), UI(384)];
@@ -219,6 +241,7 @@ void() User_WarGamesScreen =
 
 	sui_frame_9slice([0, 0], size, UI(36));
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	WG_PvpSwitch(350);
 	if (my_button("wg_close", [UI(352), UI(346)], [UI(70), UI(24)], "Close", ""))
 		sendevent("ShutDownMenus", "");
 	sui_pop_frame();
