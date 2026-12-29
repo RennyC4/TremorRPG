@@ -2115,7 +2115,7 @@ entity() Social_PlayerUnderCursor =
 		if (dist > SOCIAL_PICK_DIST)
 			continue;
 
-		st = project(b.origin + [0, 0, b.maxs_z + 14]); // above the head, the name tag counts too
+		st = project(b.origin + [0, 0, b.maxs_z + 14 + Rider_Lift(b)]); // above the head, the name tag counts too
 		sb = project(b.origin);
 		if (st_z <= 0)
 			continue;

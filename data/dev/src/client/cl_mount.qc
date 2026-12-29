@@ -6,6 +6,12 @@
 #define MOUNT_VIEW 27 // eyes this much higher in the saddle
 #define MOUNT_SADDLE 51 // the horse tips over around this point
 
+// How much higher a player's head is than on foot: name tag, health bar, lock-on mark, where others look
+float(entity e) Rider_Lift =
+{
+	return e.mount ? MOUNT_VIEW : 0;
+};
+
 float() Mount_ViewLift =
 {
 	if (localplayer)
@@ -183,7 +189,7 @@ void() Mount_Draw =
 	org = self.origin + [0, 0, MOUNT_SADDLE] - up * MOUNT_SADDLE;
 
 	setorigin(h, org);
-	h.angles = [self.horse_pitch, self.angles_y, 0]; // a model's pitch counts the other way round
+	h.angles = [-self.horse_pitch, self.angles_y, 0]; // the same angles as makevectors above: this engine doesn't turn a glb's pitch round
 	h.alpha = (self.net_fade < 1) ? max(0.01, self.net_fade) : self.alpha;
 	DayNight_ApplyLight(h);
 	addentity(h);

@@ -427,7 +427,7 @@ void() CSQC_DrawMonsterPlaques =
             (1.0 - lock_on_target.lockon_reticle_scale) *
             min(1, LOCKON_SCALE_SPEED * frametime);
 
-        vector player_target_coord = project(lock_on_target.origin + [0,0, lock_on_target.maxs_z * 0.6]);
+        vector player_target_coord = project(lock_on_target.origin + [0,0, lock_on_target.maxs_z * 0.6 + Rider_Lift(lock_on_target)]);
         if (player_target_coord_z > 0)
         {
             Draw_LockOn(player_target_coord, lock_on_target.lockon_reticle_scale, vlen(lock_on_target.origin - vPlayerOrigin), 1);
@@ -481,7 +481,7 @@ void(entity e) Draw_FloatingText =
     else
         drawPos = e.origin; // other players already interpolated
 
-    vector top = drawPos + [0,0,e.maxs_z] + [0,0,FLOATTEXT_VERTICAL_OFFSET];
+    vector top = drawPos + [0,0,e.maxs_z + Rider_Lift(e)] + [0,0,FLOATTEXT_VERTICAL_OFFSET];
     vector screen = project(top);
     if (screen_z <= 0)
         return;
@@ -667,7 +667,7 @@ void() Draw_NameTag_ChatBubble =
         // ----------------------
         // Name tag
         // ----------------------
-        vector top = drawPos + [0,0,b.maxs_z] + [0,0,10];
+        vector top = drawPos + [0,0,b.maxs_z + Rider_Lift(b)] + [0,0,10];
         vector scale = [10,10];
         float w = stringwidth(b.netname,TRUE,scale);
         vector pos = project(top) - [w*0.5,0,0];

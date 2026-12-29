@@ -7,7 +7,8 @@
 // .mount: kind of horse under the player, 0 = on foot, networked in the flags (Player_NetFlags). .riding: lessons taken, 0..2, saved (sv_defs.qc)
 .float mount_wait;   // not again before
 .float mount_health; // health last frame: getting hurt throws you off
-.float mount_roof;   // next look at the ceiling
+.float mount_roof;   // next look at the ceiling, and at the bags
+.string mount_item;  // the item he sits on
 
 float(entity p) Mount_Room =
 {
@@ -129,6 +130,7 @@ void(string item) Mount_UseItem = // self = player, has the item
 	if (Mount_Busy(self))
 		return;
 	self.mount = kind;
+	self.mount_item = Mount_Item(kind);
 	self.mount_wait = time + 0.5;
 	self.mount_health = self.health;
 	self.mount_roof = 0;
@@ -146,7 +148,7 @@ void() Mount_Think =
 		Mount_Off(self);
 		return;
 	}
-	if (self.health < self.mount_health - 0.5)
+	if (self.health < self.mount_health - 0.5 && self.health < self.max_health - 0.5) // (at full health: only the most he can have went down, armor off)
 	{
 		Mount_Off(self);
 		EventLog(self, "^1You are thrown from the saddle!");
@@ -162,6 +164,11 @@ void() Mount_Think =
 	if (self.mount_roof < time)
 	{
 		self.mount_roof = time + 0.2;
+		if (!HasItem(self, self.mount_item)) // sold, traded or put in the bank
+		{
+			Mount_Off(self);
+			return;
+		}
 		if (!Mount_Room(self))
 		{
 			Mount_Off(self);

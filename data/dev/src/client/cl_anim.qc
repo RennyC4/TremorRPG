@@ -2502,7 +2502,7 @@ vector(entity t) HeadTrack_Eye =
 		h = max(t.maxs_z, 24) * 0.88;
 	if (t.crouch)
 		h *= 0.6;
-	return t.origin + [0, 0, h];
+	return t.origin + [0, 0, h + Rider_Lift(t)];
 };
 
 void(entity t) HeadTrack_Consider =

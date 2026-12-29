@@ -22,6 +22,16 @@ float(string item) Mount_Kind =
 	return 0;
 };
 
+string(float kind) Mount_Item =
+{
+	switch (kind)
+	{
+	case 2: return "Grey Horse";
+	case 3: return "Black Horse";
+	}
+	return "Chestnut Horse";
+};
+
 string(float kind) Mount_Model =
 {
 	switch (kind)

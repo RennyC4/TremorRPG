@@ -761,6 +761,7 @@ float() Dev_Mode =
 // Horses (cl_mount.qc)
 .float mount; // horse under the player, 0 = on foot
 .entity horse_vfx;
+float(entity e) Rider_Lift;
 float() Mount_ViewLift;
 void() Mount_Precache;
 void() Mount_Rider;
