@@ -189,6 +189,12 @@ void(entity att, entity body) Attach_MatchLight =
 		return;
 	att.drawflags = (att.drawflags & ~7) | (body.drawflags & 7);
 	att.abslight = body.abslight;
+	// The engine puts a dark patch under every model: body, armor, helmet, boots, weapon ... nine on top of each other made a black hole
+	// under your feet (2026-12-29). Only the body has one now. With "full" lighting the pieces do cast real shadows.
+	if (autocvar_tremor_lighting == "simple")
+		att.renderflags |= RF_NOSHADOW;
+	else
+		att.renderflags &= ~RF_NOSHADOW;
 };
 
 // Players at night in the open (2026-12-28): the world's night light (30 of 255) left them as black cut-outs. A lantern lights the ground

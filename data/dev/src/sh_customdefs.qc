@@ -162,7 +162,7 @@ float(string itemname) Is_Whip =
 
 // Mauls (2026-12-27): two-handed bashing weapons. Slow, and every swing hits the ground: everything in front within MAUL_RADIUS of the
 // impact is hurt, less towards the edge. No shield or bow with them. "<tier> Maul" (or any item name with "Maul" in it)
-#define MAUL_AHEAD 58   // the impact, units in front of the wielder
+#define MAUL_AHEAD 42   // the impact, units in front of the wielder
 #define MAUL_RADIUS 72 // 92 until 2026-12-28: it hit people the hammer came nowhere near
 // A slam breaks a raised shield (Maul_BreakGuard, sv_combat.qc): the block stops only half and the target is stunned. A parry still beats it.
 // The stun is shorter on players than one swing (1.9 s), so it never makes the next slam a sure hit

@@ -232,7 +232,7 @@ void(entity e, vector cam) Whip_DrawFor =
 		{	// fire all along the outer half
 			pointparticles(particleeffectnum("whip_ember"), whip_end, '0 0 0', 2);
 			pointparticles(particleeffectnum("whip_ember"), p0 + (whip_end - p0) * (0.5 + random() * 0.5), '0 0 0', 2);
-			dynamiclight_add(whip_end, 130, '1.6 0.7 0.2');
+			dynamiclight_add(whip_end, 110, '0.42 0.17 0.04');
 		}
 		if (substring(e.main_hand, 0, 5) == "Sunst" || substring(e.main_hand, 0, 5) == "Titan")
 			pointparticles(particleeffectnum("whip_ember"), whip_end, '0 0 0', 1);

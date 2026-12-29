@@ -33,6 +33,7 @@
 //   /kick <name> [reason]   drop the player from the game
 //   /ban <name> [reason]    ban the character's account and kick them if they're online
 //   /unban <name>           lift a ban
+//   /resetpw <name>         a new temporary password for an account (account or character name), told to the admin only (2026-12-29)
 //
 
 #define ADMIN_FILE "admins.txt"
@@ -258,6 +259,40 @@ void(string rest) Admin_SplitTarget =
 	admin_split_reason = strtrim(substring(rest, sp + 1, strlen(rest) - sp - 1));
 };
 
+// "/resetpw name": the account gets a random password and its saved logins end. Never an empty one: an account without a password can't be
+// logged in to at all (CSEv_AccountLogin_ss)
+void(entity admin, string name) Admin_ResetPassword =
+{
+	string pw = "", abc = "abcdefghjkmnpqrstuvwxyz23456789", acc;
+	float i, r = Account_Load(name);
+
+	if (!r)
+	{	// a character's name: its account
+		if (Character_LoadFileVerified(name) == 1)
+		{
+			acc = ReadSaveString("ACCOUNT");
+			if (acc != "")
+				r = Account_Load(acc);
+		}
+	}
+	if (r != 1)
+	{
+		Social_Notify(admin, (r < 0) ? "^1That account's save is damaged, nothing was changed." : "^xFF0No account or character by that name.");
+		return;
+	}
+	for (i = 0; i < 10; i++)
+		pw = strcat(pw, substring(abc, min(strlen(abc) - 1, floor(random() * strlen(abc))), 1));
+	acc_password_hash = EncodePassword(acc_name, pw);
+	acc_token_hash = "";
+	if (!Account_Save())
+	{
+		Social_Notify(admin, "^1The account can't be written right now, nothing was changed.");
+		return;
+	}
+	Social_Notify(admin, sprintf("^2Account ^7%s^2 has a new password: ^7%s", acc_name, pw));
+	Social_Notify(admin, "^8Capital letters in the account name count. Send it to them privately.");
+};
+
 // One admin chat command from the chat input box (CSEv_Chat_fs, sv_chat.qc).
 // TRUE = the text was an admin command (handled here, never sent as chat).
 float(entity admin, string text) Admin_HandleChat =
@@ -269,6 +304,26 @@ float(entity admin, string text) Admin_HandleChat =
 	string cname;
 
 	lower = strtolower(text);
+
+	// /resetpw
+	if (lower == "/resetpw" || substring(lower, 0, 9) == "/resetpw ")
+	{
+		if (CheckChatFlood(admin))
+			return TRUE;
+		if (!Admin_IsAdmin(admin.loginname))
+		{
+			Social_Notify(admin, "^1You are not an admin.");
+			return TRUE;
+		}
+		target = strtrim(substring(text, 9, strlen(text) - 9));
+		if (target == "" || strlen(target) > CHARNAME_MAX || !CharName_IsSafe(target))
+		{
+			Social_Notify(admin, "^xFF0Usage: /resetpw <account or character name>");
+			return TRUE;
+		}
+		Admin_ResetPassword(admin, target);
+		return TRUE;
+	}
 
 	// /kick
 	if (lower == "/kick" || substring(lower, 0, 6) == "/kick ")
