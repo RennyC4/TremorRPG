@@ -1521,6 +1521,8 @@ void() CSQC_Parse_Event =
 
 	if (event == CSQC_AURAS)
 		Auras_Read();
+	if (event == CSQC_TRANSPORT)
+		Transport_Read(); // cl_transport.qc
 	if (event == CSQC_VAMPIRE)
 		Vamp_Read(); // Blood Fever, Nightborn (cl_vampire.qc)
 

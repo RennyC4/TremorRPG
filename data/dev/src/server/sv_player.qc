@@ -438,7 +438,7 @@ void() CSEv_PlayerJump =
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
-        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING)
+        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_TRANSPORT)
         return;
 
     // Skill-based calculations
@@ -531,7 +531,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_TRANSPORT)
 		return;
 
 	float dodge_cost = max(5, 25 - (self.skill_endurance * 0.015));
@@ -1835,7 +1835,7 @@ void() PlayerPreThink =
 	if (self.stagger_finished < time)
 	{
 		// attack / dodge / magic commitment / npc interaction menus
-		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_COOKING
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_COOKING || self.menu == MENU_TRANSPORT
 			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
 			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
 			self.maxspeed = 1;

@@ -17,6 +17,7 @@
 // SAVED in chr/<name>.stk (key=value lines + CHECKSUM, written atomically like the friends list):
 //   DAY / SEC          UTC day number and second of day of the last use
 //   BONFIRE_MAP        mapname of the last bonfire rested at ("" = none yet), BONFIRE_X/Y/Z/YAW where they stood
+//   FIRES / TP_DAY / TP_SEC   bonfires rested at (bits) and last use of the Transport spell (sv_transport.qc), ARRIVE_FIRE its target
 //   ARRIVE             map a /stuck transfer is heading to ("" = none), see Stk_Arrive
 // A separate file keeps this out of the .chr format (sv_saveload.qc) and its section rewrites.
 //
@@ -60,6 +61,14 @@
 .float stk_arrive_day; // UTC day stk_arrive was set (window check for /stuck arrivals)
 .float stk_arrive_sec; // seconds since midnight UTC stk_arrive was set
 .float stk_xfer_deadline; // server time after which an unfinished transfer request is given up, 0 = none
+.float stk_arrive_fire; // that transfer is the Transport spell: bonfire to arrive at (index into Fire_Table) + 1, 0 = not
+.float stk_fires; // bonfires rested at, as bits (Fire_Table, sh_transport.qc)
+.float tpt_day; // UTC day and second of the last Transport, day 0 = never
+.float tpt_sec;
+float(entity p) Transport_Fires; // sv_transport.qc
+float(entity p) Transport_HasSpell;
+float(entity p, float slot) Transport_Place;
+void(entity p) Transport_Think;
 .float stk_sitting; // was resting at a bonfire last frame (to spot the moment they sit down)
 
 // stk_dest (result of Stk_TrySpot / Stk_FindSpot) is defined in sv_customdefs.qc:
@@ -155,6 +164,10 @@ void(entity p) Stk_ClearFields =
 	p.stk_arrive_day = 0;
 	p.stk_arrive_sec = 0;
 	p.stk_xfer_deadline = 0;
+	p.stk_arrive_fire = 0;
+	p.stk_fires = 0;
+	p.tpt_day = 0;
+	p.tpt_sec = 0;
 };
 
 // =========================================================
@@ -194,6 +207,10 @@ float(entity p) Stk_Save =
 	fputs(f, "ARRIVE_RESPAWN=", ftos(p.stk_arrive_respawn), "\n");
 	fputs(f, "ARRIVE_DAY=", ftos(p.stk_arrive_day), "\n");
 	fputs(f, "ARRIVE_SEC=", ftos(p.stk_arrive_sec), "\n");
+	fputs(f, "ARRIVE_FIRE=", ftos(p.stk_arrive_fire), "\n");
+	fputs(f, sprintf("FIRES=%d\n", Transport_Fires(p)));
+	fputs(f, "TP_DAY=", ftos(p.tpt_day), "\n");
+	fputs(f, "TP_SEC=", ftos(p.tpt_sec), "\n");
 	fclose(f);
 
 	// Checksum the temp file and swap it in atomically, keeping the previous copy as .bak (sv_saveload.qc)
@@ -203,6 +220,18 @@ float(entity p) Stk_Save =
 		return FALSE;
 	}
 	return TRUE;
+};
+
+// A whole number 0 .. most, 0 for anything else
+float(string value, float most) Stk_Whole =
+{
+	float v = stof(value);
+	if (v > 0)
+	{
+		if (v <= most)
+			return floor(v);
+	}
+	return 0;
 };
 
 // Read one copy of the file into the player's fields. FALSE if it's missing or fails its checksum
@@ -268,6 +297,14 @@ float(entity p, string filename) Stk_ParseFile =
 			p.stk_arrive_day = stof(value);
 		else if (key == "ARRIVE_SEC")
 			p.stk_arrive_sec = stof(value);
+		else if (key == "ARRIVE_FIRE")
+			p.stk_arrive_fire = Stk_Whole(value, TRANSPORT_FIRES);
+		else if (key == "FIRES")
+			p.stk_fires = Stk_Whole(value, (1 << TRANSPORT_FIRES) - 1);
+		else if (key == "TP_DAY")
+			p.tpt_day = Stk_Whole(value, 9999999);
+		else if (key == "TP_SEC")
+			p.tpt_sec = Stk_Whole(value, 86399);
 	}
 	fclose(f);
 
@@ -623,6 +660,9 @@ void(entity p) Stk_RecordBonfire =
 	if (!Stk_MapOk(here))
 		return;
 
+	float had = Transport_Fires(p); // (also the fire of a save from before Transport, forgotten below)
+	p.stk_fires = had;
+
 	if (p.stk_bmap == here)
 	{
 		d = p.stk_borg - p.origin;
@@ -633,7 +673,13 @@ void(entity p) Stk_RecordBonfire =
 	p.stk_bmap = here;
 	p.stk_borg = p.origin;
 	p.stk_byaw = p.angles_y;
+	p.stk_fires = Transport_Fires(p);
 	Stk_Save(p);
+	if (p.stk_fires != had)
+	{
+		if (Transport_HasSpell(p))
+			EventLog(p, "^6Transport can bring you back to this fire.\n");
+	}
 };
 
 // Just arrived on a map after /stuck sent the player to a bonfire on it (the map transfer put them at the
@@ -644,12 +690,15 @@ void(entity p) Stk_Arrive =
 	string want;
 	float was_respawn;
 	float elapsed;
+	float fire;
 
 	if (p.stk_arrive == "")
 		return;
 
 	want = p.stk_arrive;
 	was_respawn = p.stk_arrive_respawn;
+	fire = p.stk_arrive_fire;
+	p.stk_arrive_fire = 0;
 	elapsed = 0;
 	if (p.stk_arrive_day)
 	{
@@ -675,6 +724,14 @@ void(entity p) Stk_Arrive =
 	}
 	if (Stk_NormMap(want) != Stk_NormMap(mapname))
 		return;
+	if (fire) // the Transport spell
+	{
+		if (p.health <= 0 || p.deadflag != DEAD_NO)
+			return;
+		if (!Transport_Place(p, fire - 1))
+			EventLog(p, "^1There is no room at that bonfire right now, you stay where you arrived.\n");
+		return;
+	}
 	if (Stk_NormMap(p.stk_bmap) != Stk_NormMap(mapname))
 		return;
 
@@ -733,6 +790,7 @@ float(entity p, float allow_transfer) Stk_RespawnAtBonfire =
 
 	p.stk_arrive = Stk_NormMap(p.stk_bmap);
 	p.stk_arrive_respawn = TRUE;
+	p.stk_arrive_fire = 0;
 	Quest_UpdateNow();
 	p.stk_arrive_day = quest_now_day;
 	p.stk_arrive_sec = quest_now_sec;
@@ -775,6 +833,7 @@ void(entity p) Stuck_Think =
 	}
 	else
 		p.stk_sitting = FALSE;
+	Transport_Think(p);
 
 	// A map transfer that never happened (the player is still here):
 	// /stuck gets its use back; a death respawn falls back to this map's
@@ -808,6 +867,18 @@ void(entity p) Stuck_Think =
 					CSEv_Player_SaveChar(p, 0);
 				}
 				Social_Notify(p, "^1The map change to your bonfire didn't happen, so you wake at the spawn point.");
+			}
+			else if (p.stk_arrive_fire)
+			{
+				p.stk_arrive = "";
+				p.stk_arrive_fire = 0;
+				p.stk_arrive_day = 0;
+				p.stk_arrive_sec = 0;
+				p.tpt_day = 0;
+				p.tpt_sec = 0;
+				p.mana = min(p.max_mana, p.mana + TRANSPORT_MANA);
+				Stk_Save(p);
+				EventLog(p, "^1The way did not open. Your mana is back, try again.\n");
 			}
 			else
 			{

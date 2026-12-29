@@ -1,0 +1,13 @@
+price=3000
+required_level=16
+description=^6Magic Spell:^2 Transport^7
+description=
+description=^5Power:^7 0
+description=^5Type:^7 Neutral
+description=^5Cast Time:^7 8s
+description=^5Mana Use:^7 50
+description=^5Cooldown:^7 10 minutes
+description=^5Distance:^7 Self
+description=
+description=Takes you to a bonfire you have rested at
+description=Moving or being hurt stops the cast

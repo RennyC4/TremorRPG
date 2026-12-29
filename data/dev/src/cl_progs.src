@@ -11,6 +11,7 @@ math.qc
 enums.qc
 sh_smithing.qc
 sh_auras.qc
+sh_transport.qc
 sh_daynight.qc
 sh_giants.qc
 sh_dracula.qc
@@ -40,6 +41,7 @@ client/cl_hud_doll.qc
 client/cl_hud_quest.qc
 client/cl_hotbar.qc
 client/cl_auras.qc
+client/cl_transport.qc
 client/cl_social.qc
 client/cl_guildbank.qc
 client/cl_appearance.qc

@@ -1486,6 +1486,11 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_SmithingScreen(); // cl_smithing.qc
 		}
+		if (player_menu == MENU_TRANSPORT)
+		{
+			Draw_EventLog();
+			User_TransportScreen(); // cl_transport.qc
+		}
 		if (player_menu == MENU_BARBER)
 		{
 			Draw_EventLog();

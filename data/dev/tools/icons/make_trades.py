@@ -15,6 +15,7 @@ ALL = {  # name: (background top, bottom, glow, frame)
     "life": ((30, 110, 50), (6, 34, 16), (140, 255, 140, 255), (120, 210, 110, 255)),
     "stone": ((92, 84, 72), (26, 24, 22), (230, 205, 160, 255), (180, 160, 120, 255)),
     "kings": ((130, 96, 20), (46, 28, 6), (255, 224, 120, 255), (250, 206, 96, 255)),
+    "transport": ((60, 34, 110), (14, 8, 34), (190, 150, 255, 255), (176, 140, 240, 255)),
     "aegis": ((150, 100, 40), (30, 30, 70), (255, 236, 160, 255), (250, 220, 130, 255)),
 }
 
@@ -23,7 +24,7 @@ def start(name):
     top, bottom, g, frame = ALL[name]
     img = glow(spell_base(top, bottom, None), g, (128, 128), 140, 0.8)
     d = ImageDraw.Draw(img)
-    if name != "aegis":  # the ring that all auras share
+    if name not in ("aegis", "transport"):  # the ring that all auras share
         d.ellipse([34, 34, 222, 222], outline=g[:3] + (150,), width=6)
         for i in range(12):
             a = math.radians(i * 30 + 15)
@@ -97,6 +98,21 @@ def aegis(path):
     for i in range(5):
         a = math.radians(210 + i * 30)
         d.line([(128 + 34 * math.cos(a), 146 + 34 * math.sin(a)), (128 + 46 * math.cos(a), 146 + 46 * math.sin(a))], fill=(255, 236, 150, 255), width=6)
+    end(img, f, path)
+
+
+def transport(path):
+    """a bonfire seen through an open ring of light"""
+    img, d, f = start("transport")
+    d.ellipse([42, 30, 214, 222], fill=(24, 14, 58, 255), outline=OUTLINE, width=14)
+    d.ellipse([48, 36, 208, 216], outline=(196, 160, 255, 255), width=9)
+    d.arc([58, 46, 198, 206], 200, 320, fill=(240, 228, 255, 255), width=5)
+    for x0, x1 in ((84, 164), (172, 92)):  # the logs
+        poly(d, [(x0, 170), (x0 + 4, 182), (x1 + 4, 198), (x1, 184)], (120, 74, 40, 255), width=6)
+    poly(d, [(128, 66), (146, 98), (156, 90), (168, 134), (156, 168), (128, 178), (100, 168), (88, 134), (100, 102), (112, 112)], (240, 110, 36, 255), width=7)
+    d.polygon([(128, 108), (144, 136), (142, 160), (128, 170), (112, 160), (112, 138)], fill=(255, 226, 120, 255))
+    for x, y, r in ((64, 72, 12), (196, 92, 10), (72, 190, 9), (188, 186, 12)):  # sparks
+        d.polygon([(x, y - r), (x + r / 3, y - r / 3), (x + r, y), (x + r / 3, y + r / 3), (x, y + r), (x - r / 3, y + r / 3), (x - r, y), (x - r / 3, y - r / 3)], fill=(236, 220, 255, 255))
     end(img, f, path)
 
 
@@ -174,6 +190,7 @@ if __name__ == "__main__":
     stone(p("spell_auraofstone"))
     kings(p("spell_auraofkings"))
     aegis(p("spell_aegisofdawn"))
+    transport(p("spell_transport"))
     banquet(p("item_skyhallbanquet"))
     K.recipe_card(p("item_recipe-skyhallbanquet"), "fish")
     for n, c, m in (("frayed", (112, 100, 86, 255), (128, 118, 100, 255)), ("leather", (126, 80, 46, 255), (170, 128, 74, 255)), ("iron", (96, 92, 94, 255), (176, 178, 186, 255)), ("steel", (112, 128, 152, 255), (226, 196, 110, 255)),

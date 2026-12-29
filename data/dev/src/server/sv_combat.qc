@@ -1770,6 +1770,10 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		EventLog(targ, "^1Spell cancelled!");
 	}
 
+	// Transport breaks from any harm, whoever or whatever does it
+	if (targ.classname == "player" && targ.cast_finished_spell == TRANSPORT_NAME)
+		Transport_Break(targ);
+
 	// cancel Fishing
 	if (targ.fishcast_finished > time || targ.fishing_finished > time || targ.anistate == ANISTATE_FISHCAST || targ.anistate == ANISTATE_FISHIDLE)
 		Fishing_ForceOff(targ);

@@ -8,6 +8,8 @@ void(entity p) Bonfire_ForceStand; // sv_player.qc: burning knocks a seated play
 // Forward declaration: the item cache is defined later (sv_itemcache.qc),
 // but LearnSpell / CSEv_EquipSpell_s need spell scroll level requirements.
 float(string itemname) ItemCache_RequiredLevel;
+void() Transport_Open; // sv_transport.qc
+void() Transport_Finish;
 
 void(string itemname) LearnSpell =
 {
@@ -739,6 +741,8 @@ void() Player_CastMagic = // called from player postthink
 			self.cast_aim_locked = FALSE;
 			return;
 		}
+		if (self.cast_finished_spell == TRANSPORT_NAME)
+			Transport_Finish(); // clears cast_finished_spell
 		if (self.cast_finished_spell == "Light Heal")
 		{
 			// The mana check at cast start was 3 seconds ago: re-check here, or mana can go
@@ -940,6 +944,8 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 		else
 			sprint (self, PRINT_HIGH, "^1Not enough mana!\n");
 	}
+	else if (self.spell_equipped == TRANSPORT_NAME) // asks where to first, the cast starts with the answer
+		Transport_Open();
 	else if (self.spell_equipped == AEGIS_NAME) // instant, usable in the middle of a fight
 	{
 		if (self.mana >= AEGIS_MANA)

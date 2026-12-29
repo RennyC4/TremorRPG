@@ -131,6 +131,7 @@ string help_magic[] = {
 	"- Offensive: Thorn is cheap and good to start with. Fireball is slow, but explodes and burns.",
 	"- Defensive: Light Heal for yourself, Light's Grace for a friend.",
 	"- Neutral: auras that strengthen you and your party for minutes, and Aegis of Dawn, a ward that soaks up damage. The Neutral Magic skill makes them last longer.",
+	"- Transport (Neutral, level 16) takes you to a bonfire you have rested at. It is a long cast: moving or being hurt stops it. You can use it every 10 minutes, but not in combat.",
 	"",
 	"# Mana",
 	"The blue bar comes back slowly, and at half speed in combat. Mana potions, the Mana Regen skill, the Aura of Wisdom and some jewelry help."

@@ -2877,7 +2877,7 @@ void() Save_ValidateSpellEquipped =
 		if (!Save_HasLearnedSpell("Spell - Fireball"))
 			eq = "None";
 	}
-	else if (Aura_Find(eq) || eq == AEGIS_NAME)
+	else if (Aura_Find(eq) || eq == AEGIS_NAME || eq == TRANSPORT_NAME)
 	{
 		if (!Save_HasLearnedSpell(strcat("Spell - ", eq)))
 			eq = "None";
@@ -3175,6 +3175,8 @@ float(string s) Save_IsKnownSpell =
 	if (s == "Spell - Light's Grace")
 		return TRUE;
 	if (s == "Spell - Aegis of Dawn")
+		return TRUE;
+	if (s == "Spell - Transport")
 		return TRUE;
 	if (Aura_Find(Hotbar_SpellName(s)))
 		return TRUE;

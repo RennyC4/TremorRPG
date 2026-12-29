@@ -29,3 +29,5 @@ Spell - Aura of Kings
 7500
 Spell - Aegis of Dawn
 4500
+Spell - Transport
+9000
