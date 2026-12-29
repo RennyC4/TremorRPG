@@ -1,0 +1,856 @@
+// Herbalism (2026-12-29), all of it made by dev/tools/herbs/place.py: change it there
+// alchemy table: Elderfen, south wall of Keldran's store
+{
+classname "misc_alchemy"
+origin "-1784 -1894 79"
+angles "0 270 0"
+}
+// alchemy table: Dunewatch, beside Yasmin
+{
+classname "misc_alchemy"
+origin "-17916 -10681 90"
+angles "0 90 0"
+}
+// alchemy table: Frosthaven, beside Brigid
+{
+classname "misc_alchemy"
+origin "14900 13591 250"
+angles "0 90 0"
+}
+// alchemy table: Aetherion, near Iselle
+{
+classname "misc_alchemy"
+origin "-164 -1894 2618"
+angles "0 270 0"
+}
+// alchemy table: Harrow, at the inn
+{
+classname "misc_alchemy"
+origin "42728 5868 209"
+angles "0 90 0"
+}
+{
+classname "set_npc"
+model "models/folk_f3.glb"
+netname "Hazel"
+type "0"
+origin "-1904 -1904 86"
+angles "0 270 0"
+}
+// Meadowbell: 30
+{
+classname "misc_herb"
+level "1"
+origin "7354 5804 43"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-6757 -7973 104"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-6585 -4245 45"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-2314 871 320"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-3302 -5624 198"
+}
+{
+classname "misc_herb"
+level "1"
+origin "4537 -2809 296"
+}
+{
+classname "misc_herb"
+level "1"
+origin "1759 1707 53"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-470 -8287 115"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-5415 2136 49"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-746 1185 347"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-821 2585 108"
+}
+{
+classname "misc_herb"
+level "1"
+origin "4728 -7042 236"
+}
+{
+classname "misc_herb"
+level "1"
+origin "944 -7474 197"
+}
+{
+classname "misc_herb"
+level "1"
+origin "6487 5416 113"
+}
+{
+classname "misc_herb"
+level "1"
+origin "2562 -8578 100"
+}
+{
+classname "misc_herb"
+level "1"
+origin "7489 7283 133"
+}
+{
+classname "misc_herb"
+level "1"
+origin "5881 2769 173"
+}
+{
+classname "misc_herb"
+level "1"
+origin "7285 1701 57"
+}
+{
+classname "misc_herb"
+level "1"
+origin "4562 -8632 252"
+}
+{
+classname "misc_herb"
+level "1"
+origin "227 2460 58"
+}
+{
+classname "misc_herb"
+level "1"
+origin "1296 -2253 40"
+}
+{
+classname "misc_herb"
+level "1"
+origin "7647 -5110 249"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-5885 -3409 120"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-5543 -7396 194"
+}
+{
+classname "misc_herb"
+level "1"
+origin "2915 4934 37"
+}
+{
+classname "misc_herb"
+level "1"
+origin "1033 5318 119"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-1929 -8640 77"
+}
+{
+classname "misc_herb"
+level "1"
+origin "3658 -514 222"
+}
+{
+classname "misc_herb"
+level "1"
+origin "-6961 -6370 59"
+}
+{
+classname "misc_herb"
+level "1"
+origin "6148 -4557 256"
+}
+// Mirewort: 26
+{
+classname "misc_herb"
+level "2"
+origin "15523 -5532 301"
+}
+{
+classname "misc_herb"
+level "2"
+origin "25885 -8576 101"
+}
+{
+classname "misc_herb"
+level "2"
+origin "21763 1712 66"
+}
+{
+classname "misc_herb"
+level "2"
+origin "24785 -8964 75"
+}
+{
+classname "misc_herb"
+level "2"
+origin "22117 -16235 137"
+}
+{
+classname "misc_herb"
+level "2"
+origin "20328 -2052 232"
+}
+{
+classname "misc_herb"
+level "2"
+origin "23363 -15088 98"
+}
+{
+classname "misc_herb"
+level "2"
+origin "18884 -12680 96"
+}
+{
+classname "misc_herb"
+level "2"
+origin "18795 -4132 150"
+}
+{
+classname "misc_herb"
+level "2"
+origin "22707 -182 143"
+}
+{
+classname "misc_herb"
+level "2"
+origin "20559 -16278 132"
+}
+{
+classname "misc_herb"
+level "2"
+origin "20356 3197 231"
+}
+{
+classname "misc_herb"
+level "2"
+origin "22453 2311 76"
+}
+{
+classname "misc_herb"
+level "2"
+origin "21535 -8652 142"
+}
+{
+classname "misc_herb"
+level "2"
+origin "24335 -16298 51"
+}
+{
+classname "misc_herb"
+level "2"
+origin "24052 -12863 149"
+}
+{
+classname "misc_herb"
+level "2"
+origin "24852 -14890 42"
+}
+{
+classname "misc_herb"
+level "2"
+origin "14759 -1061 80"
+}
+{
+classname "misc_herb"
+level "2"
+origin "26516 -9980 112"
+}
+{
+classname "misc_herb"
+level "2"
+origin "18160 -11353 90"
+}
+{
+classname "misc_herb"
+level "2"
+origin "23439 -8402 234"
+}
+{
+classname "misc_herb"
+level "2"
+origin "18750 -5500 122"
+}
+{
+classname "misc_herb"
+level "2"
+origin "20003 -3771 314"
+}
+{
+classname "misc_herb"
+level "2"
+origin "17560 -6055 42"
+}
+{
+classname "misc_herb"
+level "2"
+origin "20435 -12350 111"
+}
+{
+classname "misc_herb"
+level "2"
+origin "22047 -7707 242"
+}
+// Stonethyme: 26
+{
+classname "misc_herb"
+level "3"
+origin "-22571 19655 194"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-26666 19897 541"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-21508 18334 39"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-18153 17131 92"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-21826 11486 276"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-27554 26626 117"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-27297 9345 40"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-16982 10773 66"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-15449 13207 317"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-24635 24377 84"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-19682 19567 53"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-23319 23343 131"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-11841 16674 307"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-20305 22559 107"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-16210 18240 104"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-18614 9488 179"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-18011 20140 35"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-27697 23363 132"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-11778 18052 210"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-16149 16168 136"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-20517 9852 34"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-16522 21538 89"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-25567 20964 669"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-20360 15504 117"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-15675 8484 208"
+}
+{
+classname "misc_herb"
+level "3"
+origin "-25155 13292 99"
+}
+// Sunthistle: 26
+{
+classname "misc_herb"
+level "4"
+origin "-17871 -14797 176"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-13986 -18906 148"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-13906 -15702 149"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-9207 1314 162"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-21105 2788 32"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-21540 595 40"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-23102 773 103"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-10606 -6787 184"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-18812 -8991 134"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-18095 3144 168"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-21371 -20353 421"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-17677 -5196 164"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-9051 -8021 193"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-13421 -13057 180"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-25167 -9435 176"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-21388 -4454 162"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-28893 -4216 430"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-7984 -20162 197"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-23592 -15278 123"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-16656 -7939 152"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-12788 -24580 98"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-10048 -2607 401"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-15330 -14075 150"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-26653 -11765 176"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-8634 -21609 391"
+}
+{
+classname "misc_herb"
+level "4"
+origin "-13458 -10968 148"
+}
+// Frostleaf: 26
+{
+classname "misc_herb"
+level "5"
+origin "18868 11515 86"
+}
+{
+classname "misc_herb"
+level "5"
+origin "13409 21051 70"
+}
+{
+classname "misc_herb"
+level "5"
+origin "17359 16309 192"
+}
+{
+classname "misc_herb"
+level "5"
+origin "16233 15240 136"
+}
+{
+classname "misc_herb"
+level "5"
+origin "18440 19847 222"
+}
+{
+classname "misc_herb"
+level "5"
+origin "11346 10893 244"
+}
+{
+classname "misc_herb"
+level "5"
+origin "11182 18563 67"
+}
+{
+classname "misc_herb"
+level "5"
+origin "19742 15098 147"
+}
+{
+classname "misc_herb"
+level "5"
+origin "17805 12623 96"
+}
+{
+classname "misc_herb"
+level "5"
+origin "12449 11096 172"
+}
+{
+classname "misc_herb"
+level "5"
+origin "21319 10517 161"
+}
+{
+classname "misc_herb"
+level "5"
+origin "12773 12399 231"
+}
+{
+classname "misc_herb"
+level "5"
+origin "19019 15935 126"
+}
+{
+classname "misc_herb"
+level "5"
+origin "20623 20017 383"
+}
+{
+classname "misc_herb"
+level "5"
+origin "12866 14798 178"
+}
+{
+classname "misc_herb"
+level "5"
+origin "19836 17105 135"
+}
+{
+classname "misc_herb"
+level "5"
+origin "11780 21258 126"
+}
+{
+classname "misc_herb"
+level "5"
+origin "14465 12313 225"
+}
+{
+classname "misc_herb"
+level "5"
+origin "15171 11284 133"
+}
+{
+classname "misc_herb"
+level "5"
+origin "13649 10573 198"
+}
+{
+classname "misc_herb"
+level "5"
+origin "21936 15578 474"
+}
+{
+classname "misc_herb"
+level "5"
+origin "10422 12695 250"
+}
+{
+classname "misc_herb"
+level "5"
+origin "20623 19006 317"
+}
+{
+classname "misc_herb"
+level "5"
+origin "14545 21079 194"
+}
+{
+classname "misc_herb"
+level "5"
+origin "20697 16327 202"
+}
+{
+classname "misc_herb"
+level "5"
+origin "22473 13020 177"
+}
+// Gravebloom: 16
+{
+classname "misc_herb"
+level "6"
+origin "6686 25985 3350"
+}
+{
+classname "misc_herb"
+level "6"
+origin "-2299 23290 347"
+}
+{
+classname "misc_herb"
+level "6"
+origin "-4177 20405 338"
+}
+{
+classname "misc_herb"
+level "6"
+origin "2435 21789 502"
+}
+{
+classname "misc_herb"
+level "6"
+origin "4594 21487 573"
+}
+{
+classname "misc_herb"
+level "6"
+origin "-3086 27725 31"
+}
+{
+classname "misc_herb"
+level "6"
+origin "986 26544 146"
+}
+{
+classname "misc_herb"
+level "6"
+origin "5314 20872 667"
+}
+{
+classname "misc_herb"
+level "6"
+origin "-691 25286 448"
+}
+{
+classname "misc_herb"
+level "6"
+origin "-25 22174 269"
+}
+{
+classname "misc_herb"
+level "6"
+origin "5575 22379 876"
+}
+{
+classname "misc_herb"
+level "6"
+origin "3590 22435 600"
+}
+{
+classname "misc_herb"
+level "6"
+origin "5725 19774 470"
+}
+{
+classname "misc_herb"
+level "6"
+origin "-2744 26445 550"
+}
+{
+classname "misc_herb"
+level "6"
+origin "1352 22431 323"
+}
+{
+classname "misc_herb"
+level "6"
+origin "2704 25032 2255"
+}
+// Gravebloom: 12
+{
+classname "misc_herb"
+level "6"
+origin "33970 7670 386"
+}
+{
+classname "misc_herb"
+level "6"
+origin "46458 5780 195"
+}
+{
+classname "misc_herb"
+level "6"
+origin "44327 4920 215"
+}
+{
+classname "misc_herb"
+level "6"
+origin "43484 10087 348"
+}
+{
+classname "misc_herb"
+level "6"
+origin "35427 10379 413"
+}
+{
+classname "misc_herb"
+level "6"
+origin "36947 11851 360"
+}
+{
+classname "misc_herb"
+level "6"
+origin "37155 8739 319"
+}
+{
+classname "misc_herb"
+level "6"
+origin "45386 6427 197"
+}
+{
+classname "misc_herb"
+level "6"
+origin "35819 3326 428"
+}
+{
+classname "misc_herb"
+level "6"
+origin "34744 8659 387"
+}
+{
+classname "misc_herb"
+level "6"
+origin "38665 11623 497"
+}
+{
+classname "misc_herb"
+level "6"
+origin "38121 10654 355"
+}
