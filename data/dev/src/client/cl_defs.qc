@@ -2817,6 +2817,8 @@ float User_DoJump;
 float Draw_BonfireUse;
 float Draw_NPCUse;
 float Draw_ChestUse;
+float Draw_HerbUse; // 1 = a herb, 2 = an alchemy table
+float Draw_HerbKind; // which herb
 float Draw_ChestOpen; // prompt is for an open chest with loot left, not a closed one
 float Draw_PetUse; // town cat/dog in petting range (cl_townfolk.qc TF_Dogs)
 float Draw_PetCat; // TRUE = cat, FALSE = dog, for the prompt wording
@@ -2844,6 +2846,7 @@ const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (cl_guildbank.qc)
 const float MENU_COOKING = 12; // bonfire cooking screen (cl_cooking.qc)
 const float MENU_CHARSELECT = 13; // character select / create / delete (cl_login.qc, account authed)
 const float MENU_SMITHING = 15; // blacksmith NPC, type 4 (cl_smithing.qc)
+const float MENU_ALCHEMY = 16; // alchemy table (cl_herbs.qc)
 const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (cl_appearance.qc)
 
 //

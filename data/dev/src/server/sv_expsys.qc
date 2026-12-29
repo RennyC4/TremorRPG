@@ -637,6 +637,7 @@ void(entity p) Renown_Do =
     p.healthpot_heal_rate = 0;
     p.healthpot_finished = 0;
     p.healthpot_buff_finished = 0;
+    Herb_Clear(p);
     p.manapot_heal_remaining = 0;
     p.manapot_heal_rate = 0;
     p.manapot_finished = 0;

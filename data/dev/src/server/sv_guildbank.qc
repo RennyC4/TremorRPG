@@ -1172,6 +1172,17 @@ void(string itemname, float slot, float amount) CSEv_GBankWithdraw_sff =
 			amount = Potion_Cap(self.potion_shards) - have;
 	}
 
+	if (Herb_PotionId(itemname)) // the same for herbal potions
+	{
+		have = GetItemCount(self, itemname);
+		if (have >= HERB_CARRY)
+		{
+			Social_Notify(self, sprintf("^1You can only hold %g %ss.", HERB_CARRY, itemname));
+			return;
+		}
+		amount = min(amount, HERB_CARRY - have);
+	}
+
 	// Tool cap, same as buying/pickup: 1 Hatchet / 1 Mining Pick total
 	if (itemname == "Hatchet" || itemname == "Mining Pick")
 	{

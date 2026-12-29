@@ -37,7 +37,7 @@ void(string msg) CSQC_WrapAndAddChat; // cl_main.qc
 #define SOCIAL_CONFIRM_PARTYDISBAND 7
 
 #define SOCIAL_PICK_DIST 1250 // same as the name tags (Draw_NameTag_ChatBubble)
-#define SOCIAL_SKILLS 23 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
+#define SOCIAL_SKILLS 24 // SkillName / SkillValue (cl_hud.qc), same order as the inspect packet
 
 // ---- Friends (CSQC_SOCIAL_FRIENDS / CSQC_SOCIAL_FRIEND, updated by CSQC_SOCIAL_PRESENCE)
 float social_friend_count;
@@ -1342,6 +1342,12 @@ void() Social_DrawBuffs =
 		n = n + 1;
 	if (mpot > 0)
 		n = n + 1;
+	float herb = bound(0, getstatf(STAT_HERBTYPE), HERB_POTIONS); // the herbal potion at work (sh_herbs.qc)
+	float herb_left = getstatf(STAT_HERBTIME) - time;
+	if (herb_left <= 0)
+		herb = 0;
+	if (herb)
+		n = n + 1;
 
 	// party auras and Aegis of Dawn (cl_auras.qc)
 	float aura;
@@ -1476,6 +1482,16 @@ void() Social_DrawBuffs =
 		mdpos = [mpos_x + (size_x - mw) * 0.5, mpos_y + size_y + UI(1)];
 		drawstring(mdpos + [UI(1), UI(1)], mdur, MENU_TEXT_SMALL, '0 0 0', 1, 0); // shadow
 		drawstring(mdpos, mdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
+	if (herb)
+	{
+		string herbdur = ftos(ceil(herb_left));
+		vector herbpos = [pos_x + (size_x - stringwidth(herbdur, FALSE, MENU_TEXT_SMALL)) * 0.5, y + size_y + UI(1)];
+		Social_DrawBuffIcon([pos_x, y], size, Icon_ItemPic(Icon_Key(Herb_Table[herb].item)), "buff_herb",
+			strcat("^2", Herb_Table[herb].item, "\n^7", Herb_Table[herb].does, "\n^7", herbdur, " seconds remaining"));
+		drawstring(herbpos + [UI(1), UI(1)], herbdur, MENU_TEXT_SMALL, '0 0 0', 1, 0);
+		drawstring(herbpos, herbdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
 		y = y + size_y + UI(12) + gap;
 	}
 	if (lev > 0)
@@ -2909,7 +2925,7 @@ void() Social_DrawInspect =
 	for (i = 0; i < SOCIAL_SKILLS; i++)
 	{
 		sui_text(p, Social_TextSize() * 0.85, strcat("^7", SkillName(i)), MENU_TEXT_1, 1, 0);
-		// job skills (18-22: Mining, Fishing, Wood Cutting, Cooking, Blacksmithing) have one decimal, like the Skills screen (cl_hud.qc)
+		// job skills (18-23: Mining, Fishing, Wood Cutting, Cooking, Blacksmithing, Herbalism) have one decimal, like the Skills screen (cl_hud.qc)
 		if (i > 17)
 			sval_str = sprintf("%.1f", si_skill[i]);
 		else

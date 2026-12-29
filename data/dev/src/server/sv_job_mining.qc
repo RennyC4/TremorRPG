@@ -238,7 +238,7 @@ void() DoJob_Pick =
 		trace_ent.ore_idle_expire = time + (180 + random() * 300);
 
 		pointparticles(PART_OREHIT, particle_org);
-		trace_ent.health -= ceil(dmg);
+		trace_ent.health -= ceil(dmg * Herb_GatherMul(self, 1.5)); // Gatherer's Brew
 
 		// XP gain
 		float xp_chance;

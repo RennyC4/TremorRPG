@@ -489,6 +489,14 @@ float(entity targ, string itemname, float count) AddToInventory =
 	if (!(count >= 0) || count > 1000000)
 		return FALSE;
 	count = floor(count);
+	if (targ.classname == "player")
+	{
+		if (Herb_PotionId(itemname) && GetItemCount(targ, itemname) + count > HERB_CARRY)
+		{
+			sprint(targ, PRINT_HIGH, sprintf("You can only carry %g %ss.\n", HERB_CARRY, itemname));
+			return FALSE;
+		}
+	}
 
     // first see if item already exists, then add it
     for (i = 0; i < targ.inv_count; i++)
@@ -794,6 +802,8 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(14, itemname);
 	if (Drink_Strength(itemname))
 		Player_UseItem(15, itemname);
+	if (Herb_PotionId(itemname))
+		Player_UseItem(16, itemname);
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace"

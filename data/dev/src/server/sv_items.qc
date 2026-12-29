@@ -774,6 +774,8 @@ void(float id, string itemname) Player_UseItem =
 		self.poison_immune = time + ANTIVENOM_TIME;
 		RemoveFromInventory(self, itemname, 1);
 	}
+	else if (id == 16) // herbal potions (sv_job_herbs.qc)
+		Herb_Drink(itemname);
 	else if (id == 15)
 		Drink_Have(itemname);
 	else if (id >= 12 && id <= 14) // Garlic Tonic, Holy Water, Vial of Blood (sv_vampire.qc)

@@ -316,7 +316,7 @@ void() DoJob_Hatchet =
 
         // Do particle effect
 		pointparticles(PART_TREEHIT, trace_endpos);
-        trace_ent.health -= ceil(dmg);
+        trace_ent.health -= ceil(dmg * Herb_GatherMul(self, 1.5)); // Gatherer's Brew
         
         // --- XP gain ---
         float xp_chance;

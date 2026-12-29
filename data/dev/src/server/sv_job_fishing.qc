@@ -317,6 +317,7 @@ void() Fishing_Bobber_SearchNode =
 				success_chance = success_chance * (1 + FISHING_RAIN_BONUS);
 
 			success_chance = success_chance * (1 + Jewel_Bonus(self.owner, JEWEL_FISHING) / 100);
+			success_chance = success_chance * Herb_GatherMul(self.owner, 1.2); // Gatherer's Brew
 
 			// Clamp
 			if (success_chance < 0.02) success_chance = 0.02;

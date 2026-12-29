@@ -1688,6 +1688,8 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skill_woodcutting = 0;
 	self.skill_cooking = 0;
 	self.skill_smithing = 0;
+	self.skill_herbalism = 0;
+	Herb_Clear(self);
 	self.potion_shards = 0;
 	Aura_Clear(self);
 	Vamp_Reset(self);
@@ -2353,6 +2355,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "WOODCUTTING", targ.skill_woodcutting);
 	SaveFloat(f, "COOKING", targ.skill_cooking);
 	SaveFloat(f, "BLACKSMITHING", targ.skill_smithing);
+	SaveFloat(f, "HERBALISM", targ.skill_herbalism);
 	SaveFloat(f, "POTION_SHARDS", targ.potion_shards);
 
 	// ========================================================
@@ -2370,6 +2373,10 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveSection(f, "FOOD");
 	SaveFloat(f, "FOODTYPE", food_remaining > 0 ? targ.food_buff_type : 0);
 	SaveFloat(f, "FOODREMAIN", food_remaining);
+	// The herbal potion and the wait before the next one (sv_job_herbs.qc), as seconds too
+	SaveFloat(f, "HERBTYPE", targ.herb_finished > time ? targ.herb_type : 0);
+	SaveFloat(f, "HERBREMAIN", max(0, targ.herb_finished - time));
+	SaveFloat(f, "HERBWAIT", max(0, targ.herb_wait - time));
 
 	// Auras (sv_auras.qc): remaining seconds as well, and who cast them
 	float aura_i;
@@ -3061,6 +3068,7 @@ void() Save_ValidatePlayer =
 	self.skill_woodcutting = Save_Clamp(self.skill_woodcutting, 0, SAVE_MAX_JOB_SKILL);
 	self.skill_cooking = Save_Clamp(self.skill_cooking, 0, SAVE_MAX_JOB_SKILL);
 	self.skill_smithing = Save_Clamp(self.skill_smithing, 0, SAVE_MAX_JOB_SKILL);
+	self.skill_herbalism = Save_Clamp(self.skill_herbalism, 0, SAVE_MAX_JOB_SKILL);
 
 	// Equipment: every combat/armor value must come from the equipped item's file
 	// (sv_items.qc Player_EquipItem). Unknown or wrong-slot items are unequipped.
@@ -3592,6 +3600,8 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 
 	self.skill_smithing =
 		ReadSaveFloat("BLACKSMITHING",0);
+	self.skill_herbalism =
+		ReadSaveFloat("HERBALISM",0);
 	self.potion_shards =
 		bound(0, floor(ReadSaveFloat("POTION_SHARDS",0)), Shard_Bit(SHARDS) - 1);
 	self.skill_cooking =
@@ -3617,6 +3627,17 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 		self.food_damage_bonus = Food_Bonus(food_saved_type);
 		self.food_buff_finished = time + food_saved_remaining;
 	}
+
+	Herb_Clear(self);
+	float herb_saved = floor(Save_Clamp(ReadSaveFloat("HERBTYPE", 0), 0, HERB_POTIONS));
+	float herb_left = Save_Clamp(ReadSaveFloat("HERBREMAIN", 0), 0, Herb_Table[herb_saved].duration);
+	if (herb_saved > 0 && herb_left > 0)
+	{
+		self.herb_type = herb_saved;
+		self.herb_finished = time + herb_left;
+		self.herb_tick = time + 1;
+	}
+	self.herb_wait = time + Save_Clamp(ReadSaveFloat("HERBWAIT", 0), 0, HERB_WAIT);
 
 	Aura_Clear(self);
 	float aura_load;
