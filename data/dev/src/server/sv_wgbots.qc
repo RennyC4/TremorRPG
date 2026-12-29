@@ -81,10 +81,10 @@ void() WG_NavInit =
 	print(sprintf("War Games: %g points to walk on\n", wgnav_count));
 };
 
-// Nearest point one can walk to from org, -1 = none
+// Nearest point one can walk to from org, or just the nearest. Never -1 on a map with points, however far away org is: that was a crash (2026-12-29)
 float(vector org) WG_NavNearest =
 {
-	float i, d, best = -1, bestd = 700, any = -1, anyd = 9999;
+	float i, d, best = -1, bestd = 700, any = wgnav_count ? 0 : -1, anyd = 999999;
 	for (i = 0; i < wgnav_count; i++)
 	{
 		d = vlen(wgnav[i].origin - org);
@@ -109,8 +109,8 @@ float(vector org) WG_NavNearest =
 float(float a, float b) WG_NavNext =
 {
 	float head = 0, tail = 1, i, k, c;
-	if (a == b)
-		return b;
+	if (a == b || a < 0 || b < 0 || b >= wgnav_count)
+		return max(0, a);
 	for (i = 0; i < wgnav_count; i++)
 		wgnav_from[i] = -1;
 	wgnav_queue[0] = b;
@@ -280,6 +280,7 @@ void(float team) WG_BotAdd =
 	b.bot_skill = 0.55 + random() * 0.45;
 	b.bot_role = (team && random() < 0.35);
 	b.bot_enemy = world;
+	b.bot_goal = b.origin;
 	b.bot_next = b.bot_node = b.bot_hit = b.bot_guard = b.bot_aside = b.bot_roam = b.bot_heal = b.bot_cast = 0;
 	WG_Join(b);
 	Player_SendFlags(TRUE);
@@ -422,6 +423,7 @@ void(entity b) WG_BotDecide =
 	if (b.bot_enemy)
 	{
 		b.bot_roam = 0;
+		b.bot_goal = b.bot_enemy.origin; // where it goes if he dies before the next decision
 		return;
 	}
 	if (!b.bot_roam || vlen(wgnav[max(0, b.bot_roam - 1)].origin - b.origin) < 160)
