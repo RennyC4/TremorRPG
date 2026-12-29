@@ -428,6 +428,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	float stepcounter = FALSE;
 	if (self.classname == "player")
 	{
+		if (Mount_Dismount(self))
+			return;
 		if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || self.stagger_finished > time)
 			return;
 		// A step counter owns one hit event, sent by its animation at 40% of the clip.
@@ -1265,6 +1267,8 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 {
 	if (self.classname == "player")
 	{
+		if (Mount_Dismount(self))
+			return;
 		if (!self.loggedin || self.health <= 0 || self.deadflag == DEAD_DEAD || self.stagger_finished > time)
 			return;
 		if (self.anistate != ANISTATE_ARCHERY || self.attack_type != 4 || !(self.flags & FL_ONGROUND))

@@ -804,6 +804,8 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(15, itemname);
 	if (Herb_PotionId(itemname))
 		Player_UseItem(16, itemname);
+	if (Mount_Kind(itemname) || Mount_Lesson(itemname))
+		Mount_UseItem(itemname); // sv_mount.qc
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace"

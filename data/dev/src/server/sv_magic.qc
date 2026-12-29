@@ -847,6 +847,8 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 {
 	if (self.classname != "player" || !self.loggedin || self.deadflag == DEAD_DEAD || self.health <= 0)
 		return;
+	if (Mount_Dismount(self))
+		return;
 	if (self.spell_equipped == "None")
 		return;
 	if (self.bonfire)

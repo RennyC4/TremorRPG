@@ -509,6 +509,8 @@ void(float whichdir) CSEv_PlayerDodge_f =
 {
 	if (!self.loggedin)
 		return;
+	if (Mount_Dismount(self))
+		return;
 	if (self.bonfire)
 		return;
 	if (self.spellani_finished > time)
@@ -625,6 +627,8 @@ void(vector ang) CSEv_PitchUpdate_v =
 void() CSEv_PlayerCrouch =
 {
 	if (!self.loggedin)
+		return;
+	if (Mount_Dismount(self))
 		return;
 	if (self.blocking)
 		return;
@@ -1474,6 +1478,8 @@ float() CanAttack =
 // Main SSQC attack function
 void() CSEv_User_StartAttack_ =
 {
+	if (Mount_Dismount(self)) // off the horse first
+		return;
 	// E1: attacking needs a logged-in player (dead / menu / bonfire are checked below;
 	// a dead player is still logged in, so the respawn branch below still runs).
 	if (!self.loggedin)
@@ -1873,6 +1879,7 @@ void() PlayerPreThink =
 
 		self.maxspeed = 1; // staggered speed
 	}
+	Mount_Think(); // sv_mount.qc
 
 	// removes console spam in developer mode (cached per frame in StartFrame, sv_main.qc)
 	if (developer_cached == 0)
@@ -1936,6 +1943,7 @@ float(entity e) Player_NetFlags =
 		f |= PMNET_CLIENT;
 	if (e.pm_sliding)
 		f |= PMNET_SLIDING; // client prediction needs it (sh_physics.qc)
+	f |= e.mount * PMNET_MOUNT;
 	return f;
 };
 
@@ -2427,7 +2435,7 @@ void() PlayerPostThink_Game =
 	if (self.stamina >= 30)
 		self.stamina_exhausted = FALSE;
 	// sprint drain
-	if (self.sprinting && self.maxspeed > 220 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
+	if (self.sprinting && !self.mount && self.maxspeed > 220 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
 	{
 		self.stamina = max(0, self.stamina - 1); // ~8/s
 		self.stamina_spend_finished = time + 0.6;

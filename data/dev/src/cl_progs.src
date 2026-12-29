@@ -11,6 +11,7 @@ math.qc
 enums.qc
 sh_smithing.qc
 sh_herbs.qc
+sh_mount.qc
 sh_auras.qc
 sh_transport.qc
 sh_daynight.qc
@@ -66,6 +67,7 @@ client/cl_wind.qc
 client/cl_grass.qc
 client/cl_rocks.qc
 client/cl_daynight.qc
+client/cl_mount.qc
 client/cl_sky.qc
 client/cl_birds.qc
 client/cl_smoke.qc

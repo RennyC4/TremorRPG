@@ -1689,6 +1689,8 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skill_cooking = 0;
 	self.skill_smithing = 0;
 	self.skill_herbalism = 0;
+	self.riding = 0;
+	self.mount = 0;
 	Herb_Clear(self);
 	self.potion_shards = 0;
 	Aura_Clear(self);
@@ -2356,6 +2358,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "COOKING", targ.skill_cooking);
 	SaveFloat(f, "BLACKSMITHING", targ.skill_smithing);
 	SaveFloat(f, "HERBALISM", targ.skill_herbalism);
+	SaveFloat(f, "RIDING", targ.riding);
 	SaveFloat(f, "POTION_SHARDS", targ.potion_shards);
 
 	// ========================================================
@@ -3604,6 +3607,8 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 		ReadSaveFloat("BLACKSMITHING",0);
 	self.skill_herbalism =
 		ReadSaveFloat("HERBALISM",0);
+	self.riding = floor(Save_Clamp(ReadSaveFloat("RIDING", 0), 0, 2));
+	self.mount = 0;
 	self.potion_shards =
 		bound(0, floor(ReadSaveFloat("POTION_SHARDS",0)), Shard_Bit(SHARDS) - 1);
 	self.skill_cooking =

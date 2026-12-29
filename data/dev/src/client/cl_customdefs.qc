@@ -757,3 +757,12 @@ float() Dev_Mode =
 		return FALSE;
 	return Dev_Server();
 };
+
+// Horses (cl_mount.qc)
+.float mount; // horse under the player, 0 = on foot
+.entity horse_vfx;
+float() Mount_ViewLift;
+void() Mount_Precache;
+void() Mount_Rider;
+void() Mount_Draw;
+void() Stable_Draw;

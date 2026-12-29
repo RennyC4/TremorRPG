@@ -229,6 +229,7 @@ void(vector virtmin, vector virtsize) Hud_Scoreboard;
 void() CSQC_Precache =
 {
 	precache_model("models/lantern.glb");
+	Mount_Precache(); // horses (cl_mount.qc)
 	precache_model("models/treasure_chest_empty.glb"); // looted chest variant, swapped in CSQC_Ent_Update
 	precache_model("models/sword0.glb");
 	precache_model("models/sword_iron.glb");
@@ -504,6 +505,8 @@ void() CSQC_Ent_Remove =
 		self.gloves_vfx.skeletonindex = 0; // the wearer's skeleton, not the gloves'
 		remove(self.gloves_vfx);
 	}
+	if (self.horse_vfx)
+		remove(self.horse_vfx);
 	if (self.eyelid_vfx)
 	{
 		self.eyelid_vfx.skeletonindex = 0; // the wearer's skeleton, not the eyelids'
@@ -749,6 +752,8 @@ void() LocalPlayer_ViewHeightSmooth =
 	}
 
 	float target = getstatf(STAT_VIEWHEIGHT);
+	if (target)
+		target += Mount_ViewLift(); // in the saddle (cl_mount.qc)
 	if (!view_height_have)
 	{
 		if (target == 0) // stats not in yet: don't snap to the ground, wait for the real height
@@ -919,6 +924,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Smoke_Update(getproperty(VF_ORIGIN)); // chimney smoke in the towns (cl_smoke.qc)
 	Townfolk_Update(); // ambient CSQC-local townspeople near Elderfen town (cl_townfolk.qc)
 	TF_Pigeons(); TF_React(); TF_Dogs(); TF_AnimalSounds(); // town life extras (cl_townfolk.qc)
+	Stable_Draw(); // the horses at the stable (cl_mount.qc)
 	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
 	Whip_Draw(); // (cl_whip.qc)
 	Maul_Update(); // (cl_maul.qc)
@@ -2183,6 +2189,7 @@ void(float flIsNew) CSQC_Ent_Update =
             if (netflags & PMNET_ONGROUND) self.flags |= FL_ONGROUND; else self.flags &= ~FL_ONGROUND;
             if (netflags & PMNET_CLIENT) self.flags |= FL_CLIENT; else self.flags &= ~FL_CLIENT;
             self.pm_sliding = (netflags & PMNET_SLIDING) ? TRUE : FALSE;
+            self.mount = floor(netflags / PMNET_MOUNT) & 7; // cl_mount.qc
         }
         if (deltaFlags & ESF_EFFECTS)
         {

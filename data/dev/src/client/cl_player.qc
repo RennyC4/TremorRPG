@@ -258,7 +258,7 @@ void() Skeleton_ObjectDraw =
 			Maul_Bend(self);
 			Anim_Lean(self); // bend the spine with the look pitch
 			Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
-			if (!Is_Emote(self.anistate)) // empty hands
+			if (!Is_Emote(self.anistate) && !self.mount) // empty hands
 				Anim_TwoHands(self); // left hand on the haft of a maul (cl_anim.qc)
 			Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
 		}
@@ -1081,9 +1081,9 @@ void() Skeleton_ObjectDraw =
 	if (self.arrow_vfx)
 		self.arrow_vfx.alpha = Net_FadedAlpha(0, self.net_fade);
 	if (self.weapon_vfx)
-		self.weapon_vfx.alpha = Is_Emote(self.anistate) ? -1 : Net_FadedAlpha(att_base, self.net_fade); // empty hands to wave with
+		self.weapon_vfx.alpha = (Is_Emote(self.anistate) || self.mount) ? -1 : Net_FadedAlpha(att_base, self.net_fade); // empty hands to wave with
 	if (self.offhand_vfx)
-		self.offhand_vfx.alpha = Is_Emote(self.anistate) ? -1 : Net_FadedAlpha(att_base, self.net_fade);
+		self.offhand_vfx.alpha = (Is_Emote(self.anistate) || self.mount) ? -1 : Net_FadedAlpha(att_base, self.net_fade);
 	if (self.armor_vfx)
 		self.armor_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.helmet_vfx)
@@ -1787,11 +1787,13 @@ float(void) Player_PreDraw =
 			self.angles_y = view_angles_y;
 		self.renderflags = RF_EXTERNALMODEL;
 		self.net_fade = 1; // never faded
+		if (self.mount) Mount_Rider(); else
 		Player_Animate();      // pick this frame's clip first...
 		Skeleton_ObjectDraw(); // ...then pose the skeleton and attachments from it (was a frame behind)
 		Player_Think();
 		Player_CastingFX();
 		Vamp_PlayerDraw(); // mist, smoke (cl_vampire.qc)
+		Mount_Draw(); // (cl_mount.qc)
 
 		addentity(self);
     }
@@ -1801,7 +1803,7 @@ float(void) Player_PreDraw =
         // Other players: interpolate normally
         // -------------------------------
         self.angles_x = 0;
-        if (self.anistate) OtherPlayer_Anistate(); else Player_Animate();
+        if (self.mount) Mount_Rider(); else if (self.anistate) OtherPlayer_Anistate(); else Player_Animate();
 
         float flTimeSinceUpdate = time - self.last_update_time;
         if (flTimeSinceUpdate < 0) flTimeSinceUpdate = 0;
@@ -1844,6 +1846,7 @@ float(void) Player_PreDraw =
         // mask-drawn separately, so fade them out exactly as
         // Skeleton_ObjectDraw's tail does, and clear the lantern flag
         // so Lantern_SelectLights doesn't light from a stale origin.
+        Mount_Draw(); // (cl_mount.qc)
         if (self.net_fade > 0)
             Skeleton_ObjectDraw();
         else
@@ -2076,6 +2079,11 @@ void() Player_DoAttack =
 		return;
 	}
 
+	if (User_DoAttack && self.mount) // the first press only gets you off the horse
+	{
+		sendevent("User_StartAttack", "");
+		User_DoAttack = FALSE;
+	}
 	float press = User_DoAttack;
 	User_DoAttack = FALSE;
 
@@ -2373,6 +2381,8 @@ void() FootstepThink =
 
     if (!(self.flags & FL_ONGROUND))
         return;
+	if (self.mount) // hooves instead (cl_mount.qc)
+		return;
 	if (player_menu == MENU_LOGIN || player_menu == MENU_CHARSELECT)
 		return;
 	if (self.anistate == ANISTATE_STEPCOUNTER || self.anistate == ANISTATE_DODGE)

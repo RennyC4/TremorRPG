@@ -2652,6 +2652,12 @@ var float PART_MAGIC_THORN2; // Hit wall
 var float PART_MAGIC_LIGHTHEAL;
 var float PART_MAGIC_LEVITATE;
 var float PART_TRANSPORT_CAST;
+.float mount;  // horse under the player (sv_mount.qc)
+.float riding; // riding lessons taken
+void(string item) Mount_UseItem;
+void() Mount_Think;
+void(entity p) Mount_Off;
+float(entity p) Mount_Dismount;
 var float PART_FIREBALL; // Fireball projectile trail + burning
 var float PART_FIREBALL_EXPLODE; // Fireball explosion
 var float PART_HEALTHPOTION;

@@ -6,6 +6,7 @@ math.qc
 enums.qc
 sh_smithing.qc
 sh_herbs.qc
+sh_mount.qc
 sh_auras.qc
 sh_transport.qc
 sh_daynight.qc
@@ -60,6 +61,7 @@ server/sv_guildbank.qc
 server/sv_nightborn.qc
 server/sv_stuck.qc
 server/sv_transport.qc
+server/sv_mount.qc
 server/sv_placed.qc
 server/sv_areaedit.qc
 server/sv_playtest.qc

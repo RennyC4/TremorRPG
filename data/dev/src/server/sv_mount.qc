@@ -1,0 +1,174 @@
+// Horses: getting on, staying on, getting off (2026-12-29). Rules and numbers: sh_mount.qc.
+//
+//   Mount_UseItem    (CSEv_UseItem_s, sv_inventory.qc) a horse or a riding lesson was used
+//   Mount_Dismount   first thing in every attack, cast, dodge and crouch event: TRUE = was riding, that key press only got him off
+//   Mount_Think      (PlayerPreThink, after maxspeed is set) speed, and everything that ends the ride
+
+// .mount: kind of horse under the player, 0 = on foot, networked in the flags (Player_NetFlags). .riding: lessons taken, 0..2, saved (sv_defs.qc)
+.float mount_wait;   // not again before
+.float mount_health; // health last frame: getting hurt throws you off
+.float mount_roof;   // next look at the ceiling
+
+float(entity p) Mount_Room =
+{
+	traceline(p.origin + '0 0 40', p.origin + [0, 0, MOUNT_HEADROOM], TRUE, p);
+	return (trace_fraction == 1 && !trace_startsolid);
+};
+
+void(entity p) Mount_Off =
+{
+	vector v;
+
+	if (!p.mount)
+		return;
+	p.mount = 0;
+	p.mount_wait = time + 1.5;
+	v = p.velocity;
+	v_z = 0;
+	if (vlen(v) > 200) // on his own feet
+	{
+		v = normalize(v) * 200;
+		v_z = p.velocity_z;
+		p.velocity = v;
+	}
+};
+
+float(entity p) Mount_Dismount =
+{
+	if (!p.mount)
+		return FALSE;
+	Mount_Off(p);
+	return TRUE;
+};
+
+string(entity p) Mount_Refusal =
+{
+	if (!p.riding)
+		return "You can't ride yet. Harlan, at the stable in Elderfen, gives lessons.";
+	if (Stk_NormMap(mapname) != TRANSPORT_MAP)
+		return "You can't ride in here.";
+	if (p.incombat || p.incombat_finished > time)
+		return "You can't mount in combat.";
+	if (p.spar_with != world || p.playtest)
+		return "You can't ride now.";
+	if (p.stk_xfer_deadline || p.cluster_transferring > time)
+		return "You can't ride now.";
+	if (p.bonfire)
+		return "Stand up first.";
+	if (p.waterlevel > 1)
+		return "Your horse won't come into deep water.";
+	if (p.climbing || p.levitate_finished > time || !((p.flags & FL_ONGROUND) || p.pm_sliding))
+		return "You need firm ground under your feet.";
+	if (!Mount_Room(p))
+		return "There is no room for a horse here.";
+	return "";
+};
+
+// Anything that doesn't go with riding
+float(entity p) Mount_Busy =
+{
+	if (p.melee_finished > time || p.cast_finished > time || p.dodge_finished > time || p.stagger_finished > time)
+		return TRUE;
+	if (p.fishcast_finished > time || p.fishing_finished > time || p.spellani_finished > time || p.potion_use_finished > time)
+		return TRUE;
+	if (p.blocking || p.crouch || p.climbing || p.bonfire)
+		return TRUE;
+	return (p.anistate == ANISTATE_SIT || Is_Emote(p.anistate));
+};
+
+void(string item) Mount_UseItem = // self = player, has the item
+{
+	float kind, lesson = Mount_Lesson(item);
+	string why;
+
+	if (lesson)
+	{
+		if (self.level < (lesson == 2 ? MOUNT_LEVEL2 : MOUNT_LEVEL1))
+		{
+			EventLog(self, sprintf("^1You must be level %g for that.", (lesson == 2) ? MOUNT_LEVEL2 : MOUNT_LEVEL1));
+			return;
+		}
+		if (self.riding >= lesson)
+		{
+			EventLog(self, "^1You know all that already.");
+			return;
+		}
+		if (self.riding < lesson - 1)
+		{
+			EventLog(self, "^1Take the first Riding Lesson before this one.");
+			return;
+		}
+		self.riding = lesson;
+		RemoveFromInventory(self, item, 1);
+		Save_MarkInventory(self);
+		Client_PlaySound(self, "learnspell.wav");
+		if (lesson == 2)
+			EventLog(self, "^5Riding:^2 your horse runs faster from now on");
+		else
+			EventLog(self, "^5Riding:^2 you can ride a horse now. Use the horse in your inventory to mount.");
+		CSEv_Player_SaveChar(self, 1);
+		return;
+	}
+
+	kind = Mount_Kind(item);
+	if (!kind)
+		return;
+	if (self.mount)
+	{
+		Mount_Off(self);
+		return;
+	}
+	if (self.mount_wait > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL)
+		return;
+	why = Mount_Refusal(self);
+	if (why != "")
+	{
+		EventLog(self, strcat("^1", why));
+		return;
+	}
+	if (Mount_Busy(self))
+		return;
+	self.mount = kind;
+	self.mount_wait = time + 0.5;
+	self.mount_health = self.health;
+	self.mount_roof = 0;
+	if (self.menu != MENU_OFF)
+		CSEv_ShutDownMenus(); // out of the inventory, into the saddle
+	sound(self, CHAN_AUTO, (random() < 0.5) ? "horse/neigh0.wav" : "horse/neigh1.wav", 0.7, ATTN_NORM);
+};
+
+void() Mount_Think =
+{
+	if (!self.mount)
+		return;
+	if (self.health <= 0 || self.deadflag != DEAD_NO || !self.loggedin)
+	{
+		Mount_Off(self);
+		return;
+	}
+	if (self.health < self.mount_health - 0.5)
+	{
+		Mount_Off(self);
+		EventLog(self, "^1You are thrown from the saddle!");
+		sound(self, CHAN_AUTO, "horse/neigh1.wav", 0.8, ATTN_NORM);
+		return;
+	}
+	self.mount_health = self.health;
+	if (Mount_Busy(self) || self.waterlevel > 1 || self.levitate_finished > time || self.spar_with != world)
+	{
+		Mount_Off(self);
+		return;
+	}
+	if (self.mount_roof < time)
+	{
+		self.mount_roof = time + 0.2;
+		if (!Mount_Room(self))
+		{
+			Mount_Off(self);
+			EventLog(self, "Too low for a rider");
+			return;
+		}
+	}
+	if (self.maxspeed > 100) // a window that holds the player still holds the horse too
+		self.maxspeed = (self.riding >= 2) ? MOUNT_SPEED2 : MOUNT_SPEED1;
+};
