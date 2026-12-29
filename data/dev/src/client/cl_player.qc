@@ -258,7 +258,8 @@ void() Skeleton_ObjectDraw =
 			Maul_Bend(self);
 			Anim_Lean(self); // bend the spine with the look pitch
 			Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
-			Anim_TwoHands(self); // left hand on the haft of a maul (cl_anim.qc)
+			if (!Is_Emote(self.anistate)) // empty hands
+				Anim_TwoHands(self); // left hand on the haft of a maul (cl_anim.qc)
 			Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
 		}
 	}
@@ -1080,9 +1081,9 @@ void() Skeleton_ObjectDraw =
 	if (self.arrow_vfx)
 		self.arrow_vfx.alpha = Net_FadedAlpha(0, self.net_fade);
 	if (self.weapon_vfx)
-		self.weapon_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+		self.weapon_vfx.alpha = Is_Emote(self.anistate) ? -1 : Net_FadedAlpha(att_base, self.net_fade); // empty hands to wave with
 	if (self.offhand_vfx)
-		self.offhand_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
+		self.offhand_vfx.alpha = Is_Emote(self.anistate) ? -1 : Net_FadedAlpha(att_base, self.net_fade);
 	if (self.armor_vfx)
 		self.armor_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 	if (self.helmet_vfx)

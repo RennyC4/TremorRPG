@@ -355,6 +355,13 @@ float() Player_MantleStart =
 	return bound(0, (LEDGE_TALLEST - (trace_endpos_z - self.origin_z)) / PM_MANTLE_UP, 0.35);
 };
 
+// "EmoteWave" ... of the state in .anistate
+float(entity e) Emote_Clip =
+{
+	float f = frameforname(e.modelindex, strcat("Emote", Emote_Name(e.anistate - ANISTATE_EMOTE)));
+	return (f < 0) ? frameforname(e.modelindex, "Idle") : f;
+};
+
 void() OtherPlayer_Anistate =
 {
 	float speed = 1;
@@ -393,6 +400,9 @@ void() OtherPlayer_Anistate =
 
 	else if (self.anistate == ANISTATE_SIT)
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Sit"), ANISTATE_SIT, ANIM_SIT);
+
+	else if (Is_Emote(self.anistate))
+		SetOtherPlayerAnim(Emote_Clip(self), self.anistate, ANIM_EMOTE);
 
 	else if (self.anistate == ANISTATE_CASTING)
 		SetOtherPlayerAnim(frameforname(self.modelindex, "Casting"), ANISTATE_CASTING, ANIM_CASTING);
@@ -528,7 +538,7 @@ void() OtherPlayer_Anistate =
 	// (2.98s vs 3s) and CastSelf (1.6s vs 2s) outlast their clips the same way.
 	// Loop clips keep wrapping: Sit, Casting while charging, FishingIdle, and
 	// Climb under a stale JUMP.
-	if (self.anistate == ANISTATE_SIT || self.anistate == ANISTATE_CASTING ||
+	if (self.anistate == ANISTATE_SIT || self.anistate == ANISTATE_CASTING || self.anistate == ANISTATE_EMOTE + 3 ||
 		self.anistate == ANISTATE_FISHIDLE || (self.anistate == ANISTATE_JUMP && self.climbing == CLIMB_WALL))
 		self.frame1time += speed;
 	else
@@ -1019,6 +1029,24 @@ void() Player_Animate =
 			if (Anim_PlayLate())
 				return;
 		}
+	}
+
+	// -----------------------------
+	// Emotes and /sit: your own body does what the others see (2026-12-29)
+	// -----------------------------
+	if ((Is_Emote(self.anistate) || self.anistate == ANISTATE_SIT) && !self.bonfire && !self.attack_triggered && !self.anim_attacking && !self.blocking && vlen(self.velocity) < 30)
+	{
+		float eclip = (self.anistate == ANISTATE_SIT) ? frameforname(self.modelindex, "Sit") : Emote_Clip(self);
+		if (self.frame != eclip || self.anim_state != ANIM_EMOTE)
+		{
+			self.frame = eclip;
+			self.frame1time = 0;
+			self.anim_state = ANIM_EMOTE;
+		}
+		self.frame1time += frametime;
+		if (self.anistate != ANISTATE_SIT && self.anistate != ANISTATE_EMOTE + 3)
+			self.frame1time = min(self.frame1time, frameduration(self.modelindex, self.frame) - 0.05);
+		return;
 	}
 
 	// -----------------------------

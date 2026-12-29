@@ -545,29 +545,34 @@ void(string itemname) Drink_Have =
 };
 
 //
-// /sit (2026-12-28): down on the floor until you move, fight or jump
+// Emote clips and /sit (2026-12-29): the body does it until the clip is over (/dance and /sit: until you've had enough), or until you move, fight,
+// jump, block or anything else wants the body. Only standing still and out of combat; the text goes out in any case (CSEv_SocialEmote_f)
 //
-.float sitting;
-void() Sit_Start =
+.float emoting;       // the ANISTATE_ it plays, 0 = none
+.float emote_finished; // 0 = no end
+void(float id) Emote_Start =
 {
-	if (!(self.flags & FL_ONGROUND) || self.incombat || self.anistate || self.bonfire || self.crouch)
+	if (self.anistate && self.anistate == self.emoting)
+		self.anistate = 0; // the next one takes over
+	if (!(self.flags & FL_ONGROUND) || self.incombat || self.anistate || self.bonfire || self.crouch || self.blocking || self.waterlevel > 1)
 		return;
 	if (vlen(self.velocity) > 30)
 		return;
-	self.sitting = TRUE;
+	self.emoting = (id == 12) ? ANISTATE_SIT : ANISTATE_EMOTE + id;
+	self.emote_finished = (id == 12 || !Emote_Time(id)) ? 0 : time + Emote_Time(id);
 };
 void() Sit_Think = // after everything else of the player's frame (PlayerPostThink)
 {
-	if (!self.sitting)
+	if (!self.emoting)
 		return;
-	if (self.deadflag != DEAD_NO || self.incombat || self.bonfire || !(self.flags & FL_ONGROUND) || vlen(self.velocity) > 30 || (self.anistate && self.anistate != ANISTATE_SIT))
+	if (self.deadflag != DEAD_NO || self.incombat || self.bonfire || self.crouch || self.blocking || !(self.flags & FL_ONGROUND) || vlen(self.velocity) > 30 || (self.emote_finished && self.emote_finished < time) || (self.anistate && self.anistate != self.emoting))
 	{
-		self.sitting = FALSE;
-		if (self.anistate == ANISTATE_SIT && !self.bonfire)
+		if (self.anistate == self.emoting && !self.bonfire)
 			self.anistate = 0;
+		self.emoting = 0;
 		return;
 	}
-	self.anistate = ANISTATE_SIT;
+	self.anistate = self.emoting;
 };
 
 void(string itemname, float ftype) Food_Eat =

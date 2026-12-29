@@ -424,9 +424,37 @@ string(float id) Emote_Name =
 		case 9: return "Shrug";
 		case 10: return "Thank";
 		case 11: return "Flex";
-		case 12: return "Sit"; // the only one with a clip (Sit_Think, sv_items.qc)
+		case 12: return "Sit"; // ANISTATE_SIT, as at a bonfire (Sit_Think, sv_items.qc)
 	}
 	return "";
+};
+
+// The clips (2026-12-29, dev/tools/anim/make_emotes.py): .anistate = ANISTATE_EMOTE + id on the server and on every client. How long each one
+// takes; 0 = goes on until you move
+#define ANISTATE_EMOTE 40
+float(float state) Is_Emote =
+{
+	return (state >= ANISTATE_EMOTE && state < ANISTATE_EMOTE + 12);
+};
+string(float id) Emote_Name;
+float(float id) Emote_Time =
+{
+	switch (id)
+	{
+		case 0: return 2.6;
+		case 1: return 2.9;
+		case 2: return 2.7;
+		case 3: return 0; // dance
+		case 4: return 3.1;
+		case 5: return 2.4;
+		case 6: return 3;
+		case 7: return 4;
+		case 8: return 2.4;
+		case 9: return 2.3;
+		case 10: return 2.8;
+		case 11: return 3.6;
+	}
+	return 2;
 };
 
 string(float id, string who) Emote_Text =

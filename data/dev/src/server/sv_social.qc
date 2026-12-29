@@ -3304,9 +3304,7 @@ void(float id) CSEv_SocialEmote_f =
 			continue;
 		Social_Notify(e, text);
 	}
-	if (id == 12)
-		Sit_Start();
-	// Other emote animations: hook them here once they exist (id is the emote)
+	Emote_Start(id); // the clip (sv_items.qc)
 };
 
 // =========================================================
