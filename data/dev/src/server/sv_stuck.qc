@@ -300,7 +300,7 @@ float(entity p, string filename) Stk_ParseFile =
 		else if (key == "ARRIVE_FIRE")
 			p.stk_arrive_fire = Stk_Whole(value, TRANSPORT_FIRES);
 		else if (key == "FIRES")
-			p.stk_fires = Stk_Whole(value, (1 << TRANSPORT_FIRES) - 1);
+			p.stk_fires = Stk_Whole(value, Transport_Bit(TRANSPORT_FIRES) - 1);
 		else if (key == "TP_DAY")
 			p.tpt_day = Stk_Whole(value, 9999999);
 		else if (key == "TP_SEC")

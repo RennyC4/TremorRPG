@@ -39,8 +39,17 @@ fire_t Fire_Table[TRANSPORT_FIRES] = {
 	{"Harrow Inn", '42480 5940 215'}
 };
 
+// The bit of fire i
+float(float i) Transport_Bit =
+{
+	float b = 1;
+	for (; i > 0; i--)
+		b *= 2;
+	return b;
+};
+
 // Is fire i among the known ones?
 float(float fires, float i) Transport_Knows =
 {
-	return ((fires & (1 << i)) != 0);
+	return ((fires & Transport_Bit(i)) != 0);
 };

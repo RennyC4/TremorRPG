@@ -35,7 +35,7 @@ float(entity p) Transport_Fires =
 		}
 	}
 	if (best >= 0)
-		fires |= (1 << best);
+		fires |= Transport_Bit(best);
 	return fires;
 };
 
