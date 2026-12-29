@@ -81,6 +81,20 @@
 #define ALLY_SEND_ALL 31
 #define ALLY_WIRE_FAR 32   // only on the wire: x, y, z are absolute (Net_WriteOrgQ), the guard is too far from its base for shorts
 
+// First byte(s) of ESF_ANIMATION, ESF_MISC and ESF_HEALTH (2026-12-29): small values share a byte, timers are only there while they run
+#define PA_BLOCK 8       // bits 1-4: attack_type
+#define PA_CAST 16       // float follows: cast_finished
+#define PM_BONFIRE 4     // bits 1-2: climbing
+#define PM_CROUCH 8      // bits 16-32: waterlevel
+#define PM_LEVITATE 64   // float follows
+#define PM_MELEE 128     // float follows
+#define PM2_STEP 16      // bits 1-8: dodgedir. Float follows (own client only)
+#define PV_HEALTH 1
+#define PV_MAXHEALTH 2
+#define PV_MANA 4
+#define PV_MAXMANA 8
+#define PV_ALL 15
+
 // ENT_MONSTER on the wire (2026-12-27). Monsters are most of what moves, so the bits of a step fit one byte, and the position goes as
 // shorts from the monster's base (where it was first sent from), an eighth of a unit each: 8 bytes a step instead of 15.
 #define MW_ORG 1       // 3 shorts, 1/8 units from the base
@@ -145,6 +159,15 @@ void(float v) Net_WriteOrgQ =
 	WriteByte(MSG_ENTITY, v - hi * 256);
 };
 
+// Players seen by others: only the low 16 bits of the eighths. The reader puts them nearest to the position it had for that player, so
+// nobody may move 4096 units between two updates: first sight and teleports (ESF_MODEL is set then, Player_SendFlags) go in full.
+void(float v) Net_WriteOrgNear =
+{
+	v = rint(v * 8);
+	v = v - floor(v / 65536) * 65536;
+	WriteShort(MSG_ENTITY, (v >= 32768) ? v - 65536 : v);
+};
+
 void(vector v) Net_WriteOrgQ3 =
 {
 	Net_WriteOrgQ(v_x);
@@ -188,6 +211,14 @@ float() Net_ReadOrgQ =
 	float hi = readshort();
 	float lo = readbyte();
 	return (hi * 256 + lo) / 8;
+};
+
+float(float near) Net_ReadOrgNear =
+{
+	float q = rint(near * 8);
+	float d = readshort() - q;
+	d = d - floor((d + 32768) / 65536) * 65536;
+	return (q + d) / 8;
 };
 
 vector() Net_ReadOrgQ3 =

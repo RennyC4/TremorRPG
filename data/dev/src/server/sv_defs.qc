@@ -2402,6 +2402,11 @@ float FALL_LAVA_MUL       = 0.25;  // lava cushions
 .float mana;
 .float max_mana;
 .float stamina;
+.float health_stat; // the same for health and mana (never 0 while alive)
+.float mana_stat;
+.float net_mask_until;   // equip_send_mask / vital_send_mask hold everything that changed until this time (Player_SendFlags)
+.float vital_send_mask;  // PV_*
+.float net_mana_next;    // others get a new mana number twice a second at most
 .float stamina_stat; // rint(stamina) mirror networked as STAT_STAMINA (sv_main.qc): the client only shows whole numbers / thresholds, so fractional attack costs don't resend the stat
 .string main_hand; // string for main hand
 .string off_hand; // string for off hand

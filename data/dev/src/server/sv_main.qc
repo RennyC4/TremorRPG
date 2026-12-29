@@ -72,9 +72,9 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_ZONENAME, EV_STRING, zonename);
 	clientstat(STAT_ZONENAME_TIME, EV_FLOAT, zonename_finished);
 	clientstat(STAT_PVP, EV_FLOAT, pvp);
-	clientstat(STAT_HEALTH, EV_FLOAT, health);
+	clientstat(STAT_HEALTH, EV_FLOAT, health_stat);
 	clientstat(STAT_MAXHEALTH, EV_FLOAT, max_health);
-	clientstat(STAT_MANA, EV_FLOAT, mana);
+	clientstat(STAT_MANA, EV_FLOAT, mana_stat);
 	clientstat(STAT_MAXMANA, EV_FLOAT, max_mana);
 	clientstat(STAT_STAMINA, EV_FLOAT, stamina_stat); // rint mirror (sv_defs.qc), refreshed in PlayerPostThink
 	clientstat(STAT_MAINHAND, EV_STRING, main_hand);

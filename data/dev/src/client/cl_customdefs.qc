@@ -758,6 +758,8 @@ float() Dev_Mode =
 	return Dev_Server();
 };
 
+.vector net_org; // another player's last position off the wire (Net_ReadOrgNear)
+
 // Horses (cl_mount.qc)
 .float mount; // horse under the player, 0 = on foot
 .entity horse_vfx;

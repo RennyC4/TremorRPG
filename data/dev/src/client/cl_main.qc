@@ -2139,9 +2139,19 @@ void(float flIsNew) CSQC_Ent_Update =
 			}
 			else
 			{
-				self.origin_x = Net_ReadOrgQ();
-				self.origin_y = Net_ReadOrgQ();
-				self.origin_z = Net_ReadOrgQ();
+				if (deltaFlags & ESF_MODEL) // in full
+				{
+					self.net_org_x = Net_ReadOrgQ();
+					self.net_org_y = Net_ReadOrgQ();
+					self.net_org_z = Net_ReadOrgQ();
+				}
+				else
+				{
+					self.net_org_x = Net_ReadOrgNear(self.net_org_x);
+					self.net_org_y = Net_ReadOrgNear(self.net_org_y);
+					self.net_org_z = Net_ReadOrgNear(self.net_org_z);
+				}
+				self.origin = self.net_org;
 			}
 
             // --- Local player auto-resync ---
@@ -2199,7 +2209,14 @@ void(float flIsNew) CSQC_Ent_Update =
         if (deltaFlags & ESF_MODEL) self.modelindex = readshort();
         if (deltaFlags & ESF_NAME) self.netname = readstring();
         // ESF_HEALTH carries mana too (target frame, cl_social.qc): no send-flag bit was free
-        if (deltaFlags & ESF_HEALTH) { self.health = readshort(); self.max_health = readshort(); self.mana = readshort(); self.max_mana = readshort(); }
+        if (deltaFlags & ESF_HEALTH)
+        {
+            float vital = readbyte(); // PV_*
+            if (vital & PV_HEALTH) self.health = readshort();
+            if (vital & PV_MAXHEALTH) self.max_health = readshort();
+            if (vital & PV_MANA) self.mana = readshort();
+            if (vital & PV_MAXMANA) self.max_mana = readshort();
+        }
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
         if (deltaFlags & ESF_PVP) self.pvp = readbyte();
         // EQUIPMENT: a mask first, then only the changed slots (sv_player.qc, 2026-12-08).
@@ -2223,9 +2240,13 @@ void(float flIsNew) CSQC_Ent_Update =
             self.anim_seq = readbyte();
             self.anim_trigger = readbyte(); // last transient clip, for late play after packet loss
             self.anim_trigger_prev = readbyte(); // clip before it, for coalesced double bumps
-            self.cast_finished = readfloat();
-            self.attack_type = readbyte();
-            self.blocking = readbyte();
+            float pa = readbyte(); // PA_*
+            self.attack_type = pa & 7;
+            self.blocking = (pa & PA_BLOCK) ? TRUE : FALSE;
+            if (pa & PA_CAST)
+                self.cast_finished = readfloat();
+            else if (self.cast_finished > time) // a timer that isn't there has run out or was called off
+                self.cast_finished = 0;
             // First sight (spawn / back in range): the trigger already happened, don't late-play it,
             // and drop any queue / prediction left over from before it left range
             if (flIsNew)
@@ -2242,7 +2263,28 @@ void(float flIsNew) CSQC_Ent_Update =
                 self.attack_buffer_counter = FALSE;
             }
         }
-        if (deltaFlags & ESF_MISC) { self.climbing = self.last_climbing = readbyte(); self.bonfire = readbyte(); self.crouch = readbyte(); self.dodgedir = readbyte(); self.stepdodge_counter = readfloat(); self.waterlevel = readbyte(); self.levitate_finished = readfloat(); self.melee_finished = readfloat();}
+        if (deltaFlags & ESF_MISC)
+        {
+            float pm = readbyte(); // PM_*
+            float pm2 = readbyte(); // PM2_*
+            self.climbing = self.last_climbing = pm & 3;
+            self.bonfire = (pm & PM_BONFIRE) ? TRUE : FALSE;
+            self.crouch = (pm & PM_CROUCH) ? TRUE : FALSE;
+            self.waterlevel = floor(pm / 16) & 3;
+            self.dodgedir = pm2 & 15;
+            if (pm & PM_LEVITATE)
+                self.levitate_finished = readfloat();
+            else if (self.levitate_finished > time)
+                self.levitate_finished = 0;
+            if (pm & PM_MELEE)
+                self.melee_finished = readfloat();
+            else if (self.melee_finished > time)
+                self.melee_finished = 0;
+            if (pm2 & PM2_STEP)
+                self.stepdodge_counter = readfloat();
+            else if (self.stepdodge_counter > time)
+                self.stepdodge_counter = 0;
+        }
         if (deltaFlags & ESF_SOCIAL) // guild + spouse names + admin flag, drawn under the name tag (cl_social.qc)
         {
             self.guildname = readstring();

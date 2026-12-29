@@ -1965,8 +1965,20 @@ float(entity p) Player_PitchQ =
 // changes, FL_JUMPRELEASED etc) send nothing. Yaw is compared in tenths but sent exact (hundredths).
 // PLAYER_ORG_SEND_EPSILON_SQ lives in sv_defs.qc now (shared with monsters / allies).
 
+#define NET_MASK_TIME 1 // seconds
+#define NET_MANA_WAIT 0.5
+
+// Health as clients get it: whole, and never 0 while there is some left (0 = dead over there)
+float(entity p) Player_HealthQ =
+{
+	if (p.health > 0)
+		return max(1, floor(p.health));
+	return floor(p.health);
+};
+
 void(float flIsNew) Player_SendFlags =
 {
+	float hp_q = Player_HealthQ(self), mana_q = floor(self.mana);
     float flChanged = 0;
     // Yaw compared in tenths of a degree (rint(yaw*10) bucket): sub-tenth jitter sends nothing,
     // but when it does send, Player_SendEntity still writes the exact hundredths value.
@@ -1985,7 +1997,9 @@ void(float flIsNew) Player_SendFlags =
         flChanged = ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY | ESF_FLAGS | ESF_EFFECTS |
                     ESF_HEALTH | ESF_LEVEL | ESF_PVP | ESF_EQUIPMENT | ESF_ANIMATION |
                     ESF_MISC | ESF_MODEL | ESF_NAME | ESF_SOCIAL;
-        self.equip_send_mask = EQUIP_SEND_ALL;
+        self.equip_send_mask = 0; // 0 = everything
+        self.vital_send_mask = 0;
+        self.net_mask_until = 0;
     }
     else
     {
@@ -1994,6 +2008,8 @@ void(float flIsNew) Player_SendFlags =
         // to every client in range. When the velocity or ground state changes too (stopping, landing) the exact
         // origin goes with it, so the owner's prediction still starts from where the server really stopped.
         vector org_d = self.origin - self.last_origin;
+        if (fabs(org_d_x) > 1000 || fabs(org_d_y) > 1000 || fabs(org_d_z) > 1000)
+            flChanged |= ESF_ORIGIN | ESF_MODEL; // teleported: the position goes in full (Net_WriteOrgNear)
         if (org_d * org_d > PLAYER_ORG_SEND_EPSILON_SQ)
             flChanged |= ESF_ORIGIN;
         else if (org_d != '0 0 0' && (vel_q != self.last_velocity || netflags != self.last_flags))
@@ -2014,9 +2030,28 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_EFFECTS;
 
         // HEALTH (+ mana, whole units: the target frame's bars, cl_social.qc)
-        if (self.health != self.last_health || self.max_health != self.last_max_health ||
-            rint(self.mana) != self.last_mana || rint(self.max_mana) != self.last_max_mana)
+        // The masks (here and for the equipment) collect every change for a second and are forgotten after that, which means "all of
+        // it". So an update that waited for the next snapshot or got lost never misses a slot that changed just before another one.
+        if (self.net_mask_until < time)
+        {
+            self.vital_send_mask = 0;
+            self.equip_send_mask = 0;
+        }
+        float vital = 0;
+        if (hp_q != self.last_health)
+            vital |= PV_HEALTH;
+        if (self.max_health != self.last_max_health)
+            vital |= PV_MAXHEALTH;
+        if (rint(self.max_mana) != self.last_max_mana)
+            vital |= PV_MAXMANA | PV_MANA;
+        if (mana_q != self.last_mana)
+            if (self.net_mana_next < time || mana_q <= 0 || self.mana >= self.max_mana)
+                vital |= PV_MANA;
+        if (vital)
+        {
+            self.vital_send_mask |= vital;
             flChanged |= ESF_HEALTH;
+        }
 
         // LEVEL
         if (self.level != self.last_level)
@@ -2026,9 +2061,8 @@ void(float flIsNew) Player_SendFlags =
         if (self.pvp != self.last_pvp)
             flChanged |= ESF_PVP;
 
-        // EQUIPMENT: only the changed slots are written (mask, see Player_SendEntity). The mask is
-        // rebuilt from scratch on every SendFlags call (once a frame, PlayerPostThink), so a slot that
-        // changed last frame is already in last_* and won't be sent twice.
+        // EQUIPMENT: only the changed slots are written (mask, see Player_SendEntity and above)
+        float eq_was = self.equip_send_mask;
         self.equip_send_mask = 0;
         if (self.main_hand != self.last_main_hand) self.equip_send_mask |= EQUIP_SEND_MAINHAND;
         if (self.off_hand != self.last_off_hand) self.equip_send_mask |= EQUIP_SEND_OFFHAND;
@@ -2040,6 +2074,9 @@ void(float flIsNew) Player_SendFlags =
         if (self.shouldersname != self.last_shouldersname) self.equip_send_mask |= EQUIP_SEND_SHOULDERS;
         if (self.glovesname != self.last_glovesname) self.equip_send_mask |= EQUIP_SEND_GLOVES;
         if (self.equip_send_mask) flChanged |= ESF_EQUIPMENT;
+        self.equip_send_mask |= eq_was;
+        if (flChanged & (ESF_EQUIPMENT | ESF_HEALTH))
+            self.net_mask_until = time + NET_MASK_TIME;
 
         // ANIMATION
         if (self.anistate != self.last_anistate ||
@@ -2115,9 +2152,14 @@ void(float flIsNew) Player_SendFlags =
     }
     if (flChanged & ESF_HEALTH)
     {
-        self.last_health = self.health;
+        self.last_health = hp_q;
         self.last_max_health = self.max_health;
-        self.last_mana = rint(self.mana);
+        if (!self.vital_send_mask || (self.vital_send_mask & PV_MANA)) // (a mana change that has to wait stays noticed)
+        {
+            if (mana_q != self.last_mana)
+                self.net_mana_next = time + NET_MANA_WAIT;
+            self.last_mana = mana_q;
+        }
         self.last_max_mana = rint(self.max_mana);
     }
     if (flChanged & ESF_LEVEL)        self.last_level = self.level;
@@ -2201,6 +2243,8 @@ void() PlayerPostThink =
 	// STAT_STAMINA mirror: whole numbers only (the client bar/thresholds are integer), so a
 	// fractional attack cost doesn't resend the stat every regen tick (sv_main.qc / sv_defs.qc)
 	self.stamina_stat = rint(self.stamina);
+	self.health_stat = Player_HealthQ(self);
+	self.mana_stat = floor(self.mana); // rounded down: what the spell checks can really spend
 
 	// Last, so the update sent for this tick includes what PostThink itself changed (animation state, landing,
 	// dodge pushes, stealth alpha, regen). It used to run first, so those went out one input packet later.
@@ -2870,6 +2914,9 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 	if (ePVEnt == self)
 		flChanged &= ~ESF_ANGLES;
 
+	// First sight, or the changes the masks know about are too old: every slot
+	float allslots = (flChanged & ESF_MODEL) || (self.net_mask_until < time);
+
     // Unique identifier for player entity
     WriteByte(MSG_ENTITY, ENT_PLAYER);
 	if (fullprec)
@@ -2886,11 +2933,17 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 			WriteCoord(MSG_ENTITY, self.origin_y);
 			WriteCoord(MSG_ENTITY, self.origin_z);
 		}
-		else
+		else if (flChanged & ESF_MODEL) // first sight, teleport
 		{
 			Net_WriteOrgQ(self.origin_x);
 			Net_WriteOrgQ(self.origin_y);
 			Net_WriteOrgQ(self.origin_z);
+		}
+		else
+		{
+			Net_WriteOrgNear(self.origin_x);
+			Net_WriteOrgNear(self.origin_y);
+			Net_WriteOrgNear(self.origin_z);
 		}
     }
 
@@ -2935,10 +2988,14 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     // --- HEALTH + MANA --- (mana rides this flag: no send-flag bit was free)
     if (flChanged & ESF_HEALTH)
     {
-        WriteShort(MSG_ENTITY, self.health);
-        WriteShort(MSG_ENTITY, self.max_health);
-        WriteShort(MSG_ENTITY, rint(self.mana));
-        WriteShort(MSG_ENTITY, rint(self.max_mana));
+        float vital = self.vital_send_mask;
+        if (!vital || allslots)
+            vital = PV_ALL;
+        WriteByte(MSG_ENTITY, vital);
+        if (vital & PV_HEALTH) WriteShort(MSG_ENTITY, Player_HealthQ(self));
+        if (vital & PV_MAXHEALTH) WriteShort(MSG_ENTITY, self.max_health);
+        if (vital & PV_MANA) WriteShort(MSG_ENTITY, floor(self.mana));
+        if (vital & PV_MAXMANA) WriteShort(MSG_ENTITY, rint(self.max_mana));
     }
 
     // --- LEVEL & PVP ---
@@ -2950,7 +3007,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
     if (flChanged & ESF_EQUIPMENT)
     {
         float eqmask = self.equip_send_mask;
-        if (eqmask == 0)
+        if (eqmask == 0 || allslots)
             eqmask = EQUIP_SEND_ALL;
         WriteShort(MSG_ENTITY, eqmask);
         if (eqmask & EQUIP_SEND_MAINHAND) WriteString(MSG_ENTITY, self.main_hand);
@@ -2971,22 +3028,31 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.anim_seq);
         WriteByte(MSG_ENTITY, self.anim_trigger); // last transient clip, for late play after packet loss
         WriteByte(MSG_ENTITY, self.anim_trigger_prev); // clip before it, for coalesced double bumps
-        WriteFloat(MSG_ENTITY, self.cast_finished);
-        WriteByte(MSG_ENTITY, self.attack_type);
-        WriteByte(MSG_ENTITY, self.blocking);
+        float pa = (self.attack_type & 7) | (self.blocking ? PA_BLOCK : 0);
+        if (self.cast_finished > time - 1) // timers: a second longer than they run, clocks differ a little
+            pa |= PA_CAST;
+        WriteByte(MSG_ENTITY, pa);
+        if (pa & PA_CAST)
+            WriteFloat(MSG_ENTITY, self.cast_finished);
     }
 
     // --- MISC small flags ---
     if (flChanged & ESF_MISC)
     {
-        WriteByte(MSG_ENTITY, self.climbing);
-        WriteByte(MSG_ENTITY, self.bonfire);
-        WriteByte(MSG_ENTITY, self.crouch);
-        WriteByte(MSG_ENTITY, self.dodgedir);
-        WriteFloat(MSG_ENTITY, self.stepdodge_counter); // a timestamp, so it must be a float
-        WriteByte(MSG_ENTITY, self.waterlevel);
-        WriteFloat(MSG_ENTITY, self.levitate_finished);
-        WriteFloat(MSG_ENTITY, self.melee_finished);
+        float pm = (self.climbing & 3) | (self.bonfire ? PM_BONFIRE : 0) | (self.crouch ? PM_CROUCH : 0) | ((self.waterlevel & 3) * 16);
+        float pm2 = self.dodgedir & 15;
+        if (self.levitate_finished > time - 1)
+            pm |= PM_LEVITATE;
+        if (self.melee_finished > time - 1)
+            pm |= PM_MELEE;
+        if (fullprec) // the counter window after a step: nobody else needs it
+            if (self.stepdodge_counter > time - 1)
+                pm2 |= PM2_STEP;
+        WriteByte(MSG_ENTITY, pm);
+        WriteByte(MSG_ENTITY, pm2);
+        if (pm & PM_LEVITATE) WriteFloat(MSG_ENTITY, self.levitate_finished);
+        if (pm & PM_MELEE) WriteFloat(MSG_ENTITY, self.melee_finished);
+        if (pm2 & PM2_STEP) WriteFloat(MSG_ENTITY, self.stepdodge_counter);
     }
 
     // --- SOCIAL tags --- (sv_social.qc) guild and spouse names, "" = none;
