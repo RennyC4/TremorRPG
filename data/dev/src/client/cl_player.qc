@@ -1339,6 +1339,8 @@ void(float player_menu) Gamepad_DrawMenuHints;
 
 float cl_last_menu; // menu state from the last frame, to see menus open and close
 
+void() User_WorldMapScreen; // cl_worldmap.qc
+void() WorldMap_CompassButton;
 void() Player_Screen =
 {
 	float player_loggedin = getstatf(STAT_LOGGEDIN);
@@ -1491,6 +1493,8 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_WarGamesScreen(); // cl_wargames.qc
 		}
+		if (player_menu == MENU_WORLDMAP)
+			User_WorldMapScreen(); // cl_worldmap.qc
 		if (player_menu == MENU_TRANSPORT)
 		{
 			Draw_EventLog();
@@ -1572,6 +1576,7 @@ void() Player_Screen =
 			Coords_Draw();
 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
 			Draw_HUDIcons(); // draw hud icons last!
+			WorldMap_CompassButton(); // the compass opens the world map (cl_worldmap.qc)
 			Voice_DrawHUDMic(); // mic icon while transmitting (cl_voice.qc), end of the icon row
 			Hotbar_Draw(player_menu); // cl_hotbar.qc, before the casting text which sits above it
 			if (casting > time)

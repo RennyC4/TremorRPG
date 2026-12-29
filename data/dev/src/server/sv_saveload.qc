@@ -1778,6 +1778,8 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	Quest_ClearLoadFailed(charname);
 	fremove(strcat("chr/", charname, ".stk"));
 	fremove(strcat("chr/", charname, ".stk.bak"));
+	fremove(strcat("chr/", charname, ".map"));
+	fremove(strcat("chr/", charname, ".map.bak"));
 	Social_PurgeNewCharacter(self);
 
 	self.skintone = skin_in; // chosen on the create screen (cl_appearance.qc); validated at the top of this event
@@ -1893,6 +1895,8 @@ void(float slot, string typed_name) CSEv_DeleteCharacter_fs =
 	fremove(strcat("chr/", charname, ".fri.bak"));
 	fremove(strcat("chr/", charname, ".stk"));
 	fremove(strcat("chr/", charname, ".stk.bak"));
+	fremove(strcat("chr/", charname, ".map"));
+	fremove(strcat("chr/", charname, ".map.bak"));
 	Quest_ClearLoadFailed(charname);
 	Social_PurgeDeletedCharacter(charname); // guild roster/bank; a spouse self-repairs on login
 	print(strcat("Account: deleted character ", charname, " from account ", acc_name, "\n"));
@@ -2073,12 +2077,15 @@ void(entity p) Played_Report =
 // ============================================================
 // SAVE CHARACTER
 // ============================================================
+void(entity p) WorldMap_Save;
 void(entity targ, float type) CSEv_Player_SaveChar =
 {
 	if (targ.playtest)
 		return; // editor playtest character is throwaway, never saved (sv_playtest.qc)
 	if (!targ.loggedin)
 		return;
+
+	WorldMap_Save(targ); // the land they have seen (sv_worldmap.qc)
 
 	// /played: fold the running session into the stored total first, so every
 	// full save persists a current total and the session restarts from here.

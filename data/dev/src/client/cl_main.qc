@@ -619,6 +619,7 @@ noref void() CSQC_WorldLoaded =
 	registercommand("show_inventory", "Displays inventory information screen\n");
 	registercommand("show_magic", "Displays magic information screen\n");
 	registercommand("show_questlog", "Displays quest log information screen\n");
+	registercommand("show_map", "Opens the world map\n");
 	registercommand("show_social", "Displays the social screen: friends, guild, emotes\n");
 	registercommand("toggle_crouch", "Crouching & sneaking\n");
 	registercommand("toggle_camera", "3rd person camera toggle\n");
@@ -632,6 +633,7 @@ noref void() CSQC_WorldLoaded =
 	registercommand("teleport", "Cheat teleport: teleport x y z (server must have sv_cheats 1)\n");
 	Hotbar_MigrateBinds(); // keys 1-0 and F1-F12 to the hotbar, old quick potion keys unbound (cl_hotbar.qc)
 	Social_MigrateBinds(); // O opens the Social screen if nothing else uses it (cl_social.qc)
+	WorldMap_MigrateBinds(); // N opens the world map if nothing else uses it (cl_worldmap.qc)
 	Chat_MigrateBinds(); // say / say_team prompt keys unbound, Enter and / open the chat (cl_chat.qc)
 
 	DefaultBinds_Migrate();
@@ -1145,6 +1147,8 @@ float(string strCommand) CSQC_ConsoleCommand =
 	{
 		sendevent("PlayerShowQuestLog", "");
 	}
+	if (argv(0) == "show_map")
+		sendevent("PlayerShowWorldMap", "");
 	if (argv(0) == "show_social")
 	{
 		sendevent("PlayerShowSocial", "");
@@ -1200,6 +1204,12 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	// Not while the CSAddon editor is open: the wheel belongs to editor lists there.
 	if (!ca_editor_open())
 	{
+		if (WorldMap_ScrollInput(evtype, scanx)) // cl_worldmap.qc
+		{
+			last_input_time = time;
+			player_idle = FALSE;
+			return TRUE;
+		}
 		if (Chat_ScrollInput(evtype, scanx))
 		{
 			last_input_time = time;
@@ -1561,6 +1571,8 @@ void() CSQC_Parse_Event =
 		Auras_Read();
 	if (event == CSQC_WARGAMES)
 		WG_Read(); // cl_wargames.qc
+	if (event == CSQC_WORLDMAP)
+		WM_Read(); // cl_worldmap.qc
 	if (event == CSQC_TRANSPORT)
 		Transport_Read(); // cl_transport.qc
 	if (event == CSQC_VAMPIRE)

@@ -173,6 +173,9 @@ void(entity p) Stk_ClearFields =
 // =========================================================
 
 // FALSE if it couldn't be written. The in-memory values stay either way.
+void(entity p) WorldMap_Load; // sv_worldmap.qc
+void(entity p) WorldMap_Think;
+
 float(entity p) Stk_Save =
 {
 	float f;
@@ -833,6 +836,7 @@ void(entity p) Stuck_Think =
 	if (!p.stk_loaded)
 	{
 		Stk_Load(p);
+		WorldMap_Load(p); // sv_worldmap.qc
 		if (WG_Active())
 			WG_Arrive(p); // sv_wargames.qc
 		else if (p.wg_go < 0)
@@ -860,6 +864,7 @@ void(entity p) Stuck_Think =
 	else
 		p.stk_sitting = FALSE;
 	Transport_Think(p);
+	WorldMap_Think(p);
 
 	// A map transfer that never happened (the player is still here):
 	// /stuck gets its use back; a death respawn falls back to this map's

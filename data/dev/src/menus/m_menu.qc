@@ -165,6 +165,7 @@ name_command bindlist[] =
 	{ "Quick Menu: Magic", "show_magic" },
 	{ "Quick Menu: Quest Log", "show_questlog" },
 	{ "Quick Menu: Social", "show_social" },
+	{ "World Map", "show_map" },
 	{ "Sneak", "toggle_crouch" },
 	{ "Use", "+button3" },
 	{ "Block", "+button4" },

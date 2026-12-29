@@ -438,7 +438,7 @@ void() CSEv_PlayerJump =
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
-        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES)
+        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES || self.menu == MENU_WORLDMAP)
         return;
 
     // Skill-based calculations
@@ -533,7 +533,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES || self.menu == MENU_WORLDMAP)
 		return;
 
 	float dodge_cost = max(5, 25 - (self.skill_endurance * 0.015));

@@ -73,6 +73,7 @@ string help_controls[] = {
 	"- Inventory: {show_inventory}     Skills: {show_character}",
 	"- Magic: {show_magic}     Quest log: {show_questlog}",
 	"- Social (friends, party, guild): {show_social}",
+	"- World map: {show_map}, or click the compass",
 	"- Mouse cursor on or off: {toggle_cursor}",
 	"- First or third person: {toggle_camera}",
 	"- Chat: {chat_open}     Player list: {+showscores}",
