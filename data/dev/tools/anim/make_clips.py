@@ -120,7 +120,7 @@ class Body:
             place(side + 'Arm', Du); place(side + 'ForeArm', rot(ax, tw * .5) @ Df)
             Dh = rot(ax, tw) @ Df
             bend = np.cross(ax, unit(want))                               # + = the palm folds toward the forearm
-            place(side + 'Hand', rot(bend, q['wrist']) @ Dh)
+            place(side + 'Hand', rot(want, q.get('dev', 0.) * (1 if side == 'Left' else -1)) @ rot(bend, q['wrist']) @ Dh)   # dev: toward the little finger, a blade's tip goes down
             # leg
             u, l, ft, to = (i[side + x] for x in ('UpLeg', 'Leg', 'Foot', 'ToeBase'))
             place(side + 'UpLeg', T); root = pos[u]

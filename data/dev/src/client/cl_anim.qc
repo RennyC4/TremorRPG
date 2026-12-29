@@ -105,7 +105,7 @@ float(float f) Anim_Ease =
 float(string n) Anim_IsMovingClip =
 {
 	if (n == "Run" || n == "Backpedal" || n == "StrafeLeft" || n == "StrafeRight" ||
-		n == "CrouchWalk" || n == "BlockWalk")
+		n == "CrouchWalk" || n == "BlockWalk" || n == "BlockWalkLeft" || n == "BlockWalkRight" || n == "SprintHop")
 		return TRUE;
 	return FALSE;
 };
@@ -493,7 +493,8 @@ float(entity e) Anim_ClipClass =
 	n = frametoname(e.modelindex, e.frame);
 
 	if (n == "Idle" || n == "CrouchIdle" || n == "BlockIdle" || n == "Run" || n == "StrafeLeft" ||
-		n == "StrafeRight" || n == "Backpedal" || n == "CrouchWalk" || n == "BlockWalk")
+		n == "StrafeRight" || n == "Backpedal" || n == "CrouchWalk" || n == "BlockWalk" || n == "BlockWalkLeft" || n == "BlockWalkRight" ||
+		n == "SprintHop" || substring(n, 0, 5) == "Relax")
 		c = ACLS_LOCO;
 	else if (n == "Punch" || n == "Slash" || n == "Stab" || n == "Smash" || n == "Whip" || n == "WhipSide" || n == "Archery" ||
 		n == "Casting" || n == "CastArea" || n == "CastTarget" || n == "CastSelf" || n == "Drink" ||
@@ -504,6 +505,51 @@ float(entity e) Anim_ClipClass =
 	e.acls_frame = e.frame;
 	e.acls_val = c;
 	return c;
+};
+
+// RelaxLook, RelaxStretch ... : a little scene of its own (Idle_Pick, cl_playerani.qc)
+float(entity e) Anim_IsFidget =
+{
+	string n = frametoname(e.modelindex, e.frame);
+	return (substring(n, 0, 5) == "Relax" && n != "Relax");
+};
+
+// The sprint attack is a short leap (SprintHop, 2026-12-29): the legs jump off, the swing stays the upper body's. Looks only, the server knows nothing of it
+.float fight_until;
+.float hop_t;     // seconds into it, < 0 = none
+.float hop_frame; // the swing seen last frame, to notice a new one
+.float hop_last;
+float(entity e, float velspeed, float forwarddot) Anim_SprintHop =
+{
+	float clip, fresh = FALSE, swing = (e.anim_state == ANIM_SLASH || e.anim_state == ANIM_STAB || e.anim_state == ANIM_PUNCH || e.anim_state == ANIM_SMASH);
+
+	if (swing)
+	{
+		if (e.frame != e.hop_frame || e.frame1time < e.hop_last - 0.05)
+			fresh = TRUE;
+		e.hop_frame = e.frame;
+		e.hop_last = e.frame1time;
+	}
+	else
+		e.hop_frame = -1;
+	clip = frameforname(e.modelindex, "SprintHop");
+	if (clip < 0)
+		return FALSE;
+	if (fresh && velspeed > 215 && forwarddot > 0.6 && e.frame1time < 0.3 && (e.flags & FL_ONGROUND))
+		e.hop_t = 0.001;
+	if (!e.hop_t)
+		return FALSE;
+	e.hop_t += frametime;
+	if (e.hop_t >= frameduration(e.modelindex, clip) || !swing || !(e.flags & FL_ONGROUND))
+	{
+		e.hop_t = 0;
+		return FALSE;
+	}
+	e.leg_frame = clip;
+	e.leg_time = e.hop_t;
+	e.leg_moving = TRUE;
+	e.leg_reverse = FALSE;
+	return TRUE;
 };
 
 // Pick the legs' movement clip and advance its clock. Same rules as the Idle / Run / Strafe part of
@@ -530,6 +576,19 @@ void(entity e) Anim_LegsUpdate =
 	if (velspeed > 205)
 		rate *= 1 + (velspeed - 200) / 100 * 1.02;
 
+	makevectors(e.angles);
+	if (Anim_SprintHop(e, vlen(vel), (velspeed > 5) ? dotproduct(normalize(vel), v_forward) : 0))
+		return;
+
+	if (velspeed < 5 && !e.crouch && !e.blocking && substring(frametoname(mi, e.frame), 0, 5) == "Relax")
+	{	// standing easy: the whole body plays the one clip, on its own clock
+		e.leg_frame = e.frame;
+		e.leg_time = e.frame1time;
+		e.leg_moving = FALSE;
+		e.leg_reverse = FALSE;
+		return;
+	}
+
 	if (velspeed < 5)
 	{
 		moving = FALSE;
@@ -551,16 +610,17 @@ void(entity e) Anim_LegsUpdate =
 			clip = frameforname(mi, "CrouchWalk");
 			moving = TRUE;
 		}
-		else if (e.blocking && e.off_hand != "Empty" && fabs(rightdot) > 0.5)
-		{	// sideways behind the shield: the feet step over, slower than a run's strafe (they used to walk forward on the spot, 2026-12-29)
-			clip = frameforname(mi, (rightdot > 0) ? "StrafeRight" : "StrafeLeft");
+		else if (e.blocking && e.off_hand != "Empty" && fabs(rightdot) > 0.71)
+		{	// sideways behind the shield: that foot leads, the other closes up (2026-12-29)
+			clip = frameforname(mi, (rightdot > 0) ? "BlockWalkRight" : "BlockWalkLeft");
 			moving = TRUE;
-			rate *= bound(0.45, velspeed / 200, 1);
+			rate *= bound(0.5, velspeed / 115, 1.5);
 		}
 		else if (e.blocking && e.off_hand != "Empty")
 		{
 			clip = frameforname(mi, "BlockWalk");
 			moving = TRUE;
+			rate *= bound(0.5, velspeed / 120, 1.4); // made for 120 units a second
 			// walking backwards with the shield up: play the walk in reverse
 			reverse = Anim_WalkingBack(e.leg_reverse, forwarddot);
 		}
@@ -1065,6 +1125,8 @@ void(entity e) Anim_PosePlayer =
 	realframe = e.frame;
 	realtime = e.frame1time;
 	cls = Anim_ClipClass(e);
+	if ((cls & ACLS_UPPER) || (e.anistate && !Is_Emote(e.anistate) && e.anistate != ANISTATE_SIT) || e.blocking)
+		e.fight_until = time + 7; // no standing easy yet (Idle_Pick)
 	Anim_LegsUpdate(e);
 	onground = (e.flags & FL_ONGROUND) ? TRUE : FALSE;
 	swimming = Anim_SwimUpdate(e, cls & ACLS_UPPER);
@@ -2368,8 +2430,8 @@ void(entity e) Anim_TwoHandsDoll =
 var float autocvar_tremor_headtrack = 1;
 var float autocvar_tremor_headtrack_dist = 400;
 var float autocvar_tremor_headtrack_yaw = 75;
-var float autocvar_tremor_headtrack_neck = 65;
-var float autocvar_tremor_headtrack_pitch = 30;
+var float autocvar_tremor_headtrack_neck = 55;
+var float autocvar_tremor_headtrack_pitch = 24;
 var float autocvar_tremor_headtrack_speed = 10;
 
 #define HEADTRACK_GIVEUP 45     // a target this much further round than the neck goes is not looked at (fades over that range)
@@ -2383,6 +2445,9 @@ var float autocvar_tremor_headtrack_speed = 10;
 .float headtrack_tag;   // tag number (gettaginfo) of mixamorig:Head
 .float headtrack_yaw;   // current yaw offset, degrees (+ = left)
 .float headtrack_pitch; // current pitch offset, degrees (+ = up)
+.float headtrack_w;     // how much of it counts, 0 .. 1
+.entity headtrack_seen; // who, and until when they are interesting
+.float headtrack_bored;
 .float headtrack_nextscan; // next candidate re-scan (staggered, ~0.15s)
 .entity headtrack_target;  // cached target between scans
 
@@ -2425,6 +2490,17 @@ float(entity t) HeadTrack_TargetOK =
 	return FALSE;
 };
 
+// The eyes of t. .view_ofs isn't sent: it was 0 for players and monsters, and everybody looked at everybody's feet (2026-12-29)
+vector(entity t) HeadTrack_Eye =
+{
+	float h = t.view_ofs_z;
+	if (h < 10)
+		h = max(t.maxs_z, 24) * 0.88;
+	if (t.crouch)
+		h *= 0.6;
+	return t.origin + [0, 0, h];
+};
+
 void(entity t) HeadTrack_Consider =
 {
 	vector eye, d;
@@ -2433,7 +2509,7 @@ void(entity t) HeadTrack_Consider =
 	if (!HeadTrack_TargetOK(t))
 		return;
 
-	eye = t.origin + t.view_ofs;
+	eye = HeadTrack_Eye(t);
 	d = eye - ht_headw;
 	// Distance cull (default 400) before any traceline: cheap axis
 	// reject first, then exact range, only then LOS below.
@@ -2443,13 +2519,15 @@ void(entity t) HeadTrack_Consider =
 			return;
 	}
 	dist = vlen(d);
-	if (dist <= 16 || dist >= ht_bestdist)
-		return;
 	if (ht_maxdist > 0)
 	{
 		if (dist > ht_maxdist)
 			return;
 	}
+	if (t == ht_self.headtrack_target)
+		dist = dist * 0.6; // the one it looks at already keeps it: two at the same distance made the head flick to and fro
+	if (dist <= 10 || dist >= ht_bestdist)
+		return;
 
 	// How far to the side of the body the target is (+ = left), in the model's own axes
 	yaw = atan2(d_y * ht_cos - d_x * ht_sin, d_x * ht_cos + d_y * ht_sin) * (180 / M_PI);
@@ -2578,7 +2656,7 @@ void(entity e) Anim_HeadTrack =
 		// target in front of the body (no traceline until next scan).
 		if (HeadTrack_TargetOK(e.headtrack_target))
 		{
-			vector cd = (e.headtrack_target.origin + e.headtrack_target.view_ofs) - ht_headw;
+			vector cd = HeadTrack_Eye(e.headtrack_target) - ht_headw;
 			float cdist = vlen(cd);
 			float cyaw = atan2(cd_y * ht_cos - cd_x * ht_sin, cd_x * ht_cos + cd_y * ht_sin) * (180 / M_PI);
 			if (cdist > 16 && fabs(cyaw) <= ht_maxyaw)
@@ -2591,45 +2669,65 @@ void(entity e) Anim_HeadTrack =
 			e.headtrack_target = world;
 	}
 
-	tyaw = 0;
-	tpitch = 0;
-	dyaw = 0;
-	dpitch = 0;
+	// Your own locked target is what you look at. Friends and shopkeepers get a look of a few seconds, then the eyes wander off for a while
+	if (e.entnum == player_localentnum && lock_on_active && lock_on_target)
+		ht_best = lock_on_target;
+	if (ht_best != e.headtrack_seen)
+	{
+		e.headtrack_seen = ht_best;
+		e.headtrack_bored = time + 4 + random() * 4;
+	}
+	if (ht_best && ht_best.classname != "monster" && ht_best != lock_on_target)
+	{
+		if (time > e.headtrack_bored + 6)
+			e.headtrack_bored = time + 3 + random() * 4;
+		if (time > e.headtrack_bored)
+			ht_best = world;
+	}
+
+	// 2026-12-29: the wanted direction and how much of it counts are eased separately. It used to ease the turn that was added to the clip: the
+	// clip's own head movement came through late, and the head wobbled and swam after every step and swing
+	want = 0;
 	if (ht_best)
 	{
-		d = (ht_best.origin + ht_best.view_ofs) - ht_headw;
+		d = HeadTrack_Eye(ht_best) - ht_headw;
 		dm_x = d_x * ht_cos + d_y * ht_sin;
 		dm_y = d_y * ht_cos - d_x * ht_sin;
 		dm_z = d_z;
-		tyaw = atan2(dm_y, dm_x) * (180 / M_PI);
-		tpitch = atan2(dm_z, sqrt(dm_x * dm_x + dm_y * dm_y)) * (180 / M_PI);
-		tyaw = bound(-maxyaw, tyaw, maxyaw);
-		tpitch = bound(-maxpitch, tpitch, maxpitch);
-
-		// The turn to add to the clip: from where the clip has the head to where the target is, both seen from the chest, and
-		// no further round than the neck goes. Not wrapped: the head always takes the way past the front of the chest
+		tyaw = bound(-maxyaw, atan2(dm_y, dm_x) * (180 / M_PI), maxyaw);
+		tpitch = bound(-maxpitch, atan2(dm_z, sqrt(dm_x * dm_x + dm_y * dm_y)) * (180 / M_PI), maxpitch);
 		trel = Anim_Wrap180(tyaw - chestyaw);
-		want = bound(0, 1 - (fabs(trel) - maxneck) / HEADTRACK_GIVEUP, 1);
-		dyaw = (bound(-maxneck, trel, maxneck) - baserel) * want;
-		dpitch = (tpitch - basepitch) * want;
+		want = bound(0, 1 - (fabs(trel) - maxneck) / HEADTRACK_GIVEUP, 1) * bound(0, (vlen(d) - 20) / 30, 1); // nose to nose: straight ahead
+		if (e.headtrack_w < 0.02)
+		{	// starting: from where the head is, not from the last target's side
+			e.headtrack_yaw = tyaw;
+			e.headtrack_pitch = tpitch;
+		}
+		else
+		{	// a new target is found with a turn of the head, not a flick
+			rate = bound(0, frametime * autocvar_tremor_headtrack_speed * 0.6, 1);
+			e.headtrack_yaw += bound(-220 * frametime, (tyaw - e.headtrack_yaw) * rate, 220 * frametime);
+			e.headtrack_pitch += bound(-140 * frametime, (tpitch - e.headtrack_pitch) * rate, 140 * frametime);
+		}
 	}
+	if (Is_Emote(e.anistate))
+		want = 0; // the clip has its own idea of where to look
+	else if (Anim_IsFidget(e))
+		want = 0;
+	else if (Anim_ClipClass(e) & ACLS_UPPER)
+		want *= 0.6; // mid swing
 
-	// Smooth toward the target, or back to the animation when there is none
-	rate = bound(0, frametime * autocvar_tremor_headtrack_speed, 1);
-	e.headtrack_yaw = e.headtrack_yaw + (dyaw - e.headtrack_yaw) * rate;
-	e.headtrack_pitch = bound(-maxpitch, e.headtrack_pitch + (dpitch - e.headtrack_pitch) * rate, maxpitch);
-
-	if (fabs(e.headtrack_yaw) < 0.01 && fabs(e.headtrack_pitch) < 0.01)
+	e.headtrack_w += bound(-2.5 * frametime, want - e.headtrack_w, 2.5 * frametime);
+	if (e.headtrack_w < 0.005)
 	{
-		e.headtrack_yaw = 0;
-		e.headtrack_pitch = 0;
+		e.headtrack_w = max(0, e.headtrack_w);
 		return;
 	}
+	level *= Anim_Ease(e.headtrack_w);
 
-	// Apply the turn as a model-space yaw then pitch, shared by neck and head
-	// Limited here again, against this frame's pose: the smoothed turn lags behind while a swing moves the chest and head.
-	yaw = bound(min(-maxneck, baserel) - baserel, e.headtrack_yaw, max(maxneck, baserel) - baserel) * level;
-	pitch = bound(min(-maxpitch, basepitch) - basepitch, e.headtrack_pitch, max(maxpitch, basepitch) - basepitch) * level;
+	// Seen from the chest, no further round than the neck goes; not wrapped: the head always takes the way past the front of the chest
+	yaw = (bound(-maxneck, Anim_Wrap180(e.headtrack_yaw - chestyaw), maxneck) - baserel) * level;
+	pitch = (e.headtrack_pitch - basepitch) * level;
 	rad = yaw * (M_PI / 180);
 	c = cos(rad);
 	sn = sin(rad);

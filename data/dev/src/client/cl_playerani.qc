@@ -355,6 +355,64 @@ float() Player_MantleStart =
 	return bound(0, (LEDGE_TALLEST - (trace_endpos_z - self.origin_z)) / PM_MANTLE_UP, 0.35);
 };
 
+// Standing about (2026-12-29, clips from dev/tools/anim/make_moves.py): the fighting stance while there is anything to fight, after that the body
+// relaxes, and every now and then it looks round, stretches, checks its weapon or shifts its weight. Everybody's own machine picks for everybody
+.float fight_until; // cl_anim.qc
+.float idle_next;   // when the next little scene starts
+.float idle_scene;  // its frame while it plays
+float(entity e) Idle_Pick =
+{
+	float f, easy = frameforname(e.modelindex, "Relax");
+	string n = "";
+
+	if (e.entnum == player_localentnum)
+	{
+		if (getstatf(STAT_INCOMBAT) || lock_on_active)
+			e.fight_until = time + 4;
+	}
+	if (easy < 0 || time < e.fight_until || e.main_hand == "Fishing Rod")
+	{
+		e.idle_scene = 0;
+		e.idle_next = time + 5 + random() * 6;
+		return frameforname(e.modelindex, "Idle");
+	}
+	if (e.anim_state != ANIM_IDLE)
+	{	// just came to a stop
+		e.idle_scene = 0;
+		e.idle_next = time + 5 + random() * 7;
+		return easy;
+	}
+	if (e.idle_scene)
+	{
+		if (e.frame == e.idle_scene && e.frame1time < frameduration(e.modelindex, e.frame) - 0.08)
+			return e.idle_scene;
+		e.idle_scene = 0;
+		e.idle_next = time + 6 + random() * 10;
+		return easy;
+	}
+	if (time < e.idle_next)
+		return easy;
+	f = random();
+	if (f < 0.34)
+		n = "RelaxLook";
+	else if (f < 0.56)
+		n = "RelaxShift";
+	else if (f < 0.78)
+		n = "RelaxStretch";
+	else
+		n = "RelaxWeapon";
+	if (Is_Maul(e.main_hand) || strstrofs(e.main_hand, "Bow", 0) >= 0)
+		n = "RelaxLook"; // both hands are busy
+	else if (e.off_hand != "Empty" && e.off_hand != "" && n != "RelaxWeapon")
+		n = "RelaxLook"; // so is the arm with the shield
+	else if (e.main_hand == "Unarmed" && n == "RelaxWeapon")
+		n = "RelaxShift";
+	e.idle_scene = frameforname(e.modelindex, n);
+	if (e.idle_scene < 0)
+		e.idle_scene = 0;
+	return e.idle_scene ? e.idle_scene : easy;
+};
+
 // "EmoteWave" ... of the state in .anistate
 float(entity e) Emote_Clip =
 {
@@ -1532,14 +1590,12 @@ void() Player_Animate =
             }
             else
             {
-                if (self.anim_state != ANIM_IDLE)
+                float idle_clip = Idle_Pick(self);
+                if (self.anim_state != ANIM_IDLE || self.frame != idle_clip)
                 {
                     self.frame1time = 0;
-                    self.frame = frameforname(self.modelindex, "Idle");
+                    self.frame = idle_clip;
                     self.anim_state = ANIM_IDLE;
-
-                    string gender = getstats(STAT_GENDER);
-                    if (gender == "Female") speed = 0.5;
                 }
             }
         }
@@ -1561,8 +1617,8 @@ void() Player_Animate =
             }
             else if (self.blocking && self.off_hand != "Empty")
             {
-                if (self.anim_state != ANIM_BLOCKWALK)
-                    self.frame = frameforname(self.modelindex, "BlockWalk"), self.anim_state = ANIM_BLOCKWALK;
+                self.frame = frameforname(self.modelindex, (rightdot > 0.71) ? "BlockWalkRight" : (rightdot < -0.71) ? "BlockWalkLeft" : "BlockWalk"); // the legs' clock counts
+                self.anim_state = ANIM_BLOCKWALK;
 
                 // Walking backwards with the shield up: play the walk in reverse (same rule as Anim_LegsUpdate)
                 self.blockwalk_back = Anim_WalkingBack(self.blockwalk_back, forwarddot);

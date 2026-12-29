@@ -6,7 +6,7 @@ import os, sys
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_clips import *
 ARM = .5165; k_ = lambda d: keys(d, False); X = lambda a: rot((1, 0, 0), a); Y = lambda a: rot((0, 1, 0), a); Z = lambda a: rot((0, 0, 1), a)
-DOWN = dict(hand=(.09, -.485, .05), pole=(.45, -.1, -1), palm=(-1, 0, .15), wrist=6, clav=0)
+DOWN = dict(hand=(.09, -.485, .05), pole=(.45, -.1, -1), palm=(-1, 0, .15), wrist=6, clav=0, dev=0)
 s2 = np.sin; PI2 = 2 * np.pi
 def K(d):                                                               # keyed or constant
     if callable(d): return d
@@ -54,11 +54,12 @@ def flex():
     v = {0: D_, .15: (.30, .10, .10), .27: (.155, .215, .055), .46: (.155, .205, .06), .54: (.10, -.28, .26), .64: (-.10, -.30, .22), .84: (-.10, -.31, .22), 1: D_}; a = dict(hand=v, pole={0: DP, .15: (1, 0, .1), .46: (1, 0, .1), .64: (1, .15, -.1), .84: (1, .15, -.1), 1: DP}, palm={0: DW, .15: (-1, 0, 0), .46: (-1, 0, -.1), .64: (0, -.4, -1), .84: (0, -.4, -1), 1: DW}, wrist={0: 6, .27: 26, .46: 26, .64: 20, .84: 20, 1: 6}, clav={0: 0, .27: 14, .46: 14, .64: 8, .84: 8, 1: 0})
     return C(3.6, a, a, dict(twist={0: 0, .27: 12, .46: -12, .64: 0, 1: 0}, turn={0: 0, .27: 14, .46: -14, .64: 0, 1: 0}, bend={0: 0, .27: -5, .46: -4, .64: 9, .84: 9, 1: 0}, nod={0: 0, .64: -3, 1: 0}, y={0: 0, .64: -.05, .84: -.05, 1: 0}), ('fist', 'fist'), feet=dict(Lx=hold(0, .05), Rx=hold(0, .05)))
 ALL = dict(Wave=wave, Bow=bow, Cheer=cheer, Dance=dance, Laugh=laugh, Salute=salute, Clap=clap, Cry=cry, Point=point, Shrug=shrug, Thank=thank, Flex=flex)
-def make(path, out=None):
+def make(path, out=None, table=None, prefix='Emote'):
+    table = table or ALL
     b = Body(path); i = b.id; fist = [dict(n) for n in b.base]; b.anim('Slash', 0, fist); size = (np.linalg.norm(b.p0[i['RightForeArm']] - b.p0[i['RightArm']]) + np.linalg.norm(b.p0[i['RightHand']] - b.p0[i['RightForeArm']])) / ARM
     dig = lambda s: [k for n, k in i.items() if n.startswith(s + 'Hand') and n != s + 'Hand']; flat = {k: quat(b.R0[b.par[k]].T @ b.R0[k]) for s in ('Left', 'Right') for k in dig(s)}; base = b.base
     hip = b.p0[i['Hips']] + V(0, -.018, 0); ank = b.p0[i['LeftFoot']]; w0 = max(.085, min(.12, abs(ank[0])))
-    for name, f in ALL.items():
+    for name, f in table.items():
         c = f(); b.base = [dict(n) for n in base]
         for s, m in zip(('Left', 'Right'), c['fing']):
             for k in dig(s):
@@ -67,9 +68,9 @@ def make(path, out=None):
         def pose(u):
             B = {a: g(c['B'], a, u) for a in c['B']}; ft = lambda n: g(F, n, u) if n in F else 0.; o = {}
             for s in 'LR':
-                a = c[s]; lift = ft('lift') + ft(s + 'lift'); o[s] = dict(clav=Z(g(a, 'clav', u)), hand=np.array(g(a, 'hand', u)) * size, pole=np.array(g(a, 'pole', u)), palm=np.array(g(a, 'palm', u)), wrist=g(a, 'wrist', u), foot=V(w0 + ft(s + 'x'), ank[1] + lift, ank[2] + ft(s + 'z')), knee=V(.12, .1, 1), fworld=True, flat=1., point=min(35, lift * 420), turn=12.)
+                a = c[s]; lift = ft('lift') + ft(s + 'lift'); o[s] = dict(clav=Z(g(a, 'clav', u)), hand=np.array(g(a, 'hand', u)) * size, pole=np.array(g(a, 'pole', u)), palm=np.array(g(a, 'palm', u)), wrist=g(a, 'wrist', u), dev=g(a, 'dev', u), foot=V(w0 + ft(s + 'x'), ank[1] + lift, ank[2] + ft(s + 'z')), knee=V(.12, .1, 1), fworld=True, flat=1., point=min(35, lift * 420), turn=12.)
             return dict(hips=hip + V(B['x'], B['y'], B['z']) * size, tilt=Y(B['yaw']) @ X(B['lean']) @ Z(B['tip']), spine=Y(B['twist']) @ X(B['bend']) @ Z(B['side'] * .5), neck=Y((B['turn'] - B['yaw'] * .6 - B['twist']) * .5) @ X(B['nod'] * .5) @ Z(B['roll'] * .5), **o)
-        b.add('Emote' + name, pose, c['sec'], max(24, int(c['sec'] * 16)), c['loop'])
+        b.add(prefix + name, pose, c['sec'], max(24, int(c['sec'] * 16)), c['loop'])
         a = b.g.j['animations'][-1]; keep = []                                  # what never moves and is the model's own rest value needs no channel
         for q in a['channels']:
             n, w = q['target']['node'], q['target']['path']; own = b.N[n].get(w, [1, 1, 1] if w == 'scale' else [0, 0, 0] if w == 'translation' else [0, 0, 0, 1]); now = b.base[n].get(w, own)
