@@ -191,6 +191,24 @@ void(entity att, entity body) Attach_MatchLight =
 	att.abslight = body.abslight;
 };
 
+// Players at night in the open (2026-12-28): the world's night light (30 of 255) left them as black cut-outs. A lantern lights the ground
+// ahead, not the back the camera looks at, so whoever carries a lit one gets some of its glow; you yourself never sink below NIGHT_SELF.
+#define NIGHT_SELF 62
+#define NIGHT_LANTERN 100
+float dn_abslight; // cl_daynight.qc
+float dn_was_hmp;
+void() Player_NightLight =
+{
+	float least = 0;
+	if (!dn_was_hmp || !self.worldlight)
+		return;
+	if (self.entnum == player_localentnum)
+		least = NIGHT_SELF;
+	if (self.effects & EF_BRIGHTLIGHT)
+		least = NIGHT_LANTERN;
+	self.abslight = max(dn_abslight, least);
+};
+
 void() Skeleton_ObjectDraw =
 {
 	string gender = "Male"; // from the body model, not STAT_GENDER (that is the local player's own)
@@ -1074,6 +1092,7 @@ void() Skeleton_ObjectDraw =
 		self.eyelid_vfx.alpha = Net_FadedAlpha(att_base, self.net_fade);
 
 	// same brightness as the body (Attach_MatchLight)
+	Player_NightLight();
 	Attach_MatchLight(self.lantern_vfx, self);
 	Attach_MatchLight(self.weapon_vfx, self);
 	Attach_MatchLight(self.arrow_vfx, self);
