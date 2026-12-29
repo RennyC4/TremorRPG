@@ -272,7 +272,7 @@ void() CoordZone_Check =
 		return;
 	string mdl = world.model;
 	float len = strlen(mdl);
-	if (!(len >= 3 && substring(mdl, len - 3, 3) == "hmp"))
+	if (!Map_IsWorld())
 		return; // overworld only; dungeon brush zones own their maps
 	string zn = CoordZone_At(self.origin);
 	Dusk_GateTick(self); // the Thorn Gate (sv_dusk.qc)

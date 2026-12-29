@@ -243,6 +243,10 @@ void(float damage, vector ang) Cast_Thorn =
 		if (!parry)
 		{
 			// armor: total armor / 3 (balance 2026-12-22; chest-only made spells near-true-damage vs geared players)
+			if (WG_Both(self, trace_ent))
+				damage = WG_Armor(trace_ent, damage * WG_Scale(self, trace_ent) * 1.6);
+			else
+			{
 			float spellarmor = (trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue) / 3;
 			if (spellarmor > damage)
 				damage = 1;
@@ -250,9 +254,10 @@ void(float damage, vector ang) Cast_Thorn =
 				damage = damage - spellarmor;
 			// spell resist: diminishing returns like offense (was flat 0.1/pt, floored Thorn at resist 100)
 			damage -= Skill_DamageBonus(trace_ent.skill_spellresist + Jewel_Bonus(trace_ent, JEWEL_RESIST));
+			}
 			// blocking calculations
 			if (check_block(self, trace_ent) && trace_ent.blocking)
-				damage = damage - (trace_ent.blockvalue / 3);
+				damage = WG_Both(self, trace_ent) ? damage * 0.6 : damage - (trace_ent.blockvalue / 3);
 
 			// blood logic + effects
 			vector mid = trace_ent.giant ? trace_endpos - [0, 0, (trace_ent.mins_z + trace_ent.maxs_z) * 0.5] : trace_ent.origin;
@@ -415,6 +420,14 @@ void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
 {
 	// Same pipeline as Thorn (Cast_Thorn above): armor and spell resist soak some of
 	// the blast, and a blocking target soaks more. No parry: you can't parry an explosion.
+	if (WG_Both(attacker, targ)) // War Games (sv_wargames.qc)
+	{
+		damage = WG_Armor(targ, damage * WG_Scale(attacker, targ) * 1.4);
+		if (check_block(attacker, targ) && targ.blocking)
+			damage *= 0.6;
+		DoDamage(targ, attacker, ceil(damage), FALSE);
+		return;
+	}
 	float spellarmor = (targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue) / 3;
 	if (spellarmor > damage)
 		damage = 1;

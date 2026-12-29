@@ -405,6 +405,7 @@ void(entity p) Chat_PlayerLeft =
 	p.whisper_wait_time = 0;
 	p.afk = FALSE;
 	p.afk_msg = "";
+	WG_PlayerLeft(p); // sv_wargames.qc
 	Stuck_PlayerLeft(p); // sv_stuck.qc
 };
 

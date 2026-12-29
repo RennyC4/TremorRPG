@@ -825,6 +825,8 @@ void() npc_use =
 		self.user.npc_vendor = 4; // Barber button (skin / hair colour, sv_appearance.qc)
 	else if (self.type == 4)
 		self.user.npc_vendor = 5; // Smithing button (sv_job_smithing.qc)
+	else if (self.type == WG_NPC)
+		self.user.npc_vendor = 6; // War Games button (sv_wargames.qc)
 
 	Quest_Event(self.user, "talk", strtolower(self.netname), 1); // quest update tracking
 	NPC_NotifyCooldowns(self, self.user);

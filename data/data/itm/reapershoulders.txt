@@ -1,0 +1,10 @@
+price=10
+name=Reaper Shoulders
+armor=23
+required_level=60
+description=^2Reaper Shoulders^7
+description=Every notch has a name. The names are gone.
+description=^5Armor Power:^7 23
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 60

@@ -75,7 +75,7 @@ string(entity p) Transport_Refusal =
 		return "You can't use Transport in combat.";
 	if (p.spar_with != world)
 		return "You can't use Transport during a spar.";
-	if (p.playtest)
+	if (p.playtest || WG_Active())
 		return "You can't use Transport here.";
 	if (p.stk_xfer_deadline || p.cluster_transferring > time)
 		return "You are already on your way.";

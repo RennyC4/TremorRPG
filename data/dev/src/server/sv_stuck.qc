@@ -164,6 +164,8 @@ void(entity p) Stk_ClearFields =
 	p.stk_arrive_fire = 0;
 	p.tpt_day = 0;
 	p.tpt_sec = 0;
+	p.wg_go = p.wg_gobots = p.wg_nobots = p.wg_wins = p.wg_games = p.wg_yaw = 0;
+	p.wg_org = '0 0 0';
 };
 
 // =========================================================
@@ -206,6 +208,16 @@ float(entity p) Stk_Save =
 	fputs(f, "ARRIVE_FIRE=", ftos(p.stk_arrive_fire), "\n");
 	fputs(f, "TP_DAY=", ftos(p.tpt_day), "\n");
 	fputs(f, "TP_SEC=", ftos(p.tpt_sec), "\n");
+	o = p.wg_org; // War Games (sv_wargames.qc)
+	fputs(f, "WG_GO=", ftos(p.wg_go), "\n");
+	fputs(f, "WG_GOBOTS=", ftos(p.wg_gobots), "\n");
+	fputs(f, "WG_NOBOTS=", ftos(p.wg_nobots), "\n");
+	fputs(f, "WG_WINS=", ftos(p.wg_wins), "\n");
+	fputs(f, "WG_GAMES=", ftos(p.wg_games), "\n");
+	fputs(f, "WG_X=", ftos(o_x), "\n");
+	fputs(f, "WG_Y=", ftos(o_y), "\n");
+	fputs(f, "WG_Z=", ftos(o_z), "\n");
+	fputs(f, "WG_YAW=", ftos(p.wg_yaw), "\n");
 	fclose(f);
 
 	// Checksum the temp file and swap it in atomically, keeping the previous copy as .bak (sv_saveload.qc)
@@ -298,6 +310,24 @@ float(entity p, string filename) Stk_ParseFile =
 			p.tpt_day = Stk_Whole(value, 9999999);
 		else if (key == "TP_SEC")
 			p.tpt_sec = Stk_Whole(value, 86399);
+		else if (key == "WG_GO")
+			p.wg_go = (stof(value) < 0) ? -1 : Stk_Whole(value, WG_MODES);
+		else if (key == "WG_GOBOTS")
+			p.wg_gobots = Stk_Whole(value, 1);
+		else if (key == "WG_NOBOTS")
+			p.wg_nobots = Stk_Whole(value, 1);
+		else if (key == "WG_WINS")
+			p.wg_wins = Stk_Whole(value, 99999);
+		else if (key == "WG_GAMES")
+			p.wg_games = Stk_Whole(value, 99999);
+		else if (key == "WG_X")
+			p.wg_org = [bound(-65536, stof(value), 65536), p.wg_org_y, p.wg_org_z];
+		else if (key == "WG_Y")
+			p.wg_org = [p.wg_org_x, bound(-65536, stof(value), 65536), p.wg_org_z];
+		else if (key == "WG_Z")
+			p.wg_org = [p.wg_org_x, p.wg_org_y, bound(-65536, stof(value), 65536)];
+		else if (key == "WG_YAW")
+			p.wg_yaw = stof(value);
 	}
 	fclose(f);
 
@@ -803,7 +833,19 @@ void(entity p) Stuck_Think =
 	if (!p.stk_loaded)
 	{
 		Stk_Load(p);
-		Stk_Arrive(p);
+		if (WG_Active())
+			WG_Arrive(p); // sv_wargames.qc
+		else if (p.wg_go < 0)
+			WG_ArriveHome(p);
+		else
+		{
+			if (p.wg_go) // set out for a battle and never got there
+			{
+				p.wg_go = 0;
+				Stk_Save(p);
+			}
+			Stk_Arrive(p);
+		}
 	}
 
 	// Sat down at a bonfire this frame?
@@ -828,7 +870,9 @@ void(entity p) Stuck_Think =
 		{
 			entity spot;
 			p.stk_xfer_deadline = 0;
-			if (p.stk_arrive_respawn)
+			if (p.wg_go)
+				WG_TransferFailed(p);
+			else if (p.stk_arrive_respawn)
 			{
 				p.stk_arrive = "";
 				p.stk_arrive_respawn = FALSE;
@@ -901,6 +945,12 @@ void(entity p) Stuck_Command =
 	if (!p.stk_loaded)
 		Stk_Load(p);
 
+	if (WG_Active())
+	{
+		if (p.health > 0 && !p.wg_carry)
+			WG_PlaceAtStart(p, FALSE);
+		return;
+	}
 	if (p.health <= 0 || p.deadflag != DEAD_NO)
 	{
 		Social_Notify(p, "^1You can't use /stuck while dead.");

@@ -1,0 +1,9 @@
+// The Herald of the War Games, Elderfen (2026-12-29). "type" 5: his window is client/cl_wargames.qc
+{
+classname "set_npc"
+model "models/folk_m2.glb"
+netname "Oswin"
+type "5"
+origin "-1800 -2180 100"
+angles "0 200 0"
+}

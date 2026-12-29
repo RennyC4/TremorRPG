@@ -594,7 +594,7 @@ void(entity p) Renown_Do =
     {
         string mdl = world.model;
         float len = strlen(mdl);
-        if (!(len >= 3 && substring(mdl, len - 3, 3) == "hmp"))
+        if (!Map_IsWorld())
         {
             sprint(p, PRINT_HIGH, "You can only Renown in the overworld\n");
             return;

@@ -1,0 +1,19 @@
+id=wargames_first
+name=A Name on the List
+
+description=Oswin has a list of everybody who ever fought in the War Games, and an empty line at the bottom of it. Fight one battle to its end, in the Ring or in the valley, and he writes your name there.
+
+giver=Oswin
+turnin=Oswin
+
+zone=elderfen
+
+objective=wargames,battle,1,Fight a battle of the War Games
+
+repeatable=0
+level=10
+
+reward_exp=800
+reward_gold=400
+reward_item=
+reward_item_count=0

@@ -262,7 +262,10 @@ void() DoAttack_ShieldBash =
 			// works against a geared opponent. Floored at 1.
 			float bashdmg = self.blockvalue + Skill_DamageBonus(self.skill_unarmed);
 			float basharmor = trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue;
-			bashdmg -= basharmor / 2;
+			if (WG_Both(self, trace_ent))
+				bashdmg = WG_Armor(trace_ent, bashdmg * WG_Scale(self, trace_ent) * 0.6);
+			else
+				bashdmg -= basharmor / 2;
 			if (bashdmg < 1)
 				bashdmg = 1;
 			DoDamage(trace_ent, self, bashdmg, FALSE);
@@ -708,6 +711,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 
         self.incombat = targ.incombat = TRUE;
         self.incombat_finished = targ.incombat_finished = time + 30;
+        damage *= WG_Scale(self, targ);
     }
 
     if (airmelee)
@@ -897,6 +901,10 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 	}
 
 	float whip_least = Whip_Least(damage);
+	if (WG_Both(self, targ)) // War Games: armor takes a share (sv_wargames.qc)
+		damage = WG_Armor(targ, damage + bs_damage * WG_Scale(self, targ));
+	else
+	{
     damage -= targ.armorvalue;
     damage -= targ.helmetvalue;
     damage -= targ.greavesvalue;
@@ -909,6 +917,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     damage -= targ.necklacevalue;
     damage = max(damage, whip_least);
     damage += bs_damage;
+	}
     damage = ceil(damage);
     if (damage < 1)
         damage = 1;
@@ -1115,6 +1124,7 @@ void() arrow_touch =
 
 			self.owner.incombat = other.incombat = TRUE;
 			self.owner.incombat_finished = other.incombat_finished = time + 30;
+			damage *= WG_Scale(self.owner, other);
 		}
 
 		// --- Parry Detection --- (must face the shooter and be blocking;
@@ -1202,6 +1212,10 @@ void() arrow_touch =
 		// melee/cleave — ceiling each piece separately over-counts the rounding.
 		if (!parry)
 		{
+			if (WG_Both(self.owner, other))
+				damage = WG_Armor(other, damage);
+			else
+			{
 			damage -= other.armorvalue;
 			damage -= other.helmetvalue;
 			damage -= other.greavesvalue;
@@ -1212,6 +1226,7 @@ void() arrow_touch =
 			damage -= other.ring1value; // rings and necklace (2026-12-08)
 			damage -= other.ring2value;
 			damage -= other.necklacevalue;
+			}
 
 			// No fall-through block reduction: if the block branch above
 			// did not run (staggered / low stamina), the shield gives
@@ -1583,7 +1598,9 @@ void(entity targ, entity attacker) DoDeath =
     }
 
     // PVP KILL
-    if (targ.classname == "player" && attacker.classname == "player")
+    if (WG_Active() && targ.classname == "player")
+        WG_Killed(targ, attacker); // the War Games keep their own count, and nobody loses gold there
+    else if (targ.classname == "player" && attacker.classname == "player")
     {
         attacker.reaper_marks += targ.level;
 
@@ -1667,6 +1684,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	float spar_defeat = FALSE;
 	if (targ.classname == "player" && attacker.classname == "player")
 	{
+		damage = max(1, damage * WG_Resolve(targ)); // the Herald's gear (sv_wargames.qc)
+		attacker.wg_hurt += damage;
 		if (Spar_CanFight(attacker, targ))
 		{
 			if (targ.health - damage <= 0)
@@ -1980,7 +1999,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         targ.last_hit_attackid = attacker.attack_id;
 
         // Damage calculation
-        float dmg = damage;
+        float dmg = damage * WG_Scale(attacker, targ);
         if (diminish)
         {
             // Jump cleave falloff ignores VERTICAL separation and floors at
@@ -2161,6 +2180,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         // Final damage application
         // -------------------------------
 		float whip_least = Whip_Least(dmg);
+		if (WG_Both(attacker, targ))
+			dmg = WG_Armor(targ, dmg + bs_damage * WG_Scale(attacker, targ));
+		else
+		{
         dmg -= targ.armorvalue;
         dmg -= targ.helmetvalue;
         dmg -= targ.greavesvalue;
@@ -2173,6 +2196,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         dmg -= targ.necklacevalue;
         dmg = max(dmg, whip_least);
         dmg += bs_damage; // backstab is bonus damage, added after armor (same as direct melee)
+		}
 		dmg = (ceil(dmg)); // round
         if (dmg < 1)
             dmg = 1;

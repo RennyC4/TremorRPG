@@ -205,6 +205,7 @@ void() LoadArea_Elderfen =
 	LoadEntityFile("area_ents/elderfen/dusk.ent", 7); // the Duskmarch, all of it (made by dev/tools/dusk/place.py)
 	LoadEntityFile("area_ents/elderfen/herbs.ent", 8); // herbs and alchemy tables (made by dev/tools/herbs/place.py)
 	LoadEntityFile("area_ents/elderfen/stable.ent", 9); // Harlan's stable
+	LoadEntityFile("area_ents/elderfen/wargames.ent", 10); // Oswin, Herald of the War Games
 };
 
 // Dungeons are self-contained Quake maps: all their entities live inside the

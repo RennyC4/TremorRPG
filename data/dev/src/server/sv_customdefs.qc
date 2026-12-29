@@ -543,6 +543,36 @@ void(entity p) Chat_Think; // sv_chat.qc: every frame, from Social_Think
 float(string from, string cmd, string info) Chat_ClusterEvent; // sv_chat.qc: TRUE = it was a chat event
 float(entity p, float ctype) Chat_TypeFrom; // sv_chat.qc
 void(entity p) Chat_PlayerLeft; // sv_chat.qc: from Social_PlayerLeft
+// War Games (sv_wargames.qc)
+void() WG_Init;
+void() WG_Frame;
+void(entity p) WG_PlayerFrame;
+void(entity p) WG_PlayerLeft;
+void(entity p) WG_Arrive;
+void(entity p) WG_ArriveHome;
+void(entity p) WG_TransferFailed;
+void(entity p) WG_Died;
+void(entity targ, entity attacker) WG_Killed;
+void(entity p, float at_once) WG_PlaceAtStart;
+void(string info) WG_NodeNews;
+void() WG_BotThink;
+float(entity a, entity b) WG_Allies;
+float(entity a, entity b) WG_Both;
+float(entity attacker, entity targ) WG_Scale;
+float(entity targ, float damage) WG_Armor;
+float(entity targ) WG_Resolve;
+.float wg_isbot;
+.float wg_team;
+.float wg_carry;
+.float wg_hurt;
+.float wg_in;
+.float wg_go; // chr/<name>.stk, with the ones below
+.float wg_gobots;
+.float wg_nobots;
+.float wg_wins;
+.float wg_games;
+.vector wg_org;
+.float wg_yaw;
 float(entity a, entity b) Party_SameParty; // sv_social.qc: both in the same party (friendly fire / sharing)
 void(entity to, float ctype, string cname, string ctext, entity speaker) Chat_Send; // sv_chat.qc: one chat line for one player
 // Dungeon bosses and gates (sv_dungeon.qc)

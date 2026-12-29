@@ -19,6 +19,7 @@ sh_giants.qc
 sh_dracula.qc
 sh_dusk.qc
 sh_vampire.qc
+sh_wargames.qc
 
 client/csaddon/csfixups.qc
 client/csaddon/ca_ui.qc
@@ -45,6 +46,7 @@ client/cl_hud_quest.qc
 client/cl_hotbar.qc
 client/cl_auras.qc
 client/cl_transport.qc
+client/cl_wargames.qc
 client/cl_social.qc
 client/cl_guildbank.qc
 client/cl_appearance.qc

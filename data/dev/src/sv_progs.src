@@ -14,6 +14,7 @@ sh_giants.qc
 sh_dracula.qc
 sh_dusk.qc
 sh_vampire.qc
+sh_wargames.qc
 server/sv_customdefs.qc
 server/sv_spindown.qc
 sh_physics.qc
@@ -65,3 +66,5 @@ server/sv_mount.qc
 server/sv_placed.qc
 server/sv_areaedit.qc
 server/sv_playtest.qc
+server/sv_wargames.qc
+server/sv_wgbots.qc

@@ -201,6 +201,8 @@ void() Chat_Receive =
 #define CHAT_TRANSFER_FILE "chatlog"
 #define CHAT_TRANSFER_HEAD "TREMORCHAT1"
 
+float(string cmd) WG_Command; // cl_wargames.qc
+
 void() Chat_TransferWipe =
 {
 	float f = fopen(CHAT_TRANSFER_FILE, FILE_WRITE);
@@ -547,6 +549,7 @@ void() ChatInput_Help =
 	Chat_System("/afk [message] away from keyboard: marks your name and answers whispers. /afk again or moving ends it");
 	Chat_System("/played total and session play time");
 	Chat_System("/stuck free yourself if you can't move (once every 30 minutes, not in combat)");
+	Chat_System("/wargames Deathmatch and Capture the Flag, from anywhere in the open land. /leavebattle to get out of one");
 	Chat_System("/kick <name> [reason], /ban <name> [reason], /unban <name> (admins only)");
 	Chat_System(strcat("Emotes: ", emotes));
 };
@@ -754,6 +757,11 @@ void() ChatInput_Submit =
 
 	// /stuck: ask the server to free us. Sent as a plain say line like /played (the server intercepts it
 	// before any channel dispatch), so it doesn't change the sticky channel. Arguments ignored.
+	if (WG_Command(lcmd)) // cl_wargames.qc
+	{
+		ChatInput_Close();
+		return;
+	}
 	if (lcmd == "/stuck")
 	{
 		sendevent("Chat", "fs", CHATTYPE_SAY, "/stuck");

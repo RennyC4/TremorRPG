@@ -3,6 +3,11 @@
 #pragma warning disable Q302
 #pragma warning disable F302
 
+// The open world, not just any terrain: the battlefields of the War Games are .hmp maps too (2026-12-29)
+float() Map_IsWorld = { return (substring(world.model, -9, 9) == "world.hmp"); };
+
+#define PASSWORD_MIN 6 // a new password (Change Password on the character screen)
+#define PASSWORD_MAX 31
 #define CHARNAME_MAX 12 // max characters in a character name (shared by client text field and server check)
 #define USEDISTANCE 72 // Use button distance, used for flavour text and actual distance to trigger NPC
 #define CHEST_USE_RANGE 110 // treasure chests only: origin-to-origin F range (prompt + server fallback, 2026-12-17). The generic 72u eye trace sails over the 32u-tall chest at level aim, so chests get a wider, pitch-free check; NPCs/bonfires unchanged.

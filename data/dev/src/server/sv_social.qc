@@ -1623,7 +1623,7 @@ float() Marriage_IsOverworld =
 
 	mdl = world.model;
 	len = strlen(mdl);
-	return (len >= 3 && substring(mdl, len - 3, 3) == "hmp");
+	return Map_IsWorld();
 };
 
 // Load a spouse's .chr the way login does (sv_saveload.qc): the live file when it is complete
@@ -3379,6 +3379,8 @@ float(entity a, entity b) Party_SameParty =
 		return FALSE;
 	if (a.classname != "player" || b.classname != "player")
 		return FALSE;
+	if (WG_Active()) // on a battlefield only the team counts (sv_wargames.qc)
+		return WG_Allies(a, b);
 	if (a.party_id == "" || b.party_id == "")
 		return FALSE;
 	return (a.party_id == b.party_id);
@@ -5582,6 +5584,13 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 	// Whispers and guild / officer chat (sv_chat.qc)
 	if (Chat_ClusterEvent(from, cmd, info))
 		return;
+
+	// How a battle of the War Games stands (sv_wargames.qc)
+	if (cmd == "tr_wg")
+	{
+		WG_NodeNews(info);
+		return;
+	}
 
 	// Party registry / frames / chat (above)
 	if (Party_ClusterEvent(from, cmd, info))

@@ -1403,7 +1403,7 @@ void() Player_Screen =
 			// in the non-login branch, so the login screen never draws it.
 			if (autocvar_tremor_minimap != "off" && autocvar_tremor_minimap != "")
 			{
-				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
+				if (Map_IsWorld()) // mini-map only on over world
 				{
 					// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
 					// (menu_mm_* names: this function already declares mm_scale / mm_half /
@@ -1486,6 +1486,11 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_SmithingScreen(); // cl_smithing.qc
 		}
+		if (player_menu == MENU_WARGAMES)
+		{
+			Draw_EventLog();
+			User_WarGamesScreen(); // cl_wargames.qc
+		}
 		if (player_menu == MENU_TRANSPORT)
 		{
 			Draw_EventLog();
@@ -1554,7 +1559,7 @@ void() Player_Screen =
 			Draw_PlayerAlerts();
 			if (autocvar_tremor_minimap != "off" && autocvar_tremor_minimap != "")
 			{
-				if (substring(world.model, -3, 3) == "hmp") // mini-map only on over world
+				if (Map_IsWorld()) // mini-map only on over world
 				{
 					// centred on the compass (same anchor as Compass_Draw) and scaled with the UI like it
 					float mm_scale = UI_Scale();

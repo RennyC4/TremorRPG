@@ -309,6 +309,31 @@ void() CSQC_Precache =
 	precache_model("models/helmet_nightsteel_f.glb");
 	precache_model("models/helmet_bloodforged.glb");
 	precache_model("models/helmet_bloodforged_f.glb");
+	// the Herald's gear, War Games (dev/tools/tiers/make_wargames.py)
+	precache_model("models/armor_pitborn.glb");
+	precache_model("models/armor_pitborn_f.glb");
+	precache_model("models/greaves_pitborn.glb");
+	precache_model("models/greaves_pitborn_f.glb");
+	precache_model("models/boots_pitborn.glb");
+	precache_model("models/boots_pitborn_f.glb");
+	precache_model("models/shoulders_pitborn.glb");
+	precache_model("models/shoulders_pitborn_f.glb");
+	precache_model("models/gloves_pitborn.glb");
+	precache_model("models/gloves_pitborn_f.glb");
+	precache_model("models/helmet_pitborn.glb");
+	precache_model("models/helmet_pitborn_f.glb");
+	precache_model("models/armor_reaper.glb");
+	precache_model("models/armor_reaper_f.glb");
+	precache_model("models/greaves_reaper.glb");
+	precache_model("models/greaves_reaper_f.glb");
+	precache_model("models/boots_reaper.glb");
+	precache_model("models/boots_reaper_f.glb");
+	precache_model("models/shoulders_reaper.glb");
+	precache_model("models/shoulders_reaper_f.glb");
+	precache_model("models/gloves_reaper.glb");
+	precache_model("models/gloves_reaper_f.glb");
+	precache_model("models/helmet_reaper.glb");
+	precache_model("models/helmet_reaper_f.glb");
 	precache_model("models/maul0.glb");
 	precache_model("models/maul_iron.glb");
 	precache_model("models/maul_steel.glb");
@@ -654,6 +679,11 @@ noref void() CSQC_WorldLoaded =
 	Dusk_Init(); // the Duskmarch: night, mist, sounds (cl_dusk.qc)
 	Storm_Init(); // thunderstorm level, lightning bolts and thunder (cl_storm.qc)
 	DayNight_Init(); // smooth day / night from the server's clock (cl_daynight.qc)
+	WG_FindMode(); // a battlefield of the War Games? (sh_wargames.qc)
+	registercvar("tremor_field", "0");
+	if (cvar("tremor_field") != WG_Active()) // its own ground pictures (scripts/tremor_terrain.shader); loads the shaders again
+		cvar_set("tremor_field", WG_Active() ? "1" : "0");
+	wgs_time = wg_ready_mode = 0;
 	Vamp_Init(); // Blood Fever, Nightborn (cl_vampire.qc)
 	SkyOrb_Init(); // sun and moon in the sky, following the clock (cl_sky.qc)
 	Birds_Init(); // birds in the overworld sky, client only (cl_birds.qc)
@@ -948,11 +978,13 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 
 	// Insert your own sui code here, make sure to uncomment sui_input_event as well
 	sui_begin(g_width, g_height);
-	if (showscores)
+	if (showscores && !WG_Active())
 	{
 		Hud_Scoreboard([0, 0, 0], virtsize);
 	}
 	Player_Screen(); // HUD, day/night rendering, etc
+	if (getstatf(STAT_LOGGEDIN))
+		WG_Hud(); // War Games: ready box, score, table (cl_wargames.qc)
 
 	sui_menu_nav();
 	sui_end();
@@ -1527,6 +1559,8 @@ void() CSQC_Parse_Event =
 
 	if (event == CSQC_AURAS)
 		Auras_Read();
+	if (event == CSQC_WARGAMES)
+		WG_Read(); // cl_wargames.qc
 	if (event == CSQC_TRANSPORT)
 		Transport_Read(); // cl_transport.qc
 	if (event == CSQC_VAMPIRE)
@@ -2218,7 +2252,13 @@ void(float flIsNew) CSQC_Ent_Update =
             if (vital & PV_MAXMANA) self.max_mana = readshort();
         }
         if (deltaFlags & ESF_LEVEL) self.level = readbyte();
-        if (deltaFlags & ESF_PVP) self.pvp = readbyte();
+        if (deltaFlags & ESF_PVP)
+        {
+            float pvpbyte = readbyte(); // Player_PvpByte (sv_player.qc)
+            self.pvp = pvpbyte & 3;
+            self.wg_team = floor(pvpbyte / 4) & 3;
+            self.wg_carry = floor(pvpbyte / 16) & 3;
+        }
         // EQUIPMENT: a mask first, then only the changed slots (sv_player.qc, 2026-12-08).
         // Slots not in the mask keep the value from the last update.
         if (deltaFlags & ESF_EQUIPMENT)

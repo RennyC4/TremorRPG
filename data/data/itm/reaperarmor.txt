@@ -1,0 +1,10 @@
+price=10
+name=Reaper Armor
+armor=30
+required_level=60
+description=^2Reaper Armor^7
+description=It is cold on the inside, however long you wear it.
+description=^5Armor Power:^7 30
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 60

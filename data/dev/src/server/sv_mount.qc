@@ -58,6 +58,8 @@ string(entity p) Mount_Refusal =
 		return "Stand up first.";
 	if (p.waterlevel > 1)
 		return "Your horse won't come into deep water.";
+	if (WG_Active())
+		return "No horses on the battlefield.";
 	if (p.climbing || p.levitate_finished > time || !((p.flags & FL_ONGROUND) || p.pm_sliding))
 		return "You need firm ground under your feet.";
 	if (!Mount_Room(p))

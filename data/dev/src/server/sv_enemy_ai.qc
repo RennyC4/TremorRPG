@@ -35,7 +35,7 @@ float() Monster_InDungeon =
 	{
 		if (!world.model)
 			return TRUE; // same answer the substring test gave for ""
-		monster_in_dungeon = (substring(world.model, -3, 3) != "hmp");
+		monster_in_dungeon = (!Map_IsWorld());
 	}
 	return monster_in_dungeon;
 };

@@ -1,0 +1,10 @@
+price=10
+name=Reaper Gloves
+armor=7
+required_level=60
+description=^2Reaper Gloves^7
+description=A light touch, and a last one.
+description=^5Armor Power:^7 7
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 60

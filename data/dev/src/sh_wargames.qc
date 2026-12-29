@@ -1,0 +1,95 @@
+//
+// War Games (2026-12-29): the numbers the server (server/sv_wargames.qc) and the client (client/cl_wargames.qc) share.
+// Two battlefields, each a terrain map of its own (dev/tools/terrain/wargames.py). A battle runs on its own server node, which closes when it is over.
+//
+
+#define WG_DM 0          // Deathmatch, the Ashen Ring: everybody against everybody
+#define WG_CTF 1         // Capture the Flag, Bannerfell: Crimson against Azure
+#define WG_MODES 2
+#define WG_LEVEL 10      // from this level on
+
+var struct
+{
+	string name;
+	string place;
+	string map;          // the node's name: always with .hmp, see Stk_NormMap
+	float fighters;      // on the field, bots included
+	float goal;          // kills / captures that end it
+	float seconds;
+	float hour;          // time of day there, always the same
+	string rules;
+	vector middle;       // of the field, on its map
+} WG_Table[WG_MODES] =
+{
+	{"Deathmatch", "The Ashen Ring", "wg_ring.hmp", 8, 15, 480, 17.3, "Everyone for themselves. First to 15 kills.", '-8192 -49152 0'},
+	{"Capture the Flag", "Bannerfell", "wg_banners.hmp", 10, 3, 720, 10.5, "Five against five. Bring their flag to yours, three times.", '8192 -49152 0'}
+};
+
+// This map's battle, -1 = no battlefield
+var float wg_mode = -1;
+float() WG_Active = { return wg_mode >= 0; };
+void() WG_FindMode =
+{
+	float i;
+	string m = world.model;
+	wg_mode = -1;
+	for (i = 0; i < WG_MODES; i++)
+		if (substring(m, -strlen(WG_Table[i].map), strlen(WG_Table[i].map)) == WG_Table[i].map)
+			wg_mode = i;
+};
+
+#define WG_CRIMSON 1
+#define WG_AZURE 2
+string(float t) WG_TeamName = { return (t == WG_CRIMSON) ? "Crimson" : "Azure"; };
+string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; };
+
+// Phases
+#define WGP_WAIT 0       // the first ones are here, nobody can be hurt yet
+#define WGP_FIGHT 1
+#define WGP_OVER 2       // the table stands, then everybody goes home
+
+// CSQC_WARGAMES (76): byte what, then
+#define CSQC_WARGAMES 76
+#define WGM_WINDOW 0     // the window's numbers: see WG_SendWindow
+#define WGM_SCORE 1      // the line at the top: see WG_SendScore
+#define WGM_BOARD 2      // everybody on the field: byte count, per fighter: byte flags (1 bot, 2 you, 4.. team), short kills, short deaths, byte captures, string name
+#define WGM_READY 3      // byte mode + 1 (0 = gone), byte seconds: your battle is ready
+
+// CSEv_WG_ff(what, number)
+#define WGO_OPEN 0
+#define WGO_QUEUE 1      // mode
+#define WGO_LEAVE 2      // the queue
+#define WGO_BOTS 3       // 1 = fight against bots too
+#define WGO_ENTER 4
+#define WGO_DECLINE 5
+#define WGO_QUIT 6       // out of a running battle
+#define WGO_BUY 7        // index into WG_Shop
+
+#define MENU_WARGAMES 24
+#define WG_NPC 5         // set_npc "type" of the Herald
+
+// What a battle pays, in Reaper Marks. Only for those who did something; joining late pays by the time spent there.
+#define WG_PAY_FIGHT 25
+#define WG_PAY_WIN 35    // Deathmatch: the first place, half of it for second and third
+#define WG_PAY_KILL 4
+#define WG_PAY_BOTKILL 1
+#define WG_PAY_CAPTURE 12
+#define WG_PAY_RETURN 3
+
+// The Herald's gear. Good armor for its level, and every piece softens blows from other players
+#define WG_RESOLVE 2     // percent less damage from players, a piece
+var struct
+{
+	string item;
+	float marks;
+} WG_Shop[] =
+{
+	{"Pitborn Helmet", 180}, {"Pitborn Shoulders", 180}, {"Pitborn Armor", 260}, {"Pitborn Gloves", 90}, {"Pitborn Greaves", 180}, {"Pitborn Boots", 120},
+	{"Reaper Helmet", 540}, {"Reaper Shoulders", 540}, {"Reaper Armor", 780}, {"Reaper Gloves", 270}, {"Reaper Greaves", 540}, {"Reaper Boots", 360}
+};
+#define WG_SHOPS 12
+
+float(string item) WG_IsGear =
+{
+	return (substring(item, 0, 8) == "Pitborn " || substring(item, 0, 7) == "Reaper ");
+};

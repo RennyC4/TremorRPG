@@ -1,0 +1,10 @@
+price=10
+name=Pitborn Gloves
+armor=3
+required_level=25
+description=^2Pitborn Gloves^7
+description=Good for one more round.
+description=^5Armor Power:^7 3
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 25

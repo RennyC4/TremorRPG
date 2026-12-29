@@ -1,0 +1,182 @@
+"""The two battlefields of the War Games (2026-12-29): maps/wg_ring.hmp (Deathmatch, the Ashen Ring) and maps/wg_banners.hmp (Capture the Flag,
+Bannerfell). Writes data/wargames.pk3 (the maps) and textures/tremor_field_height.png, tremor_field_mask.png (heights and grass for the shaders).
+python wargames.py            needs numpy, scipy, opencv-python, Pillow
+
+Both are worlds of their own, with nothing in world.hmp and nothing in its pictures: the shaders read tremor_field_* instead of tremor_grass_* while the cvar
+tremor_field is 1 (client/cl_wargames.qc). One pair of pictures holds every battlefield: FO is the corner of their common sheet, FN its size in height texels
+(64 units each). It must match FIELD in glsl/terrain.glsl, tremor_grass.glsl and tremor_water.glsl. There is room for more: x -16384..16384, y -57344..-40960.
+Rules: server/sv_wargames.qc. Where the middles are: "middle" in WG_Table, sh_wargames.qc."""
+import os, sys, struct, zipfile, tempfile, shutil, subprocess, numpy as np, cv2
+from scipy.ndimage import gaussian_filter as gf
+HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.normpath(os.path.join(HERE, '../../..')); sys.path.insert(0, os.path.join(HERE, '../grass')); import grass_bake as gb
+S = 64; FO = (-16384, -57344); FN = (512, 256)
+smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+def noise(shape, scale, seed, octv=4):
+    r = np.random.default_rng(seed); o = 0; w = 0
+    for k in range(octv):
+        s = scale / 2 ** k / S; n = r.standard_normal((int(shape[0] / s) + 6, int(shape[1] / s) + 6)).astype(np.float32); a = .5 ** k
+        yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32); o = o + a * cv2.remap(n, xx / s + 2, yy / s + 2, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT); w += a
+    return o / w
+class Arena:
+    def __init__(s, name, title, cx, cy, nx, ny, sym):
+        s.name, s.title, s.c, s.n, s.sym = name, title, (cx, cy), (nx, ny), sym; s.props = []; s.ents = []; s.pads = []
+        s.x = np.arange(nx * 16 + 1) * S - nx * 512.; s.y = np.arange(ny * 16 + 1) * S - ny * 512.; s.X, s.Y = np.meshgrid(s.x, s.y)
+    def prop(s, model, x, y, yaw=0, pad=0, sink=0, twin=None):
+        """pad: radius of level ground under it"""
+        for q in ((0, 1) if (s.sym if twin is None else twin) else (0,)):
+            m = -1 if q else 1; s.props.append((model, x * m, y * m, (yaw + 180 * q) % 360, sink))
+            if pad: s.pads.append((x * m, y * m, pad))
+    def level(s):
+        for x, y, r in s.pads:
+            d = np.hypot(s.X - x, s.Y - y); z = s.h[d < r * .7].mean(); w = 1 - smooth(r, r + 330, d); s.h = s.h * (1 - w) + z * w
+        s.h = s.h.astype(np.float32)
+    def z(s, x, y):
+        i, j = (x - s.x[0]) / S, (y - s.y[0]) / S; a, b = int(i), int(j); u, v = i - a, j - b; h = s.h; return float((h[b, a] * (1 - u) + h[b, a + 1] * u) * (1 - v) + (h[b + 1, a] * (1 - u) + h[b + 1, a + 1] * u) * v)
+    def ent(s, cls, x, y, z=0, yaw=0, **k): s.ents.append((cls, x, y, s.z(x, y) + z, yaw, k))
+    def scatter(s, seed, n, ok, gap=170):
+        r = np.random.default_rng(seed); P = []
+        for _ in range(n * 60):
+            if len(P) >= n: break
+            x, y = r.uniform(s.x[4], s.x[-5]), r.uniform(s.y[4], s.y[-5])
+            if not ok(x, y) or any(np.hypot(x - a, y - b) < gap for a, b, *_ in P) or any(np.hypot(x - a, y - b) < s.foot(m) for m, a, b, *_ in s.props if m.startswith('bsps')): continue
+            P.append((x, y, r.uniform(0, 360), r.random()))
+            if s.sym: P.append((-x, -y, P[-1][2] + 180, P[-1][3]))
+        return P
+    def foot(s, m):
+        b = s.bsp(m); return max(abs(b.mins[0]), abs(b.mins[1]), b.maxs[0], b.maxs[1]) * 1.02 + 40
+    _b = {}
+    def bsp(s, m):
+        if m not in s._b: s._b[m] = gb.BSP29(open(os.path.join(DATA, m), 'rb').read())
+        return s._b[m]
+    def solid(s, P):
+        """which of the points lie inside a building or a rock"""
+        o = np.zeros(len(P), bool)
+        for m, x, y, yaw, sink in s.props:
+            if not m.startswith('bsps'): continue
+            b = s.bsp(m); a = np.radians(0 if 'rocks1' in m else yaw); d = P - np.array([x, y, s.z(x, y) - sink]); l = np.stack([d[:, 0] * np.cos(a) + d[:, 1] * np.sin(a), -d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a), d[:, 2]], 1)
+            i = ((l >= np.array(b.mins)) & (l <= np.array(b.maxs))).all(1)
+            if i.any(): o[i] |= np.asarray(b.contents(l[i])) == -2
+        return o
+    def free(s, x, y, r=22, h=(24, 60, 84)):
+        z = s.z(x, y); a = np.arange(8) * np.pi / 4; return not s.solid(np.array([(x + q * r * np.cos(t), y + q * r * np.sin(t), z + k) for t in a for q in (0, 1) for k in h])).any()
+    def nodes(s, inside, step=224):
+        """where fighters without a player find their way: points one can stand on"""
+        n = 0; hx = np.arange(0, s.x[-1], step); gx = np.r_[-hx[:0:-1], hx]; hy = np.arange(0, s.y[-1], step); gy = np.r_[-hy[:0:-1], hy]
+        for y in gy:
+            for x in gx:
+                if not inside(x, y): continue
+                for dx, dy in ((0, 0), (60, 0), (-60, 0), (0, 60), (0, -60)):
+                    if s.free(x + dx, y + dy, 34) and all(np.hypot(x + dx - e[1], y + dy - e[2]) > 60 for e in s.ents if e[0] == 'misc_deadtree'): s.ent('info_wgnode', x + dx, y + dy, 24); n += 1; break
+        return n
+    def paint(s, W):
+        """W(mx, my, height, slope, fine noise): layers in order {name: weight}"""
+        n, m = s.n; u = np.array([(q + k / 63) * 16 for q in range(n) for k in range(64)], np.float32); v = np.array([(q + k / 63) * 16 for q in range(m) for k in range(64)], np.float32); mx, my = np.meshgrid(u, v)
+        F = lambda A, i=cv2.INTER_LINEAR: cv2.remap(np.asarray(A, np.float32), mx, my, i, borderMode=cv2.BORDER_REPLICATE); r = np.random.default_rng(77); base = gf(r.standard_normal((512, 512)).astype(np.float32), 1., mode='wrap'); base /= base.std()
+        fine = lambda sc, k: cv2.remap(np.roll(base, (k * 37, k * 91), (0, 1)), ((mx * S / sc + k * 13.7) % 511).astype(np.float32), ((my * S / sc + k * 5.3) % 511).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+        f = (fine(150, 1), fine(48, 2), fine(420, 3)); gy, gx = np.gradient(s.h, S); w = {}
+        for name, a in W(F(s.X), F(s.Y), F(s.h), F(np.hypot(gx, gy)), f):
+            a = np.clip(a, 0, 1)
+            for k in w: w[k] = w[k] * (1 - a)
+            w[name] = w.get(name, 0) + a
+        ao = 0
+        for s_, a in ((2, .10), (6, .14), (16, .13)): ao = ao + a * np.tanh((s.h - gf(s.h, s_)) / (s_ * 42))
+        L = np.clip(F(np.clip(.82 + ao * 1.15, .52, .96), cv2.INTER_CUBIC) + f[1] * .012, .42, 1); nm = list(w); A = np.stack([w[k] * np.ones_like(L) for k in nm]); s.sec = {}
+        for j in range(m):
+            for i in range(n):
+                b = (slice(j * 64, j * 64 + 64), slice(i * 64, i * 64 + 64)); t = A[(slice(None),) + b]; sc = t.mean((1, 2)) + .35 * t.max((1, 2)) * (t.max((1, 2)) > .35); top = [q for q in np.argsort(-sc)[:4] if t[q].max() > .03]; W4 = t[top]; W4 = W4 / np.maximum(W4.sum(0), 1e-3)
+                while len(top) < 4: top.append(None); W4 = np.concatenate([W4, np.zeros((1, 64, 64))])
+                z = np.rint(W4 * 255).astype(int)[[1, 2, 3, 0]]; tex = [nm[top[q]] if top[q] is not None else '' for q in (1, 2, 3, 0)]; z[2] = np.minimum(z[2], 255 - z[0] - z[1]).clip(0); mix = np.stack([z[2], z[1], z[0], np.rint(L[b] * 255).astype(int)], -1).clip(0, 255).astype(np.uint8); ht = s.h[j * 16:j * 16 + 17, i * 16:i * 16 + 17]
+                o = struct.pack('<I', 1) + b''.join(q.encode().ljust(32, b'\0') for q in tex) + mix.tobytes() + ht.astype('<f4').tobytes() + struct.pack('<HHfffiiiii', 0, 0, 4., float(ht.min()), float(ht.max()), 0, 0, 0, 0, 0); assert len(o) == 17708; s.sec[(s.c[0] // 1024 - n // 2 + i, s.c[1] // 1024 - m // 2 + j)] = o
+    def files(s):
+        F = {}
+        for bx, by in sorted({(k[0] // 16, k[1] // 16) for k in s.sec}):
+            off = [0] * 256; body = b''
+            for k in sorted(s.sec, key=lambda k: (k[1], k[0])):
+                if (k[0] // 16, k[1] // 16) == (bx, by): off[k[0] % 16 + k[1] % 16 * 16] = 1032 + len(body); body += s.sec[k]
+            F['maps/%s/block_%02x_%02x.hms' % (s.name, bx & 255, by & 255)] = b'HMMS' + struct.pack('<I', 1 | 0x80000000) + struct.pack('<256I', *off) + body
+        a, b = min(k[0] for k in s.sec), min(k[1] for k in s.sec)
+        t = f'''{{
+classname "worldspawn"
+message "{s.title}"
+_sky "skyworld"
+_skyrotate 1
+_skyaxis "0 0 1"
+_skyautorotate 1
+_fog 0.02
+_maxdrawdist 0
+_culldistance 16384
+_drawdist 16384
+_segmentsize 1024
+_minxsegment {a}
+_minysegment {b}
+_maxxsegment {a + s.n[0]}
+_maxysegment {b + s.n[1]}
+_seed "4"
+_exterior solid
+_defaultgroundtexture "cliff"
+_defaultgroundheight "0"
+_defaultwatertexture "water"
+_defaultwaterheight "4"
+_wateralpha "0.6"
+}}
+'''
+        E = [('set_prop' if m.startswith('bsps') else 'misc_model', x, y, s.z(x, y) - sink, yaw, dict(model=m)) for m, x, y, yaw, sink in s.props] + s.ents
+        for c, x, y, z, yaw, k in E: t += '{\nclassname "%s"\norigin "%.0f %.0f %.0f"\nangles "0 %.0f 0"\n%s}\n' % (c, x + s.c[0], y + s.c[1], z, yaw % 360, ''.join('%s "%s"\n' % q for q in k.items()))
+        F['maps/%s.hmp' % s.name] = t.encode(); return F
+def ring():
+    s = Arena('wg_ring', 'The Ashen Ring', -8192, -49152, 8, 8, False); r = np.hypot(s.X, s.Y); a = np.arctan2(s.Y, s.X)
+    edge = 1760 + 90 * np.sin(a * 3 + 1) + 60 * np.sin(a * 5 + 2); n1, n2 = noise(s.X.shape, 900, 3), noise(s.X.shape, 1500, 4)
+    s.h = 130 + 26 * n1 + 52 * (1 - smooth(430, 760, r)) + 46 * np.exp(-((r - 1080) / 170) ** 2) * smooth(-.3, .5, np.sin(a * 4 + .7)) + smooth(edge, edge + 820, r) * (900 + 330 * n2) + 260 * smooth(2500, 3900, r)
+    P = s.prop; P('bsps/stonering.bsp', 0, 0, 20, 470); P('bsps/sr_ruins.bsp', -980, 640, 30, 600); P('bsps/barrow.bsp', 1010, -560, 150, 520); P('bsps/obelisk.bsp', 820, 900, 0, 500); P('bsps/basalt1.bsp', -640, -1060, 40, 360); P('bsps/basalt1.bsp', 260, -1330, 200, 340); P('bsps/stones1.bsp', 60, 1330, 0, 190); P('bsps/crag_sand.bsp', -1450, -300, 80, 0, 10); P('bsps/crag_sand.bsp', 1560, 260, 250, 0, 10); s.level()
+    for x, y in ((-300, 760), (560, -900), (-900, -420)): P('models/bones_giant.glb', x, y, int(x) % 360, 0, 4)
+    for x, y, yaw, q in s.scatter(5, 26, lambda x, y: 640 < np.hypot(x, y) < 1900): s.ent('misc_deadtree', x, y, -6, yaw, model='models/tree_dusk%d.glb' % (1 + int(q * 4)), scale='%.2f' % (.8 + q * .35), rad=11)
+    k = 0
+    for i in range(48):          # places to start: all round, with room, looking inwards
+        t = i * 2 * np.pi / 48; R = 1500 - 130 * (i % 3)
+        x, y = R * np.cos(t), R * np.sin(t)
+        if s.free(x, y, 60) and all(np.hypot(x - e[1], y - e[2]) > 120 for e in s.ents if e[0] in ('misc_deadtree', 'info_player_start')): s.ent('info_player_start', x, y, 30, np.degrees(t) + 180, spawnloc=0); k += 1
+    s.ents = [e for e in s.ents if e[0] == 'info_player_start'] + [e for e in s.ents if e[0] != 'info_player_start']
+    print(s.name, k, 'starts', s.nodes(lambda x, y: np.hypot(x, y) < 1720), 'nodes')
+    s.paint(lambda x, y, h, sl, f: [('cracked', np.ones_like(h)), ('tr_duskmud', .8 * smooth(.2, 1.2, f[2] * .7 + f[0] * .4)), ('dirt', .85 * (1 - smooth(300, 640, np.hypot(x, y) + f[0] * 60))), ('tr_duskgrass', .7 * smooth(.7, 1.5, -f[2] * .8 + f[0] * .4)), ('cliff2', smooth(.5, .85, sl + f[0] * .06))]); return s
+def banners():
+    s = Arena('wg_banners', 'Bannerfell', 8192, -49152, 10, 8, True); X, Y = s.X, s.Y; q = np.hypot(X / 3050, Y / 1560); n1, n2 = noise(X.shape, 1000, 13), noise(X.shape, 1500, 14); sy = lambda a: (a + a[::-1, ::-1]) / 2
+    mid = 210 * np.sin(Y / 620); d = np.abs(X - mid); s.h = 120 + sy(34 * n1) - smooth(560, 70, d) * 142 + 95 * (smooth(1100, 560, np.hypot(X - 2250, Y)) + smooth(1100, 560, np.hypot(X + 2250, Y))) + smooth(1, 1.42, q + sy(.05 * n2)) * (900 + sy(300 * n2)) + 250 * smooth(1.5, 2.2, q)
+    P = s.prop; P('bsps/stonering.bsp', 2250, 0, 180, 480); P('bsps/cliff_tower.bsp', 2820, -560, 0, 300); P('bsps/sr_house.bsp', 2700, 560, 180, 330); P('bsps/sr_ruins.bsp', 1000, 760, 60, 600); P('bsps/stones1.bsp', 1180, -260, 20, 190); P('bsps/siege_wreck.bsp', 1480, -930, 40, 300); P('bsps/rocks1.bsp', 560, -760, 0, 0, 12); s.level(); s.h = np.maximum((s.h + s.h[::-1, ::-1]) / 2, -16 + sy(3 * n1)).astype(np.float32)   # a stream one can wade through
+    inside = lambda x, y: np.hypot(x / 3050, y / 1560) < 1.0
+    wet = lambda x, y: abs(x - 210 * np.sin(y / 620)) < 330
+    lane = lambda x, y: abs(y) < 190 or np.hypot(abs(x) - 2250, y) < 640
+    for x, y, yaw, t in s.scatter(6, 40, lambda x, y: .0 < np.hypot(x / 3050, y / 1560) < 1.12 and not wet(x, y) and not lane(x, y), 190): s.ent('misc_deadtree', x, y, -5, yaw, model='models/tree_hardwood.glb' if t > .45 else 'models/pine_small.glb', scale='%.2f' % (.85 + (t * 7 % 1) * .3), rad=14 if t > .45 else 9)
+    for x, y, yaw, t in s.scatter(8, 40, lambda x, y: inside(x, y) and not wet(x, y), 120): P('models/%s.glb' % ('fern', 'flowers1', 'flowers2')[int(t * 3)], x, y, int(yaw), twin=False)
+    for m, tm in ((-1, 1), (1, 2)):
+        s.ent('info_wgflag', 2250 * m, 0, 0, 0 if m < 0 else 180, cnt=tm)
+        for i, (a, b) in enumerate(((2560, 0), (2520, 190), (2520, -190), (2420, 330), (2420, -330), (2700, 120), (2700, -120))):
+            x, y = a * m, b * m
+            if s.free(x, y, 40): s.ent('info_player_start', x, y, 30, 0 if m < 0 else 180, spawnloc=tm)
+    s.ents = [e for e in s.ents if e[0] == 'info_player_start'] + [e for e in s.ents if e[0] != 'info_player_start']
+    print(s.name, sum(e[0] == 'info_player_start' for e in s.ents), 'starts', s.nodes(lambda x, y: np.hypot(x / 3050, y / 1560) < .97), 'nodes; water depth', round(4 - float(s.h[np.hypot(X / 3050, Y / 1560) < 1].min())))
+    def W(x, y, h, sl, f):
+        path = np.minimum(np.abs(y + 60 * np.sin(x / 400) + f[0] * 12), 4000) + 4000 * (np.abs(x) > 2900); return [('grass', np.ones_like(h)), ('grass2', .8 * smooth(.1, .9, f[2] + f[0] * .35)), ('dirt', .9 * smooth(110, 55, path + f[0] * 18)), ('dirt', .6 * (1 - smooth(200, 480, np.hypot(np.abs(x) - 2250, y) + f[0] * 40))), ('sand', smooth(58, 22, h + f[0] * 8)), ('cliff', smooth(.55, .9, sl + f[0] * .08))]
+    s.paint(W); return s
+def main():
+    A = [ring(), banners()]; F = {}
+    for a in A: F.update(a.files())
+    with zipfile.ZipFile(DATA + '/wargames.pk3', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for n in sorted(F): i = zipfile.ZipInfo(n, (2026, 12, 29, 12, 0, 0)); i.compress_type = zipfile.ZIP_DEFLATED; i.external_attr = 0o644 << 16; z.writestr(i, F[n])
+    print('wargames.pk3', os.path.getsize(DATA + '/wargames.pk3') // 1000, 'KB')
+    from PIL import Image; Image.MAX_IMAGE_PIXELS = None
+    sheet = {'height': np.zeros((FN[1], FN[0], 3), np.uint8), 'mask': np.zeros((FN[1] * 2, FN[0] * 2, 3), np.uint8)}; sheet['height'][:] = (64, 0, 0); sheet['mask'][..., 1] = 255   # height 0, no grass
+    for a in A:                  # heights and grass by the world's own tool, from a copy of the field inside its area, cut out of what it draws
+        T = tempfile.mkdtemp(); os.makedirs(T + '/maps/bake'); c = a.c; a.c = (0, 0); sec = a.sec; k0 = min(k[0] for k in sec), min(k[1] for k in sec); a.sec = {(k[0] - k0[0] - a.n[0] // 2, k[1] - k0[1] - a.n[1] // 2): v for k, v in sec.items()}
+        for n, b in a.files().items(): n = n.replace(a.name, 'bake'); os.makedirs(os.path.dirname(T + '/' + n), exist_ok=True); open(T + '/' + n, 'wb').write(b)
+        a.c, a.sec = c, sec; os.symlink(DATA + '/bsps', T + '/bsps'); r = subprocess.run([sys.executable, os.path.join(HERE, '../grass/grass_bake.py'), '--data', T, '--map', 'bake', '--out', T + '/o', '--no-strokes'], capture_output=True, text=True); print('\n'.join(r.stdout.splitlines()[-3:-2]) or r.stderr[-900:])
+        for f, k in (('height', 1), ('mask', 2)):
+            n = np.array(Image.open(T + f'/o/tremor_grass_{f}.png')); w, h = a.n[0] * 16 * k, a.n[1] * 16 * k; q = 512 * k; x = int((c[0] - FO[0]) / 64 * k) - w // 2; y = int((c[1] - FO[1]) / 64 * k) - h // 2; sheet[f][y:y + h + 1, x:x + w + 1] = n[q - h // 2:q + h // 2 + 1, q - w // 2:q + w // 2 + 1]
+        shutil.rmtree(T)
+    for f, im in sheet.items(): Image.fromarray(im).save(DATA + f'/textures/tremor_field_{f}.png', optimize=True)
+    if len(sys.argv) > 1:        # python wargames.py <dir>: a picture of each from above
+        for a in A:
+            gy, gx = np.gradient(a.h, S); l = np.clip((-gx * -.6 + -gy * .5 + .62) / np.sqrt(1 + gx * gx + gy * gy), 0, 1); c = np.dstack([np.clip(a.h / 1400, 0, 1) * 150 + 50, np.full_like(a.h, 120), np.full_like(a.h, 70)]) * (.3 + l[..., None]); c[a.h < 4] = (200, 90, 40); c = cv2.resize(c.clip(0, 255).astype(np.uint8), None, fx=6, fy=6)
+            for m, x, y, *_ in a.props: cv2.circle(c, (int((x - a.x[0]) / S * 6), int((y - a.y[0]) / S * 6)), 6 if m[0] == 'b' else 2, (0, 0, 255), -1)
+            for e in a.ents: cv2.circle(c, (int((e[1] - a.x[0]) / S * 6), int((e[2] - a.y[0]) / S * 6)), 2 if e[0] == 'info_wgnode' else 4, dict(info_wgnode=(255, 255, 255), misc_deadtree=(0, 200, 0), info_wgflag=(0, 255, 255)).get(e[0], (255, 0, 255)), -1)
+            cv2.imwrite(os.path.join(sys.argv[1], a.name + '.png'), c[::-1])
+if __name__ == '__main__': main()

@@ -101,11 +101,17 @@
 //                          3 = flat, coloured by the raw mask; 4 = flat, coloured by density / world light / tint
 
 // ---- texture layout, must match dev/tools/grass/grass_bake.py ----
-#define GRASS_ORIGIN -32768.0	// world x/y of texel 0 in both textures
-#define HMAP_SIZE vec2(1536.0, 1024.0)
+#ifdef FIELD	// the battlefields of the War Games have pictures of their own (dev/tools/terrain/wargames.py)
+	#define GRASS_ORIGIN vec2(-16384.0, -57344.0)
+	#define HMAP_SIZE vec2(512.0, 256.0)
+	#define MASK_SIZE vec2(1024.0, 512.0)
+#else
+	#define GRASS_ORIGIN vec2(-32768.0)	// world x/y of texel 0 in both textures
+	#define HMAP_SIZE vec2(1536.0, 1024.0)
+	#define MASK_SIZE vec2(3072.0, 2048.0)
+#endif
 #define HMAP_STEP 64.0			// one texel per terrain vertex (1024 unit sections, 16 quads each)
 #define HEIGHT_BASE -2048.0
-#define MASK_SIZE vec2(3072.0, 2048.0)
 #define MASK_STEP 32.0
 // ---- must match dev/tools/grass/grass_assets.py and cl_grass.qc ----
 #define GRASS_TILE 256.0		// the pattern's repeat

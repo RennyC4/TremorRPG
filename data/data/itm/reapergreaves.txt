@@ -1,0 +1,10 @@
+price=10
+name=Reaper Greaves
+armor=23
+required_level=60
+description=^2Reaper Greaves^7
+description=They only ever walk forward.
+description=^5Armor Power:^7 23
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 60

@@ -308,6 +308,13 @@ vec3 water_wave(vec2 p)
 }
 
 #ifdef VERTEX_SHADER
+#ifdef FIELD	// the battlefields of the War Games (dev/tools/terrain/wargames.py)
+	#define HMAP_ORIGIN vec2(-16384.0, -57344.0)
+	#define HMAP_SIZE vec2(512.0, 256.0)
+#else
+	#define HMAP_ORIGIN vec2(-32768.0)
+	#define HMAP_SIZE vec2(1536.0, 1024.0)
+#endif
 #if __VERSION__ >= 130
 #define WATER_VTEX texture
 #else
@@ -317,12 +324,12 @@ vec3 water_wave(vec2 p)
 // water_ground in the fragment shader). s_hmap is $nearest, so a plain sample is exact.
 vec2 water_vfetch(vec2 cell)
 {
-	vec3 t = floor(WATER_VTEX(s_hmap, (cell + 0.5) / vec2(1536.0, 1024.0)).rgb * 255.0 + 0.5);
+	vec3 t = floor(WATER_VTEX(s_hmap, (cell + 0.5) / HMAP_SIZE).rgb * 255.0 + 0.5);
 	return vec2((t.r * 256.0 + t.g) * 0.125 - 2048.0, t.b);
 }
 float water_vground(vec2 w)
 {
-	vec2 g = (w + vec2(32768.0)) / 64.0;
+	vec2 g = (w - HMAP_ORIGIN) / 64.0;
 	vec2 i = floor(g);
 	vec2 f = g - i;
 	vec2 a = water_vfetch(i);
@@ -462,8 +469,13 @@ vec2 water_ripple_cell(vec2 p, vec2 c, float t)
 
 #ifdef HQ_SHORE
 // ---- height texture layout, must match dev/tools/grass/grass_bake.py (and glsl/tremor_grass.glsl) ----
-#define HMAP_ORIGIN -32768.0
-#define HMAP_SIZE vec2(1536.0, 1024.0)
+#ifdef FIELD	// the battlefields of the War Games (dev/tools/terrain/wargames.py)
+	#define HMAP_ORIGIN vec2(-16384.0, -57344.0)
+	#define HMAP_SIZE vec2(512.0, 256.0)
+#else
+	#define HMAP_ORIGIN vec2(-32768.0)
+	#define HMAP_SIZE vec2(1536.0, 1024.0)
+#endif
 #define HMAP_STEP 64.0
 #define HEIGHT_BASE -2048.0
 // ---- shore texture layout, must match dev/tools/water/water_bake.py ----

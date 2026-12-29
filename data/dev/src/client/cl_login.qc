@@ -33,6 +33,12 @@ float login_delete_open; // delete-confirm overlay over the select screen
 float login_delete_slot;
 string login_delete_typed;
 
+float login_pw_open; // Change Password overlay over the select screen
+string login_pw_old, login_pw_new, login_pw_again;
+float login_cur_pwold, login_cur_pwnew, login_cur_pwagain;
+void() Login_PasswordClose;
+#define LOGIN_MODAL (login_delete_open || login_pw_open) // the select screen under an overlay takes no clicks
+
 // Character list from the server (CSQC_CHARLIST header + CSQC_CHARENTRY rows).
 // Arrays sized for the future 6-character limit; count/max come from the packet.
 #define CHARLIST_MAX 6
@@ -382,7 +388,7 @@ void(vector pos, float width, string id) Login_AutoBox =
 	sui_action_element([pos_x, pos_y - UI(2)], [width, UI(15)], id, sui_noop);
 	if (sui_is_clicked(id))
 	{
-		if (!login_delete_open)
+		if (!LOGIN_MODAL)
 		{
 			cvar_set("tremor_autologin", on ? "0" : "1");
 			localcmd(sprintf("seta tremor_autologin %g\n", on ? 0 : 1)); // keep it over a restart
@@ -478,6 +484,7 @@ void() Login_ParseCharList =
 	charlist_last_click_time = 0;
 	login_delete_open = FALSE;
 	login_delete_typed = "";
+	Login_PasswordClose();
 	login_create_name = "";
 	login_status = "";
 	LOGIN_PASSWORD = "";
@@ -573,7 +580,11 @@ void() Login_ParseAuthResult =
 	if (code == 1)
 		Login_SetError(msg);
 	else
+	{
+		if (code == 2)
+			Login_PasswordClose();
 		Login_SetInfo(msg);
+	}
 };
 
 // Enter key on the account / select / create screens, called from
@@ -904,7 +915,7 @@ void(float centre_x, float top_y, string gender, string weapon, string offhand, 
 	sui_fill(pos, size, MENU_BG_DARK, 0.92, 0);
 	sui_border_box(pos, size, 2, MENU_BORDER, 0.85, 0);
 
-	turn_rate = Doll_DragUpdate(pos, size, "login_preview_drag", !login_delete_open, 30);
+	turn_rate = Doll_DragUpdate(pos, size, "login_preview_drag", !LOGIN_MODAL, 30);
 
 	Draw_3DPDollPreview(pos, size, gender, weapon, offhand, armor, helmet, greaves, cape, boots, shoulders, gloves, helmet_visible, turn_rate);
 };
@@ -1249,7 +1260,7 @@ void() Login_SelectScreen =
 
 		if (charlist_have[slot])
 		{
-			if (Social_Row(strcat("charsel_row_", ftos(slot)), [UI(14), y], [list_w - UI(28), row_h], charlist_selected == slot) && !login_delete_open)
+			if (Social_Row(strcat("charsel_row_", ftos(slot)), [UI(14), y], [list_w - UI(28), row_h], charlist_selected == slot) && !LOGIN_MODAL)
 			{
 				// Double-click enters the world
 				if (charlist_last_click_slot == slot)
@@ -1298,7 +1309,7 @@ void() Login_SelectScreen =
 		else
 		{
 			// Empty slot: clicking it starts character creation (if allowed)
-			if (Social_Row(strcat("charsel_empty_", ftos(slot)), [UI(14), y], [list_w - UI(28), row_h], FALSE) && !login_delete_open)
+			if (Social_Row(strcat("charsel_empty_", ftos(slot)), [UI(14), y], [list_w - UI(28), row_h], FALSE) && !LOGIN_MODAL)
 			{
 				if (charlist_count < charlist_max)
 				{
@@ -1325,7 +1336,7 @@ void() Login_SelectScreen =
 	// ---- CREATE / DELETE ----
 	if (charlist_count < charlist_max)
 	{
-		if (my_button("charsel_create", [UI(14), y], [list_w - UI(28), btn_h], "Create Character", "") && !login_delete_open)
+		if (my_button("charsel_create", [UI(14), y], [list_w - UI(28), btn_h], "Create Character", "") && !LOGIN_MODAL)
 		{
 			login_state = LOGIN_STATE_CREATE;
 			Appearance_ResetCreate(); // fresh picker, Details tab
@@ -1343,7 +1354,7 @@ void() Login_SelectScreen =
 
 	if (charlist_selected >= 0)
 	{
-		if (my_button("charsel_delete", [UI(14), y], [list_w - UI(28), btn_h], "^1Delete Character", "") && !login_delete_open)
+		if (my_button("charsel_delete", [UI(14), y], [list_w - UI(28), btn_h], "^1Delete Character", "") && !LOGIN_MODAL)
 		{
 			login_delete_open = TRUE;
 			sui_focus("delete_cancel"); // controller: on the safe button
@@ -1374,9 +1385,9 @@ void() Login_SelectScreen =
 	sui_fill([centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], MENU_BG_DARK, 0.92, 0);
 	if (charlist_selected >= 0)
 	{
-		if (!login_delete_open)
+		if (!LOGIN_MODAL)
 			sui_set_default_kb_focus("charsel_enter"); // the controller starts here
-		if (my_button("charsel_enter", [centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World", "") && !login_delete_open)
+		if (my_button("charsel_enter", [centre_x - UI(110), g_height - UI(78)], [UI(220), UI(38)], "Enter World", "") && !LOGIN_MODAL)
 			User_EnterWorld(charlist_selected);
 	}
 	else
@@ -1387,6 +1398,15 @@ void() Login_SelectScreen =
 	sui_fill([UI(10), UI(-10)], [UI(80), UI(18)], MENU_BG_DARK, 0.9, 0);
 	if (my_button("charsel_quit", [UI(10), UI(-10), 0], [UI(80), UI(18), 0], "Disconnect", ""))
 		Login_Disconnect();
+	sui_fill([UI(98), UI(-10)], [UI(112), UI(18)], MENU_BG_DARK, 0.9, 0);
+	if (my_button("charsel_password", [UI(98), UI(-10), 0], [UI(112), UI(18), 0], "Change Password", "") && !LOGIN_MODAL)
+	{
+		Login_PasswordClose(); // empty fields
+		login_pw_open = TRUE;
+		sui_focus("pw_cancel"); // controller: on the safe button
+		login_status = "";
+		localsound("menu/menu_next.wav");
+	}
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 };
 
@@ -1602,6 +1622,90 @@ void() Login_DeleteOverlay =
 };
 
 // ============================================================
+// CHANGE PASSWORD OVERLAY (over the select screen, 2026-12-29). The server decides: CSEv_ChangePassword_ss, sv_saveload.qc
+// ============================================================
+void() Login_PasswordClose =
+{
+	login_pw_open = FALSE;
+	login_pw_old = login_pw_new = login_pw_again = ""; // never kept
+	login_cur_pwold = login_cur_pwnew = login_cur_pwagain = 0;
+};
+
+void() User_ChangePassword =
+{
+	if (login_pw_old == "")
+	{
+		Login_SetError("Please enter your current password");
+		return;
+	}
+	if (strlen(login_pw_new) < PASSWORD_MIN)
+	{
+		Login_SetError(sprintf("The new password needs at least %g characters", PASSWORD_MIN));
+		return;
+	}
+	if (login_pw_new != login_pw_again)
+	{
+		Login_SetError("The new passwords are not the same");
+		return;
+	}
+	Login_SetInfo("One moment...");
+	sendevent("ChangePassword", "ss", login_pw_old, login_pw_new);
+	localsound("menu/btn_login.wav");
+};
+
+void(string id, float y, string label, __inout string text, __inout float cur) Login_PasswordField =
+{
+	sui_text([UI(20), y], MENU_TEXT_SMALL * UI_TextScale(), label, MENU_TEXT_2, 1, 0);
+	sui_fill([UI(20), y + UI(15)], [UI(340), UI(25)], MENU_BG, 0.95, 0);
+	text_input_control(id, [UI(20), y + UI(15)], [UI(340), UI(25)], PASSWORD_MAX, text, cur, TRUE);
+	Login_FieldDone(id);
+	sui_border_box([UI(20), y + UI(15)], [UI(340), UI(25)], 2, MENU_BORDER, 0.4, 0);
+};
+
+void() Login_PasswordOverlay =
+{
+	vector size = [UI(380), UI(300)];
+	vector pos;
+	float y;
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill([0, 0], [g_width, g_height], '0 0 0', 0.55, 0);
+	pos_x = (g_width - size_x) * 0.5;
+	pos_y = (g_height - size_y) * 0.5;
+
+	sui_push_frame(pos, size);
+	sui_fill([0, 0], size, MENU_BG_DARK, 0.97, 0);
+
+	y = UI(28); // clear of the frame top ornament, like the other panels
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, y], MENU_TEXT_MEDIUM * UI_TextScale() * 0.9, "Change Password", '0 1 1', 1, 0);
+	y += UI(30);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	Login_PasswordField("pw_old", y, "Current password", login_pw_old, login_cur_pwold);
+	y += UI(50);
+	Login_PasswordField("pw_new", y, "New password", login_pw_new, login_cur_pwnew);
+	y += UI(50);
+	Login_PasswordField("pw_again", y, "New password again", login_pw_again, login_cur_pwagain);
+	y += UI(50);
+
+	Login_StatusLine(y);
+	y += UI(20);
+
+	if (my_button("pw_confirm", [UI(20), y], [UI(160), UI(30)], "Change Password", ""))
+		User_ChangePassword();
+	if (my_button("pw_cancel", [UI(200), y], [UI(160), UI(30)], "Cancel", ""))
+	{
+		Login_PasswordClose();
+		login_status = "";
+		localsound("menu/menu_next.wav");
+	}
+
+	sui_frame_9slice([0, 0], size, UI(36));
+	sui_pop_frame();
+};
+
+// ============================================================
 // LOGIN / SELECT SCREEN ENTRY (Player_Screen, cl_player.qc)
 // MENU_LOGIN = account panel, MENU_CHARSELECT = select/create/delete.
 // No HUD, chat or tremor_minimap in either (buff icons stay hidden here too).
@@ -1634,7 +1738,9 @@ void() User_LoginScreen =
 		login_enter_pressed = FALSE;
 		if (menu == MENU_LOGIN)
 			User_AccountLogin(FALSE);
-		else if (!login_delete_open)
+		else if (login_pw_open)
+			User_ChangePassword();
+		else if (!LOGIN_MODAL)
 		{
 			if (login_state == LOGIN_STATE_CREATE)
 				User_CreateCharacter();
@@ -1668,6 +1774,8 @@ void() User_LoginScreen =
 
 		if (login_delete_open)
 			Login_DeleteOverlay();
+		else if (login_pw_open)
+			Login_PasswordOverlay();
 	}
 	else
 	{

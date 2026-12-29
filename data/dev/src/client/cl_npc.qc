@@ -428,6 +428,8 @@ void() User_NPCDialogue =
 		sui_set_default_kb_focus("npc_barber");
 	else if (getstatf(STAT_VENDOR) == 5)
 		sui_set_default_kb_focus("npc_smith");
+	else if (getstatf(STAT_VENDOR) == 6)
+		sui_set_default_kb_focus("npc_wargames");
 	if (my_button("npc_leave", [UI(2.5), UI(-2.5)], btn_small, "Leave", ""))
 		sendevent("ShutDownMenus", "");
 
@@ -471,6 +473,11 @@ void() User_NPCDialogue =
 	{
 		if (my_button("npc_smith", [UI(-2.5), UI(-2.5)], btn_large, "Smithing", ""))
 			sendevent("PlayerShowSmithing", "");
+	}
+	else if (buysell == 6)
+	{
+		if (my_button("npc_wargames", [UI(-2.5), UI(-2.5)], btn_large, "War Games", ""))
+			sendevent("WG", "ff", WGO_OPEN, 0);
 	}
 
 	//

@@ -1,0 +1,20 @@
+id=wargames_blood
+name=Fifteen Reasons
+
+description=People have started to ask Oswin who that new name is. He would like to have an answer. Defeat 15 opponents in the War Games.
+
+giver=Oswin
+turnin=Oswin
+
+zone=elderfen
+
+objective=wargames,kill,15,Defeat 15 opponents in the War Games
+
+repeatable=0
+level=10
+requires=wargames_first
+
+reward_exp=1800
+reward_gold=900
+reward_item=
+reward_item_count=0

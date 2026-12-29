@@ -438,7 +438,7 @@ void() CSEv_PlayerJump =
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
-        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT)
+        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES)
         return;
 
     // Skill-based calculations
@@ -533,7 +533,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES)
 		return;
 
 	float dodge_cost = max(5, 25 - (self.skill_endurance * 0.015));
@@ -1814,6 +1814,9 @@ void() Anistate_Handler =
 // Ran before physics
 void() PlayerPreThink =
 {
+	if (self.wg_isbot)
+		WG_BotThink(); // sv_wgbots.qc: presses the buttons read below
+
 	// Console "god" (engine command, sv_cheats 1 only): DoDamage already took no health for FL_GODMODE, but hits still staggered,
 	// broke casts and showed numbers. Refreshing the dodge immunity every tick makes them miss altogether.
 	if (self.flags & FL_GODMODE)
@@ -1841,7 +1844,7 @@ void() PlayerPreThink =
 	if (self.stagger_finished < time)
 	{
 		// attack / dodge / magic commitment / npc interaction menus
-		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_COOKING || self.menu == MENU_TRANSPORT
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_COOKING || self.menu == MENU_TRANSPORT || self.menu == MENU_WARGAMES
 			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
 			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
 			self.maxspeed = 1;
@@ -1884,7 +1887,7 @@ void() PlayerPreThink =
 	// removes console spam in developer mode (cached per frame in StartFrame, sv_main.qc)
 	if (developer_cached == 0)
 	{
-		if (self.loggedin) // enforce name
+		if (self.loggedin && !self.wg_isbot) // enforce name
 		{
 			if (self.loginname != self.netname)
 				forceinfokey(self, "name", self.loginname);
@@ -1976,6 +1979,9 @@ float(entity p) Player_HealthQ =
 	return floor(p.health);
 };
 
+// PvP state, and in the War Games the team (4 ..) and whose flag is carried (16 ..)
+float(entity p) Player_PvpByte = { return (p.pvp & 3) | (p.wg_team * 4) | (p.wg_carry * 16); };
+
 void(float flIsNew) Player_SendFlags =
 {
 	float hp_q = Player_HealthQ(self), mana_q = floor(self.mana);
@@ -2058,7 +2064,7 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_LEVEL;
 
         // PVP
-        if (self.pvp != self.last_pvp)
+        if (Player_PvpByte(self) != self.last_pvp)
             flChanged |= ESF_PVP;
 
         // EQUIPMENT: only the changed slots are written (mask, see Player_SendEntity and above)
@@ -2163,7 +2169,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_max_mana = rint(self.max_mana);
     }
     if (flChanged & ESF_LEVEL)        self.last_level = self.level;
-    if (flChanged & ESF_PVP)          self.last_pvp = self.pvp;
+    if (flChanged & ESF_PVP)          self.last_pvp = Player_PvpByte(self);
     if (flChanged & ESF_EQUIPMENT)
     {
         self.last_main_hand = self.main_hand;
@@ -2305,6 +2311,8 @@ void() PlayerPostThink_Game =
 
 	if (self.deadflag == DEAD_DEAD)
 	{
+		if (WG_Active())
+			WG_PlayerFrame(self); // up again by itself
 		self.anistate = ANISTATE_NONE; // CSQC handles death animation
 		return;
 	}
@@ -2519,6 +2527,9 @@ void() PlayerPostThink_Game =
 		self.staminaregen_finished = time + max(calc, 0.02);
 	}
 
+	if (WG_Active())
+		WG_PlayerFrame(self); // sv_wargames.qc
+
 	// PVP
 	if (self.pvp == 2 && !Monster_InDungeon()) // nobody is flagged by the clock in a dungeon (2026-12-28)
 	{
@@ -2639,7 +2650,9 @@ void() PlayerDeath =
 
 	float g = ceil(self.gold * 0.25);
 	self.death_gold_lost = 0;
-	if (self.gold > 1)
+	if (WG_Active())
+		WG_Died(self); // sv_wargames.qc: nothing is lost there
+	else if (self.gold > 1)
 	{
 		self.gold -= g; // drop some gold
 		self.death_gold_lost = g; // shown on the client death screen (STAT_DEATH_GOLD)
@@ -2763,7 +2776,7 @@ void(float type) PlayerSpawn =
 
 		string mdl = world.model;
 		float len = strlen(mdl);
-		float is_hmp = (len >= 3 && substring(mdl, len - 3, 3) == "hmp");
+		float is_hmp = Map_IsWorld();
 
 		if (is_hmp)
 			self.music = 2; // overwrite possible dungeon music, this will be overwritten by a trigger on load if in a town etc
@@ -2846,7 +2859,11 @@ void(float type) PlayerSpawn =
 			// for playtest entities, so no chr file is written
 			setorigin(self, self.playtest_org);
 			self.angles = [0, self.angles_y, 0];
+			if (self.wg_isbot)
+				WG_PlaceAtStart(self, FALSE);
 		}
+		else if (WG_Active())
+			WG_PlaceAtStart(self, FALSE);
 		else
 		{
 			// Wake at the last bonfire rested at (sv_stuck.qc), not the
@@ -3000,7 +3017,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
 
     // --- LEVEL & PVP ---
     if (flChanged & ESF_LEVEL) WriteByte(MSG_ENTITY, self.level);
-    if (flChanged & ESF_PVP)   WriteByte(MSG_ENTITY, self.pvp);
+    if (flChanged & ESF_PVP)   WriteByte(MSG_ENTITY, Player_PvpByte(self));
 
     // --- EQUIPMENT --- only the slots in the mask (Player_SendFlags). Mask 0 means a full send:
     // a client seeing the entity for the first time, a reconnect, or a re-send after packet loss.
@@ -3245,7 +3262,7 @@ float() CombatLog_ApplyDeath =
 	if ((self.flags & FL_GODMODE) || self.godmode_finished > time)
 		return FALSE;
 
-	in_dungeon = (substring(world.model, -3, 3) != "hmp");
+	in_dungeon = (!Map_IsWorld());
 
 	if (in_dungeon)
 	{

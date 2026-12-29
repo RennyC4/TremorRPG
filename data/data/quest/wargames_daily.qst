@@ -1,0 +1,22 @@
+id=wargames_daily
+name=For the Crowd
+
+description=The crowd pays for winners, and Oswin pays them out of what the crowd pays. Win a battle for him. Any battle, any day.
+
+giver=Oswin
+turnin=Oswin
+
+zone=elderfen
+
+objective=wargames,win,1,Win a battle of the War Games
+
+repeatable=1
+# once a day (real time, seconds)
+cooldown=72000
+level=10
+requires=wargames_first
+
+reward_exp=1500
+reward_gold=600
+reward_item=
+reward_item_count=0

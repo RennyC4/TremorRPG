@@ -1,0 +1,10 @@
+price=10
+name=Reaper Helmet
+armor=22
+required_level=60
+description=^2Reaper Helmet^7
+description=What it sees, it counts.
+description=^5Armor Power:^7 22
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 60

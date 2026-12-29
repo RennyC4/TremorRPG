@@ -45,10 +45,17 @@ uniform vec3 e_eyepos;
 	#else
 		#define HTEX(uv) texture2DLod(s_hmap, uv, 0.0)
 	#endif
+	#ifdef FIELD	// the battlefields of the War Games (dev/tools/terrain/wargames.py)
+		#define HMAP_ORIGIN vec2(-16384.0, -57344.0)
+		#define HMAP_SIZE vec2(512.0, 256.0)
+	#else
+		#define HMAP_ORIGIN vec2(-32768.0)
+		#define HMAP_SIZE vec2(1536.0, 1024.0)
+	#endif
 	// must match HEIGHT_BASE in dev/tools/grass/grass_bake.py
 	float hgt(vec2 c)
 	{
-		vec3 t = floor(HTEX((c + 0.5) / vec2(1536.0, 1024.0)).rgb * 255.0 + 0.5);
+		vec3 t = floor(HTEX((c + 0.5) / HMAP_SIZE).rgb * 255.0 + 0.5);
 		return (t.r * 256.0 + t.g) * 0.125 - 2048.0;
 	}
 #endif
@@ -87,7 +94,7 @@ void main (void)
 			vtexprojcoord = (l_cubematrix*vec4(v_position.xyz, 1.0));
 		#endif
 	#else
-		vec2 g = (v_position.xy + 32768.0) / 64.0;
+		vec2 g = (v_position.xy - HMAP_ORIGIN) / 64.0;
 		vec2 c = floor(g + 0.5);
 		float l = hgt(c - vec2(1.0, 0.0)), r = hgt(c + vec2(1.0, 0.0));
 		float d = hgt(c - vec2(0.0, 1.0)), u = hgt(c + vec2(0.0, 1.0));

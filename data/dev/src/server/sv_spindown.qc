@@ -63,7 +63,7 @@ void(string name, string def) SpinDown_EnsureCvar =
 		cvar_set(name, def);
 };
 
-// Client slots in use: connected, loading or playing (bots too, there are none). Client slots are the first entities,
+// Client slots in use: connected, loading or playing (not the bots of the War Games). Client slots are the first entities,
 // so the loop stops at the first entity that isn't one.
 float() SpinDown_ClientCount =
 {
@@ -75,7 +75,7 @@ float() SpinDown_ClientCount =
 		ct = clienttype(e);
 		if (ct == CLIENTTYPE_NOTACLIENT)
 			break;
-		if (ct != CLIENTTYPE_DISCONNECTED)
+		if (ct != CLIENTTYPE_DISCONNECTED && ct != CLIENTTYPE_BOT)
 			n += 1;
 	}
 	return n;

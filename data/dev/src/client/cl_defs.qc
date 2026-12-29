@@ -3037,6 +3037,8 @@ string motd;
 .float max_mana;
 .float loggedin;
 .float pvp;
+.float wg_team; // War Games (cl_wargames.qc)
+.float wg_carry;
 .float last_update;
 
 .string main_hand; // string for main hand

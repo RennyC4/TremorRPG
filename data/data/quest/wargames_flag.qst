@@ -1,0 +1,20 @@
+id=wargames_flag
+name=Somebody Else's Banner
+
+description=There are two flags at Bannerfell, and Oswin says a flag is only worth something when somebody is running with it. Carry one home, twice.
+
+giver=Oswin
+turnin=Oswin
+
+zone=elderfen
+
+objective=wargames,capture,2,Capture 2 flags at Bannerfell
+
+repeatable=0
+level=10
+requires=wargames_first
+
+reward_exp=2200
+reward_gold=1200
+reward_item=
+reward_item_count=0

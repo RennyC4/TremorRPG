@@ -57,6 +57,7 @@ void() StartFrame =
 	PM_UpdateVars(); // player physics settings (sh_physics.qc)
 	Net_UpdateCullVars(); // entity network culling distances (sv_customdefs.qc)
 	Creature_UpdateVars(); // leash floor, undead by day (sv_customdefs.qc)
+	WG_Frame(); // War Games (sv_wargames.qc)
 	SpinDown_Frame(); // slow the tick rate while nobody is connected (sv_spindown.qc)
 	Editor_ListPump(); // at most one reliable editor-list chunk per client per frame
 };
@@ -306,6 +307,7 @@ void() worldspawn =
 	PART_TRANSPORT_CAST = particleeffectnum("transport_cast");
 	PART_FIREBALL = particleeffectnum("fireball");
 	PART_FIREBALL_EXPLODE = particleeffectnum("fireball_explode");
+	WG_Init(); // War Games (sv_wargames.qc)
 	Aura_Precache(); // party auras, Aegis of Dawn (sv_auras.qc)
 	Vamp_Precache(); // Blood Fever, the Nightborn (sv_vampire.qc)
 	precache_sound("smithing.wav");
@@ -683,7 +685,7 @@ void() worldspawn =
 	Cvar_EnsureDefault("tremor_sv_undead_dayspeed", "0.75"); // undead by day (sv_customdefs.qc)
 	Cvar_EnsureDefault("tremor_sv_undead_dayfire", "3");
 	SpinDown_Init(); // spin down while nobody is connected, see sv_spindown.qc
-	if (substring(world.model, -3, 3) == "hmp")
+	if (Map_IsWorld())
 	{
 		Giants_Precache();
 		Giants_Spawn(); // the three giants that roam the world, see sv_giants.qc
@@ -892,6 +894,14 @@ void() spawn_daynight =
 	globalstat(STAT_DAYCLOCK_T0, EV_FLOAT, "daynight_t0");
 	globalstat(STAT_DAYCLOCK_RATE, EV_FLOAT, "daynight_rate");
 
+	if (WG_Active())
+	{	// a battlefield has one hour of its own
+		daynight_base = WG_Table[wg_mode].hour;
+		daynight_t0 = time;
+		daynight_rate = 0;
+		timeofday = DN_Phase(daynight_base);
+		return;
+	}
 	if (cvar("developer") > 0)
 	{	// editing: clock stopped at noon
 		daynight_base = 12;

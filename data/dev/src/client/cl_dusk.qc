@@ -81,7 +81,7 @@ void() Dusk_Update =
 	float w, n, k, ft, a;
 	vector cam, d;
 
-	if (substring(world.model, -3, 3) != "hmp")
+	if (!Map_IsWorld())
 	{
 		dusk_w = 0;
 		dusk_near = 0;
@@ -382,7 +382,7 @@ float(float music) Dusk_Music =
 {
 	vector d;
 
-	if (substring(world.model, -3, 3) != "hmp")
+	if (!Map_IsWorld())
 	{
 		if (world.model != "maps/castle.bsp")
 			return music;

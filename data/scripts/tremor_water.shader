@@ -1,3 +1,4 @@
+// tremor_field 1 = a battlefield of the War Games: it has ground pictures of its own (textures/tremor_field_*, tools/terrain/wargames.py). Set by cl_wargames.qc
 // Tremor RPG water, drawn by glsl/tremor_water.glsl.
 //
 // One pass with no extra scene renders (High copies the framebuffer once via $currentrender for
@@ -71,11 +72,23 @@ water
 tremor_water_plane
 {
 if tremor_water_detail > 1
-	program tremor_water#SHORE#REFRACT#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#SHORE#REFRACT#REFLECT
+	else
+		program tremor_water#SHORE#REFRACT#REFLECT
+	endif
 elif tremor_water_detail > 0
-	program tremor_water#SHORE#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#SHORE#REFLECT
+	else
+		program tremor_water#SHORE#REFLECT
+	endif
 else
-	program tremor_water#SHORE
+	if tremor_field
+		program tremor_water#FIELD#SHORE
+	else
+		program tremor_water#SHORE
+	endif
 endif
 	diffusemap textures/water
 	normalmap textures/water_norm
@@ -90,7 +103,11 @@ endif
 		depthwrite
 	}
 	{
-		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		if tremor_field
+			map $nearest:$clamp:$nosrgb:textures/tremor_field_height
+		else
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		endif
 	}
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
@@ -113,11 +130,23 @@ endif
 tremor_water_wave
 {
 if tremor_water_detail > 1
-	program tremor_water#WAVE#SHORE#REFRACT#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#WAVE#SHORE#REFRACT#REFLECT
+	else
+		program tremor_water#WAVE#SHORE#REFRACT#REFLECT
+	endif
 elif tremor_water_detail > 0
-	program tremor_water#SHORE#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#SHORE#REFLECT
+	else
+		program tremor_water#SHORE#REFLECT
+	endif
 else
-	program tremor_water#SHORE
+	if tremor_field
+		program tremor_water#FIELD#SHORE
+	else
+		program tremor_water#SHORE
+	endif
 endif
 	diffusemap textures/water
 	normalmap textures/water_norm
@@ -132,7 +161,11 @@ endif
 		depthwrite
 	}
 	{
-		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		if tremor_field
+			map $nearest:$clamp:$nosrgb:textures/tremor_field_height
+		else
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		endif
 	}
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
@@ -155,11 +188,23 @@ endif
 *swater4
 {
 if tremor_water_detail > 1
-	program tremor_water#REFRACT#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#REFRACT#REFLECT
+	else
+		program tremor_water#REFRACT#REFLECT
+	endif
 elif tremor_water_detail > 0
-	program tremor_water#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#REFLECT
+	else
+		program tremor_water#REFLECT
+	endif
 else
-	program tremor_water
+	if tremor_field
+		program tremor_water#FIELD
+	else
+		program tremor_water
+	endif
 endif
 	normalmap textures/water_norm
 	surfaceparm nodlight
@@ -171,7 +216,11 @@ endif
 		depthwrite
 	}
 	{
-		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		if tremor_field
+			map $nearest:$clamp:$nosrgb:textures/tremor_field_height
+		else
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		endif
 	}
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore
@@ -192,11 +241,23 @@ endif
 *water7_3
 {
 if tremor_water_detail > 1
-	program tremor_water#REFRACT#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#REFRACT#REFLECT
+	else
+		program tremor_water#REFRACT#REFLECT
+	endif
 elif tremor_water_detail > 0
-	program tremor_water#REFLECT
+	if tremor_field
+		program tremor_water#FIELD#REFLECT
+	else
+		program tremor_water#REFLECT
+	endif
 else
-	program tremor_water
+	if tremor_field
+		program tremor_water#FIELD
+	else
+		program tremor_water
+	endif
 endif
 	normalmap textures/water_norm
 	surfaceparm nodlight
@@ -208,7 +269,11 @@ endif
 		depthwrite
 	}
 	{
-		map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		if tremor_field
+			map $nearest:$clamp:$nosrgb:textures/tremor_field_height
+		else
+			map $nearest:$clamp:$nosrgb:textures/tremor_grass_height
+		endif
 	}
 	{
 		map $nearest:$clamp:$nosrgb:textures/tremor_water_shore

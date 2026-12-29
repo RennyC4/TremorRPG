@@ -1,0 +1,10 @@
+price=10
+name=Pitborn Boots
+armor=7
+required_level=25
+description=^2Pitborn Boots^7
+description=They know every stone of the Ring.
+description=^5Armor Power:^7 7
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 25

@@ -26,6 +26,8 @@ float(entity viewer, entity target) LockOn_PlayerAllowed =
 {
 	if (!viewer || !target)
 		return FALSE;
+	if (viewer.wg_team && viewer.wg_team == target.wg_team) // War Games: not your own side
+		return FALSE;
 	if (viewer.pvp == 1 && target.pvp == 1)
 		return TRUE;
 	if (spar_opponent != "" && strtolower(spar_opponent) == strtolower(target.netname))

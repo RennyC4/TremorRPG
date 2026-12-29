@@ -640,14 +640,14 @@ string(string tname) GBank_CleanTabName =
 //
 #define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
 #define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below), byte hairstyle (HAIRSTYLE_*)
-#define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error), string message
+#define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error, 2 = password changed), string message
 #define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone (count 0 = no party)
 #define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting
 #define CSQC_BARBER_INFO 53 // float price in gold of changing skin / hair colour at the barber (sv_appearance.qc)
 #define CSQC_PLACED 54 // string ack, short chunk, short chunks, byte count; per ent float id, byte template, coord org x/y/z, float yaw, float pitch, float roll, string keys (sv_placed.qc)
 #define CSQC_AREA 55 // string ack, string files_csv, float rev, short chunk, short chunks, byte count; per ent float area_id, byte file_id, string classname, coord org x/y/z, float pitch, float yaw, float roll, byte flags (1=readonly,2=deleted), string keys (sv_areaedit.qc)
 #define CSQC_PLAYTEST 56 // byte state (1=spawned, 0=ended/refused), string message, coord org x/y/z, float yaw (sv_playtest.qc). see CSQC_AURAS for the next one
-#define CSQC_AURAS 58 // byte count, per aura: byte aura, float seconds left; then float Aegis of Dawn seconds left (sv_auras.qc). 57 is CSQC_DAMAGENUM (sv_defs.qc, cl_defs.qc). Next free CGAMEPACKET id: 59
+#define CSQC_AURAS 58 // byte count, per aura: byte aura, float seconds left; then float Aegis of Dawn seconds left (sv_auras.qc). 57 is CSQC_DAMAGENUM (sv_defs.qc, cl_defs.qc). More: 66 (transport), 70, 75, 76 (War Games). Next free CGAMEPACKET id: 77
 
 // Party (2026-12-15): WoW-style groups. See sv_social.qc / cl_social.qc.
 #define PARTY_MAX 5 // members, leader included (Jeremy)
@@ -908,28 +908,28 @@ float(string itemname) Item_EquipSlot =
 	if (itemname == "Scrap Arrow")
 		return EQUIP_MAINHAND;
 
-	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor" || itemname == "Titan Armor" || itemname == "Aether Armor" || itemname == "Nightsteel Armor" || itemname == "Bloodforged Armor")
+	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor" || itemname == "Titan Armor" || itemname == "Aether Armor" || itemname == "Nightsteel Armor" || itemname == "Bloodforged Armor" || itemname == "Pitborn Armor" || itemname == "Reaper Armor")
 		return EQUIP_ARMOR;
 
 	if (itemname == "Broken Buckler" || itemname == "Starfall Bow" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Drowned Shield" || itemname == "Sunless Shield" || itemname == "Titan Shield" || itemname == "Aether Shield" || itemname == "Nightsteel Shield" || itemname == "Bloodforged Shield" || itemname == "Stakewall Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Titan Bow" || itemname == "Aether Bow" || itemname == "Nightsteel Bow" || itemname == "Bloodforged Bow")
 		return EQUIP_OFFHAND;
 
-	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet" || itemname == "Titan Helmet" || itemname == "Aether Helmet" || itemname == "Nightsteel Helmet" || itemname == "Bloodforged Helmet" || itemname == "Lexxi Crown")
+	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet" || itemname == "Titan Helmet" || itemname == "Aether Helmet" || itemname == "Nightsteel Helmet" || itemname == "Bloodforged Helmet" || itemname == "Pitborn Helmet" || itemname == "Reaper Helmet" || itemname == "Lexxi Crown")
 		return EQUIP_HELMET;
 
-	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves" || itemname == "Titan Greaves" || itemname == "Aether Greaves" || itemname == "Nightsteel Greaves" || itemname == "Bloodforged Greaves")
+	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves" || itemname == "Titan Greaves" || itemname == "Aether Greaves" || itemname == "Nightsteel Greaves" || itemname == "Bloodforged Greaves" || itemname == "Pitborn Greaves" || itemname == "Reaper Greaves")
 		return EQUIP_GREAVES;
 
 	if (itemname == "Huntsman Cape" || itemname == "Cape of the Count" || itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Raven Cape" || itemname == "Titanforged Cape" || itemname == "Cinderwing Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape")
 		return EQUIP_CAPE;
 
-	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots" || itemname == "Titan Boots" || itemname == "Aether Boots" || itemname == "Nightsteel Boots" || itemname == "Bloodforged Boots")
+	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots" || itemname == "Titan Boots" || itemname == "Aether Boots" || itemname == "Nightsteel Boots" || itemname == "Bloodforged Boots" || itemname == "Pitborn Boots" || itemname == "Reaper Boots")
 		return EQUIP_BOOTS;
 
-	if (itemname == "Padded Shoulders" || itemname == "Iron Shoulders" || itemname == "Steel Shoulders" || itemname == "Mithril Shoulders" || itemname == "Sunstone Shoulders" || itemname == "Titan Shoulders" || itemname == "Aether Shoulders" || itemname == "Nightsteel Shoulders" || itemname == "Bloodforged Shoulders")
+	if (itemname == "Padded Shoulders" || itemname == "Iron Shoulders" || itemname == "Steel Shoulders" || itemname == "Mithril Shoulders" || itemname == "Sunstone Shoulders" || itemname == "Titan Shoulders" || itemname == "Aether Shoulders" || itemname == "Nightsteel Shoulders" || itemname == "Bloodforged Shoulders" || itemname == "Pitborn Shoulders" || itemname == "Reaper Shoulders")
 		return EQUIP_SHOULDERS;
 
-	if (itemname == "Padded Gloves" || itemname == "Iron Gloves" || itemname == "Steel Gloves" || itemname == "Mithril Gloves" || itemname == "Sunstone Gloves" || itemname == "Titan Gloves" || itemname == "Aether Gloves" || itemname == "Nightsteel Gloves" || itemname == "Bloodforged Gloves" || itemname == "Stitched Gloves")
+	if (itemname == "Padded Gloves" || itemname == "Iron Gloves" || itemname == "Steel Gloves" || itemname == "Mithril Gloves" || itemname == "Sunstone Gloves" || itemname == "Titan Gloves" || itemname == "Aether Gloves" || itemname == "Nightsteel Gloves" || itemname == "Bloodforged Gloves" || itemname == "Pitborn Gloves" || itemname == "Reaper Gloves" || itemname == "Stitched Gloves")
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
@@ -1238,6 +1238,8 @@ string(string itemname) Helmet_ModelPath =
 	if (itemname == "Aether Helmet") return "models/helmet_aether.glb";
 	if (itemname == "Nightsteel Helmet") return "models/helmet_nightsteel.glb"; // the Duskmarch (dev/tools/tiers/make_dusk_gear.py)
 	if (itemname == "Bloodforged Helmet") return "models/helmet_bloodforged.glb";
+	if (itemname == "Pitborn Helmet") return "models/helmet_pitborn.glb"; // War Games
+	if (itemname == "Reaper Helmet") return "models/helmet_reaper.glb";
 	if (itemname == "Lexxi Crown") return "models/helmet_ilona.glb";
 	return "";
 };

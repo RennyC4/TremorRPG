@@ -1,0 +1,10 @@
+price=10
+name=Pitborn Helmet
+armor=11
+required_level=25
+description=^2Pitborn Helmet^7
+description=The horns are for show. Mostly.
+description=^5Armor Power:^7 11
+description=^5Resolve:^7 2% less damage from players
+description=
+description=^6Required Level:^7 25

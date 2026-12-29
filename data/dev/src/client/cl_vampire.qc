@@ -222,7 +222,7 @@ float(float want, float have, float rate) Vamp_Ease =
 // How dark it is where the camera is. Dungeons have no clock of their own on this side (DN_Weights(12) there)
 float() Vamp_DarkHere =
 {
-	return Vamp_Dark(dn_hour, vPlayerOrigin, dn_ishmp);
+	return Vamp_Dark(dn_hour, vPlayerOrigin, Map_IsWorld());
 };
 
 // The heart: a few beats now and then, sooner and louder with every stage. When it is over there are none
@@ -405,7 +405,7 @@ void() Vamp_PlayerDraw =
 	dodging = (self.anistate == ANISTATE_DODGE);
 	if (dodging && !self.vamp_wasdodge)
 	{
-		dark = Vamp_Dark(dn_hour, self.origin, dn_ishmp);
+		dark = Vamp_Dark(dn_hour, self.origin, Map_IsWorld());
 		if (dark > 0.35)
 		{
 			self.vamp_mistuntil = cltime + 0.55;

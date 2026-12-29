@@ -678,6 +678,8 @@ void() Draw_NameTag_ChatBubble =
 			drawstring(pos + [1,1,0], b.netname, scale,'0 0 0',1,0); // shadow
 			if (b.is_admin)
 				drawstring(pos,b.netname,scale,'1 0.84 0',1,0); // admin / GM: gold, over the PvP colour
+			else if (b.wg_team)
+				drawstring(pos,b.netname,scale, (b.wg_team == WG_CRIMSON) ? '1 0.36 0.28' : '0.38 0.68 1',1,0); // War Games: the team's colour
 			else if (b.pvp != 1)
 				drawstring(pos,b.netname,scale,'.5 .5 1',1,0);
 			else

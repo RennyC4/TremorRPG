@@ -42,7 +42,6 @@ var float autocvar_tremor_grass_debug = 0;   // see Grass_Draw: prints the grass
 #define GRASS_NEARDIST 1280         // the near model's reach; must match GRASS_RADIUS in grass_assets.py and the shader
 #define GRASS_FARDIST 4096          // the far ring's reach; must match FAR_RADIUS in grass_assets.py and the shader
 #define GRASS_TILE 256              // the model's repeat; must match GRASS_TILE in dev/tools/grass/grass_assets.py
-#define GRASS_MAP "world.hmp"       // the textures are baked for this map only
 
 entity grass_ent;
 entity grass_far_ent;       // the far ring, only drawn when tremor_grass_distance > GRASS_NEARDIST
@@ -126,7 +125,7 @@ void() Grass_Init =
 	// Toggling grass on / raising the distance mid-map still works: the
 	// first eligible Grass_Draw queues and sets up whatever is missing.
 	if (autocvar_tremor_grass > 0)
-	if (substring(world.model, -strlen(GRASS_MAP), strlen(GRASS_MAP)) == GRASS_MAP)
+	if (Map_IsWorld() || WG_Active()) // the battlefields lie in a corner of the same pictures (tools/terrain/wargames.py)
 	{
 		if (!grass_precached)
 		{
@@ -202,7 +201,7 @@ void(vector vieworg) Grass_Draw =
 	if (cvar("tremor_grass_density") <= 0)
 	if (autocvar_tremor_grass_debug <= 0)
 		return; // density 0 hides every tuft in the shader; don't submit the fields at all
-	if (substring(world.model, -strlen(GRASS_MAP), strlen(GRASS_MAP)) != GRASS_MAP)
+	if (!Map_IsWorld() && !WG_Active())
 		return; // dungeons and other maps have no baked grass
 
 	if (cltime >= grass_next_check)

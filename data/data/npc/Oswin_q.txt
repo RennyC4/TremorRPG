@@ -1,0 +1,8 @@
+offer=wargames_first
+turnin=wargames_first
+offer=wargames_blood
+turnin=wargames_blood
+offer=wargames_flag
+turnin=wargames_flag
+offer=wargames_daily
+turnin=wargames_daily

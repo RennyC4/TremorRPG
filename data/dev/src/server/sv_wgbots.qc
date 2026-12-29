@@ -1,0 +1,631 @@
+//
+// The bots of the War Games (2026-12-29). What they are: see sv_wargames.qc. They press the same "buttons" as a player: movement and view angles for the
+// physics, CSEv_User_StartAttack_, CSEv_DoAttack_Melee_v and so on for the rest, so stamina, blocks, dodges and staggers hold for them too.
+//
+//   WG_BotThink   every frame, from PlayerPreThink: decides (a few times a second), then steers
+//   WG_NavInit    links the info_wgnode points of the map. WG_NavNext: the next point on the shortest way (a search from the goal outwards)
+//
+
+#define WGNAV_MAX 400
+#define WGNAV_LINKS 8
+#define WGNAV_DIST 350
+
+entity wgnav[WGNAV_MAX];
+float wgnav_count;
+float wgnav_link[3200];   // WGNAV_MAX * WGNAV_LINKS, index + 1
+float wgnav_from[WGNAV_MAX];
+float wgnav_queue[WGNAV_MAX];
+
+.float bot_next;       // next decision
+.entity bot_enemy;
+.vector bot_goal;
+.float bot_direct;     // straight at the goal, no points in between
+.float bot_node;       // the point it is walking to + 1
+.float bot_nodetime;
+.float bot_hit;        // when the running swing lands
+.float bot_strafe;     // -1, 0, 1
+.float bot_strafetime;
+.float bot_guard;      // holding the shield up until
+.float bot_skill;      // 0.5 .. 1
+.float bot_seen;       // the enemy swing it has made up its mind about
+.float bot_role;       // Capture the Flag: 0 goes for the flag, 1 stays at home
+.float bot_stucktime;
+.vector bot_stuckorg;
+.float bot_aside;      // walking round something until
+.float bot_asidedir;
+.float bot_heal;
+.float bot_cast;
+.float bot_roam;       // point it wanders to + 1
+
+void() info_wgnode =
+{
+	self.solid = SOLID_NOT;
+	if (wgnav_count < WGNAV_MAX)
+	{
+		wgnav[wgnav_count] = self;
+		wgnav_count++;
+	}
+};
+
+float(vector a, vector b) WG_NavClear =
+{
+	tracebox(a + '0 0 22', '-14 -14 0', '14 14 30', b + '0 0 22', MOVE_NOMONSTERS, world);
+	if (trace_fraction < 1 || trace_startsolid)
+		return FALSE;
+	return TRUE;
+};
+
+void() WG_NavInit =
+{
+	float i, j, n;
+	vector a, b;
+	for (i = 0; i < wgnav_count; i++)
+	{
+		n = 0;
+		a = wgnav[i].origin;
+		for (j = 0; j < wgnav_count; j++)
+		{
+			if (i == j || n >= WGNAV_LINKS)
+				continue;
+			b = wgnav[j].origin;
+			if (vlen(b - a) > WGNAV_DIST)
+				continue;
+			if (!WG_NavClear(a, b))
+				continue;
+			wgnav_link[i * WGNAV_LINKS + n] = j + 1;
+			n++;
+		}
+		for (; n < WGNAV_LINKS; n++)
+			wgnav_link[i * WGNAV_LINKS + n] = 0;
+	}
+	print(sprintf("War Games: %g points to walk on\n", wgnav_count));
+};
+
+// Nearest point one can walk to from org, -1 = none
+float(vector org) WG_NavNearest =
+{
+	float i, d, best = -1, bestd = 700, any = -1, anyd = 9999;
+	for (i = 0; i < wgnav_count; i++)
+	{
+		d = vlen(wgnav[i].origin - org);
+		if (d < anyd)
+		{
+			anyd = d;
+			any = i;
+		}
+		if (d < bestd)
+		{
+			if (WG_NavClear(org, wgnav[i].origin - '0 0 24'))
+			{
+				bestd = d;
+				best = i;
+			}
+		}
+	}
+	return (best >= 0) ? best : any;
+};
+
+// Where to go next from point a on the way to point b
+float(float a, float b) WG_NavNext =
+{
+	float head = 0, tail = 1, i, k, c;
+	if (a == b)
+		return b;
+	for (i = 0; i < wgnav_count; i++)
+		wgnav_from[i] = -1;
+	wgnav_queue[0] = b;
+	wgnav_from[b] = b;
+	while (head < tail)
+	{
+		c = wgnav_queue[head];
+		head++;
+		for (k = 0; k < WGNAV_LINKS; k++)
+		{
+			i = wgnav_link[c * WGNAV_LINKS + k] - 1;
+			if (i < 0)
+				break;
+			if (wgnav_from[i] >= 0)
+				continue;
+			wgnav_from[i] = c;
+			if (i == a)
+				return c;
+			wgnav_queue[tail] = i;
+			tail++;
+		}
+	}
+	return b;
+};
+
+// ============================================================ MAKING THEM
+
+string WG_BotNames[24] = {"Old Garrick", "Mad Tilda", "Black Osric", "Sly Merin", "Big Halla", "Grim Aldo", "Red Sunniva", "Lame Corvin", "Tall Berit", "Young Aske",
+	"Quick Ylva", "Iron Dag", "Pale Rurik", "Loud Petra", "Sour Knut", "Lucky Wenna", "Bald Hroth", "Cold Isaura", "Broad Tormod", "Fair Elke", "Dark Yorick", "Bold Signe", "Wry Anselm", "Stout Grete"};
+string WG_BotTiers[9] = {"Bloodforged ", "Nightsteel ", "Aether ", "Titan ", "Sunstone ", "Mithril ", "Steel ", "Iron ", "Padded "};
+
+float(string item) WG_ItemArmor =
+{
+	float c = ItemCache_Index(item);
+	return (c >= 0) ? itemcache_armor[c] : 0;
+};
+
+string(float lv, string piece) WG_BestPiece =
+{
+	float i, c;
+	string item;
+	for (i = 0; i < 9; i++)
+	{
+		item = strcat(WG_BotTiers[i], piece);
+		c = ItemCache_Index(item);
+		if (c < 0)
+			continue;
+		if (itemcache_required_level[c] <= lv)
+			return item;
+	}
+	return "";
+};
+
+void(entity b, float lv) WG_BotGear =
+{
+	string item, kind;
+	float c, r = random();
+
+	b.level = lv;
+	b.max_health = 100 + 12 * (lv - 1);
+	b.max_mana = 25 + 5 * (lv - 1);
+	b.skill_slash = b.skill_pierce = b.skill_bash = b.skill_unarmed = b.skill_endurance = min(400, lv * 5);
+
+	item = WG_BestPiece(lv, "Armor");     if (item != "") b.armorname = item;     b.armorvalue = WG_ItemArmor(item);
+	item = WG_BestPiece(lv, "Greaves");   if (item != "") b.greavesname = item;   b.greavesvalue = WG_ItemArmor(item);
+	item = WG_BestPiece(lv, "Boots");     if (item != "") b.bootsname = item;     b.bootsvalue = WG_ItemArmor(item);
+	item = WG_BestPiece(lv, "Shoulders"); if (item != "") b.shouldersname = item; b.shouldersvalue = WG_ItemArmor(item);
+	item = WG_BestPiece(lv, "Gloves");    if (item != "") b.glovesname = item;    b.glovesvalue = WG_ItemArmor(item);
+	if (random() < 0.7) // the others show their face
+	{
+		item = WG_BestPiece(lv, "Helmet"); if (item != "") b.helmetname = item;   b.helmetvalue = WG_ItemArmor(item);
+	}
+
+	kind = (r < 0.5) ? "Sword" : (r < 0.68) ? "Dagger" : (r < 0.86) ? "Maul" : "Whip";
+	item = WG_BestPiece(lv, kind);
+	if (item == "")
+		item = (kind == "Dagger") ? "Rusty Dagger" : (kind == "Maul") ? "Oak Maul" : (kind == "Whip") ? "Leather Whip" : "Short Sword";
+	c = ItemCache_Index(item);
+	if (c >= 0)
+	{
+		b.main_hand = item;
+		b.attack_type = itemcache_attack_type[c];
+		b.attack_power_min = itemcache_attack_min[c];
+		b.attack_power_max = itemcache_attack_max[c];
+		b.attack_speed = itemcache_attack_speed[c];
+		b.attack_stamina = itemcache_attack_stamina[c];
+		b.attack_length = itemcache_attack_length[c];
+	}
+	b.off_hand = "Empty";
+	b.blockvalue = 0;
+	if (kind != "Maul")
+	{
+		item = WG_BestPiece(lv, "Shield");
+		if (item == "")
+			item = "Flimsy Buckler";
+		c = ItemCache_Index(item);
+		if (c >= 0)
+		{
+			b.off_hand = item;
+			b.blockvalue = itemcache_block[c];
+		}
+	}
+	b.spell_equipped = (random() < 0.4) ? "Thorn" : "None";
+};
+
+float(string n) WG_NameUsed =
+{
+	entity e;
+	for (e = world; (e = find(e, classname, "player")); )
+		if (e.netname == n)
+			return TRUE;
+	return FALSE;
+};
+
+void(float team) WG_BotAdd =
+{
+	entity b, e, me = self;
+	float i, n, lv = 0;
+
+	b = spawnclient();
+	if (!b)
+		return;
+	n = 0;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.wg_isbot || !e.wg_in)
+			continue;
+		n++;
+		if (random() * n <= 1) // one of the players on the field, each as likely
+			lv = e.level;
+	}
+	if (!lv)
+		lv = 20;
+	lv = bound(1, lv + floor(random() * 4.99) - 2, 100); // within two levels of that one (Jeremy)
+
+	self = b;
+	Playtest_InitChar(b);
+	b.playtest = TRUE; // never saved
+	b.wg_isbot = TRUE;
+	b.combatlog_exempt = TRUE;
+	i = floor(random() * 23.99);
+	for (n = 0; n < 24; n++)
+	{
+		if (!WG_NameUsed(WG_BotNames[(i + n) % 24]))
+			break;
+	}
+	i = (i + n) % 24;
+	b.netname = WG_BotNames[i];
+	forceinfokey(b, "name", b.netname);
+	b.gender = (i % 2) ? "Female" : "Male"; // the names are listed in turn
+	if (b.netname == "Sly Merin" || b.netname == "Lame Corvin")
+		b.gender = "Male";
+	b.skintone = floor(random() * 3);
+	b.haircolor = floor(random() * 5);
+	b.eyecolor = floor(random() * 3);
+	b.helmet_visible = 1;
+	WG_BotGear(b, lv);
+	b.exp = b.exp_oldnext;
+	b.gold = 0;
+	Spell_SetPower(b);
+	player_chain_add(b);
+	b.SendEntity = Player_SendEntity;
+	PlayerSpawn(1);
+	b.health = b.max_health;
+	b.mana = b.max_mana;
+	b.wg_team = team;
+	b.bot_skill = 0.55 + random() * 0.45;
+	b.bot_role = (team && random() < 0.35);
+	b.bot_enemy = world;
+	b.bot_next = b.bot_node = b.bot_hit = b.bot_guard = b.bot_aside = b.bot_roam = b.bot_heal = b.bot_cast = 0;
+	WG_Join(b);
+	Player_SendFlags(TRUE);
+	self = me;
+	wg_next_score = 0;
+};
+
+void(entity b) WG_BotRemove =
+{
+	WG_FlagDrop(b);
+	b.wg_in = FALSE;
+	b.wg_isbot = FALSE;
+	dropclient(b);
+	wg_next_score = 0;
+};
+
+// The field is full with bots, and every player who comes takes the place of one
+void() WG_BotsFill =
+{
+	entity e, worst;
+	float t, n, want, k;
+
+	for (t = (wg_mode == WG_CTF) ? 1 : 0; t <= ((wg_mode == WG_CTF) ? 2 : 0); t++)
+	{
+		want = WG_Table[wg_mode].fighters / ((wg_mode == WG_CTF) ? 2 : 1);
+		n = WG_TeamCount(t);
+		for (k = 0; k < 2 && n < want; k++) // two at a time: no hitch
+		{
+			WG_BotAdd(t);
+			n++;
+		}
+		if (n > want)
+		{
+			worst = world;
+			for (e = world; (e = find(e, classname, "player")); )
+			{
+				if (!e.wg_isbot || e.wg_team != t || e.wg_carry)
+					continue;
+				if (worst == world || e.wg_kills < worst.wg_kills)
+					worst = e;
+			}
+			if (worst)
+				WG_BotRemove(worst);
+		}
+	}
+};
+
+// ============================================================ WHAT THEY DO
+
+float(entity b, entity e) WG_BotSees =
+{
+	traceline(b.origin + '0 0 44', e.origin + '0 0 36', MOVE_NOMONSTERS, b);
+	return (trace_fraction >= 1);
+};
+
+entity(entity b) WG_BotFindEnemy =
+{
+	entity e, best = world;
+	float d, bestd = 1100;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e == b || !e.wg_in || e.health <= 0 || e.deadflag != DEAD_NO)
+			continue;
+		if (WG_Allies(b, e) || e.alpha < 0.5)
+			continue;
+		d = vlen(e.origin - b.origin);
+		if (e == b.bot_enemy)
+			d *= 0.7; // stays with the one it is fighting
+		if (e.wg_carry)
+			d *= 0.45;
+		if (e.health < e.max_health * 0.35)
+			d *= 0.8;
+		if (d >= bestd)
+			continue;
+		if (!WG_BotSees(b, e))
+			continue;
+		bestd = d;
+		best = e;
+	}
+	return best;
+};
+
+void(entity b) WG_BotDecide =
+{
+	float mine = b.wg_team, theirs = 3 - b.wg_team, d;
+	entity e;
+
+	b.bot_next = time + 0.25 + random() * 0.15;
+	b.bot_enemy = WG_BotFindEnemy(b);
+	b.bot_direct = FALSE;
+
+	if (wg_mode == WG_CTF)
+	{
+		if (b.wg_carry) // home with it, whoever is in the way
+		{
+			b.bot_goal = wg_flag_home[mine];
+			d = b.bot_enemy ? vlen(b.bot_enemy.origin - b.origin) : 9999;
+			if (d > 90)
+				b.bot_enemy = world;
+			return;
+		}
+		if (wg_flag_state[mine] == 2 && (b.bot_role || vlen(wg_flag[mine].origin - b.origin) < 900))
+		{
+			b.bot_goal = wg_flag[mine].origin;
+			if (vlen(b.bot_goal - b.origin) < 260)
+				b.bot_enemy = world;
+			return;
+		}
+		if (wg_flag_state[mine] == 1 && (b.bot_role || random() < 0.5)) // after the thief
+		{
+			b.bot_goal = wg_flag[mine].origin;
+			return;
+		}
+		if (b.bot_role)
+		{
+			d = vlen(b.origin - wg_flag_home[mine]);
+			if (d > 700)
+				b.bot_goal = wg_flag_home[mine];
+			else if (vlen(b.bot_goal - b.origin) < 90 || vlen(b.bot_goal - wg_flag_home[mine]) > 500 || random() < 0.03)
+				b.bot_goal = wg_flag_home[mine] + [crandom() * 330, crandom() * 330, 0];
+			if (b.bot_enemy)
+				if (vlen(b.bot_enemy.origin - wg_flag_home[mine]) > 1100)
+					b.bot_enemy = world;
+			return;
+		}
+		if (wg_flag_state[theirs] == 1) // one of ours has it: with him
+		{
+			for (e = world; (e = find(e, classname, "player")); )
+				if (e.wg_carry == theirs)
+					b.bot_goal = e.origin;
+		}
+		else
+			b.bot_goal = wg_flag[theirs].origin;
+		if (b.bot_enemy)
+			if (vlen(b.bot_enemy.origin - b.origin) > 420 && wg_flag_state[theirs] != 1)
+				b.bot_enemy = world; // doesn't run after everybody it sees
+		return;
+	}
+
+	if (b.bot_enemy)
+	{
+		b.bot_roam = 0;
+		return;
+	}
+	if (!b.bot_roam || vlen(wgnav[max(0, b.bot_roam - 1)].origin - b.origin) < 160)
+	{
+		e = world;
+		if (random() < 0.6) // towards somebody
+		{
+			for (e = world; (e = find(e, classname, "player")); )
+				if (e != b && e.wg_in && e.health > 0 && random() < 0.3)
+					break;
+		}
+		if (e)
+			b.bot_roam = WG_NavNearest(e.origin) + 1;
+		else
+			b.bot_roam = floor(random() * (wgnav_count - 0.01)) + 1;
+	}
+	b.bot_goal = wgnav[max(0, b.bot_roam - 1)].origin;
+};
+
+// The next place to walk to on the way to goal
+vector(entity b, vector goal) WG_BotSteerTo =
+{
+	float a, n;
+	vector d = goal - b.origin;
+
+	if (vlen(d) < 380)
+		if (WG_NavClear(b.origin, goal))
+			return goal;
+	if (!wgnav_count)
+		return goal;
+	if (b.bot_node)
+	{
+		d = wgnav[b.bot_node - 1].origin - b.origin;
+		d_z = 0;
+		if (vlen(d) > 64 && time < b.bot_nodetime)
+			return wgnav[b.bot_node - 1].origin;
+	}
+	a = b.bot_node ? b.bot_node - 1 : WG_NavNearest(b.origin);
+	if (time >= b.bot_nodetime)
+		a = WG_NavNearest(b.origin);
+	n = WG_NavNext(a, WG_NavNearest(goal));
+	if (!b.bot_node || time >= b.bot_nodetime) // back on the net first, unless the one after can be reached straight away
+		if (!WG_NavClear(b.origin, wgnav[n].origin - '0 0 24'))
+			n = a;
+	b.bot_node = n + 1;
+	b.bot_nodetime = time + 3;
+	return wgnav[n].origin;
+};
+
+float(float now, float want, float most) WG_TurnTo =
+{
+	float d = anglemod(want - now);
+	if (d > 180)
+		d -= 360;
+	return anglemod(now + bound(-most, d, most));
+};
+
+void() WG_BotThink = // self, from PlayerPreThink
+{
+	entity e;
+	vector to, d, ang;
+	float dist, reach, yaw, fwd = 0, side = 0, dt = bound(0.01, frametime, 0.1), busy;
+
+	self.movement = '0 0 0';
+	self.button0 = self.button2 = self.button3 = 0;
+	self.button4 = 0;
+	self.sprinting = FALSE;
+	if (!self.wg_in)
+		return;
+
+	if (self.deadflag != DEAD_NO || self.health <= 0)
+	{
+		self.bot_hit = self.bot_node = 0;
+		self.bot_enemy = world;
+		if (time > self.respawn_finished + self.bot_skill)
+		{
+			PlayerSpawn(3);
+			self.angles_x = 0;
+		}
+		return;
+	}
+	if (wg_phase != WGP_FIGHT)
+		return;
+
+	if (time >= self.bot_next)
+		WG_BotDecide(self);
+	e = self.bot_enemy;
+	if (e)
+		if (e.health <= 0 || e.deadflag != DEAD_NO)
+			e = self.bot_enemy = world;
+
+	busy = (self.melee_finished > time || self.stagger_finished > time || self.dodge_finished > time || self.spellani_finished > time || self.cast_finished > time);
+	reach = max(48, self.attack_length) + 14;
+
+	if (e)
+	{
+		to = e.origin;
+		d = to - self.origin;
+		dist = vlen([d_x, d_y, 0]);
+		if (dist > 420 || !WG_NavClear(self.origin, to))
+			to = WG_BotSteerTo(self, to);
+	}
+	else
+	{
+		dist = 9999;
+		to = WG_BotSteerTo(self, self.bot_goal);
+	}
+
+	// look: at the enemy when he is near, else where it is going
+	d = ((e && dist < 420) ? e.origin + e.velocity * 0.1 : to) - self.origin;
+	ang = vectoangles(d);
+	yaw = WG_TurnTo(self.v_angle_y, ang_y, ((e && dist < 200) ? 420 * self.bot_skill : 540) * dt);
+	if (self.lockview_finished > time) // a swing holds the view, as it does for players
+		yaw = self.v_angle_y;
+	self.v_angle = [0, yaw, 0];
+
+	// the running swing lands: the client of a player reports it at 40% of the clip
+	if (self.bot_hit)
+		if (time >= self.bot_hit)
+		{
+			self.bot_hit = 0;
+			self.angles = [0, self.v_angle_y, 0];
+			CSEv_DoAttack_Melee_v('0 0 0');
+		}
+
+	// walk
+	makevectors([0, self.v_angle_y, 0]);
+	d = to - self.origin;
+	d_z = 0;
+	d = normalize(d);
+	if (e && dist < reach + 60)
+	{
+		if (time > self.bot_strafetime)
+		{
+			self.bot_strafetime = time + 0.5 + random();
+			self.bot_strafe = floor(random() * 3) - 1;
+		}
+		d = d * ((dist < reach * 0.6) ? -0.5 : (dist < reach * 0.9) ? 0.1 : 1) + v_right * self.bot_strafe * 0.8;
+	}
+	else if (self.stamina > 40 && dist > 200) // a runner is out of breath when he gets there
+		self.sprinting = TRUE;
+	if (self.bot_aside > time)
+		d = d * 0.3 + [d_y, -d_x, 0] * self.bot_asidedir;
+	fwd = d * v_forward;
+	side = d * v_right;
+	self.movement = [fwd * 400, side * 400, 0];
+
+	// standing still though it wants to go: round it, or over it
+	if (time > self.bot_stucktime)
+	{
+		if (!busy && vlen(self.origin - self.bot_stuckorg) < 40 && (!e || dist > reach + 60))
+		{
+			self.bot_aside = time + 0.7;
+			self.bot_asidedir = (random() < 0.5) ? -1 : 1;
+			self.bot_nodetime = 0;
+			CSEv_PlayerJump();
+		}
+		self.bot_stuckorg = self.origin;
+		self.bot_stucktime = time + 0.8;
+	}
+
+	if (busy || !e)
+		return;
+	d = e.origin - self.origin;
+	d_z = 0;
+	float facing = normalize(d) * v_forward;
+
+	// A blow is on its way: once for each swing it makes up its mind, to raise the shield, to get out of the way, or to do neither
+	if (self.bot_guard > time)
+	{
+		self.button4 = 1;
+		return;
+	}
+	if (e.melee_finished > time && e.melee_finished != self.bot_seen && dist < 130)
+	{
+		self.bot_seen = e.melee_finished;
+		float mind = random() / self.bot_skill;
+		if (mind < 0.3 && self.blockvalue > 0 && self.stamina > 25)
+		{
+			self.bot_guard = time + 0.35 + random() * 0.4;
+			self.button4 = 1;
+			return;
+		}
+		if (mind < 0.42 && self.stamina > 45)
+		{
+			CSEv_PlayerDodge_f((random() < 0.4) ? 3 : (random() < 0.5) ? 1 : 2);
+			return;
+		}
+	}
+
+	if (self.spell_equipped == "Thorn" && dist > 150 && dist < 480 && self.mana >= 12 && time > self.bot_cast && facing > 0.95)
+	{
+		self.bot_cast = time + 2 + random() * 3;
+		if (WG_BotSees(self, e))
+			CSEv_DoAttack_Magic_v(vectoangles(e.origin + '0 0 30' - self.origin - '0 0 48'));
+		return;
+	}
+
+	if (dist < reach && facing > 0.8 && self.stamina > 20 && fabs(e.origin_z - self.origin_z) < 70)
+	{
+		if (random() > self.bot_skill * dt * 9) // a moment to react
+			return;
+		CSEv_User_StartAttack_();
+		if (self.melee_finished > time)
+			self.bot_hit = time + max(0.1, (self.melee_finished - time) * 0.4);
+	}
+};

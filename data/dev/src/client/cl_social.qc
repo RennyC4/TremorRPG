@@ -1829,7 +1829,7 @@ void(vector wsize) Social_DrawMarriageTab =
 	float near = Social_SpouseNear();
 	float tp_left = max(0, social_marriage_tp - (time - social_marriage_tp_received));
 	float tp_mins = ceil(tp_left / 60);
-	float in_overworld = (substring(world.model, -3, 3) == "hmp");
+	float in_overworld = (Map_IsWorld());
 	float y = UI(52);
 	string state = "";
 	string reason = "";

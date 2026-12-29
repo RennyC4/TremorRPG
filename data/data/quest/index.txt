@@ -137,3 +137,7 @@ hazel_grave
 stable_wolves
 stable_horse
 stable_black
+wargames_first
+wargames_blood
+wargames_flag
+wargames_daily

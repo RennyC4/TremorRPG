@@ -1437,6 +1437,56 @@ float(entity p) Account_ActionOk =
 	return TRUE;
 };
 
+// Change Password on the select screen (2026-12-29, Login_PasswordOverlay in cl_login.qc). The old password is asked for even though the
+// session is logged in: a saved login on a shared PC must not be enough to take the account. Wrong ones count like failed logins. Every
+// saved login made with the old password ends, this client gets a new one. AUTHRESULT code 2 = done, the window closes.
+void(string oldpw, string newpw) CSEv_ChangePassword_ss =
+{
+	if (cvar("developer") > 0)
+		return;
+	if (!self.account_authed || self.loggedin || self.classname == "player")
+		return;
+	if (!Account_ActionOk(self))
+		return;
+	if (!Login_ThrottleOk(self))
+	{
+		Account_AuthResult(self, 1, "Too many wrong passwords, please wait a minute and try again");
+		return;
+	}
+	if (strlen(newpw) < PASSWORD_MIN || strlen(newpw) > PASSWORD_MAX)
+	{
+		Account_AuthResult(self, 1, sprintf("The new password needs %g to %g characters", PASSWORD_MIN, PASSWORD_MAX));
+		return;
+	}
+	if (oldpw == newpw)
+	{
+		Account_AuthResult(self, 1, "That is already your password");
+		return;
+	}
+	if (Account_Load(self.account_name) != 1)
+	{
+		Account_AuthResult(self, 1, "Your account can't be read right now, nothing was changed");
+		return;
+	}
+	if (strlen(oldpw) > PASSWORD_MAX || EncodePassword(acc_name, oldpw) != acc_password_hash)
+	{
+		Account_AuthResult(self, 1, "Your current password is wrong");
+		Login_FailedAttempt(self);
+		return;
+	}
+	acc_password_hash = EncodePassword(acc_name, newpw);
+	acc_token_hash = "";
+	if (!Account_Save())
+	{
+		Account_AuthResult(self, 1, "Your account can't be saved right now, nothing was changed");
+		return;
+	}
+	Login_ClearAttempts(self);
+	IssueAccountToken(self);
+	Account_AuthResult(self, 2, "Your password has been changed");
+	print(strcat("Account: ", acc_name, " changed their password\n"));
+};
+
 // Enter the world as the character in this slot. Ownership, ban and already-online are
 // re-checked here from the freshly re-read account record; the load itself is the shared
 // core the old fused login handler used, minus the credential check (already done).
@@ -1628,6 +1678,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skillpoints = 25;
 	self.renown = 0;
 	self.gold = 0;
+	self.reaper_marks = 0;
 	self.gold_bank = 0;
 
 	Starter_Equip(kit);
@@ -2064,7 +2115,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	// ZONE to heal saves poisoned before this fix). In-session dungeon death
 	// respawn is unchanged; only what the save remembers changes.
 	float preserve_origin = type;
-	if (substring(world.model, -3, 3) != "hmp")
+	if (!Map_IsWorld())
 		preserve_origin = TRUE;
 
 	filename = strcat("chr/", targ.loginname, ".chr");
@@ -2114,7 +2165,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			// location. If the map has no spawn point at all the keys stay empty, so the
 			// login path uses its (0,0,0) default rather than stale coordinates.
 			spawn_spot = world;
-			if (substring(world.model, -3, 3) != "hmp")
+			if (!Map_IsWorld())
 			{
 				// Dungeon save with no preserved overworld position: leave the
 				// keys empty (login uses its default) rather than writing this
@@ -2135,7 +2186,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 			if (!spawn_spot)
 				spawn_spot = find(world, classname, "info_player_start");
 
-			if (spawn_spot && substring(world.model, -3, 3) == "hmp")
+			if (spawn_spot && Map_IsWorld())
 			{
 				old_origin_x = ftos(spawn_spot.origin_x);
 				old_origin_y = ftos(spawn_spot.origin_y);
@@ -2145,7 +2196,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 				old_angle_y = ftos(spawn_spot.angles_y);
 				old_angle_z = ftos(spawn_spot.angles_z);
 			}
-			else if (substring(world.model, -3, 3) == "hmp")
+			else if (Map_IsWorld())
 			{
 				old_origin_x = "";
 				old_origin_y = "";
@@ -2241,6 +2292,7 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 
 	SaveFloat(f, "GOLD", targ.gold);
 	SaveFloat(f, "BANK_GOLD", targ.gold_bank);
+	SaveFloat(f, "REAPER_MARKS", targ.reaper_marks); // never saved before 2026-12-29: gone with every logout and map change
 
 
 	SaveFloat(f, "ATTACK_POWER_MIN", targ.attack_power_min);
@@ -2962,6 +3014,11 @@ void() Save_ValidatePlayer =
 		self.gold = 0;
 	if (self.gold > SAVE_MAX_GOLD)
 		self.gold = SAVE_MAX_GOLD;
+	self.reaper_marks = floor(self.reaper_marks);
+	if (!(self.reaper_marks >= 0)) // (NaN too)
+		self.reaper_marks = 0;
+	if (self.reaper_marks > SAVE_MAX_GOLD)
+		self.reaper_marks = SAVE_MAX_GOLD;
 	if (self.gold_bank < 0)
 		self.gold_bank = 0;
 	if (self.gold_bank > SAVE_MAX_GOLD)
@@ -3372,6 +3429,9 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	self.gold_bank =
 		ReadSaveFloat("BANK_GOLD",0);
 
+	self.reaper_marks =
+		ReadSaveFloat("REAPER_MARKS",0);
+
 	// Combat
 	self.attack_power_min =
 		ReadSaveFloat("ATTACK_POWER_MIN",1);
@@ -3763,7 +3823,7 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	// get_spawn_point() instead of blindly applying foreign coordinates.
 	if (!resume_is_transfer && self.zonename != "")
 	{
-		if (substring(world.model, -3, 3) == "hmp")
+		if (Map_IsWorld())
 		{
 			entity zn;
 			float zone_here = FALSE;
