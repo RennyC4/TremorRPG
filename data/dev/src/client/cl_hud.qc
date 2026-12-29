@@ -3879,6 +3879,8 @@ void() User_InventoryScreen =
 		string label = strcat("^5", item, " ^7[^2", ftos(inv_amounts[list_index]), "^7]");
 		if (item == "Health Potion" || item == "Mana Potion") // how many fit (potion shards, sv_shards.qc)
 			label = sprintf("^5%s ^7[^2%g^7/%g]", item, inv_amounts[list_index], Potion_Cap(getstatf(STAT_SHARDS)));
+		else if (Herb_PotionId(item))
+			label = sprintf("^5%s ^7[^2%g^7/%g]", item, inv_amounts[list_index], HERB_CARRY);
 
 		// =====================================================
 		// ICON (cl_icons.qc) + ITEM NAME + TOOLTIP
