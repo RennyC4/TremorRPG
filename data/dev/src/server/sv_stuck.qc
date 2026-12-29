@@ -62,11 +62,8 @@
 .float stk_arrive_sec; // seconds since midnight UTC stk_arrive was set
 .float stk_xfer_deadline; // server time after which an unfinished transfer request is given up, 0 = none
 .float stk_arrive_fire; // that transfer is the Transport spell: bonfire to arrive at (index into Fire_Table) + 1, 0 = not
-.float stk_fires; // bonfires rested at, as bits (Fire_Table, sh_transport.qc)
 .float tpt_day; // UTC day and second of the last Transport, day 0 = never
 .float tpt_sec;
-float(entity p) Transport_Fires; // sv_transport.qc
-float(entity p) Transport_HasSpell;
 float(entity p, float slot) Transport_Place;
 void(entity p) Transport_Think;
 .float stk_sitting; // was resting at a bonfire last frame (to spot the moment they sit down)
@@ -165,7 +162,6 @@ void(entity p) Stk_ClearFields =
 	p.stk_arrive_sec = 0;
 	p.stk_xfer_deadline = 0;
 	p.stk_arrive_fire = 0;
-	p.stk_fires = 0;
 	p.tpt_day = 0;
 	p.tpt_sec = 0;
 };
@@ -208,7 +204,6 @@ float(entity p) Stk_Save =
 	fputs(f, "ARRIVE_DAY=", ftos(p.stk_arrive_day), "\n");
 	fputs(f, "ARRIVE_SEC=", ftos(p.stk_arrive_sec), "\n");
 	fputs(f, "ARRIVE_FIRE=", ftos(p.stk_arrive_fire), "\n");
-	fputs(f, sprintf("FIRES=%d\n", Transport_Fires(p)));
 	fputs(f, "TP_DAY=", ftos(p.tpt_day), "\n");
 	fputs(f, "TP_SEC=", ftos(p.tpt_sec), "\n");
 	fclose(f);
@@ -299,8 +294,6 @@ float(entity p, string filename) Stk_ParseFile =
 			p.stk_arrive_sec = stof(value);
 		else if (key == "ARRIVE_FIRE")
 			p.stk_arrive_fire = Stk_Whole(value, TRANSPORT_FIRES);
-		else if (key == "FIRES")
-			p.stk_fires = Stk_Whole(value, Transport_Bit(TRANSPORT_FIRES) - 1);
 		else if (key == "TP_DAY")
 			p.tpt_day = Stk_Whole(value, 9999999);
 		else if (key == "TP_SEC")
@@ -660,9 +653,6 @@ void(entity p) Stk_RecordBonfire =
 	if (!Stk_MapOk(here))
 		return;
 
-	float had = Transport_Fires(p); // (also the fire of a save from before Transport, forgotten below)
-	p.stk_fires = had;
-
 	if (p.stk_bmap == here)
 	{
 		d = p.stk_borg - p.origin;
@@ -673,13 +663,7 @@ void(entity p) Stk_RecordBonfire =
 	p.stk_bmap = here;
 	p.stk_borg = p.origin;
 	p.stk_byaw = p.angles_y;
-	p.stk_fires = Transport_Fires(p);
 	Stk_Save(p);
-	if (p.stk_fires != had)
-	{
-		if (Transport_HasSpell(p))
-			EventLog(p, "^6Transport can bring you back to this fire.\n");
-	}
 };
 
 // Just arrived on a map after /stuck sent the player to a bonfire on it (the map transfer put them at the

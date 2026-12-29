@@ -514,11 +514,13 @@ float(entity e) Anim_IsFidget =
 	return (substring(n, 0, 5) == "Relax" && n != "Relax");
 };
 
-// The sprint attack is a short leap (SprintHop, 2026-12-29): the legs jump off, the swing stays the upper body's. Looks only, the server knows nothing of it
+// The sprint attack is a short leap (SprintHop, 2026-12-29): the legs jump off, the swing stays the
+// upper body's. The server gives such a swing a little jump of its own (sv_player.qc, 0.4 seconds), so they are in the air for most of it
 .float fight_until;
 .float hop_t;     // seconds into it, < 0 = none
 .float hop_frame; // the swing seen last frame, to notice a new one
 .float hop_last;
+.float hop_ground; // last time on the ground
 float(entity e, float velspeed, float forwarddot) Anim_SprintHop =
 {
 	float clip, fresh = FALSE, swing = (e.anim_state == ANIM_SLASH || e.anim_state == ANIM_STAB || e.anim_state == ANIM_PUNCH || e.anim_state == ANIM_SMASH);
@@ -532,15 +534,17 @@ float(entity e, float velspeed, float forwarddot) Anim_SprintHop =
 	}
 	else
 		e.hop_frame = -1;
+	if (e.flags & FL_ONGROUND)
+		e.hop_ground = time;
 	clip = frameforname(e.modelindex, "SprintHop");
 	if (clip < 0)
 		return FALSE;
-	if (fresh && velspeed > 215 && forwarddot > 0.6 && e.frame1time < 0.3 && (e.flags & FL_ONGROUND))
+	if (fresh && velspeed > 215 && forwarddot > 0.6 && e.frame1time < 0.3 && e.hop_ground > time - 0.2)
 		e.hop_t = 0.001;
 	if (!e.hop_t)
 		return FALSE;
 	e.hop_t += frametime;
-	if (e.hop_t >= frameduration(e.modelindex, clip) || !swing || !(e.flags & FL_ONGROUND))
+	if (e.hop_t >= frameduration(e.modelindex, clip) || !swing || (!(e.flags & FL_ONGROUND) && e.hop_t > 0.5)) // (still falling: off a ledge)
 	{
 		e.hop_t = 0;
 		return FALSE;
@@ -1132,7 +1136,7 @@ void(entity e) Anim_PosePlayer =
 	swimming = Anim_SwimUpdate(e, cls & ACLS_UPPER);
 
 	split = FALSE;
-	if (e.upper_runs > 0 && (cls & ACLS_UPPER) && ((e.leg_moving && onground) || swimming))
+	if (e.upper_runs > 0 && (cls & ACLS_UPPER) && ((e.leg_moving && (onground || e.hop_t)) || swimming))
 		split = TRUE;
 
 	// The clip for the whole skeleton. Movement clips always run on the legs' clock so the stride carries on

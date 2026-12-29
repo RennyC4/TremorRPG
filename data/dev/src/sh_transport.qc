@@ -1,7 +1,6 @@
-// Transport (2026-12-29): a long cast that takes you to a bonfire you have rested at. Shared by SSQC and CSQC.
+// Transport (2026-12-29): a long cast that takes you back to town, or to the last bonfire you rested at. Shared by SSQC and CSQC.
 // Server: server/sv_transport.qc. Window: client/cl_transport.qc.
-// A character's known fires are bits of one number (bit = place in Fire_Table), so NEVER reorder the table: add new fires at the end,
-// 20 at most (a float holds 24 bits exactly).
+// Saves hold a place in Fire_Table while someone changes maps: add new fires at the end.
 
 #define TRANSPORT_NAME "Transport"
 #define TRANSPORT_MANA 50
@@ -9,8 +8,8 @@
 #define TRANSPORT_COOLDOWN 600  // seconds, real time (saved)
 #define TRANSPORT_MAP "world.hmp" // all fires below are on it (the castle's hearth is left out: no way around its doors)
 
-#define CSQC_TRANSPORT 66 // float: the fires you know, as bits
-const float MENU_TRANSPORT = 19; // choice of bonfire (cl_transport.qc)
+#define CSQC_TRANSPORT 66 // byte: your last bonfire, index into Fire_Table + 1 (0 = none but the town's)
+const float MENU_TRANSPORT = 19; // town or last bonfire (cl_transport.qc)
 
 typedef struct
 {
@@ -18,6 +17,7 @@ typedef struct
 	vector org; // area_ents/elderfen/bonfires.ent, dusk.ent
 } fire_t;
 
+#define TRANSPORT_TOWN 0 // Elderfen, everybody can go there
 #define TRANSPORT_FIRES 17
 fire_t Fire_Table[TRANSPORT_FIRES] = {
 	{"Elderfen", '-2986 -1825 90'},
@@ -37,19 +37,4 @@ fire_t Fire_Table[TRANSPORT_FIRES] = {
 	{"Cinder Reach", '7640 -20324 76'},
 	{"Duskmarch Watch", '27200 7900 133'},
 	{"Harrow Inn", '42480 5940 215'}
-};
-
-// The bit of fire i
-float(float i) Transport_Bit =
-{
-	float b = 1;
-	for (; i > 0; i--)
-		b *= 2;
-	return b;
-};
-
-// Is fire i among the known ones?
-float(float fires, float i) Transport_Knows =
-{
-	return ((fires & Transport_Bit(i)) != 0);
 };

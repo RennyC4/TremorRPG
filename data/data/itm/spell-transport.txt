@@ -9,5 +9,5 @@ description=^5Mana Use:^7 50
 description=^5Cooldown:^7 10 minutes
 description=^5Distance:^7 Self
 description=
-description=Takes you to a bonfire you have rested at
+description=Takes you to town or your last bonfire
 description=Moving or being hurt stops the cast

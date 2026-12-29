@@ -59,10 +59,10 @@ def guard(path):
             return dict(hips=V(hp[0] * .2 + sg * .02 * k * s2(PI2 * u), y0 - .01 * k + bob, hp[2] * .2), tilt=Z(-sg * 2.5) @ tilt, spine=np.eye(3), neck=np.eye(3), **o)
         return f
     clip('BlockWalk', .58, 28, fwd, 0); clip('BlockWalkLeft', .46, 24, side(1), 0); clip('BlockWalkRight', .46, 24, side(-1), 0)
-    # the leap: push off with the right, the left knee comes up and reaches out, land on it, the right swings through
+    # the leap: push off with the right, the left knee comes up and reaches out, land on it, the right swings through (the server lifts the whole player as well, sv_player.qc)
     b.base = [dict(n) for n in b.N]; b.anim('Idle', 0, b.base); hip = b.p0[i['Hips']]
     def hop(u):
-        y = k_({0: -.075, .12: -.105, .30: .10, .46: .155, .62: .06, .74: -.10, .86: -.115, 1: -.07})(u)[0] * k; lz, ly = k_({0: (.02, .02), .14: (.10, .16), .34: (.36, .40), .54: (.46, .25), .72: (.36, 0), .86: (.12, 0), 1: (-.16, .02)})(u); rz, ry = k_({0: (-.12, 0), .14: (-.30, 0), .30: (-.46, .10), .50: (-.52, .30), .70: (-.36, .30), .86: (-.02, .20), 1: (.26, .06)})(u); lp, rp = k_({0: (0, 0), .14: (0, 24), .30: (-10, 48), .54: (-16, 44), .72: (0, 36), .86: (0, 10), 1: (18, -8)})(u)
+        y = k_({0: -.075, .12: -.105, .30: .02, .46: .035, .62: .0, .74: -.10, .86: -.115, 1: -.07})(u)[0] * k; lz, ly = k_({0: (.02, .02), .14: (.10, .16), .34: (.36, .30), .54: (.46, .13), .72: (.36, 0), .86: (.12, 0), 1: (-.16, .02)})(u); rz, ry = k_({0: (-.12, 0), .14: (-.30, 0), .30: (-.46, .05), .50: (-.52, .19), .70: (-.36, .27), .86: (-.02, .20), 1: (.26, .06)})(u); lp, rp = k_({0: (0, 0), .14: (0, 24), .30: (-10, 48), .54: (-16, 44), .72: (0, 36), .86: (0, 10), 1: (18, -8)})(u)
         f = lambda z, y_, p_: dict(idle, foot=V(.085 * k, ank + y_ * k, z * k), knee=V(.10, .15, 1), fworld=True, flat=1., point=p_, turn=8.)
         return dict(hips=V(0, hip[1] + y, 0), tilt=Y(-14) @ X(k_({0: 14, .3: 8, .5: 12, .75: 22, 1: 16})(u)[0]), spine=np.eye(3), neck=np.eye(3), L=f(lz, ly, lp), R=f(rz, ry, rp))
     b.add('SprintHop', hop, .56, 28, False); b.g.save(path)

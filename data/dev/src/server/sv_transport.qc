@@ -1,11 +1,11 @@
-// Transport (2026-12-29): the spell that takes you to a bonfire you have rested at. Numbers and the list of fires: sh_transport.qc.
+// Transport (2026-12-29): the spell that takes you back to town, or to the last bonfire you rested at. Numbers and the list of fires: sh_transport.qc.
 //
 //   cast key (CSEv_DoAttack_Magic_v, sv_magic.qc) -> Transport_Open: checks, then the choice window (client/cl_transport.qc)
 //   CSEv_Transport_f: the choice, all checks again, the cast starts (cast_finished, like the other spells)
 //   Transport_Think: every frame of the cast, anything that must break it does
 //   Transport_Finish (Magic postthink): last checks, mana, cooldown, off you go
 //
-// The known fires and the cooldown are saved with /stuck's bonfire in chr/<name>.stk (sv_stuck.qc). From another map it is the same
+// The last fire and the cooldown are saved with /stuck's bonfire in chr/<name>.stk (sv_stuck.qc). From another map it is the same
 // map change that /stuck and a death use: Stk_Arrive finishes it over there, a change that never happens gives mana and cooldown back.
 // Leaving a dungeon this way is fine (out of combat only). Dracula's hall lets nobody go.
 
@@ -15,16 +15,15 @@
 .vector tpt_org;  // where it began
 .float tpt_glow;  // next glow
 
-// Fires p knows. A character from before Transport has none written down, but the last fire they rested at was always saved.
-float(entity p) Transport_Fires =
+// The last fire p rested at, as an index into Fire_Table. -1: none, or one that isn't listed (the castle's hearth)
+float(entity p) Transport_Last =
 {
-	float i, best = -1, bestd = 400;
-	float d, fires = p.stk_fires;
+	float i, d, best = -1, bestd = 400;
 
 	if (p.stk_bmap == "")
-		return fires;
+		return -1;
 	if (Stk_NormMap(p.stk_bmap) != TRANSPORT_MAP)
-		return fires;
+		return -1;
 	for (i = 0; i < TRANSPORT_FIRES; i++)
 	{
 		d = vlen(Fire_Table[i].org - p.stk_borg);
@@ -34,9 +33,15 @@ float(entity p) Transport_Fires =
 			best = i;
 		}
 	}
-	if (best >= 0)
-		fires |= Transport_Bit(best);
-	return fires;
+	return best;
+};
+
+// Town, or their own last fire
+float(entity p, float slot) Transport_MayGo =
+{
+	if (slot == TRANSPORT_TOWN)
+		return TRUE;
+	return (slot == Transport_Last(p));
 };
 
 float(entity p) Transport_HasSpell =
@@ -105,7 +110,7 @@ float(entity p) Transport_Ok =
 // The cast key with Transport ready
 void() Transport_Open =
 {
-	float fires;
+	float last;
 
 	if (self.menu != MENU_OFF)
 		return;
@@ -114,17 +119,14 @@ void() Transport_Open =
 		return;
 	if (!Transport_Ok(self))
 		return;
-	fires = Transport_Fires(self);
-	if (!fires)
-	{
-		EventLog(self, "^1You haven't rested at a bonfire yet.\n");
-		return;
-	}
+	last = Transport_Last(self);
+	if (last == TRANSPORT_TOWN)
+		last = -1; // the same place twice
 
 	msg_entity = self;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, CSQC_TRANSPORT);
-	WriteFloat(MSG_MULTICAST, fires);
+	WriteByte(MSG_MULTICAST, last + 1);
 	multicast('0 0 0', MULTICAST_ONE_R);
 
 	self.menu = MENU_TRANSPORT;
@@ -154,11 +156,8 @@ void(float slot) CSEv_Transport_f =
 		return;
 	if (self.fishcast_finished > time || self.fishing_finished > time || self.spellani_finished > time)
 		return;
-	if (!Transport_Knows(Transport_Fires(self), slot))
-	{
-		EventLog(self, "^1You haven't rested at that bonfire yet.\n");
+	if (!Transport_MayGo(self, slot))
 		return;
-	}
 	if (!Transport_Ok(self))
 		return;
 
@@ -258,7 +257,7 @@ void() Transport_Finish =
 	}
 	if (!Transport_Ok(self))
 		return;
-	if (!Transport_Knows(Transport_Fires(self), slot))
+	if (!Transport_MayGo(self, slot))
 		return;
 
 	if (Stk_NormMap(mapname) == TRANSPORT_MAP)
