@@ -1,0 +1,6 @@
+price=70
+name=Gravebloom
+description=^2Gravebloom^7
+description=
+description=It grows where people are buried.
+description=Used at an alchemy table.

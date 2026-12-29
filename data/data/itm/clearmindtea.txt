@@ -1,0 +1,9 @@
+price=32
+name=Clearmind Tea
+description=^2Clearmind Tea^7
+description=
+description=Restores 30% of your mana
+description=over 30 seconds
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

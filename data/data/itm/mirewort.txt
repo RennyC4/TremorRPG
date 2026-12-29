@@ -1,0 +1,6 @@
+price=8
+name=Mirewort
+description=^2Mirewort^7
+description=
+description=Fat leaves from the marshes of the east.
+description=Used at an alchemy table.

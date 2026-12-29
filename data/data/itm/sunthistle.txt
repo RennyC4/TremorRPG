@@ -1,0 +1,6 @@
+price=28
+name=Sunthistle
+description=^2Sunthistle^7
+description=
+description=A thorny flower of the Sunscar Waste.
+description=Used at an alchemy table.

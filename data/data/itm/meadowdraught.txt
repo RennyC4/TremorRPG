@@ -1,0 +1,9 @@
+price=8
+name=Meadow Draught
+description=^2Meadow Draught^7
+description=
+description=Heals 12% of your health
+description=over 24 seconds
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

@@ -1,0 +1,6 @@
+price=15
+name=Stonethyme
+description=^2Stonethyme^7
+description=
+description=Grows between stones in the Verdant Highlands.
+description=Used at an alchemy table.
