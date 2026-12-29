@@ -19,6 +19,7 @@ void() Mount_Precache =
 	float i;
 	for (i = 1; i <= MOUNT_KINDS; i++)
 		precache_model(Mount_Model(i));
+	precache_model("models/stable_rail.glb");
 	precache_sound("horse/step0.wav");
 	precache_sound("horse/step1.wav");
 	precache_sound("horse/gallop0.wav");
@@ -191,13 +192,14 @@ void() Mount_Draw =
 //
 // The stable in Elderfen: three horses at the rail, only here and only while someone is near
 //
-#define STABLE_ORG '0 0 0'
+#define STABLE_ORG '-1330 -905 100'
 #define STABLE_DIST 1800
 entity stable_horse[MOUNT_KINDS];
+entity stable_rail;
 
 vector(float i) Stable_Spot =
 {
-	return [i * 78 - 78, 0, 0];
+	return [i * 92 - 92, 0, 0];
 };
 
 void() Stable_Draw =
@@ -210,6 +212,28 @@ void() Stable_Draw =
 		if (dn_ishmp)
 			if (vlen(getproperty(VF_ORIGIN) - STABLE_ORG) < STABLE_DIST)
 				on = TRUE;
+	if (on && !stable_rail)
+	{
+		stable_rail = spawn();
+		stable_rail.drawmask = 0;
+		setmodel(stable_rail, "models/stable_rail.glb");
+		tracebox(STABLE_ORG + '0 66 60', '-4 -4 0', '4 4 4', STABLE_ORG + '0 66 -80', MOVE_NOMONSTERS, stable_rail);
+		setorigin(stable_rail, trace_endpos);
+		stable_rail.angles = '0 270 0';
+	}
+	if (stable_rail)
+	{
+		if (on)
+		{
+			DayNight_ApplyLight(stable_rail);
+			addentity(stable_rail);
+		}
+		else
+		{
+			remove(stable_rail);
+			stable_rail = __NULL__;
+		}
+	}
 	for (i = 0; i < MOUNT_KINDS; i++)
 	{
 		h = stable_horse[i];

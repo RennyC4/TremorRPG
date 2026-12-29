@@ -1,0 +1,8 @@
+price=100
+name=Black Horse
+description=^2Black Horse^7
+description=
+description=Nobody else ever managed to saddle him.
+description=Use it to mount, use it again to get off.
+description=Needs a Riding Lesson. Works outdoors only,
+description=not in combat. A hit throws you off.

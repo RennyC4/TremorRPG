@@ -1,0 +1,20 @@
+id=stable_horse
+name=A Horse of Your Own
+
+description=Highland Goblins drove off a chestnut horse with four white socks and tried to eat him. He came home alone. Harlan says he needs somebody who goes back there with him in mind: 12 Highland Goblins, and the horse is mine. To ride him I will need a Riding Lesson too.
+
+giver=Harlan
+turnin=Harlan
+
+zone=elderfen
+
+objective=kill,verdant_monster,12,Defeat 12 Highland Goblins
+
+repeatable=0
+level=20
+requires=stable_wolves
+
+reward_exp=4000
+reward_gold=500
+reward_item=Chestnut Horse
+reward_item_count=1

@@ -1,0 +1,19 @@
+id=stable_wolves
+name=Wolves at the Foals
+
+description=Harlan sends his foals to graze in the Verdant Highlands, and the wolves up there have found out. He wants 8 Highland Wolves gone before he sends another one.
+
+giver=Harlan
+turnin=Harlan
+
+zone=elderfen
+
+objective=kill,highland_wolf,8,Slay 8 Highland Wolves
+
+repeatable=0
+level=20
+
+reward_exp=3000
+reward_gold=900
+reward_item=
+reward_item_count=0

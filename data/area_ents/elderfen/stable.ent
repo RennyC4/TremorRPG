@@ -1,0 +1,9 @@
+// Harlan's stable, Elderfen, outside the north gate (2026-12-29). His horses and the rail are drawn by the client (Stable_Draw, cl_mount.qc)
+{
+classname "set_npc"
+model "models/folk_m3.glb"
+netname "Harlan"
+type "0"
+origin "-1500 -850 90"
+angles "0 90 0"
+}

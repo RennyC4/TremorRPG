@@ -1,0 +1,8 @@
+price=2000
+required_level=20
+name=Riding Lesson
+description=^2Riding Lesson^7
+description=
+description=Use it to learn how to ride.
+description=Your horse is faster than any sprint
+description=and costs you no stamina.

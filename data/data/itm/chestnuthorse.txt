@@ -1,0 +1,8 @@
+price=50
+name=Chestnut Horse
+description=^2Chestnut Horse^7
+description=
+description=White socks, a white blaze, a soft mouth.
+description=Use it to mount, use it again to get off.
+description=Needs a Riding Lesson. Works outdoors only,
+description=not in combat. A hit throws you off.

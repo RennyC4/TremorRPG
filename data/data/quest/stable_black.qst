@@ -1,0 +1,20 @@
+id=stable_black
+name=The One Nobody Rides
+
+description=There is a black horse in the stable that nobody has ever ridden. He came from the Greymoor, and the howling there took his herd. Harlan thinks he would carry whoever put an end to it: 14 Moor Howlers.
+
+giver=Harlan
+turnin=Harlan
+
+zone=elderfen
+
+objective=kill,moor_wolf,14,Slay 14 Moor Howlers
+
+repeatable=0
+level=45
+requires=stable_horse
+
+reward_exp=9000
+reward_gold=2500
+reward_item=Black Horse
+reward_item_count=1

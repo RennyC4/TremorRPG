@@ -134,3 +134,6 @@ hazel_brew
 hazel_mire
 hazel_stone
 hazel_grave
+stable_wolves
+stable_horse
+stable_black

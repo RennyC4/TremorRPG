@@ -1,0 +1,8 @@
+price=4000
+name=Grey Horse
+description=^2Grey Horse^7
+description=
+description=Dappled, and she knows how good she looks.
+description=Use it to mount, use it again to get off.
+description=Needs a Riding Lesson. Works outdoors only,
+description=not in combat. A hit throws you off.

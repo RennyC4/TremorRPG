@@ -159,6 +159,10 @@ string help_trades[] = {
 	"Walk up to a herb and press the use button, no tool needed. Meadowbell grows around Elderfen, Mirewort (15) in the eastern marshes, Stonethyme (35) in the Verdant Highlands, Sunthistle (60) in the desert, Frostleaf (90) in Frostfall, Gravebloom (120) on the Greymoor and in the Duskmarch.",
 	"Brew potions at an alchemy table. Hazel's stands behind Keldran's store in Elderfen, the other towns have one too. One herbal potion works at a time, there is a short wait before the next one, and you can carry 3 of each.",
 	"",
+	"# Horses",
+	"Harlan keeps a stable outside the north gate of Elderfen. At level 20 he has work for you, and a horse at the end of it. To ride it you need a Riding Lesson, he sells them. At level 40 there is a second one that makes every horse faster, and at level 45 there is a horse nobody else can ride.",
+	"Use the horse in your inventory or on your hotbar to mount. It runs faster than you can sprint and costs no stamina. Attacking, casting, blocking, dodging and crouching get you off, and so does getting hurt. You can only ride outdoors, and not in combat.",
+	"",
 	"# Selling",
 	"Talk to a merchant to sell what you don't need. The Haggle skill gets you better prices."
 };

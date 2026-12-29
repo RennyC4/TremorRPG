@@ -1,0 +1,7 @@
+price=10000
+required_level=40
+name=Master Riding Lesson
+description=^2Master Riding Lesson^7
+description=
+description=Use it to ride at a full gallop.
+description=Needs the first Riding Lesson.

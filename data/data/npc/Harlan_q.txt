@@ -1,0 +1,6 @@
+offer=stable_wolves
+turnin=stable_wolves
+offer=stable_horse
+turnin=stable_horse
+offer=stable_black
+turnin=stable_black
