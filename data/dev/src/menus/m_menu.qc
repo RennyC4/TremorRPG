@@ -108,11 +108,11 @@ void(string id, vector pos, vector size, vector minmaxsteps, __inout float value
 	float sliderx = 0;
 	if (maxval > minval)
 		sliderx = bound(0, (value - minval) / (maxval - minval), 1) * size_x;	// from the slider's minimum, not from 0
-	sui_fill([0, size_y * 0.25], [size_x, size_y * 0.5], MENU_BG_DARK, 1.0, 0);
+	sui_fill([0, size_y * 0.5 - 3], [size_x, 6], MENU_BG_DARK, 1.0, 0);
+	sui_fill([0, size_y * 0.5 - 2], [sliderx, 4], '0.20 0.44 0.74', 0.9, 0);
 	
 	float is_active = sui_is_held(id) || (sui_is_hovered(id) && !sui_click_held());
-	vector slider_ctrl_color = is_active ? MENU_BUTTON + MENU_HIGHLIGHT * 0.2 : MENU_BUTTON;
-	sui_fill([sliderx - 2, 0], [4, size_y], slider_ctrl_color, 1.0, 0);
+	sui_fill([bound(0, sliderx - 2, size_x - 4), 1], [4, size_y - 2], is_active ? '1.00 0.90 0.55' : '1.00 0.78 0.18', 1.0, 0);
 	
 	sui_pop_frame();
 };
@@ -126,7 +126,7 @@ void(vector pos, vector size, vector minmaxsteps, string cvar_s, string name, st
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
 	sui_text([0, 0], MENU_TEXT_SMALL, sprintf(format, current), MENU_TEXT_1, 1, 0);
 	sui_pop_frame();
-	my_slider(strcat(cvar_s, "sldr"), [pos_x, pos_y + size_y * 0.5], [size_x, size_y * 0.5], minmaxsteps, current);
+	my_slider(strcat(cvar_s, "sldr"), [pos_x, pos_y + size_y * 0.5 - 4], [size_x, size_y * 0.5], minmaxsteps, current); // clear of the next label
 	if (current != old) cvar_set(cvar_s, ftos(current));
 };
 
@@ -147,69 +147,98 @@ struct name_command {
 	string command;
 };
 
-name_command bindlist[] = 
+name_command bindlist[] = // no command = the name of a group
 {
-	{ "Cursor Toggle", "toggle_cursor" },
+	{ "Moving", "" },
 	{ "Forward", "+forward" },
 	{ "Back", "+back" },
 	{ "Left", "+moveleft" },
 	{ "Right", "+moveright" },
+	{ "Jump / Dodge", "+t_jump" },
+	{ "Sprint", "+sprint" },
+	{ "Sneak", "toggle_crouch" },
 	{ "Levitate Up", "+moveup" },
 	{ "Levitate Down", "+movedown" },
+	{ "Fighting", "" },
 	{ "Attack", "t_attack" },
-	{ "Sprint", "+sprint" },
-	{ "Jump / Dodge", "+t_jump" },
-	{ "Cast Magic", "cast" },
-	{ "Quick Menu: Skills", "show_character" },
-	{ "Quick Menu: Inventory", "show_inventory" },
-	{ "Quick Menu: Magic", "show_magic" },
-	{ "Quick Menu: Quest Log", "show_questlog" },
-	{ "Quick Menu: Social", "show_social" },
-	{ "World Map", "show_map" },
-	{ "Sneak", "toggle_crouch" },
-	{ "Use", "+button3" },
 	{ "Block", "+button4" },
-	{ "Camera Toggle", "toggle_camera" },
-	{ "Target", "target" },
-	{ "Cycle Target", "targetcycle" },
+	{ "Cast Magic", "cast" },
+	{ "Lock On", "target" },
+	{ "Next Target", "targetcycle" },
+	{ "World", "" },
+	{ "Use / Talk", "+button3" },
+	{ "Mouse Cursor", "toggle_cursor" },
+	{ "First / Third Person", "toggle_camera" },
+	{ "Screens", "" },
+	{ "World Map", "show_map" },
+	{ "Inventory", "show_inventory" },
+	{ "Skills", "show_character" },
+	{ "Magic", "show_magic" },
+	{ "Quest Log", "show_questlog" },
+	{ "Social", "show_social" },
 	{ "Player List", "+showscores" },
+	{ "Chat", "" },
 	{ "Open Chat", "chat_open" },
 	{ "Open Chat Command (/)", "chat_slash" },
 	{ "Reply to Whisper", "chat_reply" },
-	{ "Voice Chat", "+voip" },
-	{ "Hotbar Slot 1", "hotbar 1" },
-	{ "Hotbar Slot 2", "hotbar 2" },
-	{ "Hotbar Slot 3", "hotbar 3" },
-	{ "Hotbar Slot 4", "hotbar 4" },
-	{ "Hotbar Slot 5", "hotbar 5" },
-	{ "Hotbar Slot 6", "hotbar 6" },
-	{ "Hotbar Slot 7", "hotbar 7" },
-	{ "Hotbar Slot 8", "hotbar 8" },
-	{ "Hotbar Slot 9", "hotbar 9" },
-	{ "Hotbar Slot 10", "hotbar 10" },
-	{ "Hotbar Slot 11", "hotbar 11" },
-	{ "Hotbar Slot 12", "hotbar 12" },
-	{ "Hotbar Slot 13", "hotbar 13" },
-	{ "Hotbar Slot 14", "hotbar 14" },
-	{ "Hotbar Slot 15", "hotbar 15" },
-	{ "Hotbar Slot 16", "hotbar 16" },
-	{ "Hotbar Slot 17", "hotbar 17" },
-	{ "Hotbar Slot 18", "hotbar 18" },
-	{ "Hotbar Slot 19", "hotbar 19" },
-	{ "Hotbar Slot 20", "hotbar 20" },
-	{ "Hotbar Slot 21", "hotbar 21" },
-	{ "Hotbar Slot 22", "hotbar 22" },
+	{ "Voice Chat (hold)", "+voip" },
+	{ "Hotbar", "" },
+	{ "Slot 1", "hotbar 1" },
+	{ "Slot 2", "hotbar 2" },
+	{ "Slot 3", "hotbar 3" },
+	{ "Slot 4", "hotbar 4" },
+	{ "Slot 5", "hotbar 5" },
+	{ "Slot 6", "hotbar 6" },
+	{ "Slot 7", "hotbar 7" },
+	{ "Slot 8", "hotbar 8" },
+	{ "Slot 9", "hotbar 9" },
+	{ "Slot 10", "hotbar 10" },
+	{ "Slot 11", "hotbar 11" },
+	{ "Slot 12", "hotbar 12" },
+	{ "Slot 13", "hotbar 13" },
+	{ "Slot 14", "hotbar 14" },
+	{ "Slot 15", "hotbar 15" },
+	{ "Slot 16", "hotbar 16" },
+	{ "Slot 17", "hotbar 17" },
+	{ "Slot 18", "hotbar 18" },
+	{ "Slot 19", "hotbar 19" },
+	{ "Slot 20", "hotbar 20" },
+	{ "Slot 21", "hotbar 21" },
+	{ "Slot 22", "hotbar 22" },
+};
+
+// The keyboard and mouse keys of a command, "-" = none. The controller's have their own page
+string(string command) bind_keys =
+{
+	string out = "", k;
+	float i, n = tokenize(findkeysforcommandex(command));
+	for (i = 0; i < n; i++)
+	{
+		k = argv(i);
+		if (strncmp(k, "GP_", 3) == 0 || strncmp(k, "JOY", 3) == 0 || strncmp(k, "AUX", 3) == 0)
+			continue;
+		out = strcat(out, (out == "") ? "" : ", ", strtoupper(k));
+	}
+	return (out == "") ? "-" : out;
 };
 
 void(string id, vector pos, vector size, string name, string command) bind_button =
 {
 	sui_push_frame(pos, size);
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_CENTER]);
-	string key = sui_binder(id, [0, 0], size, name, command);
-	if (sui_is_hovered(id)) sui_fill([0, 0], size, MENU_HIGHLIGHT, 0.1, 0);
-	sui_text([6, 0], MENU_TEXT_SMALL, name, MENU_TEXT_1, 1, 0);
+	if (command == "")
+	{
+		sui_text([6, 1], MENU_TEXT_SMALL, name, '1.00 0.78 0.18', 1, 0);
+		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+		sui_fill([6, size_y - 2], [size_x - 12, 1], MENU_HIGHLIGHT, 0.3, 0);
+		sui_pop_frame();
+		return;
+	}
+	sui_binder(id, [0, 0], size, name, command);
+	if (sui_is_hovered(id)) sui_fill([0, 0], size, MENU_HIGHLIGHT, 0.18, 0);
+	sui_text([14, 0], MENU_TEXT_SMALL, name, MENU_TEXT_1, 1, 0);
 	sui_set_align([SUI_ALIGN_END, SUI_ALIGN_CENTER]);
-	sui_text([-6, 0], MENU_TEXT_SMALL, key, MENU_TEXT_1, 1, 0);
+	sui_text([-8, 0], MENU_TEXT_SMALL, bind_keys(command), '1 1 1', 1, 0);
 
 	sui_pop_frame();
 };
@@ -217,12 +246,12 @@ void(string id, vector pos, vector size, string name, string command) bind_butto
 void(string id, vector pos, vector size, __inout vector scrollofs) bind_list =
 {
 	sui_fill(pos, size, MENU_BG_DARK, 0.75, 0);
-	sui_list_view_begin(strcat(id, "scrl"), pos, size, [size_x - 6, 24], bindlist.length, scrollofs, [0, 6]);
+	sui_list_view_begin(strcat(id, "scrl"), pos, size, [size_x - 6, 17], bindlist.length, scrollofs, [0, 6]);
 	vector listitem_pos = '0 0 0';
 	for (float index = sui_list_item(listitem_pos); index > -1; index = sui_list_item(listitem_pos))
 	{
-		sui_push_frame(listitem_pos, [size_x - 6, 24]);
-		bind_button(strcat(id, ftos(index)), [0, 0], [size_x - 6, 24], bindlist[index].name, bindlist[index].command);
+		sui_push_frame(listitem_pos, [size_x - 6, 17]);
+		bind_button(strcat(id, ftos(index)), [0, 0], [size_x - 6, 17], bindlist[index].name, bindlist[index].command);
 		sui_pop_frame();
 	}
 	sui_list_view_end();	
@@ -264,31 +293,12 @@ float() settings_waterdetail_level =
 	return 1;
 };
 
-void() settings_waterdetail =
-{
-	float d = settings_waterdetail_level();
-	if (d == 0)
-		localcmd ("seta tremor_water_detail 1\n");
-	else if (d == 1)
-		localcmd ("seta tremor_water_detail 2\n");
-	else
-		localcmd ("seta tremor_water_detail 0\n");
-};
-
 // Grass Distance: tremor_grass_distance (client/cl_grass.qc, glsl/tremor_grass.glsl), how far grass is drawn.
 // 256 .. 4096 in steps of 256; the default 4096 is the maximum grass draw distance. Above 1280 a second, thinner grass
 // model is drawn out to the chosen distance, which costs more GPU time the further it goes.
 // The default here must match Grass_Init's, so the cvar is right even before a game has been started.
 // Saved with seta (cl_grass.qc creates it without the archive flag), only when the value changes.
 var float autocvar_tremor_grass_distance = 3072;
-void(vector pos, vector size) settings_grassdistance =
-{
-	float old = autocvar_tremor_grass_distance;
-	cvar_slider(pos, size, [256, 4096, 15], "tremor_grass_distance", "Grass Distance", "%.0f");
-	float now = cvar("tremor_grass_distance");
-	if (now != old)
-		localcmd(sprintf("seta tremor_grass_distance %.0f\n", now));
-};
 
 // Draw Distance: tremor_draw_distance (client/cl_main.qc), how far terrain and buildings are drawn, 4096 .. 16384 in
 // steps of 1024. The fog hides almost everything past ~6000, so what changes is the far mountains' silhouettes.
@@ -296,65 +306,6 @@ void(vector pos, vector size) settings_grassdistance =
 // The default must match cl_main.qc and default.cfg.
 var float autocvar_tremor_draw_distance = 10240;
 var float autocvar_tremor_draw_auto = 0;
-void(vector pos, vector size) settings_drawdistance =
-{
-	// Auto box in the label row: the distance follows the Framerate slider below (cl_customdefs.qc, DrawAuto_Frame)
-	float is_auto = (autocvar_tremor_draw_auto > 0);
-	float box_x = pos_x + size_x * 0.5 - 8;
-	float hovered = sui_is_hovered("draw_auto");
-	sui_fill([box_x, pos_y - 1], [8, 8], is_auto ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER, is_auto ? 1 : 0.35, 0);
-	sui_border_box([box_x, pos_y - 1], [8, 8], 1, hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-	sui_text([box_x + 11, pos_y], MENU_TEXT_SMALL, "Auto", '1 1 1', 1, 0);
-	sui_action_element([box_x, pos_y - 2], [40, 11], "draw_auto", sui_noop);
-	if (sui_is_clicked("draw_auto"))
-		localcmd(sprintf("seta tremor_draw_auto %g\n", is_auto ? 0 : 1));
-
-	if (is_auto)
-	{
-		float now_dist = cvar("tremor_draw_auto_now");
-		sui_text(pos, MENU_TEXT_SMALL, "Draw Distance", MENU_TEXT_1, 1, 0);
-		sui_push_frame(pos, [size_x, size_y * 0.5 - 4]);
-		sui_set_align([SUI_ALIGN_END, SUI_ALIGN_START]);
-		sui_text([0, 0], MENU_TEXT_SMALL, now_dist > 0 ? sprintf("%.0f", now_dist) : "-", MENU_TEXT_1, 1, 0);
-		sui_pop_frame();
-		sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-		sui_text([pos_x, pos_y + size_y * 0.5], MENU_TEXT_SMALL, sprintf("Holds %.0f fps (Framerate, below)", cvar("cl_maxfps")), MENU_TEXT_2, 0.9, 0);
-		return;
-	}
-
-	float old = autocvar_tremor_draw_distance;
-	cvar_slider(pos, size, [4096, 16384, 12], "tremor_draw_distance", "Draw Distance", "%.0f");
-	float now = cvar("tremor_draw_distance");
-	if (now != old)
-		localcmd(sprintf("seta tremor_draw_distance %.0f\n", now));
-};
-
-// Render Scale: r_renderscale (engine cvar), 0.25 .. 1 in steps of 0.05: the 3D view is drawn at this share of the
-// window's resolution and stretched, the HUD stays sharp. Not above 1: that breaks the god rays and other screen
-// effects (default.cfg). Saved with seta.
-void(vector pos, vector size) settings_renderscale =
-{
-	float old = cvar("r_renderscale");
-	cvar_slider(pos, size, [0.25, 1, 15], "r_renderscale", "Render Scale", "%.2f");
-	float now = cvar("r_renderscale");
-	if (now != old)
-		localcmd(sprintf("seta r_renderscale %.2f\n", now));
-};
-
-// Framerate: cl_maxfps (the engine's client frame rate cap), 30 .. 165 in steps of 1.
-// The slider's step count is the number of intervals, so [30, 165, 135] = 1 fps per notch.
-// cl_maxfps is an engine cvar that always exists, so it is read with cvar() and no autocvar default is declared
-// (a menu-created default could only get in the way of the engine's own value).
-// Saved with seta, only when the value changes. Note: the slider clamps to 30..165, so a cl_maxfps outside that
-// range (0 = unlimited, or above 165) is pulled into range when the mouse is over the slider.
-void(vector pos, vector size) settings_framerate =
-{
-	float old = cvar("cl_maxfps");
-	cvar_slider(pos, size, [30, 165, 135], "cl_maxfps", "Framerate", "%.0f");
-	float now = cvar("cl_maxfps");
-	if (now != old)
-		localcmd(sprintf("seta cl_maxfps %.0f\n", now));
-};
 
 var float autocvar_tremor_damagenumbers = 1;
 void() settings_damagenumbers =
@@ -366,15 +317,6 @@ void() settings_damagenumbers =
 };
 
 string autocvar_tremor_minimap;
-void() settings_minimap =
-{
-	if (autocvar_tremor_minimap == "off" || autocvar_tremor_minimap == "")
-		localcmd ("seta tremor_minimap on\n");
-	else if (autocvar_tremor_minimap == "on")
-		localcmd ("seta tremor_minimap full\n");
-	else
-		localcmd ("seta tremor_minimap off\n");
-};
 
 // Voice Chat: tremor_voicechat 1 on (default) / 0 entirely off (hear no one, no one
 // hears you, no mic icons). The checkbox is in settings_menu; the in-game half is
@@ -606,10 +548,8 @@ void(float which, string value, string desc) audio_apply =
 	audio_click_finished = time + 0.3;
 };
 
-// One labelled dropdown row; the list opens upward over the settings panel
-// (the rows sit at the bottom) and is drawn after the other controls, so
-// its action elements are topmost.
-void(float which, vector pos, float width, string label) audio_dropdown =
+// A row with a list that opens downwards over what is below it. Draw it after the other controls, so its action elements are topmost
+void(float which, float y, string label) audio_dropdown =
 {
 	string id;
 	string current;
@@ -625,13 +565,11 @@ void(float which, vector pos, float width, string label) audio_dropdown =
 	audio_parse(which);
 	id = (which == 1) ? "audio_spk" : "audio_mic";
 	current = audio_current_desc(which);
-	// Label above the field (not beside it) so Speakers and Microphone can
-	// sit side by side in half-width columns; see settings_menu layout note.
-	fieldpos = [pos_x, pos_y + 14];
-	fieldwidth = width;
+	fieldpos = [142, y]; // SET_CX, SET_CW
+	fieldwidth = 202;
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([pos_x, pos_y], MENU_TEXT_SMALL, label, MENU_TEXT_1, 1, 0);
+	sui_text([14, y + 6], MENU_TEXT_SMALL, label, MENU_TEXT_1, 1, 0);
 	sui_fill(fieldpos, [fieldwidth, 20], MENU_BUTTON, 0.6, 0);
 	sui_border_box(fieldpos, [fieldwidth, 20], 1,
 		sui_is_hovered(id) ? '0.45 0.85 1.00' : MENU_BUTTON_BORDER, 0.6, 0);
@@ -657,13 +595,13 @@ void(float which, vector pos, float width, string label) audio_dropdown =
 	if (rows < 1)
 		rows = 1;
 	listheight = rows * 16 + 4;
-	listpos = [fieldpos_x, pos_y - listheight - 2];
+	listpos = [fieldpos_x, fieldpos_y + 21];
 	sui_fill(listpos, [fieldwidth, listheight], MENU_BG_DARK, 0.97, 0);
 	sui_border_box(listpos, [fieldwidth, listheight], 1, MENU_BUTTON_BORDER, 0.8, 0);
 	if (count == 0)
 	{
 		sui_text([listpos_x + 6, listpos_y + 6], MENU_TEXT_SMALL,
-			"No devices reported - try Refresh", MENU_TEXT_2, 1, 0);
+			"Nothing found. Search again?", MENU_TEXT_2, 1, 0);
 		return;
 	}
 	if (which == 1)
@@ -701,7 +639,6 @@ const float MENU_SETTINGS = 2;
 const float MENU_HELP = 3;
 const float MENU_CREDITS = 4;
 const float MENU_MULTIPLAYER = 5;
-const float MENU_CONTROLLER = 6; // Settings > Controller
 
 // Auto-reconnect after a server restart / dropped connection. FTEQW has a
 // reconnect command (reuses the last server address, gateway included) and
@@ -943,209 +880,290 @@ void() settings_autoreconnect =
 	localsound("menu/menu_next.wav");
 };
 
+// =========================================================
+// SETTINGS: tabs, and one kind of row everywhere: the name on the left, the control on the right (2026-12-29).
+// A row costs SET_ROW, a heading SET_HEAD. 360 x 352 must stay: it fits the smallest virtual screen (720p / 1440p are 360 tall).
+// =========================================================
+
+#define SET_TABS 5
+#define SET_X 14      // names
+#define SET_CX 142    // controls ...
+#define SET_CW 204    // ... and how wide they are
+#define SET_ROW 19
+#define SET_HEAD 17
+string settings_tabname[SET_TABS] = {"Graphics", "Sound", "Controls", "Controller", "Game"};
+float settings_tab;
+float settings_y;     // where the next row goes
 vector binds_scroll;
+
 float(string id, vector pos, float width, string label, float on) settings_checkbox; // below, with the controller page
-void() settings_menu =
+
+void(string name) settings_heading =
 {
-	vector realsize = getproperty(VF_SCREENVSIZE);
-	
-	// Draw background
-	vector bg_size = [realsize_x, realsize_y];
-	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+	settings_y += 5;
+	sui_text([SET_X - 4, settings_y], MENU_TEXT_SMALL, name, '1.00 0.78 0.18', 1, 0);
+	float w = stringwidth(name, TRUE, MENU_TEXT_SMALL);
+	sui_fill([SET_X + w + 2, settings_y + 4], [360 - SET_X * 2 - w - 2, 1], MENU_HIGHLIGHT, 0.35, 0);
+	settings_y += SET_HEAD - 5;
+};
 
-	vector pos = [0, 0];
-	vector size = [360, 352];	// must fit the 360-tall virtual screen (720p/1440p at vid_conautoscale): a taller panel centres and clips its bottom rows off-screen, which hid Audio Devices
+void(string text) settings_note = // small print under a row
+{
+	sui_text([SET_CX, settings_y], MENU_TEXT_SMALL, text, MENU_TEXT_2, 0.9, 0);
+	settings_y += 13;
+};
 
-	sui_push_frame(pos, size);
+// All the choices side by side, the current one lit. Returns the one that was clicked, -1 = none (or the one it already is)
+float(string id, string name, string choices, float current) settings_choice =
+{
+	string text[4];
+	float i, w, hit = -1;
+	float n = min(4, tokenizebyseparator(choices, "|"));
 
-	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
-
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	sui_text([0, 4], MENU_TEXT_MEDIUM, "Settings", MENU_TEXT_1, 1, 0);
-
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-
-	float xpos = 8;
-	float ypos = 24;
-	float width = size_x * 0.5 - 8 * 2;
-
-	// side by side, to leave a row for Render Scale
-	settings_slider_seta([xpos, ypos], [width / 2 - 5, 28], [0, 1], "volume", "Volume", "%.2f");
-	settings_slider_seta([xpos + width / 2 + 5, ypos], [width / 2 - 5, 28], [0, 1], "musicvolume", "Music", "%.2f");
-	ypos += 27;
-
-	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Video", MENU_TEXT_1, 1, 0);
-	ypos += 14;
-	// side by side, to leave a row for Draw Distance
-	my_button("fs_btn", [xpos, ypos], [width / 2 - 1, 18], "Fullscreen") ? localcmd("vid_fullscreen 2; vid_restart\n") : 0;
-	my_button("wn_btn", [xpos + width / 2 + 1, ypos], [width / 2 - 1, 18], "Windowed") ? localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n") : 0;
-	ypos += 19;
-	my_button("tf_btn", [xpos, ypos], [width / 2, 18], "Texture Filtering") ? settings_texturefilter() : 0;
-
-	if (autocvar_gl_texturemode == "nll")
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
-	else
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "On", MENU_TEXT_1, 1, 0);
-
-	ypos += 19;
-	my_button("mm_btn", [xpos, ypos], [width / 2, 18], "Mini-Map") ? settings_minimap() : 0;
-
-	if (autocvar_tremor_minimap == "off" || autocvar_tremor_minimap == "")
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
-	else if (autocvar_tremor_minimap == "on")
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Lite", MENU_TEXT_1, 1, 0);
-	if (autocvar_tremor_minimap == "full")
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
-
-	ypos += 19;
-	my_button("tl_btn", [xpos, ypos], [width / 2, 18], "Lighting") ? settings_lighting() : 0;
-	if (autocvar_tremor_lighting == "simple" || autocvar_tremor_lighting == "")
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Simple", MENU_TEXT_1, 1, 0);
-	else
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Full", MENU_TEXT_1, 1, 0);
-
-	ypos += 19;
-	my_button("wd_btn", [xpos, ypos], [width / 2, 18], "Water Detail") ? settings_waterdetail() : 0;
-	float water_detail = settings_waterdetail_level();
-	if (water_detail == 0)
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Low", MENU_TEXT_1, 1, 0);
-	else if (water_detail == 1)
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Medium", MENU_TEXT_1, 1, 0);
-	else
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "High", MENU_TEXT_1, 1, 0);
-
-	ypos += 19;
-	my_button("dn_btn", [xpos, ypos], [width / 2, 18], "Damage Numbers") ? settings_damagenumbers() : 0;
-	if (autocvar_tremor_damagenumbers > 0)
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "On", MENU_TEXT_1, 1, 0);
-	else
-		sui_text([xpos+85, ypos+6], MENU_TEXT_SMALL, "Off", MENU_TEXT_1, 1, 0);
-
-	ypos += 19;
-	settings_grassdistance([xpos, ypos], [width, 28]);
-
-	ypos += 25;
-	settings_drawdistance([xpos, ypos], [width, 28]);
-
-	ypos += 25;
-	settings_renderscale([xpos, ypos], [width, 28]);
-
-	ypos += 25;
-	settings_framerate([xpos, ypos], [width, 28]);
-
-	ypos = 24;
-	xpos = 8 + width + 8 + 8;
-
-	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Controls", MENU_TEXT_1, 1, 0);
-	ypos += 14;
-	bind_list("bindlist", [xpos, ypos], [width, 96], binds_scroll);
-	ypos += 96 + 6;
-
-	settings_slider_seta([xpos, ypos], [width, 28], [0.1, 20], "sensitivity", "Sensitivity", "%.2f");
-	ypos += 32;
-
-	// Everything about the controller has its own page (controller_menu below)
-	if (my_button("stg_pad", [xpos, ypos], [width, 14], "Controller ..."))
-		current_menu = MENU_CONTROLLER;
-	ypos += 16;
-
-	// Voice Chat on/off checkbox, modelled on the Show Helmet checkbox (cl_hud.qc):
-	// gold box when on, blue-grey when off. See settings_voicechat above.
-	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Voice", MENU_TEXT_1, 1, 0);
-	ypos += 16;
+	for (i = 0; i < n; i++)
+		text[i] = argv(i);
+	sui_text([SET_X, settings_y + 5], MENU_TEXT_SMALL, name, MENU_TEXT_1, 1, 0);
+	w = SET_CW / n;
+	for (i = 0; i < n; i++)
 	{
-		float voice_on = (autocvar_tremor_voicechat != 0);
-		float voice_hovered = sui_is_hovered("voice_chat");
-		vector voice_box_color = voice_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
-		sui_fill([xpos, ypos + 2], [9, 9], voice_box_color, voice_on ? 1 : 0.9, 0);
-		sui_border_box([xpos, ypos + 2], [9, 9], 1, voice_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Voice Chat", '1 1 1', 1, 0);
-		sui_action_element([xpos, ypos], [width, 13], "voice_chat", sui_noop);
-		if (sui_is_clicked("voice_chat") && voice_toggle_finished <= time)
+		string bid = strcat(id, ftos(i));
+		float on = (i == current);
+		float hovered = sui_is_hovered(bid);
+		vector p = [SET_CX + i * w, settings_y];
+		vector s = [w - 2, 16];
+		sui_fill(p, s, on ? '0.16 0.36 0.62' : MENU_BG_DARK, on ? 0.95 : 0.7, 0);
+		sui_border_box(p, s, 1, on ? '1.00 0.78 0.18' : hovered ? '0.45 0.85 1.00' : MENU_BUTTON_BORDER, (on || hovered) ? 0.9 : 0.4, 0);
+		sui_text([p_x + (s_x - stringwidth(text[i], TRUE, MENU_TEXT_SMALL)) * 0.5, p_y + 5], MENU_TEXT_SMALL, text[i], on ? '1 1 1' : MENU_TEXT_2, 1, 0);
+		sui_action_element(p, s, bid, sui_noop);
+		if (sui_is_clicked(bid))
 		{
-			voice_toggle_finished = time + 1;
-			settings_voicechat();
+			if (!on)
+				hit = i;
 		}
-		ypos += 16;
 	}
-	// Mic Always On checkbox, same look: voice activation instead of push-to-talk.
-	// See settings_micalwayson above.
-	{
-		float mic_on = (autocvar_tremor_mic_alwayson != 0);
-		float mic_hovered = sui_is_hovered("mic_always_on");
-		vector mic_box_color = mic_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
-		sui_fill([xpos, ypos + 2], [9, 9], mic_box_color, mic_on ? 1 : 0.9, 0);
-		sui_border_box([xpos, ypos + 2], [9, 9], 1, mic_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Mic Always On", '1 1 1', 1, 0);
-		sui_action_element([xpos, ypos], [width, 13], "mic_always_on", sui_noop);
-		if (sui_is_clicked("mic_always_on") && mic_toggle_finished <= time)
-		{
-			mic_toggle_finished = time + 1;
-			settings_micalwayson();
-		}
-		ypos += 16;
-	}
-	// Auto-Reconnect checkbox: reconnect after a server restart / dropped
-	// connection (AutoReconnect_Update above). Default on.
-	sui_text([xpos, ypos], MENU_TEXT_SMALL, "Connection", MENU_TEXT_1, 1, 0);
-	// Auto-Login: skip character select, in with the character played last (cl_login.qc)
-	if (settings_checkbox("auto_login", [xpos + width - 82, ypos - 3], 82, "Auto-Login", cvar("tremor_autologin")))
-		localcmd(sprintf("seta tremor_autologin %g\n", cvar("tremor_autologin") ? 0 : 1));
-	ypos += 16;
-	{
-		float ar_on = (autocvar_tremor_autoreconnect != 0);
-		float ar_hovered = sui_is_hovered("auto_reconnect");
-		vector ar_box_color = ar_on ? '1.00 0.78 0.18' : MENU_BUTTON_BORDER;
-		sui_fill([xpos, ypos + 2], [9, 9], ar_box_color, ar_on ? 1 : 0.9, 0);
-		sui_border_box([xpos, ypos + 2], [9, 9], 1, ar_hovered ? '0.45 0.85 1.00' : MENU_HIGHLIGHT, 1, 0);
-		sui_text([xpos + 13, ypos + 3], MENU_TEXT_SMALL, "Auto-Reconnect", '1 1 1', 1, 0);
-		sui_action_element([xpos, ypos], [width, 13], "auto_reconnect", sui_noop);
-		if (sui_is_clicked("auto_reconnect") && ar_toggle_finished <= time)
-		{
-			ar_toggle_finished = time + 1;
-			settings_autoreconnect();
-		}
-		ypos += 16;
-	}
+	if (hit >= 0)
+		localsound("menu/menu_next.wav");
+	settings_y += SET_ROW;
+	return hit;
+};
 
-	// Audio Devices: Speakers / Microphone dropdowns side by side under both
-	// columns (audio_dropdown above), inside the 352-tall panel so they are
-	// on-screen at every virtual resolution. Refresh re-enumerates via
-	// snd_restart for headsets plugged in after launch; it briefly restarts audio.
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([8, 278], MENU_TEXT_SMALL, "Audio Devices", MENU_TEXT_1, 1, 0);
-	if (my_button("audio_refresh", [268, 274], [84, 18], "Refresh"))
+// Slider with its value at the end of the row. Saved with seta, only when it changes. show = what the number is multiplied with on the screen
+void(string cvar_s, string name, vector minmaxsteps, string format, float show) settings_slide =
+{
+	float value = cvar(cvar_s);
+	float old = value;
+	sui_text([SET_X, settings_y + 5], MENU_TEXT_SMALL, name, MENU_TEXT_1, 1, 0);
+	my_slider(strcat(cvar_s, "sldr"), [SET_CX, settings_y + 1], [SET_CW - 46, 14], minmaxsteps, value);
+	if (value != old)
+	{
+		cvar_set(cvar_s, ftos(value));
+		localcmd(sprintf("seta %s %.3f\n", cvar_s, value));
+	}
+	string text = sprintf(format, value * show);
+	sui_text([SET_CX + SET_CW - 2 - stringwidth(text, TRUE, MENU_TEXT_SMALL), settings_y + 5], MENU_TEXT_SMALL, text, MENU_TEXT_1, 1, 0);
+	settings_y += SET_ROW;
+};
+
+void() settings_page_graphics =
+{
+	float hit;
+
+	settings_heading("Display");
+	hit = settings_choice("stg_vid", "Window", "Fullscreen|Windowed", cvar("vid_fullscreen") ? 0 : 1);
+	if (hit == 0)
+		localcmd("vid_fullscreen 2; vid_restart\n");
+	else if (hit == 1)
+		localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n");
+	settings_slide("cl_maxfps", "Framerate Limit", [30, 165, 135], "%.0f fps", 1);
+	settings_slide("r_renderscale", "Render Scale", [0.25, 1, 15], "%.0f%%", 100); // not above 1: that breaks the god rays (default.cfg)
+
+	settings_heading("Quality");
+	hit = settings_choice("stg_tl", "Lighting", "Simple|Full", (autocvar_tremor_lighting == "simple" || autocvar_tremor_lighting == "") ? 0 : 1);
+	if (hit >= 0)
+		settings_lighting();
+	hit = settings_choice("stg_wd", "Water", "Low|Medium|High", settings_waterdetail_level());
+	if (hit >= 0)
+		localcmd(sprintf("seta tremor_water_detail %g\n", hit));
+	hit = settings_choice("stg_tf", "Texture Filtering", "Off|On", (autocvar_gl_texturemode == "nll") ? 0 : 1);
+	if (hit >= 0)
+		settings_texturefilter();
+
+	settings_heading("Distance");
+	settings_slide("tremor_grass_distance", "Grass", [256, 4096, 15], "%.0f", 1);
+	// Auto: the distance follows the framerate limit (client/cl_customdefs.qc, DrawAuto_Frame)
+	hit = settings_choice("stg_da", "Land and Buildings", "Manual|Automatic", (autocvar_tremor_draw_auto > 0) ? 1 : 0);
+	if (hit >= 0)
+		localcmd(sprintf("seta tremor_draw_auto %g\n", hit));
+	if (autocvar_tremor_draw_auto > 0)
+	{
+		float now_dist = cvar("tremor_draw_auto_now");
+		settings_y += 3;
+		settings_note(strcat(sprintf("Keeps the game near %.0f fps", cvar("cl_maxfps")), now_dist > 0 ? sprintf(" (now %.0f)", now_dist) : ""));
+	}
+	else
+		settings_slide("tremor_draw_distance", "", [4096, 16384, 12], "%.0f", 1);
+};
+
+void() settings_page_sound =
+{
+	float hit, devices;
+
+	settings_heading("Volume");
+	settings_slide("volume", "Everything", [0, 1, 100], "%.0f%%", 100);
+	settings_slide("musicvolume", "Music", [0, 1, 100], "%.0f%%", 100);
+
+	settings_heading("Devices");
+	devices = settings_y; // the lists open over what is below them, so they are drawn last
+	settings_y += 23 * 2;
+	if (my_button("audio_refresh", [SET_CX, settings_y], [SET_CW - 2, 16], "Search Again"))
 	{
 		audio_open = 0;
 		audio_snd_restart();
 	}
-	audio_dropdown(1, [8, 294], 168, "Speakers");
-	audio_dropdown(2, [184, 294], 168, "Microphone");
-	// Bottom row, below the dropdown fields (which end at y328): Back at
-	// [8,332,40x18] and the note at x56 share the row with an 8px gap, and
-	// both end inside the 352-tall panel (Back y350, note text y344). Back
-	// must not be bottom-anchored with a negative offset here: [8,-8] with
-	// SUI_ALIGN_END put it at y324, overlapping the Speakers field.
-	sui_text([56, 336], MENU_TEXT_SMALL,
-		"Changes apply immediately. Refresh after plugging in a headset.",
-		MENU_TEXT_2, 0.9, 0);
+	settings_y += 20;
+	settings_note("After plugging in a headset");
+
+	settings_heading("Voice Chat");
+	hit = settings_choice("stg_vc", "Voice Chat", "Off|On", (autocvar_tremor_voicechat != 0) ? 1 : 0);
+	if (hit >= 0 && voice_toggle_finished <= time)
+	{
+		voice_toggle_finished = time + 1;
+		settings_voicechat();
+	}
+	hit = settings_choice("stg_mic", "Microphone", "Push to Talk|Always On", (autocvar_tremor_mic_alwayson != 0) ? 1 : 0);
+	if (hit >= 0 && mic_toggle_finished <= time)
+	{
+		mic_toggle_finished = time + 1;
+		settings_micalwayson();
+	}
+	if (autocvar_tremor_mic_alwayson == 0)
+	{
+		string key = bind_keys("+voip");
+		settings_note((key == "-") ? "Choose a Voice Chat key under Controls" : sprintf("Hold %s to talk", key));
+	}
+
+	// the open one last: its list lies over the other
+	if (audio_open == 1)
+		audio_dropdown(2, devices + 23, "Microphone");
+	audio_dropdown(1, devices, "Speakers");
+	if (audio_open != 1)
+		audio_dropdown(2, devices + 23, "Microphone");
+};
+
+void() settings_page_controls =
+{
+	settings_heading("Mouse");
+	settings_slide("sensitivity", "Sensitivity", [0.1, 20, 199], "%.1f", 1);
+	settings_heading("Keys");
+	sui_text([SET_X, settings_y], MENU_TEXT_SMALL, "Click a line, then press the key you want for it.", MENU_TEXT_2, 0.9, 0);
+	settings_y += 13;
+	bind_list("bindlist", [10, settings_y], [340, 320 - settings_y], binds_scroll);
+};
+
+void() settings_page_game =
+{
+	float hit;
+
+	settings_heading("On the Screen");
+	hit = settings_choice("stg_mm", "Minimap", "Off|Lite|Full", (autocvar_tremor_minimap == "full") ? 2 : (autocvar_tremor_minimap == "on") ? 1 : 0);
+	if (hit >= 0)
+		localcmd(sprintf("seta tremor_minimap %s\n", (hit == 2) ? "full" : (hit == 1) ? "on" : "off"));
+	settings_note((autocvar_tremor_minimap == "full") ? "Land, buildings, people and monsters" : (autocvar_tremor_minimap == "on") ? "Only the land and quests: a little faster" : "Only the compass: fastest");
+	settings_y += 4;
+	hit = settings_choice("stg_dn", "Damage Numbers", "Off|On", (autocvar_tremor_damagenumbers > 0) ? 1 : 0);
+	if (hit >= 0)
+		settings_damagenumbers();
+
+	settings_heading("Connection");
+	hit = settings_choice("stg_al", "Auto-Login", "Off|On", cvar("tremor_autologin") ? 1 : 0);
+	if (hit >= 0)
+		localcmd(sprintf("seta tremor_autologin %g\n", hit));
+	settings_note("Straight in with your last character");
+	settings_y += 4;
+	hit = settings_choice("stg_ar", "Auto-Reconnect", "Off|On", (autocvar_tremor_autoreconnect != 0) ? 1 : 0);
+	if (hit >= 0 && ar_toggle_finished <= time)
+	{
+		ar_toggle_finished = time + 1;
+		settings_autoreconnect();
+	}
+	settings_note("Comes back after a server restart");
+};
+
+void() settings_page_controller;
+void() Pad_ResetDefaults;
+void() settings_menu =
+{
+	vector realsize = getproperty(VF_SCREENVSIZE);
+	vector size = [360, 352];
+	float i, go = settings_tab;
+	float w = (size_x - 16) / SET_TABS;
+
+	sui_pic([0,0], [realsize_x, realsize_y], "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+	sui_push_frame([0, 0], size);
+	sui_fill([0, 0], size, MENU_BG, 0.85, 0);
+	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
+
+	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
+	sui_text([0, 4], MENU_TEXT_MEDIUM, "Settings", MENU_TEXT_1, 1, 0);
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+
+	for (i = 0; i < SET_TABS; i++)
+	{
+		string id = strcat("stg_tab", ftos(i));
+		vector p = [8 + i * w, 23];
+		vector s = [w - 2, 17];
+		float on = (i == settings_tab);
+		sui_fill(p, s, on ? '0.16 0.36 0.62' : MENU_BUTTON, on ? 0.95 : 0.6, 0);
+		if (sui_is_hovered(id))
+			sui_fill(p, s, MENU_HIGHLIGHT, 0.2, 0);
+		if (on)
+			sui_fill([p_x, p_y + s_y - 2], [s_x, 2], '1.00 0.78 0.18', 1, 0);
+		sui_text([p_x + (s_x - stringwidth(settings_tabname[i], TRUE, MENU_TEXT_SMALL)) * 0.5, p_y + 5], MENU_TEXT_SMALL, settings_tabname[i], on ? '1 1 1' : MENU_TEXT_1, 1, 0);
+		sui_action_element(p, s, id, sui_noop);
+		if (sui_is_clicked(id))
+			go = i;
+	}
+	// controller: LB / RB
+	if (sui_listen_scan(K_GP_LSHOULDER))
+		go = (settings_tab + SET_TABS - 1) % SET_TABS;
+	if (sui_listen_scan(K_GP_RSHOULDER))
+		go = (settings_tab + 1) % SET_TABS;
+
+	settings_y = 42;
+	if (settings_tab == 0)
+		settings_page_graphics();
+	else if (settings_tab == 1)
+		settings_page_sound();
+	else if (settings_tab == 2)
+		settings_page_controls();
+	else if (settings_tab == 3)
+		settings_page_controller();
+	else
+		settings_page_game();
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	if (my_button("stg_back", [8, 332], [40, 18], "Back"))
+	float leave = my_button("stg_back", [8, 329], [60, 17], "Back");
+	if (settings_tab == 3)
 	{
-		audio_open = 0;
-		current_menu = MENU_MAIN;
+		if (my_button("pad_defaults", [252, 329], [100, 17], "Reset to Defaults"))
+			Pad_ResetDefaults();
 	}
-
-	sui_set_default_kb_focus("volume");
-
+	else
+		sui_text([76, 334], MENU_TEXT_SMALL, "Changes apply and save right away.", MENU_TEXT_2, 0.9, 0);
+	sui_set_default_kb_focus(strcat("stg_tab", ftos(settings_tab)));
 	if (sui_listen_back())
+		leave = TRUE;
+	if (leave)
 	{
 		audio_open = 0;
 		current_menu = MENU_MAIN;
 	}
-
+	if (go != settings_tab)
+	{
+		settings_tab = go;
+		audio_open = 0;
+		localsound("menu/menu_next.wav");
+	}
 	sui_pop_frame();
 };
 
@@ -1211,23 +1229,23 @@ void(vector pos, float key, string text) controller_row =
 	sui_text(pos + [15, 2], MENU_TEXT_SMALL, text, MENU_TEXT_1, 1, 0);
 };
 
-void() controller_menu =
+void() Pad_ResetDefaults =
 {
-	vector realsize = getproperty(VF_SCREENVSIZE);
-	vector size = [360, 330];
-	float x = 10;
-	float y = 26;
-	float width = 158;
+	string defs = "tremor_pad_look 1 tremor_pad_looky 1 tremor_pad_curve 1.5 tremor_pad_boost 0.4 tremor_pad_lookdz 0.2 tremor_pad_movedz 0.2 tremor_pad_rumble 0.8 tremor_pad_inverty 0 tremor_pad_analog 1 tremor_pad_sprint 1 tremor_pad_icons 1";
+	float n = tokenize(defs);
+	for (float i = 0; i < n; i += 2)
+	{
+		cvar_set(argv(i), argv(i + 1));
+		localcmd(sprintf("seta %s %s\n", argv(i), argv(i + 1)));
+	}
+};
+
+void() settings_page_controller =
+{
+	float x = 14;
+	float y = 48;
+	float width = 154;
 	float old;
-
-	sui_pic([0,0], [realsize_x, realsize_y], "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
-	sui_push_frame([0, 0], size);
-	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
-	sui_border_box([0, 0], size, 2, MENU_BORDER, 0.3, 0);
-
-	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_START]);
-	sui_text([0, 4], MENU_TEXT_MEDIUM, "Controller", MENU_TEXT_1, 1, 0);
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 
 	settings_slider_seta([x, y], [width, 28], [0.2, 2.5, 46], "tremor_pad_look", "Look Speed", "%.2f");
 	y += 27;
@@ -1265,14 +1283,14 @@ void() controller_menu =
 
 	// Right side: live sticks, then what does what
 	x = 186;
-	controller_sticktest([x + 12, 28], 56, 0, bound(0.05, cvar("tremor_pad_movedz"), 0.8), "Move");
-	controller_sticktest([x + 96, 28], 56, 1, bound(0.05, cvar("tremor_pad_lookdz"), 0.8), "Look");
+	controller_sticktest([x + 12, 48], 56, 0, bound(0.05, cvar("tremor_pad_movedz"), 0.8), "Move");
+	controller_sticktest([x + 96, 48], 56, 1, bound(0.05, cvar("tremor_pad_lookdz"), 0.8), "Look");
 	if (!pad_seen)
-		sui_text([x, 98], MENU_TEXT_SMALL, "Press any controller button to begin", '1 0.8 0.35', 0.7 + 0.3 * sin(time * 4), 0);
+		sui_text([x, 118], MENU_TEXT_SMALL, "Press any controller button to begin", '1 0.8 0.35', 0.7 + 0.3 * sin(time * 4), 0);
 	else
-		sui_text([x, 98], MENU_TEXT_SMALL, "Controller ready", '0.5 0.95 0.5', 1, 0);
+		sui_text([x, 118], MENU_TEXT_SMALL, "Controller ready", '0.5 0.95 0.5', 1, 0);
 
-	y = 112;
+	y = 132;
 	controller_row([x, y], K_GP_A, "Jump / Dodge");		controller_row([x + 88, y], K_GP_RTRIGGER, "Attack");
 	y += 14;
 	controller_row([x, y], K_GP_B, "Next Target");		controller_row([x + 88, y], K_GP_LSHOULDER, "Block");
@@ -1302,24 +1320,6 @@ void() controller_menu =
 	y += 14;
 	sui_pic([x + 73, y], [12, 12], Pad_IconName(K_GP_LSHOULDER), '1 1 1', 1, 0);
 	controller_row([x + 88, y], K_GP_RSHOULDER, "Hotbar 9-10");
-
-	if (my_button("pad_back", [10, 306], [50, 18], "Back"))
-		current_menu = MENU_SETTINGS;
-	if (my_button("pad_defaults", [68, 306], [100, 18], "Reset to Defaults"))
-	{
-		string defs = "tremor_pad_look 1 tremor_pad_looky 1 tremor_pad_curve 1.5 tremor_pad_boost 0.4 tremor_pad_lookdz 0.2 tremor_pad_movedz 0.2 tremor_pad_rumble 0.8 tremor_pad_inverty 0 tremor_pad_analog 1 tremor_pad_sprint 1 tremor_pad_icons 1";
-		float n = tokenize(defs);
-		for (float i = 0; i < n; i += 2)
-		{
-			cvar_set(argv(i), argv(i + 1));
-			localcmd(sprintf("seta %s %s\n", argv(i), argv(i + 1)));
-		}
-	}
-
-	sui_set_default_kb_focus("tremor_pad_looksldr");
-	if (sui_listen_back())
-		current_menu = MENU_SETTINGS;
-	sui_pop_frame();
 };
 
 #include "m_help.qc" // help_menu
@@ -2255,7 +2255,6 @@ void(vector size) root_menu =
 	{
 		case MENU_MAIN: main_menu(); break;
 		case MENU_SETTINGS: settings_menu(); break;
-		case MENU_CONTROLLER: controller_menu(); break;
 		case MENU_HELP: help_menu(); break;
 		case MENU_CREDITS: credits_menu(); break;
 		case MENU_MULTIPLAYER: multiplayer_menu(); break;
