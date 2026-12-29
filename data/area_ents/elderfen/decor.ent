@@ -15791,8 +15791,8 @@ classname "set_npc"
 model "models/smith_m.glb"
 netname "Bram"
 type "4"
-origin "-1574 -1516 66"
-angles "0 270 0"
+origin "-1822 -1322 98"
+angles "0 180 0"
 }
 {
 classname "set_npc"

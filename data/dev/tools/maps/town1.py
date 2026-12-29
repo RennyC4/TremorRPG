@@ -67,6 +67,37 @@ def brush(L):
             if nm=='tr_shingle' and (n[2]<-.2 or n[2]>.95): t='tr_boards'      # the inside of a roof is boarded
         o.append((p,t,u,v,su,sv))
     return o,V
+def carve(B,lo,hi,mats):
+    """brush B (faces as brush() makes them) minus the box lo..hi: a list of brushes. mats = pictures for the new faces: floor, ceiling, walls"""
+    lo,hi=np.array(lo,float),np.array(hi,float); nd=lambda p:(lambda n:(n,n@p[0]))((lambda v:v/np.linalg.norm(v))(np.cross(p[2]-p[0],p[1]-p[0])))
+    from itertools import combinations
+    def verts(F):
+        P=[nd(f[0]) for f in F]; V=[]
+        for a,b,c in combinations(range(len(P)),3):
+            A=np.array([P[a][0],P[b][0],P[c][0]])
+            if abs(np.linalg.det(A))<1e-6: continue
+            x=np.linalg.solve(A,[P[a][1],P[b][1],P[c][1]])
+            if all(n@x<=d+.02 for n,d in P): V.append(x)
+        return np.array(V)
+    def tidy(F):                                                        # without the faces that lost all their area
+        V=verts(F)
+        if len(V)<4 or (np.ptp(V,axis=0)<.05).any(): return None
+        return [f for f in F if (lambda n,d:len(np.unique(np.round(V[np.abs(V@n-d)<.03],2),axis=0))>=3)(*nd(f[0]))]
+    def cut(ax,at,s):                                                   # face with its outside towards s along ax
+        n=np.zeros(3); n[ax]=s; u=np.zeros(3); u[(ax+1)%3]=1; v=np.cross(n,u); p0=n*0; p0[ax]=at; P=np.array([p0,p0+64*v,p0+64*u]); 
+        if nd(P)[0]@n<0: P=P[[0,2,1]]
+        t=mats[0] if ax==2 and s>0 else mats[1] if ax==2 else mats[2]; U,W=((1,0,0),(0,-1,0)) if ax==2 else ((0,1,0),(0,0,-1)) if ax==0 else ((1,0,0),(0,0,-1))
+        return (P,t,[*map(float,U),0.],[*map(float,W),0.],.8,.8)
+    V=verts(B)
+    if not len(V) or (V.max(0)<=lo+.01).any() or (V.min(0)>=hi-.01).any(): return [B]
+    out=[]; rest=B
+    for ax in(2,0,1):
+        for at,s in((lo[ax],1),(hi[ax],-1)):                            # the piece on the far side of this plane, then go on with what is left
+            q=tidy(rest+[cut(ax,at,s)]); 
+            if q: out.append(q)
+            rest=tidy(rest+[cut(ax,at,-s)])
+            if rest is None: return out
+    return out
 def align(BR):
     """the old brushes get the picture laid on them the way bl.hull() does it: courses that run on round corners and from brush to brush, whole courses
     on pieces that stand alone, one board along a post. BR: {key: (faces, vertices)}, changed in place; planes stay as they are"""
@@ -91,6 +122,25 @@ def align(BR):
             if x@G[j]<.9999 or f[3]!=nm: continue
             B[i]=(p,nm,[*f[4],f[5]],[*f[6],f[7]],f[8],f[9]); n+=1
     print('faces aligned',n,'trims',S.trims)
+# The smithy (2026-12-29): a room cut into the solid house just inside the north gate, open towards the road, like the bank and the barber. It stood in the
+# alley behind Keldran's store. Floor at 38 because the ground comes up to 37 there: under the back wall it must stay below the floor.
+FX0,FX1,FY0,FY1,FZ0,FZ1=268,448,642,870,38,174
+FORGE=[((FX0,FY0,FZ0),(FX1,FY1,FZ1)),((250,FY0+12,FZ0),(FX0+1,FY1-12,FZ0+116))]
+def smithy_room(m):
+    import trades; t=trades.TH['e']; li=m.light; w,d,h=FY1-FY0,FX1-FX0,FZ1-FZ0
+    m.light=lambda p,v,**k: li(p,v*.56,**{**k,'style':21})                  # lit by its own fire, day and night
+    with m.push((FX0+FX1)/2,(FY0+FY1)/2,FZ0,-90):                       # local: front = -y = the road (west), +x = south
+        trades.fittings(m,t,w,d,h,lambda y:h,room=h); X,Y=w/2,d/2
+        # the front: posts, a heavy lintel with braces, ceiling beams
+        m.group(); f=-(FX0+FX1)/2+256                                   # the house's own wall face
+        for s in(-1,1): m.box(min(s*(X-12),s*(X-24)),f-4,-4,max(s*(X-12),s*(X-24)),f+14,116,'tr_boards',.45); m.beam((s*(X-22),f+5,78),(s*(X-54),f+5,114),8,8,'tr_boards',.45)
+        m.box(-X+6,f-6,112,X-6,f+15,128,'tr_boards',.45)
+        for y in(-Y+34,-Y+86,-Y+138): m.beam((-X,y,h-6),(X,y,h-6),10,11,'tr_boards',.45)
+        # a stone step along the low side, and the threshold
+        m.box(-X+12,f-8,-30,X-12,f+13,0,{'top':'tr_flags','side':'tr_field'},.8); m.box(-X+20,f-40,-34,X-4,f-8,-13,{'top':'tr_flags','side':'tr_field'},.8)
+        trades.sign(m,t,-X+34,f-5,130,'anvil')
+        m.prop('lanternceil',(20,-Y+34,h-12)); m.light((20,-Y+34,h-40),260,wait=1.2); m.light((-40,10,96),190,col='1 0.74 0.48',wait=1.1); m.light((0,f-40,84),150,wait=1.2)
+    m.light=li
 def town():
     m=M('town1',77); m.sky(up=88,key=44,minl=17); r=m.r
     # Lamps are baked on lightstyle 20 (outdoors) and 21 (rooms). cl_daynight.qc raises those styles as the night dims
@@ -121,7 +171,11 @@ def town():
             B,V=BR[id(e),bi]
             if any(t=='clip' for _,t,*_ in B): B=[(p,'clip',u,v,a,s) for p,t,u,v,a,s in B]
             if len(V) and any(x[1].startswith('{dlv_tapestry') for x in B): FLAGS.append((V.min(0),V.max(0))); continue      # replaced by a new banner on a pole
-            out+=emit(B)
+            if c=='worldspawn' and len(V) and not any(t=='clip' for _,t,*_ in B):
+                L=[B]
+                for lo_,hi_ in FORGE: L=[q for x in L for q in carve(x,lo_,hi_,('tr_flags','tr_boards','tr_field'))]
+                for q in L: out+=emit(q)
+            else: out+=emit(B)
             if len(V) and c in('worldspawn','func_group'): BX.append((B[0][1],V.min(0),V.max(0)))
         if c in('worldspawn','func_group'): world+=out; continue
         if c=='set_dlight':
@@ -208,7 +262,7 @@ def town():
                 if best is None or s<best[0]: best=(s,X,Y)
         if best is None: print('no spot near',x,y); return None
         took.append((best[1],best[2],q)); return best[1],best[2]
-    took+=[(-224,160,170),(-635,330,120),(-612,497,120)]+[(float(o_[0]),float(o_[1]),46) for o_ in ([float(v) for v in dict(re.findall(r'"([^"]*)" "([^"]*)"',chr(10).join(e_)))['origin'].split()] for e_ in E if any(c_ in chr(10).join(e_) for c_ in('"set_npc"','"misc_tree','"misc_barrel"','stonebench')))]
+    took+=[(FX0-60,(FY0+FY1)/2,112),(-224,160,170),(-635,330,120),(-612,497,120)]+[(float(o_[0]),float(o_[1]),46) for o_ in ([float(v) for v in dict(re.findall(r'"([^"]*)" "([^"]*)"',chr(10).join(e_)))['origin'].split()] for e_ in E if any(c_ in chr(10).join(e_) for c_ in('"set_npc"','"misc_tree','"misc_barrel"','stonebench')))]
     # the banners in the two gates: one cloth on a pole (it was a 16 unit thick block with a flag painted on each side)
     m.group()
     for a_,b_ in FLAGS:
@@ -235,6 +289,7 @@ def town():
     for x,y in((70,860),(-70-20,-930),(-700,-176),(560,-176),(955,560),(-895,-480),(945,-900)):
         p=spot(x,y,14)
         if p: lamp(m,*p,z=gz(*p),style=0,dl=False)
+    smithy_room(m)
     # crates, a hand cart, woodpile
     for x,y,s,a in((-820,560,20,12),(-846,540,15,40),(330,560,18,20),(980,220,17,8),(-1000,-60,20,25)):
         p=spot(x,y,s*1.45+3)
@@ -249,7 +304,8 @@ def town():
             m.push(6,y,20); [m.hull([(rr*math.cos(t),o,rr*math.sin(t)) for t in(k*math.pi/6,(k+1)*math.pi/6) for rr in(18,23) for o in(-2,2)],'tr_logs',.4) for k in range(12)]; m.__exit__()
         [m.beam((44,y,25),(104,y,34),4,5,'tr_logs',.4) for y in(-18,18)]; [m.rock((x,y,40),11,'tr_clothc',.5,12,(1.2,1,.7),.2) for x,y in((-24,-6),(0,8),(22,-4))]
     # chimneys with caps on the roofs
-    for x,y,z in((-560,-620,560),(700,760,380),(1210,-300,400),(1210,500,400),(-1210,-760,430),(-640,750,390)): m.bev(x-22,y-18,z,x+22,y+18,z+110,'tr_field',2,.8); m.bev(x-27,y-23,z+110,x+27,y+23,z+118,'tr_flag',2,.7); m.cyl(x-8,y,z+118,z+134,7,6,8,'tr_terra',.4); m.cyl(x+9,y,z+118,z+130,6,5,8,'tr_terra',.4)
+    for x,y,z in((-560,-620,560),(1210,-300,400),(1210,500,400),(-1210,-760,430),(-640,750,390)): m.bev(x-22,y-18,z,x+22,y+18,z+110,'tr_field',2,.8); m.bev(x-27,y-23,z+110,x+27,y+23,z+118,'tr_flag',2,.7); m.cyl(x-8,y,z+118,z+134,7,6,8,'tr_terra',.4); m.cyl(x+9,y,z+118,z+130,6,5,8,'tr_terra',.4)
+    x,y,z=434,690,392; m.bev(x-22,y-18,346,x+22,y+18,z+110,'tr_field',2,.8); m.bev(x-27,y-23,z+110,x+27,y+23,z+118,'tr_flag',2,.7); m.cyl(x-8,y,z+118,z+134,7,6,8,'tr_terra',.4); m.cyl(x+9,y,z+118,z+130,6,5,8,'tr_terra',.4)      # the smithy's, over its fire
     m.town_world=world; m.town_ents=EXTRA; m.tex|={re.search(r'\) (\S+) \[',l)[1] for l in world+EXTRA if ') ' in l and '[' in l}; return m
 class T(M): pass
 def build_town(m,out='/home/claude/out'):

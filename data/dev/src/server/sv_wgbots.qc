@@ -36,6 +36,52 @@ float wgnav_queue[WGNAV_MAX];
 .float bot_heal;
 .float bot_cast;
 .float bot_roam;       // point it wanders to + 1
+.float bot_plan;       // what it does about the swing that is coming: BP_*, at the time bot_when
+.float bot_when;
+.entity bot_grudge;    // who hit it last, until bot_grudgetime
+.float bot_grudgetime;
+.float bot_reeling;    // the stagger it has made up its mind about
+.float bot_potions;    // left in this life
+.float bot_bash;       // the shield goes into a raised guard at this time
+.float bot_flee;       // running from a lost fight until
+#define BP_PARRY 1
+#define BP_BLOCK 2
+#define BP_STEP 3
+#define BP_ROLL 4
+float wg_heat;         // 0 .. 1: how far the best player is ahead of the best bot. They pull themselves together
+float wg_heat_next;
+
+// How quick and how clever, about 0.75 .. 1.6
+float(entity b) WG_BotWits = { return b.bot_skill + wg_heat * 0.5; };
+
+// Somebody hit it (DoDamage)
+void(entity b, entity who) WG_BotHurt =
+{
+	if (!b.wg_isbot || who == b || who.classname != "player")
+		return;
+	b.bot_grudge = who;
+	b.bot_grudgetime = time + 5;
+	b.bot_next = min(b.bot_next, time + 0.15); // looks up at once
+};
+
+void() WG_BotHeat =
+{
+	entity e;
+	float man = 0, bot = 0;
+	if (time < wg_heat_next && wg_heat_next < time + 5)
+		return;
+	wg_heat_next = time + 2;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.wg_in)
+			continue;
+		if (e.wg_isbot)
+			bot = max(bot, e.wg_kills);
+		else
+			man = max(man, e.wg_kills);
+	}
+	wg_heat = bound(0, (man - bot - 1) / 5, 1);
+};
 
 void() info_wgnode =
 {
@@ -277,7 +323,8 @@ void(float team) WG_BotAdd =
 	b.health = b.max_health;
 	b.mana = b.max_mana;
 	b.wg_team = team;
-	b.bot_skill = 0.55 + random() * 0.45;
+	b.bot_skill = 0.75 + random() * 0.35;
+	b.bot_potions = 2;
 	b.bot_role = (team && random() < 0.35);
 	b.bot_enemy = world;
 	b.bot_goal = b.origin;
@@ -351,6 +398,10 @@ entity(entity b) WG_BotFindEnemy =
 			d *= 0.7; // stays with the one it is fighting
 		if (e.wg_carry)
 			d *= 0.45;
+		if (e == b.bot_grudge && b.bot_grudgetime > time)
+			d *= 0.4; // hits back
+		if (!e.wg_isbot)
+			d *= 0.85;
 		if (e.health < e.max_health * 0.35)
 			d *= 0.8;
 		if (d >= bestd)
@@ -415,7 +466,7 @@ void(entity b) WG_BotDecide =
 		else
 			b.bot_goal = wg_flag[theirs].origin;
 		if (b.bot_enemy)
-			if (vlen(b.bot_enemy.origin - b.origin) > 420 && wg_flag_state[theirs] != 1)
+			if (vlen(b.bot_enemy.origin - b.origin) > 420 && wg_flag_state[theirs] != 1 && !(b.bot_enemy == b.bot_grudge && b.bot_grudgetime > time))
 				b.bot_enemy = world; // doesn't run after everybody it sees
 		return;
 	}
@@ -496,7 +547,8 @@ void() WG_BotThink = // self, from PlayerPreThink
 
 	if (self.deadflag != DEAD_NO || self.health <= 0)
 	{
-		self.bot_hit = self.bot_node = 0;
+		self.bot_hit = self.bot_node = self.bot_plan = self.bot_bash = self.bot_flee = self.bot_grudgetime = 0;
+		self.bot_potions = 2;
 		self.bot_enemy = world;
 		if (time > self.respawn_finished + self.bot_skill)
 		{
@@ -508,6 +560,7 @@ void() WG_BotThink = // self, from PlayerPreThink
 	if (wg_phase != WGP_FIGHT)
 		return;
 
+	WG_BotHeat();
 	if (time >= self.bot_next)
 		WG_BotDecide(self);
 	e = self.bot_enemy;
@@ -515,8 +568,25 @@ void() WG_BotThink = // self, from PlayerPreThink
 		if (e.health <= 0 || e.deadflag != DEAD_NO)
 			e = self.bot_enemy = world;
 
+	float wits = WG_BotWits(self);
+
+	// hit and reeling: rolls out of it, as players do
+	if (self.stagger_finished > time + 0.15 && self.stagger_finished != self.bot_reeling)
+	{
+		self.bot_reeling = self.stagger_finished;
+		self.bot_hit = self.bot_plan = self.bot_bash = 0;
+		if (random() < 0.45 * wits && self.stamina > 30)
+		{
+			self.bot_plan = BP_ROLL;
+			self.bot_when = time + 0.12 + random() * 0.25 / wits;
+		}
+	}
+
 	busy = (self.melee_finished > time || self.stagger_finished > time || self.dodge_finished > time || self.spellani_finished > time || self.cast_finished > time);
-	reach = max(48, self.attack_length) + 14;
+	reach = max(48, self.attack_length) + 18;
+
+	if (self.stamina_spend_finished < time) // gets its breath back a little sooner than a player: it can't plan ahead as well
+		self.stamina = min(100, self.stamina + 7 * dt * wits);
 
 	if (e)
 	{
@@ -532,12 +602,38 @@ void() WG_BotThink = // self, from PlayerPreThink
 		to = WG_BotSteerTo(self, self.bot_goal);
 	}
 
+	// a lost fight: gets away once in a while, and drinks when nobody is near
+	if (self.health < self.max_health * 0.4 && self.bot_potions > 0 && !busy)
+	{
+		if (dist > 260 && self.potion_use_finished < time)
+		{
+			self.bot_potions--;
+			self.bot_flee = 0;
+			self.healthpot_heal_rate = self.max_health * 0.01; // as the potion of a player (sv_items.qc)
+			self.healthpot_heal_remaining += ceil(self.max_health * 0.25);
+			self.potion_use_finished = time + 3;
+			self.healthpot_finished = time + 3;
+			self.healthpot_buff_finished = time + 6;
+			self.anistate = ANISTATE_DRINK;
+			pointparticles(PART_HEALTHPOTION, self.origin);
+		}
+		else if (e && dist < 260 && self.bot_flee < time - 6 && self.stamina > 45 && e.health > self.health && random() < 0.5 * dt)
+			self.bot_flee = time + 1.6 + random();
+	}
+	if (self.bot_flee > time && e)
+	{
+		to = self.origin + normalize([self.origin_x - e.origin_x, self.origin_y - e.origin_y, 0]) * 200;
+		if (!WG_NavClear(self.origin, to))
+			self.bot_flee = 0;
+	}
+
 	// look: at the enemy when he is near, else where it is going
-	d = ((e && dist < 420) ? e.origin + e.velocity * 0.1 : to) - self.origin;
+	float run = (self.bot_flee > time && e);
+	d = ((e && dist < 420 && !run) ? e.origin + e.velocity * (self.bot_hit ? max(0, self.bot_hit - time) : 0.12) : to) - self.origin; // where he will be
 	ang = vectoangles(d);
-	yaw = WG_TurnTo(self.v_angle_y, ang_y, ((e && dist < 200) ? 420 * self.bot_skill : 540) * dt);
-	if (self.lockview_finished > time) // a swing holds the view, as it does for players
-		yaw = self.v_angle_y;
+	yaw = WG_TurnTo(self.v_angle_y, ang_y, ((e && dist < 200) ? 430 * wits : 540) * dt);
+	if (self.lockview_finished > time) // a swing holds the view. A player comes to it on his lock-on, so it may follow a little until it lands
+		yaw = self.bot_hit ? WG_TurnTo(self.v_angle_y, ang_y, 140 * wits * dt) : self.v_angle_y;
 	self.v_angle = [0, yaw, 0];
 
 	// the running swing lands: the client of a player reports it at 40% of the clip
@@ -554,16 +650,16 @@ void() WG_BotThink = // self, from PlayerPreThink
 	d = to - self.origin;
 	d_z = 0;
 	d = normalize(d);
-	if (e && dist < reach + 60)
+	if (e && dist < reach + 60 && !run)
 	{
 		if (time > self.bot_strafetime)
 		{
 			self.bot_strafetime = time + 0.5 + random();
 			self.bot_strafe = floor(random() * 3) - 1;
 		}
-		d = d * ((dist < reach * 0.6) ? -0.5 : (dist < reach * 0.9) ? 0.1 : 1) + v_right * self.bot_strafe * 0.8;
+		d = d * ((dist < 34) ? -0.4 : (dist < reach * 0.62) ? 0.1 : 1) + v_right * self.bot_strafe * ((dist < reach) ? 0.55 : 0.3); // in his face, not at arm's length
 	}
-	else if (self.stamina > 40 && dist > 200) // a runner is out of breath when he gets there
+	else if (run || (self.stamina > 40 && dist > 150)) // a runner is out of breath when he gets there
 		self.sprinting = TRUE;
 	if (self.bot_aside > time)
 		d = d * 0.3 + [d_y, -d_x, 0] * self.bot_asidedir;
@@ -585,33 +681,85 @@ void() WG_BotThink = // self, from PlayerPreThink
 		self.bot_stucktime = time + 0.8;
 	}
 
-	if (busy || !e)
+	if (!e)
 		return;
 	d = e.origin - self.origin;
 	d_z = 0;
 	float facing = normalize(d) * v_forward;
 
-	// A blow is on its way: once for each swing it makes up its mind, to raise the shield, to get out of the way, or to do neither
+	// He swings: once for each blow it makes up its mind, and then waits for the moment
+	if (e.melee_finished > time && e.melee_finished != self.bot_seen && dist < 140)
+	{
+		self.bot_seen = e.melee_finished;
+		makevectors([0, e.v_angle_y, 0]);
+		if (normalize(d) * v_forward < -0.35) // at me
+		{
+			float lands = time + (e.melee_finished - time) * 0.4;
+			float mind = random() / wits;
+			self.bot_plan = 0;
+			if (mind < 0.24 && self.blockvalue > 0 && self.stamina > 20)
+			{
+				self.bot_plan = BP_PARRY;
+				self.bot_when = lands - 0.09 + crandom() * 0.09 / wits; // the window is 0.135 s long
+			}
+			else if (mind < 0.40 && self.stamina > 30)
+			{
+				self.bot_plan = BP_STEP;
+				self.bot_when = lands - 0.22 + crandom() * 0.08;
+			}
+			else if (mind < 0.52 && self.blockvalue > 0 && self.stamina > 25)
+			{
+				self.bot_plan = BP_BLOCK;
+				self.bot_when = time + 0.1;
+			}
+			else if (mind < 0.62 && self.stamina > 45)
+			{
+				self.bot_plan = BP_ROLL;
+				self.bot_when = lands - 0.12;
+			}
+			self.bot_when = max(self.bot_when, time + 0.08); // nobody is quicker than that
+		}
+		makevectors([0, self.v_angle_y, 0]);
+	}
+	if (self.bot_plan && time >= self.bot_when)
+	{
+		float plan = self.bot_plan;
+		self.bot_plan = 0;
+		if (self.melee_finished < time && self.dodge_finished < time)
+		{
+			if (plan == BP_STEP || plan == BP_ROLL)
+			{
+				CSEv_PlayerDodge_f((plan == BP_STEP) ? 8 : (random() < 0.4) ? 3 : (random() < 0.5) ? 1 : 2);
+				return;
+			}
+			if (self.stagger_finished < time)
+				self.bot_guard = time + ((plan == BP_PARRY) ? 0.3 : 0.4 + random() * 0.4);
+		}
+	}
 	if (self.bot_guard > time)
 	{
 		self.button4 = 1;
 		return;
 	}
-	if (e.melee_finished > time && e.melee_finished != self.bot_seen && dist < 130)
+	if (busy || run || self.potion_use_finished > time)
+		return;
+
+	// He hides behind his shield: the own shield goes into it
+	if (self.bot_bash)
 	{
-		self.bot_seen = e.melee_finished;
-		float mind = random() / self.bot_skill;
-		if (mind < 0.3 && self.blockvalue > 0 && self.stamina > 25)
+		self.button4 = 1;
+		if (time >= self.bot_bash)
 		{
-			self.bot_guard = time + 0.35 + random() * 0.4;
-			self.button4 = 1;
-			return;
+			self.bot_bash = 0;
+			if (self.blocking)
+				CSEv_User_StartAttack_();
 		}
-		if (mind < 0.42 && self.stamina > 45)
-		{
-			CSEv_PlayerDodge_f((random() < 0.4) ? 3 : (random() < 0.5) ? 1 : 2);
-			return;
-		}
+		return;
+	}
+	if (e.blocking && dist < 80 && facing > 0.8 && self.blockvalue > 0 && self.stamina > 30)
+	{
+		if (random() < 2.5 * wits * dt)
+			self.bot_bash = time + 0.2;
 	}
 
 	if (self.spell_equipped == "Thorn" && dist > 150 && dist < 480 && self.mana >= 12 && time > self.bot_cast && facing > 0.95)
@@ -622,9 +770,13 @@ void() WG_BotThink = // self, from PlayerPreThink
 		return;
 	}
 
-	if (dist < reach && facing > 0.8 && self.stamina > 20 && fabs(e.origin_z - self.origin_z) < 70)
+	// The blow: right after a step aside it is a counter, at a run a lunge, and a man who reels or drinks gets no time to recover
+	float counter = (self.stepdodge_counter >= time);
+	float open_ = (e.stagger_finished > time || e.potion_use_finished > time || e.cast_finished > time);
+	float lunge = (self.sprinting && dist < reach + 65 && self.stamina > 45);
+	if ((dist < reach || (counter && dist < reach + 45) || lunge) && facing > 0.78 && self.stamina > 10 && fabs(e.origin_z - self.origin_z) < 70)
 	{
-		if (random() > self.bot_skill * dt * 9) // a moment to react
+		if (!counter && !open_ && random() > wits * dt * (lunge ? 5 : 12)) // a moment to react
 			return;
 		CSEv_User_StartAttack_();
 		if (self.melee_finished > time)

@@ -1,7 +1,7 @@
 """Smithies and restaurants for every town (2026-12-27).
   python trades.py            builds all eight props -> build/*.bsp, copy to data/bsps
-Each is a set_prop in area_ents/elderfen/structs.ent, placed on open ground (or, in Elderfen, against the yard wall and in the
-upstairs hall of the town hall), so the town maps themselves are not touched. Front is -y. Floor top is z 0.
+Each is a set_prop in area_ents/elderfen/structs.ent, placed on open ground (or, in Elderfen, in the
+upstairs hall of the town hall), so the town maps themselves are not touched. Elderfen's smithy is a room in town1.py (fittings()). Front is -y. Floor top is z 0.
 Smoke and forge / oven flames are drawn by client/cl_smoke.qc: the spots there come from the FIRE / FLUE prints of this script."""
 import sys
 from bl import *; from parts import *
@@ -67,9 +67,12 @@ def smithy(k,w=172,d=150,lean=False):
         zt=lambda y:94; m.group(); m.box(-w/2,-d/2,-26,w/2,d/2,0,{'top':t['floor'],'side':t['stone']},.8)
         for q in(-1,1): m.beam((q*(w/2-7),-d/2+7,0),(q*(w/2-7),-d/2+7,94),9,9,'tr_boards',.45); m.beam((q*(w/2-7),-d/2+7,64),(q*(w/2-34),-d/2+7,90),6,6,'tr_boards',.45)
         m.beam((-w/2,-d/2+7,89),(w/2,-d/2+7,89),9,9,'tr_boards',.45)
-    X,Y=w/2,d/2; b=Y-(0 if lean else 8)
+    fittings(m,t,w,d,h1,zt,lean,L_); return m
+def fittings(m,t,w,d,h1,zt,lean=False,L_=1,room=0):
+    """fire, bellows, anvil, bench, tools, tub, wood and ore. room = height of the ceiling when it stands in a real room (Elderfen, town1.py)"""
+    X,Y=w/2,d/2; b=Y-(0 if lean or room else 8)
     hx=X-48 if not lean else 0
-    hearth(m,t,hx,b,h1+46,93.5 if lean else 0,L_)
+    hearth(m,t,hx,b,h1+46,room or(93.5 if lean else 0),L_)
     # bellows beside the fire
     q=hx-56; m.hull([(q-12,b-40,18),(q-12,b-12,18),(q+14,b-28,22),(q+14,b-24,22),(q-12,b-40,22),(q-12,b-12,22)],'tr_boards',.4); m.hull([(q-10,b-38,22),(q-10,b-14,22),(q+12,b-28,24),(q+12,b-24,24),(q-10,b-36,33),(q-10,b-16,33)],'tr_clothr',.4); m.hull([(q-12,b-40,33),(q-12,b-12,33),(q+13,b-28,24),(q+13,b-24,24),(q-12,b-40,36),(q-12,b-12,36)],'tr_boards',.4); m.box(q-8,b-34,0,q-4,b-18,18,'tr_boards',.4); m.beam((q+12,b-26,23),(q+22,b-26,26),4,4,'tr_iron',.3,round_=8)
     ax,ay=(hx-34,-d*.12) if not lean else(-62,-6)
@@ -94,9 +97,8 @@ def smithy(k,w=172,d=150,lean=False):
             for i in range(4-j): m.beam((X-62+0,-Y+0+26+i*8.4+j*4.2,5+j*7.3),(X-12,-Y+26+i*8.4+j*4.2,5+j*7.3),8.4,8.4,'tr_logs',.35,ends='tr_logend',round_=8)
     ox,oy=(-X+22,-Y+18) if not lean else(-X+20,-Y+22); m.group(); m.box(ox-13,oy-11,0,ox+13,oy+11,2,'tr_boards',.4); [m.box(ox-13 if s<0 else ox+11,oy-11,0,ox-11 if s<0 else ox+13,oy+11,15,'tr_boards',.4) for s in(-1,1)]; [m.box(ox-13,oy-11 if s<0 else oy+9,0,ox+13,oy-9 if s<0 else oy+11,15,'tr_boards',.4) for s in(-1,1)]
     for i in range(9): m.rock((ox+m.r.uniform(-7,7),oy+m.r.uniform(-6,6),9+m.r.uniform(0,7)),m.r.uniform(3.5,5.5),('tr_scree','tr_terra','tr_iron')[i%3],.4,9,(1,1,.8),.3)
-    sign(m,t,X-22 if not lean else -X+7,-Y-6 if not lean else -Y,66 if not lean else 50,'anvil')
+    if not room: sign(m,t,X-22 if not lean else -X+7,-Y-6 if not lean else -Y,66 if not lean else 50,'anvil')
     m.prop('lanternceil',(-X+36,-Y+20,zt(-Y+20)-2)); m.light((-X+36,-Y+20,zt(-Y+20)-26),210*L_,wait=1.5); m.light((0,-Y-30,70),110*L_,wait=1.2)
-    return m
 def oven(m,t,x,y,z_flue,w=72,dd=46,cap=True):
     """round-topped oven, mouth towards -y; x,y = middle of the back"""
     S=t['stone']; m.group(); X=w/2
@@ -180,7 +182,7 @@ def coals():
     v=np.clip(np.clip(1-d*3.2,0,1)*.95+np.clip(hot*1.5-.55,0,1)*.7+(n-.5)*.55,0,1)
     C=np.array([(30,13,10),(112,24,8),(232,84,14),(255,196,84)],float); u=v*3; k=np.minimum(u.astype(int),2); c=C[k]*(1-(u-k))[...,None]+C[k+1]*(u-k)[...,None]
     Image.fromarray(np.clip(c,0,255).astype(np.uint8)).resize((512,512),Image.LANCZOS).save(bl.OT+'tr_coals.jpg',quality=90)
-ALL={'smithy_e':lambda:smithy('e',232,104,True),'smithy_d':lambda:smithy('d'),'smithy_f':lambda:smithy('f'),'smithy_a':lambda:smithy('a'),'tavern_e':kitchen,'tavern_d':lambda:tavern('d'),'tavern_f':lambda:tavern('f'),'tavern_a':lambda:tavern('a')}
+ALL={'smithy_d':lambda:smithy('d'),'smithy_f':lambda:smithy('f'),'smithy_a':lambda:smithy('a'),'tavern_e':kitchen,'tavern_d':lambda:tavern('d'),'tavern_f':lambda:tavern('f'),'tavern_a':lambda:tavern('a')}
 if __name__=='__main__':
     if not os.path.exists(bl.OT+'tr_coals.jpg'): coals()
     for n in sys.argv[1:] or ALL: m=ALL[n](); b=build(m,OUT); print(n,'brushes',m.nb,'size',os.path.getsize(b))

@@ -1685,6 +1685,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	if (targ.classname == "player" && attacker.classname == "player")
 	{
 		damage = max(1, damage * WG_Resolve(targ)); // the Herald's gear (sv_wargames.qc)
+		WG_BotHurt(targ, attacker); // sv_wgbots.qc
 		attacker.wg_hurt += damage;
 		if (Spar_CanFight(attacker, targ))
 		{

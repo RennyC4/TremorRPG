@@ -561,6 +561,7 @@ float(entity a, entity b) WG_Both;
 float(entity attacker, entity targ) WG_Scale;
 float(entity targ, float damage) WG_Armor;
 float(entity targ) WG_Resolve;
+void(entity b, entity who) WG_BotHurt;
 .float wg_isbot;
 .float wg_team;
 .float wg_carry;

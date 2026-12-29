@@ -36,7 +36,7 @@ vector(float i, float pot) Smoke_Spot =
 	switch (i)
 	{
 	case 0: return elder + '-568 -620 696' + second;
-	case 1: return elder + '692 760 516' + second;
+	case 1: return elder + '426 690 528' + second; // the smithy's
 	case 2: return elder + '1202 -300 536' + second;
 	case 3: return elder + '1202 500 536' + second;
 	case 4: return elder + '-1218 -760 566' + second;
@@ -70,7 +70,7 @@ vector(float i) Forge_Spot =
 {
 	switch (i)
 	{
-	case 0: return '-1554 -1461 116'; // smithy_e.bsp
+	case 0: return '-1769 -1356 134'; // the smithy in town1.bsp (dev/tools/maps/town1.py)
 	case 1: return '-17112 -10079 127'; // smithy_d.bsp
 	case 2: return '15793 14306 287'; // smithy_f.bsp
 	case 3: return '-259 -1736 2655'; // smithy_a.bsp

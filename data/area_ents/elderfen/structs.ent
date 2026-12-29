@@ -482,12 +482,6 @@ angles "0 0 0"
 "angles" "0 -180 0"
 }
 // Elderfen: smithy, under the covered walk behind Keldran's store (dev/tools/maps/trades.py)
-{
-"classname" "set_prop"
-"model" "bsps/smithy_e.bsp"
-"origin" "-1554 -1490 78"
-"angles" "0 0 0"
-}
 // Elderfen: restaurant, upstairs in the town hall (dev/tools/maps/trades.py)
 {
 "classname" "set_prop"
