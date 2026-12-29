@@ -520,6 +520,17 @@ float(string ccmd) ChatInput_EmoteCmd =
 {
 	float i;
 
+	// other words for the same thing
+	if (ccmd == "/hi" || ccmd == "/hello")
+		ccmd = "/wave";
+	else if (ccmd == "/thanks" || ccmd == "/ty" || ccmd == "/thankyou")
+		ccmd = "/thank";
+	else if (ccmd == "/lol" || ccmd == "/haha")
+		ccmd = "/laugh";
+	else if (ccmd == "/applaud")
+		ccmd = "/clap";
+	else if (ccmd == "/sob")
+		ccmd = "/cry";
 	for (i = 0; i < EMOTE_COUNT; i++)
 	{
 		if (ccmd == strcat("/", strtolower(Emote_Name(i))))

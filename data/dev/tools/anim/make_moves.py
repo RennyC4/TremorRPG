@@ -9,10 +9,11 @@ import make_emotes as E
 W = lambda n, a, ph=0.: (lambda u: a * s2(PI2 * (n * u + ph)))
 def relax(f):
     """standing easy: breath, a slow shift of the weight; f = her"""
-    R = dict(hand=lambda u: np.array([.115 if not f else .10, -.468, .035 + W(1, .006)(u)]), pole=(.7, -.1, -1), palm=(-.95, 0, .3), wrist=5, dev=34, clav=lambda u: 1.6 * s2(PI2 * 2 * u))
-    L = dict(hand=lambda u: np.array([.105, -.462, .055 + W(1, .008, .3)(u)]), pole=(.7, -.1, -1), palm=(-.9, 0, -.25), wrist=10, clav=lambda u: 1.6 * s2(PI2 * 2 * u))
-    B = dict(x=lambda u: (.028 if f else .012) + W(1, .012)(u), tip=lambda u: (4.5 if f else 1.2) + W(1, 1.2)(u), side=lambda u: (-7 if f else -2) - W(1, 1.6)(u), roll=lambda u: (3 if f else 1) + W(1, 1., .2)(u), y=lambda u: -.004 + W(2, .0035)(u), bend=lambda u: (-2 if not f else -1) - W(2, 1.1)(u), turn=lambda u: W(1, 5, .1)(u), nod=lambda u: 1 + W(2, .8, .3)(u), yaw=-9 if not f else -6, twist=3)
-    return R, L, B, dict(Lz=.05, Rz=-.05, Lx=.045 if not f else -.005, Rx=.045 if not f else .0)
+    # 2026-12-29 evening: stands on straight legs (stand), shoulders down, arms hanging (was a half squat with a gunslinger's arms)
+    R = dict(hand=lambda u: np.array([.075 if not f else .085, -.500, .030 + W(1, .006)(u)]), pole=(.22, 0, -1), palm=(-1, 0, .30), wrist=4, dev=34, clav=lambda u: -9 + 1.3 * s2(PI2 * 2 * u))
+    L = dict(hand=lambda u: np.array([.070 if not f else .080, -.500, .045 + W(1, .008, .3)(u)]), pole=(.22, 0, -1), palm=(-1, 0, .30), wrist=8, clav=lambda u: -9 + 1.3 * s2(PI2 * 2 * u))
+    B = dict(x=lambda u: (.030 if f else .022) + W(1, .008)(u), tip=lambda u: (4.0 if f else 2.4) + W(1, .8)(u), side=lambda u: (-6.5 if f else -4) - W(1, 1.1)(u), roll=lambda u: (2.5 if f else 1.5) + W(1, 1., .2)(u), y=lambda u: -.002 + W(2, .0015)(u), z=-.012, lean=.5, bend=lambda u: (.8 if not f else -.5) - W(2, .9)(u), turn=lambda u: W(1, 5, .1)(u), nod=lambda u: 2.5 + W(2, .8, .3)(u), yaw=-7 if not f else -6, twist=3)
+    return R, L, B, dict(stand=1, Lz=-.015, Rz=.050, Lx=.030 if not f else .005, Rx=.050 if not f else .020)
 def over(base, d):                                                      # change parts of the easy stance for a while: {name: {time: offset}}
     o = dict(base)
     for k, v in d.items():
@@ -21,17 +22,14 @@ def over(base, d):                                                      # change
 def to(base, k, v):                                                     # {time: None (the stance's own) or a value}
     g = K(base.get(k, DOWN.get(k, 0))); r = {t: (g(t) if x is None else np.atleast_1d(np.array(x, float))) for t, x in v.items()}; return k_(r)
 def T(f):
-    R, L, B, F = relax(f); grip = ('grip', 'fist'); c = lambda sec, R=R, L=L, B=B, fing=grip, loop=False: (lambda: C(sec, R, L, B, fing, loop, F)); o = {'': c(7., loop=True)}
+    R, L, B, F = relax(f); grip = ('easy', 'fist'); c = lambda sec, R=R, L=L, B=B, fing=grip, loop=False: (lambda: C(sec, R, L, B, fing, loop, F)); o = {'': c(7., loop=True)}
     o['Look'] = c(5.5, B=over(B, dict(turn={0: 0, .14: 38, .36: 42, .54: -36, .78: -40, 1: 0}, yaw={0: 0, .2: 7, .4: 7, .6: -7, .8: -7, 1: 0}, twist={0: 0, .2: 5, .4: 5, .6: -5, .8: -5, 1: 0}, nod={0: 0, .25: -3, .45: 2, .7: -4, 1: 0})))
-    if f:   # arms up behind the head, back arched
-        L2 = dict(L); L2['hand'] = to(L, 'hand', {0: None, .16: (.32, -.05, .22), .34: (.05, .40, -.05), .62: (.00, .44, -.08), .82: (.30, -.12, .16), 1: None}); L2['pole'] = to(L, 'pole', {0: None, .2: (1, -.4, 0), .34: (1, .3, .1), .62: (1, .3, .1), 1: None}); L2['palm'] = to(L, 'palm', {0: None, .34: (-.5, .8, .3), .62: (-.5, .8, .3), 1: None})
-        R2 = dict(R); R2['hand'] = to(R, 'hand', {0: None, .34: (.26, -.41, -.06), .62: (.27, -.40, -.07), 1: None}); o['Stretch'] = c(4.6, R2, L2, over(B, dict(bend={0: 0, .34: -9, .62: -11, 1: 0}, side={0: 0, .34: 6, .5: 10, .62: 8, 1: 0}, nod={0: 0, .34: -12, .62: -10, 1: 0}, y={0: 0, .34: .012, .62: .014, 1: 0}, tip={0: 0, .34: -6, .62: -6, 1: 0})), ('open', 'fist'))
-    else:   # rolls his shoulders and his neck
-        v = {0: 0, .10: 13, .20: 2, .30: 14, .40: 1, .5: 0, 1: 0}; o['Stretch'] = c(4.8, over(R, dict(clav=v)), over(L, dict(clav=v)), over(B, dict(bend={0: 0, .1: 4, .2: -6, .3: 4, .4: -7, .52: 0, 1: 0}, roll={0: 0, .5: 0, .62: 20, .74: 0, .86: -20, 1: 0}, nod={0: 0, .5: 0, .56: 10, .68: 12, .74: 14, .86: 10, 1: 0})))
+    # rolls the shoulders and the neck, him and her (her arm over the head looked like a wave)
+    v = {0: 0, .10: 12 * (.75 if f else 1), .20: 1, .30: 12 * (.75 if f else 1), .40: 0, .5: 0, 1: 0}; o['Stretch'] = c(4.8, over(R, dict(clav=v)), over(L, dict(clav=v)), over(B, dict(bend={0: 0, .1: 4, .2: -6, .3: 4, .4: -7, .52: 0, 1: 0}, roll={0: 0, .5: 0, .62: 20, .74: 0, .86: -20, 1: 0}, nod={0: 0, .5: 0, .56: 10, .68: 12, .74: 14, .86: 10, 1: 0})))
     up = dict(R); up['hand'] = to(R, 'hand', {0: None, .18: (.06, -.24, .28), .30: (-.05, -.12, .33), .70: (-.06, -.11, .33), .86: (.07, -.30, .22), 1: None}); up['pole'] = to(R, 'pole', {0: None, .3: (.8, -1, -.2), .7: (.8, -1, -.2), 1: None}); up['palm'] = to(R, 'palm', {0: None, .30: (-.5, .3, -.8), .5: (-.9, .3, -.3), .7: (-.5, .3, -.9), 1: None}); up['dev'] = to(R, 'dev', {0: None, .3: 0, .7: 0, 1: None}); up['wrist'] = to(R, 'wrist', {0: None, .3: 0, .5: 14, .7: -6, 1: None})
     o['Weapon'] = c(5., up, L, over(B, dict(nod={0: 0, .26: 15, .5: 11, .7: 15, 1: 0}, turn={0: 0, .26: -13, .5: -5, .7: -12, 1: 0}, bend={0: 0, .3: 3, .7: 3, 1: 0})))
     h = dict(L); h['hand'] = to(L, 'hand', {0: None, .14: (.20, -.36, .10), .24: (.035 if f else .06, -.335, .03), .78: (.035 if f else .06, -.335, .03), .88: (.18, -.38, .08), 1: None}); h['pole'] = to(L, 'pole', {0: None, .24: (1, -.1, -.45), .78: (1, -.1, -.45), 1: None}); h['palm'] = to(L, 'palm', {0: None, .24: (-1, -.1, 0), .78: (-1, -.1, 0), 1: None}); h['wrist'] = to(L, 'wrist', {0: None, .24: -24, .78: -24, 1: None})
-    k = 1 if f else .5; o['Shift'] = c(6., R, h, over(B, dict(x={0: 0, .26: -.075 * k, .78: -.075 * k, 1: 0}, tip={0: 0, .26: -10 * k, .78: -10 * k, 1: 0}, side={0: 0, .26: 14 * k, .78: 14 * k, 1: 0}, roll={0: 0, .26: -7 * k, .5: 5 * k, .78: -6 * k, 1: 0}, turn={0: 0, .3: 14, .55: -10, .78: 6, 1: 0})), ('fist', 'fist'))
+    k = 1 if f else .5; o['Shift'] = c(6., R, h if f else L, over(B, dict(x={0: 0, .26: -.075 * k, .78: -.075 * k, 1: 0}, tip={0: 0, .26: -10 * k, .78: -10 * k, 1: 0}, side={0: 0, .26: 14 * k, .78: 14 * k, 1: 0}, roll={0: 0, .26: -7 * k, .5: 5 * k, .78: -6 * k, 1: 0}, turn={0: 0, .3: 14, .55: -10, .78: 6, 1: 0})), ('fist', 'fist') if f else grip)
     return o
 def guard(path):
     b = Body(path); i = b.id; b.base = [dict(n) for n in b.N]; b.anim('Idle', 0, b.base); b.anim('BlockIdle', .3, b.base); P = {}

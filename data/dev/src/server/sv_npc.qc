@@ -296,6 +296,8 @@ float(entity npc) NPC_IsFemale =
 
 	if (strstrofs(strtolower(npc.model), "_f.", 0) >= 0)
 		return TRUE;
+	if (strstrofs(strtolower(npc.model), "folk_f", 0) >= 0) // folk_f1 .. folk_f3: Hazel and Rosie had a man's voice (2026-12-29)
+		return TRUE;
 
 	return FALSE;
 };

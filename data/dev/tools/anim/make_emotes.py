@@ -54,22 +54,38 @@ def flex():
     v = {0: D_, .15: (.30, .10, .10), .27: (.155, .215, .055), .46: (.155, .205, .06), .54: (.10, -.28, .26), .64: (-.10, -.30, .22), .84: (-.10, -.31, .22), 1: D_}; a = dict(hand=v, pole={0: DP, .15: (1, 0, .1), .46: (1, 0, .1), .64: (1, .15, -.1), .84: (1, .15, -.1), 1: DP}, palm={0: DW, .15: (-1, 0, 0), .46: (-1, 0, -.1), .64: (0, -.4, -1), .84: (0, -.4, -1), 1: DW}, wrist={0: 6, .27: 26, .46: 26, .64: 20, .84: 20, 1: 6}, clav={0: 0, .27: 14, .46: 14, .64: 8, .84: 8, 1: 0})
     return C(3.6, a, a, dict(twist={0: 0, .27: 12, .46: -12, .64: 0, 1: 0}, turn={0: 0, .27: 14, .46: -14, .64: 0, 1: 0}, bend={0: 0, .27: -5, .46: -4, .64: 9, .84: 9, 1: 0}, nod={0: 0, .64: -3, 1: 0}, y={0: 0, .64: -.05, .84: -.05, 1: 0}), ('fist', 'fist'), feet=dict(Lx=hold(0, .05), Rx=hold(0, .05)))
 ALL = dict(Wave=wave, Bow=bow, Cheer=cheer, Dance=dance, Laugh=laugh, Salute=salute, Clap=clap, Cry=cry, Point=point, Shrug=shrug, Thank=thank, Flex=flex)
+def prune(g):
+    """throw away the data of clips that were replaced"""
+    j = g.j; ref = []                                                       # (holder, key) of every accessor index
+    for m in j['meshes']:
+        for p in m['primitives']:
+            ref += [(p['attributes'], k) for k in p['attributes']] + ([(p, 'indices')] if 'indices' in p else []) + [(t, k) for t in p.get('targets', []) for k in t]
+    ref += [(s, 'inverseBindMatrices') for s in j.get('skins', []) if 'inverseBindMatrices' in s] + [(q, k) for a in j['animations'] for q in a['samplers'] for k in ('input', 'output')]
+    use = sorted({h[k] for h, k in ref}); new = {o: n for n, o in enumerate(use)}
+    for h, k in ref: h[k] = new[h[k]]
+    j['accessors'] = [j['accessors'][o] for o in use]
 def make(path, out=None, table=None, prefix='Emote'):
     table = table or ALL
     b = Body(path); i = b.id; fist = [dict(n) for n in b.base]; b.anim('Slash', 0, fist); size = (np.linalg.norm(b.p0[i['RightForeArm']] - b.p0[i['RightArm']]) + np.linalg.norm(b.p0[i['RightHand']] - b.p0[i['RightForeArm']])) / ARM
     dig = lambda s: [k for n, k in i.items() if n.startswith(s + 'Hand') and n != s + 'Hand']; flat = {k: quat(b.R0[b.par[k]].T @ b.R0[k]) for s in ('Left', 'Right') for k in dig(s)}; base = b.base
+    def straight(hp, T_, s, foot):                                          # hip height at which this leg is all but straight
+        r = T_ @ (b.p0[i[s + 'UpLeg']] - b.p0[i['Hips']]); r = r + V(hp[0], 0, hp[2]); f = foot * (V(1, 1, 1) if s == 'Left' else V(-1, 1, 1)); ln = lambda a, c: np.linalg.norm(b.p0[i[s + a]] - b.p0[i[s + c]])
+        L = (ln('UpLeg', 'Leg') + ln('Leg', 'Foot')) * .9980; return f[1] - r[1] + np.sqrt(L * L - (f[0] - r[0]) ** 2 - (f[2] - r[2]) ** 2)
     hip = b.p0[i['Hips']] + V(0, -.018, 0); ank = b.p0[i['LeftFoot']]; w0 = max(.085, min(.12, abs(ank[0])))
     for name, f in table.items():
         c = f(); b.base = [dict(n) for n in base]
         for s, m in zip(('Left', 'Right'), c['fing']):
             for k in dig(s):
-                open_ = m == 'open' or (m == 'point' and 'Index' in b.N[k]['name']); q = np.array(fist[k].get('rotation', [0, 0, 0, 1]), float); r = flat[k] if flat[k] @ q >= 0 else -flat[k]; b.base[k]['rotation'] = unit(r * .82 + q * .18) if open_ else q
+                open_ = m == 'open' or (m == 'point' and 'Index' in b.N[k]['name']); q = np.array(fist[k].get('rotation', [0, 0, 0, 1]), float); r = flat[k] if flat[k] @ q >= 0 else -flat[k]; b.base[k]['rotation'] = unit(r * .82 + q * .18) if open_ else unit(r * .58 + q * .42) if m == 'easy' else q
         F = {a: K(v) for a, v in (c['feet'] or {}).items()}; g = lambda D, n, u: (lambda v: v if len(v) > 1 else float(v[0]))(np.atleast_1d(D[n](u)))
         def pose(u):
             B = {a: g(c['B'], a, u) for a in c['B']}; ft = lambda n: g(F, n, u) if n in F else 0.; o = {}
             for s in 'LR':
                 a = c[s]; lift = ft('lift') + ft(s + 'lift'); o[s] = dict(clav=Z(g(a, 'clav', u)), hand=np.array(g(a, 'hand', u)) * size, pole=np.array(g(a, 'pole', u)), palm=np.array(g(a, 'palm', u)), wrist=g(a, 'wrist', u), dev=g(a, 'dev', u), foot=V(w0 + ft(s + 'x'), ank[1] + lift, ank[2] + ft(s + 'z')), knee=V(.12, .1, 1), fworld=True, flat=1., point=min(35, lift * 420), turn=12.)
-            return dict(hips=hip + V(B['x'], B['y'], B['z']) * size, tilt=Y(B['yaw']) @ X(B['lean']) @ Z(B['tip']), spine=Y(B['twist']) @ X(B['bend']) @ Z(B['side'] * .5), neck=Y((B['turn'] - B['yaw'] * .6 - B['twist']) * .5) @ X(B['nod'] * .5) @ Z(B['roll'] * .5), **o)
+            hp = hip + V(B['x'], B['y'], B['z']) * size; T_ = Y(B['yaw']) @ X(B['lean']) @ Z(B['tip'])
+            if ft('stand'):                                                 # the hips as high as the legs carry them: the one with the weight straight, the other easy
+                hp[1] = min(straight(hp, T_, s, o[s[0]]['foot']) for s in ('Left', 'Right')) + B['y'] * size
+            return dict(hips=hp, tilt=T_, spine=Y(B['twist']) @ X(B['bend']) @ Z(B['side'] * .5), neck=Y((B['turn'] - B['yaw'] * .6 - B['twist']) * .5) @ X(B['nod'] * .5) @ Z(B['roll'] * .5), **o)
         b.add(prefix + name, pose, c['sec'], max(24, int(c['sec'] * 16)), c['loop'])
         a = b.g.j['animations'][-1]; keep = []                                  # what never moves and is the model's own rest value needs no channel
         for q in a['channels']:
@@ -78,6 +94,6 @@ def make(path, out=None, table=None, prefix='Emote'):
             keep.append(q)
         a['channels'] = keep; u = {q['sampler'] for q in keep}; m = {s: k for k, s in enumerate(sorted(u))}; a['samplers'] = [a['samplers'][s] for s in sorted(u)]
         for q in keep: q['sampler'] = m[q['sampler']]
-    b.g.save(out or path)
+    prune(b.g); b.g.save(out or path)
 if __name__ == '__main__':
     for n in sys.argv[2:] or ('player_m', 'player_f'): make(f'{sys.argv[1]}/{n}.glb'); print(n, os.path.getsize(f'{sys.argv[1]}/{n}.glb') // 1024, 'KB')

@@ -1802,19 +1802,17 @@ void(vector wsize) Social_DrawEmotesTab =
 	vector bpos;
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Social_Text([UI(12), UI(56)], "^7Emotes are shown in the chat of the players around you.");
+	Social_Text([UI(12), UI(56)], "^7Click one, or type it in the chat. Everybody around you sees it.");
 
 	for (i = 0; i < EMOTE_COUNT; i++)
 	{
 		col = i - floor(i / 4) * 4;
 		line = floor(i / 4);
 		bpos = [UI(20) + col * UI(105), UI(80) + line * UI(30)];
-		if (my_button(strcat("soc_emote_", ftos(i)), bpos, [UI(100), UI(24)], Emote_Name(i), ""))
+		if (my_button(strcat("soc_emote_", ftos(i)), bpos, [UI(100), UI(24)], strcat(Emote_Name(i), "  ^8/", strtolower(Emote_Name(i))), ""))
 			sendevent("SocialEmote", "f", i);
 	}
 
-	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Social_Text([UI(12), UI(186)], "^8Emote animations will come with a later update.");
 };
 
 // =========================================================

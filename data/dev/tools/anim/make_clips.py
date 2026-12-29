@@ -170,7 +170,7 @@ class Body:
         j['animations'].append(A)
 
 def ik(a, t, pole, l1, l2):
-    d = t - a; r = np.linalg.norm(d); d = unit(d); m = np.clip(r, abs(l1 - l2) + .03, (l1 + l2) * .995)
+    d = t - a; r = np.linalg.norm(d); d = unit(d); m = np.clip(r, abs(l1 - l2) + .03, (l1 + l2) * .9985)
     x = (l1 * l1 - l2 * l2 + m * m) / (2 * m); y = np.sqrt(max(l1 * l1 - x * x, 0))
     p = unit(pole - d * (pole @ d))
     return a + d * x + p * y, a + d * m
