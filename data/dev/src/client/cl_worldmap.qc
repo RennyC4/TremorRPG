@@ -30,8 +30,8 @@ wmplace_t WM_Place[WM_PLACES] = {
 	{"The Sunscar Waste", WMP_REGION, -20500, -3000}, {"Frostfall", WMP_REGION, 18500, 18000}, {"Verdant Highlands", WMP_REGION, -21000, 17500},
 	{"The Greymoor", WMP_REGION, 1500, 21500}, {"Cinder Reach", WMP_REGION, 6600, -22500}, {"Stillmere", WMP_REGION, 1700, -16800}, {"Titan Spine", WMP_REGION, 12500, -16500},
 	{"Mire Coast", WMP_REGION, 21300, -11500}, {"Sunken Reach", WMP_REGION, 20500, -1800}, {"Elderfen Lake", WMP_REGION, -2300, 11300},
-	{"Borgo Pass", WMP_REGION, 29300, 9200}, {"The Weeping Wood", WMP_REGION, 36500, 9000}, {"The Red Mere", WMP_REGION, 50500, 7200},
-	{"The Field of Stakes", WMP_REGION, 40000, 20500}, {"The Winding Cliff", WMP_REGION, 57500, 15200}, {"The Duskmarch", WMP_REGION, 47000, 13500}
+	{"Borgo Pass", WMP_REGION, 28300, 10700}, {"The Weeping Wood", WMP_REGION, 39300, 9300}, {"The Red Mere", WMP_REGION, 50500, 7200},
+	{"The Field of Stakes", WMP_REGION, 40000, 20500}, {"The Winding Cliff", WMP_REGION, 56200, 15000}, {"The Duskmarch", WMP_REGION, 47000, 13500}
 };
 
 float(float x, float y) WM_Cell = // -1 = off the map
@@ -346,7 +346,9 @@ void() User_WorldMapScreen =
 		float h = 1 / wm_zoom;
 		drawsubpic(wm_pos, wm_size, "tremor_worldmap", [wm_mid_x - h * 0.5, wm_mid_y - h * 0.5], [h, h], '1 1 1', 1, 0);
 	}
+	drawsetcliparea(wm_pos_x, wm_pos_y, wm_size_x, wm_size_y);
 	WM_Marks(k);
+	drawresetcliparea();
 
 	sui_push_frame(wm_pos - [12, 26] * k, wm_size + [24, 52] * k);
 	sui_frame_9slice([0, 0], wm_size + [24, 52] * k, UI(30));
