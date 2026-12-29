@@ -303,6 +303,7 @@ void() worldspawn =
 	PART_MAGIC_THORN2 = particleeffectnum("thornwall");
 	PART_MAGIC_LIGHTHEAL = particleeffectnum("lightheal");
 	PART_MAGIC_LEVITATE = particleeffectnum("levitate");
+	PART_TRANSPORT_CAST = particleeffectnum("transport_cast");
 	PART_FIREBALL = particleeffectnum("fireball");
 	PART_FIREBALL_EXPLODE = particleeffectnum("fireball_explode");
 	Aura_Precache(); // party auras, Aegis of Dawn (sv_auras.qc)

@@ -1643,7 +1643,7 @@ void() CSEv_User_StartAttack_ =
                 // FL_ONGROUND is the anti-double-jump gate: a swing pressed
                 // mid-hop (or mid-jump/fall) gets no second hop, and pressedJump
                 // is deliberately not set, so the hop grants no air-melee bonus.
-                // Horizontal speed >205 (walk 200, sprint 300) matches the
+                // Horizontal speed >220 (walk 200, 216 with a Swiftfoot Tonic, sprint 300) matches the
                 // client's attack_sprint_fast latch, so holding sprint against
                 // a wall doesn't hop in place. Server-only like the jump itself:
                 // client prediction replays from the server's velocity, and the
@@ -1653,7 +1653,7 @@ void() CSEv_User_StartAttack_ =
                     self.main_hand != "Mining Pick" &&
                     (self.flags & FL_ONGROUND) && !self.climbing && !self.crouch &&
                     !self.waterlevel && self.levitate_finished < time &&
-                    vlen([self.velocity_x, self.velocity_y, 0]) > 205)
+                    vlen([self.velocity_x, self.velocity_y, 0]) > 220)
                 {
                     self.velocity_z = max(self.velocity_z, 165);
                     self.flags &= ~FL_ONGROUND; // take off, or sh_physics glues us to the ground

@@ -83,9 +83,9 @@ def table():
     for k in range(4): box('base' if k % 2 else 'trim', -6 + k * .3, -10, 34 + k * 1.3, 0 - k * .2, -5.2, 35.2 + k * 1.3, .2)
     ball(M, 'trim', (-14, 0, 15.5), 6.5, 6.5, 5, n=10); tube(M, 'trim', [(-14, 0, 19), (-14, 0, 21.2)], [4.4, 5.2], 10)                                                    # a pot and a sack below
     ball(M, 'base', (8, 0, 15), 7, 6, 5.4, n=8); tube(M, 'base', [(8, 0, 19), (8, 0, 22.5)], [1.6, 3], 7); return M
-def turn(path):
+def turn(path, big=1):
     """a .glb is y up in the game"""
-    b = open(path, 'rb').read(); l = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + l]); j['nodes'][0]['rotation'] = [-math.sqrt(.5), 0, 0, math.sqrt(.5)]; s = json.dumps(j, separators=(',', ':')).encode(); s += b' ' * (-len(s) % 4); r = b[20 + l:]; open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 20 + len(s) + len(r)) + struct.pack('<I4s', len(s), b'JSON') + s + r)
+    b = open(path, 'rb').read(); l = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + l]); j['nodes'][0]['rotation'] = [-math.sqrt(.5), 0, 0, math.sqrt(.5)]; j['nodes'][0]['scale'] = [big] * 3; s = json.dumps(j, separators=(',', ':')).encode(); s += b' ' * (-len(s) % 4); r = b[20 + l:]; open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 20 + len(s) + len(r)) + struct.pack('<I4s', len(s), b'JSON') + s + r)
 HERBS = (('Meadowbell', 3, 'Blue bells of the meadows around Elderfen.'), ('Mirewort', 8, 'Fat leaves from the marshes of the east.'), ('Stonethyme', 15, 'Grows between stones in the Verdant Highlands.'), ('Sunthistle', 28, 'A thorny flower of the Sunscar Waste.'), ('Frostleaf', 45, 'Cold to the touch. It grows in Frostfall.'), ('Gravebloom', 70, 'It grows where people are buried.'))
 POTS = {'Meadow Draught': (8, (120, 206, 90)), "Runner's Tea": (12, (222, 190, 84)), 'Mirewort Cure': (16, (64, 150, 84)), 'Clearmind Tea': (32, (84, 140, 236)), 'Stoneskin Brew': (40, (150, 146, 140)), "Gatherer's Brew": (60, (170, 110, 58)), 'Emberward Potion': (72, (240, 106, 34)), 'Swiftfoot Tonic': (100, (196, 236, 240)), 'Frostleaf Restorative': (115, (90, 214, 220)), 'Gravebloom Elixir': (215, (170, 26, 60))}
 key = lambda n: n.lower().replace(' ', '')
@@ -110,5 +110,5 @@ def icons():
             r = math.radians(a - 90 + 30); x, y = 158 + 26 * math.cos(r), 76 + 26 * math.sin(r); d.ellipse([(x - 15) * s, (y - 11) * s, (x + 15) * s, (y + 11) * s], fill=(92, 168, 62, 255), outline=(16, 12, 10, 255), width=max(1, round(4 * s)))
         im.save(I(n))
 if __name__ == '__main__':
-    for n, f in [('herb_' + key(h[0]), globals()[key(h[0])]) for h in HERBS] + [('alchemy_table', table)]: p = D + f'models/{n}.glb'; save(f(), 'alchemy' if f is table else key(n[5:]), p); turn(p); print(n, os.path.getsize(p) // 1024, 'KB')
+    for n, f in [('herb_' + key(h[0]), globals()[key(h[0])]) for h in HERBS] + [('alchemy_table', table)]: p = D + f'models/{n}.glb'; save(f(), 'alchemy' if f is table else key(n[5:]), p); turn(p, 1.45 if n == 'herb_meadowbell' else 1); print(n, os.path.getsize(p) // 1024, 'KB')
     items(); icons()

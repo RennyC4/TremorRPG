@@ -724,7 +724,8 @@ void() Player_CastMagic = // called from player postthink
 		// pointparticles broadcast to every client on every frame of the cast.
 		if (self.casting_loop < time)
 		{
-			pointparticles(PART_MAGIC_CASTING, self.origin);
+			if (self.cast_finished_spell != TRANSPORT_NAME) // 8 seconds of it are a white screen: that one has its own (Transport_Think)
+				pointparticles(PART_MAGIC_CASTING, self.origin);
 			sound (self, CHAN_VOICE, "magic/casting.wav", 1, ATTN_NORM);
 			self.casting_loop = time + 1.5;
 		}

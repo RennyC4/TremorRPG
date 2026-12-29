@@ -192,8 +192,8 @@ void(entity p) Transport_Think =
 	}
 	if (p.tpt_glow < time)
 	{
-		p.tpt_glow = time + 2;
-		pointparticles(PART_MAGIC_LEVITATE, p.origin);
+		p.tpt_glow = time + 0.7;
+		pointparticles(PART_TRANSPORT_CAST, p.origin - '0 0 20'); // (Levitate's burst blinded whoever stood still in it)
 	}
 };
 

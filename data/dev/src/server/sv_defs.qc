@@ -2651,6 +2651,7 @@ var float PART_MAGIC_THORN1; // Hit target
 var float PART_MAGIC_THORN2; // Hit wall
 var float PART_MAGIC_LIGHTHEAL;
 var float PART_MAGIC_LEVITATE;
+var float PART_TRANSPORT_CAST;
 var float PART_FIREBALL; // Fireball projectile trail + burning
 var float PART_FIREBALL_EXPLODE; // Fireball explosion
 var float PART_HEALTHPOTION;
