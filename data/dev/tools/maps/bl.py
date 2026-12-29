@@ -7,10 +7,10 @@ def rz(a): c,s=math.cos(math.radians(a)),math.sin(math.radians(a)); return np.ar
 def unit(v): v=np.asarray(v,float); return v/np.linalg.norm(v)
 # ---- how the pictures are built (texels of 128 per repeat): courses of stone, boards and logs. hull() cuts and scales them so that a
 # trim shows whole courses, a beam shows one board and not the joint between two
-ROWS={'tr_flag':32,'tr_flags':32,'tr_graystone':16,'tr_mossbrk':16,'tr_sandblk':16,'tr_marble':128/6,'tr_glyphs':64,'tr_rune':64,'tr_fplate':64,'dlv_stonebrk6a':16,'tr_shingle':128/9,'tr_terra':128/9,'tr_slate':12.8,'tr_thatch':32}
-PHASE={'tr_shingle':5.9,'tr_terra':5.1,'tr_slate':4.9,'tr_thatch':1.}   # where the first course starts
-ROOFS=('tr_shingle','tr_terra','tr_slate','tr_thatch')
-PLANK={'tr_boards':16,'tr_logs':128/6}                       # grain runs down the picture
+ROWS={'tr_goth':16,'tr_gothblk':128/6,'tr_gothtrim':32,'tr_gothpanel':64,'tr_slateblk':12.8,'tr_flag':32,'tr_flags':32,'tr_graystone':16,'tr_mossbrk':16,'tr_sandblk':16,'tr_marble':128/6,'tr_glyphs':64,'tr_rune':64,'tr_fplate':64,'dlv_stonebrk6a':16,'tr_shingle':128/9,'tr_terra':128/9,'tr_slate':12.8,'tr_thatch':32}
+PHASE={'tr_slateblk':4.9,'tr_shingle':5.9,'tr_terra':5.1,'tr_slate':4.9,'tr_thatch':1.}   # where the first course starts
+ROOFS=('tr_slateblk','tr_shingle','tr_terra','tr_slate','tr_thatch')
+PLANK={'tr_deadplank':16,'tr_boards':16,'tr_logs':128/6}                       # grain runs down the picture
 GRAINU={'dlv_wood2a':128,'dlv_woodgen1':128,'tr_logsh':128/6}   # grain runs across it
 ROCKY={'rock_1b','cliff','tr_sanddrift','tr_snowdrift','tr_cliff','tr_cliffm','tr_cliffg','tr_cliffs','tr_mesa','px_rock05','tr_snow','tr_sod','tr_leaf','tr_pine','tr_pines'}   # seamless by themselves (scripts/tremor_rock.shader)
 _blk={}

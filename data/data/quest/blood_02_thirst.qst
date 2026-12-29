@@ -1,0 +1,21 @@
+id=blood_02_thirst
+name=An Honest Thirst
+
+description="It will tell you that it's hunger, and then that it's anger, and in the end it will use your own voice. Don't discuss it. Give it a little, regularly, out of a glass, like a guest you can't get rid of." She has done it that way for a long time. She doesn't say how long.
+
+giver=Pale Lady
+turnin=Pale Lady
+
+zone=elderfen
+
+objective=use,vial of blood,2,Drink 2 Vials of Blood
+
+repeatable=0
+level=25
+requires=blood_01_rules
+vampire=1
+
+reward_exp=2950
+reward_gold=1000
+reward_item=
+reward_item_count=0

@@ -1,0 +1,4 @@
+offer=castle_flies
+turnin=castle_flies
+offer=castle_draughts
+turnin=castle_draughts

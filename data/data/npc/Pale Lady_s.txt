@@ -1,0 +1,30 @@
+@ blood_01_rules+
+Thank you. You see, you've already got the third one.
+
+It gets easier. That's the thing you have to look out for.
+@ blood_02_thirst+
+A glass, and a chair, and a proper hour. People think it's vanity. It's a fence.
+@ blood_03_water+
+Did you see yourself? What colour are your eyes? Say it out loud. Say it every night when you get up.
+
+Mine were green.
+@ blood_04_ask -blood_04_ask+
+You needn't hurry. He's never been hard to find. You can hear him from the next valley.
+@ blood_04_ask+
+He had bread. Good. He forgets.
+
+And he's still got it? Round the handle? (She doesn't say anything for a while.)
+
+Go home before it gets light. Do you have one? Then go there.
+@ night_13_harrow!
+You've been to Harrow. You smell of barley.
+
+Is the candle still in the window? On which side?
+@ night_21_chapel
+You've been told to go to the chapel. No, don't say anything. I'd have asked you myself, if he'd let me.
+
+When it's his voice, it isn't me. You'll be able to tell. I never could sing.
+@ night_21_chapel+
+It's quiet now. Nobody calls me in any more. (You can see the trees through her.)
+
+I'm only here because I hadn't finished with you. Then I'll go too.

@@ -1,0 +1,22 @@
+id=castle_draughts
+name=Draughts
+
+description=There's a draught in the small room, and Renfield has had plenty of time to work out where it comes from. It comes out of the walls. From behind the great cask, he believes, and from under the altar, and from inside the clock, where somebody coughs. He'd go and look himself, but he's expecting a spider.
+
+giver=Renfield
+turnin=Renfield
+
+zone=duskmarch
+
+objective=secret,sec_cask,1,Look behind the great cask
+objective=secret,sec_altar,1,Look under the altar
+objective=secret,sec_clock,1,Look inside the clock
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=11000
+reward_gold=9000
+reward_item=Health Potion
+reward_item_count=2

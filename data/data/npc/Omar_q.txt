@@ -4,3 +4,5 @@ offer=walking_dead
 offer=omar_tide
 turnin=omar_tide
 offer=crypt_road
+offer=dunes_hunt
+turnin=dunes_hunt

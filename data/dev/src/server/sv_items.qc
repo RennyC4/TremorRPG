@@ -523,6 +523,7 @@ void(string itemname, float ftype) Food_Eat =
 	FoodBuff_Send(self);
 	Client_PlaySound(self, "eat.wav");
 	EventLog(self, sprintf("^5%s:^2 +%g%% damage for %g min", itemname, bonus, FOOD_DURATION / 60));
+	Vamp_Eat(self, VAMP_FOOD);
 	RemoveFromInventory(self, itemname, 1);
 };
 
@@ -702,6 +703,8 @@ void(float id, string itemname) Player_UseItem =
 		self.poison_immune = time + ANTIVENOM_TIME;
 		RemoveFromInventory(self, itemname, 1);
 	}
+	else if (id >= 12 && id <= 14) // Garlic Tonic, Holy Water, Vial of Blood (sv_vampire.qc)
+		Vamp_UseItem(id);
 	else
 		print("Player_UseItem: Item use ID not found\n");
 };

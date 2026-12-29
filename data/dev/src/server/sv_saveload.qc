@@ -1055,6 +1055,7 @@ void(string charname) Account_LoadCharSummary =
 		sum_hair = 0;
 	if (!Appearance_Valid(0, 0, sum_eyes))
 		sum_eyes = 0;
+	sum_eyes += Vamp_LookSum(ReadSaveFloat("VAMP_STATE", 0)); // the select screen shows the Nightborn as they are (sv_vampire.qc)
 	if (sum_helmet_visible != 0)
 		sum_helmet_visible = 1;
 	sum_gear[0] = ReadSaveString("MAIN_HAND");
@@ -1689,6 +1690,7 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.skill_smithing = 0;
 	self.potion_shards = 0;
 	Aura_Clear(self);
+	Vamp_Reset(self);
 
 	self.food_buff_type = 0;
 	self.food_damage_bonus = 0;
@@ -2378,6 +2380,8 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 		SaveFloat(f, sprintf("AURA%g", aura_i), targ.aura_end[aura_i] - time);
 		SaveString(f, sprintf("AURABY%g", aura_i), targ.aura_by[aura_i]);
 	}
+
+	Vamp_Save(f, targ); // [NIGHTBLOOD] (sv_vampire.qc), before the inventory: that is read up to [SPELLS]
 
 	// ========================================================
 	// INVENTORY
@@ -3625,6 +3629,7 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 		self.aura_by[aura_load] = ReadSaveString(sprintf("AURABY%g", aura_load));
 	}
 	Aura_Recount(self);
+	Vamp_Load(self); // Blood Fever, Nightborn (sv_vampire.qc)
 
 	// ========================================================
 	// INVENTORY

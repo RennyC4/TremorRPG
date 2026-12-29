@@ -32,6 +32,13 @@ for p in glob.glob(D + '*.pk3'):
 npc = lambda n: rd(D + f'data/npc/{n}_q.txt').split('\n') if os.path.exists(D + f'data/npc/{n}_q.txt') else []
 src = os.path.join(D, 'dev/src/server/sv_giants.qc')                            # these three are made by the server, not by a map
 if mon and os.path.exists(src): mon |= set(re.findall(r'"(giant_\w+)"', open(src, encoding='latin1').read()))
+for f, pat in (('sv_nightborn.qc', r'"(night_(?:bat|thrall|elder|nell))"'), ('sv_dracula.qc', r'"(boss_dracula)"')):  # so are these
+    p = os.path.join(D, 'dev/src/server', f)
+    if mon and os.path.exists(p): mon |= set(re.findall(pat, open(p, encoding='latin1').read())) | ({'nightborn'} if 'night' in f else set())
+secrets = {m.decode() for p in glob.glob(D + 'maps/*.bsp') for m in re.findall(rb'"targetname" "(sec_\w+)"', open(p, 'rb').read())}
+notes = {os.path.basename(p)[:-4] for p in glob.glob(D + 'data/notes/*.txt')}
+people = {os.path.basename(p)[:-6].lower() for p in glob.glob(D + 'data/npc/*_d.txt')}
+if len(Q) > 160: bad.append(f'{len(Q)} quests, a player can hold 160 (MAX_QUESTS, sv_quest.qc)')
 for i, k in sorted(Q.items()):
     if k.get('id') != i: bad.append(f'{i}: id= says {k.get("id")}')
     if 'offer=' + i not in npc(k.get('giver')): bad.append(f'{i}: {k.get("giver")} does not offer it')
@@ -45,4 +52,8 @@ for i, k in sorted(Q.items()):
     for o in k['objective']:
         t = o.split(',')
         if t[0] == 'kill' and mon and t[1].lower() not in mon: bad.append(f'{i}: no monster {t[1]} found in the maps')
+        if t[0] == 'read' and t[1] not in notes: bad.append(f'{i}: no note {t[1]}')
+        if t[0] == 'talk' and t[1] not in people: bad.append(f'{i}: nobody called {t[1]}')
+        if t[0] == 'secret' and mon and t[1] not in secrets: bad.append(f'{i}: no secret {t[1]} in the maps')
+        if t[0] == 'use' and t[1].replace(' ', '') not in items and t[1] not in items: bad.append(f'{i}: no item {t[1]} to use')
 print('\n'.join(bad) or 'all fine', f'\n{len(Q)} quests, {len(mon)} monster ids')

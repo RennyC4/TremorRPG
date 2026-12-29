@@ -208,15 +208,10 @@ float(float b, float t) Storm_Envelope =
 //
 // A strike from the server (CSQC_Parse_Event, cl_main.qc). Always reads the whole packet.
 //
-void() Storm_ParseStrike =
+void(float x, float y, float seed, float kind) Storm_Strike =
 {
-	float x, y, seed, kind, b, oldest, dist, shelter;
+	float b, oldest, dist, shelter;
 	vector cam, ground;
-
-	x = readcoord();
-	y = readcoord();
-	seed = readbyte();
-	kind = readbyte();
 
 	if (autocvar_tremor_lightning <= 0)
 		return;
@@ -279,6 +274,15 @@ void() Storm_ParseStrike =
 	bolt_thunder_vol[b] = bound(0.25, 1.1 - dist / 10000, 1) * (0.6 + 0.4 * weather_exposure);
 	if (kind == LIGHTNING_SHEET)
 		bolt_thunder_vol[b] = bolt_thunder_vol[b] * 0.7;
+};
+
+void() Storm_ParseStrike =
+{
+	float x = readcoord();
+	float y = readcoord();
+	float seed = readbyte();
+	float kind = readbyte();
+	Storm_Strike(x, y, seed, kind);
 };
 
 //

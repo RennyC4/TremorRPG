@@ -49,10 +49,10 @@
 
 // ---- texture layout, must match dev/tools/grass/grass_bake.py and dev/tools/rocks/rocks_bake.py ----
 #define ROCK_ORIGIN -32768.0	// world x/y of texel 0 in both textures
-#define HMAP_SIZE 1024.0
+#define HMAP_SIZE vec2(1536.0, 1024.0)
 #define HMAP_STEP 64.0
 #define HEIGHT_BASE -2048.0
-#define MASK_SIZE 2048.0
+#define MASK_SIZE vec2(3072.0, 2048.0)
 #define MASK_STEP 32.0
 // ---- must match REACH in dev/tools/rocks/rocks_assets.py ----
 #define ROCK_REACH0 448.0		// gravel

@@ -12,3 +12,5 @@ offer=halvar_elder
 turnin=halvar_elder
 offer=halvar_tunnels
 turnin=halvar_tunnels
+offer=lids_halvar
+turnin=lids_halvar

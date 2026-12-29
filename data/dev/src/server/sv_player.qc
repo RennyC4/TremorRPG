@@ -106,6 +106,7 @@ void() WipeParms =
 
 void() SetChangeParms =
 {
+	Dracula_Leaves(); // the kill of the Count, if it has not been counted yet (sv_dracula.qc)
 	CSEv_Player_SaveChar(self, 1); // map transfer save user character before map change (saves inventory/spells properly etc)
 
 	// write updated client string parms
@@ -1121,6 +1122,8 @@ entity() Player_FindNPCUse =
 	{
 		if (!n.th_use)
 			continue;
+		if (!NPC_Shown(n, self))
+			continue;
 		dist = vlen(n.origin - self.origin);
 		if (dist > best_dist)
 			continue;
@@ -1141,6 +1144,7 @@ entity() Player_FindNPCUse =
 	return best;
 };
 
+entity() Dusk_FindUse; // sv_castle.qc: notes and levers
 void() Player_Use =
 {
 	// E1: a dead or not-yet-logged-in client must not open dialogue / use NPCs, like
@@ -1166,6 +1170,12 @@ void() Player_Use =
 
 	if (self.menu)
 		return;
+
+	if (Vamp_TryFeed()) // the Nightborn, on somebody who can't fend them off (sv_vampire.qc)
+	{
+		self.button3_pressed = TRUE;
+		return;
+	}
 
 	makevectors (self.angles);
 	vector source = self.origin;
@@ -1198,6 +1208,12 @@ void() Player_Use =
 			chest.nextthink = time + 0.1;
 		}
 		else if ((npc = Player_FindNPCUse()))
+		{
+			npc.user = self;
+			npc.think = npc.th_use;
+			npc.nextthink = time + 0.1;
+		}
+		else if ((npc = Dusk_FindUse()))
 		{
 			npc.user = self;
 			npc.think = npc.th_use;
@@ -2050,7 +2066,7 @@ void(float flIsNew) Player_SendFlags =
             flChanged |= ESF_SOCIAL;
         if (self.skintone != self.last_skintone || self.haircolor != self.last_haircolor || self.eyecolor != self.last_eyecolor || self.hairstyle != self.last_hairstyle)
             flChanged |= ESF_SOCIAL;
-        if (self.afk != self.last_afk) // <AFK> on the name tag (sv_chat.qc)
+        if (self.afk != self.last_afk || self.vamp_look != self.last_vamp_look) // <AFK> on the name tag (sv_chat.qc); pale, Nightborn (sv_vampire.qc)
             flChanged |= ESF_SOCIAL;
     }
 
@@ -2081,6 +2097,7 @@ void(float flIsNew) Player_SendFlags =
         self.last_eyecolor = self.eyecolor;
         self.last_hairstyle = self.hairstyle;
         self.last_afk = self.afk;
+        self.last_vamp_look = self.vamp_look;
     }
     if (flChanged & ESF_HEALTH)
     {
@@ -2268,10 +2285,7 @@ void() PlayerPostThink_Game =
 	//
 	// velocity push on player: melee/dodges
 	//
-	if (self.dodgedir != 8)
-		Player_VelocityPush(200);
-	else
-		Player_VelocityPush(150); // step dodge speed
+	Player_VelocityPush(Vamp_PushSpeed(self)); // 200, step dodge 150; the Nightborn go farther at night (sv_vampire.qc)
 	//
 	
 	// Health potion: ticks every 0.25 s instead of 0.1 s, healing 2.5x per tick — same total healing
@@ -2343,7 +2357,7 @@ void() PlayerPostThink_Game =
 	float fighting = (self.incombat || self.music_hunted);
 
 	// health regeneration, slower in combat (COMBAT_HEALTH_REGEN, enums.qc; none at all before 2026-12-27)
-	if (self.healthregen_finished < time)
+	if (self.healthregen_finished < time && !self.vamp_noregen) // not for the Nightborn under the open sky by day (sv_vampire.qc)
 	{
 		calc = max(12 - (self.skill_healthregen * 0.04375), 1.5); // balance 2026-12-22: smooth curve, no 10x cliff at cap (5/min base, 40/min at 240)
 		calc /= 1 + Jewel_Bonus(self, JEWEL_HEALTH) / 100;
@@ -2395,6 +2409,7 @@ void() PlayerPostThink_Game =
 	Fireball_OnFireTick(self);
 	Poison_Think(self); // spider poison (sv_combat.qc)
 	Aura_Frame(self); // party auras (sv_auras.qc)
+	Vamp_Frame(self); // Blood Fever, the Nightborn (sv_vampire.qc)
 
 	// stamina regeneration (2026-12-22 DS pass): faster base rate, 0.6s
 	// delay after spending, exhausted state, food buff doubles regen
@@ -2596,6 +2611,7 @@ void() PlayerDeath =
 	// on respawn). Same call ClientDisconnect makes for a reused client slot.
 	Fishing_ForceOff(self);
 	Aura_Clear(self); // auras and the Aegis end with their wearer
+	Vamp_Died(self); // dying with a full fever is the other way to turn (sv_vampire.qc)
 
 	// Dying pauses the food buff instead of burning its remaining time: the countdown
 	// resumes on respawn (PlayerSpawn) and the character save keeps it across logins.
@@ -2749,6 +2765,7 @@ void(float type) PlayerSpawn =
 		self.flags |= FL_FINDABLE_NONSOLID;
 		self.stamina = 100;
 		self.poison_finished = 0;
+		Vamp_Respawned(self);
 		self.pvp_autoflagged = FALSE;
 		self.pvp = 0;
 		self.mana = self.max_mana;
@@ -2967,7 +2984,7 @@ float(entity ePVEnt, float flChanged) Player_SendEntity =
         WriteByte(MSG_ENTITY, self.haircolor);
         WriteByte(MSG_ENTITY, self.eyecolor);
         WriteByte(MSG_ENTITY, self.hairstyle);
-        WriteByte(MSG_ENTITY, self.afk);
+        WriteByte(MSG_ENTITY, self.afk | self.vamp_look); // bit 0 afk, the others VL_* (sh_vampire.qc)
     }
 
     return TRUE;
@@ -3264,6 +3281,7 @@ float() CombatLog_ApplyDeath =
 		self.food_buff_finished = 0;
 	}
 	Aura_Clear(self);
+	Vamp_Died(self);
 	self.health = self.max_health;
 	self.mana = self.max_mana;
 	self.stamina = 100;
@@ -3323,6 +3341,7 @@ void() ClientDisconnect =
 	// and the combat-log penalty are lost. Logout-to-select never comes
 	// through here and clears the flag itself, so it stays punished.
 	transferring = self.cluster_transferring;
+	Dracula_Leaves(); // the kill of the Count, if it has not been counted yet (sv_dracula.qc)
 	if (!transferring)
 	{
 		dest = clustertransfer(self);
@@ -3399,6 +3418,7 @@ void() ClientDisconnect =
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
 	Aura_Clear(self);
+	Vamp_Reset(self);
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
 	Social_PlayerLeft(self, TRUE); // disconnect: may be a map transfer, party removal deferred to the arrival check (sv_social.qc)
 
@@ -3629,6 +3649,7 @@ void() CSEv_LogoutToSelect =
 		return;
 	}
 
+	Dracula_Leaves(); // the kill of the Count, if it has not been counted yet (sv_dracula.qc)
 	oldname = self.loginname;
 
 	// Combat-log death applies to logout-to-select too (see CombatLog_ApplyDeath);
@@ -3674,6 +3695,7 @@ void() CSEv_LogoutToSelect =
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
 	Aura_Clear(self);
+	Vamp_Reset(self);
 	Hotbar_Clear(self);
 	self.cluster_transferring = FALSE; // logout-to-select leaves for good, even mid-transfer
 	Social_PlayerLeft(self, FALSE); // logout-to-select: leaves for good, party removal immediate

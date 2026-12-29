@@ -75,3 +75,7 @@ Second variants (added 2026-12-26): every *attack2, *death2, *idle1 and
 *idle2 that did not exist before, plus goblin_chief_sight2 / pain2, are
 cut, layered and re-pitched from the same set's own clips above by
 dev/tools/monsters/make_voices.py. No new recordings, same licences.
+
+Duskmarch sets (2026-12-28: thrall, ghoul, wraith, duskbat, werewolf, boneknight, livingarmor, gargoyle, vampire, vampiress, bride1-3, ulfgrim,
+vesna, karel, gatekeeper, archivist, unfinished, reaper): made by dev/tools/audio/dusk_sounds.py out of the CC0 recordings above (slowed, layered,
+filtered) and synthesised layers. Bells, choir and organ in sound/dusk and the music in sound/music/{dusk,harrow,castle,dracula}: FluidR3 GM (MIT).

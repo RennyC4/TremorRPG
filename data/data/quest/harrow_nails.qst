@@ -1,0 +1,20 @@
+id=harrow_nails
+name=Nails
+
+description=Petru is the smith of Harrow, but he won't say it out loud. "It's a hard village to be a smith in." The last iron in the place went into window bars. He needs ore, any amount of it, black and heavy if there is a choice, and he'll make nails for shutters and one decent thing for me.
+
+giver=Petru
+turnin=Petru
+
+zone=duskmarch
+
+objective=collect,titan ore,10,Bring Petru 10 Titan Ore
+
+repeatable=0
+level=72
+requires=night_13_harrow
+
+reward_exp=10000
+reward_gold=5000
+reward_item=Nightsteel Gloves
+reward_item_count=1

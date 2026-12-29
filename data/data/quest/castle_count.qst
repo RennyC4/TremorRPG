@@ -1,0 +1,21 @@
+id=castle_count
+name=The Count, Again
+
+description="He'll get up again. He always has, he's stubborn, it's what I liked about him. But he used to get up in an empty house. Now there's somebody there every time." Quazzon pays for it out of his own pocket, and there's a bowl of soup in it as well.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_dracula,1,Defeat Count Dracula
+
+repeatable=1
+cooldown=72000
+level=98
+requires=night_23_warm
+
+reward_exp=25000
+reward_gold=25000
+reward_item=Titan Ore
+reward_item_count=8

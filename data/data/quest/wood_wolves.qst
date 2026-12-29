@@ -1,0 +1,20 @@
+id=wood_wolves
+name=Wolfskin, Second Hand
+
+description=It's cold behind the gate, and Tibor has had an idea: coats. He has buyers and a needle. What he doesn't have is anything to do with the wolves themselves, he's allergic to being eaten. Ten should do for a start.
+
+giver=Tibor
+turnin=Tibor
+
+zone=duskmarch
+
+objective=kill,dusk_wolf,10,Kill 10 Dread Wolves
+
+repeatable=0
+level=65
+requires=night_10_gate
+
+reward_exp=11500
+reward_gold=9000
+reward_item=
+reward_item_count=0

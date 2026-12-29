@@ -1,0 +1,21 @@
+id=cliff_coach
+name=The Only Coach Going
+
+description=The boxes of earth still leave the castle twelve at a time, down the cliff road, through the pass and on to people who never ordered any. Weir came into the country that way himself, in the wrong direction, nailed up, with sandwiches. "It was the only coach going." He'd like to have been its last passenger. Stop the escort, and the rest will stand about until it rots.
+
+giver=Weir
+turnin=Weir
+
+zone=duskmarch
+
+objective=kill,dusk_vampire,6,Stop the escort: 6 Vampire Knights
+objective=kill,dusk_armor,6,Break 6 Living Armors
+
+repeatable=0
+level=91
+requires=night_16_cliff
+
+reward_exp=18000
+reward_gold=14500
+reward_item=Garlic Tonic
+reward_item_count=3

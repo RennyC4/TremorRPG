@@ -1,0 +1,10 @@
+offer=harrow_nails
+turnin=harrow_nails
+offer=field_roll
+turnin=field_roll
+offer=field_watch
+turnin=field_watch
+offer=cliff_suits
+turnin=cliff_suits
+offer=castle_chess
+turnin=castle_chess

@@ -1,0 +1,11 @@
+price=14500
+name=Ninth Chapter
+armor=0
+required_level=95
+description=^2Ninth Chapter^7
+description=One page in a silver case. It is about you.
+description=
+description=^5+13% Spell Damage^7
+description=^5+5% Experience^7
+description=
+description=^6Required Level:^7 95

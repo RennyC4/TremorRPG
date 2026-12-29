@@ -1051,7 +1051,7 @@ float(vector org) Placed_OrgOk =
 {
 	if (org_x != org_x || org_y != org_y || org_z != org_z)
 		return FALSE; // NaN
-	if (fabs(org_x) > 30000 || fabs(org_y) > 30000 || fabs(org_z) > 10000)
+	if (org_x < -30000 || org_x > 64000 || fabs(org_y) > 30000 || fabs(org_z) > 10000)
 		return FALSE;
 	return TRUE;
 };

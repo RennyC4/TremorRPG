@@ -16,7 +16,7 @@ set_prop building, run BOTH bakes, then restart the game:
 Needs Python 3 with numpy and Pillow, and grass_bake.py next door (../grass): the terrain and BSP readers
 are shared, so both masks always agree with the terrain the same way.
 
-Mask layout (must match glsl/tremor_rocks.glsl), 2048 x 2048, texel (i, j) = world (-32768 + 32 i, -32768 + 32 j):
+Mask layout (must match glsl/tremor_rocks.glsl), 3072 x 2048, texel (i, j) = world (-32768 + 32 i, -32768 + 32 j):
     R = how many stones 0..1 (from the terrain textures in ROCK_TEXTURES, far fewer where the ground is also
         painted grass, none on steep slopes, water, holes or in buildings; a small boost where barren ground
         meets grass)
@@ -41,6 +41,7 @@ ROCK_TEXTURES = {
     "cliff2": 0.95,
     "sand":   0.55,     # beaches and dunes: scattered pebbles, not a stony field
     "sand3":  0.55,
+    "tr_duskmud": 0.55, "tr_duskrock": 0.95, "tr_duskroad": 0.40,     # the Duskmarch (terrain/dusk_paint.py)
 }
 # stone colour (B of the mask): 0 = grey stones (soil), 0.5 = warm brown stones (red / orange rock),
 # 1 = pale sandy stones. Names not listed count as 0.
@@ -87,7 +88,7 @@ def main():
     ap.add_argument("--preview", default=None, help="also write a small preview png of the stone mask here")
     args = ap.parse_args()
 
-    MASK_SIZE, MASK_STEP, GRID_ORIGIN = gb.MASK_SIZE, gb.MASK_STEP, gb.GRID_ORIGIN
+    MASK_W, MASK_H, MASK_STEP, GRID_ORIGIN = gb.MASK_W, gb.MASK_H, gb.MASK_STEP, gb.GRID_ORIGIN
     SECTTEXSIZE = gb.SECTTEXSIZE
 
     fs = gb.DataFS(args.data)
@@ -115,24 +116,23 @@ def main():
     print("stones lie on:", ", ".join("%s (%g)" % (t, rock[t]) for t in found))
     grassnames = {g.lower() for g in gb.GRASS_TEXTURES}
 
-    ii = np.arange(MASK_SIZE)
-    X, Y = np.meshgrid(GRID_ORIGIN + MASK_STEP * ii, GRID_ORIGIN + MASK_STEP * ii)   # [j][i]
-    R = np.zeros((MASK_SIZE, MASK_SIZE))
-    GRASS = np.zeros((MASK_SIZE, MASK_SIZE))
-    G = np.ones((MASK_SIZE, MASK_SIZE))
-    B = np.zeros((MASK_SIZE, MASK_SIZE))
-    STONY = np.zeros((MASK_SIZE, MASK_SIZE))        # weight of the stony textures, before the multipliers
-    H = np.full((MASK_SIZE, MASK_SIZE), default_h)
-    NZ = np.ones((MASK_SIZE, MASK_SIZE))
-    HOLE = np.zeros((MASK_SIZE, MASK_SIZE), bool)
-    TERR = np.zeros((MASK_SIZE, MASK_SIZE), bool)     # samples on the terrain at all
+    X, Y = np.meshgrid(GRID_ORIGIN + MASK_STEP * np.arange(MASK_W), GRID_ORIGIN + MASK_STEP * np.arange(MASK_H))
+    R = np.zeros((MASK_H, MASK_W))
+    GRASS = np.zeros((MASK_H, MASK_W))
+    G = np.ones((MASK_H, MASK_W))
+    B = np.zeros((MASK_H, MASK_W))
+    STONY = np.zeros((MASK_H, MASK_W))        # weight of the stony textures, before the multipliers
+    H = np.full((MASK_H, MASK_W), default_h)
+    NZ = np.ones((MASK_H, MASK_W))
+    HOLE = np.zeros((MASK_H, MASK_W), bool)
+    TERR = np.zeros((MASK_H, MASK_W), bool)     # samples on the terrain at all
     per = int(sectionsize / MASK_STEP)
     mfirst = int((0 - GRID_ORIGIN) / MASK_STEP)
     lf = np.arange(per) * MASK_STEP / sectionsize
     FX, FY = np.meshgrid(lf, lf)
     for (rx, ry), s in sections.items():
         mi, mj = mfirst + rx * per, mfirst + ry * per
-        if mi < 0 or mj < 0 or mi + per > MASK_SIZE or mj + per > MASK_SIZE:
+        if mi < 0 or mj < 0 or mi + per > MASK_W or mj + per > MASK_H:
             sys.exit("section %d %d is outside the area the mask covers (+-32768)" % (rx, ry))
         sl = (slice(mj, mj + per), slice(mi, mi + per))
         # the same sampling as grass_bake.py
@@ -231,8 +231,8 @@ def main():
         cx = [b.mins[0], b.maxs[0]]; cyy = [b.mins[1], b.maxs[1]]
         wx = [org[0] + x * cy - y * sy for x in cx for y in cyy]
         wy = [org[1] + x * sy + y * cy for x in cx for y in cyy]
-        i0 = max(0, int(np.floor((min(wx) - GRID_ORIGIN) / MASK_STEP)) - 1); i1 = min(MASK_SIZE, int(np.ceil((max(wx) - GRID_ORIGIN) / MASK_STEP)) + 2)
-        j0 = max(0, int(np.floor((min(wy) - GRID_ORIGIN) / MASK_STEP)) - 1); j1 = min(MASK_SIZE, int(np.ceil((max(wy) - GRID_ORIGIN) / MASK_STEP)) + 2)
+        i0 = max(0, int(np.floor((min(wx) - GRID_ORIGIN) / MASK_STEP)) - 1); i1 = min(MASK_W, int(np.ceil((max(wx) - GRID_ORIGIN) / MASK_STEP)) + 2)
+        j0 = max(0, int(np.floor((min(wy) - GRID_ORIGIN) / MASK_STEP)) - 1); j1 = min(MASK_H, int(np.ceil((max(wy) - GRID_ORIGIN) / MASK_STEP)) + 2)
         if i0 >= i1 or j0 >= j1:
             continue
         px = X[j0:j1, i0:i1].ravel(); py = Y[j0:j1, i0:i1].ravel(); ph = H[j0:j1, i0:i1].ravel()
@@ -261,7 +261,7 @@ def main():
         if n:
             print("  %-22s at %-20s yaw %4g: %d stone samples removed" % (model, e.get("origin", ""), yaw, n))
 
-    mimg = np.zeros((MASK_SIZE, MASK_SIZE, 3), np.uint8)
+    mimg = np.zeros((MASK_H, MASK_W, 3), np.uint8)
     mimg[:, :, 0] = np.round(np.clip(R, 0, 1) * 255)
     mimg[:, :, 1] = np.round(np.clip(G, 0, 1) * 255)
     mimg[:, :, 2] = np.round(np.clip(B, 0, 1) * 255)

@@ -1,0 +1,21 @@
+id=night_hunt
+name=Night Work
+
+description="Every one that doesn't get up tomorrow is one that doesn't bring a friend." Quazzon pays for every three Thralls out of a purse that doesn't get any thinner. Better not to ask.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,night_thrall,3,Kill 3 Thralls at night
+
+repeatable=1
+cooldown=1800
+level=5
+requires=night_02_dark
+
+reward_exp=200
+reward_gold=60
+reward_item=
+reward_item_count=0

@@ -1,0 +1,21 @@
+id=night_23_warm
+name=Still Warm
+
+description=The clock has struck. Behind the mountains there is a thin line of light, and Quazzon's beard has gone out. He keeps touching his chin. "Cold," he says. "Is it always like this?" He has tied the two ribbons together and wants to take them to the churchyard in Harrow, where Ilinca is. After that there's a house he would like to go into, and he doesn't dare. Go first.
+
+giver=Quazzon
+turnin=Magda
+
+zone=duskmarch
+
+objective=visit,harrow,1,Walk to Harrow with him
+objective=talk,magda,1,Go in first, and speak to Magda
+
+repeatable=0
+level=98
+requires=night_22_count
+
+reward_exp=16000
+reward_gold=15000
+reward_item=Firebeard Maul
+reward_item_count=1

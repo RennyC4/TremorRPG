@@ -1,0 +1,20 @@
+id=night_17_gate
+name=My Own Work
+
+description=There's a gate at the top, oak and iron, and it lies in the yard in two pieces. The Count never had it mended. "I made that gate," says Quazzon. "So I knew where to hit it." He came up here once, a long time ago, and he got as far as the yard. The Gatekeeper still stands in the hole and wants somebody to pay for it. Go on ahead. I'll come when it's quiet, I've seen enough of him.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_gatekeeper,1,Settle the bill with the Gatekeeper
+
+repeatable=0
+level=93
+requires=night_16_cliff
+
+reward_exp=32500
+reward_gold=22000
+reward_item=Nightsteel Helmet
+reward_item_count=1

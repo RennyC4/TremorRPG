@@ -1,0 +1,20 @@
+id=field_roll
+name=Roll Call
+
+description=Two hundred men from the valley held the pass with the Count, and when he didn't lie down afterwards they thought it was an order. They still stand in line. One of them has the same name as Petru. "Somebody has to tell them they're dismissed," he says. "Loudly. They were never good listeners."
+
+giver=Petru
+turnin=Petru
+
+zone=duskmarch
+
+objective=kill,dusk_bone,12,Let 12 Impaled Knights lie down
+
+repeatable=0
+level=79
+requires=night_13_harrow
+
+reward_exp=14500
+reward_gold=12000
+reward_item=Nightsteel Boots
+reward_item_count=1

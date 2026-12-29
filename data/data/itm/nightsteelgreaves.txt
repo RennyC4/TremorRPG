@@ -1,0 +1,9 @@
+price=15800
+name=Nightsteel Greaves
+armor=27
+required_level=80
+description=^2Nightsteel Greaves^7
+description=They have knelt in a great many graveyards.
+description=^5Armor Power:^7 27
+description=
+description=^6Required Level:^7 80

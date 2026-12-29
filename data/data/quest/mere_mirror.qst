@@ -1,0 +1,21 @@
+id=mere_mirror
+name=She Got Up Again
+
+description="You can knock her down. You can't knock her out, she's made of lake." Vesna's reflection climbs out again every evening, dries its hair with her towel and goes back to its post. The old woman pays anybody who gives her one quiet night. She knits then.
+
+giver=Vesna
+turnin=Vesna
+
+zone=duskmarch
+
+objective=kill,boss_vesna,1,Put the reflection back in the lake
+
+repeatable=1
+cooldown=72000
+level=78
+requires=night_14_vesna
+
+reward_exp=9000
+reward_gold=9000
+reward_item=Titan Ore
+reward_item_count=3

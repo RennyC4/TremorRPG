@@ -1,0 +1,21 @@
+id=night_01_nell
+name=What Came Home
+
+description=Nell Barley, the farmer's daughter, was buried on a Tuesday. On Friday she came home and asked what was for supper. The man by the town hall door is the only one who isn't surprised. His beard is on fire, and nobody mentions that either. He wants to know what Toliver, Halvar and Chadvar have seen of her.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=talk,toliver,1,Ask Toliver about Nell
+objective=talk,halvar,1,Ask Halvar about Nell
+objective=talk,chadvar,1,Ask Chadvar about Nell
+
+repeatable=0
+level=3
+
+reward_exp=250
+reward_gold=100
+reward_item=Lantern
+reward_item_count=1

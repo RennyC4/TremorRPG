@@ -1,0 +1,6 @@
+price=20
+description=^1Vial of Blood^7
+description=
+description=Still warm, and nobody would say whose it is.
+description=There are people who would pay well for this.
+description=You do not want to meet them

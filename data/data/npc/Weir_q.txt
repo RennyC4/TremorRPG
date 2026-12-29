@@ -1,0 +1,10 @@
+offer=harrow_rounds
+turnin=harrow_rounds
+offer=mere_walkers
+turnin=mere_walkers
+offer=cliff_coach
+turnin=cliff_coach
+offer=castle_guests
+turnin=castle_guests
+offer=cure_nightborn
+turnin=cure_nightborn

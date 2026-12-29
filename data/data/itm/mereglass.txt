@@ -1,0 +1,11 @@
+price=9800
+name=Mere Glass
+armor=0
+required_level=78
+description=^2Mere Glass^7
+description=Whatever it shows, it is not you.
+description=
+description=^5+12% Spell Damage^7
+description=^5+25% Mana Regeneration^7
+description=
+description=^6Required Level:^7 78

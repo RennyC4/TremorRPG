@@ -1,0 +1,20 @@
+id=mere_walkers
+name=Out of Their Depth
+
+description=Every few weeks somebody from Harrow walks down to the Mere, looks into the water for a while and goes in, quite calmly. Weir has asked those he pulled out what they saw. They all said the same: themselves, but well. They come back up later. He'd like them to stop coming to his surgery.
+
+giver=Weir
+turnin=Weir
+
+zone=duskmarch
+
+objective=kill,dusk_drowned,10,Kill 10 Mere Drowned
+
+repeatable=0
+level=75
+requires=night_13_harrow
+
+reward_exp=14000
+reward_gold=10500
+reward_item=Titan Ore
+reward_item_count=6

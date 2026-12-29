@@ -1,0 +1,20 @@
+id=night_15_karel
+name=The One Who Was Right
+
+description=So it was like this. The Count held the pass and died of it, Harrow begged Vesna to bring him back, and an hour later he opened his eyes. Two men stood beside him. Sir Karel drew his sword. The other one had a hammer and a stake. "He'd been dead an hour," says Quazzon, "and he asked after my daughter. What would you have done?" Karel still stands on the Field of Stakes and stops everybody who is armed. Let him rest. No speeches. He'd hate it.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_karel,1,Let Sir Karel rest
+
+repeatable=0
+level=84
+requires=night_14_vesna
+
+reward_exp=28000
+reward_gold=18000
+reward_item=Oathkeeper Ring
+reward_item_count=1

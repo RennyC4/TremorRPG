@@ -1,0 +1,9 @@
+price=8200
+name=Bloodforged Gloves
+armor=9
+required_level=95
+description=^2Bloodforged Gloves^7
+description=Red to the wrists. It does not come out.
+description=^5Armor Power:^7 9
+description=
+description=^6Required Level:^7 95

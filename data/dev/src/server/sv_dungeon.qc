@@ -65,7 +65,7 @@ void() Gate_Think =
 		sound(self, CHAN_BODY, "gate_move.wav", 1, ATTN_NORM);
 		for (p = world; (p = find(p, classname, "player")); )
 		{
-			if (p.loggedin)
+			if (p.loggedin && self.targetname != "dracula_door") // the throne room's door says enough by itself
 				sprint(p, PRINT_HIGH, want ? "^3Stone grinds on stone in the deep: the sealed gate is open.\n" : "^3The sealed gate falls shut again.\n");
 		}
 		self.think = Gate_StopThink;

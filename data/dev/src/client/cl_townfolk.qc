@@ -1188,6 +1188,19 @@ float tf_emote_next;
 string(float i) TF_EmoteLine =
 {
 	// the odd numbered *actions* are shared, the talk is each town's own
+	if (dn_w_night > 0.5 && tf_town != TF_T_AETHERION) // after dark: The Long Night
+	{
+		if (i == 0) return "You're out late.";
+		if (i == 2) return "Did you hear that? No? Good.";
+		if (i == 4) return "Shutters. Shutters. Who left the shutters?";
+		if (i == 5) return "She was buried on a Tuesday.";
+		if (i == 7) return "Don't whistle. Not now.";
+		if (i == 8) return "Bats. It's only bats.";
+		if (i == 10) return "If it knocks, count its fingers.";
+		if (i == 11) return "Have you got any garlic? Any at all?";
+		if (i == 13) return "A lady asked me the way. Very polite.";
+		if (i == 14) return "Don't ask anybody in. Not even me.";
+	}
 	if (tf_town == TF_T_DUNEWATCH)
 	{
 		if (i == 0) return "Shade's worth more than gold today.";

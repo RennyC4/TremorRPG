@@ -91,6 +91,7 @@ void(entity removing) player_chain_remove =
 .float last_attack_seq;
 
 void(entity player) NPC_SendMarkers; // sv_npc.qc: "!" / "?" over quest NPCs
+float(entity npc, entity p) NPC_Shown; // sv_npc.qc: is this one there for this player ("show" / "hide")
 float(entity player) NPC_PlayerNear; // sv_npc.qc
 void(entity npc, entity player) NPC_SendDialogue; // sv_npc.qc
 
@@ -613,7 +614,7 @@ float(entity e) Is_Undead =
 float(entity e) Undead_SpeedMul =
 {
 	if (undead_daylight && undead_dayspeed > 0)
-		if (Is_Undead(e))
+		if (Is_Undead(e) && Dusk_At(e.origin) < 0.5) // no day in the Duskmarch
 			return undead_dayspeed;
 	return 1;
 };
@@ -622,8 +623,10 @@ float(entity e) Fire_Mul =
 {
 	float mul = (e.fire_vuln > 0) ? e.fire_vuln : 1;
 	if (undead_daylight && (e.flags & FL_MONSTER))
-		if (Is_Undead(e))
+		if (Is_Undead(e) && Dusk_At(e.origin) < 0.5)
 			mul = max(mul, undead_dayfire);
+	if (e.vamp_state == VAMP_NIGHTBORN)
+		mul *= VAMP_FIRE_MUL; // (sh_vampire.qc)
 	return mul;
 };
 
@@ -667,3 +670,4 @@ void(entity g, entity by, float dmg) Giant_Struck;      // it was hurt
 void(entity g) Giant_CountChests;
 void() Giants_Precache;
 void() Giants_Spawn;
+void() Nightborn_Spawn; // sv_nightborn.qc

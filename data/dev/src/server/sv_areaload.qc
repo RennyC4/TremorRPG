@@ -202,6 +202,7 @@ void() LoadArea_Elderfen =
 	LoadEntityFile("area_ents/elderfen/fish.ent", 4); // fishing nodes
 	LoadEntityFile("area_ents/elderfen/decor.ent", 5); // world decor
 	LoadEntityFile("area_ents/elderfen/bonfires.ent", 6); // bonfires
+	LoadEntityFile("area_ents/elderfen/dusk.ent", 7); // the Duskmarch, all of it (made by dev/tools/dusk/place.py)
 };
 
 // Dungeons are self-contained Quake maps: all their entities live inside the

@@ -21,7 +21,7 @@ float(string filename) SaveFile_CommitFile; // sv_saveload.qc, compiled after th
 #define QUEST_COMPLETE  3
 #define QUEST_TURNEDIN  4
 
-#define MAX_QUESTS 96
+#define MAX_QUESTS 160 // 130 quests by 2026-12-28. The save file holds one line for each, by name: older characters keep theirs
 #define MAX_QUEST_OBJECTIVES 8
 
 //
@@ -60,20 +60,20 @@ entity quest_list;
 .float player_quest_count;
 .float quest_next_action; // flood limit for the quest events (accept / turn-in / preview / description / abandon)
 
-.string player_quest_id[96];
-.float player_quest_status[96];
-.float player_quest_completions[96]; // times turned in, so repeatable quests still count as done while being repeated
+.string player_quest_id[160];
+.float player_quest_status[160];
+.float player_quest_completions[160]; // times turned in, so repeatable quests still count as done while being repeated
 // Real time (UTC) of the last turn-in, for quest cooldowns. Kept as day + second of day because a single
 // float can't hold a unix timestamp exactly (24 bit mantissa).
-.float player_quest_done_day[96];
-.float player_quest_done_sec[96];
+.float player_quest_done_day[160];
+.float player_quest_done_sec[160];
 .float quest_marker_refresh; // server time to resend NPC markers (a quest cooldown ran out), 0 = none
-.float player_quest_objective_progress[768];
+.float player_quest_objective_progress[1280]; // MAX_QUESTS * MAX_QUEST_OBJECTIVES
 
 //
 // Legacy single progress (can remove later)
 //
-.float player_quest_progress[96];
+.float player_quest_progress[160];
 
 //
 // Quest objectives
@@ -868,6 +868,9 @@ void(entity q, string filename) Quest_Load =
 
 		else if (key == "requires")
 			q.required_quest = strtolower(strtrim(value));
+
+		else if (key == "vampire") // who gets it offered, see Vamp_QuestAllowed (sv_vampire.qc)
+			q.quest_vampire = stof(value);
 	}
 
 	fclose(f);
@@ -979,6 +982,12 @@ float(entity player, string id) Quest_CanOffer =
 	if (q.required_quest != "") // an empty "requires=" line is a string too: a plain if () took it for a quest
 	{
 		if (!Quest_IsCompleted(player, q.required_quest))
+			return FALSE;
+	}
+
+	if (q.quest_vampire)
+	{
+		if (!Vamp_QuestAllowed(player, q.quest_vampire)) // "vampire=" (sv_vampire.qc)
 			return FALSE;
 	}
 
@@ -1366,6 +1375,9 @@ void(entity player, string id) Quest_TurnIn =
 		rewarded = TRUE;
 	}
 
+	if (Vamp_QuestDone(player, q.quest_id)) // cure_nightborn: the way back (sv_vampire.qc)
+		rewarded = TRUE;
+
 	//
 	// Mark complete
 	//
@@ -1448,6 +1460,7 @@ void(entity player, entity quest, float slot, float objective) Quest_SendProgres
 	multicast([0,0,0], MULTICAST_ONE_R);
 };
 
+float(string id) Nightborn_Kin; // sv_nightborn.qc
 void(entity player, string type, string target, float amount) Quest_Event =
 {
 	entity quest;
@@ -1630,6 +1643,13 @@ void(entity player, string type, string target, float amount) Quest_Event =
 		}
 		else
 			Save_MarkQuests(player);
+	}
+
+	// "kill,nightborn,8": any of them, anywhere
+	if (type == "kill")
+	{
+		if (Nightborn_Kin(target))
+			Quest_Event(player, "kill", "nightborn", amount);
 	}
 };
 

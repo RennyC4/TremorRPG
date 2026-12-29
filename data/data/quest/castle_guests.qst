@@ -1,0 +1,20 @@
+id=castle_guests
+name=The Guest Book
+
+description=Weir has eleven patients he never found. They went up to the castle because they were invited, and the Count is a man of manners, so there will be a guest book. He'd like to be able to tell the families something. He knows what. He'd still like to have read it.
+
+giver=Weir
+turnin=Weir
+
+zone=duskmarch
+
+objective=read,castle_guestbook,1,Read the guest book
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=9000
+reward_gold=9000
+reward_item=
+reward_item_count=0

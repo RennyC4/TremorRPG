@@ -1,0 +1,21 @@
+id=blood_04_ask
+name=What She Asks
+
+description=She has never asked for anything. Now she twists the ribbon in her hair and looks somewhere else. "There's a man with a burning beard. He'll be in some town, being loud. Don't say that you've met me. Just look if he's well. If he eats." That's all. She thanks me before I've said yes.
+
+giver=Pale Lady
+turnin=Pale Lady
+
+zone=elderfen
+
+objective=talk,quazzon,1,See if the man with the beard is well
+
+repeatable=0
+level=36
+requires=blood_03_water
+vampire=1
+
+reward_exp=6000
+reward_gold=3000
+reward_item=Kindred Ring
+reward_item_count=1

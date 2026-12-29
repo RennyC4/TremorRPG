@@ -1,0 +1,8 @@
+offer=blood_01_rules
+turnin=blood_01_rules
+offer=blood_02_thirst
+turnin=blood_02_thirst
+offer=blood_03_water
+turnin=blood_03_water
+offer=blood_04_ask
+turnin=blood_04_ask

@@ -201,13 +201,13 @@ void() Clock_Draw =
 		col = COMPASS_FG;
 
 	// the clock text only changes once a game minute (same mins DN_ClockString works out)
-	float mins = floor(DN_WrapHour(dn_hour) * 60 + 0.001);
+	float mins = floor(DN_WrapHour(dn_clock_hour) * 60 + 0.001);
 	if (mins >= 1440)
 		mins = 0;
 	if (clock_txt == "" || mins != clock_mins)
 	{
 		clock_mins = mins;
-		clock_txt = DN_ClockString(dn_hour);
+		clock_txt = DN_ClockString(dn_clock_hour);
 	}
 	HudRow_Draw(HUDROW_CLOCK_Y, clock_txt, col);
 };

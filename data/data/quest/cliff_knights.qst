@@ -1,0 +1,20 @@
+id=cliff_knights
+name=The Better Families
+
+description=The knights on the cliff road come from the better families, and they still behave like it. Every full moon one of them rides down and asks, very politely, whether there are any young people in the house. Magda has said no eleven times. She is running out of ways to say it, and Ionel is growing.
+
+giver=Magda
+turnin=Magda
+
+zone=duskmarch
+
+objective=kill,dusk_vampire,8,Kill 8 Vampire Knights
+
+repeatable=0
+level=87
+requires=night_15_karel
+
+reward_exp=17000
+reward_gold=14000
+reward_item=Nightsteel Shoulders
+reward_item_count=1

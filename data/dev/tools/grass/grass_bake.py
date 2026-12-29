@@ -27,9 +27,9 @@ What it reads (paths are relative to the data folder):
                                                  layer. Undo = opposite stroke, or delete line + rebake.
 
 Texture layout (must match HEIGHT_BASE in glsl/tremor_grass, tremor_rocks, tremor_water and terrain.glsl):
-    height: 1024 x 1024, texel (i, j) = terrain vertex at world (-32768 + 64 i, -32768 + 64 j)
+    height: 1536 x 1024, texel (i, j) = terrain vertex at world (-32768 + 64 i, -32768 + 64 j)
             R*256+G = (height + 2048) * 8      B = 64 * (quad split 00-11) + 128 * (quad is a hole)
-    mask:   2048 x 2048, texel (i, j) = world point (-32768 + 32 i, -32768 + 32 j)
+    mask:   3072 x 2048, texel (i, j) = world point (-32768 + 32 i, -32768 + 32 j)
             R = grass amount 0..1 (grass textures, minus steep slopes, water, holes and buildings)
             G = ground brightness (the terrain's own light level and painted shading)
             B = share of grass2 in the grass (0 = all "grass", 1 = all "grass2")
@@ -41,12 +41,12 @@ from PIL import Image
 
 # ---------------------------------------------------------------- layout (keep in sync with the GLSL)
 GRID_ORIGIN = -32768.0
-HMAP_SIZE, HMAP_STEP = 1024, 64.0
-MASK_SIZE, MASK_STEP = 2048, 32.0
+HMAP_W, HMAP_H, HMAP_STEP = 1536, 1024, 64.0      # x -32768 .. 65536 since the Duskmarch (2026-12-28), y -32768 .. 32768
+MASK_W, MASK_H, MASK_STEP = 3072, 2048, 32.0
 HEIGHT_BASE, HEIGHT_SCALE = -2048.0, 8.0     # covers -2048 .. 6143 (2026-12-25, was -4096 .. 4095: too low for the mountains)
 
 # ---------------------------------------------------------------- what grows grass
-GRASS_TEXTURES = ("grass", "grass2")    # terrain texture names that get grass (case-insensitive)
+GRASS_TEXTURES = ("grass", "grass2", "tr_duskgrass")    # terrain texture names that get grass (case-insensitive)
 GRASS2_TEXTURE = "grass2"               # tinted with tremor_grass_tint2 instead of tremor_grass_tint
 DIRT_TEXTURE = "dirt"                   # paths / worn ground: grass is excluded where dirt dominates,
 DIRT_GRASS_FULL, DIRT_GRASS_NONE = 0.35, 0.55   # even if the splat still carries a grass weight
@@ -344,15 +344,15 @@ def main():
     print("grass grows on:", ", ".join(found))
 
     # ------------------------------------------------------------ heights + quad flags on the global vertex grid
-    hgt = np.full((HMAP_SIZE, HMAP_SIZE), default_h, np.float32)        # [j][i]
-    diag = np.zeros((HMAP_SIZE, HMAP_SIZE), bool)                       # quad (i, j) split 00-11
-    hole = np.zeros((HMAP_SIZE, HMAP_SIZE), bool)
+    hgt = np.full((HMAP_H, HMAP_W), default_h, np.float32)        # [j][i]
+    diag = np.zeros((HMAP_H, HMAP_W), bool)                       # quad (i, j) split 00-11
+    hole = np.zeros((HMAP_H, HMAP_W), bool)
     first = int((0 - GRID_ORIGIN) / HMAP_STEP)                          # grid index of world 0
     for (rx, ry), s in sections.items():
         gi, gj = first + rx * 16, first + ry * 16
-        if gi < 0 or gj < 0 or gi + 16 >= HMAP_SIZE - 1 or gj + 16 >= HMAP_SIZE - 1:
-            sys.exit("section %d %d is outside the area the grass textures cover (+-32768)" % (rx, ry))
-        hgt[gj:gj + 17, gi:gi + 17] = s.heights
+        if gi < 0 or gj < 0 or gi + 16 > HMAP_W or gj + 16 >= HMAP_H - 1:
+            sys.exit("section %d %d is outside the area the grass textures cover (x to 65536, y +-32768)" % (rx, ry))
+        hgt[gj:gj + 17, gi:gi + 17] = s.heights[:, :HMAP_W - gi]
         h = s.heights
         d1 = np.abs(h[:-1, :-1] - h[1:, 1:])     # |h00 - h11|, float32 like the engine
         d2 = np.abs(h[:-1, 1:] - h[1:, :-1])     # |h10 - h01|
@@ -367,20 +367,19 @@ def main():
         sys.exit("terrain heights %.1f .. %.1f don't fit the height texture (%.0f .. %.0f)" %
                  (hgt.min(), hgt.max(), HEIGHT_BASE, HEIGHT_BASE + 65535 / HEIGHT_SCALE))
     q = q.astype(np.int64)
-    himg = np.zeros((HMAP_SIZE, HMAP_SIZE, 3), np.uint8)
+    himg = np.zeros((HMAP_H, HMAP_W, 3), np.uint8)
     himg[:, :, 0] = q >> 8
     himg[:, :, 1] = q & 255
     himg[:, :, 2] = diag * 64 + hole * 128
 
     # ------------------------------------------------------------ mask samples
-    ii = np.arange(MASK_SIZE)
-    X, Y = np.meshgrid(GRID_ORIGIN + MASK_STEP * ii, GRID_ORIGIN + MASK_STEP * ii)   # [j][i]
-    R = np.zeros((MASK_SIZE, MASK_SIZE))
-    G = np.ones((MASK_SIZE, MASK_SIZE))
-    B = np.zeros((MASK_SIZE, MASK_SIZE))
-    H = np.full((MASK_SIZE, MASK_SIZE), default_h)
-    NZ = np.ones((MASK_SIZE, MASK_SIZE))
-    HOLE = np.zeros((MASK_SIZE, MASK_SIZE), bool)
+    X, Y = np.meshgrid(GRID_ORIGIN + MASK_STEP * np.arange(MASK_W), GRID_ORIGIN + MASK_STEP * np.arange(MASK_H))   # [j][i]
+    R = np.zeros((MASK_H, MASK_W))
+    G = np.ones((MASK_H, MASK_W))
+    B = np.zeros((MASK_H, MASK_W))
+    H = np.full((MASK_H, MASK_W), default_h)
+    NZ = np.ones((MASK_H, MASK_W))
+    HOLE = np.zeros((MASK_H, MASK_W), bool)
     per = int(sectionsize / MASK_STEP)     # 32 samples per section side
     mfirst = int((0 - GRID_ORIGIN) / MASK_STEP)
     lf = np.arange(per) * MASK_STEP / sectionsize                    # local fractions 0 .. 31/32
@@ -503,9 +502,9 @@ def main():
                                     min(max(share, 0.0), 1.0)))
     for mode, x, y, rad, strength, share in strokes:
         i0 = max(0, int(np.floor((x - rad - GRID_ORIGIN) / MASK_STEP)))
-        i1 = min(MASK_SIZE, int(np.ceil((x + rad - GRID_ORIGIN) / MASK_STEP)) + 1)
+        i1 = min(MASK_W, int(np.ceil((x + rad - GRID_ORIGIN) / MASK_STEP)) + 1)
         j0 = max(0, int(np.floor((y - rad - GRID_ORIGIN) / MASK_STEP)))
-        j1 = min(MASK_SIZE, int(np.ceil((y + rad - GRID_ORIGIN) / MASK_STEP)) + 1)
+        j1 = min(MASK_H, int(np.ceil((y + rad - GRID_ORIGIN) / MASK_STEP)) + 1)
         if i0 >= i1 or j0 >= j1:
             continue
         d = np.sqrt((X[j0:j1, i0:i1] - x) ** 2 + (Y[j0:j1, i0:i1] - y) ** 2)
@@ -564,8 +563,8 @@ def main():
         cx = [b.mins[0], b.maxs[0]]; cyy = [b.mins[1], b.maxs[1]]
         wx = [org[0] + x * cy - y * sy for x in cx for y in cyy]
         wy = [org[1] + x * sy + y * cy for x in cx for y in cyy]
-        i0 = max(0, int(np.floor((min(wx) - GRID_ORIGIN) / MASK_STEP)) - 1); i1 = min(MASK_SIZE, int(np.ceil((max(wx) - GRID_ORIGIN) / MASK_STEP)) + 2)
-        j0 = max(0, int(np.floor((min(wy) - GRID_ORIGIN) / MASK_STEP)) - 1); j1 = min(MASK_SIZE, int(np.ceil((max(wy) - GRID_ORIGIN) / MASK_STEP)) + 2)
+        i0 = max(0, int(np.floor((min(wx) - GRID_ORIGIN) / MASK_STEP)) - 1); i1 = min(MASK_W, int(np.ceil((max(wx) - GRID_ORIGIN) / MASK_STEP)) + 2)
+        j0 = max(0, int(np.floor((min(wy) - GRID_ORIGIN) / MASK_STEP)) - 1); j1 = min(MASK_H, int(np.ceil((max(wy) - GRID_ORIGIN) / MASK_STEP)) + 2)
         if i0 >= i1 or j0 >= j1:
             continue
         px = X[j0:j1, i0:i1].ravel(); py = Y[j0:j1, i0:i1].ravel(); ph = H[j0:j1, i0:i1].ravel()
@@ -594,7 +593,7 @@ def main():
         blocked_total += n
         print("  %-22s at %-20s yaw %4g: %d grass samples removed" % (model, e.get("origin", ""), yaw, n))
 
-    mimg = np.zeros((MASK_SIZE, MASK_SIZE, 3), np.uint8)
+    mimg = np.zeros((MASK_H, MASK_W, 3), np.uint8)
     mimg[:, :, 0] = np.round(np.clip(R, 0, 1) * 255)
     mimg[:, :, 1] = np.round(np.clip(G, 0, 1) * 255)
     mimg[:, :, 2] = np.round(np.clip(B, 0, 1) * 255)

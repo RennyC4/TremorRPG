@@ -1,0 +1,11 @@
+price=11300
+name=Oathkeeper Ring
+armor=0
+required_level=84
+description=^2Oathkeeper Ring^7
+description=He asked for help once.
+description=
+description=^5+7% Less Damage Taken^7
+description=^5+25% Health Regeneration^7
+description=
+description=^6Required Level:^7 84

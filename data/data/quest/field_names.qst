@@ -1,0 +1,21 @@
+id=field_names
+name=Both Sides
+
+description=The wraiths on the field don't scream in our language. They're the Sun King's men, four thousand of them, a long way from the sand. In Dunewatch they still tell the children that their king went north and will be back by spring. Quazzon thinks somebody should finally go and say it. Yasmin will know what to do with it.
+
+giver=Quazzon
+turnin=Yasmin
+
+zone=duskmarch
+
+objective=kill,dusk_wraith,8,Quiet 8 Wailing Wraiths
+objective=talk,yasmin,1,Tell Yasmin where they lie
+
+repeatable=0
+level=81
+requires=night_14_vesna
+
+reward_exp=16000
+reward_gold=13000
+reward_item=Nightsteel Dagger
+reward_item_count=1

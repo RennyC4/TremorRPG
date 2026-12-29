@@ -1,0 +1,21 @@
+id=dunes_hunt
+name=Cold Feet in Hot Sand
+
+description=The sand keeps the day's heat until midnight, and the footprints in it are cold. Omar puts her hand in them every evening and tells the fishermen which way not to walk. She'll pay whoever makes the prints stop.
+
+giver=Omar
+turnin=Omar
+
+zone=elderfen
+
+objective=kill,night_elder,5,Kill 5 Elder Thralls at night
+
+repeatable=1
+cooldown=3600
+level=24
+requires=night_05_drowned
+
+reward_exp=1800
+reward_gold=600
+reward_item=
+reward_item_count=0

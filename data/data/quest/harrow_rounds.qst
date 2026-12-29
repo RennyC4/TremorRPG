@@ -1,0 +1,21 @@
+id=harrow_rounds
+name=House Calls
+
+description=Doctor Weir makes his rounds every evening. His patients have stopped opening the door, and some have come out to meet him instead. He'd like to examine them all the same, and he asks, with many apologies, whether I could see to it that they lie still.
+
+giver=Weir
+turnin=Weir
+
+zone=duskmarch
+
+objective=kill,dusk_ghoul,8,Examine 8 Grave Ghouls
+objective=kill,dusk_thrall,6,Examine 6 Thralls
+
+repeatable=0
+level=71
+requires=night_13_harrow
+
+reward_exp=13000
+reward_gold=9000
+reward_item=Garlic Tonic
+reward_item_count=3

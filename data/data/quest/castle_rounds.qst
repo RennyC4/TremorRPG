@@ -1,0 +1,23 @@
+id=castle_rounds
+name=The Night Rounds
+
+description=Library, cellar, tower. The ink is wet again, something downstairs is asking questions, and the clock has gone back to four minutes to. Quazzon pays once a day for doing the rounds.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_archivist,1,The Archivist
+objective=kill,boss_flesh,1,The Unfinished
+objective=kill,boss_reaper,1,The Bell Reaper
+
+repeatable=1
+cooldown=72000
+level=96
+requires=night_17_gate
+
+reward_exp=18000
+reward_gold=18000
+reward_item=Vial of Blood
+reward_item_count=1

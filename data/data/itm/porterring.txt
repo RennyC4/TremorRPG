@@ -1,0 +1,11 @@
+price=13600
+name=Porter Ring
+armor=0
+required_level=92
+description=^2Porter Ring^7
+description=Paid in full.
+description=
+description=^5+12% Gold from Monsters^7
+description=^5+8% Melee Damage^7
+description=
+description=^6Required Level:^7 92

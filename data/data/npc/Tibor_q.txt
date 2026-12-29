@@ -1,0 +1,4 @@
+offer=pass_mules
+turnin=pass_mules
+offer=wood_wolves
+turnin=wood_wolves

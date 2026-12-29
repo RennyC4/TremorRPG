@@ -1,0 +1,19 @@
+9
+Fish Stew
+110
+Grilled Trout
+150
+Mire Pike Stew
+300
+Sunken Bass Feast
+600
+Skyhall Banquet
+1300
+Health Potion
+60
+Mana Potion
+80
+Garlic Tonic
+160
+Lantern
+80

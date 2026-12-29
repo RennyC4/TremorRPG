@@ -1,0 +1,10 @@
+price=10500
+name=Stakewall Shield
+block=57
+required_level=84
+description=^2Stakewall Shield^7
+description=Cut from the field. Do not lean on it.
+description=
+description=^5Block:^7 57
+description=
+description=^6Required Level:^7 84

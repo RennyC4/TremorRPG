@@ -45,7 +45,7 @@ float(entity p, float effect) Aura_Bonus =
 	for (i = 1; i <= AURAS; i++)
 	{
 		if (p.aura_end[i] > time)
-			total += Aura_Effect(i, effect);
+			total += Aura_Effect(i, effect) * Vamp_AuraMul(p, p.aura_by[i]); // other people's blessings sit badly on the Nightborn (sv_vampire.qc)
 	}
 	return total;
 };

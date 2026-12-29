@@ -308,11 +308,38 @@ def cinderwing():
         q = [b * .94 for b in bones]; k = max(0, min(4, sum(u >= z for z in q) - 1)); s = np.clip((u - q[k]) / (q[k + 1] - q[k]), 0, 1); return 1014 - 118 * 4 * s * (1 - s)
     return finish(col, hem_line(hem, 257), border=[((52, 24, 22), 0, 9)])
 
+def huntsman():
+    """Ulfgrim's: a man's hunting cloak sewn onto wolf fur, small pockets inside and out (the Duskmarch)"""
+    rng = np.random.default_rng(12); col = cloth(rng, (58, 62, 48), (26, 28, 22), .14); im = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    for y0, x0 in ((560, .26), (600, .62), (760, .42), (330, .70)):
+        x = x0 * W; w, h = 52 * ASPECT, 66; d.polygon([(x - w, y0), (x + w, y0), (x + w * .9, y0 + h), (x - w * .9, y0 + h)], fill=(74, 58, 40), outline=(20, 16, 12)); d.polygon([(x - w, y0), (x + w, y0), (x, y0 + h * .42)], fill=(92, 72, 50), outline=(20, 16, 12)); d.ellipse([x - 5, y0 + h * .3, x + 5, y0 + h * .3 + 12], fill=(170, 160, 140))
+    for k in range(5): x = (.18 + .16 * k) * W; [d.line([(x + rng.uniform(-4, 4), y), (x + rng.uniform(-4, 4), y + 11)], fill=(120, 108, 84), width=3) for y in range(470, 960, 20)]
+    col = np.asarray(im, np.float32)
+    im = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    for q in range(5200):                                           # the fur over the shoulders
+        v = rng.random() ** 1.5; x, y = rng.uniform(0, W), 20 + v * 250; g = rng.uniform(.55, 1.35) * (1 - .35 * v); d.line([(x, y), (x + rng.uniform(-7, 7), y + rng.uniform(22, 48))], fill=tuple(int(min(255, c * g)) for c in (112, 104, 96)), width=int(rng.integers(2, 5)))
+    col = np.asarray(im, np.float32); f = noise(rng, 26, 40, 3)[H // 2]
+    return finish(col, 1012 - 46 * f, border=[((30, 26, 20), 0, 6)])
+
+def count():
+    """Black outside, a deep red that only shows at the edges, bat wing folds, a gold clasp line (Castle Dracula)"""
+    rng = np.random.default_rng(16); col = cloth(rng, (30, 24, 32), (8, 6, 10), .10); n = 6; f = np.abs(((np.arange(W) / W * n) % 1) * 2 - 1); hem = 1018 - 96 * (1 - f ** 1.7)
+    fold = np.exp(-((1 - f[None, :]) / .06) ** 2) * np.clip(VV * 1.4, 0, 1); col = col * (1 - .55 * fold[..., None]) + np.array((70, 60, 74), np.float32) * (np.exp(-((1 - f[None, :] - .13) / .05) ** 2) * np.clip(VV * 1.4, 0, 1) * .55)[..., None]
+    dam = noise(rng, 70, 70, 3); im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)                                                                 # woven dragons, black in black
+    for r in range(8):
+        for k in range(5):
+            x = (k + (.5 if r % 2 else 0)) * W / 4.5; y = 110 + r * 116; s = 34
+            for q in (1, -1): d.polygon([(x, y - s * .2), (x + q * s * ASPECT * .5, y - s), (x + q * s * ASPECT * 1.5, y - s * .8), (x + q * s * ASPECT * 1.2, y - s * .1), (x + q * s * ASPECT * .8, y - s * .2), (x + q * s * ASPECT * .5, y + s * .4), (x + q * s * ASPECT * .2, y + s * .15), (x, y + s * .9)], fill=255)
+    m = np.asarray(im, np.float32)[..., None] / 255; col = col * (1 + .75 * m) + np.array((10, 2, 5), np.float32) * m
+    e = np.minimum(hem[None, :] - YY, np.minimum(XX, W - 1 - XX) * 1.1); r = np.exp(-(np.clip(e - 16, 0, None) / 30) ** 2)[..., None] * (.8 + .3 * dam[..., None]); col = col * (1 - r) + np.array((140, 10, 22), np.float32) * r
+    return finish(col, hem, border=[((196, 150, 66), 0, 5), ((60, 6, 12), 5, 16)])
+
 CAPES = {'wool': (wool, 'WoolCape'), 'wolfpelt': (wolf, 'WolfPeltCape'), 'spidersilk': (spidersilk, 'SpidersilkCape'),
          'drowned': (drowned, 'DrownedCape'), 'knight': (knight, 'KnightCape'), 'frostweave': (frostweave, 'FrostweaveCape'),
          'gravelord': (gravelord, 'GravelordCape'), 'sunfire': (sunfire, 'SunfireCape'),
          'raven': (raven, 'RavenCape'), 'titan': (titan, 'TitanforgedCape'),
-         'cinderwing': (cinderwing, 'CinderwingCape')}
+         'cinderwing': (cinderwing, 'CinderwingCape'),
+         'huntsman': (huntsman, 'HuntsmanCape'), 'count': (count, 'CapeoftheCount')}
 
 def icon(tex, path):
     """The cape's own texture hung on the Tattered Cape icon's silhouette."""

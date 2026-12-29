@@ -1,0 +1,9 @@
+price=24800
+name=Bloodforged Greaves
+armor=30
+required_level=95
+description=^2Bloodforged Greaves^7
+description=Made for walking up to a throne.
+description=^5Armor Power:^7 30
+description=
+description=^6Required Level:^7 95

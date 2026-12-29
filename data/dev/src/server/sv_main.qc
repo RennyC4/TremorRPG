@@ -302,6 +302,7 @@ void() worldspawn =
 	PART_FIREBALL = particleeffectnum("fireball");
 	PART_FIREBALL_EXPLODE = particleeffectnum("fireball_explode");
 	Aura_Precache(); // party auras, Aegis of Dawn (sv_auras.qc)
+	Vamp_Precache(); // Blood Fever, the Nightborn (sv_vampire.qc)
 	precache_sound("smithing.wav");
 	//
 
@@ -679,6 +680,7 @@ void() worldspawn =
 	{
 		Giants_Precache();
 		Giants_Spawn(); // the three giants that roam the world, see sv_giants.qc
+		Nightborn_Spawn(); // thralls and blood bats at night, see sv_nightborn.qc
 	}
 
 	// Tremor player physics, see sh_physics.qc

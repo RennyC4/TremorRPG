@@ -786,6 +786,12 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(10, itemname);
 	if (itemname == "Anti-Venom")
 		Player_UseItem(11, itemname);
+	if (itemname == VAMP_ITEM_TONIC)
+		Player_UseItem(12, itemname);
+	if (itemname == VAMP_ITEM_WATER)
+		Player_UseItem(13, itemname);
+	if (itemname == VAMP_ITEM_BLOOD)
+		Player_UseItem(14, itemname);
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace"

@@ -1,0 +1,8 @@
+turnin=night_13_harrow
+turnin=night_23_warm
+offer=harrow_customers
+turnin=harrow_customers
+offer=harrow_choir
+turnin=harrow_choir
+offer=cliff_knights
+turnin=cliff_knights

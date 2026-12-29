@@ -258,6 +258,11 @@ void(float ctype, string text) CSEv_Chat_fs =
 	// returned before any channel dispatch, so they work from any channel (and
 	// while dead: Social_CanAct above only requires logged in). Non-admins are
 	// told they're not an admin; the text never goes out as chat.
+	if (cvar("sv_cheats") > 0 || self.is_admin) // /vamp infect | fever <minutes> | turn | thirst <n> | cure | call | mortal: testing (sv_vampire.qc)
+	{
+		if (Vamp_Command(self, text))
+			return;
+	}
 	if (Admin_HandleChat(self, text))
 		return;
 
@@ -450,6 +455,13 @@ float(string from, string cmd, string info) Chat_ClusterEvent =
 	}
 
 	// The whisper reached its target on another node. from = target, info = sender:text
+	// Dracula has fallen on another node. info = who did it
+	if (cmd == "tr_dracula")
+	{
+		if (from != Social_NodeToken())
+			Dracula_News(info); // sv_dracula.qc
+		return TRUE;
+	}
 	if (cmd == "tr_wspok")
 	{
 		e = Social_FindPlayer(Social_Part(info, 0));

@@ -1,0 +1,9 @@
+price=21000
+name=Nightsteel Armor
+armor=35
+required_level=80
+description=^2Nightsteel Armor^7
+description=Silver over the heart, twice as thick at the neck.
+description=^5Armor Power:^7 35
+description=
+description=^6Required Level:^7 80

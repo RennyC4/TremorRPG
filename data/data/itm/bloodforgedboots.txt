@@ -1,0 +1,9 @@
+price=16500
+name=Bloodforged Boots
+armor=18
+required_level=95
+description=^2Bloodforged Boots^7
+description=No sound on any stair but the third.
+description=^5Armor Power:^7 18
+description=
+description=^6Required Level:^7 95

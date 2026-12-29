@@ -4,6 +4,7 @@
 
 #define ZONE_NOMONSTERS 1 // trigger_zone spawnflag: monsters that touch it give up and run back to their spawn
 
+.entity zone_ent; // the zone that counted last
 void() trigger_zone_touch =
 {
 	// =========================================================
@@ -62,6 +63,15 @@ void() trigger_zone_touch =
 	string mdl = world.model;
 	float len = strlen(mdl);
 	float is_hmp = (len >= 3 && substring(mdl, len - 3, 3) == "hmp");
+
+	// A room inside a bigger zone (the Throne Room in Castle Dracula): the smaller one counts, or the two take turns every frame
+	if (other.zone_ent != self)
+	{
+		if (other.zone_ent && other.origin == bound(other.zone_ent.absmin_x, other.origin_x, other.zone_ent.absmax_x) * '1 0 0' + bound(other.zone_ent.absmin_y, other.origin_y, other.zone_ent.absmax_y) * '0 1 0' + bound(other.zone_ent.absmin_z, other.origin_z, other.zone_ent.absmax_z) * '0 0 1')
+			if (other.zone_ent.size_x * other.zone_ent.size_y < self.size_x * self.size_y) // still inside that one
+				return;
+		other.zone_ent = self;
+	}
 
 	// =========================================================
 	// STATE SNAPSHOT
@@ -147,8 +157,54 @@ void() trigger_zone_touch =
 .string coordzone_pending; // candidate zone awaiting a 2nd consecutive check
 .float coordzone_pending_n; // consecutive checks the candidate has persisted
 
+// The Duskmarch (2026-12-28, sh_dusk.qc, dev/tools/terrain/dusk.py). The names are what the quests of "The Long Night" ask for.
+string(vector org) CoordZone_Dusk =
+{
+	vector d;
+
+	if (org_x < 31000 && (org_y < 4300 || org_y > 12600)) // the old coast north and south of the pass
+		return "";
+	d = org - DUSK_CASTLE;
+	d_z = 0;
+	if (vlen(d) < 6300)
+		return (org_z > 3500) ? "The Broken Gate" : "The Winding Cliff";
+	if (org_x < 30400)
+	{
+		d = org - '27200 7900 0';
+		d_z = 0;
+		return (vlen(d) < 480) ? "The Watch" : "Borgo Pass";
+	}
+	d = org - '42500 5500 0';
+	d_z = 0;
+	if (vlen(d) < 460)
+		return "The Last Candle";
+	d = org - '35500 11400 0';
+	d_z = 0;
+	if (vlen(d) < 900)
+		return "Widow's Rest";
+	d = org - '40000 20000 0';
+	d_z = 0;
+	if (vlen(d) < 4700)
+		return "The Field of Stakes";
+	if (org_x < 41000 && org_y < 14000)
+		return "The Weeping Wood";
+	if (org_x < 47200 && org_y < 11500)
+		return "Harrow";
+	if (org_x < 53500 && org_y < 9500)
+		return "The Red Mere";
+	return "The Duskmarch";
+};
+
+void(entity p) Dusk_GateTick;
+
 string(vector org) CoordZone_At =
 {
+	if (org_x > 24000)
+	{
+		string dusk = CoordZone_Dusk(org);
+		if (dusk != "")
+			return dusk;
+	}
 	// Aetherion: floating city test island centred (0,-1024), plaza
 	// z~2616. The z check is essential: its XY footprint overlaps
 	// the town pond / Elderfen below, which must not trigger it.
@@ -219,6 +275,7 @@ void() CoordZone_Check =
 	if (!(len >= 3 && substring(mdl, len - 3, 3) == "hmp"))
 		return; // overworld only; dungeon brush zones own their maps
 	string zn = CoordZone_At(self.origin);
+	Dusk_GateTick(self); // the Thorn Gate (sv_dusk.qc)
 
 	// Per-zone rules, mirroring brush trigger_zones: towns,
 	// Aetherion and Elderfen Lake are SAFE (pvp 0) and clear
@@ -229,7 +286,7 @@ void() CoordZone_Check =
 	// music. Applied every check so
 	// state can never strand; a flagged player (pvp 1) is never
 	// downgraded by a wilderness zone.
-	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "Elderfen Lake");
+	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "Elderfen Lake" || zn == "The Watch" || zn == "The Last Candle");
 	float zn_music = MUSIC_EXPLORE;
 	if (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion")
 		zn_music = MUSIC_ELDERFEN;

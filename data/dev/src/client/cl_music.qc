@@ -90,6 +90,9 @@ string dungeon_tracks[2] =
 	"music/dungeon/2.ogg"
 };
 
+float(float music) Dusk_Music; // cl_dusk.qc
+string(float pool, float index) Dusk_MusicTrack;
+
 //
 // Helpers
 //
@@ -130,6 +133,10 @@ string(float pool, float index) Music_PoolTrack =
 		return combat_tracks[index];
 	if (pool == MUSIC_DUNGEON)
 		return dungeon_tracks[index];
+	if (pool > 30 && pool < 36) // the Duskmarch and the castle (Dusk_Music, cl_dusk.qc)
+		return Dusk_MusicTrack(pool, index);
+	if (pool > 20 && pool < 24) // MUSIC_DRACULA + 1 .. 3 (cl_dracula.qc)
+		return sprintf("music/dracula/%g.ogg", pool - 20);
 	return "";
 };
 
@@ -143,6 +150,10 @@ float(float pool) Music_PoolCount =
 		return COMBAT_TRACK_COUNT;
 	if (pool == MUSIC_DUNGEON)
 		return DUNGEON_TRACK_COUNT;
+	if (pool > 30 && pool < 36)
+		return (pool == 34) ? 2 : 1;
+	if (pool > 20 && pool < 24)
+		return 1;
 	return 0;
 };
 
@@ -330,6 +341,10 @@ void() Player_Music =
 	}
 
 	music = getstatf(STAT_MUSIC);
+	music = Dusk_Music(music); // the Duskmarch has its own instead of the usual ones (cl_dusk.qc)
+	i = Dracula_Music(); // the last fight has its own (cl_dracula.qc)
+	if (i)
+		music = (i < 0) ? MUSIC_NONE : i;
 
 	if (music == cl_last_music_mode)
 		return;

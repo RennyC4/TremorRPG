@@ -1,0 +1,22 @@
+id=cure_nightborn
+name=One Ordinary Morning
+
+description=It can be undone, as long as you want it undone. "Most of them say tomorrow," says Quazzon. "It's always tomorrow." First eight of those who made you what you are, any of them, anywhere. Then water that has never had anything to do with it: Elderfen Lake, up to the knees. The rest is garlic and patience, and he and Doctor Weir both know how much of each.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,nightborn,8,Kill 8 of the Nightborn
+objective=visit,elderfen lake,1,Wade into Elderfen Lake
+
+repeatable=1
+cooldown=3600
+level=20
+vampire=1
+
+reward_exp=1500
+reward_gold=0
+reward_item=
+reward_item_count=0

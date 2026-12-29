@@ -1,0 +1,22 @@
+id=night_06_lady
+name=A Polite Question
+
+description=Now Dunewatch has it too: two caravan guards who no longer sweat and won't step into the sun. Quazzon isn't allowed in there since he leaned on the bank's awning. So it is me who asks Omar and Zahra what they have seen, and me who does something about the old ones that walk the dunes at night.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=talk,omar,1,Ask Omar what she has seen
+objective=talk,zahra,1,Ask Zahra about her guest
+objective=kill,night_elder,4,Kill 4 Elder Thralls at night
+
+repeatable=0
+level=32
+requires=night_05_drowned
+
+reward_exp=6000
+reward_gold=2600
+reward_item=Garlic Tonic
+reward_item_count=2

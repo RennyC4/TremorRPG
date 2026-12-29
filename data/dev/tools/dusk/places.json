@@ -1,0 +1,1592 @@
+{
+ "groups": [
+  {
+   "zone": "Borgo Pass",
+   "id": "dusk_bat",
+   "level": 60,
+   "count": 3,
+   "x": 24250,
+   "y": 7450,
+   "z": null,
+   "radius": 150,
+   "note": "the west mouth, before the camp"
+  },
+  {
+   "zone": "Borgo Pass",
+   "id": "dusk_thrall",
+   "level": 61,
+   "count": 2,
+   "x": 24300,
+   "y": 7850,
+   "z": null,
+   "radius": 150,
+   "note": "came through the thorns, waiting for dark"
+  },
+  {
+   "zone": "Borgo Pass",
+   "id": "dusk_bat",
+   "level": 62,
+   "count": 3,
+   "x": 29950,
+   "y": 8330,
+   "z": null,
+   "radius": 150,
+   "note": "hanging in the thorns of the gate"
+  },
+  {
+   "zone": "Borgo Pass",
+   "id": "dusk_thrall",
+   "level": 62,
+   "count": 2,
+   "x": 29900,
+   "y": 8060,
+   "z": null,
+   "radius": 150,
+   "note": "at the foot of the gate"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 63,
+   "count": 3,
+   "x": 31116,
+   "y": 9604,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 64,
+   "count": 3,
+   "x": 31816,
+   "y": 11375,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_bat",
+   "level": 64,
+   "count": 4,
+   "x": 32057,
+   "y": 6618,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 64,
+   "count": 3,
+   "x": 33151,
+   "y": 11795,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 65,
+   "count": 2,
+   "x": 33229,
+   "y": 6546,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 65,
+   "count": 2,
+   "x": 33925,
+   "y": 8009,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 65,
+   "count": 3,
+   "x": 33954,
+   "y": 4937,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 65,
+   "count": 3,
+   "x": 34077,
+   "y": 10071,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_bat",
+   "level": 65,
+   "count": 4,
+   "x": 34106,
+   "y": 12889,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 66,
+   "count": 3,
+   "x": 35205,
+   "y": 7046,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 66,
+   "count": 2,
+   "x": 35230,
+   "y": 9629,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 66,
+   "count": 2,
+   "x": 35247,
+   "y": 4658,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 66,
+   "count": 3,
+   "x": 35569,
+   "y": 12915,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 67,
+   "count": 3,
+   "x": 36172,
+   "y": 6281,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_bat",
+   "level": 67,
+   "count": 4,
+   "x": 36728,
+   "y": 7804,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 67,
+   "count": 3,
+   "x": 37405,
+   "y": 10723,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 68,
+   "count": 2,
+   "x": 38142,
+   "y": 9500,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 68,
+   "count": 2,
+   "x": 38237,
+   "y": 7216,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 68,
+   "count": 3,
+   "x": 38329,
+   "y": 11483,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 68,
+   "count": 3,
+   "x": 38418,
+   "y": 5671,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_bat",
+   "level": 69,
+   "count": 4,
+   "x": 39345,
+   "y": 9598,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 69,
+   "count": 3,
+   "x": 39529,
+   "y": 11450,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_thrall",
+   "level": 69,
+   "count": 2,
+   "x": 39841,
+   "y": 6504,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 70,
+   "count": 2,
+   "x": 40603,
+   "y": 8050,
+   "z": null,
+   "radius": 210,
+   "note": ""
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 65,
+   "count": 3,
+   "x": 36083,
+   "y": 11612,
+   "z": null,
+   "radius": 160,
+   "note": "Widow's Rest: digging between the graves"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 66,
+   "count": 3,
+   "x": 35446,
+   "y": 12018,
+   "z": null,
+   "radius": 160,
+   "note": "Widow's Rest: digging between the graves"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 66,
+   "count": 3,
+   "x": 34889,
+   "y": 11508,
+   "z": null,
+   "radius": 160,
+   "note": "Widow's Rest: digging between the graves"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 65,
+   "count": 3,
+   "x": 35238,
+   "y": 10838,
+   "z": null,
+   "radius": 160,
+   "note": "Widow's Rest: digging between the graves"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_ghoul",
+   "level": 67,
+   "count": 2,
+   "x": 35899,
+   "y": 10925,
+   "z": null,
+   "radius": 160,
+   "note": "Widow's Rest: digging between the graves"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wraith",
+   "level": 68,
+   "count": 1,
+   "x": 35500,
+   "y": 11560,
+   "z": null,
+   "radius": 60,
+   "note": "Widow's Rest: the widow, by the largest stone"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "boss_ulfgrim",
+   "level": 72,
+   "count": 1,
+   "x": 39000,
+   "y": 12600,
+   "z": null,
+   "radius": 60,
+   "note": "in front of the den, or inside if there is room for a fight (600 x 600 free)"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 70,
+   "count": 2,
+   "x": 38474,
+   "y": 12408,
+   "z": null,
+   "radius": 120,
+   "note": "his pack"
+  },
+  {
+   "zone": "The Weeping Wood",
+   "id": "dusk_wolf",
+   "level": 70,
+   "count": 2,
+   "x": 39429,
+   "y": 12240,
+   "z": null,
+   "radius": 120,
+   "note": "his pack"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_werewolf",
+   "level": 71,
+   "count": 2,
+   "x": 47808,
+   "y": 8368,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_ghoul",
+   "level": 72,
+   "count": 3,
+   "x": 46424,
+   "y": 9948,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_thrall",
+   "level": 73,
+   "count": 3,
+   "x": 44390,
+   "y": 10178,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_werewolf",
+   "level": 74,
+   "count": 2,
+   "x": 45382,
+   "y": 4155,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_ghoul",
+   "level": 75,
+   "count": 3,
+   "x": 46927,
+   "y": 7511,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_werewolf",
+   "level": 71,
+   "count": 2,
+   "x": 45456,
+   "y": 10410,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_ghoul",
+   "level": 72,
+   "count": 3,
+   "x": 45551,
+   "y": 8645,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_thrall",
+   "level": 73,
+   "count": 3,
+   "x": 42332,
+   "y": 10894,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_werewolf",
+   "level": 74,
+   "count": 2,
+   "x": 46463,
+   "y": 4812,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_ghoul",
+   "level": 75,
+   "count": 3,
+   "x": 41878,
+   "y": 9494,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_werewolf",
+   "level": 71,
+   "count": 2,
+   "x": 43676,
+   "y": 11151,
+   "z": null,
+   "radius": 200,
+   "note": "fields and lanes round the village"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_wraith",
+   "level": 73,
+   "count": 2,
+   "x": 45516,
+   "y": 7840,
+   "z": null,
+   "radius": 120,
+   "note": "round the church on the knoll: the choir"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_wraith",
+   "level": 74,
+   "count": 2,
+   "x": 44684,
+   "y": 7840,
+   "z": null,
+   "radius": 120,
+   "note": "round the church on the knoll: the choir"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_wraith",
+   "level": 74,
+   "count": 2,
+   "x": 45100,
+   "y": 7120,
+   "z": null,
+   "radius": 120,
+   "note": "round the church on the knoll: the choir"
+  },
+  {
+   "zone": "Harrow",
+   "id": "dusk_wraith",
+   "level": 75,
+   "count": 2,
+   "x": 45100,
+   "y": 8080,
+   "z": null,
+   "radius": 120,
+   "note": "round the church on the knoll: the choir"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 77,
+   "count": 3,
+   "x": 52450,
+   "y": 6500,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 76,
+   "count": 3,
+   "x": 51994,
+   "y": 7464,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 76,
+   "count": 3,
+   "x": 50839,
+   "y": 7977,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 75,
+   "count": 3,
+   "x": 49382,
+   "y": 7729,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 74,
+   "count": 3,
+   "x": 48668,
+   "y": 5987,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 75,
+   "count": 3,
+   "x": 49382,
+   "y": 5271,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 76,
+   "count": 3,
+   "x": 50839,
+   "y": 5023,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_drowned",
+   "level": 78,
+   "count": 3,
+   "x": 51994,
+   "y": 5536,
+   "z": null,
+   "radius": 180,
+   "note": "on the shore, wet to the knees"
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_bat",
+   "level": 70,
+   "count": 4,
+   "x": 51675,
+   "y": 8145,
+   "z": null,
+   "radius": 200,
+   "note": ""
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "dusk_bat",
+   "level": 70,
+   "count": 4,
+   "x": 51675,
+   "y": 4855,
+   "z": null,
+   "radius": 200,
+   "note": ""
+  },
+  {
+   "zone": "The Red Mere",
+   "id": "boss_vesna",
+   "level": 80,
+   "count": 1,
+   "x": 50050,
+   "y": 6060,
+   "z": null,
+   "radius": 60,
+   "note": "on the islet, 350 from the hut; stands at the edge of the water with her back to it"
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 78,
+   "count": 3,
+   "x": 38313,
+   "y": 16114,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_werewolf",
+   "level": 79,
+   "count": 2,
+   "x": 41591,
+   "y": 16483,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 79,
+   "count": 4,
+   "x": 43012,
+   "y": 17276,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 79,
+   "count": 2,
+   "x": 39274,
+   "y": 17320,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 80,
+   "count": 3,
+   "x": 38046,
+   "y": 17613,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 80,
+   "count": 2,
+   "x": 40952,
+   "y": 17668,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 80,
+   "count": 3,
+   "x": 36848,
+   "y": 17816,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_werewolf",
+   "level": 80,
+   "count": 2,
+   "x": 38838,
+   "y": 18701,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 81,
+   "count": 4,
+   "x": 37476,
+   "y": 18946,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 81,
+   "count": 2,
+   "x": 40599,
+   "y": 19067,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 81,
+   "count": 3,
+   "x": 43801,
+   "y": 19497,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 82,
+   "count": 2,
+   "x": 38262,
+   "y": 20087,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 82,
+   "count": 3,
+   "x": 42773,
+   "y": 20658,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_werewolf",
+   "level": 82,
+   "count": 2,
+   "x": 40601,
+   "y": 20700,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 83,
+   "count": 4,
+   "x": 37414,
+   "y": 21090,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 83,
+   "count": 2,
+   "x": 36173,
+   "y": 21154,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 83,
+   "count": 3,
+   "x": 38731,
+   "y": 21352,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 83,
+   "count": 2,
+   "x": 43183,
+   "y": 21929,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 84,
+   "count": 3,
+   "x": 41341,
+   "y": 22319,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_werewolf",
+   "level": 82,
+   "count": 2,
+   "x": 36681,
+   "y": 22648,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 84,
+   "count": 4,
+   "x": 39393,
+   "y": 23179,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_wraith",
+   "level": 85,
+   "count": 2,
+   "x": 38193,
+   "y": 23847,
+   "z": null,
+   "radius": 220,
+   "note": ""
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "boss_karel",
+   "level": 87,
+   "count": 1,
+   "x": 40300,
+   "y": 21600,
+   "z": null,
+   "radius": 60,
+   "note": "on the low mound in the middle of the stakes, on foot, sword across his knees"
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 85,
+   "count": 1,
+   "x": 40515,
+   "y": 21972,
+   "z": null,
+   "radius": 40,
+   "note": "his guard of honour, facing outwards"
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 85,
+   "count": 1,
+   "x": 39870,
+   "y": 21600,
+   "z": null,
+   "radius": 40,
+   "note": "his guard of honour, facing outwards"
+  },
+  {
+   "zone": "The Field of Stakes",
+   "id": "dusk_bone",
+   "level": 85,
+   "count": 1,
+   "x": 40515,
+   "y": 21228,
+   "z": null,
+   "radius": 40,
+   "note": "his guard of honour, facing outwards"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_gargoyle",
+   "level": 84,
+   "count": 2,
+   "x": 55545,
+   "y": 14388,
+   "z": 338,
+   "radius": 130,
+   "note": "on the road, t = 0.04, on ledges or posts beside it"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_armor",
+   "level": 85,
+   "count": 2,
+   "x": 56741,
+   "y": 14660,
+   "z": 495,
+   "radius": 130,
+   "note": "on the road, t = 0.08"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_gargoyle",
+   "level": 85,
+   "count": 3,
+   "x": 57810,
+   "y": 15200,
+   "z": 651,
+   "radius": 130,
+   "note": "on the road, t = 0.13, on ledges or posts beside it"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_vampire",
+   "level": 86,
+   "count": 2,
+   "x": 58697,
+   "y": 15965,
+   "z": 807,
+   "radius": 130,
+   "note": "on the road, t = 0.17"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_armor",
+   "level": 86,
+   "count": 2,
+   "x": 59355,
+   "y": 16900,
+   "z": 964,
+   "radius": 130,
+   "note": "on the road, t = 0.22"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_wraith",
+   "level": 86,
+   "count": 2,
+   "x": 59758,
+   "y": 17940,
+   "z": 1120,
+   "radius": 130,
+   "note": "on the road, t = 0.27"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_vampire",
+   "level": 87,
+   "count": 2,
+   "x": 59892,
+   "y": 19019,
+   "z": 1276,
+   "radius": 130,
+   "note": "on the road, t = 0.31"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_gargoyle",
+   "level": 87,
+   "count": 2,
+   "x": 59765,
+   "y": 20071,
+   "z": 1433,
+   "radius": 130,
+   "note": "on the road, t = 0.36, on ledges or posts beside it"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_armor",
+   "level": 88,
+   "count": 2,
+   "x": 59396,
+   "y": 21035,
+   "z": 1589,
+   "radius": 130,
+   "note": "on the road, t = 0.41"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_gargoyle",
+   "level": 88,
+   "count": 3,
+   "x": 58820,
+   "y": 21857,
+   "z": 1745,
+   "radius": 130,
+   "note": "on the road, t = 0.45, on ledges or posts beside it"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_vampire",
+   "level": 88,
+   "count": 2,
+   "x": 58082,
+   "y": 22497,
+   "z": 1902,
+   "radius": 130,
+   "note": "on the road, t = 0.50"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_armor",
+   "level": 89,
+   "count": 2,
+   "x": 57236,
+   "y": 22926,
+   "z": 2058,
+   "radius": 130,
+   "note": "on the road, t = 0.54"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_wraith",
+   "level": 86,
+   "count": 2,
+   "x": 56338,
+   "y": 23130,
+   "z": 2214,
+   "radius": 130,
+   "note": "on the road, t = 0.59"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_vampire",
+   "level": 90,
+   "count": 2,
+   "x": 55445,
+   "y": 23109,
+   "z": 2371,
+   "radius": 130,
+   "note": "on the road, t = 0.64"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_gargoyle",
+   "level": 90,
+   "count": 2,
+   "x": 54610,
+   "y": 22879,
+   "z": 2527,
+   "radius": 130,
+   "note": "on the road, t = 0.68, on ledges or posts beside it"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_armor",
+   "level": 91,
+   "count": 2,
+   "x": 53882,
+   "y": 22465,
+   "z": 2683,
+   "radius": 130,
+   "note": "on the road, t = 0.73"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_gargoyle",
+   "level": 91,
+   "count": 3,
+   "x": 53296,
+   "y": 21905,
+   "z": 2840,
+   "radius": 130,
+   "note": "on the road, t = 0.78, on ledges or posts beside it"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_vampire",
+   "level": 91,
+   "count": 2,
+   "x": 52880,
+   "y": 21243,
+   "z": 2996,
+   "radius": 130,
+   "note": "on the road, t = 0.82"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_armor",
+   "level": 92,
+   "count": 2,
+   "x": 52647,
+   "y": 20524,
+   "z": 3152,
+   "radius": 130,
+   "note": "on the road, t = 0.87"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_wraith",
+   "level": 86,
+   "count": 2,
+   "x": 52600,
+   "y": 19798,
+   "z": 3308,
+   "radius": 130,
+   "note": "on the road, t = 0.91"
+  },
+  {
+   "zone": "The Winding Cliff",
+   "id": "dusk_vampire",
+   "level": 93,
+   "count": 2,
+   "x": 52727,
+   "y": 19110,
+   "z": 3465,
+   "radius": 130,
+   "note": "on the road, t = 0.96"
+  },
+  {
+   "zone": "The Broken Gate",
+   "id": "dusk_gargoyle",
+   "level": 93,
+   "count": 2,
+   "x": 52720,
+   "y": 18490,
+   "z": 3600,
+   "radius": 90,
+   "note": "on the two posts of the last bridge"
+  },
+  {
+   "zone": "The Broken Gate",
+   "id": "dusk_armor",
+   "level": 94,
+   "count": 2,
+   "x": 53560,
+   "y": 18560,
+   "z": 3600,
+   "radius": 140,
+   "note": "left and right of the way through the gatehouse"
+  },
+  {
+   "zone": "The Broken Gate",
+   "id": "dusk_vampire",
+   "level": 94,
+   "count": 3,
+   "x": 54350,
+   "y": 19420,
+   "z": 3600,
+   "radius": 140,
+   "note": "courtyard, by the dry fountain"
+  },
+  {
+   "zone": "The Broken Gate",
+   "id": "dusk_courtier",
+   "level": 94,
+   "count": 2,
+   "x": 54420,
+   "y": 18700,
+   "z": 3600,
+   "radius": 140,
+   "note": "courtyard, watching from the steps"
+  },
+  {
+   "zone": "The Broken Gate",
+   "id": "boss_gatekeeper",
+   "level": 95,
+   "count": 1,
+   "x": 53420,
+   "y": 18740,
+   "z": 3600,
+   "radius": 60,
+   "note": "in the broken gate itself"
+  }
+ ],
+ "people": [
+  {
+   "name": "Quazzon",
+   "model": "quazzon_m.glb",
+   "x": -1674,
+   "y": -2326,
+   "z": 83,
+   "yaw": 125,
+   "zone": "Elderfen",
+   "keys": {
+    "hide": "night_10_gate"
+   },
+   "remark": "street side of the town hall door, under Odo's kitchen. Checked: 100 units beside the way of the town folk, free ground, faces the plaza"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_m.glb",
+   "x": 27260,
+   "y": 7990,
+   "z": null,
+   "yaw": 215,
+   "zone": "Borgo Pass, the Watch",
+   "keys": {
+    "show": "night_10_gate",
+    "hide": "night_13_harrow"
+   },
+   "remark": "by the bonfire, about 90 from the flames, hammer in hand"
+  },
+  {
+   "name": "Tibor",
+   "model": "merchant_m.glb",
+   "x": 27010,
+   "y": 8080,
+   "z": null,
+   "yaw": 300,
+   "zone": "Borgo Pass, the Watch",
+   "keys": {},
+   "remark": "behind his crates, next to a mule-less cart"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_m.glb",
+   "x": 41050,
+   "y": 6890,
+   "z": null,
+   "yaw": 330,
+   "zone": "Harrow, before the first house",
+   "keys": {
+    "show": "night_13_harrow",
+    "hide": "night_17_gate+"
+   },
+   "remark": "at the last signpost before the village, on the wood's side: he does not go in. Keep 1500 or more from the next monster"
+  },
+  {
+   "name": "Magda",
+   "model": "magda_f.glb (else folk_f2.glb)",
+   "x": 42500,
+   "y": 5330,
+   "z": null,
+   "yaw": 90,
+   "zone": "Harrow, the Last Candle",
+   "keys": {},
+   "remark": "behind the counter of the inn; if the inn cannot be entered: beside its door"
+  },
+  {
+   "name": "Petru",
+   "model": "petru_m.glb (else smith_m.glb)",
+   "x": 42860,
+   "y": 5650,
+   "z": null,
+   "yaw": 200,
+   "zone": "Harrow, the Last Candle",
+   "keys": {},
+   "remark": "at the anvil in the yard of the inn. type 4 = he lets people use the forge"
+  },
+  {
+   "name": "Weir",
+   "model": "weir_m.glb (else banker_m.glb)",
+   "x": 42180,
+   "y": 5420,
+   "z": null,
+   "yaw": 20,
+   "zone": "Harrow, the Last Candle",
+   "keys": {},
+   "remark": "at a table with bottles, corner of the taproom"
+  },
+  {
+   "name": "Ionel",
+   "model": "ionel_m.glb (else folk_m1.glb, scale .72)",
+   "x": 42640,
+   "y": 5760,
+   "z": null,
+   "yaw": 240,
+   "zone": "Harrow, the Last Candle",
+   "keys": {},
+   "remark": "on the wall by the gate of the yard, near the bonfire"
+  },
+  {
+   "name": "Vesna",
+   "model": "witch_vesna_f.glb",
+   "x": 50300,
+   "y": 6300,
+   "z": null,
+   "yaw": 270,
+   "zone": "The Red Mere, in the hut",
+   "keys": {},
+   "remark": "in the hut on stilts (or on its porch). Must be reachable: the turn-in of night_14_vesna is here"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_m.glb",
+   "x": 54180,
+   "y": 18960,
+   "z": 3602,
+   "yaw": 200,
+   "zone": "The Broken Gate, courtyard",
+   "keys": {
+    "show": "night_17_gate+",
+    "hide": "night_22_count+"
+   },
+   "remark": "at the castle's bonfire in the courtyard; the same person once more inside, see below"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_m.glb",
+   "x": null,
+   "y": null,
+   "z": null,
+   "yaw": null,
+   "zone": "map castle, first hall",
+   "keys": {
+    "show": "night_17_gate+",
+    "hide": "night_22_count+"
+   },
+   "remark": "just inside the door, by the bonfire if there is one: people must be able to turn in without leaving the castle"
+  },
+  {
+   "name": "Renfield",
+   "model": "renfield_m.glb (else folk_m2.glb)",
+   "x": null,
+   "y": null,
+   "z": null,
+   "yaw": null,
+   "zone": "map castle, his cell",
+   "keys": {},
+   "remark": "cell with an open door; he could leave"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_out_m.glb",
+   "x": null,
+   "y": null,
+   "z": null,
+   "yaw": null,
+   "zone": "map castle, throne room, by the window",
+   "keys": {
+    "show": "night_22_count+",
+    "hide": "night_23_warm"
+   },
+   "remark": "beard out. Must stand where a group that has just won can reach him: he takes night_22_count and gives night_23_warm. The Quazzon who fights in phase 3 belongs to the raid: he has to be gone by then"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_out_m.glb",
+   "x": 54180,
+   "y": 18960,
+   "z": 3602,
+   "yaw": 200,
+   "zone": "The Broken Gate, courtyard",
+   "keys": {
+    "show": "night_22_count+",
+    "hide": "night_23_warm"
+   },
+   "remark": "the same for people who ran out of the throne room without talking to him"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_out_m.glb",
+   "x": 42560,
+   "y": 5760,
+   "z": null,
+   "yaw": 270,
+   "zone": "Harrow, in front of the door of the Last Candle",
+   "keys": {
+    "show": "night_23_warm",
+    "hide": "night_23_warm+"
+   },
+   "remark": "does not dare to go in. A few steps from the door, looking at the candle in the window"
+  },
+  {
+   "name": "Quazzon",
+   "model": "quazzon_out_m.glb",
+   "x": 42420,
+   "y": 5210,
+   "z": null,
+   "yaw": 60,
+   "zone": "Harrow, the Last Candle",
+   "keys": {
+    "show": "night_23_warm+"
+   },
+   "remark": "by the fire in the taproom, with a bowl. Stays for good: all his repeatable quests are here too"
+  },
+  {
+   "name": "Pale Lady",
+   "model": "bride_verena_f.glb",
+   "x": -5590,
+   "y": -3419,
+   "z": 86,
+   "yaw": 60,
+   "zone": "west bank below Elderfen",
+   "keys": {
+    "show": "@vampire",
+    "hide": "night_21_chapel+ blood_04_ask!",
+    "nightonly": 1
+   },
+   "remark": "only vampires see her, only at night. Also at the next two"
+  },
+  {
+   "name": "Pale Lady",
+   "model": "bride_verena_f.glb",
+   "x": -14907,
+   "y": -10424,
+   "z": 170,
+   "yaw": 200,
+   "zone": "dunes east of Dunewatch",
+   "keys": {
+    "show": "@vampire",
+    "hide": "night_21_chapel+ blood_04_ask!",
+    "nightonly": 1
+   },
+   "remark": ""
+  },
+  {
+   "name": "Pale Lady",
+   "model": "bride_verena_f.glb",
+   "x": 12536,
+   "y": 11803,
+   "z": 196,
+   "yaw": 40,
+   "zone": "trees west of Frosthaven",
+   "keys": {
+    "show": "@vampire",
+    "hide": "night_21_chapel+ blood_04_ask!",
+    "nightonly": 1
+   },
+   "remark": ""
+  }
+ ],
+ "signs": [
+  [
+   "BORGO PASS",
+   "road out of the old world, about x 23600 y 7550",
+   "Borgo Pass / Levels 60 - 64"
+  ],
+  [
+   "gate",
+   "east side of the Thorn Gate, 30700 8300",
+   "The Weeping Wood / Levels 63 - 70"
+  ],
+  [
+   "grave",
+   "fork at 35400 9700",
+   "Widow's Rest"
+  ],
+  [
+   "Harrow",
+   "41000 7000",
+   "Harrow / Levels 70 - 76"
+  ],
+  [
+   "cross",
+   "crossroads north of Harrow, 43600 7000",
+   "The Red Mere (east) / The Field of Stakes (north)"
+  ],
+  [
+   "field",
+   "40300 15600",
+   "The Field of Stakes / Levels 78 - 86"
+  ],
+  [
+   "foot",
+   "foot of the cliff road, 54300 14300",
+   "Castle Dracula / Levels 84 - 100. Somebody has scratched underneath: No."
+  ]
+ ],
+ "zones": [
+  [
+   "Borgo Pass",
+   "x 24000 .. 30400, y 6900 .. 8900"
+  ],
+  [
+   "The Weeping Wood",
+   "x 30400 .. 41000, y 3600 .. 14000"
+  ],
+  [
+   "Widow's Rest",
+   "circle 900 round 35500,11400 (asked before the wood)"
+  ],
+  [
+   "Harrow",
+   "x 41000 .. 47200, y 4000 .. 11500"
+  ],
+  [
+   "The Red Mere",
+   "x 47200 .. 53500, y 3500 .. 9500"
+  ],
+  [
+   "The Field of Stakes",
+   "circle 4700 round 40000,20000"
+  ],
+  [
+   "The Winding Cliff",
+   "circle 6100 round 55500,19500, below z 3500"
+  ],
+  [
+   "The Broken Gate",
+   "the same circle, z 3500 and up"
+  ],
+  [
+   "Castle Dracula",
+   "zonename of the trigger_zone in maps/castle"
+  ]
+ ]
+}

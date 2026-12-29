@@ -1,0 +1,22 @@
+id=blood_03_water
+name=Still Water
+
+description="The thirst isn't the worst. The worst is that you'll forget what you look like." Mirrors are no good any more, but she knows two lakes that are polite about it, when the wind is down and nobody else is watching. She goes there sometimes. I'm to look for myself, and take my time.
+
+giver=Pale Lady
+turnin=Pale Lady
+
+zone=elderfen
+
+objective=visit,elderfen lake,1,Look into Elderfen Lake
+objective=visit,stillmere,1,Look into Stillmere
+
+repeatable=0
+level=30
+requires=blood_02_thirst
+vampire=1
+
+reward_exp=4000
+reward_gold=1500
+reward_item=
+reward_item_count=0

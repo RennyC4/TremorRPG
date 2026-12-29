@@ -1,0 +1,20 @@
+id=cliff_suits
+name=Nobody Home
+
+description=Petru can tell who a suit of armor was made for: long arms, a bad hip, too fond of dumplings. The ones on the cliff road weren't made for anybody, and they fit perfectly. It keeps him awake. He wants to have ten of them in pieces on the bench and see what holds them up.
+
+giver=Petru
+turnin=Petru
+
+zone=duskmarch
+
+objective=kill,dusk_armor,10,Break 10 Living Armors
+
+repeatable=0
+level=86
+requires=night_15_karel
+
+reward_exp=16000
+reward_gold=13500
+reward_item=Nightsteel Shield
+reward_item_count=1

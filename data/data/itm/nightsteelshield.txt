@@ -1,0 +1,10 @@
+price=7000
+name=Nightsteel Shield
+block=54
+required_level=80
+description=^2Nightsteel Shield^7
+description=Polished like a mirror. Some of them stop to look, and there is nothing there.
+description=
+description=^5Block:^7 54
+description=
+description=^6Required Level:^7 80

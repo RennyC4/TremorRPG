@@ -92,12 +92,15 @@ vec3 body_dye(float i)
 }
 #endif
 
+#define BODY_NIGHT
+vec3 body_glow = vec3(0.0);	// light of its own: the eyes of the Nightborn, added after the lighting
 vec3 body_recolour(vec3 c, vec2 uv)
 {
 #ifdef HAIRONLY
 	vec3 m = vec3(0.0, 1.0, 0.0);	// a hair style model (scripts/tremor_hair.shader): all of it is hair, no mask
 #else
-	vec3 m = texture2D(s_bmask, uv).rgb;
+	vec4 mk = texture2D(s_bmask, uv);
+	vec3 m = mk.rgb;
 #endif
 	// Steepen the soft mask ramp (boundary stays at 0.5): edge texels fully recolour, clothes/eyes protected.
 	m.r = smoothstep(0.25, 0.75, m.r);
@@ -114,6 +117,8 @@ vec3 body_recolour(vec3 c, vec2 uv)
 	// Iris: the target colour with the painted light and dark (pupil, limbal ring, glint) kept around it. Not steepened:
 	// the iris is a few texels wide and needs its soft edge.
 	float ei = floor(e_glowmod.z + 0.5) - 1.0;
+	float nb = floor(ei / 64.0);	// QC Vamp_EyeFlag: 1 pale with fever, 2 one of the Nightborn, 3 a thirsty one
+	ei -= nb * 64.0;
 	if (ei > 0.5 && m.b > 0.0)
 	{
 		float l = dot(orig, vec3(0.2126, 0.7152, 0.0722));
@@ -133,6 +138,25 @@ vec3 body_recolour(vec3 c, vec2 uv)
 		float k = clamp(pow(max(l, 0.004) / BODY_HAIRLUM, 0.45), 0.4, 1.6);   // v2: gentler hair detail (male near-black hair hit both clamps)
 		c = mix(c, min(body_hair(hi) * k, vec3(1.0)), m.g);
 	}
+#if !defined(CLOTHDYE) && !defined(HAIRONLY)
+	if (nb > 0.5)
+	{
+		// the warmth leaves the skin: light skin turns to wax, dark skin to ash
+		float gl = dot(c, vec3(0.2126, 0.7152, 0.0722));
+		vec3 wax = mix(gl * vec3(0.96, 1.0, 1.07), vec3(0.72, 0.75, 0.82), 0.28);
+		c = mix(c, wax, m.r * (nb < 1.5 ? 0.42 : 0.74));
+		if (nb > 1.5)
+		{
+			// alpha of the mask (dev/tools/dusk/make_vampire_mask.py): 1..0.5 rings round the eyes and dark lips, below that the teeth
+			float dk = clamp((1.0 - mk.a) * 2.0, 0.0, 1.0) * (1.0 - m.b);
+			c *= mix(vec3(1.0), vec3(0.46, 0.25, 0.30), dk);
+			c = mix(c, vec3(0.94, 0.92, 0.85), clamp(1.0 - mk.a * 2.0, 0.0, 1.0));
+			float il = dot(orig, vec3(0.2126, 0.7152, 0.0722)) / BODY_EYELUM;
+			c = mix(c, vec3(0.70, 0.05, 0.03) * clamp(il * il, 0.10, 1.7), m.b);
+			body_glow = (nb < 2.5 ? vec3(0.34, 0.02, 0.01) : vec3(0.95, 0.17, 0.05)) * m.b * clamp(il * il, 0.15, 1.6);
+		}
+	}
+#endif
 	return c;
 }
 // ----------------------------------------------------------------------------------------------------
@@ -162,6 +186,9 @@ def build(src, kind):
         old = "\tcol = texture2D(s_diffuse, tc);\n"
         assert s.count(old) == 1
         s = s.replace(old, old + "#ifdef BODYTINT\n\tcol.rgb = body_recolour(col.rgb, tc);\t// Tremor RPG\n#endif\n#ifdef HAIRONLY\n\tif (col.a < 0.5) discard;\t// between the strands\n\tcol.a = 1.0;\n#endif\n")
+        old = "\tcol *= light * e_colourident;\n"
+        assert s.count(old) == 1
+        s = s.replace(old, old + "#ifdef BODY_NIGHT\n\tcol.rgb += body_glow;\t// Tremor RPG: eyes that burn\n#endif\n")
     else:
         old = "\tvec4 bases = texture2D(s_diffuse, tcbase);\n"
         assert s.count(old) == 1

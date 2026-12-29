@@ -36,7 +36,7 @@ float(entity who, float effect) Jewel_Bonus =
 {
 	if (who.classname != "player")
 		return 0;
-	return Jewel_Total(who.ring1name, who.ring2name, who.necklacename, effect) + Aura_Bonus(who, effect); // + party auras (sv_auras.qc)
+	return Jewel_Total(who.ring1name, who.ring2name, who.necklacename, effect) + Aura_Bonus(who, effect) + Vamp_Bonus(who, effect); // + party auras (sv_auras.qc) + the fever, the night (sv_vampire.qc)
 };
 
 // +N% on the raw damage, rounded up or down at random like Food_ScaleDamage so small bonuses still average out
@@ -546,6 +546,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 
     // Food buff on the base damage: this covers the slash cleave (DoRadiusDamage) as well as direct hits
     damage = Jewel_ScaleDamage(self, Food_ScaleDamage(self, damage), JEWEL_MELEE);
+    self.vamp_swing = time; // DoDamage: this was a blow, no spell (Vamp_Hit, sv_vampire.qc)
 
     // Aim direction
     if (self.flags & FL_CLIENT)
@@ -1637,6 +1638,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		damage = 1;
 	if (targ.giant)
 		damage = ceil(damage * Giant_Soft(targ));
+	damage = Vamp_Scale(targ, attacker, damage); // daylight, holy water, the Count and his own (sv_vampire.qc)
 
 	// Combat Bond: 2% less damage taken when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
 	if (targ.classname == "player")
@@ -1675,6 +1677,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	{
 		targ.health -= damage;
 		RegisterAttacker(targ, attacker, damage);
+		Vamp_Hit(targ, attacker, damage); // a vampire's bite, a vampire's thirst (sv_vampire.qc)
 		if (targ.giant)
 			Giant_Struck(targ, attacker, damage);
 		targ.fight_time = time; // monsters: no giving up while blows land (leash, sv_enemy_ai.qc)

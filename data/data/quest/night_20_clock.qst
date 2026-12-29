@@ -1,0 +1,20 @@
+id=night_20_clock
+name=Four Minutes
+
+description=The clock in the tower stands at four minutes to sunrise. The wheels turn and the hands don't. The sexton of Harrow was told to ring the morning in, and then he was told not to, and he has been standing by that bell ever since, and what he has in his hands isn't a rope. As long as it doesn't strike it isn't morning. High time.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_reaper,1,Take the bell from the Bell Reaper
+
+repeatable=0
+level=96
+requires=night_17_gate
+
+reward_exp=26500
+reward_gold=18000
+reward_item=Bloodforged Boots
+reward_item_count=1

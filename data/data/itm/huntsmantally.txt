@@ -1,0 +1,11 @@
+price=7900
+name=Huntsman Tally
+armor=0
+required_level=70
+description=^2Huntsman Tally^7
+description=Eleven notches, and a smooth place.
+description=
+description=^5+10% Ranged Damage^7
+description=^5+15% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 70

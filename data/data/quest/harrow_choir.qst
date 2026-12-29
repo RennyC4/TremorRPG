@@ -1,0 +1,20 @@
+id=harrow_choir
+name=The Choir
+
+description=You can hear it from the church on the knoll when the wind is right. People who come through think it's the choir. We had a choir, says Magda, and it was worse. But the sexton is gone, nobody rings, and as long as that lot is up there nobody can visit the graves. My family has a grave there. Clear it.
+
+giver=Magda
+turnin=Magda
+
+zone=duskmarch
+
+objective=kill,dusk_wraith,8,Silence 8 Wailing Wraiths
+
+repeatable=0
+level=73
+requires=night_13_harrow
+
+reward_exp=13500
+reward_gold=9500
+reward_item=Mana Potion
+reward_item_count=2

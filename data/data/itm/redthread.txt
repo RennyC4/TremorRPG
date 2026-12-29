@@ -1,0 +1,10 @@
+price=60
+name=Red Thread
+armor=0
+required_level=5
+description=^2Red Thread^7
+description=It was tied round her wrist. A lady gave it to her.
+description=
+description=^5+12% Health Regeneration^7
+description=
+description=^6Required Level:^7 5

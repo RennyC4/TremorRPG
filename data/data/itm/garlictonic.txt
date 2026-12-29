@@ -1,0 +1,6 @@
+price=15
+description=^2Garlic Tonic^7
+description=
+description=Against fevers that are no cold. One bottle,
+description=all of it, and nobody will sit next to you
+description=for a while. That is how you know it works

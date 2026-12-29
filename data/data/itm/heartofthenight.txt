@@ -1,0 +1,11 @@
+price=15400
+name=Heart of the Night
+armor=0
+required_level=98
+description=^2Heart of the Night^7
+description=It beats once a day, at four minutes to sunrise.
+description=
+description=^5+9% Less Damage Taken^7
+description=^5+25% Stamina Regeneration^7
+description=
+description=^6Required Level:^7 98

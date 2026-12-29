@@ -200,7 +200,7 @@ void() Skeleton_ObjectDraw =
 	// skin / hair colour: the body shader reads the palette indexes from .glowmod (glsl/tremor_body.glsl).
 	// Nothing else uses glowmod on a player (the body has no emissive texture); monsters keep the default 1 1 1.
 	if (self.classname == "player")
-		self.glowmod = Appearance_Glowmod(self.skintone, self.haircolor, self.eyecolor);
+		self.glowmod = Appearance_Glowmod(self.skintone, self.haircolor, self.eyecolor + Vamp_EyeFlag(self)); // + pale, Nightborn (cl_vampire.qc)
 	else
 		self.glowmod = '1 1 1'; // reused slot / NPC on a player body: never inherit a player's tint
 
@@ -319,11 +319,11 @@ void() Skeleton_ObjectDraw =
 				// Swords
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
-				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Titan Sword" || self.main_hand == "Aether Sword" || self.main_hand == "Cinderfang Sword")
+				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Titan Sword" || self.main_hand == "Aether Sword" || self.main_hand == "Nightsteel Sword" || self.main_hand == "Bloodforged Sword" || self.main_hand == "Minute Hand" || self.main_hand == "Cinderfang Sword")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "sword", "models/sword1.glb"));
 
 				// Daggers
-				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Titan Dagger" || self.main_hand == "Aether Dagger")
+				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Titan Dagger" || self.main_hand == "Aether Dagger" || self.main_hand == "Nightsteel Dagger" || self.main_hand == "Bloodforged Dagger" || self.main_hand == "Mircalla Dagger")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "dagger", "models/dagger0.glb"));
 
 				// Whips: coiled in the hand, only the handle while it swings (cl_whip.qc draws the lash)
@@ -465,11 +465,11 @@ void() Skeleton_ObjectDraw =
 				// Shields
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
-				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Titan Shield" || self.off_hand == "Aether Shield")
+				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Titan Shield" || self.off_hand == "Aether Shield" || self.off_hand == "Nightsteel Shield" || self.off_hand == "Bloodforged Shield" || self.off_hand == "Stakewall Shield")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "shield", "models/shield1.glb"));
 
 				// Bows
-				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Titan Bow" || self.off_hand == "Aether Bow" || self.off_hand == "Starfall Bow")
+				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Titan Bow" || self.off_hand == "Aether Bow" || self.off_hand == "Nightsteel Bow" || self.off_hand == "Bloodforged Bow" || self.off_hand == "Starfall Bow")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "bow", "models/bow0.glb"));
 			}
 			else
@@ -1261,6 +1261,7 @@ string() Player_UseKeyName =
 };
 
 // "Press <F> to talk ..." in the lower middle of the screen. With a controller the key is its button picture.
+void() Note_Draw; // cl_castle.qc
 void(string postText) Draw_UsePrompt =
 {
 	string preText = "Press ";
@@ -1575,6 +1576,8 @@ void() Player_Screen =
 			Draw_ChestOpen = FALSE;
 		}
 
+		Note_Draw(); // notes and levers of Castle Dracula (cl_castle.qc)
+
 		if (Draw_PetUse && !pet_suppressed && !atbonfire)
 			Draw_UsePrompt(Draw_PetCat ? " to pet the cat ..." : " to pet the dog ...");
 		Draw_PetUse = FALSE;
@@ -1623,6 +1626,7 @@ void() Player_Screen =
 	Draw_DeathScreen(); // bloody YOU ARE DEAD overlay while dead (cl_hud.qc), under party frames
 	Social_DrawOverlays(player_menu); // right-click player menu, inspect window, guild invitation (cl_social.qc)
 	Gamepad_DrawMenuHints(player_menu); // what the controller's buttons do in this menu (cl_gamepad.qc)
+	Vamp_DrawOver(); // the dream of the turning, over everything (cl_vampire.qc)
 };
 
 // Spell charging orb at the caster's hand. The server used to send this as a pointparticles
@@ -1743,6 +1747,7 @@ float(void) Player_PreDraw =
 		Skeleton_ObjectDraw(); // ...then pose the skeleton and attachments from it (was a frame behind)
 		Player_Think();
 		Player_CastingFX();
+		Vamp_PlayerDraw(); // mist, smoke (cl_vampire.qc)
 
 		addentity(self);
     }
@@ -1815,7 +1820,10 @@ float(void) Player_PreDraw =
         }
 		FootstepThink(); // Hear other players walking
 		if (self.net_fade > 0)
+		{
 			Player_CastingFX();
+			Vamp_PlayerDraw(); // mist, smoke (cl_vampire.qc)
+		}
 
 		float hover_lit = (hover_player != world && self == hover_player);
 		if (self.net_fade > 0)
@@ -1830,7 +1838,11 @@ float(void) Player_PreDraw =
 			self.effects |= EF_FULLBRIGHT;
 			self.abslight = Hover_AbsLight(self.abslight);
 		}
+		if (!hover_lit)
+			Vamp_SightPre(); // what has a pulse, in the eyes of the Nightborn (cl_vampire.qc)
         Net_AddEntityFaded(self, self.net_fade);
+		if (!hover_lit)
+			Vamp_SightPost();
 		self.effects = hover_oldfx;
 		self.abslight = hover_oldabs;
     }

@@ -1,0 +1,9 @@
+price=26700
+name=Lexxi Crown
+armor=31
+required_level=95
+description=^2Lexxi Crown^7
+description=She came for it. She would do it again.
+description=^5Armor Power:^7 31
+description=
+description=^6Required Level:^7 95

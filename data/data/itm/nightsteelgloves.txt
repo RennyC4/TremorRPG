@@ -1,0 +1,9 @@
+price=5200
+name=Nightsteel Gloves
+armor=8
+required_level=80
+description=^2Nightsteel Gloves^7
+description=Good for holding things that would rather not be held.
+description=^5Armor Power:^7 8
+description=
+description=^6Required Level:^7 80

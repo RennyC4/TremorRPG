@@ -1,0 +1,20 @@
+id=castle_chess
+name=His Move
+
+description=We buried Sir Karel without his head, that's in the song. Petru's grandmother always said the Count had kept it, because there was nobody else in the valley who could play chess. Petru would like to know if that's true. And who is winning.
+
+giver=Petru
+turnin=Petru
+
+zone=duskmarch
+
+objective=read,castle_chess,1,Find the chess table in the castle
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=9000
+reward_gold=9000
+reward_item=Oathkeeper Ring
+reward_item_count=1

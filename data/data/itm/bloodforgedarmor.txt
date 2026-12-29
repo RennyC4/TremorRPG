@@ -1,0 +1,9 @@
+price=33000
+name=Bloodforged Armor
+armor=39
+required_level=95
+description=^2Bloodforged Armor^7
+description=It fits everybody. It has had practice.
+description=^5Armor Power:^7 39
+description=
+description=^6Required Level:^7 95

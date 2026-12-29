@@ -8,8 +8,8 @@ Before 2026-12-27 each level from 17 on gave 25% more than the last: at level 30
 import collections, os, re, statistics as st, struct, sys
 import numpy as np
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../')
-BOSS = 'bandit_leader goblin_chief sunken_boss skeleton_captain crypt_sister crypt_brood crypt_abbot tomb_zhara tomb_embalmer tomb_king moor_king spine_krag forge_drath forge_mother forge_titan'.split()
-PLACE = dict(world=1, mines=1.15, crypt=1.4, tomb=1.4, forge=1.4)
+BOSS = 'bandit_leader goblin_chief sunken_boss skeleton_captain crypt_sister crypt_brood crypt_abbot tomb_zhara tomb_embalmer tomb_king moor_king spine_krag forge_drath forge_mother forge_titan boss_ilona boss_mircalla boss_verena boss_archivist boss_flesh boss_reaper boss_ulfgrim boss_vesna boss_karel boss_gatekeeper'.split()
+PLACE = dict(world=1, mines=1.15, crypt=1.4, tomb=1.4, forge=1.4, castle=1.5)
 GOLD = ([1, 5, 10, 15, 20, 25, 30, 35, 42, 50, 60], [6, 12, 24, 44, 62, 95, 135, 190, 260, 350, 480])
 KIND = dict(wolf=.35, spider=.6, zombie=.8)
 PACE = lambda L: min(3 + 1.4 * L, 14 + .5 * (L - 8)) # ordinary monsters for one level: raise it to slow levelling down
@@ -21,7 +21,7 @@ def reward(k, place):
     if k.get('summoned'): m *= .3; s = .5
     e = need(L) / PACE(L) * eff * m
     if L <= 7: e = max(e, (g('exp') + g('exp_min')) / 2)
-    q = float(np.interp(L, *GOLD)) * eff ** .7 * (1.2 if place in ('crypt', 'tomb', 'forge') else 1) * s * next((v for n, v in KIND.items() if n in i), 1) * (1.5 if i in BOSS else 1)
+    q = float(np.interp(L, *GOLD)) * eff ** .7 * (1.2 if place in ('crypt', 'tomb', 'forge', 'castle') else 1) * s * next((v for n, v in KIND.items() if n in i), 1) * (1.5 if i in BOSS else 1)
     r = lambda v: int(round(v, -1)) if v >= 200 else round(v)
     return dict(exp=r(e / .86), exp_min=r(e / .86 * .72), gold=max(2, r(q / .8)), gold_min=max(1, r(q / .8 * .6)))
 log = collections.defaultdict(list)
@@ -38,7 +38,7 @@ if __name__ == '__main__':
     w = 'write' in sys.argv
     p = D + 'area_ents/elderfen/monsters.ent'; t = open(p, newline='', encoding='latin1').read(); n = patch(t, 'world')
     if w: open(p, 'w', newline='', encoding='latin1').write(n)
-    for m in ('mines', 'crypt', 'tomb', 'forge'):
+    for m in ('mines', 'crypt', 'tomb', 'forge', 'castle'):
         p = D + f'maps/{m}.bsp'; d = bytearray(open(p, 'rb').read()); o, l = struct.unpack_from('<ii', d, 4); t = d[o:o + l].decode('latin1').rstrip('\0'); n = patch(t, m).encode('latin1')
         if w:
             # stays in place: the BSPX lumps (coloured light, brushes) are only found right behind the last ordinary lump

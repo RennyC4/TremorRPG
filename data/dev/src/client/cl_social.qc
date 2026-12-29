@@ -1354,6 +1354,7 @@ void() Social_DrawBuffs =
 	if (aegis_until > time)
 		aura_n++;
 	n += aura_n;
+	n += Vamp_Buffs(); // Blood Fever, Nightborn, daylight, holy water (cl_vampire.qc)
 
 	if (n == 0)
 		return;
@@ -1378,7 +1379,7 @@ void() Social_DrawBuffs =
 	total = total + UI(12) * aura_n;
 	pos = [UI(8), (g_height - total) * 0.5];
 
-	y = pos_y;
+	y = Vamp_BuffsDraw(pos, size, gap);
 	for (aura = 1; aura <= AURAS + 1; aura++)
 	{
 		float aleft = ((aura <= AURAS) ? aura_until[aura] : aegis_until) - time;

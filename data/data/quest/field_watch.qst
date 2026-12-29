@@ -1,0 +1,22 @@
+id=field_watch
+name=Standing Orders
+
+description=They lie down when they're told to. In the morning somebody blows a horn, or they think so, and they're up again. Petru would do it himself, but he has a bad knee and a good memory for faces.
+
+giver=Petru
+turnin=Petru
+
+zone=duskmarch
+
+objective=kill,dusk_bone,8,Dismiss 8 Impaled Knights
+objective=kill,dusk_wraith,4,Quiet 4 Wailing Wraiths
+
+repeatable=1
+cooldown=3600
+level=80
+requires=field_roll
+
+reward_exp=7500
+reward_gold=5500
+reward_item=
+reward_item_count=0

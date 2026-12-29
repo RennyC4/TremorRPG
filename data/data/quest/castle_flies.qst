@@ -1,0 +1,20 @@
+id=castle_flies
+name=Small Lives
+
+description=Mr. Renfield came to sell the Count a house in a sunnier country. He has the smallest room in the castle and wouldn't change it for the world. The flies come to him by themselves, he explains, and the spiders come for the flies. But he has been thinking about something with wings and a proper heart. He isn't asking for himself. He is, rather.
+
+giver=Renfield
+turnin=Renfield
+
+zone=duskmarch
+
+objective=kill,dusk_bat,5,Kill 5 Blood Bats
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=15500
+reward_gold=14000
+reward_item=Vial of Blood
+reward_item_count=3

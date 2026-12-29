@@ -1,0 +1,9 @@
+price=24800
+name=Bloodforged Helmet
+armor=29
+required_level=95
+description=^2Bloodforged Helmet^7
+description=You can hear your own heart in it.
+description=^5Armor Power:^7 29
+description=
+description=^6Required Level:^7 95

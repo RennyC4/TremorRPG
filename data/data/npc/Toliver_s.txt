@@ -1,0 +1,10 @@
+@ night_01_nell -night_03_daughter+
+Nell Barley? I cut her hair for the burial. Nice and short, so that it would sit well.
+
+On the Friday she came in, sat down in that chair, and asked me why it was short.
+
+I took something off the price. What would you have done?
+@+ -night_01_nell
+And if you're out after dark, keep to the road. No, no reason. I just say it to everybody now.
+@+ night_03_daughter!
+They say Nell is at rest. I still keep the chair free on Fridays. Habit.

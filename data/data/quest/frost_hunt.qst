@@ -1,0 +1,21 @@
+id=frost_hunt
+name=One Set of Footprints
+
+description=Two people went up to the pass and one set of footprints came down, barefoot, in the snow, in no hurry. Erik can count, and he can't sleep. He pays for every six Elder Thralls that won't try the gate again.
+
+giver=Erik
+turnin=Erik
+
+zone=elderfen
+
+objective=kill,night_elder,6,Kill 6 Elder Thralls at night
+
+repeatable=1
+cooldown=3600
+level=38
+requires=night_07_sun
+
+reward_exp=3600
+reward_gold=1500
+reward_item=
+reward_item_count=0

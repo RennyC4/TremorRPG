@@ -1,0 +1,20 @@
+id=pass_mules
+name=Both Mules
+
+description=Tibor came to Borgo Pass with a cart, two mules and an excellent feeling. Something with wings took the first mule on Monday. On Tuesday the second one looked at him, sighed, and went after it. He'd like ten of those things to learn what a mule costs.
+
+giver=Tibor
+turnin=Tibor
+
+zone=duskmarch
+
+objective=kill,dusk_bat,10,Kill 10 Blood Bats
+
+repeatable=0
+level=61
+requires=night_10_gate
+
+reward_exp=8500
+reward_gold=5000
+reward_item=Health Potion
+reward_item_count=2

@@ -1,0 +1,11 @@
+price=3200
+name=Kindred Ring
+armor=0
+required_level=36
+description=^2Kindred Ring^7
+description=Warm for you, cold for everybody else.
+description=
+description=^5+7% Melee Damage^7
+description=^5+15% Health Regeneration^7
+description=
+description=^6Required Level:^7 36

@@ -1,0 +1,22 @@
+id=night_11_wood
+name=The Weeping Wood
+
+description=Three seals went into the fire and the thorns let go. "We shut it to keep him in," says Quazzon. "All we did was give him walls." Behind the gate it's night, and it stays night. First comes a wood where the trees weep, and it isn't water. Cut us a way through. And don't sit down in there, however tired you are.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,dusk_thrall,8,Kill 8 Thralls
+objective=kill,dusk_wolf,6,Kill 6 Dread Wolves
+objective=visit,the weeping wood,1,Enter the Weeping Wood
+
+repeatable=0
+level=62
+requires=night_10_gate
+
+reward_exp=10000
+reward_gold=6000
+reward_item=Garlic Tonic
+reward_item_count=2

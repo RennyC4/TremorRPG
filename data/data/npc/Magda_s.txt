@@ -1,0 +1,34 @@
+@ night_13_harrow
+Hungry. Good. That's the right answer.
+
+Magda. Bowls are there, spoons are there. The candle stays where it is, the bowl at the back of the stove isn't yours, and we don't talk about smiths. House rules. They're older than the house.
+@ night_14_vesna!
+You've been to see old Vesna and you've still got all your fingers. You can have the good chair.
+
+People ask why we stay. Where should we go? Somebody put that candle there for two people who were late, and nobody has ever come to say that they aren't coming.
+@ night_15_karel!
+Sit. Barley, it's only just done.
+
+There's a man at our signpost who doesn't come in. Red beard, smoke coming off it. I sent Ionel out with some bread. He asked the boy what he was called, and then he had something in his eye. A grown man.
+@ night_18_library!
+They say the lights have gone out in the castle library. My grandmother would have opened a bottle. I've opened a bottle.
+@ night_21_chapel!
+You look as if somebody has died. Don't tell me. Eat first.
+@ night_22_count!
+There's light on the shutters. Look at that. I've had those shutters all my life, and I never knew they were blue.
+
+Who's that standing outside?
+@ night_23_warm+ -night_23_warm!
+Magda looks past me, at the man in the doorway with his hat in his hands. She looks at the beard, and at the nose, and then at Ionel, for quite a long time.
+
+Then she takes the bowl from the back of the stove and puts it on the table.
+
+"You're late," she says. "Sit down. It's still warm."
+@ night_23_warm!
+He's had three. He says it wants another hour, and he's right, and I'm not going to tell him.
+
+The two ribbons are up on the knoll now, with Ilinca, tied together. Ionel takes the flowers. Little yellow ones. They've started again behind the church.
+
+The candle? We leave it on. Somebody is always late.
+@+ vampire -night_23_warm+
+You don't eat, do you. I noticed. Sit there anyway. You're warm on one side at least.

@@ -1,0 +1,170 @@
+@ night_01_nell -night_01_nell+
+Toliver, Halvar, Chadvar. Don't argue with them. Let them finish being polite, and then they'll tell you.
+@ night_01_nell+
+She wanted to know about her haircut. That's what they come back for, the last thing they were thinking of.
+
+It's always a farmer's daughter. It's always a Friday. Sit down. No, on that side, you'll singe.
+@ night_02_dark -night_02_dark+
+Not before dark. By day they aren't hiding from you, they just aren't there. And go well away from the town, they don't like the fires.
+@ night_02_dark+
+So now you've seen them. Most people see them once.
+
+You did that well. Don't get used to hearing it.
+@ night_03_daughter -night_03_daughter+
+South of the mill. She'll be looking for her shoes.
+@ night_03_daughter+
+What's that round her... Red thread. Who gave her that?
+
+No. Keep it. Put it away.
+
+I've let one go before, you see. A long time ago. I'll tell you some time. Not today.
+@ night_04_boxes -night_04_boxes+
+Ask those goblins who brings the boxes, and they bow. Goblins. Bowing.
+@ night_04_boxes+
+Old silver. Look at the face on it. High forehead, good teeth, vain about both.
+
+I was paid in these, once. Eat something. This is going to take longer than I thought.
+@ night_05_drowned -night_05_drowned+
+He'll ring the bells at you. It's the only thing he's got left to say.
+@ night_05_drowned+
+That's one. Feel how cold it is? That's a whole river.
+
+He had a good voice, the abbot. He'd come over on Sundays and eat us out of house and home. He wasn't always wet.
+@ night_06_lady -night_06_lady+
+I can't go in there. It was a very dry awning.
+@ night_06_lady+
+A red ribbon. And polite. And she said thank you.
+
+(He turns the hammer round, so that the handle is on the far side.)
+
+Right. The Sun King. West. What are you waiting for?
+@ night_07_sun -night_07_sun+
+He was a terrible man and he did one good thing. That's more than most.
+@ night_07_sun+
+Warm, isn't it. Like a wall in the evening. There's a whole king in that.
+
+They say he put out the sun. He didn't put it out. He lent it.
+@ night_08_moor -night_08_moor+
+Mind the crown. He charges with it.
+@ night_08_moor+
+Borgo Pass. He had it carved over his own bed, the old crook, with the prices.
+
+And flowers, you say. What sort? Little yellow ones, with the stalks tied. They don't grow on any moor. They used to grow where I come from.
+@ night_09_forge -night_09_forge+
+He'll ask you if it's done. Just say yes.
+@ night_09_forge+
+That's three.
+
+He put the hammer down after that one and asked me if it was done, and I said yes, and he looked at me as if I'd given him something. There was a hole in him you could have put a cat through.
+
+Sit down a moment. There's a thing I should have told you at the beginning.
+@ night_10_gate -night_10_gate!
+There you are. Mind the tent, I've had to patch it.
+
+That black thing down the road is the Thorn Gate. Smell that? That's what night smells like when nobody has aired it. Give me the three of them, and stand back.
+@ night_10_gate!
+Listen to it. Four hundred years it took to grow, and it comes down like bad knitting.
+
+From here on there's no morning. Eat when you're hungry, sleep by a fire, and don't count the days. It only upsets people.
+@ night_11_wood -night_11_wood+
+If you hear somebody crying in there, it's the trees. If you hear somebody laughing, come back and fetch me.
+@ night_11_wood+
+They hang in the trees with their arms folded, like washing. You get used to it. You shouldn't.
+
+You didn't sit down. Good. Most of the ones in there sat down.
+@ night_12_howl -night_12_howl+
+Listen to him. Nine, ten, eleven. And then that. Every night.
+@ night_12_howl+
+Did he show you the wall in his den? Twelve marks, eleven crossed off. He used to show everybody.
+
+I'd have gone in with him that night if he'd asked. I was busy. I was very busy that night.
+@ night_13_harrow -night_13_harrow+
+That's it. The light down there, on the left. It's still burning.
+
+Go on. Say you're hungry. It was never wrong in that house.
+@ night_13_harrow+
+What did she give you? The one with barley?
+
+Did they say anything about a smith?
+
+What do they say? No, all of it. (He listens to all of it.) Yes. That's about right.
+@ night_14_vesna -night_14_vesna+
+Be polite to her. She set my arm once. Wipe your feet.
+@ night_14_vesna+
+So she told you. She'll have told you I carried his feet.
+
+She didn't want to. The whole village stood in her doorway, and she looked at us and said, "And afterwards you'll want me to undo it." We said yes, yes, anything.
+@ night_15_karel -night_15_karel+
+He always drops his left shoulder before he swings. I used to tell him. He used to say he hadn't got a left shoulder.
+@ night_15_karel+
+That's done, then.
+
+He said "Help me." That was all. He wasn't a man who asked twice. I still don't know what to do with my hands when I think of it.
+
+You haven't asked about my daughter. Good. Don't.
+@ night_16_cliff -night_16_cliff+
+Where the bridge is down, look on the other side of it. There's always a second way. I needed one, once.
+@ night_16_cliff+
+A hundred and twelve bends. I counted them going up. Coming down I didn't.
+
+One more bridge and you're at the door. What there is of it.
+@ night_17_gate -night_17_gate+
+He'll have a piece of paper with him. Don't sign it.
+@ night_17_gate+
+Oak from the north slope. Eleven weeks it took me to make that gate, and about a minute to open it.
+
+Library, cellars, tower, chapel. He won't open the big doors until he has run out of people to send. So let's help him run out.
+
+I'll do the fire here. Somebody has to keep the way out open.
+@ night_18_library+
+Chapter nine! He'll still be on the wars, then.
+
+Was there another book? By the door. With names in it. He used to keep it by the door.
+
+You needn't tell me what's in it.
+@ night_19_cellar+
+Did it ask you? And you said yes?
+
+Good. You'd be surprised how many people stop and think about it.
+@ night_20_clock+
+I heard the wheels jump. It hasn't struck. But something up there has breathed in.
+
+Matthias, he was called. The sexton. He was four minutes late for everything, all his life. It was the only thing anybody knew about him.
+@ night_21_chapel -night_21_chapel+
+All three of them. I'm not going to say it again.
+@ night_21_chapel+
+(He holds the two ribbons next to each other. He does it for quite a while.)
+
+The ends fit.
+
+She was nineteen. She thought you could mend everybody. She had that from me.
+
+Give me a minute. Then I'll tell you what you're going to do.
+@ night_22_count -night_22_count+
+It's a stick. It was an ash in our churchyard, and the children used to climb about in it.
+
+Don't let him talk, he's very good at it. I'm staying here by the fire. (He has already picked up the hammer.)
+@ night_22_count+
+Look at that. No, not at me. Out of the window.
+
+(There is no fire in his beard. It's grey, and there is a crumb in it.)
+
+I'd forgotten what colour it was.
+@ night_23_warm -night_23_warm+
+You go in. I'll just stand here for a bit.
+
+Somebody has moved that candle. It used to be on the left.
+@ night_23_warm+
+Barley. It's the same one. It's exactly the same one.
+
+She's got my nose, the innkeeper. So has the boy, poor little devil. She'd worked it out before I had my hat off.
+
+Him up there, he'll get up again. But now there's somebody there every time. Come by when you're going. I'll pay for it.
+@+ blood_04_ask -blood_04_ask!
+What are you looking at me like that for? I'm well. I had bread. Who wants to know?
+@+ vampire
+And you. I can see it from here, you know. You've got very good at standing out of the light.
+
+It can be undone. You'd have to want it. Say when.
+@+ cure_nightborn! -vampire
+How was it? The morning, I mean.

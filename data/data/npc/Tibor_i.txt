@@ -1,0 +1,25 @@
+12
+Health Potion
+60
+Mana Potion
+80
+Garlic Tonic
+180
+Anti-Venom
+25
+Scrap Arrow
+10
+Lantern
+80
+Mining Pick
+40
+Titan Ore
+700
+Grilled Trout
+150
+Mire Pike Stew
+300
+Aether Shield
+10500
+Aether Boots
+15500

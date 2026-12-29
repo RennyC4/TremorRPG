@@ -1,0 +1,22 @@
+id=night_21_chapel
+name=The Third One
+
+description=There are three ladies in the chapel. Lexxi came for the crown. Mircalla came because of a bet. They'll both tell you so. The third one won't say anything. Quazzon turns the hammer round and round, and the ribbon on it comes loose, and he ties it again. "All three," he says. "Don't let her see that you're sorry. Afterwards there'll be a red ribbon. Bring it to me."
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_ilona,1,Defeat Lexxi the Blood Drinker
+objective=kill,boss_mircalla,1,Defeat Mircalla
+objective=kill,boss_verena,1,Defeat the third one
+
+repeatable=0
+level=96
+requires=night_17_gate
+
+reward_exp=33500
+reward_gold=24000
+reward_item=Bloodforged Shoulders
+reward_item_count=1

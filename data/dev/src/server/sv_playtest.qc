@@ -189,6 +189,7 @@ void(entity p) Playtest_InitChar =
 	p.skill_smithing = 0;
 	p.potion_shards = 0;
 	Aura_Clear(p);
+	Vamp_Reset(p);
 	p.inv_count = 0;
 	for (i = 0; i < MAX_INVENTORY; i++)
 	{

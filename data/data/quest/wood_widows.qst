@@ -1,0 +1,21 @@
+id=wood_widows
+name=The Widow's Neighbours
+
+description=The graveyard in the wood is called Widow's Rest, after a woman who came every evening to sit with her husband. Now the ghouls have dug up the whole row, all but his. Nobody has ever caught her stopping them. Clear the rest, says Quazzon, she's got enough to do.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=visit,widow's rest,1,Find the graveyard in the wood
+objective=kill,dusk_ghoul,10,Kill 10 Grave Ghouls
+
+repeatable=0
+level=64
+requires=night_10_gate
+
+reward_exp=12000
+reward_gold=7000
+reward_item=Aether Gloves
+reward_item_count=1

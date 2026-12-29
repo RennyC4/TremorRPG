@@ -101,10 +101,10 @@
 
 // ---- texture layout, must match dev/tools/grass/grass_bake.py ----
 #define GRASS_ORIGIN -32768.0	// world x/y of texel 0 in both textures
-#define HMAP_SIZE 1024.0
+#define HMAP_SIZE vec2(1536.0, 1024.0)
 #define HMAP_STEP 64.0			// one texel per terrain vertex (1024 unit sections, 16 quads each)
 #define HEIGHT_BASE -2048.0
-#define MASK_SIZE 2048.0
+#define MASK_SIZE vec2(3072.0, 2048.0)
 #define MASK_STEP 32.0
 // ---- must match dev/tools/grass/grass_assets.py and cl_grass.qc ----
 #define GRASS_TILE 256.0		// the pattern's repeat
@@ -125,7 +125,7 @@
 varying vec2 tc;
 varying vec4 gdata;		// x = 0 at a blade's foot .. 1 at its tip, y = ground light, z = grass2 share, w = random
 varying float gdry;		// 0 = fresh .. 1 = dry (patches + per tuft)
-varying vec2 gland;		// x = ash of the Cinder Reach, y = the Greymoor
+varying vec3 gland;		// x = ash of the Cinder Reach, y = the Greymoor, z = the Duskmarch
 varying vec3 glamp;		// light from the lamps nearby
 #ifdef RTLIGHT
 	varying vec3 lightvector;
@@ -487,8 +487,9 @@ void main ()
 	float growxy = mix(1.0, GRASS_LODGROW_XY, lod * lodkeep);
 	float growz = mix(1.0, GRASS_LODGROW_Z, lod * lodkeep);
 
-	gland = lands(aw);
-	float amount = m.r * (0.75 + 0.5 * patches) * (1.0 - 0.80 * gland.x);			// thinner and thicker patches, hardly any in the ash
+	gland.xy = lands(aw);
+	gland.z = smoothstep(24200.0, 26600.0, aw.x + (patches - 0.5) * 1300.0);	// the Duskmarch (2026-12-28): dead grass, here and there a wine red tuft
+	float amount = m.r * (0.75 + 0.5 * patches) * (1.0 - 0.80 * gland.x) * (1.0 - 0.30 * gland.z);			// thinner and thicker patches, hardly any in the ash
 	float keep = clamp(cvar_tremor_grass_density, 0.0, 1.0) * smoothstep(0.15, 0.45, amount);	// half-grass ground still gets grass
 	float scale = fade * lodshrink * mix(0.65, 1.35, r2) * mix(0.6, 1.0, smoothstep(0.2, 0.6, amount)) * mix(0.8, 1.15, patches);
 
@@ -583,6 +584,7 @@ void main ()
 	float glum = dot(col, vec3(0.32, 0.48, 0.20));
 	col = mix(col, glum * vec3(0.82, 0.70, 0.62), gland.x * 0.85);
 	col = mix(col, glum * mix(vec3(1.04, 0.96, 0.74), vec3(1.10, 0.62, 0.92), step(0.72, gdata.w) * gdata.x), gland.y * 0.62);	// moor grass, every fourth tuft heather
+	col = mix(col, glum * mix(vec3(0.98, 0.88, 0.80), vec3(1.05, 0.30, 0.34), step(0.86, gdata.w) * gdata.x), gland.z * 0.82);
 
 	#ifdef RTLIGHT
 		// the same lighting the terrain gets from dynamic lights (terrain.glsl): distance falloff, an upward normal

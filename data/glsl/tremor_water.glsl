@@ -317,7 +317,7 @@ vec3 water_wave(vec2 p)
 // water_ground in the fragment shader). s_hmap is $nearest, so a plain sample is exact.
 vec2 water_vfetch(vec2 cell)
 {
-	vec3 t = floor(WATER_VTEX(s_hmap, (cell + 0.5) / 1024.0).rgb * 255.0 + 0.5);
+	vec3 t = floor(WATER_VTEX(s_hmap, (cell + 0.5) / vec2(1536.0, 1024.0)).rgb * 255.0 + 0.5);
 	return vec2((t.r * 256.0 + t.g) * 0.125 - 2048.0, t.b);
 }
 float water_vground(vec2 w)
@@ -463,12 +463,12 @@ vec2 water_ripple_cell(vec2 p, vec2 c, float t)
 #ifdef HQ_SHORE
 // ---- height texture layout, must match dev/tools/grass/grass_bake.py (and glsl/tremor_grass.glsl) ----
 #define HMAP_ORIGIN -32768.0
-#define HMAP_SIZE 1024.0
+#define HMAP_SIZE vec2(1536.0, 1024.0)
 #define HMAP_STEP 64.0
 #define HEIGHT_BASE -2048.0
 // ---- shore texture layout, must match dev/tools/water/water_bake.py ----
 #define SHORE_ORIGIN vec2(-32768.0, -28672.0)
-#define SHORE_SIZE vec2(1920.0, 1920.0)
+#define SHORE_SIZE vec2(3072.0, 1920.0)
 #define SHORE_STEP 32.0
 
 // the height texture is loaded $nearest and has to be read at full resolution (exact texel values)
@@ -743,10 +743,13 @@ void main ()
 
 	vec3 light = cvar_tremor_water_light;
 	body *= light;
+	// the Red Mere in the Duskmarch (2026-12-28; the same place as Dusk_Mere in client/cl_dusk.qc): the lake is red and nobody says why
+	float mere = p.x > 46000.0 ? 1.0 - smoothstep(0.98, 1.6, length((p - vec2(50500.0, 6500.0)) / vec2(2250.0, 1560.0))) : 0.0;
+	body = mix(body, vec3(0.46, 0.014, 0.024) * (0.34 + 0.66 * dot(light, vec3(0.3333))), mere * 0.94);
 
 	// "Reflection": the sky colour overhead, blending to the fog/horizon colour at grazing angles.
 	vec3 R = reflect(-V, N);
-	vec3 zenith = cvar_tremor_water_sky;
+	vec3 zenith = mix(cvar_tremor_water_sky, dot(cvar_tremor_water_sky, vec3(0.3333)) * vec3(1.35, 0.55, 0.62), mere * 0.7);
 #ifdef FOG
 	vec3 horizon = mix(zenith * 1.15, w_fogcolour, 0.6);
 #else
@@ -876,6 +879,15 @@ void main ()
 #endif
 			col += spec * light;
 			alpha = min(1.0, alpha + spec);
+			if (mere > 0.01)
+			{	// the moon's road across the Red Mere: a broad band of broken light towards the moon behind the castle
+				vec2 la = normalize(L.xy + vec2(0.0001));
+				vec2 va = normalize(vec2(0.0001) - V.xy);
+				float across = va.x * la.y - va.y * la.x + dot(N.xy, vec2(-la.y, la.x)) * 0.35;
+				float road = max(dot(va, la), 0.0) * exp(-across * across * 85.0) * smoothstep(60.0, 700.0, dist);
+				float rip = clamp(0.30 + dot(N.xy, la) * 5.0, 0.0, 1.0);
+				col += vec3(0.95, 0.66, 0.66) * (road * rip * rip * mere * sunlen * 1.7);
+			}
 		}
 
 #ifdef HQ_SHORE_FX

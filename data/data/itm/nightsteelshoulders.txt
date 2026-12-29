@@ -1,0 +1,9 @@
+price=15800
+name=Nightsteel Shoulders
+armor=27
+required_level=80
+description=^2Nightsteel Shoulders^7
+description=A silver nail in every rivet.
+description=^5Armor Power:^7 27
+description=
+description=^6Required Level:^7 80

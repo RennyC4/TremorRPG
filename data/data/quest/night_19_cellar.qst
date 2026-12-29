@@ -1,0 +1,20 @@
+id=night_19_cellar
+name=Is It Done?
+
+description=The Count would like to walk in the sun again. He is having a body made for it in the cellars, out of people who nearly beat him. It has been nearly ready for a hundred years, and it follows visitors about and asks them if it is done. "Second one I've met with that name," says Quazzon. "The first was better company. Tell it yes. Then hit it."
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_flesh,1,Finish the Unfinished
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=24000
+reward_gold=17000
+reward_item=Stitched Gloves
+reward_item_count=1

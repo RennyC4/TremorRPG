@@ -1,0 +1,6 @@
+offer=harrow_teeth
+turnin=harrow_teeth
+offer=harrow_twelfth
+turnin=harrow_twelfth
+offer=cliff_statues
+turnin=cliff_statues

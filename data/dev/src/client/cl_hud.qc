@@ -915,6 +915,7 @@ void() Draw_DeathScreen =
 	float menu = getstatf(STAT_MENU);
 	float t, dark, blood_a, i, strip_a, title_w, title_h, title_x, title_y;
 	float gold_a, prompt_a, pulse, tw;
+	float watch;
 	string msg;
 	vector size;
 
@@ -953,10 +954,11 @@ void() Draw_DeathScreen =
 	// World darkens to near-black red over 1.4s, camera still visible under it
 	dark = bound(0, t / 1.4, 1);
 	dark = dark * dark * (3 - 2 * dark); // smoothstep
-	drawfill([0, 0], [g_width, g_height], '0.05 0.005 0.01', dark * 0.78, 0);
+	watch = 1 - Dracula_Watching(); // the last fight: they may look on (cl_dracula.qc)
+	drawfill([0, 0], [g_width, g_height], '0.05 0.005 0.01', dark * 0.78 * watch, 0);
 
 	// Blood splatter / vignette / top drips
-	blood_a = bound(0, (t - 0.25) / 1.3, 1);
+	blood_a = bound(0, (t - 0.25) / 1.3, 1) * (0.25 + 0.75 * watch);
 	if (blood_a > 0)
 		drawpic([0, 0], "gfx/death_blood.png", [g_width, g_height], '1 1 1', blood_a, 0);
 
@@ -973,7 +975,7 @@ void() Draw_DeathScreen =
 		pulse = 0.92 + 0.08 * sin(time * 1.6);
 	for (i = 0; i < 24; i++)
 	{
-		strip_a = bound(0, (t - 0.6 - i * 0.07) / 0.8, 1);
+		strip_a = bound(0, (t - 0.6 - i * 0.07) / 0.8, 1) * watch;
 		if (strip_a > 0)
 			drawsubpic([title_x + title_w * i / 24, title_y],
 				[title_w / 24 + 1, title_h], "gfx/death_title.png",

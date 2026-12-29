@@ -14,6 +14,198 @@ float(string npcname, float at) VendorCache_ItemPrice;
 .string npc_quests;
 .string npc_turnins;
 
+//
+// People and the story (2026-12-28, The Long Night)
+//
+//   set_npc "show" "<condition>"  only players for whom it holds see this one, can talk to it, get its "!"
+//   set_npc "hide" "<condition>"  the other way round
+//   set_npc "nightonly" "1"       only at night
+//   npc/<Name>_s.txt              lines that depend on the story. "@ a b" starts a block that is said instead of npc/<Name>_d.txt when all its
+//                                 conditions hold (the last such block counts), "@+ a b" one that is added underneath. Text runs to the next "@".
+// Conditions: <quest> = accepted, or past that. <quest>+ = its objectives are done, or past that. <quest>! = turned in. night, day, vampire.
+//             "-" in front turns one round. None at all = always. Several people of one name share files: Quazzon stands in seven places, everybody sees one.
+//
+.string show;
+.string hide;
+.float nightonly;
+.string npc_story;
+
+float(entity p, string c) Story_Condition =
+{
+	float neg = FALSE, yes = FALSE, slot, st, kind = 0;
+	string tail;
+
+	if (substring(c, 0, 1) == "@") // "@vampire" in a map key
+		c = substring(c, 1, strlen(c));
+	if (substring(c, 0, 1) == "-")
+	{
+		neg = TRUE;
+		c = substring(c, 1, strlen(c));
+	}
+	if (c == "")
+		return TRUE;
+	if (c == "night" || c == "day")
+	{
+		float h = DayNight_Hour();
+		yes = (h >= DN_NIGHT_START || h < DN_NIGHT_END);
+		if (c == "day")
+			yes = !yes;
+	}
+	else if (c == "vampire")
+	{
+#ifdef VAMP_QUEST
+		yes = Is_Vampire(p) ? TRUE : FALSE;
+#endif
+	}
+	else
+	{
+		tail = substring(c, strlen(c) - 1, 1);
+		if (tail == "+")
+			kind = 1;
+		else if (tail == "!")
+			kind = 2;
+		if (kind)
+			c = substring(c, 0, strlen(c) - 1);
+		slot = Quest_PlayerHas(p, c);
+		if (slot >= 0)
+		{
+			st = p.player_quest_status[slot];
+			if (p.player_quest_completions[slot] > 0 || st == QUEST_TURNEDIN)
+				yes = TRUE;
+			else if (st == QUEST_COMPLETE)
+				yes = (kind < 2);
+			else if (st == QUEST_ACTIVE)
+				yes = (kind == 0);
+		}
+	}
+	return neg ? !yes : yes;
+};
+
+// all of them, separated by spaces
+float(entity p, string list) Story_Conditions =
+{
+	float pos;
+	string c;
+	list = strtrim(list);
+	while (list != "")
+	{
+		pos = strstrofs(list, " ", 0);
+		if (pos >= 0)
+		{
+			c = substring(list, 0, pos);
+			list = strtrim(substring(list, pos + 1, strlen(list)));
+		}
+		else
+		{
+			c = list;
+			list = "";
+		}
+		if (!Story_Condition(p, c))
+			return FALSE;
+	}
+	return TRUE;
+};
+
+// Is this one there for this player?
+float(entity npc, entity p) NPC_Shown =
+{
+	if (!npc.nightonly && npc.show == "" && npc.hide == "")
+		return TRUE;
+	if (!p)
+		return TRUE; // demo recording
+	if (p.classname != "player" || !p.loggedin)
+		return FALSE;
+	if (npc.nightonly)
+		if (!Story_Condition(p, "night"))
+			return FALSE;
+	if (npc.show != "")
+		if (!Story_Conditions(p, npc.show))
+			return FALSE;
+	if (npc.hide != "")
+		if (Story_Conditions(p, npc.hide))
+			return FALSE;
+	return TRUE;
+};
+
+// What they say to this player. "said" is what they would say without the story: npc_dialog, and whatever others have added to it
+string(entity npc, entity p, string said) NPC_StoryText =
+{
+	string story = npc.npc_story;
+	string text = said;
+	string before = "";
+	string add = "", cur = "", line;
+	float len = strlen(story), pos = 0, end, mode = 0;
+
+	if (len < 1)
+		return said;
+	if (npc.npc_dialog != "")
+	{
+		end = strstrofs(said, npc.npc_dialog, 0);
+		if (end > 0) // a remark in front of it stays in front (Vamp_NpcText, sv_vampire.qc)
+		{
+			before = substring(said, 0, end);
+			text = npc.npc_dialog;
+		}
+	}
+	while (pos <= len)
+	{
+		end = strstrofs(story, "\n", pos);
+		if (end < 0)
+			end = len;
+		line = strtrim(substring(story, pos, end - pos));
+		pos = end + 1;
+		if (substring(line, 0, 1) != "@")
+		{
+			if (mode)
+				cur = strcat(cur, line, "\n");
+			if (pos <= len)
+				continue;
+		}
+		// a block ends here
+		cur = strtrim(cur);
+		if (mode == 1)
+			text = cur;
+		else if (mode == 2)
+			add = (add == "") ? cur : strcat(add, "\n\n", cur);
+		cur = "";
+		mode = 1;
+		line = substring(line, 1, strlen(line));
+		if (substring(line, 0, 1) == "+")
+		{
+			mode = 2;
+			line = substring(line, 1, strlen(line));
+		}
+		if (!Story_Conditions(p, line))
+			mode = 0;
+		else if (strstrofs(line, "vampire", 0) >= 0 && strstrofs(line, "-vampire", 0) < 0)
+			before = ""; // they have something of their own to say about that
+	}
+	text = strcat(before, strtrim(text));
+	if (add == "")
+		return text;
+	return strcat(text, "\n\n", add);
+};
+
+// Everybody whose being there depends on something is looked at again. Quests: from NPC_SendMarkers. Night, and players who turn into vampires: this clock
+.float npc_keyed;
+entity npc_clock;
+void() NPC_RefreshKeyed =
+{
+	entity n;
+	for (n = world; (n = findfloat(n, npc_keyed, TRUE)); )
+		n.SendFlags |= 1;
+};
+void() NPC_ClockThink =
+{
+	entity n;
+	for (n = world; (n = findfloat(n, npc_keyed, TRUE)); )
+	{
+		if (n.nightonly || strstrofs(n.show, "vampire", 0) >= 0)
+			n.SendFlags |= 1;
+	}
+	self.nextthink = time + 4;
+};
+
 #define NPC_USE_RANGE 160 // slightly more than USEDISTANCE to allow for hull size / small movements
 
 // Is the player still close to the NPC they last talked to?
@@ -201,6 +393,23 @@ void(entity npc) NPC_LoadDialogue =
 	npc.npc_dialog = contents;
 };
 
+// npc/<Name>_s.txt: lines that depend on the story (NPC_StoryText)
+void(entity npc) NPC_LoadStory =
+{
+	string contents = "";
+	string line;
+	float f;
+
+	npc.npc_story = "";
+	f = fopen(strcat("npc/", npc.netname, "_s.txt"), FILE_READ);
+	if (f < 0)
+		return;
+	while ((line = fgets(f)))
+		contents = strcat(contents, line, "\n");
+	fclose(f);
+	npc.npc_story = contents;
+};
+
 #define NPC_MAX_LISTED_QUESTS 32 // must match the client's npc_available_id / npc_turnin_id arrays
 #define NPC_DIALOGUE_CHUNK 1000 // characters per packet, keeps every message well under the size limit
 
@@ -299,6 +508,9 @@ void(entity npc, entity player) NPC_SendDialogue =
 	text = npc.npc_dialog;
 	if (text == "")
 		text = "I have nothing to say.";
+	text = Vamp_NpcText(npc, player, text); // people notice (sv_vampire.qc)
+
+	text = NPC_StoryText(npc, player, text); // what they say depends on the story
 
 	//
 	// Dialogue text in its own packets, split so any amount of text fits
@@ -574,6 +786,8 @@ void() npc_use =
 		return;
 	if (self.user.menu != MENU_OFF)
 		return;
+	if (!NPC_Shown(self, self.user))
+		return;
 
 	self.user.npc_last_talk = self;
 	self.user.velocity = [0, 0];
@@ -627,6 +841,9 @@ float(entity ePVEnt, float flChanged) NPC_SendEntity =
 {
 	if (!Net_InRangeScenery(ePVEnt)) // too far from this client, see sv_customdefs.qc
 		return FALSE;
+	if (self.npc_keyed)
+		if (!NPC_Shown(self, ePVEnt)) // "show" / "hide"
+			return FALSE;
 
 	WriteByte(MSG_ENTITY, ENT_NPC);
 
@@ -640,7 +857,7 @@ float(entity ePVEnt, float flChanged) NPC_SendEntity =
 	WriteCoord(MSG_ENTITY, self.angles_y);
 	WriteCoord(MSG_ENTITY, self.angles_z);
 
-	WriteByte(MSG_ENTITY, self.part_vfx);
+	WriteByte(MSG_ENTITY, self.part_vfx + (self.npc_keyed ? 128 : 0)); // 128: not solid, some players don't see this one
 
 	return TRUE;
 };
@@ -824,7 +1041,9 @@ void(entity player) NPC_SendMarkers =
 
 	for (npc = find(world, classname, "npc"); npc; npc = find(npc, classname, "npc"))
 	{
-		npc.npc_marker_tmp = NPC_MarkerFor(npc, player);
+		npc.npc_marker_tmp = NPC_MARKER_NONE;
+		if (!npc.npc_keyed || NPC_Shown(npc, player))
+			npc.npc_marker_tmp = NPC_MarkerFor(npc, player);
 		if (npc.npc_marker_tmp != NPC_MARKER_NONE)
 			count++;
 	}
@@ -848,6 +1067,7 @@ void(entity player) NPC_SendMarkers =
 	}
 
 	multicast([0,0,0], MULTICAST_ONE_R);
+	NPC_RefreshKeyed(); // a quest changed: who is there may have, too
 };
 
 string(entity npc, entity player) NPC_HasAvailableQuest =
@@ -903,6 +1123,7 @@ void() set_npc =
 
 	// Load NPC data once
 	NPC_LoadDialogue(self);
+	NPC_LoadStory(self);
 	NPC_LoadQuests(self);
 
 	self.th_use = npc_use;
@@ -912,6 +1133,20 @@ void() set_npc =
 	setsize(self, [-16,-16,0], [16,16,56]);
 
 	droptofloor();
+
+	self.npc_keyed = (self.nightonly || self.show != "" || self.hide != "");
+	if (self.npc_keyed)
+	{
+		self.solid = SOLID_NOT; // walked through by those who don't see him. Player_FindNPCUse finds him
+		setorigin(self, self.origin);
+		if (!npc_clock)
+		{
+			npc_clock = spawn();
+			npc_clock.classname = "npc_clock";
+			npc_clock.think = NPC_ClockThink;
+			npc_clock.nextthink = time + 4;
+		}
+	}
 
 	self.SendEntity = NPC_SendEntity;
 	self.SendFlags = 1;

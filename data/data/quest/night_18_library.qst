@@ -1,0 +1,20 @@
+id=night_18_library
+name=Chapter Nine
+
+description=An abbey once sent a monk up here to take the Count's confession. They have got as far as chapter nine. He writes down everybody who comes through that door, what they were called and what became of them, and he doesn't let anybody read it. Quazzon wants him stopped. He also wants to know if a certain name is in the book, and then he says never mind.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_archivist,1,Stop the Archivist
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=24000
+reward_gold=17000
+reward_item=Ninth Chapter
+reward_item_count=1

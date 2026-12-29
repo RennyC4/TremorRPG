@@ -8,6 +8,9 @@ sh_smithing.qc
 sh_auras.qc
 sh_daynight.qc
 sh_giants.qc
+sh_dracula.qc
+sh_dusk.qc
+sh_vampire.qc
 server/sv_customdefs.qc
 server/sv_spindown.qc
 sh_physics.qc
@@ -36,6 +39,9 @@ server/sv_funcs.qc
 server/sv_shards.qc
 server/sv_dungeon.qc
 server/sv_giants.qc
+server/sv_castle.qc
+server/sv_dusk.qc
+server/sv_dracula.qc
 server/sv_bank.qc
 server/sv_job_wood.qc
 server/sv_job_mining.qc
@@ -46,7 +52,9 @@ server/sv_social.qc
 server/sv_admin.qc
 server/sv_chat.qc
 server/sv_appearance.qc
+server/sv_vampire.qc
 server/sv_guildbank.qc
+server/sv_nightborn.qc
 server/sv_stuck.qc
 server/sv_placed.qc
 server/sv_areaedit.qc

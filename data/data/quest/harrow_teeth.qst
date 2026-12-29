@@ -1,0 +1,22 @@
+id=harrow_teeth
+name=A Proper Collection
+
+description=Ionel is ten and has forty-one teeth in a tin box, none of them his. He keeps them in order: who, where, how loud. He pays with whatever he has got in his other pocket, and he always wants to hear how it was, and he doesn't mind at all if it was horrible.
+
+giver=Ionel
+turnin=Ionel
+
+zone=duskmarch
+
+objective=kill,dusk_ghoul,6,Ghoul teeth from 6 Grave Ghouls
+objective=kill,dusk_werewolf,4,Big teeth from 4 Werewolves
+
+repeatable=1
+cooldown=3600
+level=70
+requires=night_13_harrow
+
+reward_exp=6000
+reward_gold=3600
+reward_item=
+reward_item_count=0

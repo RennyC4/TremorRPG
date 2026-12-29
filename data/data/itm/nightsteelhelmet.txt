@@ -1,0 +1,9 @@
+price=15800
+name=Nightsteel Helmet
+armor=26
+required_level=80
+description=^2Nightsteel Helmet^7
+description=With a high collar, for obvious reasons.
+description=^5Armor Power:^7 26
+description=
+description=^6Required Level:^7 80

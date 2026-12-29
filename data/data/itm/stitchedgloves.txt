@@ -1,0 +1,9 @@
+price=18900
+name=Stitched Gloves
+armor=10
+required_level=95
+description=^2Stitched Gloves^7
+description=Eleven fingers. Nobody knows why.
+description=^5Armor Power:^7 10
+description=
+description=^6Required Level:^7 95

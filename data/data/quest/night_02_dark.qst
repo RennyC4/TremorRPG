@@ -1,0 +1,21 @@
+id=night_02_dark
+name=After Dark
+
+description=Quazzon listened to all of it and nodded at the worst places. They come at night, he says, away from the roads and the fires, first the bats and then the ones who sent them. Fire hurts them, and so does morning. Don't follow one that waves. There's a scrap of red ribbon tied round his hammer, and when I looked at it he put his hand over it.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,night_bat,3,Kill 3 Blood Bats at night
+objective=kill,night_thrall,2,Kill 2 Thralls at night
+
+repeatable=0
+level=4
+requires=night_01_nell
+
+reward_exp=500
+reward_gold=150
+reward_item=Health Potion
+reward_item_count=1

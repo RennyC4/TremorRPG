@@ -1,0 +1,20 @@
+id=harrow_twelfth
+name=The Twelfth Child
+
+description=Everybody in Harrow knows the story of Ulf and the eleven children. Ionel wants to know who the twelfth one was. When he asks, the grown-ups look at each other and somebody has to see to the stove. The names are in the church register, on the knoll. He isn't allowed up there. I am.
+
+giver=Ionel
+turnin=Ionel
+
+zone=duskmarch
+
+objective=read,road_08_register,1,Read the church register
+
+repeatable=0
+level=71
+requires=night_13_harrow
+
+reward_exp=7500
+reward_gold=5000
+reward_item=
+reward_item_count=0

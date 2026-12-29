@@ -294,7 +294,7 @@ void(float amount) Cast_LightHeal =
 	// +0.1 per point on top, so the skill still matters.
 	amount = self.max_health * (0.15 + random() * 0.05);
 	amount = amount + Skill_DamageBonus(self.skill_defensivemagic);
-	amount = ceil(amount);
+	amount = ceil(amount * Vamp_HolyMul(self)); // holy light doesn't like the Nightborn (sv_vampire.qc)
 	self.health += amount;
 	if (self.health > self.max_health)
 		self.health = self.max_health;
@@ -324,7 +324,7 @@ void() Cast_LightsGrace =
 		if (vlen(pl.origin - self.origin) > LIGHTSGRACE_RANGE)
 			continue;
 		float amount = pl.max_health * (0.10 + random() * 0.05);
-		amount = ceil(amount + Skill_DamageBonus(self.skill_defensivemagic));
+		amount = ceil((amount + Skill_DamageBonus(self.skill_defensivemagic)) * Vamp_HolyMul(pl)); // (sv_vampire.qc)
 		pl.health += amount;
 		if (pl.health > pl.max_health)
 			pl.health = pl.max_health;

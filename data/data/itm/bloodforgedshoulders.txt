@@ -1,0 +1,9 @@
+price=24800
+name=Bloodforged Shoulders
+armor=30
+required_level=95
+description=^2Bloodforged Shoulders^7
+description=The wings on them were folded by hand.
+description=^5Armor Power:^7 30
+description=
+description=^6Required Level:^7 95

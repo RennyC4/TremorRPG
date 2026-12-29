@@ -1,0 +1,21 @@
+id=night_08_moor
+name=The Road Nobody Remembers
+
+description=There used to be a road to the gate. It's on no map, people were glad to forget it, and Quazzon has been looking for the turning for four hundred... for a long time. Hrodvar the Barrow King is older than maps. He took a toll on that road. Put him down and read what is cut into the stone above his head. And Erik says somebody lays fresh flowers up there, every week. It isn't Erik.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,moor_king,1,Defeat Hrodvar and read his stone
+objective=kill,moor_wight,6,Destroy 6 Barrow Wights
+
+repeatable=0
+level=45
+requires=night_07_sun
+
+reward_exp=13000
+reward_gold=7500
+reward_item=Titan Ore
+reward_item_count=3

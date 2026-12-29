@@ -1,0 +1,20 @@
+id=night_10_gate
+name=The Thorn Gate
+
+description=Now that he has all three he tells me. They weren't monsters. They were the ones who held the door shut, for four hundred years, without a night off. "I didn't say so before. You'd have asked me if there was another way." There isn't: the thorns are full of holes, and by the end of the winter they'll be down. He is going ahead, over the east coast where the maps stop. I'm to come to his Watch in Borgo Pass.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=visit,borgo pass,1,Take the road east to Borgo Pass
+
+repeatable=0
+level=60
+requires=night_09_forge
+
+reward_exp=9500
+reward_gold=5000
+reward_item=Health Potion
+reward_item_count=2

@@ -1,0 +1,9 @@
+price=10500
+name=Nightsteel Boots
+armor=16
+required_level=80
+description=^2Nightsteel Boots^7
+description=Quiet, for iron.
+description=^5Armor Power:^7 16
+description=
+description=^6Required Level:^7 80

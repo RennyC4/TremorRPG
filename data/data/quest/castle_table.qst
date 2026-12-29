@@ -1,0 +1,21 @@
+id=castle_table
+name=Dinner for Forty
+
+description=In the great hall there's a table laid for forty. One plate is clean, that's his: he doesn't eat, he likes the company. The other thirty-nine have regular guests, and they'll be down directly. Quazzon would like them to find the table taken.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,dusk_courtier,7,Kill 7 Vampire Courtiers
+objective=kill,dusk_vampire,6,Kill 6 Vampire Knights
+
+repeatable=0
+level=95
+requires=night_17_gate
+
+reward_exp=18500
+reward_gold=16000
+reward_item=Bloodforged Gloves
+reward_item_count=1

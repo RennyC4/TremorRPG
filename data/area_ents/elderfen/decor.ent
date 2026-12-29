@@ -3738,7 +3738,7 @@ angles "0 0 0"
 {
 "classname" "set_prop"
 "model" "bsps/rocks1.bsp"
-"origin" "24985 5866 -175"
+"origin" "24985 5866 -255"
 "angles" "0 0 0"
 }
 {
@@ -10353,13 +10353,6 @@ angles "0 77 0"
 {
 "classname" "misc_model"
 "model" "models/reeds.glb"
-"origin" "25463 5187 -10"
-"angles" "0 174 0"
-"scale" "1.03"
-}
-{
-"classname" "misc_model"
-"model" "models/reeds.glb"
 "origin" "5752 -23611 4"
 "angles" "0 318 0"
 "scale" "0.97"
@@ -11123,13 +11116,6 @@ angles "0 77 0"
 {
 "classname" "misc_model"
 "model" "models/fern.glb"
-"origin" "24997 8025 85"
-"angles" "0 326 0"
-"scale" "0.87"
-}
-{
-"classname" "misc_model"
-"model" "models/fern.glb"
 "origin" "17530 6159 265"
 "angles" "0 310 0"
 "scale" "0.85"
@@ -11564,7 +11550,7 @@ angles "0 77 0"
 {
 "classname" "misc_model"
 "model" "models/flowers2.glb"
-"origin" "20532 3093 218"
+"origin" "20532 3093 225"
 "angles" "0 56 0"
 "scale" "1.06"
 }
@@ -11756,13 +11742,6 @@ angles "0 77 0"
 "origin" "21379 8769 218"
 "angles" "0 84 0"
 "scale" "1.14"
-}
-{
-"classname" "misc_model"
-"model" "models/flowers2.glb"
-"origin" "20816 4250 394"
-"angles" "0 229 0"
-"scale" "1.08"
 }
 {
 "classname" "misc_model"
@@ -12306,7 +12285,7 @@ angles "0 77 0"
 {
 "classname" "misc_model"
 "model" "models/pine_small.glb"
-"origin" "24766 11819 591"
+"origin" "24766 11819 286"
 "angles" "0 173 0"
 "scale" "0.89"
 }
@@ -13100,13 +13079,6 @@ angles "0 77 0"
 "origin" "18834 16319 140"
 "angles" "0 173 0"
 "scale" "0.86"
-}
-{
-"classname" "misc_model"
-"model" "models/pine_small.glb"
-"origin" "25190 10323 60"
-"angles" "0 105 0"
-"scale" "1.37"
 }
 {
 "classname" "misc_model"

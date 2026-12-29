@@ -1,0 +1,20 @@
+id=night_03_daughter
+name=The Farmer's Daughter
+
+description=Nell walks the fields south of the mill after dark, barefoot. Quazzon knows that because he found her himself, on Sunday. "I had the hammer up. She asked me if I'd seen her shoes." He let her go home. Two more have died since. He can't do it, and he won't say why, and he asks me with his back turned.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,night_nell,1,Lay Nell Barley to rest
+
+repeatable=0
+level=6
+requires=night_02_dark
+
+reward_exp=900
+reward_gold=250
+reward_item=Red Thread
+reward_item_count=1

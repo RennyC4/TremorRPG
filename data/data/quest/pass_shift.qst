@@ -1,0 +1,22 @@
+id=pass_shift
+name=The Late Shift
+
+description=A gate that is open is open on both sides. Whatever goes out through the pass tonight will be standing in somebody's kitchen tomorrow. Quazzon pays for every shift. "Night shift," he says, and waits. Nobody laughs, it's always night.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,dusk_thrall,8,Kill 8 Thralls
+objective=kill,dusk_bat,6,Kill 6 Blood Bats
+
+repeatable=1
+cooldown=3600
+level=61
+requires=night_10_gate
+
+reward_exp=5500
+reward_gold=3000
+reward_item=
+reward_item_count=0

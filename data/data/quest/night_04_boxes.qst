@@ -1,0 +1,21 @@
+id=night_04_boxes
+name=Boxes of Earth
+
+description=Somebody is sending luggage. Long boxes, always twelve at a time, full of graveyard earth, and they end up in the Elderfen Mines because nobody asks questions there. Those goblins aren't digging. They are running an inn. The Goblin Chief keeps the register and is paid in old silver. Close it, and bring me a coin.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen mines
+
+objective=kill,goblin_chief,1,Close the house: the Goblin Chief
+objective=kill,goblin,8,Put 8 goblins out
+
+repeatable=0
+level=14
+requires=night_03_daughter
+
+reward_exp=2800
+reward_gold=700
+reward_item=Iron Shoulders
+reward_item_count=1

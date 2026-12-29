@@ -26,10 +26,12 @@ for i, t in quests.items():
     ob = re.findall(r'^objective=(.*)$', t, re.M)
     R.append(('quest ' + i, 19 + len(i) + len(key(t, 'name')) + len(key(t, 'reward_item')) + sum(len(o.split(',', 3)[-1]) + 7 for o in ob)))
     R.append(('description of ' + i, 5 + len(i) + len(key(t, 'description'))))
-who = {}
-for i, t in quests.items():
-    for n in {key(t, 'giver'), key(t, 'turnin')}: who.setdefault(n, []).append(len(i) + len(key(t, 'name')) + 6)      # on offer or ready, never both
-R += [('quest list of ' + n, 6 + len(n) + sum(q)) for n, q in who.items() if n]
+kids = {}                                                                          # on offer or ready, never both; and never a quest together with the one it requires, unless that one is repeatable
+for i, t in quests.items(): kids.setdefault(key(t, 'requires'), []).append(i)
+def most(i, n):
+    t = quests[i]; own = len(i) + len(key(t, 'name')) + 6 if n in (key(t, 'giver'), key(t, 'turnin')) else 0; below = sum(most(k, n) for k in kids.get(i, []))
+    return own + below if key(t, 'repeatable') == '1' else max(own, below)
+R += [('quest list of ' + n, 6 + len(n) + sum(most(i, n) for i in kids.get('', []))) for n in {key(t, k) for t in quests.values() for k in ('giver', 'turnin')} if n]
 R.sort(key=lambda r: -r[1]); bad = [r for r in R if r[1] > 1010]
 for n, b in R[:12]: print(f'{b:6}  {n}')
 print('all fine' if not bad else f'TOO LONG: {len(bad)}'); sys.exit(bool(bad))

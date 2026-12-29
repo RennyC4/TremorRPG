@@ -1,0 +1,22 @@
+id=night_16_cliff
+name=Three Broken Bridges
+
+description=The road to the castle goes once round the whole mountain. The Count had it built that way so that his guests would have time to think. Three of the bridges are down, the statues move when you don't look, and the armor on the posts has nobody in it. Quazzon knows every bend of it by heart. I asked him from when. He said to mind the ice.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=visit,the winding cliff,1,Find the road up the cliff
+objective=kill,dusk_gargoyle,8,Break 8 Gargoyles
+objective=kill,dusk_armor,6,Break 6 Living Armors
+
+repeatable=0
+level=88
+requires=night_15_karel
+
+reward_exp=16500
+reward_gold=11000
+reward_item=Nightsteel Greaves
+reward_item_count=1

@@ -1,0 +1,9 @@
+price=16600
+name=Cape of the Count
+armor=23
+required_level=98
+description=^2Cape of the Count^7
+description=Black outside, red inside. It hangs still in any wind.
+description=^5Armor Power:^7 23
+description=
+description=^6Required Level:^7 98

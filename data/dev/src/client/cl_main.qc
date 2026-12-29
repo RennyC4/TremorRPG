@@ -262,6 +262,52 @@ void() CSQC_Precache =
 	precache_model("models/sword1.glb");
 	precache_model("models/dagger0.glb");
 	Whip_Precache();
+	// the Duskmarch (dev/tools/tiers/make_dusk_gear.py)
+	precache_model("models/sword_nightsteel.glb");
+	precache_model("models/sword_bloodforged.glb");
+	precache_model("models/dagger_nightsteel.glb");
+	precache_model("models/dagger_bloodforged.glb");
+	precache_model("models/shield_nightsteel.glb");
+	precache_model("models/shield_bloodforged.glb");
+	precache_model("models/bow_nightsteel.glb");
+	precache_model("models/bow_bloodforged.glb");
+	precache_model("models/maul_nightsteel.glb");
+	precache_model("models/maul_bloodforged.glb");
+	precache_model("models/sword_minutehand.glb");
+	precache_model("models/dagger_mircalla.glb");
+	precache_model("models/shield_stakewall.glb");
+	precache_model("models/maul_gatekeeper.glb");
+	precache_model("models/maul_firebeard.glb");
+	precache_model("models/cape_huntsman.glb");
+	precache_model("models/cape_count.glb");
+	precache_model("models/helmet_ilona.glb");
+	precache_model("models/helmet_ilona_f.glb");
+	precache_model("models/gloves_stitched.glb");
+	precache_model("models/gloves_stitched_f.glb");
+	precache_model("models/armor_nightsteel.glb");
+	precache_model("models/armor_nightsteel_f.glb");
+	precache_model("models/armor_bloodforged.glb");
+	precache_model("models/armor_bloodforged_f.glb");
+	precache_model("models/greaves_nightsteel.glb");
+	precache_model("models/greaves_nightsteel_f.glb");
+	precache_model("models/greaves_bloodforged.glb");
+	precache_model("models/greaves_bloodforged_f.glb");
+	precache_model("models/boots_nightsteel.glb");
+	precache_model("models/boots_nightsteel_f.glb");
+	precache_model("models/boots_bloodforged.glb");
+	precache_model("models/boots_bloodforged_f.glb");
+	precache_model("models/shoulders_nightsteel.glb");
+	precache_model("models/shoulders_nightsteel_f.glb");
+	precache_model("models/shoulders_bloodforged.glb");
+	precache_model("models/shoulders_bloodforged_f.glb");
+	precache_model("models/gloves_nightsteel.glb");
+	precache_model("models/gloves_nightsteel_f.glb");
+	precache_model("models/gloves_bloodforged.glb");
+	precache_model("models/gloves_bloodforged_f.glb");
+	precache_model("models/helmet_nightsteel.glb");
+	precache_model("models/helmet_nightsteel_f.glb");
+	precache_model("models/helmet_bloodforged.glb");
+	precache_model("models/helmet_bloodforged_f.glb");
 	precache_model("models/maul0.glb");
 	precache_model("models/maul_iron.glb");
 	precache_model("models/maul_steel.glb");
@@ -602,8 +648,10 @@ noref void() CSQC_WorldLoaded =
 	Wind_Init(); // tree leaf wind cvar (cl_wind.qc)
 	Grass_Init(); // grass on the grass-painted terrain (cl_grass.qc)
 	Rocks_Init(); // stones and gravel on sandy / barren terrain (cl_rocks.qc)
+	Dusk_Init(); // the Duskmarch: night, mist, sounds (cl_dusk.qc)
 	Storm_Init(); // thunderstorm level, lightning bolts and thunder (cl_storm.qc)
 	DayNight_Init(); // smooth day / night from the server's clock (cl_daynight.qc)
+	Vamp_Init(); // Blood Fever, Nightborn (cl_vampire.qc)
 	SkyOrb_Init(); // sun and moon in the sky, following the clock (cl_sky.qc)
 	Birds_Init(); // birds in the overworld sky, client only (cl_birds.qc)
 	Townfolk_Reset(); // drop stale local town folk/ravens/dogs (cl_townfolk.qc)
@@ -849,11 +897,12 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 			}
 		}
 	}
-	else
+	else if (!Dracula_WatchCam()) // the dead of the last fight look on (cl_dracula.qc)
 		Camera_DeathCam();
 
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
 	Storm_Update(); // storm level, lightning flashes and thunder (cl_storm.qc)
+	Dusk_Update(); // the Duskmarch: how dark it is here (cl_dusk.qc)
 	DayNight_Update(); // time of day: light, fog, sky, entity light, from the server clock (cl_daynight.qc)
 	SkyOrb_Update(); // sun and moon: positions from the hour, quads in the sky, needs the final camera (cl_sky.qc)
 	Storm_DrawBolts(); // lightning bolts, needs the final camera position (cl_storm.qc)
@@ -864,6 +913,8 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	GroundLight_End(); // lamp light for the grass and stones, after every light was added (cl_customdefs.qc)
 	Grass_Draw(getproperty(VF_ORIGIN)); // grass tufts around the camera (cl_grass.qc)
 	Rocks_Draw(getproperty(VF_ORIGIN)); // stones and gravel around the camera (cl_rocks.qc)
+	Dusk_Draw(getproperty(VF_ORIGIN)); // ground mist of the Duskmarch (cl_dusk.qc)
+	Dusk_Sounds();
 	Birds_Draw(getproperty(VF_ORIGIN)); // birds flying over the overworld, client only (cl_birds.qc)
 	Smoke_Update(getproperty(VF_ORIGIN)); // chimney smoke in the towns (cl_smoke.qc)
 	Townfolk_Update(); // ambient CSQC-local townspeople near Elderfen town (cl_townfolk.qc)
@@ -872,16 +923,19 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Whip_Draw(); // (cl_whip.qc)
 	Maul_Update(); // (cl_maul.qc)
 	Giant_RingsDraw(); // (cl_giants.qc)
+	Dracula_World(); // the throne room (cl_dracula.qc)
 	renderscene(); // does what you think it does
 	if (minimap_listener)
 		Minimap_RestoreListener(); // the tremor_minimap rendered first this frame and took the sound listener (cl_hud.qc)
 	SkyOrb_DrawRays(width, height); // the sun's god rays over the finished 3D view, before any HUD (cl_sky.qc)
 	Underwater_Draw(width, height); // MGS2-style underwater screen effect (cl_water.qc)
+	Vamp_DrawSight(width, height); // night sight, fever, daylight on the Nightborn (cl_vampire.qc)
 	Social_HoverUpdate(getstatf(STAT_MENU)); // player under the mouse cursor, lit up next frame (cl_social.qc)
 	Voice_Update(); // voice chat on/off enforcement + who is transmitting (cl_voice.qc), before the HUD draws
 
 	CSQC_DrawMonsterPlaques();
 	Giant_Bar(); // (cl_giants.qc)
+	Dracula_Hud(); // (cl_dracula.qc)
 	CSQC_DrawNPCMarkers(); // "!" / "?" over quest NPCs
 	Townfolk_Emotes(); // rare ambient town folk lines (cl_townfolk.qc)
 	TF_PetEmotes(); // "<3" over a petted cat/dog (cl_townfolk.qc)
@@ -1125,6 +1179,14 @@ float(float evtype, float scanx, float chary, float devid) CSQC_InputEvent =
 	// Typing in the chat input box (cl_chat.qc): keys type instead of running their binds.
 	// Before the developer check, so the box can be closed in developer mode too.
 	if (ChatInput_InputEvent(evtype, scanx, chary))
+	{
+		last_input_time = time;
+		player_idle = FALSE;
+		return TRUE;
+	}
+
+	// A note is open (cl_castle.qc): use / escape put it back, the wheel scrolls
+	if (Note_InputEvent(evtype, scanx))
 	{
 		last_input_time = time;
 		player_idle = FALSE;
@@ -1447,6 +1509,8 @@ void() CSQC_Parse_Event =
 {
 	int i;
 	float event = readbyte();
+	if (event == CSQC_DUSKNOTE)
+		Note_Parse(); // cl_castle.qc
 	if (event == CSQC_FOODBUFF)
 	{
 		// read into locals: the order function arguments are evaluated in isn't guaranteed
@@ -1457,6 +1521,8 @@ void() CSQC_Parse_Event =
 
 	if (event == CSQC_AURAS)
 		Auras_Read();
+	if (event == CSQC_VAMPIRE)
+		Vamp_Read(); // Blood Fever, Nightborn (cl_vampire.qc)
 
 	// inventory update: full list (mode 0) or only the changed slots (mode 1, sv_inventory.qc).
 	// The delta arrives on the reliable channel, in order, so the local list stays in sync.
@@ -2178,7 +2244,8 @@ void(float flIsNew) CSQC_Ent_Update =
             self.haircolor = readbyte();
             self.eyecolor = readbyte();
             self.hairstyle = readbyte();
-            self.afk = readbyte();
+            self.vamp_look = readbyte(); // bit 0 afk, the others VL_* (sh_vampire.qc)
+            self.afk = self.vamp_look & VL_AFK;
         }
 
         // Keep the prediction bounding box in sync with the server's crouch state,
@@ -2450,6 +2517,11 @@ void(float flIsNew) CSQC_Ent_Update =
 		self.idealangles_y = readcoord();
 		self.idealangles_z = readcoord();
 		self.part_vfx = readbyte();
+		if (self.part_vfx >= 128) // some players don't see this one ("show" / "hide", sv_npc.qc): nobody bumps into him
+		{
+			self.part_vfx -= 128;
+			self.solid = SOLID_NOT;
+		}
 
 		setorigin(self, self.origin);
 	}
@@ -2693,6 +2765,10 @@ void(float flIsNew) CSQC_Ent_Update =
 		Giant_Parse(flIsNew); // cl_giants.qc
 	if (flEntType == ENT_GIANTSHOT)
 		GiantShot_Parse(flIsNew);
+	if (flEntType == ENT_DRACULA)
+		Dracula_Parse(flIsNew); // cl_dracula.qc
+	if (flEntType == ENT_DRACPOOL)
+		DracPool_Parse(flIsNew);
 
 	if (flEntType == ENT_CHEST)
 	{
@@ -2848,6 +2924,10 @@ void(float flIsNew) CSQC_Ent_Update =
 	if (flEntType == ENT_MOVER)
 		Mover_Read(flIsNew);
 
+	// Castle Dracula: wheels, notes, storm (cl_castle.qc)
+	if (flEntType == ENT_DUSK)
+		Dusk_Read(flIsNew);
+
 	//
 	// Fishing bobber: must match Bobber_SendEntity (sv_job_fishing.qc)
 	//
@@ -2884,5 +2964,6 @@ noref void CSQC_Shutdown() =
 {
 	ee_world_loaded(); // CSAddon ents: no queued live ops survive shutdown (editor_ents.qc)
 	Gamepad_Shutdown(); // rumble off (cl_gamepad.qc)
+	Dracula_Shutdown(); // the light of the rooms back to normal (cl_dracula.qc)
 	Chat_TransferSave(); // cl_chat.qc
 };

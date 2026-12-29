@@ -184,6 +184,22 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 		tier = "_hillbreaker";
 	if (substring(itemname, 0, 9) == "Starfall ")
 		tier = "_starfall";
+	if (substring(itemname, 0, 11) == "Nightsteel ") // the Duskmarch, level 80 and 95, and its single pieces (dev/tools/tiers/make_dusk_gear.py)
+		tier = "_nightsteel";
+	if (substring(itemname, 0, 12) == "Bloodforged ")
+		tier = "_bloodforged";
+	if (itemname == "Bloodline Whip")
+		tier = "_bloodline";
+	if (itemname == "Gatekeeper Maul")
+		tier = "_gatekeeper";
+	if (itemname == "Firebeard Maul")
+		tier = "_firebeard";
+	if (itemname == "Minute Hand")
+		tier = "_minutehand";
+	if (itemname == "Mircalla Dagger")
+		tier = "_mircalla";
+	if (itemname == "Stakewall Shield")
+		tier = "_stakewall";
 	if (tier == "")
 		return basemodel;
 	return strcat("models/", kind, tier, ".glb");
@@ -205,6 +221,12 @@ string(string itemname, string piece, string sfx) Gear_TierModel =
 		tier = "_titan";
 	if (substring(itemname, 0, 7) == "Aether ") // Aetherion, level 60
 		tier = "_aether";
+	if (substring(itemname, 0, 11) == "Nightsteel ") // the Duskmarch
+		tier = "_nightsteel";
+	if (substring(itemname, 0, 12) == "Bloodforged ") // Castle Dracula
+		tier = "_bloodforged";
+	if (itemname == "Stitched Gloves")
+		tier = "_stitched";
 	if (tier == "")
 		tier = "0";
 	return strcat("models/", piece, tier, sfx, ".glb");
@@ -215,7 +237,7 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Titan Armor" || armorname == "Aether Armor")
+	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Titan Armor" || armorname == "Aether Armor" || armorname == "Nightsteel Armor" || armorname == "Bloodforged Armor")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(armorname, "armor", "");
@@ -231,7 +253,7 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Titan Greaves" || greavesname == "Aether Greaves")
+	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Titan Greaves" || greavesname == "Aether Greaves" || greavesname == "Nightsteel Greaves" || greavesname == "Bloodforged Greaves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(greavesname, "greaves", "");
@@ -247,7 +269,7 @@ string(string bootsname, float bodymodel) Boots_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Titan Boots" || bootsname == "Aether Boots")
+	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Titan Boots" || bootsname == "Aether Boots" || bootsname == "Nightsteel Boots" || bootsname == "Bloodforged Boots")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(bootsname, "boots", "");
@@ -263,7 +285,7 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Titan Shoulders" || shouldersname == "Aether Shoulders")
+	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Titan Shoulders" || shouldersname == "Aether Shoulders" || shouldersname == "Nightsteel Shoulders" || shouldersname == "Bloodforged Shoulders")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(shouldersname, "shoulders", "");
@@ -279,7 +301,7 @@ string(string glovesname, float bodymodel) Gloves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Titan Gloves" || glovesname == "Aether Gloves")
+	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Titan Gloves" || glovesname == "Aether Gloves" || glovesname == "Nightsteel Gloves" || glovesname == "Bloodforged Gloves" || glovesname == "Stitched Gloves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(glovesname, "gloves", "");
@@ -316,6 +338,10 @@ string(string capename) Cape_Model =
 		return "models/cape_raven.glb";
 	if (capename == "Titanforged Cape")
 		return "models/cape_titan.glb";
+	if (capename == "Huntsman Cape")
+		return "models/cape_huntsman.glb";
+	if (capename == "Cape of the Count")
+		return "models/cape_count.glb";
 	if (capename == "Cinderwing Cape")
 		return "models/cape_cinderwing.glb";
 	return "";
@@ -350,6 +376,8 @@ string(float i, float female, string helmet) Appearance_HairModel; // enums.qc
 string(float bodymodel, float style, string helmet) Hair_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
+	if (helmet == "Lexxi Crown") // an open crown: the hair stays
+		helmet = "";
 
 	if (body == "models/player_m.glb")
 		return Appearance_HairModel(style, FALSE, helmet);
@@ -708,6 +736,9 @@ void() GroundLight_End =
 .float afk; // away from keyboard (ESF_SOCIAL): <AFK> on the name tag (cl_hud.qc)
 
 // The three giants that roam the world (cl_giants.qc): "monster" entities with .giant set
+// (Count Dracula too: cl_dracula.qc)
+float() Dracula_Music;    // MUSIC_DRACULA + 1 .. 3 in his room, -1 silence, 0 nothing to say (cl_music.qc)
+float() Dracula_Watching; // 0 .. 1: dead, and looking on (cl_hud.qc)
 .float giant;
 .float g_kind; // GIANT_* (sh_giants.qc)
 

@@ -1,0 +1,9 @@
+4
+Garlic Tonic
+150
+Health Potion
+60
+Mana Potion
+80
+Anti-Venom
+25

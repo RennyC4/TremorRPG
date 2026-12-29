@@ -42,7 +42,7 @@
 //                string keys (normalized inner key text: "key" "value"
 //                lines, keys lowercased, comments stripped)
 //   files_csv is the file_id -> name map in order, e.g.
-//   "structs.ent,trees.ent,monsters.ent,mining.ent,fish.ent,decor.ent,bonfires.ent"
+//   "structs.ent,trees.ent,monsters.ent,mining.ent,fish.ent,decor.ent,bonfires.ent,dusk.ent"
 //
 // Rev guard: every mutation must carry the rev from the last CSQC_AREA
 // list the client saw; area_rev increments on every successful mutation
@@ -60,7 +60,7 @@
 //
 // Flood limit is separate from Place* (.area_next, 0.15s).
 
-#define AREA_FILES 7
+#define AREA_FILES 8
 #define AREA_MAX 16384 // seed .ent files total ~8k ents (trees alone 6172); cap must cover all or editor registration silently drops the rest
 #define AREA_CHUNK 16
 // FTE reliable/backbuf messages are capped at ~1024-1200 bytes including

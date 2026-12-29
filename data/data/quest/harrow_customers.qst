@@ -1,0 +1,20 @@
+id=harrow_customers
+name=Old Customers
+
+description=Some of what howls round the house used to pay its bill here. Magda still knows who took his beer warm. She doesn't cry about it, she crosses them off on the slate behind the bar, and there are eight names on it that she'd like to cross off this winter. "They'd want it. The Miller asked me to, when he still could."
+
+giver=Magda
+turnin=Magda
+
+zone=duskmarch
+
+objective=kill,dusk_werewolf,8,Kill 8 Werewolves
+
+repeatable=0
+level=71
+requires=night_13_harrow
+
+reward_exp=13000
+reward_gold=9000
+reward_item=Aether Boots
+reward_item_count=1

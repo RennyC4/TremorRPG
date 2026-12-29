@@ -1,0 +1,20 @@
+id=night_07_sun
+name=Seal of the Sun
+
+description=I told him about the pale lady with the red ribbon. He looked into the fire for a while, and then he talked about the Sun King. Azhar was the first who marched against the Count behind that gate, and lost his whole army. Then he came back, old and alone, and put the only thing he had left into a seal: his sun. He sits in the dark with it. Take it from him gently, if he lets you. He won't.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,tomb_king,1,Take the seal from Azhar the Sunless
+
+repeatable=0
+level=39
+requires=night_06_lady
+
+reward_exp=12500
+reward_gold=6800
+reward_item=Sunstone Shoulders
+reward_item_count=1

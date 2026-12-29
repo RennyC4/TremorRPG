@@ -1,0 +1,20 @@
+id=night_14_vesna
+name=The Woman at the Mere
+
+description=Doctor Weir has a remedy for the fever and a theory about everything else, and the theory lives on the Red Mere. Old Vesna knows how all this began, because she was asked to begin it. She isn't wicked, says Quazzon. She's the kind that says yes. But something stands by the water that looks like her and throws people in. Get past it, and then go to the hut and ask her.
+
+giver=Quazzon
+turnin=Vesna
+
+zone=duskmarch
+
+objective=kill,boss_vesna,1,Get past the thing on the shore
+
+repeatable=0
+level=77
+requires=night_13_harrow
+
+reward_exp=25000
+reward_gold=15000
+reward_item=Mere Glass
+reward_item_count=1

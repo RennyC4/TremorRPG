@@ -66,6 +66,9 @@ void() Whip_Precache =
 	precache_model("models/whip_drowned.glb");
 	precache_model("models/whip_sunless.glb");
 	precache_model("models/whip_titan.glb");
+	precache_model("models/whip_nightsteel.glb");
+	precache_model("models/whip_bloodforged.glb");
+	precache_model("models/whip_bloodline.glb");
 	precache_model("models/whiph0.glb");
 	precache_model("models/whiph_iron.glb");
 	precache_model("models/whiph_steel.glb");
@@ -74,6 +77,9 @@ void() Whip_Precache =
 	precache_model("models/whiph_drowned.glb");
 	precache_model("models/whiph_sunless.glb");
 	precache_model("models/whiph_titan.glb");
+	precache_model("models/whiph_nightsteel.glb");
+	precache_model("models/whiph_bloodforged.glb");
+	precache_model("models/whiph_bloodline.glb");
 };
 
 // dark edges, light middle: a flat strip that reads as a round cord

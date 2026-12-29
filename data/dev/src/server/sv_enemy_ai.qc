@@ -106,6 +106,29 @@ string(entity e) Monster_VoiceSet =
 	if (id == "spine_golem" || id == "forge_titan") return "warden_";
 	if (id == "forge_thrall") return "zombie_";
 	if (id == "forge_smith") return "marauder_";
+	// the Duskmarch and Castle Dracula, level 60 to 100 (2026-12-28, dev/tools/audio/dusk_sounds.py)
+	if (id == "dusk_thrall") return "thrall_";
+	if (id == "dusk_ghoul") return "ghoul_";
+	if (id == "dusk_wraith") return "wraith_";
+	if (id == "dusk_bat") return "duskbat_";
+	if (id == "dusk_wolf") return "wolf_";
+	if (id == "dusk_werewolf") return "werewolf_";
+	if (id == "dusk_drowned") return "drowned_zombie_";
+	if (id == "dusk_bone") return "boneknight_";
+	if (id == "dusk_armor") return "livingarmor_";
+	if (id == "dusk_gargoyle") return "gargoyle_";
+	if (id == "dusk_vampire") return "vampire_";
+	if (id == "dusk_courtier") return "vampiress_";
+	if (id == "boss_ulfgrim") return "ulfgrim_";
+	if (id == "boss_vesna") return "vesna_";
+	if (id == "boss_karel") return "karel_";
+	if (id == "boss_gatekeeper") return "gatekeeper_";
+	if (id == "boss_archivist") return "archivist_";
+	if (id == "boss_flesh") return "unfinished_";
+	if (id == "boss_reaper") return "reaper_";
+	if (id == "boss_ilona") return "bride1_";
+	if (id == "boss_mircalla") return "bride2_";
+	if (id == "boss_verena") return "bride3_";
 	return "__none__";
 };
 
@@ -913,11 +936,14 @@ void(entity leaving) Dungeon_ResetIfEmpty =
 		}
 	}
 
+	Dracula_Reset(); // the raid has gone: he sits down again
 	oldself = self;
 	for (m = world; (m = find(m, classname, "monster")); )
 	{
 		if (m.health <= 0)
 			continue; // dead stay dead, respawn timer untouched
+		if (m.giant)
+			continue; // Dracula: has just been put back
 		if (m.summoned != "")
 		{
 			self = m;
@@ -1612,7 +1638,7 @@ void() monster_ai_update_state =
 					sight_mult = 0;
 			}
 
-			float effective_sight = self.sight_range * sight_mult;
+			float effective_sight = self.sight_range * sight_mult * Vamp_SightMul(targ); // the Nightborn are quiet at night (sv_vampire.qc)
 
 			// findradius() already filtered by max sight_range, but higher level
 			// players have a smaller effective detection radius.

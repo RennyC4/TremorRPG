@@ -1,0 +1,21 @@
+id=night_13_harrow
+name=A Light in a Window
+
+description=Behind the wood is Harrow. It was on the wrong side when the gate was shut, and it hasn't had a morning since. They still keep an inn there, with a candle in the window, and they don't like strangers. "Say you're hungry," says Quazzon. "Don't say who sent you." He is coming as far as the signpost. Not one step further, and he won't talk about it.
+
+giver=Quazzon
+turnin=Magda
+
+zone=duskmarch
+
+objective=visit,harrow,1,Follow the road to Harrow
+objective=talk,magda,1,Tell Magda you are hungry
+
+repeatable=0
+level=70
+requires=night_12_howl
+
+reward_exp=9000
+reward_gold=5000
+reward_item=
+reward_item_count=0

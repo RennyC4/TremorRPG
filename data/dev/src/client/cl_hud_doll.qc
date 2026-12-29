@@ -151,14 +151,14 @@ void() Doll_ObjectDraw =
 			setmodel(doll.weapon_vfx, "models/sword0.glb");
 			matched = TRUE;
 		}
-		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Titan Sword" || doll_weapon == "Aether Sword" || doll_weapon == "Cinderfang Sword")
+		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Titan Sword" || doll_weapon == "Aether Sword" || doll_weapon == "Nightsteel Sword" || doll_weapon == "Bloodforged Sword" || doll_weapon == "Minute Hand" || doll_weapon == "Cinderfang Sword")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "sword", "models/sword1.glb"));
 			matched = TRUE;
 		}
 
 		// Daggers
-		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger" || doll_weapon == "Drowned Dagger" || doll_weapon == "Sunless Dagger" || doll_weapon == "Titan Dagger" || doll_weapon == "Aether Dagger")
+		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger" || doll_weapon == "Drowned Dagger" || doll_weapon == "Sunless Dagger" || doll_weapon == "Titan Dagger" || doll_weapon == "Aether Dagger" || doll_weapon == "Nightsteel Dagger" || doll_weapon == "Bloodforged Dagger" || doll_weapon == "Mircalla Dagger")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "dagger", "models/dagger0.glb"));
 			matched = TRUE;
@@ -242,14 +242,14 @@ void() Doll_ObjectDraw =
 			setmodel(doll.offhand_vfx, "models/shield0.glb");
 			matched = TRUE;
 		}
-		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield" || doll_offhand == "Drowned Shield" || doll_offhand == "Sunless Shield" || doll_offhand == "Titan Shield" || doll_offhand == "Aether Shield")
+		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield" || doll_offhand == "Drowned Shield" || doll_offhand == "Sunless Shield" || doll_offhand == "Titan Shield" || doll_offhand == "Aether Shield" || doll_offhand == "Nightsteel Shield" || doll_offhand == "Bloodforged Shield" || doll_offhand == "Stakewall Shield")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "shield", "models/shield1.glb"));
 			matched = TRUE;
 		}
 
 		// Bows
-		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow" || doll_offhand == "Starfall Bow")
+		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow" || doll_offhand == "Nightsteel Bow" || doll_offhand == "Bloodforged Bow" || doll_offhand == "Starfall Bow")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "bow", "models/bow0.glb"));
 			matched = TRUE;
@@ -741,7 +741,7 @@ void(vector pos, float turn_rate) Draw_3DPDoll =
 	{
 		doll_skin = localplayer.skintone;
 		doll_hair = localplayer.haircolor;
-		doll_eyes = localplayer.eyecolor;
+		doll_eyes = localplayer.eyecolor + Vamp_EyeFlag(localplayer); // (cl_vampire.qc)
 		doll_style = localplayer.hairstyle;
 	}
 	else

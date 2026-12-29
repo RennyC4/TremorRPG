@@ -635,9 +635,19 @@ void() Giant_ForgetFight =
 	self.SendFlags |= GF_HEALTH;
 };
 
-vector(entity g, vector p) Giant_Near = { return Giant_Nearest(g.g_kind, g.origin, g.angles_y, p); };
+vector(entity g, vector p) Giant_Near =
+{
+	if (g.dracula)
+		return Dracula_Near(g, p); // sv_dracula.qc
+	return Giant_Nearest(g.g_kind, g.origin, g.angles_y, p);
+};
 // A blow that brings it down does more while it is down
-float(entity g) Giant_Soft = { return (g.g_act == GA_STUN) ? GIANT_DOWN_MUL : 1; };
+float(entity g) Giant_Soft =
+{
+	if (g.dracula)
+		return Dracula_Soft(g);
+	return (g.g_act == GA_STUN) ? GIANT_DOWN_MUL : 1;
+};
 
 string(float kind) Giant_Voicename = { return (kind == GIANT_OGRE) ? "giants/ogre_" : (kind == GIANT_DRAGON) ? "giants/dragon_" : "giants/spirit_"; };
 void(entity e, string what, float attn) Giant_Voice = { sound(e, CHAN_VOICE, strcat(Giant_Voicename(e.g_kind), what, ".wav"), 1, attn); };
@@ -681,6 +691,12 @@ void(entity g, entity by, float dmg) Giant_Struck =
 {
 	entity oself = self;
 	float i, n, more;
+
+	if (g.dracula)
+	{
+		Dracula_Struck(g, by, dmg);
+		return;
+	}
 
 	self = g;
 	if (by.classname == "player")
@@ -1447,6 +1463,11 @@ void() Giant_DeadThink =
 void(entity g) Giant_CountChests =
 {
 	float i, all = 0, n = 0;
+	if (g.dracula)
+	{
+		Dracula_Rewards(g);
+		return;
+	}
 	for (i = 0; i < 8; i++)
 		all += g.attacker_damage[i] + g.overflow_damage[i];
 	for (i = 0; i < 8; i++)
@@ -1595,6 +1616,9 @@ entity(vector a, vector b, float pad) Giant_Trace =
 	float k, i, n;
 	vector p, q;
 	entity g;
+	g = Dracula_Trace(a, b, pad);
+	if (g)
+		return g;
 	for (k = 0; k < GIANTS; k++)
 	{
 		g = giant_ent[k];

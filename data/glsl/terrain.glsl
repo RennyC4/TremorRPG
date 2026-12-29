@@ -48,7 +48,7 @@ uniform vec3 e_eyepos;
 	// must match HEIGHT_BASE in dev/tools/grass/grass_bake.py
 	float hgt(vec2 c)
 	{
-		vec3 t = floor(HTEX((c + 0.5) / 1024.0).rgb * 255.0 + 0.5);
+		vec3 t = floor(HTEX((c + 0.5) / vec2(1536.0, 1024.0)).rgb * 255.0 + 0.5);
 		return (t.r * 256.0 + t.g) * 0.125 - 2048.0;
 	}
 #endif

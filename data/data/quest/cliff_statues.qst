@@ -1,0 +1,20 @@
+id=cliff_statues
+name=Closer Than Yesterday
+
+description=You can see the cliff road from Ionel's window. He has drawn the statues on it every evening for a year, and he shows me the drawings in a row, quickly, with his thumb. In the first ones they look out over the valley. In the last ones they look at the window.
+
+giver=Ionel
+turnin=Ionel
+
+zone=duskmarch
+
+objective=kill,dusk_gargoyle,10,Break 10 Gargoyles
+
+repeatable=0
+level=85
+requires=night_15_karel
+
+reward_exp=15500
+reward_gold=13500
+reward_item=Nightsteel Bow
+reward_item_count=1

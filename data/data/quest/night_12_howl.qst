@@ -1,0 +1,20 @@
+id=night_12_howl
+name=The Old Howl
+
+description=Ulf was the huntsman of Harrow. On the first night twelve children were in that wood. He went in and brought eleven home, two at a time, and then he went back for the last one. He's still looking, mostly on four legs, and he counts. That's what the howling is. Take friends, and be quick about it. Quazzon used to drink with him.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_ulfgrim,1,Put Ulfgrim, the Old Howl, to rest
+
+repeatable=0
+level=69
+requires=night_11_wood
+
+reward_exp=20000
+reward_gold=12000
+reward_item=Huntsman Tally
+reward_item_count=1

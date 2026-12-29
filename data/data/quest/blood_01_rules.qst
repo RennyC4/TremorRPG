@@ -1,0 +1,20 @@
+id=blood_01_rules
+name=Three Rules
+
+description=She sits where the light doesn't reach, and she isn't surprised to see me. "You'll want to know how one does it. There are three rules. Never where you live. Never a child. And always say thank you." The old ones out here have forgotten the rules and their own names. She'd be glad if there were fewer of them. She says please.
+
+giver=Pale Lady
+turnin=Pale Lady
+
+zone=elderfen
+
+objective=kill,night_elder,5,Kill 5 who keep no rules
+
+repeatable=0
+level=20
+vampire=1
+
+reward_exp=2850
+reward_gold=800
+reward_item=Vial of Blood
+reward_item_count=2

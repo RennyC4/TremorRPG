@@ -1,0 +1,6 @@
+price=40
+description=^5Holy Water^7
+description=
+description=Wet a blade with it and see who flinches.
+description=Keep it away from your lips if sunlight has
+description=started to bother you

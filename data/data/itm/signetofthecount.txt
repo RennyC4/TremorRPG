@@ -1,0 +1,11 @@
+price=15400
+name=Signet of the Count
+armor=0
+required_level=98
+description=^2Signet of the Count^7
+description=He always kept his word. That was the worst of it.
+description=
+description=^5+12% Melee Damage^7
+description=^5+30% Health Regeneration^7
+description=
+description=^6Required Level:^7 98

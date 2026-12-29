@@ -1,0 +1,20 @@
+id=night_05_drowned
+name=Seal of the Drowned
+
+description=The coin is four hundred years old, and Quazzon knows the face on it. "There's a gate, in the east, where the maps stop. It has three seals. Somebody ought to look after them." The first was made of running water, and Abbot Morvane keeps it, down in the Drowned Crypt. He won't give it to you. He has forgotten that he can.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,crypt_abbot,1,Take the seal from Abbot Morvane
+
+repeatable=0
+level=26
+requires=night_04_boxes
+
+reward_exp=7000
+reward_gold=3200
+reward_item=Mithril Boots
+reward_item_count=1

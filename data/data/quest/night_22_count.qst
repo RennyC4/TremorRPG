@@ -1,0 +1,20 @@
+id=night_22_count
+name=The Long Night
+
+description=The two ribbons are one piece, cut in half. "Verena," he says. "My girl. The Count wanted the baby, to bring him up, and she went instead. I broke the gate to fetch her. She came down the steps and told me to go home. I had the hammer in this hand and this in the other." It's a stake, four hundred years old, never used. It was cut for the Count on the first night. "My arm came down once without it. I don't trust it. You do it."
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,boss_dracula,1,End the Long Night
+
+repeatable=0
+level=98
+requires=night_21_chapel
+
+reward_exp=59000
+reward_gold=45000
+reward_item=Signet of the Count
+reward_item_count=1

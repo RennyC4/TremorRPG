@@ -403,7 +403,9 @@ float(void) Monster_PreDraw =
 	if (Pose_Due(vlen(self.origin - vPlayerOrigin), Monster_CombatPose()))
 		Skeleton_ObjectDraw();
 
+	Vamp_SightPre(); // what has a pulse, in the eyes of the Nightborn (cl_vampire.qc)
 	Net_AddEntityFaded(self, self.net_fade);
+	Vamp_SightPost();
 
 	return PREDRAW_NEXT;
 };

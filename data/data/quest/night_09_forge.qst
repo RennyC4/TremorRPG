@@ -1,0 +1,20 @@
+id=night_09_forge
+name=Seal of the Forge
+
+description=The third seal is fire. Vorgrim has it, in the forge where all three of them were made. "I swung the hammer for him," says Quazzon. "I was younger. So was the fire." When it came to the last seal the titan was one piece short, so he took the piece he had been saving for himself. He'll be glad of company. It won't show.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=elderfen
+
+objective=kill,forge_titan,1,Take the seal from Vorgrim
+
+repeatable=0
+level=57
+requires=night_08_moor
+
+reward_exp=19000
+reward_gold=14000
+reward_item=Titan Helmet
+reward_item_count=1

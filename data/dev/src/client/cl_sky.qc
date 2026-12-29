@@ -208,6 +208,11 @@ void() SkyOrb_Update =
 	ma = 180 * mh / (24 - (SKYORB_SUN_SET - SKYORB_SUN_RISE));
 	sky_moon_dir = SkyOrb_ArcDir(ma);
 	sky_moon_up = SkyOrb_Horizon(sky_moon_dir) * (1 - dn_w_day); // gone in full daylight
+	if (dusk_w > 0.6)
+	{	// the Duskmarch has a moon of its own (cl_dusk.qc, drawn by the sky): only the glint on the water comes from here
+		sky_moon_dir = dusk_moon;
+		sky_moon_up = 1;
+	}
 
 	if (autocvar_tremor_skyorbs <= 0 || !dn_clock_valid)
 		return;
@@ -244,7 +249,7 @@ void() SkyOrb_Update =
 		skyorb_rays_col = col;
 	}
 
-	a = sky_moon_up * wx;
+	a = sky_moon_up * wx * (1 - dusk_sky_w);
 	if (a > 0.004)
 		SkyOrb_Quad("tremor_moon", sky_moon_dir, autocvar_tremor_moon_size, SKYORB_MOON_RGB, a, cam);
 };

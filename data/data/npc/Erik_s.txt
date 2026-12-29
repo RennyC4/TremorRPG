@@ -1,0 +1,6 @@
+@+ -night_08_moor
+Something comes down the pass at night that isn't a goblin and isn't a skeleton. It knocks.
+@+ night_08_moor -night_08_moor!
+The flowers? By the old stones on the Greymoor, fresh, every week. There's one pair of footprints. They go up, and then they stop.
+@+ night_10_gate!
+It has been quieter since you went east. I don't like it. Noise you can shoot at.

@@ -13,6 +13,9 @@ sh_smithing.qc
 sh_auras.qc
 sh_daynight.qc
 sh_giants.qc
+sh_dracula.qc
+sh_dusk.qc
+sh_vampire.qc
 
 client/csaddon/csfixups.qc
 client/csaddon/ca_ui.qc
@@ -53,6 +56,7 @@ client/cl_gamepad.qc
 client/cl_misc.qc
 client/cl_weather.qc
 client/cl_storm.qc
+client/cl_dusk.qc
 client/cl_water.qc
 client/cl_wind.qc
 client/cl_grass.qc
@@ -67,6 +71,9 @@ client/cl_whip.qc
 client/cl_maul.qc
 client/cl_shards.qc
 client/cl_giants.qc
+client/cl_castle.qc
+client/cl_dracula.qc
+client/cl_vampire.qc
 client/cl_main.qc
 client/cl_scoreboard.qc
 client/cl_compass.qc

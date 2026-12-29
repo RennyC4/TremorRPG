@@ -54,7 +54,8 @@ var float autocvar_tremor_daynight_perf = 1; // 0 = pre-2026-12-23 fog/entity-li
 
 string dn_skybox_day = "";
 
-float dn_hour;              // current game hour 0 .. 24
+float dn_hour;              // current game hour 0 .. 24. In the Duskmarch it runs ahead into the night (cl_dusk.qc)
+float dn_clock_hour;        // what the clock says, everywhere
 float dn_clock_valid;       // the server's clock stats have arrived
 float dn_abslight;          // abslight for world-lit entities right now
 float dn_abslight_w;        // last value given to the entities
@@ -230,7 +231,8 @@ void() DayNight_Update =
 	float rain, storm, flash, lm, dens, grey, abl, ishmp;
 	vector fogrgb, tint_pre;
 
-	dn_hour = DayNight_ClientHour();
+	dn_clock_hour = DayNight_ClientHour();
+	dn_hour = Dusk_Hour(dn_clock_hour, dusk_w);
 
 	// ".hmp" test cached per map model instead of a substring every frame
 	if (world.model != dn_model_cached)
@@ -249,6 +251,11 @@ void() DayNight_Update =
 			CSQC_DayNight_Update();
 		dn_tint_alpha = 0;
 		dn_was_hmp = FALSE;
+		if (dn_lightmaps_w != 1)
+		{	// entered at night, the world outside had left it at a tenth and the whole dungeon was that dark (2026-12-28). Once: the last fight turns it too
+			dn_lightmaps_w = 1;
+			cvar_set("r_shadow_realtime_world_lightmaps", "1");
+		}
 		DayNight_Lamps(1, 1, 1);
 		return;
 	}
@@ -281,6 +288,7 @@ void() DayNight_Update =
 			town = max(town, bound(0, (1900 - TF_TownDist(ti)) / 500, 1));
 		abl = max(abl, TOWN_ABSLIGHT * town);
 	}
+	abl += 112 * dusk_w; // moonlight: always night there, so a little brighter than a night elsewhere
 	dn_abslight = abl;
 	// step 6 (~1.3% of the 455 full-day value, invisible) halves the findfloat
 	// loop runs through dawn/dusk; steady day/night abl doesn't move at all
@@ -304,6 +312,11 @@ void() DayNight_Update =
 	{
 		tint_pre = DN_MixV('1 1 1' * 0.075, '0 0 0', '1 0.6 0.2' * 0.1, '0 0 1' * 0.1);
 		dn_tint_alpha = DN_Mix(0.075, 0, 0.1, 0.1);
+		if (dusk_w > 0)
+		{	// silver and violet instead of plain blue: one sees more, and the lamps keep their colour
+			tint_pre = tint_pre + ('0.020 0.017 0.042' - tint_pre) * dusk_w;
+			dn_tint_alpha = dn_tint_alpha + (0.045 - dn_tint_alpha) * dusk_w;
+		}
 		if (dn_tint_alpha > 0.001)
 			dn_tint_rgb = tint_pre * (1 / dn_tint_alpha);
 		else
@@ -317,7 +330,7 @@ void() DayNight_Update =
 	}
 
 	// world brightness
-	lm = DN_Mix(0.5, 1, 0.25, 0.1);
+	lm = DN_Mix(0.5, 1, 0.25, 0.1) + 0.42 * dusk_w * dusk_w;
 	DayNight_Lamps(lm, DN_Mix(0.6, 0.35, 1.1, 1.3), DN_Mix(0.9, 1, 1, 1)); // from the light before rain and flashes
 	lm = lm * (1 - 0.15 * rain - 0.3 * storm) + flash * 0.9;
 	if (fabs(lm - dn_lightmaps_w) >= 0.004 && (cltime >= dn_next_light || flash > 0.01 || dn_lightmaps_w < 0))
@@ -338,6 +351,13 @@ void() DayNight_Update =
 		dens = Weather_FogDensity(dens) + Storm_FogAdd();
 
 		fogrgb = DN_MixV('0.34 0.3 0.3', '0.3 0.3 0.3', '0.3 0.15 0', '0.01 0.012 0.025');
+		if (dusk_w > 0)
+		{	// the Duskmarch: violet air, thick in the wood, clear enough towards the castle to see it from far away
+			float dkw = DN_Smooth((dusk_w - 0.3) / 0.6);
+			vector dkc = '0.026 0.024 0.046' + '0.030 -0.006 -0.012' * dusk_near;
+			fogrgb = fogrgb + (dkc - fogrgb) * dkw;
+			dens = dens + (0.030 + 0.032 * Dusk_Wood(getproperty(VF_ORIGIN)) - 0.006 * dusk_near - dens) * dkw;
+		}
 		grey = (fogrgb_x + fogrgb_y + fogrgb_z) / 3;
 		fogrgb = fogrgb + ([grey, grey, grey] - fogrgb) * (0.5 * max(rain, storm));
 		fogrgb = fogrgb * (1 - 0.45 * storm);

@@ -11,7 +11,7 @@
 // deduped separately, per map generation (PrecacheModelOnce, sv_main.qc):
 // the precache list resets per map load while this lump cache persists,
 // so the first set_prop of each model on a map still precaches it.
-#define SETPROP_LUMP_CACHE_MAX 64
+#define SETPROP_LUMP_CACHE_MAX 160
 string setprop_lump_models[SETPROP_LUMP_CACHE_MAX];
 string setprop_lump_data[SETPROP_LUMP_CACHE_MAX];
 float setprop_lump_lens[SETPROP_LUMP_CACHE_MAX];

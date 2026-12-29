@@ -1,0 +1,22 @@
+id=cliff_watch
+name=Time to Think
+
+description=The Count puts new ones on the posts as fast as the old ones fall. "He's got nothing but time," says Quazzon. "So let him use it up." Whoever keeps the road clear is paid, as often as the road needs it.
+
+giver=Quazzon
+turnin=Quazzon
+
+zone=duskmarch
+
+objective=kill,dusk_gargoyle,5,Break 5 Gargoyles
+objective=kill,dusk_armor,5,Break 5 Living Armors
+
+repeatable=1
+cooldown=3600
+level=87
+requires=night_16_cliff
+
+reward_exp=8000
+reward_gold=6500
+reward_item=
+reward_item_count=0

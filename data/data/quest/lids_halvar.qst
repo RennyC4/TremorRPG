@@ -1,0 +1,20 @@
+id=lids_halvar
+name=Lids That Hold
+
+description=Halvar built Nell's coffin. Good boards, honest joints. She pushed the lid off from inside, and she said sorry about it when she met him. He takes it personally. He wants wood for new lids, heavy ones, and this time he'll nail them twice: once for the family and once for himself.
+
+giver=Halvar
+turnin=Halvar
+
+zone=elderfen
+
+objective=wood,tree2,6,Cut down 6 dead trees
+
+repeatable=0
+level=7
+requires=night_01_nell
+
+reward_exp=700
+reward_gold=200
+reward_item=Wolf Pelt Cape
+reward_item_count=1
