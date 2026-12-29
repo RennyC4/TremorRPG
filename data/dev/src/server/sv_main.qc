@@ -404,6 +404,8 @@ void() worldspawn =
 	precache_sound("monsters/skeleton_captain_death2.wav");
 	precache_sound("monsters/wolf_attack2.wav");
 	precache_sound("monsters/wolf_death2.wav");
+	precache_sound("horse/neigh0.wav"); // sv_mount.qc
+	precache_sound("horse/neigh1.wav");
 	precache_sound("monsters/highland_wolf_attack2.wav");
 	precache_sound("monsters/highland_wolf_death2.wav");
 	precache_sound("monsters/spider_attack2.wav");

@@ -4,6 +4,6 @@ classname "set_npc"
 model "models/folk_m3.glb"
 netname "Harlan"
 type "0"
-origin "-1500 -850 90"
+origin "-1500 -850 130"
 angles "0 90 0"
 }
