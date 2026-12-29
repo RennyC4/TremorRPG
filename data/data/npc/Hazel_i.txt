@@ -1,0 +1,5 @@
+2
+Health Potion
+50
+Anti-Venom
+25

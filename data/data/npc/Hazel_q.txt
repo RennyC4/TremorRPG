@@ -1,0 +1,10 @@
+offer=hazel_bells
+turnin=hazel_bells
+offer=hazel_brew
+turnin=hazel_brew
+offer=hazel_mire
+turnin=hazel_mire
+offer=hazel_stone
+turnin=hazel_stone
+offer=hazel_grave
+turnin=hazel_grave

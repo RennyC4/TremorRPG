@@ -129,3 +129,8 @@ blood_01_rules
 blood_02_thirst
 blood_03_water
 blood_04_ask
+hazel_bells
+hazel_brew
+hazel_mire
+hazel_stone
+hazel_grave

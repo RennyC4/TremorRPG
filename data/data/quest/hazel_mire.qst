@@ -1,0 +1,21 @@
+id=hazel_mire
+name=Bad Water
+
+description=The people of the marsh get bitten a lot. Hazel wants me to pick 6 Mirewort in the Mire Coast or the Sunken Reach, and to brew a Mirewort Cure. I'll need Herbalism 20.
+
+giver=Hazel
+turnin=Hazel
+
+zone=elderfen
+
+objective=gather,mirewort,6,Pick Mirewort 6 times
+objective=brew,mirewort cure,1,Brew a Mirewort Cure
+
+repeatable=0
+level=17
+requires=hazel_brew
+
+reward_exp=2200
+reward_gold=600
+reward_item=Mirewort Cure
+reward_item_count=2
