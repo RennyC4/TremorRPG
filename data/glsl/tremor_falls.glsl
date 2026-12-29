@@ -49,6 +49,27 @@ void main ()
 	float n = noise(vec2(uv.x * 5.0, uv.y * 3.6 + t * 0.55)) * 0.62 + noise(vec2(uv.x * 12.0 + 9.0, uv.y * 9.0 + t * 1.1)) * 0.38;
 	float a = smoothstep(1.0, 0.1, abs(d.x)) * smoothstep(1.0, 0.0, d.y) * smoothstep(0.0, 0.10, d.y + 0.03);
 	c = vec4(0.94, 0.97, 1.0, a * smoothstep(0.18, 0.95, n) * 0.62);
+#elif defined(CASC)
+	// The cascade of vista_falls.bsp (2026-12-28): closed blocks of water, so nothing comes from the texcoords. It runs towards -y and down; along
+	// that way both flat steps and drops move on without a break. White where it drops, on the lips and at the foot, clear and quick in between
+	vec3 fn = normalize(cross(dFdx(wp), dFdy(wp)));
+	float steep = 1.0 - abs(fn.z);
+	float s = wp.y + wp.z * 1.15;				// gets smaller downstream
+	float x = wp.x;
+	float bend = noise(vec2(x / 46.0, s / 190.0)) * 26.0;
+	float fast = mix(150.0, 430.0, smoothstep(0.15, 0.75, steep));
+	float n1 = noise(vec2((x + bend) / 15.0, (s + t * fast) / 92.0));
+	float n2 = noise(vec2((x - bend) / 5.5, (s + t * fast * 1.35) / 47.0));
+	float n3 = noise(vec2(x / 2.6 + 40.0, (s + t * fast * 1.7) / 26.0));
+	float strands = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;
+	float boil = noise(vec2(x, s) / 13.0 + vec2(t * 1.7, t * 2.6)) * 0.55 + noise(vec2(x, wp.z) / 6.0 - vec2(t * 1.1, -t * 3.1)) * 0.45;
+	float white = mix(smoothstep(0.58, 0.86, strands * 0.7 + boil * 0.3), smoothstep(0.26, 0.66, strands), smoothstep(0.10, 0.70, steep));
+	white = max(white, smoothstep(0.50, 0.80, boil) * smoothstep(0.02, 0.20, steep) * (1.0 - smoothstep(0.30, 0.60, steep)));
+#ifdef BOIL
+	white = mix(0.55, 1.0, smoothstep(0.25, 0.65, boil));
+#endif
+	c = vec4(mix(mix(vec3(0.10, 0.25, 0.32), vec3(0.24, 0.45, 0.55), strands), vec3(0.93, 0.98, 1.0), white * 0.92), mix(0.86, 0.97, white));
+	c.rgb *= 0.90 + 0.25 * n1;
 #else
 	// along the flow: outwards on the island, then down
 	float s = length(wp.xy) - wp.z;

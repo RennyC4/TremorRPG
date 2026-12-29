@@ -293,7 +293,7 @@ float(entity ePVEnt, float flChanged) Monster_SendEntity =
 		WriteShort(MSG_ENTITY, self.modelindex);
 	if (bits & MW_HEALTH)
 	{
-		WriteShort(MSG_ENTITY, self.health);
+		WriteShort(MSG_ENTITY, max(-1, self.health)); // a huge hit would wrap round to a positive number: "alive"
 		WriteShort(MSG_ENTITY, self.max_health);
 	}
 	if (more & MW2_NAME)

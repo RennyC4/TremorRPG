@@ -568,25 +568,25 @@ angles "0 0 0"
 {
 classname "potion_shard"
 shard "0"
-origin "-6780 -388 581"
+origin "-6780 -388 566"
 }
 // stone circle, south-east of Elderfen
 {
 classname "potion_shard"
 shard "1"
-origin "6300 -8300 461"
+origin "6300 -8300 456"
 }
 // stone circle, Verdant Highlands
 {
 classname "potion_shard"
 shard "2"
-origin "-23600 13100 173"
+origin "-23600 13100 170"
 }
 // stone circle, northern hills
 {
 classname "potion_shard"
 shard "3"
-origin "-700 22900 401"
+origin "-700 22900 400"
 }
 // lake cave behind the chest
 {

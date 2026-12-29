@@ -137,6 +137,9 @@ def build(style,h):
             hi=np.clip((H-.15)/.5,0,1);L=k*(.034+.030*hi+.016*r.rand());up=.35+.55*hi
             f=lambda q,s:sw*(.55+s)+n0*up*(1-s)+down*(.55 if hi<.4 else .2+.6*s)
             hh=.004+.008*r.rand();P,N=grow(h,p,n0*up+sw*.6,L,7,f,lambda s:hh*(.5+.8*s),ear=False,pull=.12)
+            # a lock that ended on the cheek or the neck looked like a stray beard (2026-12-28): how far down it may hang, by the way it points
+            tp=np.asarray(P)[-1];ta=abs((h.az(tp)+180)%360-180)
+            if h.H(tp)<np.interp(ta,[0,55,75,105,140,180],[.42,.06,-.20,-.16,-.46,-.74]) or np.asarray(P)[:,1].min()<EYE[h.sex]-.095: continue
             lock(M,h,P,N,k*(.024+.010*r.rand()),r.randint(VAR),bow=.3,prof=lambda x:np.interp(x,[0,.25,.6,1],[.75,1,.75,.14]))
     if style in('bob','long'):
         lng=style=='long';pz=.35;cap(M,h,h.surf(180,.88),.006,NR=12)

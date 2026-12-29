@@ -1629,7 +1629,7 @@ void(entity b) Drac_Lock =
 	dc_relock = FALSE;
 	if (lock_on_active || getstatf(STAT_HEALTH) <= 0 || b.health <= 0 || b.d_mode != DM_FIGHT)
 		return;
-	lock_on_target = b;
+	LockOn_Set(b);
 	lock_on_active = TRUE;
 	if (!lockon_focus)
 		lockon_focus = spawn();

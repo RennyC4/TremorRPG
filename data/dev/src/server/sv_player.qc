@@ -2183,6 +2183,7 @@ void() PlayerPostThink =
 	}
 
 	PlayerPostThink_Game();
+	Sit_Think(); // /sit (sv_items.qc)
 	// STAT_STAMINA mirror: whole numbers only (the client bar/thresholds are integer), so a
 	// fractional attack cost doesn't resend the stat every regen tick (sv_main.qc / sv_defs.qc)
 	self.stamina_stat = rint(self.stamina);

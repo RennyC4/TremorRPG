@@ -48,7 +48,7 @@ angles "0 0 0"
 // west road (rare overworld)
 {
 classname "set_bonfire"
-origin "-17834 -1884 115"
+origin "-17834 -1884 119"
 angles "0 0 0"
 }
 
@@ -69,7 +69,7 @@ angles "0 0 0"
 // south Mire approach (rare overworld)
 {
 classname "set_bonfire"
-origin "9139 -8967 401"
+origin "9139 -8967 449"
 angles "0 0 0"
 }
 

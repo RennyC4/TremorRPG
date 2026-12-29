@@ -504,6 +504,72 @@ void(string itemname, float id) Player_EquipItem =
 // Eat a cooked food (self = the player, already checked alive and logged in by CSEv_UseItem_s).
 // One food buff at a time: a stronger food replaces a weaker one, the same food restarts its timer,
 // and a weaker food is refused (not used up) while a stronger buff is still running.
+//
+// The bar (2026-12-28): Rosie in Elderfen's hall sells it. A drink warms you up (stamina back, a little health over time isn't worth a rule);
+// the third within a few minutes goes to the head: the view sways for a while (tremor_drunk, client/cl_maul.qc). Nothing else happens to anybody.
+//
+float(string itemname) Drink_Strength =
+{
+	if (itemname == "Ale") return 1;
+	if (itemname == "Honey Mead") return 1.5;
+	if (itemname == "Elder Wine") return 2;
+	if (itemname == "Dragon Spirit") return 3.5;
+	return 0;
+};
+.float drink_level; // sinks by one a minute
+.float drink_time;
+void(string itemname) Drink_Have =
+{
+	float s = Drink_Strength(itemname);
+	entity e;
+	if (!s || !HasItem(self, itemname))
+		return;
+	self.drink_level = max(0, self.drink_level - (time - self.drink_time) / 60) + s;
+	self.drink_time = time;
+	self.stamina = min(100, self.stamina + 20 + 10 * s);
+	Client_PlaySound(self, "drink.wav");
+	RemoveFromInventory(self, itemname, 1);
+	if (self.drink_level < 3)
+		EventLog(self, sprintf("^5%s:^7 that warms you up", itemname));
+	else
+	{
+		EventLog(self, (self.drink_level < 7) ? "^5The floor isn't quite where it was." : "^5You love everybody in this room.");
+		stuffcmd(self, sprintf("set tremor_drunk %g\n", min(120, self.drink_level * 9)));
+		if (self.drink_level >= 7 && random() < 0.5)
+			for (e = world; (e = find(e, classname, "player")); )
+			{
+				if (e.loggedin && vlen(e.origin - self.origin) < 900)
+					Social_Notify(e, strcat("^xF84", self.loginname, " hiccups."));
+			}
+	}
+};
+
+//
+// /sit (2026-12-28): down on the floor until you move, fight or jump
+//
+.float sitting;
+void() Sit_Start =
+{
+	if (!(self.flags & FL_ONGROUND) || self.incombat || self.anistate || self.bonfire || self.crouch)
+		return;
+	if (vlen(self.velocity) > 30)
+		return;
+	self.sitting = TRUE;
+};
+void() Sit_Think = // after everything else of the player's frame (PlayerPostThink)
+{
+	if (!self.sitting)
+		return;
+	if (self.deadflag != DEAD_NO || self.incombat || self.bonfire || !(self.flags & FL_ONGROUND) || vlen(self.velocity) > 30 || (self.anistate && self.anistate != ANISTATE_SIT))
+	{
+		self.sitting = FALSE;
+		if (self.anistate == ANISTATE_SIT && !self.bonfire)
+			self.anistate = 0;
+		return;
+	}
+	self.anistate = ANISTATE_SIT;
+};
+
 void(string itemname, float ftype) Food_Eat =
 {
 	float bonus = Food_Bonus(ftype);
@@ -703,6 +769,8 @@ void(float id, string itemname) Player_UseItem =
 		self.poison_immune = time + ANTIVENOM_TIME;
 		RemoveFromInventory(self, itemname, 1);
 	}
+	else if (id == 15)
+		Drink_Have(itemname);
 	else if (id >= 12 && id <= 14) // Garlic Tonic, Holy Water, Vial of Blood (sv_vampire.qc)
 		Vamp_UseItem(id);
 	else

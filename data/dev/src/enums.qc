@@ -406,7 +406,7 @@ string(string mtext) Guild_CleanMotd =
 };
 
 // Text emotes from the Social screen. The id is what's sent, so emote animations can be hooked to it later.
-#define EMOTE_COUNT 12
+#define EMOTE_COUNT 13
 
 string(float id) Emote_Name =
 {
@@ -424,6 +424,7 @@ string(float id) Emote_Name =
 		case 9: return "Shrug";
 		case 10: return "Thank";
 		case 11: return "Flex";
+		case 12: return "Sit"; // the only one with a clip (Sit_Think, sv_items.qc)
 	}
 	return "";
 };
@@ -444,6 +445,7 @@ string(float id, string who) Emote_Text =
 		case 9: return strcat(who, " shrugs.");
 		case 10: return strcat(who, " thanks everyone around.");
 		case 11: return strcat(who, " flexes.");
+		case 12: return strcat(who, " sits down.");
 	}
 	return "";
 };

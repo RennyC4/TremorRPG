@@ -792,6 +792,8 @@ void(string itemname) CSEv_UseItem_s =
 		Player_UseItem(13, itemname);
 	if (itemname == VAMP_ITEM_BLOOD)
 		Player_UseItem(14, itemname);
+	if (Drink_Strength(itemname))
+		Player_UseItem(15, itemname);
 
 	// Magic spells
 	if (itemname == "Spell - Thorn" || itemname == "Spell - Light Heal" || itemname == "Spell - Levitate" || itemname == "Spell - Fireball" || itemname == "Spell - Light's Grace"

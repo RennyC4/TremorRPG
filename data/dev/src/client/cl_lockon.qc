@@ -7,8 +7,15 @@ const float LOCK_ON_DIST = 2000;
 float lock_on_active;
 entity lock_on_target;
 entity lockon_focus; // smoothed tracking entity
-float lockon_smoothness = 5; // higher = faster snapping
+float lockon_smoothness = 11; // higher = faster snapping
 vector lockon_angles; // view convention (+x=DOWN pitch, like view_angles): sent with attack/cast events and PitchUpdate, and drawn via VF_ANGLES. Set ONLY via LockOn_ViewPitch/Yaw below, never vectoangles (see there).
+const float LOCK_ON_NEXT = 450;  // the target died: straight on to the next one that is this close
+const float LOCK_ON_BLIND = 2.5; // seconds behind a wall until the lock lets go
+float lockon_entnum; // the target's number on the server: the entity can be freed and be somebody else a moment later
+float lockon_seen;   // when it was last in sight
+float lockon_look;   // next look
+.float lockon_turn;  // cycling: the round this one had its turn in
+float lockon_round;
 string spar_opponent; // set by the social spar-state packet; used to authorize spar lock-on
 
 float(entity targ) Monster_Visible;
@@ -37,7 +44,9 @@ float LerpYaw(float current, float target, float smoothness, float dt)
     while (delta > 180)  delta -= 360;
     while (delta < -180) delta += 360;
 
-    // soft frame-rate independent alpha
+    // The farther behind, the faster it turns (2026-12-28): it used to trail a target running round you by 30 degrees and more, and the
+    // swings went where the target had been
+    smoothness += fabs(delta) * 0.6;
     float alpha = smoothness * dt / (1 + smoothness * dt);
 
     return current + delta * alpha;
@@ -144,10 +153,19 @@ void() CSQC_LockOn_Focus_Update =
 
 	// smooth positional lerp for focus
 	float dt = frametime;
-	float focus_speed = 10; // adjust for snappiness
+	float focus_speed = 24; // adjust for snappiness
 	vector new_pos = current_pos + (desired_pos - current_pos) * min(1, focus_speed * dt);
 
 	lockon_focus.origin = new_pos;
+};
+
+entity(entity not_this, float reach, float fresh) LockOn_Pick;
+void(entity e) LockOn_Set =
+{
+	lock_on_target = e;
+	lockon_entnum = e.entnum;
+	lockon_seen = time;
+	e.lockon_turn = lockon_round;
 };
 
 void() CSQC_LockOn_Update =
@@ -201,6 +219,31 @@ void() CSQC_LockOn_Update =
         setproperty(VF_CL_VIEWANGLES_Y, lockon_angles_y);
     }
 
+	if (lock_on_active && lock_on_target)
+	{
+		if (!wasfreed(lock_on_target) && lock_on_target.entnum == lockon_entnum && lock_on_target.health > 0)
+		{
+			if (time > lockon_look || lockon_look > time + 1)
+			{
+				lockon_look = time + 0.2;
+				if (lock_on_target.giant || Monster_Visible(lock_on_target))
+					lockon_seen = time;
+				else if (time - lockon_seen > LOCK_ON_BLIND)
+					lock_on_target = world; // let go below
+			}
+		}
+		else if (player_health > 0 && !atbonfire)
+		{	// dead (or gone): the next one that is close, if there is one
+			entity oself = self, next;
+			self = me;
+			next = LockOn_Pick(lock_on_target, LOCK_ON_NEXT, FALSE);
+			self = oself;
+			lock_on_target = world;
+			if (next)
+				LockOn_Set(next);
+		}
+	}
+
     // --- Auto unlock (redundant safety) ---
     if (lock_on_active && (
         !lock_on_target ||
@@ -224,6 +267,62 @@ void() CSQC_LockOn_Update =
     }
 };
 
+// The one the player means: near the middle of the view counts more than near the player. Turned by the view's yaw only, so looking down at
+// something small doesn't lose it, and whatever stands right next to you counts even when it is off to the side.
+// not_this: the one we have already (cycling), or world
+float(entity e) LockOn_Score =
+{
+	vector dir = e.origin - vPlayerOrigin;
+	vector view = getproperty(VF_ANGLES);
+	float dist = vlen(dir), off;
+
+	if (dist > LOCK_ON_DIST)
+		return -1;
+	off = LockOn_ViewYaw(dir) - view_y;
+	while (off > 180)
+		off -= 360;
+	while (off < -180)
+		off += 360;
+	off = fabs(off);
+	if (off > ((dist < 220) ? 110 : lock_on_active ? 80 : 42)) // while locked on (cycling, the next one after a kill): also those at the side
+		return -1;
+	if (!Monster_Visible(e))
+		return -1;
+	return (dist + 60) * (1 + off / 14);
+};
+// reach: how far; fresh: only those that had no turn in this round of cycling yet
+entity(entity not_this, float reach, float fresh) LockOn_Pick =
+{
+	entity e, best = world;
+	float s, best_s = 999999, pass;
+
+	for (pass = 0; pass < 2; pass++)
+	{
+		for (e = world; (e = find(e, classname, pass ? "player" : "monster")); )
+		{
+			if (e.health <= 0 || e == not_this || e == self)
+				continue;
+			if (pass)
+			{
+				if (!LockOn_PlayerAllowed(self, e))
+					continue;
+			}
+			else if (e.ai_mode == AI_RUNBACK)
+				continue;
+			if (fresh && e.lockon_turn == lockon_round)
+				continue;
+			if (vlen(e.origin - vPlayerOrigin) > reach)
+				continue;
+			s = LockOn_Score(e);
+			if (s < 0 || s >= best_s)
+				continue;
+			best_s = s;
+			best = e;
+		}
+	}
+	return best;
+};
+
 // ============================
 // LOCK-ON TOGGLE
 // ============================
@@ -238,59 +337,12 @@ void() CSQC_LockOn_Toggle =
 		return;
 	}
 
-	entity best = world;
-	float best_dist = LOCK_ON_DIST;
-	vector player_ang = getproperty(VF_ANGLES);
-	makevectors(player_ang);
-	vector forward = v_forward;
-
-	// find monsters
-	for (entity e = world; (e = find(e, classname, "monster")); )
-	{
-		if (!e || e.health <= 0 || e.ai_mode == AI_RUNBACK || e == self)
-			continue;
-
-		vector dir = e.origin - self.origin;
-		float dist = vlen(dir);
-		if (dist > LOCK_ON_DIST) continue;
-		dir = normalize(dir);
-
-		float dot = vdot(forward, dir);
-		if (dot < LOCK_ON_FOV) continue;
-		if (!Monster_Visible(e)) continue;
-
-		if (dist < best_dist)
-		{
-			best_dist = dist;
-			best = e;
-		}
-	}
-
-	// find players
-	for (entity e = world; (e = find(e, classname, "player")); )
-	{
-		if (!e || e.health <= 0 || e == self || !LockOn_PlayerAllowed(self, e))
-			continue;
-
-		vector dir = e.origin - self.origin;
-		float dist = vlen(dir);
-		if (dist > LOCK_ON_DIST) continue;
-		dir = normalize(dir);
-
-		float dot = vdot(forward, dir);
-		if (dot < LOCK_ON_FOV) continue;
-		if (!Monster_Visible(e)) continue;
-
-		if (dist < best_dist)
-		{
-			best_dist = dist;
-			best = e;
-		}
-	}
+	entity best = LockOn_Pick(world, LOCK_ON_DIST, FALSE);
 
 	if (best)
 	{
-		lock_on_target = best;
+		lockon_round++;
+		LockOn_Set(best);
 		lock_on_active = TRUE;
 
 		// spawn focus entity
@@ -326,48 +378,17 @@ void() CSQC_LockOn_Cycle =
 	if (!lock_on_active)
 		return;
 
-	entity best = world;
-	float best_dot = -1;
-	vector player_ang = getproperty(VF_ANGLES);
-	makevectors(player_ang);
-	vector forward = v_forward;
-	entity current = lock_on_target;
-
-	for (entity e = world; (e = find(e, classname, "monster")); )
+	// everybody gets a turn before the first one comes round again (it used to go back and forth between the nearest two)
+	entity best = LockOn_Pick(lock_on_target, LOCK_ON_DIST, TRUE);
+	if (!best)
 	{
-		if (!e || e.health <= 0 || e == current || e.ai_mode == AI_RUNBACK || e == self)
-			continue;
-
-		vector dir = normalize(e.origin - self.origin);
-		float dot = vdot(forward, dir);
-		if (dot < LOCK_ON_FOV) continue;
-		if (!Monster_Visible(e)) continue;
-		if (dot > best_dot)
-		{
-			best_dot = dot;
-			best = e;
-		}
+		lockon_round++;
+		best = LockOn_Pick(lock_on_target, LOCK_ON_DIST, FALSE);
 	}
 
-	for (entity e = world; (e = find(e, classname, "player")); )
+	if (best)
 	{
-		if (!e || e.health <= 0 || e == current || e == self || !LockOn_PlayerAllowed(self, e))
-			continue;
-
-		vector dir = normalize(e.origin - self.origin);
-		float dot = vdot(forward, dir);
-		if (dot < LOCK_ON_FOV) continue;
-		if (!Monster_Visible(e)) continue;
-		if (dot > best_dot)
-		{
-			best_dot = dot;
-			best = e;
-		}
-	}
-
-	if (best && best != world)
-	{
-		lock_on_target = best;
+		LockOn_Set(best);
 		if (lockon_focus)
 			lockon_focus.origin = LockOn_FocusPoint(lock_on_target);
 		// Pitch for the NEW target before PitchUpdate fixangles it in
@@ -428,7 +449,7 @@ void(float side) CSQC_LockOn_Flick =
 	if (!best)
 		return;
 
-	lock_on_target = best;
+	LockOn_Set(best);
 	if (lockon_focus)
 		lockon_focus.origin = LockOn_FocusPoint(lock_on_target);
 	// same as CSQC_LockOn_Cycle: the new target's pitch at once, the yaw eases over

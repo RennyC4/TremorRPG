@@ -2808,3 +2808,9 @@ const float TIME_NIGHT = 3;
 //
 //
 //
+
+// the bar and /sit (sv_items.qc)
+float(string itemname) Drink_Strength;
+void(string itemname) Drink_Have;
+void() Sit_Start;
+void() Sit_Think;

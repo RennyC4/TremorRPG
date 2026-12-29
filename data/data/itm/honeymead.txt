@@ -1,0 +1,5 @@
+price=18
+description=^2Honey Mead^7
+description=The bees were asked. They said no.
+description=
+description=Drink it. Gives some stamina back.

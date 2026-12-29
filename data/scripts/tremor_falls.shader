@@ -42,3 +42,31 @@ tr_wmist
 		blendfunc blend
 	}
 }
+
+// the cascade in the hills (bsps/vista_falls.bsp): closed blocks, so it writes depth
+tr_wcasc
+{
+	program tremor_falls#CASC
+	surfaceparm nodlight
+	surfaceparm nomarks
+	sort underwater
+	{
+		map $diffuse
+		blendfunc blend
+		depthwrite
+	}
+}
+
+// the churning water at the foot of every drop
+tr_wboil
+{
+	program tremor_falls#CASC#BOIL
+	surfaceparm nodlight
+	surfaceparm nomarks
+	sort underwater
+	{
+		map $diffuse
+		blendfunc blend
+		depthwrite
+	}
+}

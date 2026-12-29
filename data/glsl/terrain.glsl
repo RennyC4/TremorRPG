@@ -175,11 +175,19 @@ void main (void)
 		vec3 n = gn;
 	#else
 		float under = smoothstep(24.0, 110.0, wnorm.w);
-		vec3 n = normalize(mix(normalize(wnorm.xyz), gn, smoothstep(4.0, 24.0, abs(wnorm.w))));
+		// The smooth normal belongs to the open ground. Only where the face really looks another way (cave roofs, arches) or lies deep under it
+		// the triangle's own one counts. Measured by depth alone, every slope steeper than 1 in 5 fell back to flat triangles (2026-12-28)
+		vec3 sn = normalize(wnorm.xyz);
+		vec3 n = normalize(mix(sn, gn, max(1.0 - smoothstep(0.30, 0.62, dot(sn, gn)), smoothstep(60.0, 110.0, wnorm.w))));
 	#endif
 
 	// projections: straight down on walkable ground, from the side on rock faces
-	vec3 an = abs(n);
+	// by the real direction of the face wherever the smooth one is more than a little off: a cave mouth painted from above was all stripes (2026-12-28)
+	#ifdef RTLIGHT
+		vec3 an = abs(gn);
+	#else
+		vec3 an = abs(normalize(mix(sn, gn, 1.0 - smoothstep(0.74, 0.93, dot(sn, gn)))));
+	#endif
 	axw = max(an - vec3(0.42, 0.42, 0.30), 0.0);
 	axw = axw * axw * axw;
 	axw /= max(axw.x + axw.y + axw.z, 1e-6);
@@ -224,7 +232,8 @@ void main (void)
 		float g = dot(r.rgb, vec3(0.32, 0.48, 0.20));
 		r.rgb = mix(r.rgb, g * vec3(0.95, 0.90, 0.80), land.y * 0.58);
 		float heather = smoothstep(0.50, 0.78, vnoise(wpos.xy / 330.0) * 0.7 + vnoise(wpos.xy / 61.0) * 0.3) * axw.z;
-		r.rgb = mix(r.rgb, g * vec3(1.02, 0.66, 0.86), land.y * heather * 0.55);
+		heather *= 1.0 - smoothstep(0.42, 0.60, g);		// nothing grows through snow: it had turned pink (2026-12-28)
+		r.rgb = mix(r.rgb, g * vec3(0.92, 0.72, 0.82), land.y * heather * 0.38);
 	}
 	r *= vc;
 

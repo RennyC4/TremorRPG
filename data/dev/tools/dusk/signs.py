@@ -7,13 +7,13 @@ _s = open(H + '/../terrain/gen4.py').read(); _m = re.search(r"FT='([^']+)'", _s 
 FT = _m[1] if _m and os.path.exists(_m[1]) else '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
 wood = mdl.nz(1024, 512, 2, 9, (1, 14)); grain = mdl.nz(1024, 512, 6, 10, (1, 20)); exec(_s[_s.index('def signmodel'):_s.index('# no signpost')])
 # name, about where, arms: (text, the place it points to, second line?)
-SIGNS = [('pass', 23600, 7550, [('Borgo Pass', (25600, 7700), 0), ('Levels 60 - 64', (25600, 7700), 1)]),
-         ('wood', 30750, 8300, [('The Weeping Wood', (32600, 8700), 0), ('Levels 63 - 70', (32600, 8700), 1)]),
+SIGNS = [('pass', 23600, 7550, [('Borgo Pass', (25600, 7700), 0)]),
+         ('wood', 30750, 8300, [('The Weeping Wood', (32600, 8700), 0)]),
          ('rest', 35400, 9700, [("Widow's Rest", (35500, 11500), 0)]),
-         ('harrow', 41000, 7000, [('Harrow', (43000, 6300), 0), ('Levels 70 - 76', (43000, 6300), 1)]),
+         ('harrow', 41000, 7000, [('Harrow', (43000, 6300), 0)]),
          ('cross', 43600, 7000, [('The Red Mere', (47500, 6300), 0), ('The Field of Stakes', (42000, 12500), 0)]),
-         ('field', 40300, 15600, [('Field of Stakes', (40000, 19000), 0), ('Levels 78 - 86', (40000, 19000), 1)]),
-         ('foot', 54300, 14300, [('Castle Dracula', (55500, 19500), 0), ('Levels 84 - 100', (55500, 19500), 1), ('No.', (55500, 19500), 1)])]
+         ('field', 40300, 15600, [('Field of Stakes', (40000, 19000), 0)]),
+         ('foot', 54300, 14300, [('Castle Dracula', (55500, 19500), 0), ('No.', (55500, 19500), 1)])]
 def beside(x, y, road, terr, slope, away=150):
     """the nearest even spot at the side of the road"""
     best = None

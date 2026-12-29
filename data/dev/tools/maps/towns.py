@@ -62,15 +62,13 @@ def stall(m,x,y,a,cloth,w=110,d=60,goods='tr_boards',deck=0,serve=False):
             if serve and k==2: m.r.random(); m.r.random((12,1)); m.r.uniform(0,360); continue      # same random numbers used up
             m.bev(c-8,-d/2+2,38,c+8,-d/2+22,45,'tr_boards',1,.4); m.rock((c,-d/2+12,46),7,['tr_clothr','tr_gold','tr_leaf','tr_terra','tr_clothc'][(k+int(abs(x)))%5],.3,12,(1,1.1,.6),.15)
 def palm(m,x,y,z,h,s=1.):
-    g=m.cur; r=m.r; a=r.random()*6.28; l=r.uniform(18,46); N=5; P=[(x+l*math.cos(a)*(t/N)**2,y+l*math.sin(a)*(t/N)**2,z-10+(h+10)*t/N) for t in range(N+1)]; m.group('func_detail')
-    ring=lambda i:[(P[i][0]+(13-1.35*i)*.75*s*math.cos(q),P[i][1]+(13-1.35*i)*.75*s*math.sin(q),P[i][2]) for q in np.arange(8)*math.pi/4+.39]
-    for i in range(N): m.hull(ring(i)+ring(i+1),'tr_palmtr',.5,cyl=(P[i][0],P[i][1],(13-1.35*i)*.75*s))
-    c=np.array(P[-1]); m.group('func_detail_illusionary'); m.rock(c,11*s,'tr_palmtr',.4,12); L=118*s
-    for i in range(11):   # each frond: two hinged cards, drooping
-        b=2*math.pi*i/11+r.uniform(-.15,.15); u=r.uniform(.05,.75); d0=np.array([math.cos(b)*math.cos(u),math.sin(b)*math.cos(u),math.sin(u)]); q=np.array([-math.sin(b),math.cos(b),0]); w=L*.62
-        m.card(c+d0*L*.5,d0,np.cross(d0,q),L,w,'{tr_palm',.4) if 0 else frond(m,c,d0,q,L,w)
-    for i in range(4): b=r.random()*6.28; m.rock((c[0]+6.5*math.cos(b),c[1]+6.5*math.sin(b),c[2]-7),5,'tr_terra',.3,10,(1,1,1.2),.1)
-    m.cur=g
+    """the palms of the desert (models/palm1-3.glb) with something solid inside. They used to be built here out of hinged cards, and from below
+    you saw the outer halves hanging in the sky (2026-12-28)"""
+    g=m.cur; r=m.r; r.random(); r.uniform(18,46); m.rock_n=getattr(m,'rock_n',0)
+    for i in range(11): r.uniform(-.15,.15); r.uniform(.05,.75)
+    for i in range(4): r.random()
+    k=int(abs(x*7+y*3))%3; H=(183,136,220)[k]; m.group('func_detail'); m.cyl(x,y,z-10,z+h*.62,7*s,5*s,8,'clip',.5)
+    m.ent('misc_model',(x,y,z-2),yaw=int(abs(x+y))%360,model='models/palm%d.glb'%(k+1),scale=round(h/H*s,2)); m.cur=g
 def frond(m,c,d,q,L,w):
     """texture u runs base->tip; split at the middle so it bends down"""
     n=np.cross(d,q); mid=c+d*L*.5; e=unit(d+np.array([0,0,-.75])); f=mid+e*L*.55

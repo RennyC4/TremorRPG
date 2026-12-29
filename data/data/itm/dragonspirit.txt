@@ -1,0 +1,5 @@
+price=90
+description=^2Dragon Spirit^7
+description=Keep it away from candles.
+description=
+description=Drink it. Gives some stamina back.

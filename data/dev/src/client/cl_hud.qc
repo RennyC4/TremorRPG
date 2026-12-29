@@ -131,17 +131,47 @@ float LOCKON_SCALE_SPEED  = 8;
 .float marker_los;      // cached quest-marker line-of-sight (staggered traces)
 .float marker_los_next; // next marker LOS trace time
 
+// The lock-on marker (2026-12-28, dev/tools/hud/lockon.py): a gold ring that closes in on the target and turns slowly round a small core.
+// scale 2.5 -> 1 while it closes; near targets get a bigger one
+void(vector at, float scale, float dist, float alpha) Draw_LockOn =
+{
+	float half = bound(15, 30 - dist * 0.013, 28) * scale;
+	at_x = rint(at_x);
+	at_y = bound(half, at_y, g_height * 0.84); // not under the hotbar
+	at_z = 0;
+	alpha *= bound(0, 2.9 - scale, 1);
+	drawrotpic(at, [-half, -half], [half, half], "gfx/lockon_ring.png", '1 1 1', alpha * 0.95, cltime * 24 + (scale - 1) * 120);
+	half = bound(15, 30 - dist * 0.013, 28);
+	drawpic(at - [half, half], "gfx/lockon_core.png", [half * 2, half * 2], '1 1 1', alpha);
+};
+
+// Can the player see targ? From the eyes to its chest and head, then past the shoulder (the camera). It used to be one line from the FEET
+// (view_ofs is 0 on this side) to the head: on uneven ground and in caves that ran into the floor, and the monster in front of you had no
+// name plate and couldn't be locked on to (2026-12-28)
+float(vector a, vector b, entity targ) Monster_LineFree =
+{
+	traceline(a, b, TRUE, world);
+	if (trace_startsolid || trace_allsolid)
+		return FALSE;
+	return (trace_fraction >= 0.99 || trace_ent == targ);
+};
 float(entity targ) Monster_Visible =
 {
-    vector start = vPlayerOrigin + self.view_ofs;
-    vector end   = targ.origin + [0,0,targ.maxs_z * 0.9];
+	float vh = getstatf(STAT_VIEWHEIGHT);
+	float tall = max(targ.maxs_z, 24);
+	vector eye, chest;
 
-    traceline(start, end, TRUE, world);
-
-    if (trace_fraction == 1 || trace_ent == targ)
-        return TRUE;
-
-    return FALSE;
+	if (vh < 8 || vh > 72)
+		vh = 48;
+	eye = vPlayerOrigin + [0, 0, vh];
+	chest = targ.origin + [0, 0, tall * 0.55];
+	if (vlen(targ.origin - vPlayerOrigin) < 90)
+		return TRUE; // at arm's length
+	if (Monster_LineFree(eye, chest, targ))
+		return TRUE;
+	if (Monster_LineFree(eye, targ.origin + [0, 0, tall * 0.92], targ))
+		return TRUE;
+	return Monster_LineFree(getproperty(VF_ORIGIN), chest, targ);
 };
 
 // ============================================================
@@ -374,22 +404,7 @@ void() CSQC_DrawMonsterPlaques =
             vector target_coord = project(mon.giant ? LockOn_GiantPoint(mon) : mon.origin + [0,0, mon.maxs_z * 0.6]);
             if (target_coord_z > 0)
             {
-                float s = mon.lockon_reticle_scale;
-
-                vector draw_size = [64 * s, 64 * s];
-
-                target_coord_x -= draw_size_x * 0.5;
-                target_coord_y -= draw_size_y * 0.5;
-
-                if (target_coord_y > g_height / 1.75)
-                    target_coord_y = g_height / 1.75;
-
-                drawpic(target_coord,
-                        "progs/targetdot.spr_0",
-                        draw_size,
-                        '1 1 1',
-                        alpha,
-                        0);
+                Draw_LockOn(target_coord, mon.lockon_reticle_scale, dist, alpha);
             }
         }
         else
@@ -415,14 +430,7 @@ void() CSQC_DrawMonsterPlaques =
         vector player_target_coord = project(lock_on_target.origin + [0,0, lock_on_target.maxs_z * 0.6]);
         if (player_target_coord_z > 0)
         {
-            float player_target_scale = lock_on_target.lockon_reticle_scale;
-            vector player_draw_size = [64 * player_target_scale, 64 * player_target_scale];
-            player_target_coord_x -= player_draw_size_x * 0.5;
-            player_target_coord_y -= player_draw_size_y * 0.5;
-            if (player_target_coord_y > g_height / 1.75)
-                player_target_coord_y = g_height / 1.75;
-
-            drawpic(player_target_coord, "progs/targetdot.spr_0", player_draw_size, '1 1 1', 1, 0);
+            Draw_LockOn(player_target_coord, lock_on_target.lockon_reticle_scale, vlen(lock_on_target.origin - vPlayerOrigin), 1);
         }
     }
 };

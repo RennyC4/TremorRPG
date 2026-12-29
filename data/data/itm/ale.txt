@@ -1,0 +1,5 @@
+price=8
+description=^2Ale^7
+description=Brown, honest, slightly warm.
+description=
+description=Drink it. Gives some stamina back.

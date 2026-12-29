@@ -139,9 +139,9 @@ def sign(L, x, y, n, arms):
         else: continue
         break
     signmodel(D + f'sign_{n}.glb', [(t, math.degrees(math.atan2(b - v, a - u)), tr) for t, a, b, tr in arms]); ent('decor.ent', 'misc_model', u, v, terr(u, v), 0, model=f'models/sign_{n}.glb'); PROPS.append((u, v, 120)); print('sign', n, round(u), round(v))
-sign(M, FIRE[0] + 420, FIRE[1] + 260, 'greymoor', [('The Greymoor', bx, by, False), ('Levels 41 - 49', bx, by, True)])
-sign(R, 6700, -15400, 'cinder', [('Cinder Reach', 7600, -19000, False), ("The Titan's Forge", 8400, -20200, False), ('Levels 50 - 60', 8400, -20200, True)])
-sign(R, 7250, -18300, 'forge', [("The Titan's Forge", 8400, -20200, False), ('Levels 50 - 60', 8400, -20200, True)])
+sign(M, FIRE[0] + 420, FIRE[1] + 260, 'greymoor', [('The Greymoor', bx, by, False)])
+sign(R, 6700, -15400, 'cinder', [('Cinder Reach', 7600, -19000, False), ("The Titan's Forge", 8400, -20200, False)])
+sign(R, 7250, -18300, 'forge', [("The Titan's Forge", 8400, -20200, False)])
 def dead(m):                                                                 # most ordinary trees in the ash are dead, some on the moor
     b = m[0]; k = kv(b)
     if k.get('classname') != 'misc_tree' or k.get('level', '1') not in ('0', '1', '2'): return b

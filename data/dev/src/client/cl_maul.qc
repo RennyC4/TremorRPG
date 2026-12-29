@@ -53,6 +53,8 @@ void(entity e, vector cam) Maul_Check =
 	}
 };
 
+var float autocvar_tremor_drunk = 0; // seconds left
+float drunk_wait;
 void() Maul_Update =
 {
 	entity e;
@@ -65,6 +67,22 @@ void() Maul_Update =
 	for (e = world; (e = find(e, classname, "monster")); )
 		Maul_Check(e, cam);
 
+	// one too many at the bar (Drink_Have, server/sv_items.qc)
+	if (autocvar_tremor_drunk > 0)
+	{
+		a = min(1, autocvar_tremor_drunk / 25) * bound(0, autocvar_tremor_camera_shake, 2);
+		ang = getproperty(VF_ANGLES);
+		ang_x += a * 1.6 * sin(cltime * 0.9);
+		ang_y += a * 2.6 * sin(cltime * 0.63 + 1);
+		ang_z += a * 5.5 * sin(cltime * 0.77 + 2);
+		setproperty(VF_ANGLES, ang);
+		drunk_wait += frametime;
+		if (drunk_wait > 0.5)
+		{
+			cvar_set("tremor_drunk", ftos(max(0, autocvar_tremor_drunk - drunk_wait)));
+			drunk_wait = 0;
+		}
+	}
 	if (maul_shake <= 0.01)
 		return;
 	a = maul_shake * maul_shake * 2.6 * bound(0, autocvar_tremor_camera_shake, 2);

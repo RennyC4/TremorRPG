@@ -4,7 +4,7 @@ origin "555 2525 55"
 }
 {
 classname "misc_ore_copper"
-origin "-2071 -4655 111"
+origin "-2071 -4655 116"
 }
 {
 classname "misc_ore_copper"
@@ -12,7 +12,7 @@ origin "-4713 -1972 75"
 }
 {
 classname "misc_ore_copper"
-origin "-4397 -394 29"
+origin "-4397 -394 -5"
 }
 {
 classname "misc_ore_copper"
@@ -24,7 +24,7 @@ origin "1777 2099 59"
 }
 {
 classname "misc_ore_copper"
-origin "-623 3915 229"
+origin "-623 3915 231"
 }
 {
 classname "misc_ore_copper"
@@ -32,7 +32,7 @@ origin "-2946 5467 166"
 }
 {
 classname "misc_ore_copper"
-origin "-3258 7663 412"
+origin "-3258 7663 397"
 }
 {
 classname "misc_ore_copper"
@@ -40,7 +40,7 @@ origin "387 8687 307"
 }
 {
 classname "misc_ore_copper"
-origin "3631 10765 214"
+origin "3631 10765 217"
 }
 {
 classname "misc_ore_copper"
@@ -56,11 +56,11 @@ origin "-2578 15947 550"
 }
 {
 classname "misc_ore_copper"
-origin "-5414 15121 201"
+origin "-5414 15121 217"
 }
 {
 classname "misc_ore_copper"
-origin "-8432 13039 385"
+origin "-8432 13039 389"
 }
 // L17-30 ore tiers: 2=Iron 3=Mithril 4=Sunstone
 {
@@ -81,7 +81,7 @@ origin "16874 666 14"
 {
 classname "misc_ore_copper"
 level "2"
-origin "18200 1520 428"
+origin "18200 1520 440"
 }
 {
 classname "misc_ore_copper"
@@ -96,7 +96,7 @@ origin "16221 -719 58"
 {
 classname "misc_ore_copper"
 level "2"
-origin "20359 563 439"
+origin "20359 563 440"
 }
 {
 classname "misc_ore_copper"
@@ -241,7 +241,7 @@ origin "-19912 -12205 84"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-21899 -11508 55"
+origin "-21899 -11508 66"
 }
 {
 classname "misc_ore_copper"
@@ -293,22 +293,22 @@ origin "18328 -13671 359"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-24600 -20628 446"
+origin "-24600 -20628 442"
 }
 {
 classname "misc_ore_copper"
 level "4"
-origin "-26818 -12887 221"
+origin "-26818 -12887 296"
 }
 {
 classname "misc_ore_copper"
 level "4"
-origin "-25600 -1576 1694"
+origin "-25600 -1576 1691"
 }
 {
 classname "misc_ore_copper"
 level "4"
-origin "-24034 -3713 873"
+origin "-24034 -3713 876"
 }
 {
 classname "misc_ore_copper"
@@ -323,7 +323,7 @@ origin "-14372 -11646 125"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-25370 -6018 1683"
+origin "-25370 -6018 1646"
 }
 {
 classname "misc_ore_copper"
@@ -333,7 +333,7 @@ origin "-21379 -4621 152"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-22123 -8208 178"
+origin "-22123 -8208 181"
 }
 {
 classname "misc_ore_copper"
@@ -353,7 +353,7 @@ origin "-17124 1061 130"
 {
 classname "misc_ore_copper"
 level "4"
-origin "-19395 -21526 814"
+origin "-19395 -21526 741"
 }
 {
 classname "misc_ore_copper"
@@ -363,7 +363,7 @@ origin "-19750 -15785 192"
 {
 classname "misc_ore_copper"
 level "2"
-origin "-12369 14918 466"
+origin "-12369 14918 465"
 }
 {
 classname "misc_ore_copper"
@@ -438,12 +438,12 @@ origin "11631 13054 139"
 {
 classname "misc_ore_copper"
 level "3"
-origin "11717 10063 60"
+origin "11717 10063 63"
 }
 {
 classname "misc_ore_copper"
 level "3"
-origin "8758 14820 2175"
+origin "8758 14820 2095"
 }
 {
 classname "misc_ore_copper"
@@ -453,7 +453,7 @@ origin "24456 19049 942"
 {
 classname "misc_ore_copper"
 level "3"
-origin "10302 15726 368"
+origin "10302 15726 379"
 }
 {
 classname "misc_ore_copper"
@@ -478,7 +478,7 @@ origin "23671 -15825 57"
 {
 classname "misc_ore_copper"
 level "2"
-origin "10216 -9136 943"
+origin "10216 -9136 914"
 }
 {
 classname "misc_ore_copper"
@@ -493,7 +493,7 @@ origin "22762 -15164 99"
 {
 classname "misc_ore_copper"
 level "2"
-origin "20059 -17448 763"
+origin "20059 -17448 759"
 }
 {
 classname "misc_ore_copper"
@@ -513,7 +513,7 @@ origin "16709 -9375 139"
 {
 classname "misc_ore_copper"
 level "2"
-origin "19372 -17066 377"
+origin "19372 -17066 400"
 }
 {
 classname "misc_ore_copper"
@@ -553,7 +553,7 @@ origin "20975 -2256 93"
 {
 classname "misc_ore_copper"
 level "2"
-origin "13689 3571 280"
+origin "13689 3571 285"
 }
 {
 classname "misc_ore_copper"
@@ -598,7 +598,7 @@ origin "4917 -8071 365"
 {
 classname "misc_ore_copper"
 level "2"
-origin "1756 -6440 452"
+origin "1756 -6440 433"
 }
 {
 classname "misc_ore_copper"
@@ -1049,7 +1049,7 @@ level "5"
 }
 {
 classname "misc_ore_copper"
-origin "5672 -18017 240"
+origin "5672 -18017 245"
 angles "0 70 0"
 level "5"
 }
@@ -1079,7 +1079,7 @@ level "5"
 }
 {
 classname "misc_ore_copper"
-origin "6293 -17090 188"
+origin "6293 -17090 181"
 angles "0 31 0"
 level "5"
 }

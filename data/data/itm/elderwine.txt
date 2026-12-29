@@ -1,0 +1,5 @@
+price=35
+description=^2Elder Wine^7
+description=From the hills south of the lake. It remembers summer.
+description=
+description=Drink it. Gives some stamina back.
