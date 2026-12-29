@@ -551,6 +551,12 @@ void(entity e) Anim_LegsUpdate =
 			clip = frameforname(mi, "CrouchWalk");
 			moving = TRUE;
 		}
+		else if (e.blocking && e.off_hand != "Empty" && fabs(rightdot) > 0.5)
+		{	// sideways behind the shield: the feet step over, slower than a run's strafe (they used to walk forward on the spot, 2026-12-29)
+			clip = frameforname(mi, (rightdot > 0) ? "StrafeRight" : "StrafeLeft");
+			moving = TRUE;
+			rate *= bound(0.45, velspeed / 200, 1);
+		}
 		else if (e.blocking && e.off_hand != "Empty")
 		{
 			clip = frameforname(mi, "BlockWalk");

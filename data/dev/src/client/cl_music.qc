@@ -122,11 +122,32 @@ float(float count, float current) Music_NextTrack =
 	return next;
 };
 
+// Which town the player is in: 0 Elderfen (or nowhere special), 1 Dunewatch, 2 Frosthaven, 3 Aetherion (TF_T_*, cl_townfolk.qc)
+float(float t) TF_TownDist;
+float() Music_Town =
+{
+	float i, best = 0;
+	for (i = 1; i < 4; i++)
+	{
+		if (TF_TownDist(i) < TF_TownDist(best))
+			best = i;
+	}
+	return (TF_TownDist(best) < 6000) ? best : 0;
+};
+
 // Track 'index' of a pool, "" for an unknown pool
 string(float pool, float index) Music_PoolTrack =
 {
 	if (pool == MUSIC_ELDERFEN)
+	{	// "the town's music": every town has its own (tools/audio/town_music.py)
+		if (Music_Town() == 1)
+			return "music/town/dunewatch.ogg";
+		if (Music_Town() == 2)
+			return "music/town/frosthaven.ogg";
+		if (Music_Town() == 3)
+			return "music/town/aetherion.ogg";
 		return elderfen_tracks[index];
+	}
 	if (pool == MUSIC_EXPLORE)
 		return exploration_tracks[index];
 	if (pool == MUSIC_COMBAT)
@@ -143,7 +164,7 @@ string(float pool, float index) Music_PoolTrack =
 float(float pool) Music_PoolCount =
 {
 	if (pool == MUSIC_ELDERFEN)
-		return ELDERFEN_TRACK_COUNT;
+		return Music_Town() ? 1 : ELDERFEN_TRACK_COUNT;
 	if (pool == MUSIC_EXPLORE)
 		return EXPLORATION_TRACK_COUNT;
 	if (pool == MUSIC_COMBAT)

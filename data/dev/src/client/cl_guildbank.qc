@@ -29,6 +29,7 @@ float gbc_limit_items[2];
 float gbc_received; // an INFO packet arrived since the screen opened
 
 // ---- CSQC_GBANK_TAB
+float gbc_ask_next; // when to ask for the shown tab again
 float gbc_tab_shown; // tab whose contents are in gbc_item, -1 = none (set when the screen opens)
 string gbc_item[GBANK_SLOTS];
 float gbc_count[GBANK_SLOTS];
@@ -236,6 +237,7 @@ void(float view) GBank_SetView =
 	gbc_drag_from = GBANK_DRAG_NONE;
 	gbc_drag_active = FALSE;
 	sendevent("GBankView", "f", view);
+	gbc_ask_next = cltime + 0.5;
 	localsound("menu/menu_next.wav");
 };
 
@@ -491,7 +493,16 @@ void(vector wsize) GBank_DrawTabView =
 	}
 
 	if (gbc_tab_shown != gbc_view)
+	{
 		Social_Text(lpos + [UI(8), UI(22)], "^8Loading ...");
+		// The server drops a click that comes right after another one: ask again until the tab is here (2026-12-29, it said
+		// "Loading ..." until you left the bank)
+		if (cltime > gbc_ask_next || gbc_ask_next > cltime + 2)
+		{
+			gbc_ask_next = cltime + 0.5;
+			sendevent("GBankView", "f", gbc_view);
+		}
+	}
 	else if (!n)
 		Social_Text(lpos + [UI(8), UI(22)], "^8This tab is empty.");
 
