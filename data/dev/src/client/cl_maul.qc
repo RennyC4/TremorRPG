@@ -93,3 +93,42 @@ void() Maul_Update =
 	setproperty(VF_ANGLES, ang); // for drawing only, like lock-on's
 	maul_shake = max(0, maul_shake - frametime * 2.6);
 };
+
+// The body goes with the blow (2026-12-28): the Smash clip is made for a club and stops at hip height. With a maul the back leans away while the
+// hammer goes up and folds down with it, so the head meets the ground when the damage does. After the skeleton is posed, before the weapon is placed
+.float maulbend_model;
+.float maulbend_b0, maulbend_b1, maulbend_b2;
+void(entity e) Maul_Bend =
+{
+	float d, p, h, bend;
+
+	if (!e.skeletonindex || !Is_Maul(e.main_hand))
+		return;
+	if (e.frame != frameforname(e.modelindex, "Smash"))
+		return;
+	d = frameduration(e.modelindex, e.frame);
+	if (d <= 0)
+		return;
+	if (e.maulbend_model != e.modelindex)
+	{
+		e.maulbend_model = e.modelindex;
+		e.maulbend_b0 = skel_find_bone(e.skeletonindex, "mixamorig:Spine");
+		e.maulbend_b1 = skel_find_bone(e.skeletonindex, "mixamorig:Spine1");
+		e.maulbend_b2 = skel_find_bone(e.skeletonindex, "mixamorig:Spine2");
+	}
+	if (!e.maulbend_b0)
+		return;
+	p = e.frame1time / d;
+	h = Attack_HitFraction(3);
+	if (p < h * 0.6)
+		bend = -14 * Anim_Ease(bound(0, p / (h * 0.6), 1));
+	else if (p < h)
+		bend = -14 + 58 * Anim_Ease((p - h * 0.6) / (h * 0.4));
+	else if (p < h + 0.16)
+		bend = 44; // stays down a moment, the weight has to come up again
+	else
+		bend = 44 * (1 - Anim_Ease(bound(0, (p - h - 0.16) / 0.34, 1)));
+	Anim_BendBone(e.skeletonindex, e.maulbend_b0, bend * 0.4);
+	Anim_BendBone(e.skeletonindex, e.maulbend_b1, bend * 0.35);
+	Anim_BendBone(e.skeletonindex, e.maulbend_b2, bend * 0.25);
+};

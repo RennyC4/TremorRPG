@@ -1126,3 +1126,21 @@ void() CSEv_User_UnequipNecklace_ =
 	Client_PlaySound(self, "item/equip.wav"); // sound
 	sprint(self, PRINT_HIGH, "Necklace unequipped\n");
 };
+
+// A whip's many small hits all lost the whole armor each time and ended at 1 (2026-12-28). The lash finds the gaps: 30% of the blow always gets through
+float(float damage) Whip_Least =
+{
+	return Is_Whip(self.main_hand) ? damage * 0.3 : 0;
+};
+
+// What comes off a target when it is hit: bones, empty armor, stone and spirits have no blood
+void(entity targ, vector at, vector vel, float n) Hit_Blood =
+{
+	string m = targ.model;
+	if (strstrofs(m, "skel", 0) >= 0 || strstrofs(m, "living_armor", 0) >= 0 || strstrofs(m, "wraith", 0) >= 0 || strstrofs(m, "_angel", 0) >= 0 || strstrofs(m, "golem", 0) >= 0)
+	{
+		te_gunshot(at); // dust and chips
+		return;
+	}
+	te_blood(at, vel, n);
+};

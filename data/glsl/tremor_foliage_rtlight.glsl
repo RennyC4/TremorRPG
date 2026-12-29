@@ -1,5 +1,6 @@
 !!ver 100 300
 !!cvar3f tremor_wind=0.8 0.6 0.25
+!!cvarf tremor_sway_time=0
 !!cvarf tremor_wind_speed=1.0
 !!permu TESS
 !!permu BUMP
@@ -81,7 +82,7 @@ varying vec3 vertex, normal;
 //   tremor_wind "x y s"     x y = direction the wind blows towards, s = strength (0 = still, 0.25 = default)
 //   tremor_wind_speed       time multiplier (1 = normal)
 uniform vec3 cvar_tremor_wind;
-uniform float cvar_tremor_wind_speed;
+uniform float cvar_tremor_wind_speed; uniform float cvar_tremor_sway_time; /* cl_wind.qc: this PC's own clock, e_time jumps with the connection */
 
 vec3 tremor_wind(vec3 p)
 {
@@ -106,7 +107,7 @@ vec3 tremor_wind(vec3 p)
 	float dl = length(dir);
 	dir = (dl > 0.001) ? dir / dl : vec2(0.7071, 0.7071);
 
-	float t = e_time * cvar_tremor_wind_speed;
+	float t = cvar_tremor_sway_time * cvar_tremor_wind_speed;
 	float ph = dot(e_origin.xy, vec2(0.0123, 0.0171));	// per-tree phase so the forest doesn't move in lockstep
 
 	// Slow sway of the whole crown, mostly leaning downwind, with gusts that come and go.

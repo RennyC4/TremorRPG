@@ -193,6 +193,22 @@ void(float type, string name, float slot) Hotbar_Bind =
 	hotbar_flash[slot] = time;
 };
 
+// Dragged from one slot to another (InvDrag_Update, cl_hud.qc): the two change places
+void(float slot) Hotbar_ClearSlot;
+void(float a, float b) Hotbar_Swap =
+{
+	float t = hotbar_type[a], u = hotbar_type[b];
+	string n = hotbar_name[a], m = hotbar_name[b];
+
+	if (a == b || t == HOTBAR_EMPTY)
+		return;
+	Hotbar_Bind(t, n, b);
+	if (u == HOTBAR_EMPTY)
+		Hotbar_ClearSlot(a);
+	else
+		Hotbar_Bind(u, m, a);
+};
+
 // Bind the item / spell being picked to a slot
 void(float slot) Hotbar_Assign =
 {
@@ -805,7 +821,14 @@ void(float player_menu) Hotbar_Draw =
 			hovered = sui_is_hovered(id);
 			if (hovered)
 				hotbar_hover = i + 1;
-			if (sui_is_clicked(id))
+			if (binding_screen && hotbar_type[i] != HOTBAR_EMPTY && hotbar_pick_type == HOTBAR_EMPTY)
+			{
+				float drag_was = invdrag_enabled;
+				invdrag_enabled = TRUE;
+				InvDrag_Check(id, INVDRAG_HOTBAR, hotbar_name[i], i);
+				invdrag_enabled = drag_was;
+			}
+			if (sui_is_clicked(id) && !(invdrag_from == INVDRAG_HOTBAR && invdrag_active))
 				Hotbar_Activate(i);
 		}
 

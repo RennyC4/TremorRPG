@@ -188,6 +188,8 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 		tier = "_nightsteel";
 	if (substring(itemname, 0, 12) == "Bloodforged ")
 		tier = "_bloodforged";
+	if (itemname == "Emberlash Whip")
+		tier = "_emberlash";
 	if (itemname == "Bloodline Whip")
 		tier = "_bloodline";
 	if (itemname == "Gatekeeper Maul")

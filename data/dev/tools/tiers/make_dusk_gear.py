@@ -16,6 +16,7 @@ PAL = {'nightsteel':  ((56, 62, 82), (.10, .10, .14), (.80, .84, .92), (.50, .70
        'firebeard':   ((96, 100, 110), (.30, .19, .11), (.84, .62, .30), (.66, .58, .44), .5),
        'minute':      ((40, 38, 44), (.12, .10, .10), (.86, .70, .36), (.95, .88, .70), .4),
        'mircalla':    ((206, 206, 216), (.26, .05, .12), (.90, .74, .42), (.90, .06, .16), .3),
+       'emberlash':   ((46, 26, 20), (.12, .10, .10), (.95, .42, .08), (1.0, .55, .10), .6),
        'bloodline':   ((58, 16, 18), (.16, .06, .06), (.74, .70, .62), (.90, .04, .06), .5),
        'stakewall':   ((98, 74, 50), (.16, .14, .13), (.42, .40, .40), (.45, .06, .05), .9),
        'ilona':       ((40, 36, 42), (.14, .12, .15), (.86, .86, .92), (.90, .05, .12), .3)}
@@ -220,7 +221,7 @@ if __name__ == '__main__':
     for k in ('sword', 'dagger'): J[k + '_nightsteel'] = (night_blade(k), 'nightsteel'); J[k + '_bloodforged'] = (blood_blade(k), 'bloodforged')
     J.update(shield_nightsteel=(shield_night(), 'nightsteel'), shield_bloodforged=(shield_blood(), 'bloodforged'), bow_nightsteel=(bow_night(), 'nightsteel'), bow_bloodforged=(bow_blood(), 'bloodforged'), maul_nightsteel=(maul_night(), 'nightsteel'), maul_bloodforged=(maul_blood(), 'bloodforged'),
              maul_gatekeeper=(gatekeeper(), 'gatekeeper'), maul_firebeard=(firebeard(), 'firebeard'), sword_minutehand=(minute(), 'minute'), dagger_mircalla=(mircalla(), 'mircalla'), shield_stakewall=(stakewall(), 'stakewall'))
-    for n, t, x in (('nightsteel', 'mithril', 'night'), ('bloodforged', 'sunstone', 'blood'), ('bloodline', 'sunstone', 'line')): J['whip_' + n] = (whip_t(t, 1, x), n); J['whiph_' + n] = (whip_t(t, 0, x), n)
+    for n, t, x in (('nightsteel', 'mithril', 'night'), ('bloodforged', 'sunstone', 'blood'), ('bloodline', 'sunstone', 'line'), ('emberlash', 'sunstone', 'night')): J['whip_' + n] = (whip_t(t, 1, x), n); J['whiph_' + n] = (whip_t(t, 0, x), n)
     for n, (M, t) in J.items(): print(n, save(M, t, f'{d}/{n}.glb'), end='  ')
     for sfx, (body, off) in H.BODIES.items():
         head = H.Head(H.head_points(d, body, off)); [print(n + sfx, H.write(f(head), n, f'{d}/helmet_{n}{sfx}.glb'), end='  ') for n, f in (('nightsteel', helmet_night), ('bloodforged', helmet_blood), ('ilona', crown))]

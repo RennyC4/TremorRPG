@@ -458,6 +458,8 @@ void() set_monster =
 		self.ai_move_dist = 2000;
 	if (!self.attack_length)
 		self.attack_length = 64;
+	if (Is_Whip(self.main_hand)) // as far as the lash is drawn
+		self.attack_length = max(self.attack_length, WHIP_REACH);
 	if (!self.respawn_finished)
 		self.respawn_finished = 20; // E26: was unset, so a monster without the
 		// field respawned effectively instantly (monster_death: nextthink = time + 0)

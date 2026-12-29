@@ -437,6 +437,10 @@ float(void) FishNode_PreDraw =
 		self.swim_radius = 24 + random() * 16; // vary circle size
 	}
 
+	// silver backs: they stay visible at night (2026-12-28)
+	self.drawflags |= 7;
+	self.abslight = max(dn_abslight, 150);
+
 	float radius = self.swim_radius;
 	
     // ----------

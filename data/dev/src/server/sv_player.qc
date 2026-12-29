@@ -1319,7 +1319,11 @@ void() FallDamage_Update =
 
             // Soft landing sound only
             if (impact > FALL_SOFT_SPEED && impact <= FALL_DAMAGE_SPEED)
-				sound (self, CHAN_AUTO, "land1.wav", 1, ATTN_NORM);
+			{
+				if (time >= self.land_sound_next) // not a rattle on steps and slopes
+					sound (self, CHAN_AUTO, "land1.wav", 1, ATTN_NORM);
+				self.land_sound_next = time + 0.35;
+			}
             // Damage
             else if (impact > FALL_DAMAGE_SPEED)
             {
@@ -2458,7 +2462,7 @@ void() PlayerPostThink_Game =
 	}
 
 	// PVP
-	if (self.pvp == 2)
+	if (self.pvp == 2 && !Monster_InDungeon()) // nobody is flagged by the clock in a dungeon (2026-12-28)
 	{
 		if (self.pvpenable_count >= 450) // 7.5 minutes (15 until 2026-12-26)
 		{

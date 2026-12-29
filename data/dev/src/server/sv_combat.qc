@@ -894,6 +894,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 			targ.cast_finished = time + max_cast;
 	}
 
+	float whip_least = Whip_Least(damage);
     damage -= targ.armorvalue;
     damage -= targ.helmetvalue;
     damage -= targ.greavesvalue;
@@ -904,6 +905,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     damage -= targ.ring1value; // rings and necklace (2026-12-08)
     damage -= targ.ring2value;
     damage -= targ.necklacevalue;
+    damage = max(damage, whip_least);
     damage += bs_damage;
     damage = ceil(damage);
     if (damage < 1)
@@ -927,6 +929,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     DoDamage(targ, self, damage, FALSE); // hit 'em
     if (!blocked)
         Poison_TryBite(targ, self);
+	// the Emberlash sets what it hits on fire, one lash in four
+	if (!blocked && self.main_hand == "Emberlash Whip" && targ.health > 0 && targ.takedamage && random() < 0.25)
+		Fireball_Ignite(targ, self);
         Monster_TryScorch(targ, self);
     if (airmelee)
         self.airmelee_connected = TRUE; // swing spent: later sweeps early-out (see airmelee_connected)
@@ -939,7 +944,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
     mid_z += (targ.mins_z + targ.maxs_z) * 0.5;
 	if (targ.giant)
 		mid = Giant_Near(targ, self.origin + '0 0 40');
-    te_blood(mid, vel, 12);
+    Hit_Blood(targ, mid, vel, 12);
 
     if (!self.attack_type)
         sound(targ, CHAN_AUTO, random() < 0.5 ? "punchhit.wav" : "punchhit2.wav", 1, ATTN_NORM);
@@ -1218,7 +1223,7 @@ void() arrow_touch =
 			mid_z += (other.mins_z + other.maxs_z) * 0.5;
 			if (other.giant)
 				mid = self.origin;
-			te_blood(mid, vel, 6);
+			Hit_Blood(other, mid, vel, 6);
 
 			// Apply damage
 			if (!blocked)
@@ -2146,6 +2151,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         // -------------------------------
         // Final damage application
         // -------------------------------
+		float whip_least = Whip_Least(dmg);
         dmg -= targ.armorvalue;
         dmg -= targ.helmetvalue;
         dmg -= targ.greavesvalue;
@@ -2156,6 +2162,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         dmg -= targ.ring1value; // rings and necklace (2026-12-08)
         dmg -= targ.ring2value;
         dmg -= targ.necklacevalue;
+        dmg = max(dmg, whip_least);
         dmg += bs_damage; // backstab is bonus damage, added after armor (same as direct melee)
 		dmg = (ceil(dmg)); // round
         if (dmg < 1)
@@ -2190,7 +2197,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         mid_z += (targ.mins_z + targ.maxs_z) * 0.5;
 		if (targ.giant)
 			mid = hit_at;
-        te_blood(mid, vel, 12);
+        Hit_Blood(targ, mid, vel, 12);
 
         if (!attacker.attack_type)
             sound(targ, CHAN_AUTO, random() < 0.5 ? "punchhit.wav" : "punchhit2.wav", 1, ATTN_NORM);

@@ -9,6 +9,7 @@
 !!cvar3f tremor_grass_tint=0.31 0.31 0.11
 !!cvar3f tremor_grass_tint2=0.57 0.53 0.36
 !!cvar3f tremor_wind=0.8 0.6 0.25
+!!cvarf tremor_sway_time=0
 !!cvarf tremor_wind_speed=1.0
 !!cvar3f tremor_glight0=0 0 0
 !!cvar3f tremor_glightc0=0 0 0
@@ -150,7 +151,7 @@ uniform float cvar_tremor_grass_density;
 uniform float cvar_tremor_grass_distance;
 uniform float cvar_tremor_grass_autoscale; // Settings, Draw Distance: Auto (cl_customdefs.qc, DrawAuto_Frame), 1 = as set
 uniform vec3 cvar_tremor_wind;
-uniform float cvar_tremor_wind_speed;
+uniform float cvar_tremor_wind_speed; uniform float cvar_tremor_sway_time; /* cl_wind.qc: this PC's own clock, e_time jumps with the connection */
 uniform float cvar_tremor_grass_debug;	// 1 = every tuft, ignore the mask; 2 = also ignore the height texture
 // Lamps, bonfires and lanterns near the player (GroundLight_*, cl_customdefs.qc): position, colour,
 // and the radii of 0-2 and 3-5. (Not !!cvar4f: the engine uploads those as 3 floats, so they stay 0.)
@@ -330,7 +331,7 @@ vec3 grass_wind(vec2 aw, float tip)
 	float dl = length(dir);
 	dir = (dl > 0.001) ? dir / dl : vec2(0.7071, 0.7071);
 
-	float t = e_time * cvar_tremor_wind_speed;
+	float t = cvar_tremor_sway_time * cvar_tremor_wind_speed;
 	float along = dot(aw, dir);
 	float wave = 0.5 + 0.5 * sin(along * 0.012 - t * 1.6);	// bands of wind rolling downwind over the field
 	float gust = 0.6 + 0.4 * sin(t * 0.37 + along * 0.002) * sin(t * 0.13 + 1.7);

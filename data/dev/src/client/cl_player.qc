@@ -249,12 +249,15 @@ void() Skeleton_ObjectDraw =
 		Anim_SwimTilt(self); // the body points where it swims, and eases out of that after leaving the water
 		if (!self.swim_on)
 		{
+			Maul_Bend(self);
 			Anim_Lean(self); // bend the spine with the look pitch
 			Anim_FootIK(self); // feet on the real ground (slopes), hips down to let them reach
 			Anim_TwoHands(self); // left hand on the haft of a maul (cl_anim.qc)
 			Anim_HeadTrack(self); // look at nearby players, monsters, NPCs and allies
 		}
 	}
+	else
+		Maul_Bend(self); // monsters with a maul
 
 	// draw lantern
 	if (self.effects & EF_BRIGHTLIGHT)
@@ -1759,7 +1762,8 @@ float(void) Player_PreDraw =
 		// Face the current view yaw instead of the server's echo of it, which arrives at network rate + ping
 		// and makes the model turn in steps against the camera.
 		self.angles_x = 0;
-		self.angles_y = view_angles_y;
+		if (self.anim_state != ANIM_FISHCAST && self.anim_state != ANIM_FISHIDLE) // the angler keeps facing the float, only the camera turns
+			self.angles_y = view_angles_y;
 		self.renderflags = RF_EXTERNALMODEL;
 		self.net_fade = 1; // never faded
 		Player_Animate();      // pick this frame's clip first...
@@ -1982,7 +1986,7 @@ void(float trig) Player_PredictTransient =
 		self.anim_state = ANIM_DODGE;
 		duration = frameduration(self.modelindex, self.frame);
 		self.pred_anim_until = time + max(duration / 1.5, 0.85); // server dodge is 0.8s + anistate tail
-		sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+		Jump_Sound();
 	}
 	else if (trig == ANISTATE_STEPDODGE)
 	{

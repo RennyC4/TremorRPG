@@ -218,7 +218,7 @@ void(float trig) Anim_StartLate =
 		duration = frameduration(self.modelindex, self.frame);
 		self.late_anim_until = time + max(duration / 1.5, 0.4);
 		if (self.entnum == player_localentnum)
-			sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+			Jump_Sound();
 	}
 	else if (trig == ANISTATE_STEPDODGE)
 	{
@@ -924,7 +924,7 @@ void() Player_Animate =
 			self.anim_state = ANIM_DODGE;
 			self.anim_attacking = FALSE; // turn off attack animation flag
 			duration = frameduration(self.modelindex, self.frame);
-			sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+			Jump_Sound();
 		}
 
 		speed = 1.5;
@@ -1316,7 +1316,7 @@ void() Player_Animate =
 				// Sound only for an actual upward jump, not air-walk grace expiry
 				// (falls / airborne spawn drops play the clip silently).
 				if (self.velocity_z >= 200 || self.anistate == ANISTATE_JUMP)
-					sound (self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+					Jump_Sound();
             }
         }
 

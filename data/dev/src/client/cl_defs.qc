@@ -3399,3 +3399,16 @@ void(entity target, float(entity targ_p,vector i_move, vector i_angles,float i_b
 	setorigin(target, new_pred + target.pred_smooth_error);
 	vPlayerOrigin = target.origin;
 };
+
+// Jump / dodge sound of self, at most every 0.4 s each (2026-12-28): the clip is picked again whenever the prediction, a low ceiling or a
+// slope makes the state flicker, and every time it was picked the sound played on top of itself
+.float jump_sound_next;
+void() Jump_Sound =
+{
+	if (time < self.jump_sound_next && self.jump_sound_next < time + 1)
+		return;
+	self.jump_sound_next = time + 0.4;
+	sound(self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+};
+float dn_abslight; // cl_daynight.qc
+void(entity e) Maul_Bend; // cl_maul.qc

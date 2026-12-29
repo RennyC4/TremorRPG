@@ -201,6 +201,11 @@ void(entity e, vector cam) Whip_DrawFor =
 	if (substring(e.main_hand, 0, 8) == "Mithril ") col = '0.58 0.76 0.90';
 	if (substring(e.main_hand, 0, 9) == "Sunstone ") col = '0.86 0.50 0.20';
 	if (substring(e.main_hand, 0, 6) == "Titan ") col = '0.72 0.26 0.10';
+	if (substring(e.main_hand, 0, 9) == "Emberlash")
+	{
+		col = '1.0 0.42 0.08' * (0.85 + 0.15 * sin(cltime * 23)); // burns, so it doesn't dim at night
+		k = 1;
+	}
 	col = col * k;
 
 	// The tip crosses the whole screen in a few pictures. Fill in the ones between the last and this one, fainter the older they are
@@ -223,6 +228,12 @@ void(entity e, vector cam) Whip_DrawFor =
 	if (p > 0.15 && p < 0.7 && whip_ember_next < cltime)
 	{
 		whip_ember_next = cltime + 0.03;
+		if (substring(e.main_hand, 0, 9) == "Emberlash")
+		{	// fire all along the outer half
+			pointparticles(particleeffectnum("whip_ember"), whip_end, '0 0 0', 2);
+			pointparticles(particleeffectnum("whip_ember"), p0 + (whip_end - p0) * (0.5 + random() * 0.5), '0 0 0', 2);
+			dynamiclight_add(whip_end, 130, '1.6 0.7 0.2');
+		}
 		if (substring(e.main_hand, 0, 5) == "Sunst" || substring(e.main_hand, 0, 5) == "Titan")
 			pointparticles(particleeffectnum("whip_ember"), whip_end, '0 0 0', 1);
 		else if (substring(e.main_hand, 0, 5) == "Mithr")

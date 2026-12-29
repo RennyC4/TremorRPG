@@ -2106,6 +2106,7 @@ void(float atmin, float atmax, float atspd, float atype, float projmin, float pr
 #define INVDRAG_NONE 0
 #define INVDRAG_ITEM 1 // an inventory row: drop on its slot / the doll = equip, on a hotbar slot = bind
 #define INVDRAG_SLOT 2 // an equipped slot: drop on the inventory list = unequip, on a hotbar slot = bind
+#define INVDRAG_HOTBAR 4 // something on the hotbar: to another slot = the two change places, off the bar = taken off (2026-12-28)
 #define INVDRAG_SPELL 3 // a spell row: drop on a hotbar slot = bind (2026-12-08)
 #define INVDRAG_START 6 // pixels the mouse must move before a held row / slot becomes a drag
 
@@ -2735,6 +2736,7 @@ string(string itemkey) EquipCompare_Text =
 	return t;
 };
 
+void(float a, float b) Hotbar_Swap;
 void() InvDrag_Reset =
 {
 	invdrag_from = INVDRAG_NONE;
@@ -2918,7 +2920,9 @@ void() InvDrag_Update =
 		hslot = Hotbar_SlotUnderCursor();
 		if (hslot >= 0)
 		{
-			if (invdrag_from == INVDRAG_SPELL)
+			if (invdrag_from == INVDRAG_HOTBAR)
+				Hotbar_Swap(invdrag_slot, hslot);
+			else if (invdrag_from == INVDRAG_SPELL)
 				Hotbar_Bind(HOTBAR_SPELL, invdrag_item, hslot);
 			else
 				Hotbar_Bind(HOTBAR_ITEM, invdrag_item, hslot);

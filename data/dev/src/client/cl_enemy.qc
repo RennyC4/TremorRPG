@@ -273,7 +273,7 @@ void() Monster_Animate =
 	if (self.anistate == ANISTATE_DODGE)
 	{
 		if (Pose_SetClip(self.pc_dodge))
-			sound(self, CHAN_AUTO, "jump.wav", 1, ATTN_NORM);
+			Jump_Sound();
 		// Play the Dodge clip over exactly the server dodge duration (0.8s).
 		// It used to scale with attack_speed (speed * 2), so fast weapons finished
 		// the 1.667s clip early - a dagger bandit (attack_speed 0.8) was done in

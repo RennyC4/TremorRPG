@@ -2814,3 +2814,10 @@ float(string itemname) Drink_Strength;
 void(string itemname) Drink_Have;
 void() Sit_Start;
 void() Sit_Think;
+
+// 2026-12-28
+.float land_sound_next;
+float() Monster_InDungeon;
+float(float damage) Whip_Least;
+void(entity targ, vector at, vector vel, float n) Hit_Blood;
+void(entity targ, entity attacker) Fireball_Ignite;

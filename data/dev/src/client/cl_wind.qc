@@ -237,6 +237,7 @@ void() Wind_Update =
 			wind_dir = normalize(d);
 	}
 
+	cvar_set("tremor_sway_time", sprintf("%.3f", cltime)); // the sway runs on this PC's clock: the server's arrives in steps on a bad line
 	if (!wind_snap && cltime < wind_next_write)
 		return;
 	wind_next_write = cltime + 0.1;
