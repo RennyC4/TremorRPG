@@ -1,0 +1,9 @@
+price=16
+name=Mirewort Cure
+description=^2Mirewort Cure^7
+description=
+description=Cures poison and burning
+description=at once, and no new poison for 30 seconds
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

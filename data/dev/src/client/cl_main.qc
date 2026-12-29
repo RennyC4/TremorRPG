@@ -2743,7 +2743,20 @@ void(float flIsNew) CSQC_Ent_Update =
 			{
 				string rn_name = modelnameforindex(rn_model);
 				self.solid = SOLID_SLIDEBOX;
-				if (rn_name == "models/tree2.glb")
+				self.rn_use = 0;
+				if (substring(rn_name, 0, 12) == "models/herb_")
+				{
+					self.solid = SOLID_NOT; // walk through it
+					for (self.rn_use = 1; self.rn_use < HERBS; self.rn_use++)
+						if (rn_name == strcat("models/herb_", strtolower(Herb_Name(self.rn_use)), ".glb"))
+							break;
+				}
+				else if (rn_name == "models/alchemy_table.glb")
+				{
+					self.rn_use = HERBS + 1;
+					setsize(self, [-20, -20, 0], [20, 20, 40]);
+				}
+				else if (rn_name == "models/tree2.glb")
 					setsize(self, [-12, -12, 0], [12, 12, 100]);
 				else if (substring(rn_name, 0, 10) == "models/ore")
 					setsize(self, [-16, -16, 0], [16, 16, 48]);

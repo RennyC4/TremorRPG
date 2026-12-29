@@ -1,0 +1,20 @@
+id=hazel_brew
+name=First Brew
+
+description=Hazel's alchemy table stands against the south wall of Keldran's store. Three Meadowbell make a Meadow Draught. She wants me to brew 3 of them, and not to burn the table.
+
+giver=Hazel
+turnin=Hazel
+
+zone=elderfen
+
+objective=brew,meadow draught,3,Brew 3 Meadow Draughts
+
+repeatable=0
+level=3
+requires=hazel_bells
+
+reward_exp=250
+reward_gold=120
+reward_item=
+reward_item_count=0

@@ -1,0 +1,9 @@
+price=100
+name=Swiftfoot Tonic
+description=^2Swiftfoot Tonic^7
+description=
+description=8% faster out of combat
+description=for 2 minutes
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

@@ -159,6 +159,10 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_COOKING, EV_FLOAT, skill_cooking);
 	clientstat(STAT_SHARDS, EV_FLOAT, potion_shards);
 	clientstat(STAT_SMITHING, EV_FLOAT, skill_smithing);
+	clientstat(STAT_HERBALISM, EV_FLOAT, skill_herbalism);
+	clientstat(STAT_HERBTYPE, EV_FLOAT, herb_type);
+	clientstat(STAT_HERBTIME, EV_FLOAT, herb_finished);
+	clientstat(STAT_HERBWAIT, EV_FLOAT, herb_wait);
 	clientstat(STAT_PM_MAXSPEED, EV_FLOAT, maxspeed); // player physics prediction
 };
 

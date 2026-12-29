@@ -2252,6 +2252,7 @@ const float MENU_GUILDBANK = 11; // guild bank at a banker NPC (sv_guildbank.qc)
 const float MENU_COOKING = 12; // recipe list while resting at a bonfire (sv_job_cooking.qc)
 const float MENU_CHARSELECT = 13; // character select / create / delete (account authed, not in world; sv_saveload.qc)
 const float MENU_SMITHING = 15; // blacksmith NPC, type 4 (sv_job_smithing.qc)
+const float MENU_ALCHEMY = 20; // alchemy table (sv_job_herbs.qc)
 const float MENU_BARBER = 14; // skin / hair colour at a barber NPC, type 3 (sv_appearance.qc)
 
 .float button3_pressed;

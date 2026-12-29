@@ -235,6 +235,7 @@ float() Net_ReadVelQ =
 // 139 is STAT_COOKING (server/sv_defs.qc + client/cl_defs.qc; moved off 136, which collided with STAT_HEALTHPOT). Next free stat: 142
 #define STAT_SHARDS 142 // potion shards found, one bit per spot (below)
 #define STAT_SMITHING 141 // Blacksmithing skill (sh_smithing.qc)
+// 145 - 148 are Herbalism (sh_herbs.qc)
 #define STAT_POISON 140 // "Poison" end time (Poison_Apply, sv_combat.qc), debuff icon (cl_social.qc)
 // Poison: a spider's bite can leave it. Weaker per tick than a burn, but it lasts. A new bite only renews it.
 #define POISON_CHANCE 0.2     // per bite that gets through (blocked, parried and dodged bites never poison)

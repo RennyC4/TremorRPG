@@ -1,0 +1,21 @@
+id=hazel_grave
+name=What Grows on Graves
+
+description=There is a red flower that only grows where people are buried. Hazel needs to know what it is good for. I should pick 5 Gravebloom on the Greymoor or in the Duskmarch and brew a Gravebloom Elixir. I'll need Herbalism 130.
+
+giver=Hazel
+turnin=Hazel
+
+zone=elderfen
+
+objective=gather,gravebloom,5,Pick Gravebloom 5 times
+objective=brew,gravebloom elixir,1,Brew a Gravebloom Elixir
+
+repeatable=0
+level=43
+requires=hazel_stone
+
+reward_exp=8000
+reward_gold=3200
+reward_item=Gravebloom Elixir
+reward_item_count=2

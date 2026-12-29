@@ -438,7 +438,7 @@ void() CSEv_PlayerJump =
         return;
     if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING ||
         self.menu == MENU_MAGIC || self.menu == MENU_BANKING || self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL
-        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_TRANSPORT)
+        || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT)
         return;
 
     // Skill-based calculations
@@ -531,7 +531,7 @@ void(float whichdir) CSEv_PlayerDodge_f =
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.menu == MENU_CHARACTER || self.menu == MENU_INVENTORY || self.menu == MENU_COOKING || self.menu == MENU_MAGIC || self.menu == MENU_BANKING
-	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_TRANSPORT)
+	|| self.menu == MENU_QUESTLOG || self.menu == MENU_SOCIAL || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_TRANSPORT)
 		return;
 
 	float dodge_cost = max(5, 25 - (self.skill_endurance * 0.015));
@@ -1219,7 +1219,7 @@ void() Player_Use =
 			npc.think = npc.th_use;
 			npc.nextthink = time + 0.1;
 		}
-		else
+		else if (!Herb_TryUse()) // herbs and alchemy tables (sv_job_herbs.qc)
 			sprint(self, PRINT_HIGH, "There's nothing there ...\n");
 	}
 
@@ -1538,7 +1538,7 @@ void() CSEv_User_StartAttack_ =
         self.attack_event_fired = FALSE;
         self.attack_event_next = time;
         self.airmelee_bonus = FALSE; // re-latched below only for a real air-melee swing
-        self.sprint_attack = (self.sprinting && self.maxspeed > 200); // momentum bonus latch
+        self.sprint_attack = (self.sprinting && self.maxspeed > 220); // (a Swiftfoot walk is 216) momentum bonus latch
         // A new swing supersedes any counter-hit grace left from a previous counter.
         self.stepcounter_hit_finished = 0;
         self.stepcounter_attack_active = FALSE;
@@ -1835,7 +1835,7 @@ void() PlayerPreThink =
 	if (self.stagger_finished < time)
 	{
 		// attack / dodge / magic commitment / npc interaction menus
-		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_COOKING || self.menu == MENU_TRANSPORT
+		if (self.melee_finished > time || self.menu == MENU_DIALOGUE || self.menu == MENU_BUYSELL || self.menu == MENU_BANKING || self.menu == MENU_GUILDBANK || self.menu == MENU_BARBER || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY || self.menu == MENU_COOKING || self.menu == MENU_TRANSPORT
 			|| self.cast_finished > time || self.spellani_finished > time || self.potion_use_finished > time
 			|| self.dodge_finished > time || self.fishcast_finished > time || self.fishing_finished > time)
 			self.maxspeed = 1;
@@ -1853,6 +1853,8 @@ void() PlayerPreThink =
 				if (vlen(vel2d) > 10 && dotproduct(vel2d / vlen(vel2d), fwd2d) > 0.5)
 					self.maxspeed = 300; // sprint (shift), drains stamina below
 			}
+			if (Herb_Has(self, HERB_SWIFTFOOT) && !self.incombat && !self.crouch && !self.blocking)
+				self.maxspeed *= HERB_SPEED; // set anew above every time
 			if (self.maxspeed != 135 && self.blocking)
 				self.maxspeed = 135;
 			if ((self.crouch) && self.maxspeed != 100)
@@ -1895,7 +1897,7 @@ void() PlayerPreThink =
 		// valid while connected, so SendPlayerInventory can delta against it. Full sends are
 		// only for login / transfer / character switch, where the client has no baseline.
 	}
-	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING || self.menu == MENU_SMITHING) && self.inv_dirty)
+	if ((self.menu == MENU_INVENTORY || self.menu == MENU_BUYSELL || self.menu == MENU_GUILDBANK || self.menu == MENU_COOKING || self.menu == MENU_SMITHING || self.menu == MENU_ALCHEMY) && self.inv_dirty)
 	{
 		SendPlayerInventory(self); // send inventory to CSQC
 		if (self.menu == MENU_BUYSELL)
@@ -2311,6 +2313,8 @@ void() PlayerPostThink_Game =
 			self.healthpot_buff_finished = time; // pool spent, buff icon off
 	}
 
+	Herb_Think(); // the herbal potion at work (sv_job_herbs.qc)
+
 	// Mana potion: same 0.25 s tick as the health potion above.
 	if (self.manapot_heal_remaining > 0 && time > self.manapot_finished) // mana potion - apply ongoing increase
 	{
@@ -2423,7 +2427,7 @@ void() PlayerPostThink_Game =
 	if (self.stamina >= 30)
 		self.stamina_exhausted = FALSE;
 	// sprint drain
-	if (self.sprinting && self.maxspeed > 200 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
+	if (self.sprinting && self.maxspeed > 220 && vlen(self.velocity) > 50 && self.sprint_drain_finished < time)
 	{
 		self.stamina = max(0, self.stamina - 1); // ~8/s
 		self.stamina_spend_finished = time + 0.6;
@@ -2440,6 +2444,8 @@ void() PlayerPostThink_Game =
 			calc *= 2; // half regen until recovered to 30
 		if (self.food_buff_finished > time)
 			calc *= 0.5; // Green Blossom analogue: cooked food doubles regen
+		else if (Herb_Has(self, HERB_RUNNER)) // doesn't add to food
+			calc /= HERB_RUNNER_REGEN;
 
 		if (self.climbing || self.waterlevel > 1)
 			calc = -1;
@@ -2616,6 +2622,7 @@ void() PlayerDeath =
 	// on respawn). Same call ClientDisconnect makes for a reused client slot.
 	Fishing_ForceOff(self);
 	Aura_Clear(self); // auras and the Aegis end with their wearer
+	Herb_Clear(self);
 	Vamp_Died(self); // dying with a full fever is the other way to turn (sv_vampire.qc)
 
 	// Dying pauses the food buff instead of burning its remaining time: the countdown
@@ -3422,6 +3429,7 @@ void() ClientDisconnect =
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
+	Herb_Clear(self);
 	Aura_Clear(self);
 	Vamp_Reset(self);
 	Hotbar_Clear(self); // also clears hotbar_save_pending, the full save above wrote the bar
@@ -3699,6 +3707,7 @@ void() CSEv_LogoutToSelect =
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
+	Herb_Clear(self);
 	Aura_Clear(self);
 	Vamp_Reset(self);
 	Hotbar_Clear(self);

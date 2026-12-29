@@ -1,0 +1,9 @@
+price=215
+name=Gravebloom Elixir
+description=^2Gravebloom Elixir^7
+description=
+description=25% of your health and mana
+description=over 30 seconds
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

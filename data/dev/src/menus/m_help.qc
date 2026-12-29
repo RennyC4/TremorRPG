@@ -155,6 +155,10 @@ string help_trades[] = {
 	"# Smithing",
 	"Every town has a forge. Bring ore and wood to make weapons and armor, often for less than the shops ask. Titan armor is only made, never sold.",
 	"",
+	"# Herbalism",
+	"Walk up to a herb and press the use button, no tool needed. Meadowbell grows around Elderfen, Mirewort (15) in the eastern marshes, Stonethyme (35) in the Verdant Highlands, Sunthistle (60) in the desert, Frostleaf (90) in Frostfall, Gravebloom (120) on the Greymoor and in the Duskmarch.",
+	"Brew potions at an alchemy table. Hazel's stands behind Keldran's store in Elderfen, the other towns have one too. One herbal potion works at a time, there is a short wait before the next one, and you can carry 3 of each.",
+	"",
 	"# Selling",
 	"Talk to a merchant to sell what you don't need. The Haggle skill gets you better prices."
 };

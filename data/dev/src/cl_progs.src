@@ -10,6 +10,7 @@ sui_pad.qc
 math.qc
 enums.qc
 sh_smithing.qc
+sh_herbs.qc
 sh_auras.qc
 sh_transport.qc
 sh_daynight.qc
@@ -36,6 +37,7 @@ client/cl_hud.qc
 client/cl_voice.qc
 client/cl_cooking.qc
 client/cl_smithing.qc
+client/cl_herbs.qc
 client/cl_chat.qc
 client/cl_hud_doll.qc
 client/cl_hud_quest.qc

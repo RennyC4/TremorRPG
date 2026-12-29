@@ -1,0 +1,9 @@
+price=40
+name=Stoneskin Brew
+description=^2Stoneskin Brew^7
+description=
+description=You take 6% less damage
+description=for 3 minutes
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

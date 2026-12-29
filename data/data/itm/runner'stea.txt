@@ -1,0 +1,9 @@
+price=12
+name=Runner's Tea
+description=^2Runner's Tea^7
+description=
+description=Stamina returns 50% faster
+description=for 3 minutes
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

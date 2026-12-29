@@ -187,6 +187,8 @@ void(entity p) Playtest_InitChar =
 	p.skill_woodcutting = 0;
 	p.skill_cooking = 0;
 	p.skill_smithing = 0;
+	p.skill_herbalism = 0;
+	Herb_Clear(p);
 	p.potion_shards = 0;
 	Aura_Clear(p);
 	Vamp_Reset(p);
@@ -322,6 +324,7 @@ void() CSEv_PlaytestEnd =
 	self.food_buff_type = 0;
 	self.food_buff_finished = 0;
 	self.food_buff_paused = 0;
+	Herb_Clear(self);
 	self.inv_save_pending = FALSE;
 	self.quest_save_pending = FALSE;
 	self.hotbar_save_pending = FALSE;

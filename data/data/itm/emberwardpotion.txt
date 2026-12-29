@@ -1,0 +1,9 @@
+price=72
+name=Emberward Potion
+description=^2Emberward Potion^7
+description=
+description=Fire hurts you 25% less
+description=for 3 minutes
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

@@ -1491,6 +1491,11 @@ void() Player_Screen =
 			Draw_EventLog();
 			User_TransportScreen(); // cl_transport.qc
 		}
+		if (player_menu == MENU_ALCHEMY)
+		{
+			Draw_EventLog();
+			User_AlchemyScreen(); // cl_herbs.qc
+		}
 		if (player_menu == MENU_BARBER)
 		{
 			Draw_EventLog();
@@ -1573,7 +1578,7 @@ void() Player_Screen =
 
 		ChatInput_Draw(); // the chat input box while typing, over the bottom of the chat box (cl_chat.qc)
 
-		float pet_suppressed = (Draw_BonfireUse || Draw_NPCUse || Draw_ChestUse); // real use prompt wins over petting
+		float pet_suppressed = (Draw_BonfireUse || Draw_NPCUse || Draw_ChestUse || Draw_HerbUse); // real use prompt wins over petting
 
 		// Bonfire skill point reminder.
 		if (atbonfire)
@@ -1596,6 +1601,10 @@ void() Player_Screen =
 			Draw_UsePrompt(" to rest at the bonfire ...");
 			Draw_BonfireUse = FALSE;
 		}
+
+		if (Draw_HerbUse && !Draw_BonfireUse && !Draw_NPCUse && !Draw_ChestUse && !atbonfire)
+			Draw_UsePrompt((Draw_HerbUse == 1) ? sprintf(" to pick %s ...", Herb_Name(Draw_HerbKind)) : " to brew potions ...");
+		Draw_HerbUse = 0;
 
 		if (Draw_NPCUse)
 		{

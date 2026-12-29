@@ -1,0 +1,19 @@
+id=hazel_bells
+name=Blue Bells
+
+description=Hazel dries herbs behind Keldran's store. She wants to see if I can tell a flower from a weed. I should pick 5 Meadowbell in the meadows around Elderfen. It has blue bells and needs no tool.
+
+giver=Hazel
+turnin=Hazel
+
+zone=elderfen
+
+objective=gather,meadowbell,5,Pick Meadowbell 5 times
+
+repeatable=0
+level=2
+
+reward_exp=150
+reward_gold=80
+reward_item=Meadow Draught
+reward_item_count=1

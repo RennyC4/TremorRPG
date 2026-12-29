@@ -1651,6 +1651,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		if (Marriage_SpouseNear(targ))
 			damage *= 0.98;
 		damage *= 1 - Jewel_Bonus(targ, JEWEL_DEFENSE) / 100;
+		damage *= Herb_ArmorMul(targ); // Stoneskin Brew
 		if (!(targ.flags & FL_GODMODE))
 			damage = Aegis_Absorb(targ, damage); // can be 0 from here on: the ward took it all
 	}

@@ -596,6 +596,7 @@ float(void) Arrow_PreDraw =
 
 .float rn_state;
 .float rn_time0;
+.float rn_use; // 1 .. HERBS a herb, more = an alchemy table (sh_herbs.qc)
 
 float(void) ResNode_PreDraw =
 {
@@ -619,6 +620,22 @@ float(void) ResNode_PreDraw =
 	}
 	else if (self.rn_state == RN_FADING)
 		self.alpha = max(0.1, 0.95 - 0.5 * e);
+
+	// Herbs and alchemy tables: the use prompt, the server's own rule (Herb_TryUse, sv_job_herbs.qc)
+	if (self.rn_use && self.rn_state == RN_STANDING)
+	{
+		vector herb_dir = self.origin - vPlayerOrigin;
+		if (vlen(herb_dir) <= USEDISTANCE * 1.13)
+		{
+			float herb_near = vlen([herb_dir_x, herb_dir_y, 0]);
+			makevectors([0, view_angles_y, 0]);
+			if (herb_near < 24 || (herb_dir_x * v_forward_x + herb_dir_y * v_forward_y) > herb_near * CHEST_USE_DOT)
+			{
+				Draw_HerbUse = (self.rn_use > HERBS) ? 2 : 1;
+				Draw_HerbKind = self.rn_use;
+			}
+		}
+	}
 
 	Net_AddEntityFaded(self, fade);
 	return PREDRAW_NEXT;

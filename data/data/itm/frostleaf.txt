@@ -1,0 +1,6 @@
+price=45
+name=Frostleaf
+description=^2Frostleaf^7
+description=
+description=Cold to the touch. It grows in Frostfall.
+description=Used at an alchemy table.

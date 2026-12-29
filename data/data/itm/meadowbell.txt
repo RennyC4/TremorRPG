@@ -1,0 +1,6 @@
+price=3
+name=Meadowbell
+description=^2Meadowbell^7
+description=
+description=Blue bells of the meadows around Elderfen.
+description=Used at an alchemy table.

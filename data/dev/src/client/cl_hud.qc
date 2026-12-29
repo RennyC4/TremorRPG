@@ -2012,6 +2012,7 @@ string(float i) SkillName =
 		case 20: return "Wood Cutting";
 		case 21: return "Cooking";
 		case 22: return "Blacksmithing";
+		case 23: return "Herbalism";
 	}
 	return "Unknown";
 };
@@ -2045,6 +2046,7 @@ float(float i) SkillValue =
 		case 20: return getstatf(STAT_WOODCUTTING);
 		case 21: return getstatf(STAT_COOKING);
 		case 22: return getstatf(STAT_SMITHING);
+		case 23: return getstatf(STAT_HERBALISM);
 	}
 	return 0;
 };
@@ -3428,7 +3430,7 @@ void() User_SkillsScreen =
 	vector row = [UI(5), UI(2)];
 
 	float i;
-	float MAX_SKILLS = 23;
+	float MAX_SKILLS = 24;
 
 	for (i = 0; i < MAX_SKILLS; i++)
 	{
@@ -3547,10 +3549,11 @@ void() User_SkillsScreen =
 		sui_text(rpos + [UI(10), UI(10)], MENU_TEXT_MEDIUM * UI_TextScale(), "^1Renown?", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(30)], MENU_TEXT_SMALL * UI_TextScale(), "Level and skills return to 0.", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(42)], MENU_TEXT_SMALL * UI_TextScale(), "Job skills are kept:", MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Wood, Fishing, Cooking, Smithing)", MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(66)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Renown becomes %g.", new_renown), MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(78)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.1 * new_renown), MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(90)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Wood, Fishing, Cooking, Smithing,", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(64)], MENU_TEXT_SMALL * UI_TextScale(), " Herbalism)", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(74)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Renown becomes %g.", new_renown), MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(85)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.1 * new_renown), MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(97)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);
 
 		if (my_button("renown_yes", rpos + [UI(60), UI(112)], [UI(80), UI(18)], "^2Confirm", ""))
 		{
@@ -3876,6 +3879,8 @@ void() User_InventoryScreen =
 		string label = strcat("^5", item, " ^7[^2", ftos(inv_amounts[list_index]), "^7]");
 		if (item == "Health Potion" || item == "Mana Potion") // how many fit (potion shards, sv_shards.qc)
 			label = sprintf("^5%s ^7[^2%g^7/%g]", item, inv_amounts[list_index], Potion_Cap(getstatf(STAT_SHARDS)));
+		else if (Herb_PotionId(item))
+			label = sprintf("^5%s ^7[^2%g^7/%g]", item, inv_amounts[list_index], HERB_CARRY);
 
 		// =====================================================
 		// ICON (cl_icons.qc) + ITEM NAME + TOOLTIP

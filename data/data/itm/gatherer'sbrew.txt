@@ -1,0 +1,9 @@
+price=60
+name=Gatherer's Brew
+description=^2Gatherer's Brew^7
+description=
+description=Mine, chop, fish and pick faster
+description=for 5 minutes
+description=One herbal potion works at a time, and
+description=the next one has to wait 45 seconds.
+description=You can carry 3

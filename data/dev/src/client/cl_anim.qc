@@ -539,7 +539,7 @@ float(entity e, float velspeed, float forwarddot) Anim_SprintHop =
 	clip = frameforname(e.modelindex, "SprintHop");
 	if (clip < 0)
 		return FALSE;
-	if (fresh && velspeed > 215 && forwarddot > 0.6 && e.frame1time < 0.3 && e.hop_ground > time - 0.2)
+	if (fresh && velspeed > 225 && forwarddot > 0.6 && e.frame1time < 0.3 && e.hop_ground > time - 0.2)
 		e.hop_t = 0.001;
 	if (!e.hop_t)
 		return FALSE;
