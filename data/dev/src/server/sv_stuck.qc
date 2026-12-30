@@ -164,7 +164,7 @@ void(entity p) Stk_ClearFields =
 	p.stk_arrive_fire = 0;
 	p.tpt_day = 0;
 	p.tpt_sec = 0;
-	p.wg_go = p.wg_gobots = p.wg_nobots = p.wg_wins = p.wg_games = p.wg_yaw = 0;
+	p.wg_go = p.wg_gobots = p.wg_nobots = p.wg_wins = p.wg_games = p.wg_yaw = p.wg_side = 0;
 	p.wg_org = '0 0 0';
 };
 
@@ -215,6 +215,7 @@ float(entity p) Stk_Save =
 	fputs(f, "WG_GO=", ftos(p.wg_go), "\n");
 	fputs(f, "WG_GOBOTS=", ftos(p.wg_gobots), "\n");
 	fputs(f, "WG_NOBOTS=", ftos(p.wg_nobots), "\n");
+	fputs(f, "WG_SIDE=", ftos(p.wg_side), "\n");
 	fputs(f, "WG_WINS=", ftos(p.wg_wins), "\n");
 	fputs(f, "WG_GAMES=", ftos(p.wg_games), "\n");
 	fputs(f, "WG_X=", ftos(o_x), "\n");
@@ -319,6 +320,8 @@ float(entity p, string filename) Stk_ParseFile =
 			p.wg_gobots = Stk_Whole(value, 1);
 		else if (key == "WG_NOBOTS")
 			p.wg_nobots = Stk_Whole(value, 1);
+		else if (key == "WG_SIDE")
+			p.wg_side = Stk_Whole(value, 2);
 		else if (key == "WG_WINS")
 			p.wg_wins = Stk_Whole(value, 99999);
 		else if (key == "WG_GAMES")

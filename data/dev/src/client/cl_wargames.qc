@@ -99,6 +99,7 @@ string(float s) WG_Clock =
 
 // ============================================================ THE WINDOW
 
+float() Party_LocalIsLeader; // cl_social.qc
 void(float i, float y) WG_Mode =
 {
 	string s;
@@ -122,7 +123,7 @@ void(float i, float y) WG_Mode =
 	}
 	else if (getstatf(STAT_LEVEL) < WG_LEVEL)
 		HUD_DisabledButton([UI(322), UI(y + 8)], [UI(90), UI(26)], sprintf("Level %g", WG_LEVEL));
-	else if (my_button(strcat("wg_join", ftos(i)), [UI(322), UI(y + 8)], [UI(90), UI(26)], "Join Queue", ""))
+	else if (my_button(strcat("wg_join", ftos(i)), [UI(322), UI(y + 8)], [UI(90), UI(26)], Party_LocalIsLeader() ? "Queue Party" : "Join Queue", ""))
 		sendevent("WG", "ff", WGO_QUEUE, i);
 };
 

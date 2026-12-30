@@ -13,9 +13,14 @@
 // names no character can have (a space in them). They find their way over the info_wgnode points of the map.
 // Whoever has bots switched off only meets real players: such a battle waits for two of them.
 //
+// PARTIES (2026-12-29): the leader queues everybody in his party who is out on the overworld. Members of one party who are in the same queue are one
+// group (WG_InGroup): they are called together or not at all, and stand on one side in Capture the Flag. The queue picks the side (.wg_side, goes along
+// in chr/<name>.stk); somebody who comes later joins the side his party is on. One member with bots switched off makes it real players only for the group.
+//
 
 #define WG_WAIT_BOTS 12     // seconds in the queue before a battle with bots starts
 #define WG_WAIT_REAL 8      // the same for one without, once there are two
+#define WG_WAIT_EVEN 60     // without bots: how long Capture the Flag waits for sides that are about even
 #define WG_READY_TIME 40    // to press Enter
 #define WG_WARMUP 20        // on the field, before it starts
 #define WG_WARMUP_REAL 60   // without bots: how long the first one waits for a second
@@ -46,6 +51,8 @@ float wg_next, wg_next_score, wg_next_tell;
 
 // what the overworld knows about the two fields
 float wgn_time[WG_MODES], wgn_phase[WG_MODES], wgn_real[WG_MODES], wgn_bots[WG_MODES], wgn_left[WG_MODES], wgn_open[WG_MODES];
+float wgn_crimson[WG_MODES], wgn_azure[WG_MODES], wgn_behind[WG_MODES]; // real players a side, and the side that is losing (0 = even)
+float wgq_load[3]; // WG_Load: players who are there or on their way, by side (0 = all of them)
 
 entity wg_flag[3];
 vector wg_flag_home[3];
@@ -192,6 +199,15 @@ float() WG_CountReal =
 		if (e.wg_in && !e.wg_isbot)
 			n++;
 	return n;
+};
+
+float(float t) WG_TeamReal;
+// Without bots: is there still somebody to fight? A party alone on one side has nobody
+float() WG_HasFoes =
+{
+	if (wg_mode == WG_CTF)
+		return (WG_TeamReal(WG_CRIMSON) > 0 && WG_TeamReal(WG_AZURE) > 0);
+	return (WG_CountReal() >= 2);
 };
 
 // The best of a Deathmatch
@@ -362,22 +378,165 @@ void(entity p, float bots) WG_CallUp =
 	EventLog(p, sprintf("^5Your battle is ready: ^7%s.\n", WG_Table[p.wg_queue - 1].name));
 };
 
+// Waiting in the same queue as head, and of the same party (or head himself)
+float(entity e, entity head) WG_InGroup =
+{
+	if (e.wg_queue != head.wg_queue || e.wg_ready)
+		return FALSE;
+	if (e == head)
+		return TRUE;
+	if (head.party_id == "")
+		return FALSE;
+	return (e.party_id == head.party_id);
+};
+
+// The first of the group stands for all of it
+float(entity e) WG_IsHead =
+{
+	entity q;
+	for (q = world; (q = find(q, classname, "player")); )
+		if (WG_InGroup(q, e))
+			return (q == e);
+	return FALSE;
+};
+
+float(entity head) WG_GroupSize =
+{
+	entity e;
+	float n = 0;
+	for (e = world; (e = find(e, classname, "player")); )
+		if (WG_InGroup(e, head))
+			n++;
+	return n;
+};
+
+// Somebody in it has bots switched off
+float(entity head) WG_GroupNoBots =
+{
+	entity e;
+	for (e = world; (e = find(e, classname, "player")); )
+		if (WG_InGroup(e, head))
+			if (e.wg_nobots)
+				return TRUE;
+	return FALSE;
+};
+
+// How long the one who has waited longest has
+float(entity head) WG_GroupWait =
+{
+	entity e;
+	float w = 0;
+	for (e = world; (e = find(e, classname, "player")); )
+		if (WG_InGroup(e, head))
+			w = max(w, time - e.wg_since);
+	return w;
+};
+
+// Who is on the field, has been called or is travelling there
+void(float m) WG_Load =
+{
+	entity e;
+	wgq_load[0] = wgq_load[WG_CRIMSON] = wgq_load[WG_AZURE] = 0;
+	if (WG_NodeUp(m))
+	{
+		wgq_load[0] = wgn_real[m];
+		wgq_load[WG_CRIMSON] = wgn_crimson[m];
+		wgq_load[WG_AZURE] = wgn_azure[m];
+	}
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.wg_go != m + 1)
+			if (e.wg_queue != m + 1 || !e.wg_ready)
+				continue;
+		wgq_load[0]++;
+		if (e.wg_side)
+			wgq_load[e.wg_side]++;
+	}
+};
+
+// Calls the whole group, or nobody when there is no room for all of it
+float(entity head, float m, float bots) WG_CallGroup =
+{
+	entity e;
+	float n = WG_GroupSize(head), side = 0, most = WG_Table[m].fighters / 2;
+
+	if (wgq_load[0] + n > WG_Table[m].fighters)
+		return FALSE;
+	if (m == WG_CTF)
+	{
+		if (wgq_load[WG_CRIMSON] == wgq_load[WG_AZURE])
+		{
+			side = WG_NodeUp(m) ? wgn_behind[m] : 0;
+			if (!side)
+				side = (random() < 0.5) ? WG_CRIMSON : WG_AZURE;
+		}
+		else
+			side = (wgq_load[WG_CRIMSON] < wgq_load[WG_AZURE]) ? WG_CRIMSON : WG_AZURE;
+		if (wgq_load[side] + n > most)
+			side = 3 - side;
+		if (wgq_load[side] + n > most)
+			return FALSE;
+		wgq_load[side] += n;
+	}
+	wgq_load[0] += n;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!WG_InGroup(e, head)) // (head may have been called already: he still stands for the rest)
+			continue;
+		e.wg_side = side;
+		WG_CallUp(e, bots);
+	}
+	return TRUE;
+};
+
+// Everybody who fits, big groups first: small ones fill the gaps. which: 0 = all groups, 1 = only those who are fine with bots
+float(float m, float bots, float which) WG_CallAll =
+{
+	entity e;
+	float size, called = 0;
+
+	WG_Load(m);
+	for (size = PARTY_MAX; size >= 1; size--)
+	{
+		for (e = world; (e = find(e, classname, "player")); )
+		{
+			if (e.wg_queue != m + 1 || e.wg_ready)
+				continue;
+			if (!WG_IsHead(e))
+				continue;
+			if (WG_GroupSize(e) != size)
+				continue;
+			if (which)
+				if (WG_GroupNoBots(e))
+					continue;
+			if (WG_CallGroup(e, m, bots))
+				called += size;
+		}
+	}
+	return called;
+};
+
 void(float m) WG_QueueMode =
 {
 	entity e;
-	float n = 0, real = 0, oldest = 0, oldreal = 0, room;
+	float n = 0, real = 0, oldbots = 0, oldreal = 0, largest = 0, size, ok;
 
 	for (e = world; (e = find(e, classname, "player")); )
 	{
 		if (e.wg_queue != m + 1 || e.wg_ready)
 			continue;
-		n++;
-		oldest = max(oldest, time - e.wg_since);
-		if (e.wg_nobots)
+		if (!WG_IsHead(e))
+			continue;
+		size = WG_GroupSize(e);
+		n += size;
+		largest = max(largest, size);
+		if (WG_GroupNoBots(e))
 		{
-			real++;
-			oldreal = max(oldreal, time - e.wg_since);
+			real += size;
+			oldreal = max(oldreal, WG_GroupWait(e));
 		}
+		else
+			oldbots = max(oldbots, WG_GroupWait(e));
 	}
 	if (!n)
 		return;
@@ -386,54 +545,35 @@ void(float m) WG_QueueMode =
 	{
 		if (wgn_phase[m] == WGP_OVER || (wgn_phase[m] == WGP_FIGHT && wgn_left[m] < WG_LATE))
 			return;
-		room = WG_Table[m].fighters - wgn_real[m];
-		for (e = world; (e = find(e, classname, "player")); )
-		{
-			if (e.wg_queue != m + 1)
-				continue;
-			if (e.wg_ready)
-				room--;
-		}
-		for (e = world; (e = find(e, classname, "player")); )
-		{
-			if (e.wg_queue != m + 1 || e.wg_ready || room <= 0)
-				continue;
-			if (e.wg_nobots && wgn_bots[m])
-				continue;
-			room--;
-			WG_CallUp(e, wgn_bots[m]);
-		}
+		WG_CallAll(m, wgn_bots[m], wgn_bots[m]);
 		return;
 	}
 	if (wgn_open[m] > time) // somebody has just been called: the node is on its way up
 		return;
 
-	if (real && n >= 2) // at least one wants real players only, and there is a second one: no bots
+	if (real) // at least one wants real players only: no bots, once there is somebody to fight
 	{
-		if (oldreal < WG_WAIT_REAL)
-			return;
-		room = WG_Table[m].fighters;
-		for (e = world; (e = find(e, classname, "player")); )
+		ok = (n >= 2);
+		if (m == WG_CTF) // a party stands on one side: it takes others for the second one, about as many
 		{
-			if (e.wg_queue != m + 1 || e.wg_ready || room <= 0)
-				continue;
-			room--; // (&& doesn't short-circuit: never count down inside a condition)
-			WG_CallUp(e, FALSE);
+			if (largest == n)
+				ok = FALSE;
+			else if (largest * 2 > n + 1 && oldreal < WG_WAIT_EVEN)
+				ok = FALSE;
 		}
-		wgn_open[m] = time + WG_READY_TIME;
-		return;
+		if (ok)
+		{
+			if (oldreal < WG_WAIT_REAL)
+				return;
+			if (WG_CallAll(m, FALSE, 0))
+				wgn_open[m] = time + WG_READY_TIME;
+			return;
+		}
 	}
-	if (real == n || oldest < WG_WAIT_BOTS)
+	if (real == n || oldbots < WG_WAIT_BOTS)
 		return;
-	room = WG_Table[m].fighters;
-	for (e = world; (e = find(e, classname, "player")); )
-	{
-		if (e.wg_queue != m + 1 || e.wg_ready || e.wg_nobots || room <= 0)
-			continue;
-		room--;
-		WG_CallUp(e, TRUE);
-	}
-	wgn_open[m] = time + 15;
+	if (WG_CallAll(m, TRUE, 1))
+		wgn_open[m] = time + 15;
 };
 
 void() WG_QueueThink =
@@ -455,6 +595,85 @@ void() WG_QueueThink =
 	}
 	for (i = 0; i < WG_MODES; i++)
 		WG_QueueMode(i);
+};
+
+// One player into a queue
+void(entity p, float m) WG_QueueIn =
+{
+	WG_QueueOut(p);
+	p.wg_queue = m + 1;
+	p.wg_since = time;
+	p.wg_side = 0;
+};
+
+// The leader queues: everybody of the party who can come along does. p himself is in already
+void(entity p, float m) WG_PartyIn =
+{
+	float slot, idx, i, came = 0, nobots = p.wg_nobots;
+	string why, who = "";
+	entity e;
+
+	Party_LoadIfChanged();
+	slot = Party_MemberSlot(p.loginname);
+	if (slot < 0)
+		return;
+	idx = pmem_party[slot];
+	if (!Social_SameName(party_reg_leader[idx], p.loginname))
+	{
+		EventLog(p, "^7You queue for yourself. The leader can queue the whole party.\n");
+		return;
+	}
+	for (i = 0; i < pmem_high; i++)
+	{
+		if (pmem_name[i] == "" || pmem_party[i] != idx)
+			continue;
+		if (Social_SameName(pmem_name[i], p.loginname))
+			continue;
+		e = Party_LocalMember(pmem_name[i]);
+		if (!e)
+		{
+			EventLog(p, sprintf("^3%s can't come along: not in the open land.\n", pmem_name[i]));
+			continue;
+		}
+		if (e.level < WG_LEVEL)
+		{
+			EventLog(p, sprintf("^3%s can't come along: the War Games are for level %g and up.\n", e.loginname, WG_LEVEL));
+			continue;
+		}
+		why = WG_Refusal(e);
+		if (why != "" || e.wg_go || (e.wg_ready && e.wg_queue == m + 1))
+			continue; // on the way there, or called already
+		WG_QueueIn(e, m);
+		came++;
+		EventLog(e, sprintf("^5%s ^7puts the party in the queue for ^5%s^7. /wargames to leave it.\n", p.loginname, WG_Table[m].name));
+		if (e.wg_nobots && !nobots)
+		{
+			nobots = TRUE;
+			who = e.loginname;
+		}
+	}
+	if (came)
+		EventLog(p, sprintf("^5Your party is in the queue with you, %g of you in all.\n", came + 1));
+	if (who != "")
+		EventLog(p, sprintf("^3%s has bots switched off, so your party waits for real players.\n", who));
+	else if (came && nobots && m == WG_CTF)
+		EventLog(p, "^3Without bots your party needs other players to fight against.\n");
+};
+
+// ... and takes it out again. Those who have been called decide for themselves
+void(entity p) WG_PartyOut =
+{
+	entity e;
+	float m = p.wg_queue;
+	if (!m || !p.party_leader || p.party_id == "")
+		return;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e == p || e.wg_queue != m || e.wg_ready || e.party_id != p.party_id)
+			continue;
+		WG_QueueOut(e);
+		EventLog(e, sprintf("^5%s ^7takes the party out of the queue.\n", p.loginname));
+	}
 };
 
 // Everything the window and the "ready" box can ask for
@@ -505,13 +724,15 @@ void(float what, float num) CSEv_WG_ff =
 			EventLog(self, strcat("^1", why, "\n"));
 			return;
 		}
-		WG_QueueOut(self);
-		self.wg_queue = num + 1;
-		self.wg_since = time;
+		WG_QueueIn(self, num);
 		EventLog(self, sprintf("^5You are in the queue for ^7%s^5.%s\n", WG_Table[num].name, self.wg_nobots ? " Real players only: it starts once there are two of you." : ""));
+		WG_PartyIn(self, num);
 	}
 	else if (what == WGO_LEAVE)
+	{
+		WG_PartyOut(self);
 		WG_QueueOut(self);
+	}
 	else if (what == WGO_BOTS)
 	{
 		self.wg_nobots = !num;
@@ -550,11 +771,11 @@ void(float what, float num) CSEv_WG_ff =
 	WG_SendWindow(self);
 };
 
-// Cluster event tr_wg from a battlefield: mode:phase:real players:bots:seconds left
+// Cluster event tr_wg from a battlefield: mode:phase:real players:bots:seconds left:real ones in Crimson:in Azure:side that is behind
 void(string info) WG_NodeNews =
 {
 	float m;
-	if (tokenizebyseparator(info, ":") < 5)
+	if (tokenizebyseparator(info, ":") < 8)
 		return;
 	m = stof(argv(0));
 	if (m < 0 || m >= WG_MODES)
@@ -563,6 +784,9 @@ void(string info) WG_NodeNews =
 	wgn_real[m] = stof(argv(2));
 	wgn_bots[m] = stof(argv(3));
 	wgn_left[m] = stof(argv(4));
+	wgn_crimson[m] = stof(argv(5));
+	wgn_azure[m] = stof(argv(6));
+	wgn_behind[m] = stof(argv(7));
 	wgn_time[m] = (wgn_phase[m] < 0) ? 0 : time; // -1: it has closed
 	if (wgn_phase[m] < 0)
 		wgn_open[m] = time + 4; // the cluster needs a moment to forget the node
@@ -777,6 +1001,28 @@ float(float t) WG_TeamReal =
 	return n;
 };
 
+// The side p's party already fights on, 0 = none of them is here
+float(entity p) WG_PartySide =
+{
+	entity e;
+	float a, b;
+	Party_LoadIfChanged();
+	a = Party_MemberSlot(p.loginname);
+	if (a < 0)
+		return 0;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e == p || !e.wg_in || e.wg_isbot || !e.wg_team)
+			continue;
+		b = Party_MemberSlot(e.loginname);
+		if (b < 0)
+			continue;
+		if (pmem_party[b] == pmem_party[a])
+			return e.wg_team;
+	}
+	return 0;
+};
+
 void(entity p) WG_Join =
 {
 	p.wg_kills = p.wg_deaths = p.wg_caps = p.wg_returns = p.wg_botkills = p.wg_carry = p.wg_hurt = 0;
@@ -784,8 +1030,12 @@ void(entity p) WG_Join =
 	p.wg_home_try = 0;
 	if (wg_mode == WG_CTF && !p.wg_isbot)
 	{
-		float a = WG_TeamReal(WG_CRIMSON), b = WG_TeamReal(WG_AZURE);
-		if (a == b)
+		float a = WG_TeamReal(WG_CRIMSON), b = WG_TeamReal(WG_AZURE), side = WG_PartySide(p);
+		if (!side)
+			side = p.wg_side; // what the queue has planned
+		if (side && ((side == WG_CRIMSON) ? a : b) < WG_Table[WG_CTF].fighters / 2)
+			p.wg_team = side;
+		else if (a == b)
 			p.wg_team = (wg_score[WG_CRIMSON] > wg_score[WG_AZURE]) ? WG_AZURE : (wg_score[WG_CRIMSON] < wg_score[WG_AZURE]) ? WG_CRIMSON : (random() < 0.5) ? WG_CRIMSON : WG_AZURE;
 		else
 			p.wg_team = (a < b) ? WG_CRIMSON : WG_AZURE;
@@ -982,7 +1232,8 @@ void() WG_Begins =
 void() WG_TellNodes =
 {
 	wg_next_tell = time + 2;
-	clusterevent("", Social_NodeToken(), "tr_wg", sprintf("%g:%g:%g:%g:%g", wg_mode, wg_closing ? -1 : wg_phase, WG_CountReal(), wg_bots, max(0, ceil(wg_phase_end - time))));
+	clusterevent("", Social_NodeToken(), "tr_wg", strcat(sprintf("%g:%g:%g:%g:%g", wg_mode, wg_closing ? -1 : wg_phase, WG_CountReal(), wg_bots, max(0, ceil(wg_phase_end - time))),
+		sprintf(":%g:%g:%g", WG_TeamReal(WG_CRIMSON), WG_TeamReal(WG_AZURE), (wg_score[WG_CRIMSON] == wg_score[WG_AZURE]) ? 0 : (wg_score[WG_CRIMSON] < wg_score[WG_AZURE]) ? WG_CRIMSON : WG_AZURE)));
 };
 
 void() WG_Close =
@@ -1103,11 +1354,11 @@ void() WG_Frame =
 			WG_BotsFill();
 		if (time < wg_phase_end)
 		{
-			if (!wg_bots && n >= 2 && wg_phase_end > time + WG_WARMUP)
+			if (!wg_bots && wg_phase_end > time + WG_WARMUP && WG_HasFoes())
 				wg_phase_end = time + WG_WARMUP; // the second one is here
 			return;
 		}
-		if (!wg_bots && n < 2)
+		if (!wg_bots && !WG_HasFoes())
 		{
 			WG_Tell("^3Nobody else has come. Back to where you were.");
 			wg_phase = WGP_OVER;
@@ -1122,7 +1373,7 @@ void() WG_Frame =
 			WG_BotsFill();
 		if (time > wg_phase_end)
 			WG_End((wg_score[WG_CRIMSON] == wg_score[WG_AZURE]) ? 0 : (wg_score[WG_CRIMSON] > wg_score[WG_AZURE]) ? WG_CRIMSON : WG_AZURE);
-		else if (!wg_bots && n < 2)
+		else if (!wg_bots && !WG_HasFoes())
 		{
 			WG_Tell("^3Everybody else has left the field.");
 			WG_End((wg_mode == WG_CTF) ? (WG_TeamReal(WG_CRIMSON) ? WG_CRIMSON : WG_AZURE) : 0);
@@ -1159,7 +1410,7 @@ void(entity p) WG_PlayerLeft =
 	WG_FlagDrop(p);
 	if (p.wg_in && !p.wg_isbot && wg_mode >= 0)
 		WG_Tell(strcat(WG_Name(p), " has left the battle."));
-	p.wg_in = p.wg_queue = p.wg_ready = p.wg_go = p.wg_team = p.wg_carry = 0;
+	p.wg_in = p.wg_queue = p.wg_ready = p.wg_go = p.wg_team = p.wg_carry = p.wg_side = 0;
 	p.wg_nobots = p.wg_wins = p.wg_games = 0;
 	p.wg_org = '0 0 0';
 	wg_next_score = 0;

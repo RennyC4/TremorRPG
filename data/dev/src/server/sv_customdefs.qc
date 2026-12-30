@@ -570,6 +570,7 @@ void(entity b, entity who) WG_BotHurt;
 .float wg_go; // chr/<name>.stk, with the ones below
 .float wg_gobots;
 .float wg_nobots;
+.float wg_side; // the side the queue has picked for the next battle, 0 = none
 .float wg_wins;
 .float wg_games;
 .vector wg_org;
