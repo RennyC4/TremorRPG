@@ -293,6 +293,16 @@ float() settings_waterdetail_level =
 	return 1;
 };
 
+// Renderer: vid_renderer "" (engine default, Vulkan first) / vk -> Vulkan, gl -> OpenGL.
+// Choosing a row saves the backend and restarts video straight away (the same way the Window row does).
+float() settings_renderer_level =
+{
+	string r = strtolower(cvar_string("vid_renderer"));
+	if (r == "gl" || r == "opengl")
+		return 1;
+	return 0;
+};
+
 // Grass Distance: tremor_grass_distance (client/cl_grass.qc, glsl/tremor_grass.glsl), how far grass is drawn.
 // 256 .. 4096 in steps of 256; the default 4096 is the maximum grass draw distance. Above 1280 a second, thinner grass
 // model is drawn out to the chosen distance, which costs more GPU time the further it goes.
@@ -969,6 +979,11 @@ void() settings_page_graphics =
 	float hit;
 
 	settings_heading("Display");
+	hit = settings_choice("stg_rr", "Renderer", "Vulkan|OpenGL", settings_renderer_level());
+	if (hit == 0)
+		localcmd("seta vid_renderer vk; vid_restart\n");
+	else if (hit == 1)
+		localcmd("seta vid_renderer gl; vid_restart\n");
 	hit = settings_choice("stg_vid", "Window", "Fullscreen|Windowed", cvar("vid_fullscreen") ? 0 : 1);
 	if (hit == 0)
 		localcmd("vid_fullscreen 2; vid_restart\n");
