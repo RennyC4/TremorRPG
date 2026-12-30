@@ -1045,6 +1045,25 @@ void(entity e, float dt) PM_MantleMove =
 #endif
 };
 
+// A horse goes where it looks: forward, or slowly backwards, never sideways (2026-12-29). Server and prediction alike.
+// The keys never ask for more than 350 (CSQC_Input_Frame), a horse is faster: as good as full means all it has.
+// Call after makevectors with the player's yaw.
+#define PM_HORSE_BACK 70
+#define PM_HORSE_FULL 335
+vector(entity e) PM_HorseWish =
+{
+	float ahead = input_movevalues_x, side = input_movevalues_y;
+	float want = sqrt(ahead * ahead + side * side); // a stick pushed at an angle still means "go"
+
+	if (!want || fabs(ahead) < want * 0.35)
+		return '0 0 0';
+	if (ahead < 0)
+		return v_forward * -min(want, PM_HORSE_BACK);
+	if (want >= PM_HORSE_FULL)
+		want = max(want, e.maxspeed);
+	return v_forward * want;
+};
+
 void(entity e) Tremor_PlayerPhysics =
 {
 #ifdef SSQC
@@ -1104,6 +1123,8 @@ void(entity e) Tremor_PlayerPhysics =
 	vector wishvel = v_forward * input_movevalues_x + v_right * input_movevalues_y;
 	wishvel_z = 0;
 
+	if (e.mount)
+		wishvel = PM_HorseWish(e);
 	float wishspeed = vlen(wishvel);
 	vector wishdir = '0 0 0';
 	if (wishspeed > 0)
