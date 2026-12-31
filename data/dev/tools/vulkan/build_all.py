@@ -18,7 +18,7 @@ add('tremor_underwater.glsl','tremor_underwater',{})
 add('tremor_skybox.glsl','tremor_skybox',{'FOG':'true'})
 add('tremor_worldmap.glsl','tremor_worldmap',{})
 add('tremor_far.glsl','tremor_far',{})
-add('tremor_spirit.glsl','tremor_spirit',{'FOG':'true'})
+add('tremor_spirit.glsl','tremor_spirit',{'FOG':'true','SKELETAL':'1'})
 add('tremor_mist.glsl','tremor_mist',{'FOG':'true'})
 # falls/lava
 for prog in ['tremor_falls','tremor_falls#FOAM','tremor_falls#MIST','tremor_falls#CASC','tremor_falls#CASC#BOIL']:
@@ -92,7 +92,7 @@ for prog,detail in water_variants:
     for p in [prog,prog+'#LIT']:
         add('tremor_water.glsl',p,{'FOG':'true','tremor_water_detail':str(detail)})
 # body/foliage
-matdefs={'FOG':'true','BUMP':'1','FULLBRIGHT':'1','UPPER':'1','LOWER':'1','REFLECTCUBEMASK':'1','SPECULAR':'1','gl_affinemodels':'0'}
+matdefs={'FOG':'true','BUMP':'1','FULLBRIGHT':'1','UPPER':'1','LOWER':'1','REFLECTCUBEMASK':'1','SPECULAR':'1','gl_affinemodels':'0','SKELETAL':'1'}
 body_prefix='ORM#VC#IOR=1.00#NOOCCLUDE#BODYTINT'
 body_rt_prefix='ORM#BODYTINT'
 for extra in ['', '#FEMALE', '#CLOTHDYE', '#CLOTHDYE#FEMALE', '#HAIRONLY', '#HAIRONLY#FEMALE']:

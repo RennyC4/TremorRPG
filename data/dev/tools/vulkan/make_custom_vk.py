@@ -47,6 +47,7 @@ def parse_header(lines, static_defs):
     numtextures = 0
     customsamplerlines = ['' for _ in range(16)]
     cvars = []
+    args = []
     out_lines = []
     inheader = True
     for raw in lines:
@@ -94,6 +95,8 @@ def parse_header(lines, static_defs):
                 if not m:
                     raise SystemExit('bad cvar directive '+cmd)
                 kind, name, vals = m.groups()
+                if name in static_defs:
+                    continue
                 if kind in ('cvarf','cvarb','cvari','cvardf','cvardf_srgb'):
                     comps = 1; ctype = 'p'
                 elif kind in ('cvar3f','cvarv','cvard3'):
@@ -112,6 +115,34 @@ def parse_header(lines, static_defs):
                 is_cvard = kind.startswith('cvard')
                 macro_prefix = '' if is_cvard else 'cvar_'
                 cvars.append({'name':name,'comps':comps,'ctype':ctype,'vals':nums,'kind':kind,'macro_prefix':macro_prefix})
+            elif cmd.startswith('!!arg'):
+                m = re.match(r'!!arg([bif]|[34][if])\s+([A-Za-z0-9_]+)(?:\s*=\s*(.*))?$', cmd.split('//',1)[0].rstrip())
+                if not m:
+                    raise SystemExit('bad arg directive '+cmd)
+                typ, name, vals = m.groups()
+                default = (vals or '0').strip()
+                if isinstance(static_defs, dict):
+                    raw = static_defs.get(name.upper(), default)
+                else:
+                    raw = default
+                if typ == 'b':
+                    try:
+                        truth = float(raw.split()[0]) != 0.0
+                    except Exception:
+                        truth = raw.strip().lower() in ('true','1')
+                    val = 'true' if truth else 'false'
+                elif typ == 'i':
+                    val = str(int(float(raw.split()[0])))
+                elif typ == 'f':
+                    val = str(float(raw.split()[0]))
+                else:
+                    comps = int(typ[0])
+                    parts = default.split()
+                    if isinstance(static_defs, dict) and name.upper() in static_defs:
+                        parts = [static_defs[name.upper()]] + parts[1:]
+                    parts = (parts + ['0']*comps)[:comps]
+                    val = 'vec%d(%s)' % (comps, ', '.join(parts))
+                args.append((name, val))
             elif cmd.startswith('!!ver') or cmd.startswith('!!permu') or cmd.startswith('!!tess') or cmd.startswith('!!geom') or cmd.startswith('!!rayquery'):
                 pass
             elif cmd.startswith('!!'):
@@ -122,9 +153,9 @@ def parse_header(lines, static_defs):
             continue
         inheader = False
         out_lines.append(line)
-    return defaulttextures, numtextures, customsamplerlines, cvars, out_lines
+    return defaulttextures, numtextures, customsamplerlines, cvars, args, out_lines
 
-def build(srcpath, outpath, progname, extra_defines=None):
+def build(srcpath, outpath, progname, extra_defines=None, material_factors=False):
     srcpath = pathlib.Path(srcpath)
     outpath = pathlib.Path(outpath)
     extra_defines = dict(extra_defines or {})
@@ -136,13 +167,15 @@ def build(srcpath, outpath, progname, extra_defines=None):
     static_set = set(defs.keys())
     static_set.update(['FOG','SPECULAR','OFFSETMAPPING'])
     raw_lines = srcpath.read_text(encoding='utf-8', errors='replace').splitlines()
-    defaulttextures, numtextures, customsamplerlines, cvars, lines = parse_header(raw_lines, static_set)
-    # fog helpers always need the two runtime fog mode cvars
-    have_cvars = set(c['name'] for c in cvars)
-    for fname, fval in (('r_fog_exp2', 1.0), ('r_fog_linear', 0.0)):
-        if fname not in have_cvars:
-            cvars.append({'name':fname,'comps':1,'ctype':'p','vals':[fval],'kind':'cvarb','macro_prefix':'cvar_'})
-            have_cvars.add(fname)
+    raw_text = '\n'.join(raw_lines)
+    defaulttextures, numtextures, customsamplerlines, cvars, args, lines = parse_header(raw_lines, defs)
+    # fog helpers need the two runtime fog mode cvars when the shader uses fog
+    if 'sys/fog.h' in raw_text or 'w_fog' in raw_text or 'fog3' in raw_text or 'fog4' in raw_text:
+        have_cvars = set(c['name'] for c in cvars)
+        for fname, fval in (('r_fog_exp2', 1.0), ('r_fog_linear', 0.0)):
+            if fname not in have_cvars:
+                cvars.append({'name':fname,'comps':1,'ctype':'p','vals':[fval],'kind':'cvarb','macro_prefix':'cvar_'})
+                have_cvars.add(fname)
 
     engine_uniforms = {
         'e_origin','e_eyepos','e_time','e_lmscale','e_lmscales','l_lightposition','l_cubematrix',
@@ -213,19 +246,19 @@ def build(srcpath, outpath, progname, extra_defines=None):
     lines = out
 
     prelude=[]
+    for k,v in defs.items():
+        prelude.append(f'#define {k} {v}\n')
     prelude.append('#include "sys/defs.h"\n')
-    for k,v in extra_defines.items():
-        prelude.append(f'#define {k} {v}\n')
-    for k,v in tag_defines(progname):
-        prelude.append(f'#define {k} {v}\n')
+    for name,val in args:
+        prelude.append(f'#define arg_{name} {val}\n')
     prelude.append('#define s_deluxmap s_deluxemap\n')
     alltext = '\n'.join(lines)
     cvarnames = [c['name'] for c in cvars]
     if 'OFFSETMAPPING' in alltext and 'OFFSETMAPPING' not in defs:
         if 'r_glsl_offsetmapping' not in cvarnames:
-            cvars.append({'name':'r_glsl_offsetmapping','comps':1,'ctype':'p','vals':[0.0],'kind':'cvarb','macro_prefix':'cvar_'})
+            cvars.append({'name':'r_glsl_offsetmapping','comps':1,'ctype':'p','vals':[0.0],'kind':'cvarf','macro_prefix':'cvar_'})
             cvarnames.append('r_glsl_offsetmapping')
-        prelude.append('#define OFFSETMAPPING (cvar_r_glsl_offsetmapping)\n')
+        prelude.append('#define OFFSETMAPPING (cvar_r_glsl_offsetmapping > 0.0)\n')
     if 'SPECULAR' in alltext and 'SPECULAR' not in defs:
         if 'gl_specular' in cvarnames:
             prelude.append('#define SPECULAR (cvar_gl_specular > 0.0)\n')
@@ -270,9 +303,17 @@ def build(srcpath, outpath, progname, extra_defines=None):
             prelude.append(f'uniform sampler2D s_t{i};\n')
         binding += 1
 
+    factor_base_index = None
+    if material_factors:
+        factor_base_index = len(cvars)
+        for i in range(10):
+            cvars.append({'name':f'fte_factor{i}','comps':4,'ctype':'m','vals':[0.0,0.0,0.0,0.0],'kind':'factor','macro_prefix':''})
+
     if cvars:
         prelude.append(f'layout(std140, binding={binding}) uniform fte_custom_cvars {{ vec4 fte_cvar[{len(cvars)}]; }};\n')
         for idx,c in enumerate(cvars):
+            if c['kind'] == 'factor':
+                continue
             comp = {1:'.x',3:'.xyz',4:''}[c['comps']]
             val = f'fte_cvar[{idx}]{comp}'
             if c['kind'] == 'cvarb':
@@ -281,6 +322,22 @@ def build(srcpath, outpath, progname, extra_defines=None):
                 val = f'({val})'
             macro = c['macro_prefix'] + c['name']
             prelude.append(f'#define {macro} {val}\n')
+        if material_factors:
+            b = factor_base_index
+            prelude.append(f'#define factor_base fte_cvar[{b+0}]\n')
+            prelude.append(f'#define factor_spec fte_cvar[{b+1}]\n')
+            prelude.append(f'#define factor_emit fte_cvar[{b+2}]\n')
+            prelude.append(f'#define factor_transmission fte_cvar[{b+3}].r\n')
+            prelude.append(f'#define factor_volume_distance fte_cvar[{b+3}].g\n')
+            prelude.append(f'#define factor_dispersion fte_cvar[{b+3}].b\n')
+            prelude.append(f'#define factor_anisotropyrotation fte_cvar[{b+3}].a\n')
+            prelude.append(f'#define factor_volume_rgb fte_cvar[{b+4}].xyz\n')
+            prelude.append(f'#define factor_volume_thickness fte_cvar[{b+4}].a\n')
+            prelude.append(f'#define factor_specular fte_cvar[{b+5}]\n')
+            prelude.append(f'#define factor_clearcoat fte_cvar[{b+6}]\n')
+            prelude.append(f'#define factor_sheen fte_cvar[{b+7}]\n')
+            prelude.append(f'#define factor_iridescence fte_cvar[{b+8}]\n')
+            prelude.append(f'#define factor_diffusetransmission fte_cvar[{b+9}]\n')
 
     cvardata = bytearray()
     for idx,c in enumerate(cvars):
@@ -331,9 +388,12 @@ def build(srcpath, outpath, progname, extra_defines=None):
     cvarlen = (len(cvardata) + 3) & ~3
     vertoffset = 44 + cvarlen
     fragoffset = vertoffset + len(vbytes)
+    permutations = 0
+    if 'SKELETAL' in defs and str(defs['SKELETAL']).lower() not in ('0','false'):
+        permutations |= 1 << 4  # PERMUTATION_SKELETAL
     header = bytearray()
     header += b'\xffSPV'
-    header += struct.pack('<IIIIIIIIII', 1, defaulttextures, numtextures, 0,
+    header += struct.pack('<IIIIIIIIII', 1, defaulttextures, numtextures, permutations,
                           44, len(cvardata), vertoffset, len(vbytes), fragoffset, len(fbytes))
     assert len(header)==44
     blob = header + cvardata + b'\0'*(cvarlen-len(cvardata)) + vbytes + fbytes
