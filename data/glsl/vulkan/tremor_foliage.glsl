@@ -30,6 +30,7 @@
 //!!permu LEAF			// Tremor: plain two-sided leaf lighting instead of PBR (scripts/tremor_plants.shader)
 //!!permu MATTE			// Tremor: plain matte lighting, no PBR, no highlights, no wind: bark, logs, the cat (scripts/tremor_matte.shader)
 //!!permu ALPHATEST		// if defined, this is the required alpha level (more versatile than doing it at the q3shader level)
+//!!permu DEPTHONLY		// Tremor: alpha-tested shadow-map depth pass for leaves (scripts/tremor_foliage.shader)
 // Tremor RPG: FTE's defaultskin.glsl (engine git master, same as the July 2026 build) with wind sway
 // for tree leaves added. Used by scripts/tremor_foliage.shader. Only the marked wind lines differ.
 
@@ -367,6 +368,22 @@ vec3 getIBLContribution(PBRInfo pbrInputs, vec3 n, vec3 reflection)
 #endif
 
 
+#ifdef DEPTHONLY
+// Shadow-map depth pass for alpha-masked foliage (clump blocks in
+// scripts/tremor_foliage.shader and scripts/tremor_plants.shader).
+// Uses the same wind sway as the visible pass so the leaf-shaped shadow
+// follows the moving cards, and discards the alpha cut-out so each leaf,
+// not the whole card, casts the shadow.
+void main ()
+{
+	vec4 col = texture2D(s_diffuse, tc);
+#ifdef ALPHATEST
+	if (!(col.a ALPHATEST))
+		discard;
+#endif
+	gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+}
+#else
 void main ()
 {
 	vec4 col, sp;
@@ -504,5 +521,6 @@ void main ()
 
 	gl_FragColor = fog4(col);
 }
+#endif
 #endif
 

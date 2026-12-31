@@ -20,7 +20,8 @@
 // Blended surfaces don't write depth and FTE doesn't sort them back to front per tree, so far trees
 // drew over near ones (and a tree's own leaf cards overlapped in the wrong order). The leaf texture's
 // alpha is ~all 0 or 255, so testing looks the same, writes depth, and needs no sorting at all.
-// noshadows keeps the old behaviour (blended leaves never cast shadows; the shadow pass has no wind).
+// bemode depthonly offers an alpha-tested shadow-map pass (glsl/tremor_foliage.glsl, #DEPTHONLY) that uses the
+// same wind sway, so each leaf casts a leaf-shaped shadow instead of the whole card casting a solid board.
 // FTE names gltf materials
 // "<model path>/<material index>/<material name>" (mod_gltf_privatematerials 1, the default).
 // The second block covers mod_gltf_privatematerials 0.
@@ -29,7 +30,6 @@
 models/tree.glb/1/tree-branches-mix-diffuse.002
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -37,6 +37,17 @@ models/tree.glb/1/tree-branches-mix-diffuse.002
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -54,7 +65,6 @@ models/tree.glb/1/tree-branches-mix-diffuse.002
 tree-branches-mix-diffuse.002
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -62,6 +72,17 @@ tree-branches-mix-diffuse.002
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -80,7 +101,6 @@ tree-branches-mix-diffuse.002
 models/tree_frost.glb/0/frostpine
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -88,6 +108,17 @@ models/tree_frost.glb/0/frostpine
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -105,7 +136,6 @@ models/tree_frost.glb/0/frostpine
 frostpine
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -113,6 +143,17 @@ frostpine
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -133,7 +174,6 @@ frostpine
 models/tree_hardwood.glb/1/hardwood_leaves
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -141,6 +181,17 @@ models/tree_hardwood.glb/1/hardwood_leaves
 	fte_basefactor 0.46 0.46 0.46 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -158,7 +209,6 @@ models/tree_hardwood.glb/1/hardwood_leaves
 models/tree_elderwood.glb/1/elderwood_leaves
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -166,6 +216,17 @@ models/tree_elderwood.glb/1/elderwood_leaves
 	fte_basefactor 0.46 0.46 0.46 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{

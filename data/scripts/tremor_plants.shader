@@ -3,7 +3,8 @@
 // FTE's stock light pass ignores a leaf's alpha, both for textures named "{..." in a .bsp and for glTF models with
 // alphaMode MASK. So each light painted the whole card, holes included: orange see-through rectangles around the palms in
 // Dunewatch, pale squares around ferns and reeds near a lantern. Everything here is drawn with its holes, in every pass.
-// noshadows: the shadow pass has no alpha test either, so a frond would cast a solid board's shadow.
+// Model plants use the same depthonly pass as the trees (alpha-tested, with wind). BSP plant textures keep
+// noshadows: the world shadow pass has no per-texture alpha test, so a frond would cast a solid board's shadow.
 //
 // First the textures in the .bsp files (glsl/tremor_plant_rtlight.glsl), then the models (same programs as the trees, see
 // tremor_foliage.shader, so they also sway a little in the wind).
@@ -103,7 +104,6 @@
 models/palm1.glb/0/palm
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -111,6 +111,17 @@ models/palm1.glb/0/palm
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -128,7 +139,6 @@ models/palm1.glb/0/palm
 models/palm2.glb/0/palm
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -136,6 +146,17 @@ models/palm2.glb/0/palm
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -153,7 +174,6 @@ models/palm2.glb/0/palm
 models/palm3.glb/0/palm
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -161,6 +181,17 @@ models/palm3.glb/0/palm
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -178,7 +209,6 @@ models/palm3.glb/0/palm
 models/pine_small.glb/0/frostpine
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -186,6 +216,17 @@ models/pine_small.glb/0/frostpine
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -203,7 +244,6 @@ models/pine_small.glb/0/frostpine
 models/reeds.glb/0/reeds
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -211,6 +251,17 @@ models/reeds.glb/0/reeds
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -228,7 +279,6 @@ models/reeds.glb/0/reeds
 models/fern.glb/0/fern
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -236,6 +286,17 @@ models/fern.glb/0/fern
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -253,7 +314,6 @@ models/fern.glb/0/fern
 models/flowers1.glb/0/flowers1
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -261,6 +321,17 @@ models/flowers1.glb/0/flowers1
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -278,7 +349,6 @@ models/flowers1.glb/0/flowers1
 models/flowers2.glb/0/flowers2
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -286,6 +356,17 @@ models/flowers2.glb/0/flowers2
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -303,7 +384,6 @@ models/flowers2.glb/0/flowers2
 models/drygrass.glb/0/drygrass
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -311,6 +391,17 @@ models/drygrass.glb/0/drygrass
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
@@ -328,7 +419,6 @@ models/drygrass.glb/0/drygrass
 models/shrub_dry.glb/0/shrub_dry
 {
 	cull disable
-	surfaceparm noshadows
 	program tremor_foliage#LEAF#ORM#VC#IOR=1.50#NOOCCLUDE#ALPHATEST=>0.5
 	{
 		map $diffuse
@@ -336,6 +426,17 @@ models/shrub_dry.glb/0/shrub_dry
 	fte_basefactor 1 1 1 1
 	fte_specularfactor 1 0.9 0 1
 	fte_fullbrightfactor 0 0 0 1
+
+	bemode depthonly
+	{
+		cull disable
+		program tremor_foliage#DEPTHONLY#ALPHATEST=>0.5
+		{
+			map $diffuse
+			depthwrite
+			maskcolor
+		}
+	}
 
 	bemode rtlight
 	{
