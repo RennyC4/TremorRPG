@@ -1352,6 +1352,13 @@ float(string fname) fexists = #653; /*
 float(string path) rmtree = #654; /*
 		Dangerous, but sandboxed to data/ */
 
+float() loadingprogress = #0:loadingprogress; /*
+		Returns 0..1 progress for the engine's current loading screen, or -1 while the total is not known yet. */
+float() loadingstage = #0:loadingstage; /*
+		Returns the current loading stage (0 = none, 1 = connecting, 2 = starting server, 3 = loading client content). */
+string() loadingfile = #0:loadingfile; /*
+		Returns the current loading phase or file name shown on the loading screen (may be empty). */
+
 #if defined(CSQC) || defined(MENU)
 const float K_TAB = 9;
 const float K_ENTER = 13;

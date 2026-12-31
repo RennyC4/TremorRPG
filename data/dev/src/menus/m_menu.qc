@@ -2247,18 +2247,58 @@ void() main_menu =
 
 void m_drawloading (vector screensize, float opaque)
 {
-	vector realsize = getproperty(VF_SCREENVSIZE);
+	float w = screensize_x;
+	float h = screensize_y;
+	float progress = loadingprogress();
 	string loading_msg = "Loading ...";
-    vector bar_size = [realsize_x * 0.6, 24];
-    vector bar_pos  = [(realsize_x - bar_size_x) * 0.5, realsize_y * 0.5];
-	vector pct_size = [0, 0];
-	
+	string phase = loadingfile();
+	// Client content is loaded, but the local server can still take a while to
+	// spawn entities. Keep the bar moving instead of sitting at a false 100%.
+	if (progress >= 1 && phase == "receiving game state")
+		progress = -1;
+	float bar_w = min(w * 0.6, 640);
+	float bar_h = 22;
+	vector bar_size = [bar_w, bar_h];
+	vector bar_pos = [(w - bar_w) * 0.5, h * 0.5 + 6];
+	vector inner_pos = bar_pos + [2, 2];
+	vector inner_size = bar_size - [4, 4];
+
+	sui_begin(w, h);
+
 	// Draw background
-	vector bg_size = [realsize_x, realsize_y];
-	sui_pic([0,0], bg_size, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+	sui_pic([0, 0], screensize, "textures/background.jpg", '0.5 0.5 0.5', 1, 0);
+	sui_fill([0, 0], screensize, '0 0 0', 0.35, 0);
 
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
-	sui_text([0, 0], MENU_TEXT_LARGE, loading_msg, MENU_TEXT_1, 1, 0);
+	if (progress >= 0)
+	{
+		progress = bound(0, progress, 1);
+		loading_msg = sprintf("Loading ... %.0f%%", floor(progress * 100));
+	}
+	sui_text([0, -56], MENU_TEXT_LARGE, loading_msg, MENU_TEXT_1, 1, 0);
+	if (phase != "")
+		sui_text([0, -26], MENU_TEXT_SMALL, phase, MENU_TEXT_2, 0.95, 0);
+
+	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
+	sui_fill(bar_pos, bar_size, MENU_BG_DARK, 0.9, 0);
+	if (progress >= 0)
+	{
+		float fill_w = inner_size_x * progress;
+		if (fill_w > 0)
+			sui_fill(inner_pos, [fill_w, inner_size_y], MENU_HIGHLIGHT, 1, 0);
+	}
+	else
+	{
+		// Indeterminate: sweep a segment across the bar.
+		float loop = time * 0.55;
+		float t = loop - floor(loop);
+		float seg_w = inner_size_x * 0.28;
+		float seg_x = inner_pos_x + (inner_size_x - seg_w) * t;
+		sui_fill([seg_x, inner_pos_y], [seg_w, inner_size_y], MENU_HIGHLIGHT, 1, 0);
+	}
+	sui_border_box(bar_pos, bar_size, 1, MENU_BUTTON_BORDER, 0.9, 0);
+
+	sui_end();
 };
 
 void() m_close;
