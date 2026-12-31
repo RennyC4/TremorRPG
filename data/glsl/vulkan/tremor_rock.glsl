@@ -1,5 +1,7 @@
 !!ver 130 150
 !!permu FOG
+!!permu FAKESHADOWS
+!!cvarf r_shadows_active=0
 !!permu LIGHTSTYLED
 !!permu BUMP
 !!samps diffuse
@@ -8,6 +10,7 @@
 !!samps !RTLIGHT =LIGHTSTYLED lightmap1 lightmap2 lightmap3
 !!samps =RTLIGHT =BUMP normalmap
 !!samps =PCF shadowmap
+!!samps =FAKESHADOWS shadowmap
 !!samps =CUBE projectionmap
 #include "sys/defs.h"
 // Tremor RPG: natural rock, snow, sod and leaf masses that are part of a .bsp (2026-12-27), see scripts/tremor_rock.shader.
@@ -58,6 +61,10 @@ varying vec3 rnrm;
 	#endif
 #endif
 
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
+#endif
+
 #ifdef VERTEX_SHADER
 void main ()
 {
@@ -87,6 +94,9 @@ void main ()
 		lm2 = v_lmcoord3;
 		lm3 = v_lmcoord4;
 	#endif
+#endif
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * m_model * vec4(v_position.xyz, 1.0);
 #endif
 }
 #endif
@@ -215,6 +225,12 @@ void main ()
 	#else
 		vec3 lightmaps = (texture2D(s_lightmap, lm0) * e_lmscale).rgb;
 	#endif
+#ifdef FAKESHADOWS
+	#ifdef TREMOR_RUNTIME_SHADOWS
+	if (cvar_r_shadows_active > 0.5)
+	#endif
+		col *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
 	gl_FragColor = fog4(vec4(col * lightmaps, 1.0) * e_colourident);
 #endif
 }

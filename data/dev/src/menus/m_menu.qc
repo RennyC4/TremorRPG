@@ -1002,6 +1002,10 @@ void() settings_page_graphics =
 	hit = settings_choice("stg_tf", "Texture Filtering", "Off|On", (autocvar_gl_texturemode == "nll") ? 0 : 1);
 	if (hit >= 0)
 		settings_texturefilter();
+	hit = settings_choice("stg_sh", "Shadows", "Off|Blob|Shadow Maps", bound(0, cvar("r_shadows"), 2));
+	if (hit >= 0)
+		localcmd(sprintf("seta r_shadows %g\n", hit));
+	settings_slide("r_shadow_shadowmapping_resolution", "Shadow Map Resolution", [512, 4096, 14], "%.0f", 1);
 
 	settings_heading("Distance");
 	settings_slide("tremor_grass_distance", "Grass", [256, 4096, 15], "%.0f", 1);

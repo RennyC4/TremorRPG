@@ -1,7 +1,9 @@
 !!ver 100 150
 !!permu FOG
+!!permu FAKESHADOWS
 !!samps blades=0 hmap=1 gmask=2
 !!samps =PCF shadowmap
+!!samps =FAKESHADOWS shadowmap
 !!samps =CUBE projectionmap
 !!cvarf tremor_grass_density=1.0
 !!cvarf tremor_grass_distance=1024
@@ -141,6 +143,10 @@ varying vec3 glamp;		// light from the lamps nearby
 	#endif
 #endif
 
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
+#endif
+
 #ifdef VERTEX_SHADER
 #if __VERSION__ >= 130
 	#define GRASS_TEX texture		// texture2D isn't in core profiles
@@ -209,11 +215,11 @@ uniform vec4 cvar_tremor_grass_stroke28;
 uniform vec4 cvar_tremor_grass_stroke29;
 uniform vec4 cvar_tremor_grass_stroke30;
 uniform vec4 cvar_tremor_grass_stroke31;
+#if defined(FAKESHADOWS) || (defined(RTLIGHT) && (defined(PCF) || defined(CUBE) || defined(SPOT)))
+	uniform mat4 l_cubematrix;
+#endif
 #ifdef RTLIGHT
 	uniform vec3 l_lightposition;	// model space
-	#if defined(PCF) || defined(CUBE) || defined(SPOT)
-		uniform mat4 l_cubematrix;
-	#endif
 #endif
 
 // one light at world position p, on a surface facing n: the falloff the engine's own dynamic lights have
@@ -542,13 +548,16 @@ void main ()
 		vtexprojcoord = l_cubematrix * vec4(mp, 1.0);
 	#endif
 #endif
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * vec4(mp, 1.0);
+#endif
 }
 #endif
 
 
 
 #ifdef FRAGMENT_SHADER
-#ifdef PCF
+#if defined(PCF) || defined(FAKESHADOWS)
 	#include "sys/pcf.h"
 #endif
 
@@ -614,7 +623,11 @@ void main ()
 		gl_FragColor = fog4additive(vec4(col, 1.0));
 	#else
 		// lit like the ground under it: the terrain's own light (mask G) times the world light scale, plus lamps
-		col *= gdata.y * e_lmscale.rgb + glamp;
+		vec3 lit = gdata.y * e_lmscale.rgb;
+#ifdef FAKESHADOWS
+			lit *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
+		col *= lit + glamp;
 		gl_FragColor = fog4(vec4(col, 1.0));
 	#endif
 #endif

@@ -1,7 +1,9 @@
 !!ver 100 150
 !!permu FOG
+!!permu FAKESHADOWS
 !!samps hmap=0 rmask=1
 !!samps =PCF shadowmap
+!!samps =FAKESHADOWS shadowmap
 !!samps =CUBE projectionmap
 !!cvarf tremor_rocks_density=1.0
 !!cvarf tremor_rocks_distance=1536
@@ -81,6 +83,10 @@ varying vec3 rpos;		// position on the stone (its own, small numbers), for the s
 	#endif
 #endif
 
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
+#endif
+
 #ifdef VERTEX_SHADER
 #if __VERSION__ >= 130
 	#define ROCK_TEX texture		// texture2D isn't in core profiles
@@ -112,11 +118,11 @@ uniform vec3 cvar_tremor_glightc5;
 uniform vec3 cvar_tremor_glightr0;
 uniform vec3 cvar_tremor_glightr1;
 uniform float cvar_tremor_rocks_debug;
+#if defined(FAKESHADOWS) || (defined(RTLIGHT) && (defined(PCF) || defined(CUBE) || defined(SPOT)))
+	uniform mat4 l_cubematrix;
+#endif
 #ifdef RTLIGHT
 	uniform vec3 l_lightposition;	// model space
-	#if defined(PCF) || defined(CUBE) || defined(SPOT)
-		uniform mat4 l_cubematrix;
-	#endif
 #endif
 
 // one light at world position p, on a surface facing n: the falloff the engine's own dynamic lights have
@@ -330,13 +336,16 @@ void main ()
 		vtexprojcoord = l_cubematrix * vec4(mp, 1.0);
 	#endif
 #endif
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * vec4(mp, 1.0);
+#endif
 }
 #endif
 
 
 
 #ifdef FRAGMENT_SHADER
-#ifdef PCF
+#if defined(PCF) || defined(FAKESHADOWS)
 	#include "sys/pcf.h"
 #endif
 
@@ -409,7 +418,11 @@ void main ()
 		// tops brighter than the sides, one side a little brighter, and darker where the stone meets the ground
 		float sky = 0.60 + 0.22 * n.z + 0.30 * max(dot(n, normalize(ROCK_KEY)), 0.0);
 		float ao = mix(0.55, 1.0, smoothstep(0.0, 0.6, rdata.x));
-		col *= sky * ao * rdata.y * e_lmscale.rgb + rlamp;
+		vec3 lit = sky * ao * rdata.y * e_lmscale.rgb;
+#ifdef FAKESHADOWS
+			lit *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
+		col *= lit + rlamp;
 		gl_FragColor = fog4(vec4(col, 1.0));
 	#endif
 #endif

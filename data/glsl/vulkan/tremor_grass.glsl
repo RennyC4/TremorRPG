@@ -1,7 +1,10 @@
 !!ver 100 150
 !!permu FOG
+!!permu FAKESHADOWS
+!!cvarf r_shadows_active=0
 !!samps blades=0 hmap=1 gmask=2
 !!samps =PCF shadowmap
+!!samps =FAKESHADOWS shadowmap
 !!samps =CUBE projectionmap
 !!cvarf tremor_grass_density=1.0
 !!cvarf tremor_grass_distance=1024
@@ -139,6 +142,10 @@ varying vec3 glamp;		// light from the lamps nearby
 	#if defined(PCF) || defined(CUBE) || defined(SPOT)
 		varying vec4 vtexprojcoord;
 	#endif
+#endif
+
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
 #endif
 
 #ifdef VERTEX_SHADER
@@ -542,13 +549,16 @@ void main ()
 		vtexprojcoord = l_cubematrix * m_model * vec4(mp, 1.0);
 	#endif
 #endif
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * m_model * vec4(mp, 1.0);
+#endif
 }
 #endif
 
 
 
 #ifdef FRAGMENT_SHADER
-#ifdef PCF
+#if defined(PCF) || defined(FAKESHADOWS)
 	#include "sys/pcf.h"
 #endif
 
@@ -614,7 +624,14 @@ void main ()
 		gl_FragColor = fog4additive(vec4(col, 1.0));
 	#else
 		// lit like the ground under it: the terrain's own light (mask G) times the world light scale, plus lamps
-		col *= gdata.y * e_lmscale.rgb + glamp;
+		vec3 lit = gdata.y * e_lmscale.rgb;
+#ifdef FAKESHADOWS
+		#ifdef TREMOR_RUNTIME_SHADOWS
+		if (cvar_r_shadows_active > 0.5)
+		#endif
+			lit *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
+		col *= lit + glamp;
 		gl_FragColor = fog4(vec4(col, 1.0));
 	#endif
 #endif

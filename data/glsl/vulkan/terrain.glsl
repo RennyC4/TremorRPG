@@ -1,10 +1,13 @@
 !!ver 100 300
 !!permu FOG
+!!permu FAKESHADOWS
+!!cvarf r_shadows_active=0
 //RTLIGHT (+PCF,CUBE,SPOT,etc)
 !!samps tr=0 tg=1 tb=2 tx=3 //the four ground textures
 !!samps mix=4	//how the ground is blended, alpha = baked light
 !!samps !RTLIGHT hmap=5	//terrain heights (textures/tremor_grass_height.png)
 !!samps =PCF shadowmap
+!!samps =FAKESHADOWS shadowmap
 !!samps =CUBE projectionmap
 !!cvar3f tremor_water_sun=0.45 0.25 0.85
 !!cvarf tremor_terrain_relief=1
@@ -30,6 +33,10 @@ varying float vdist;
 	#if defined(PCF) || defined(CUBE) || defined(SPOT) || defined(ORTHO)
 		varying vec4 vtexprojcoord;
 	#endif
+#endif
+
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
 #endif
 
 #ifdef VERTEX_SHADER
@@ -106,12 +113,15 @@ void main (void)
 		low = min(low, min(min(hgt(c + vec2(2.0, 2.0)), hgt(c + vec2(-2.0, 2.0))), min(hgt(c + vec2(2.0, -2.0)), hgt(c - vec2(2.0, 2.0)))));
 		wnorm = vec4(normalize(vec3(l - r, d - u, 128.0)), low - v_position.z);
 	#endif
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * m_model * vec4(v_position.xyz, 1.0);
+#endif
 }
 #endif
 
 
 #ifdef FRAGMENT_SHADER
-#ifdef PCF
+#if defined(PCF) || defined(FAKESHADOWS)
 	#include "sys/pcf.h"
 #endif
 
@@ -267,6 +277,12 @@ void main (void)
 	// sun / moon on the slopes, relative to flat ground so the plains keep the brightness they had
 	float sun = clamp(1.0 + 0.85 * cvar_tremor_terrain_relief * (dot(n, cvar_tremor_water_sun) - cvar_tremor_water_sun.z), 0.48, 1.6);
 	r.rgb *= mix(sun, 1.0, under) * mix(1.0, cvar_tremor_terrain_caves, under);
+#ifdef FAKESHADOWS
+	#ifdef TREMOR_RUNTIME_SHADOWS
+	if (cvar_r_shadows_active > 0.5)
+	#endif
+		r.rgb *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
 	r *= e_lmscale*vec4(m.aaa,1.0);
 	r.rgb += vec3(1.0, 0.30, 0.05) * heat * 0.9;
 	gl_FragColor = fog4(r);

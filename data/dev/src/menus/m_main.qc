@@ -26,6 +26,16 @@ void() m_init =
 		if (!cvar("r_lightprepass"))
 			localcmd("seta r_lightprepass 1\nvid_reload\n");
 	}
+
+	// Shadow maps replace blob shadows by default (2026-12-31). An older saved config has
+	// r_shadows 1, which wins over default.cfg, so switch that over once. Off (0) is left alone
+	// and anyone who picks Blob after this keeps it.
+	if (!cvar("tremor_shadows_migrated"))
+	{
+		localcmd("\nseta tremor_shadows_migrated 1\n");
+		if (cvar("r_shadows") == 1)
+			localcmd("seta r_shadows 2\n");
+	}
 };
 
 float m_pad_cursor; // the mouse pointer is hidden because the controller is in use

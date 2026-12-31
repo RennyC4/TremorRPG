@@ -48,6 +48,19 @@ float ShadowmapFilter(sampler2DShadow smap, vec4 cubeproj)
 	s += dosamp(1.0, 0.0);
 	s += dosamp(1.0, 1.0);
 	#undef dosamp
-	return s/9.0;
+	s /= 9.0;
+#if defined(FAKESHADOWS) || defined(ORTHO)
+	float d = shadowcoord.z;
+	d = max(d, shadowcoord.x);
+	d = max(d, 1.0-shadowcoord.x);
+	d = max(d, shadowcoord.y);
+	d = max(d, 1.0-shadowcoord.y);
+	if (d > 0.7)
+		s = mix(s, 1.0, min(1.0, 10.0*(d-0.7)));
+#endif
+#ifdef FAKESHADOWS
+	s = s*0.5+0.5;
+#endif
+	return s;
 }
 #endif
