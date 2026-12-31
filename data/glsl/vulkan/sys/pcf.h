@@ -7,7 +7,12 @@ vec3 ShadowmapCoord(vec4 cubeproj)
 #if defined(SPOT)
 	return ((cubeproj.yxz-vec3(0.0,0.0,0.015))/cubeproj.w + vec3(1.0,-1.0,1.0)) * vec3(0.5,-0.5,0.5);
 #elif defined(ORTHO) || defined(FAKESHADOWS)
-	return ((cubeproj.xyz-vec3(0.0,0.0,0.015))/cubeproj.w + vec3(1.0,1.0,1.0)) * vec3(0.5,0.5,0.5);
+	// Vulkan's fteproject flips clip-space Y when rendering, so the depth map is
+	// mirrored vertically relative to the CPU-side projection matrix. Flip Y here
+	// to sample the texel that was actually rasterised for this world position.
+	vec3 coord = ((cubeproj.xyz-vec3(0.0,0.0,0.015))/cubeproj.w + vec3(1.0,1.0,1.0)) * vec3(0.5,0.5,0.5);
+	coord.y = 1.0 - coord.y;
+	return coord;
 #else
 	vec3 dir = abs(cubeproj.xyz);
 	vec3 t = cubeproj.xyz;
