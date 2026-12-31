@@ -175,7 +175,8 @@ void main (void)
 {
 	vec4 m = texture2D(s_mix, lm);
 	vec3 pdx = dFdx(wpos), pdy = dFdy(wpos);
-	vec3 gn = cross(pdx, pdy);
+	// Vulkan viewport Y is flipped by fteproject, so dFdy points the other way: flip the normal cross product
+	vec3 gn = -cross(pdx, pdy);
 	gn = normalize(gn + vec3(0.0, 0.0, 1e-5));
 	#ifdef RTLIGHT
 		float under = 0.0;

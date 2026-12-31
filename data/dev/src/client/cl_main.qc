@@ -696,6 +696,13 @@ noref void() CSQC_WorldLoaded =
 
 void(string rendererdescription) CSQC_RendererRestarted =
 {
+	// Render targets and their shaders are purged by a renderer / video mode
+	// restart: forget the minimap cache so its texture is rendered and the
+	// minimap_rt shader is recreated instead of drawing a dead texture.
+	minimap_shader_ready = FALSE;
+	minimap_rendered_time = 0;
+	minimap_rendered_origin = '0 0 0';
+	minimap_prerendered = FALSE;
 	localcmd("exec haze.cfg\n");
 };
 
