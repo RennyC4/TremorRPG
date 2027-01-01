@@ -1006,6 +1006,9 @@ void() settings_page_graphics =
 	if (hit >= 0)
 		localcmd(sprintf("seta r_shadows %g\n", hit));
 	settings_slide("r_shadow_shadowmapping_resolution", "Shadow Map Resolution", [512, 4096, 14], "%.0f", 1);
+	hit = settings_choice("stg_ao", "Ambient Occlusion", "Off|SSAO|GTAO", bound(0, cvar("r_ssao"), 2));
+	if (hit >= 0)
+		localcmd(sprintf("seta r_ssao %g\n", hit));
 
 	settings_heading("Distance");
 	settings_slide("tremor_grass_distance", "Grass", [256, 4096, 15], "%.0f", 1);
