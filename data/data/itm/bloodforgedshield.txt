@@ -1,10 +1,10 @@
 price=11000
 name=Bloodforged Shield
-block=60
+block=75
 required_level=95
 description=^2Bloodforged Shield^7
 description=The dragon on it looks the other way every time.
 description=
-description=^5Block:^7 60
+description=^5Block:^7 75
 description=
 description=^6Required Level:^7 95

@@ -14,7 +14,7 @@ repeatable=0
 level=86
 requires=night_15_karel
 
-reward_exp=16000
+reward_exp=24000
 reward_gold=13500
 reward_item=Nightsteel Shield
 reward_item_count=1

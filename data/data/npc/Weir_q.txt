@@ -8,3 +8,5 @@ offer=castle_guests
 turnin=castle_guests
 offer=cure_nightborn
 turnin=cure_nightborn
+offer=harrow_shift
+turnin=harrow_shift

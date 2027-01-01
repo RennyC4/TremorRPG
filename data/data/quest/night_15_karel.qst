@@ -14,7 +14,7 @@ repeatable=0
 level=84
 requires=night_14_vesna
 
-reward_exp=28000
+reward_exp=42000
 reward_gold=18000
 reward_item=Oathkeeper Ring
 reward_item_count=1

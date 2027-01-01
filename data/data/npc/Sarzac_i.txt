@@ -1,4 +1,4 @@
-15
+16
 Spell - Thorn
 100
 Spell - Light Heal

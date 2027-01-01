@@ -16,7 +16,7 @@ repeatable=0
 level=62
 requires=night_10_gate
 
-reward_exp=10000
+reward_exp=15000
 reward_gold=6000
 reward_item=Garlic Tonic
 reward_item_count=2

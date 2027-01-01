@@ -2569,7 +2569,7 @@ float(float v, float lo, float hi) Save_Clamp =
 #define SAVE_MAX_EXP_NEXT 1150000 // ceil(100 x 100^2 x 1.15), the level-100 threshold (sv_expsys.qc)
 #define SAVE_MAX_HEALTH 1300 // 100 base + 12 per level-up (sv_expsys.qc) x 100 levels (1288 at level 100)
 #define SAVE_MAX_MANA 525 // 25 base (sv_player.qc) + 5 per level-up (sv_expsys.qc) x 100 levels (520 at level 100)
-#define SAVE_MAX_POWER 100 // defense-in-depth backstop: highest real weapon power is 7, highest spell power 22 (Fireball); Light Heal heals from max HP (15-20% + DefMag bonus, up to ~278 at level 100), not from power
+#define SAVE_MAX_POWER 200 // defense-in-depth backstop: highest real weapon power is Firebeard Maul 188, highest spell power 22 (Fireball); Light Heal heals from max HP, not from power
 #define SAVE_MAX_JOB_SKILL 1000 // mining/fishing/woodcutting grow +0.1 per action with no cap in code; 1000 = 10,000 actions
 #define SAVE_MAX_PLAYTIME 315360000 // 10 years in seconds: no legitimate player reaches it; a tampered PLAYTIME above this is clamped, never trusted
 
@@ -3699,7 +3699,7 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 	self.food_buff_client_synced = FALSE;
 
 	float food_saved_type = ReadSaveFloat("FOODTYPE", 0);
-	float food_saved_remaining = Save_Clamp(ReadSaveFloat("FOODREMAIN", 0), 0, FOOD_DURATION);
+	float food_saved_remaining = Save_Clamp(ReadSaveFloat("FOODREMAIN", 0), 0, Food_Duration(food_saved_type));
 	if (food_saved_type > 0 && Food_Bonus(food_saved_type) > 0 && food_saved_remaining > 0)
 	{
 		self.food_buff_type = food_saved_type;

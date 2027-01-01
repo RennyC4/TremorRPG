@@ -15,7 +15,7 @@ repeatable=0
 level=81
 requires=night_14_vesna
 
-reward_exp=16000
+reward_exp=24000
 reward_gold=13000
 reward_item=Nightsteel Dagger
 reward_item_count=1

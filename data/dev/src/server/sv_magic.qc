@@ -911,7 +911,7 @@ void(vector ang) CSEv_DoAttack_Magic_v = // CSQC
 			self.spellani_finished = time + 0.5; // Delay movement so animation can play
 			self.anistate = ANISTATE_CASTTARGET;
 			Cast_Thorn(spellpower, ang);
-			self.cancast_finished = time + 0.5;
+			self.cancast_finished = time + 1.0; // balance 2027-01-01: Thorn was double melee DPS (absolutely broken, the one nerf)
 			self.mana -= 12;
 		}
 		else

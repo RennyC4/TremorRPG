@@ -16,7 +16,7 @@ cooldown=3600
 level=70
 requires=night_13_harrow
 
-reward_exp=6000
+reward_exp=9000
 reward_gold=3600
 reward_item=
 reward_item_count=0

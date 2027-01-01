@@ -22,7 +22,7 @@ var struct
 } WG_Table[WG_MODES] =
 {
 	{"Deathmatch", "The Ashen Ring", "wg_ring.hmp", 8, 15, 480, 17.3, "Everyone for themselves. First to 15 kills.", '-8192 -49152 0'},
-	{"Capture the Flag", "Bannerfell", "wg_banners.hmp", 10, 3, 720, 10.5, "Five against five. Bring their flag to yours, three times.", '8192 -49152 0'}
+	{"Capture the Flag", "Bannerfell", "wg_banners.hmp", 10, 3, 720, 17.3, "Five against five. Bring their flag to yours, three times.", '8192 -49152 0'}
 };
 
 // This map's battle, -1 = no battlefield
@@ -78,6 +78,7 @@ string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; }
 
 // What a battle pays, in Reaper Marks. Only for those who did something; joining late pays by the time spent there.
 #define WG_PAY_FIGHT 25
+#define WG_PAY_WIN_HUMAN 60 // real-players-only battle (!wg_bots)
 #define WG_PAY_WIN 35    // Deathmatch: the first place, half of it for second and third
 #define WG_PAY_KILL 4
 #define WG_PAY_BOTKILL 1

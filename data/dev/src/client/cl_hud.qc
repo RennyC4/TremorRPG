@@ -38,7 +38,7 @@ vector() Hotbar_SlotSize; // cl_hotbar.qc
 // Quest log - client side
 //
 
-#define MAX_QUESTS 96
+#define MAX_QUESTS 160 // paired with server MAX_QUESTS (sv_quest.qc); 96 silently truncated the log
 #define MAX_QUEST_OBJECTIVES 8
 
 #define QUEST_LOCKED    0

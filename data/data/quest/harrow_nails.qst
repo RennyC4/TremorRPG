@@ -14,7 +14,7 @@ repeatable=0
 level=72
 requires=night_13_harrow
 
-reward_exp=10000
+reward_exp=15000
 reward_gold=5000
 reward_item=Nightsteel Gloves
 reward_item_count=1

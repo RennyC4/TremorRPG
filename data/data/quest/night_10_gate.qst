@@ -14,7 +14,7 @@ repeatable=0
 level=60
 requires=night_09_forge
 
-reward_exp=9500
+reward_exp=14250
 reward_gold=5000
 reward_item=Health Potion
 reward_item_count=2

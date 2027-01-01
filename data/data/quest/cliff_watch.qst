@@ -16,7 +16,7 @@ cooldown=3600
 level=87
 requires=night_16_cliff
 
-reward_exp=8000
+reward_exp=12000
 reward_gold=6500
 reward_item=
 reward_item_count=0

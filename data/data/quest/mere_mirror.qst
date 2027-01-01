@@ -15,7 +15,7 @@ cooldown=72000
 level=78
 requires=night_14_vesna
 
-reward_exp=9000
+reward_exp=13500
 reward_gold=9000
 reward_item=Titan Ore
 reward_item_count=3

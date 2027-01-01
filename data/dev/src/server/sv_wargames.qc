@@ -151,6 +151,11 @@ float(entity attacker) PvP_WeaponMul =
 	if (attacker.classname != "player")
 		return 1;
 	idx = ItemCache_Index(attacker.main_hand);
+	if (idx >= 0 && itemcache_player_damage[idx] > 0)
+		return 1 + itemcache_player_damage[idx] / 100;
+	// Bows are off-hand (main hand holds the arrow): check there too,
+	// or Ascendant Bow's player_damage never applies.
+	idx = ItemCache_Index(attacker.off_hand);
 	if (idx < 0)
 		return 1;
 	return 1 + itemcache_player_damage[idx] / 100;
@@ -1379,10 +1384,13 @@ void(entity p, float place, float won) WG_Pay =
 	}
 	part = bound(0.25, (time - p.wg_joined) / max(60, time - wg_started), 1);
 	marks = WG_PAY_FIGHT;
+	// Human matches pay more (balance: Ascendant chase 16-32h -> 8-15h winning);
+	// bot matches keep the old rate, out-buffed rather than nerfed.
+	float winpay = wg_bots ? WG_PAY_WIN : WG_PAY_WIN_HUMAN;
 	if (won)
-		marks += WG_PAY_WIN;
+		marks += winpay;
 	else if (wg_mode == WG_DM && place <= 3)
-		marks += WG_PAY_WIN / 2;
+		marks += winpay / 2;
 	marks = marks * part + (p.wg_kills - p.wg_botkills) * WG_PAY_KILL + p.wg_botkills * WG_PAY_BOTKILL + p.wg_caps * WG_PAY_CAPTURE + p.wg_returns * WG_PAY_RETURN;
 	marks = ceil(marks);
 	p.reaper_marks += marks;

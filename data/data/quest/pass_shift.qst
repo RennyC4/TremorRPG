@@ -16,7 +16,7 @@ cooldown=3600
 level=61
 requires=night_10_gate
 
-reward_exp=5500
+reward_exp=8250
 reward_gold=3000
 reward_item=
 reward_item_count=0

@@ -64,7 +64,7 @@
 #define VAMP_STAMINA 6           // % stamina regeneration
 #define VAMP_SIGHT 0.25          // monsters see them this much later
 #define VAMP_MIST 110            // units a second on top of a dodge's 200
-#define VAMP_PLACE_IN 0.15       // under ground, in the castle, in the Duskmarch: the night never ends there, so it gives less
+#define VAMP_PLACE_IN 0.5       // under ground, in the castle, in the Duskmarch: the night never ends there, so it gives less
 #define VAMP_THIRST_FREE 40      // up to here thirst costs nothing
 #define VAMP_THIRST_WEAK 0.55    // strength that is left at 100
 

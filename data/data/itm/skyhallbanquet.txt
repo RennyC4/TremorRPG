@@ -3,4 +3,4 @@ name=Skyhall Banquet
 description=^2Skyhall Banquet^7
 description=
 description=Three bass on silver, as served in Aetherion.
-description=Eat it for +18% melee and ranged damage for 5 minutes.
+description=Eat it for +18% melee and ranged damage for 10 minutes.

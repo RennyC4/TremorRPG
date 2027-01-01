@@ -17,7 +17,7 @@ cooldown=72000
 level=88
 requires=night_17_gate
 
-reward_exp=14000
+reward_exp=21000
 reward_gold=14000
 reward_item=Titan Ore
 reward_item_count=5

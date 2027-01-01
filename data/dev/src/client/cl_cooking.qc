@@ -111,7 +111,7 @@ void() User_CookingScreen =
 
 		sui_text([UI(12), UI(106)], MENU_TEXT_SMALL, "EAT TO GAIN", MENU_TEXT_2, 1, 0);
 		sui_text([UI(12), UI(122)], MENU_TEXT_SMALL, sprintf("+%g%% melee and ranged damage", Food_Bonus(cooking_selected_recipe)), MENU_TEXT_1, 1, 0);
-		sui_text([UI(12), UI(136)], MENU_TEXT_SMALL, sprintf("Duration: %g minutes", FOOD_DURATION / 60), MENU_TEXT_1, 1, 0);
+		sui_text([UI(12), UI(136)], MENU_TEXT_SMALL, sprintf("Duration: %g minutes", Food_Duration(cooking_selected_recipe) / 60), MENU_TEXT_1, 1, 0);
 
 		if (skill_now >= skill_limit)
 			sui_text([UI(12), UI(160)], MENU_TEXT_SMALL, "This recipe no longer grants skill.", MENU_TEXT_2, 1, 0);

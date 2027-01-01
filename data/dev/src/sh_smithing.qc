@@ -9,7 +9,7 @@
 #define SMITH_TIERS 6
 #define SMITH_RECIPES 63
 #define SMITH_COOLDOWN 1.5        // seconds between two pieces
-#define SMITH_GAIN_PER_ORE 0.1    // the same as mining gives per ore, so the two skills grow side by side
+// Smithing gain per ore is tier-scaled (Smith_GainPerOre below): higher tiers teach faster
 
 typedef struct
 {
@@ -149,4 +149,17 @@ float(float tier) Smith_SkillCap = // this tier teaches nothing more from here o
 	case 5: return 200;
 	}
 	return 260;
+};
+
+float(float tier) Smith_GainPerOre = // higher tiers teach faster per ore (balance: top-end grind halved, 2600 -> ~1325 ore)
+{
+	switch (tier)
+	{
+	case 1:
+	case 2: return 0.1;
+	case 3: return 0.15;
+	case 4: return 0.2;
+	case 5: return 0.25;
+	}
+	return 0.3; // Titan
 };

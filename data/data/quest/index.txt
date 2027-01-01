@@ -141,3 +141,5 @@ wargames_first
 wargames_blood
 wargames_flag
 wargames_daily
+wood_shift
+harrow_shift

@@ -14,7 +14,7 @@ repeatable=0
 level=73
 requires=night_13_harrow
 
-reward_exp=13500
+reward_exp=20250
 reward_gold=9500
 reward_item=Mana Potion
 reward_item_count=2

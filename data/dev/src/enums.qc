@@ -670,10 +670,10 @@ string(string tname) GBank_CleanTabName =
 #define FOOD_SKYHALL 6 // Aetherion (2026-12-27)
 #define COOKING_RECIPES 6
 #define COOKING_INGREDIENT "Small Fish"
-#define COOKING_SKILL_GAIN 0.1 // per cook, until the recipe's skill cap
+#define COOKING_SKILL_GAIN 0.2 // per cook, until the recipe's skill cap
 #define COOKING_COOLDOWN 1 // seconds between two successful cooks
 
-#define FOOD_DURATION 300 // seconds a food buff lasts
+#define FOOD_DURATION 300 // base seconds a food buff lasts; top dishes last longer (Food_Duration)
 
 //
 // Berserk (2027-01-01): alcohol (Rosie's bar, sv_items.qc Drink_Have). One table for server and
@@ -766,6 +766,19 @@ float(float ftype) Food_Bonus = // percent melee and ranged damage
 	if (ftype == FOOD_SKYHALL)
 		return 18;
 	return 0;
+};
+
+float(float ftype) Food_Duration = // seconds the buff lasts; top dishes last longer (Skyhall was 3 bass for 5 min)
+{
+	if (ftype == FOOD_GRILLED_TROUT)
+		return 360;
+	if (ftype == FOOD_PIKE_STEW)
+		return 420;
+	if (ftype == FOOD_BASS_FEAST)
+		return 480;
+	if (ftype == FOOD_SKYHALL)
+		return 600;
+	return FOOD_DURATION;
 };
 
 string(float ftype) Food_Name = // inventory item name of the cooked food

@@ -233,6 +233,13 @@ void(entity targ, entity monster, float goldmin, float goldmax) GiveGold =
 void(entity ent, entity killer) MonsterReward =
 {
     float total_xp   = ceil(random_range(ent.exp_min, ent.exp));
+    // Trash XP band buff (balance 2027-01-01): Greymoor 41-49 and Duskmarch
+    // 80-98 were the worst kills-per-level in the game. Bosses (boss_*) and
+    // giants excluded; moor_king is a boss despite the moor_ prefix.
+    if (!ent.giant && ent.monster_id != "moor_king" &&
+        ((ent.level >= 41 && ent.level <= 49 && substring(ent.monster_id, 0, 5) == "moor_") ||
+         (ent.level >= 80 && ent.level <= 98 && substring(ent.monster_id, 0, 5) == "dusk_")))
+        total_xp = ceil(total_xp * 1.35);
     float total_gold = ceil(random_range(ent.gold_min, ent.gold));
 
     // Calculate total damage dealt by all attackers (base + overflow arrays, E29)

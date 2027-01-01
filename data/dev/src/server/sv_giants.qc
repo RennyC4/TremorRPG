@@ -1619,9 +1619,9 @@ void() Giants_Spawn =
 	}
 	giant_rumour_next = time + 240;
 	// level, health for a team of ten, strength, experience and gold for all of them together: dev/tools/balance/giants.py
-	Giant_Make(GIANT_OGRE, 100, 200000, 700, 110000, 75000, "giant_ogre", "giant_ogre");
-	Giant_Make(GIANT_SPIRIT, 100, 205000, 690, 115000, 80000, "giant_spirit", "giant_spirit");
-	Giant_Make(GIANT_DRAGON, 100, 225000, 760, 130000, 90000, "giant_dragon", "giant_dragon");
+	Giant_Make(GIANT_OGRE, 100, 200000, 700, 180000, 120000, "giant_ogre", "giant_ogre");
+	Giant_Make(GIANT_SPIRIT, 100, 205000, 690, 190000, 125000, "giant_spirit", "giant_spirit");
+	Giant_Make(GIANT_DRAGON, 100, 225000, 760, 210000, 140000, "giant_dragon", "giant_dragon");
 
 	fh = fopen("chr/giants.sav", FILE_READ);
 	if (fh < 0)

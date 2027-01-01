@@ -16,7 +16,7 @@ repeatable=0
 level=88
 requires=night_15_karel
 
-reward_exp=16500
+reward_exp=24750
 reward_gold=11000
 reward_item=Nightsteel Greaves
 reward_item_count=1

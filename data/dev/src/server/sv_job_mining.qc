@@ -255,7 +255,7 @@ void() DoJob_Pick =
 
 		if (random() < xp_chance)
 		{
-			self.skill_mining += 0.1;
+			self.skill_mining += 0.2; // balance: top-end grind halved, like fishing
 			string f = sprintf("%.1f", self.skill_mining);
 			sprint(self, PRINT_HIGH, "Mining increased to ", f, "\n");
 		}

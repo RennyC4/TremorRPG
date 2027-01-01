@@ -1,0 +1,22 @@
+id=harrow_shift
+name=The Harrow Shift
+
+description=Harrow sleeps in shifts now, and somebody has to be awake for all of them. Weir keeps the roster. Tonight it is you.
+
+giver=Weir
+turnin=Weir
+
+zone=duskmarch
+
+objective=kill,dusk_drowned,8,Kill 8 Drowned
+objective=kill,dusk_wraith,6,Kill 6 Wraiths
+
+repeatable=1
+cooldown=3600
+level=74
+requires=night_13_harrow
+
+reward_exp=10000
+reward_gold=4500
+reward_item=
+reward_item_count=0

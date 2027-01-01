@@ -14,7 +14,7 @@ repeatable=0
 level=85
 requires=night_15_karel
 
-reward_exp=15500
+reward_exp=23250
 reward_gold=13500
 reward_item=Nightsteel Bow
 reward_item_count=1

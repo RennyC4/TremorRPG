@@ -14,7 +14,7 @@ repeatable=0
 level=87
 requires=night_15_karel
 
-reward_exp=17000
+reward_exp=25500
 reward_gold=14000
 reward_item=Nightsteel Shoulders
 reward_item_count=1

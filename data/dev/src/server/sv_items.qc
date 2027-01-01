@@ -604,10 +604,10 @@ void(string itemname, float ftype) Food_Eat =
 
 	self.food_buff_type = ftype;
 	self.food_damage_bonus = bonus;
-	self.food_buff_finished = time + FOOD_DURATION;
+	self.food_buff_finished = time + Food_Duration(ftype);
 	FoodBuff_Send(self);
 	Client_PlaySound(self, "eat.wav");
-	EventLog(self, sprintf("^5%s:^2 +%g%% damage for %g min", itemname, bonus, FOOD_DURATION / 60));
+	EventLog(self, sprintf("^5%s:^2 +%g%% damage for %g min", itemname, bonus, Food_Duration(ftype) / 60));
 	Vamp_Eat(self, VAMP_FOOD);
 	RemoveFromInventory(self, itemname, 1);
 };

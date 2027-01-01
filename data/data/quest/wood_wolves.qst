@@ -14,7 +14,7 @@ repeatable=0
 level=65
 requires=night_10_gate
 
-reward_exp=11500
+reward_exp=17250
 reward_gold=9000
 reward_item=
 reward_item_count=0

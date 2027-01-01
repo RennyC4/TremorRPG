@@ -31,6 +31,7 @@
 #define DRAC_AWAY 15          // minutes until he sits there again after his death
 #define DRAC_XP_EACH 18000    // a third of it with the small chest
 #define DRAC_GOLD_EACH 12000
+#define DRAC_GROUP_BONUS 0.05 // +5% XP/gold per extra rewarded member beyond the first, capped at DRAC_PLAYERS_MAX
 #define DRAC_TAUNT 230        // threat a second for holding a shield in his face (a good player does about 90 damage)
 #define DRAC_WALK 185
 #define DRAC_WALK_LAST 205
@@ -3173,10 +3174,17 @@ void() Dracula_Leaves = { Drac_PayDue(self); }; // before the character is saved
 void(entity g) Dracula_Rewards =
 {
 	entity p, oself = self;
-	float left, part;
+	float left, part, bonus, members;
 
 	self = g;
 	Drac_LockLoad();
+	// Group bonus (balance: solo paid the same per head as a full raid):
+	// count actual rewarded members, +5% each beyond the first.
+	members = 0;
+	for (p = world; (p = find(p, classname, "player")); )
+		if (Drac_Member(p))
+			members++;
+	bonus = 1 + DRAC_GROUP_BONUS * min(max(members - 1, 0), DRAC_PLAYERS_MAX - 1);
 	dr_heroes = "";
 	for (p = world; (p = find(p, classname, "player")); )
 	{
@@ -3186,8 +3194,8 @@ void(entity g) Dracula_Rewards =
 		left = Drac_LockLeft(p.loginname);
 		part = left ? 0.33 : 1;
 		p.d_chest = left ? 2 : 1;
-		GiveExperience(p, g, DRAC_XP_EACH * part, DRAC_XP_EACH * part);
-		GiveGold(p, g, DRAC_GOLD_EACH * part, DRAC_GOLD_EACH * part);
+		GiveExperience(p, g, DRAC_XP_EACH * part * bonus, DRAC_XP_EACH * part * bonus);
+		GiveGold(p, g, DRAC_GOLD_EACH * part * bonus, DRAC_GOLD_EACH * part * bonus);
 		if (left) // (the lock itself is set when the big chest stands there: Drac_DeadThink)
 			EventLog(p, sprintf("^3You have had your share of the Count's treasure. A small chest this time (%d hours left).", ceil(left)));
 		dr_heroes = strcat(dr_heroes, (dr_heroes == "") ? "" : ", ", p.loginname);

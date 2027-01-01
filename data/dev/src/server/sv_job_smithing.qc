@@ -70,13 +70,20 @@ void(float recipe) CSEv_SmithingCraft_f =
 	RemoveFromInventory(self, orename, ore);
 	RemoveFromInventory(self, woodname, wood);
 	AddToInventory(self, item, made);
+	// A freshly forged tool is new: reset its durability like shop-buying
+	// does, or it inherits the broken tool's 0 and breaks on first swing.
+	// Safe: forging while carrying that tool is refused above.
+	if (item == "Hatchet")
+		self.hatchet_durability = 100;
+	if (item == "Mining Pick")
+		self.pick_durability = 100;
 	Save_MarkInventory(self);
 	sound(self.npc_last_talk, CHAN_BODY, "smithing.wav", 1, ATTN_NORM); // from the smith, so everybody at the forge hears it
 
 	cap = Smith_SkillCap(tier);
 	was = self.skill_smithing;
 	if (was < cap)
-		self.skill_smithing = min(cap, was + ore * SMITH_GAIN_PER_ORE);
+		self.skill_smithing = min(cap, was + ore * Smith_GainPerOre(tier));
 	if (made > 1)
 		EventLog(self, sprintf("^5Blacksmithing:^2 %g %s forged", made, item));
 	else

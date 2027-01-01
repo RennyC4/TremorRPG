@@ -15,7 +15,7 @@ repeatable=0
 level=64
 requires=night_10_gate
 
-reward_exp=12000
+reward_exp=18000
 reward_gold=7000
 reward_item=Aether Gloves
 reward_item_count=1

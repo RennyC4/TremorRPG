@@ -1,0 +1,22 @@
+id=wood_shift
+name=The Wood Shift
+
+description=The wood does not stay cleared. Cut a path at dusk and by dark the wolves are walking it like they paid for it. Tibor pays better.
+
+giver=Tibor
+turnin=Tibor
+
+zone=duskmarch
+
+objective=kill,dusk_wolf,8,Kill 8 Dusk Wolves
+objective=kill,dusk_thrall,6,Kill 6 Thralls
+
+repeatable=1
+cooldown=3600
+level=65
+requires=night_11_wood
+
+reward_exp=8750
+reward_gold=3400
+reward_item=
+reward_item_count=0

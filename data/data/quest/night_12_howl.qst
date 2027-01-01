@@ -14,7 +14,7 @@ repeatable=0
 level=69
 requires=night_11_wood
 
-reward_exp=20000
+reward_exp=30000
 reward_gold=12000
 reward_item=Huntsman Tally
 reward_item_count=1

@@ -3,4 +3,4 @@ name=Grilled Trout
 description=^2Grilled Trout^7
 description=
 description=A hot meal. Eat it for +7.5% melee and
-description=ranged damage for 5 minutes.
+description=ranged damage for 6 minutes.

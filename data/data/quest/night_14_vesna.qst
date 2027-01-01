@@ -14,7 +14,7 @@ repeatable=0
 level=77
 requires=night_13_harrow
 
-reward_exp=25000
+reward_exp=37500
 reward_gold=15000
 reward_item=Mere Glass
 reward_item_count=1

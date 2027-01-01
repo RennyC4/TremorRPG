@@ -58,6 +58,7 @@ float vamp_opentold;
 
 void() Vamp_Precache = // worldspawn
 {
+	vamp_opentold = FALSE; // re-derive vamp_open per map (single-process map switch kept the old map's sky)
 	PART_VAMPBITE = particleeffectnum("vamp_bite");
 	PART_VAMPSMOKE = particleeffectnum("vamp_smoke");
 	PART_VAMPTURN = particleeffectnum("vamp_turn");

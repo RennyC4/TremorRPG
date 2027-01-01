@@ -16,7 +16,7 @@ cooldown=3600
 level=80
 requires=field_roll
 
-reward_exp=7500
+reward_exp=11250
 reward_gold=5500
 reward_item=
 reward_item_count=0

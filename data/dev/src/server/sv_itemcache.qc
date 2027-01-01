@@ -293,6 +293,25 @@ void(string npcname) VendorCache_Load =
 		vendorcache_price[vendorcache_count] = price;
 		vendorcache_count++;
 	}
+	// Trailing non-empty lines mean the count header undercounts the file
+	// (Sarzac listed 15 with 16 entries: Spell - Transport silently never
+	// loaded). Fail loudly instead of dropping the tail.
+	if (!failed)
+	{
+		string extra = strtrim(fgets(f));
+		while (extra == "")
+		{
+			extra = fgets(f);
+			if (extra == "")
+				break; // clean EOF (fgets past EOF yields "")
+			extra = strtrim(extra);
+		}
+		if (extra != "")
+		{
+			failed = TRUE;
+			reason = sprintf("item count %g undercounts the file (extra stock lines follow, first: %s) - bump the count header", n, extra);
+		}
+	}
 	fclose(f);
 
 	if (failed)

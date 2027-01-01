@@ -127,7 +127,7 @@ void() User_SmithingScreen =
 	else if (skill >= Smith_SkillCap(smith_tier))
 		sui_text([UI(12), UI(136)], MENU_TEXT_SMALL, strcat(Smith_TierName(smith_tier), " work teaches you nothing more."), MENU_TEXT_2, 1, 0);
 	else
-		sui_text([UI(12), UI(136)], MENU_TEXT_SMALL, sprintf("Skill gain: +%.1f, up to %g", ore * SMITH_GAIN_PER_ORE, Smith_SkillCap(smith_tier)), MENU_TEXT_2, 1, 0);
+		sui_text([UI(12), UI(136)], MENU_TEXT_SMALL, sprintf("Skill gain: +%.1f, up to %g", ore * Smith_GainPerOre(smith_tier), Smith_SkillCap(smith_tier)), MENU_TEXT_2, 1, 0);
 	sui_text([UI(12), UI(152)], MENU_TEXT_SMALL, "Ore from mining, wood from woodcutting.", MENU_TEXT_2, 1, 0);
 
 	string why = "";

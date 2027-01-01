@@ -14,7 +14,7 @@ repeatable=0
 level=75
 requires=night_13_harrow
 
-reward_exp=14000
+reward_exp=21000
 reward_gold=10500
 reward_item=Titan Ore
 reward_item_count=6
