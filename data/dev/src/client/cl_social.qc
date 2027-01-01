@@ -106,6 +106,8 @@ float party_member_maxhp[PARTY_MAX];
 float party_member_mana[PARTY_MAX];
 float party_member_maxmana[PARTY_MAX];
 string party_member_zone[PARTY_MAX];
+float party_member_x[PARTY_MAX]; // overworld position for the world map dot
+float party_member_y[PARTY_MAX]; // (same map only; samemap 0 = no dot)
 string party_invite_from; // "" = no invitation pending
 float party_invite_time;
 string party_target_name; // left-clicked party frame (selected member)
@@ -656,7 +658,7 @@ void(float ev) Social_Parse =
 	{
 		// Payload order (sv_social.qc Party_SendState): count, leader, then
 		// per member name, leader, same_map, in_range, level, hp, maxhp,
-		// mana, maxmana, zone. Read every entry even past PARTY_MAX.
+		// mana, maxmana, zone, map_x, map_y. Read every entry even past PARTY_MAX.
 		n = readbyte();
 		party_leader_name = readstring();
 		party_count = 0;
@@ -672,6 +674,8 @@ void(float ev) Social_Parse =
 			float mmana = readfloat();
 			float mmaxmana = readfloat();
 			string mzone = readstring();
+			float mx = readfloat();
+			float my = readfloat();
 			if (party_count < PARTY_MAX)
 			{
 				party_member_name[party_count] = mname;
@@ -684,6 +688,8 @@ void(float ev) Social_Parse =
 				party_member_mana[party_count] = mmana;
 				party_member_maxmana[party_count] = mmaxmana;
 				party_member_zone[party_count] = mzone;
+				party_member_x[party_count] = mx;
+				party_member_y[party_count] = my;
 				party_count = party_count + 1;
 			}
 		}
@@ -1348,6 +1354,12 @@ void() Social_DrawBuffs =
 		herb = 0;
 	if (herb)
 		n = n + 1;
+	float berserk = bound(0, getstatf(STAT_BERSERKTIER), BERSERK_TIERS); // Berserk (alcohol, enums.qc)
+	float berserk_left = getstatf(STAT_BERSERKTIME) - time;
+	if (berserk_left <= 0)
+		berserk = 0;
+	if (berserk)
+		n = n + 1;
 
 	// party auras and Aegis of Dawn (cl_auras.qc)
 	float aura;
@@ -1382,6 +1394,8 @@ void() Social_DrawBuffs =
 		total = total + UI(12); // duration line under the health potion icon
 	if (mpot > 0)
 		total = total + UI(12); // duration line under the mana potion icon
+	if (berserk)
+		total = total + UI(12); // duration line under the Berserk icon
 	total = total + UI(12) * aura_n;
 	pos = [UI(8), (g_height - total) * 0.5];
 
@@ -1492,6 +1506,18 @@ void() Social_DrawBuffs =
 			strcat("^2", Herb_Table[herb].item, "\n^7", Herb_Table[herb].does, "\n^7", herbdur, " seconds remaining"));
 		drawstring(herbpos + [UI(1), UI(1)], herbdur, MENU_TEXT_SMALL, '0 0 0', 1, 0);
 		drawstring(herbpos, herbdur, MENU_TEXT_SMALL, '1 1 1', 1, 0);
+		y = y + size_y + UI(12) + gap;
+	}
+	if (berserk)
+	{
+		string bdur = ftos(ceil(berserk_left));
+		vector bpos = [pos_x + (size_x - stringwidth(bdur, FALSE, MENU_TEXT_SMALL)) * 0.5, y + size_y + UI(1)];
+		Social_DrawBuffIcon([pos_x, y], size, Icon_SpellPic(Berserk_IconKey(berserk)), "buff_berserk",
+			strcat("^1Berserk ^7(", Berserk_Name(berserk), ")\n",
+				sprintf("^7+%g%% melee and ranged damage\n^7+%g%% health regeneration, -%g%% mana regeneration\n", Berserk_DamagePct(berserk), Berserk_HealthRegenPct(berserk), Berserk_ManaRegenPct(berserk)),
+				"^7", bdur, " seconds remaining"));
+		drawstring(bpos + [UI(1), UI(1)], bdur, MENU_TEXT_SMALL, '0 0 0', 1, 0);
+		drawstring(bpos, bdur, MENU_TEXT_SMALL, '1 0.6 0.5', 1, 0);
 		y = y + size_y + UI(12) + gap;
 	}
 	if (lev > 0)

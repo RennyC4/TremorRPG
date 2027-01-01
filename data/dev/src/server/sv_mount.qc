@@ -10,6 +10,25 @@
 .float mount_roof;   // next look at the ceiling, and at the bags
 .string mount_item;  // the item he sits on
 
+// Towns (2027-01-01): horses auto-dismount in town and cannot be mounted
+// there (Town_Name, sv_triggers.qc), except at Harlan's stable outside
+// Elderfen's north gate (Harlan -1500 -850 in stable.ent, the rail drawn
+// at -1330 -905 in cl_mount.qc): mounting at the stable must never be
+// instantly undone, and the radius covers the yard and the gate road.
+#define MOUNT_STABLE_ORG '-1415 -878 0'
+#define MOUNT_STABLE_RADIUS 512
+
+string(entity p) Mount_Town =
+{
+	vector d;
+
+	d = p.origin - MOUNT_STABLE_ORG;
+	d_z = 0;
+	if (vlen(d) < MOUNT_STABLE_RADIUS)
+		return "";
+	return Town_Name(p);
+};
+
 float(entity p) Mount_Room =
 {
 	traceline(p.origin + '0 0 40', p.origin + [0, 0, MOUNT_HEADROOM], TRUE, p);
@@ -48,6 +67,8 @@ string(entity p) Mount_Refusal =
 		return "You can't ride yet. Harlan, at the stable in Elderfen, gives lessons.";
 	if (Stk_NormMap(mapname) != TRANSPORT_MAP)
 		return "You can't ride in here.";
+	if (Mount_Town(p) != "")
+		return "You can't mount in town. Lead your horse out first.";
 	if (p.incombat || p.incombat_finished > time)
 		return "You can't mount in combat.";
 	if (p.spar_with != world || p.playtest)
@@ -166,6 +187,12 @@ void() Mount_Think =
 	if (self.mount_roof < time)
 	{
 		self.mount_roof = time + 0.2;
+		if (Mount_Town(self) != "") // rode into town: off, once, privately
+		{
+			Mount_Off(self);
+			EventLog(self, "You dismount in town.");
+			return;
+		}
 		if (!HasItem(self, self.mount_item)) // sold, traded or put in the bank
 		{
 			Mount_Off(self);

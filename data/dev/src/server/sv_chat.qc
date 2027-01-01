@@ -245,6 +245,29 @@ void(float ctype, string text) CSEv_Chat_fs =
 		return;
 	}
 
+	// /pvp [on|off]: flick the open-world PvP flag (Jeremy, 2027-01-01). Same
+	// handling as /played: answered privately before any channel dispatch, so
+	// it works from any channel and isn't blocked by the mute penalty (it
+	// isn't talking). Flood-protected; "/pvpfoo" and plain "pvp" don't match.
+	// All rules (safe zones, auto-flag, combat off-lock, War Games, sparring)
+	// live in PvP_Set (sv_player.qc), shared with the War Games window switch.
+	if (strtolower(text) == "/pvp" || substring(strtolower(text), 0, 5) == "/pvp ")
+	{
+		string parg;
+		if (CheckChatFlood(self))
+			return;
+		parg = strtrim(substring(strtolower(text), 4, strlen(text) - 4));
+		if (parg == "")
+			PvP_Set(self, -1);
+		else if (parg == "on")
+			PvP_Set(self, 1);
+		else if (parg == "off")
+			PvP_Set(self, 0);
+		else
+			Social_Notify(self, "^3Usage: /pvp, /pvp on or /pvp off");
+		return;
+	}
+
 	// /afk [message]: same handling. The message is checked for the mute penalty in AFK_Command.
 	if (strtolower(text) == "/afk" || substring(strtolower(text), 0, 5) == "/afk ")
 	{

@@ -437,9 +437,11 @@ float(void) FishNode_PreDraw =
 		self.swim_radius = 24 + random() * 16; // vary circle size
 	}
 
-	// silver backs: they stay visible at night (2026-12-28)
+	// silver backs: they stay visible at night (2026-12-28; 150 -> 190
+	// 2027-01-01, Jeremy still could not see them - the school swims 20u
+	// under the surface, so FishRipples_Draw below is the real night cue)
 	self.drawflags |= 7;
-	self.abslight = max(dn_abslight, 150);
+	self.abslight = max(dn_abslight, 190);
 
 	float radius = self.swim_radius;
 	
@@ -876,6 +878,10 @@ float(void) Bobber_PreDraw =
 	self.angles_y = anglemod(time * 100); // the server's MF_ROTATE spin (100 degrees a second)
 	setorigin(self, self.origin);
 
+	// readable at night (2027-01-01): EF_FULLBRIGHT alone is not world-lit
+	self.drawflags |= 7;
+	self.abslight = max(dn_abslight, 180);
+
 	self.bobber_fade = Net_FadeFactor(self, NET_CLASS_SCENERY); // fade near the network culling edge
 	Net_AddEntityFaded(self, self.bobber_fade);
 	return PREDRAW_NEXT;
@@ -992,6 +998,77 @@ void() FishingLines_Draw =
 			p1_z = p1_z - sag * 4 * t * (1 - t);
 			FishingLine_Segment(p0, p1, cam, 0.7 * b.bobber_fade);
 			p0 = p1;
+		}
+	}
+};
+
+//
+// Fishing node surface ripples (2027-01-01, Jeremy: fish difficult to see at
+// night). The school model swims 20u under the water plane (nodes sit at
+// z-16, water at z4) and is viewed from shore at a grazing angle, so no
+// amount of abslight on the model reads at night. Instead each live node
+// draws two slow expanding rings ON the surface, pale silver-blue, faint by
+// day and clear at night - where the fish are, and roughly the 110u cast
+// target. Same polygon slot and shader as the fishing line above; called
+// from CSQC_UpdateView right after FishingLines_Draw. Cost: at most the
+// nodes in netcull range, 2 rings x 24 quads, inside 1600u only.
+//
+#define FISH_RIPPLE_SEGMENTS 24
+#define FISH_RIPPLE_PERIOD 2.4 // seconds for one ring to expand and fade
+
+void() FishRipples_Draw =
+{
+	entity n;
+	float night, dist, fade, ring, phase, radius, width, alpha, i, a0, a1;
+	vector c, p0, p1, q0, q1;
+
+	// 0 by day (dn_abslight 254), 1 at full night (30)
+	night = bound(0, (170 - dn_abslight) / 140, 1);
+
+	if (!fishline_shader_ready)
+	{
+		shaderforname("tremor_fishline", "{\n cull disable\n {\n map $whiteimage\n rgbgen vertex\n alphagen vertex\n blendfunc blend\n }\n}");
+		fishline_shader_ready = TRUE;
+	}
+
+	R_BeginPolygon("tremor_fishline", 0, FALSE);
+	for (n = find(world, classname, "fishing_node"); n; n = find(n, classname, "fishing_node"))
+	{
+		if (n.health <= 0 || n.alpha <= 0.01)
+			continue;
+		dist = vlen(n.origin - vPlayerOrigin);
+		if (dist > 1600)
+			continue;
+		fade = bound(0, 1 - (dist - 900) / 700, 1) * n.alpha;
+
+		c = n.origin;
+		if (n.base_origin)
+			c = n.base_origin;
+		c_z = c_z + 21; // node z-16, water surface z4, ring 1u above it
+
+		for (ring = 0; ring < 2; ring++)
+		{
+			phase = (time / FISH_RIPPLE_PERIOD + n.swim_phase + ring * 0.5);
+			phase = phase - floor(phase);
+			radius = 26 + phase * 84; // out to the 110u cast target
+			width = 2.5 + phase * 3;
+			alpha = (0.05 + night * 0.33) * (1 - phase) * fade;
+			if (alpha <= 0.004)
+				continue;
+			for (i = 0; i < FISH_RIPPLE_SEGMENTS; i++)
+			{
+				a0 = i * 6.28318 / FISH_RIPPLE_SEGMENTS;
+				a1 = (i + 1) * 6.28318 / FISH_RIPPLE_SEGMENTS;
+				p0 = c + [cos(a0) * radius, sin(a0) * radius, 0];
+				p1 = c + [cos(a1) * radius, sin(a1) * radius, 0];
+				q0 = c + [cos(a0) * (radius + width), sin(a0) * (radius + width), 0];
+				q1 = c + [cos(a1) * (radius + width), sin(a1) * (radius + width), 0];
+				R_PolygonVertex(p0, '0 0 0', '0.75 0.85 0.95', alpha);
+				R_PolygonVertex(p1, '1 0 0', '0.75 0.85 0.95', alpha);
+				R_PolygonVertex(q1, '1 1 0', '0.75 0.85 0.95', alpha);
+				R_PolygonVertex(q0, '0 1 0', '0.75 0.85 0.95', alpha);
+				R_EndPolygon();
+			}
 		}
 	}
 };

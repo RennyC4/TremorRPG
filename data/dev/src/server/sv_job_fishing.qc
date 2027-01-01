@@ -71,7 +71,7 @@ float(entity ePVEnt, float flChanged) FishingNode_SendEntity =
 //
 void() fishing_node_remove =
 {
-	float respawn_time = 120 + random() * 480;
+	float respawn_time = 90 + random() * 360; // was 120-600: a fished-out spot is back sooner
 
 	// Also used by the idle despawn, which used to leave the node alive (and catchable) until it respawned
 	if (self.health > 0)
@@ -252,7 +252,7 @@ void() Fishing_Bobber_SearchNode =
 	{
 		vector node_xy = targ.origin - self.origin;
 		node_xy_z = 0;
-		if (targ.classname == "fishing_node" && targ.health > 0 && vlen(node_xy) < 90)
+		if (targ.classname == "fishing_node" && targ.health > 0 && vlen(node_xy) < 110)
 		{
 			found = TRUE;
 
@@ -282,12 +282,16 @@ void() Fishing_Bobber_SearchNode =
 
 			xp_chance = node_factor / skill_factor;
 
-			if (xp_chance > 0.35) xp_chance = 0.35;
+			// Fishing-only pace (2027-01-01, Jeremy: hard to level): the formula is
+			// mining's, but a cast cycle is ~5s against a 1.5s pick swing, so the
+			// same numbers levelled fishing ~4x slower. Cap 0.35 -> 0.45 and
+			// +0.1 -> +0.2 a gain: skill 15 in ~165 good casts (~15 min), not ~430.
+			if (xp_chance > 0.45) xp_chance = 0.45;
 			if (xp_chance < 0.01) xp_chance = 0.01;
 
 			if (random() < xp_chance)
 			{
-				self.owner.skill_fishing += 0.1;
+				self.owner.skill_fishing += 0.2;
 
 				string f = sprintf("%.1f", self.owner.skill_fishing);
 				sprint(self.owner, PRINT_HIGH, "Fishing increased to ", f, "\n");
@@ -298,19 +302,20 @@ void() Fishing_Bobber_SearchNode =
 			// -----------------------
 			float skill = self.owner.skill_fishing;
 
-			// Difficulty curve: at the gate skill the catch chance is the base 15%,
-			// rising as skill outgrows the tier (was 25*level^2, which clamped Pike/Bass to 2% at their gates)
+			// Difficulty curve: at the gate skill the catch chance is the base 25%
+			// (was 15%: 85% junk at the gate felt broken, 2027-01-01), rising as
+			// skill outgrows the tier (was 25*level^2, which clamped Pike/Bass to 2% at their gates)
 			float required = Fishing_RequiredSkill(targ.level);
 			float diff = skill - required;
 
 			// Base chance
-			float success_chance = 0.15;
+			float success_chance = 0.25;
 
 			// Scale based on how over/under leveled you are
 			if (diff < 0)
 				success_chance += diff * 0.005; // harsher penalty
 			else
-				success_chance += diff * 0.002; // softer bonus
+				success_chance += diff * 0.004; // softer bonus: outgrowing a tier pays off twice as fast
 
 			// Rain makes fish bite more often (FISHING_RAIN_BONUS more catches, shown in the buff column)
 			if (weather_stat > 0)
@@ -421,7 +426,7 @@ void() DoJob_Fishing_Bobber =
 			setorigin(self, self.origin);
 			Bobber_Resync(self); // clients: it's floating here now
 
-			float delay = 3 + random() * random() * 4;
+			float delay = 2.2 + random() * random() * 3; // bite wait, mean 4.3s -> 3.2s
 
 			self.owner.anistate = ANISTATE_FISHIDLE;
 			self.owner.fishing_finished = time + delay;
@@ -521,7 +526,7 @@ void() misc_fishing_node =
 	self.movetype = MOVETYPE_NONE;
 	self.takedamage = DAMAGE_NO;
 	self.health = 0;
-	self.max_health = 6 + floor(random() * 4);
+	self.max_health = 10 + floor(random() * 4); // was 6-9 casts a spot before it emptied
 	self.flags |= FL_FINDABLE_NONSOLID;
 
 	if (!self.level)

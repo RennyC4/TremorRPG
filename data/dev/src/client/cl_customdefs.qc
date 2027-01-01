@@ -745,6 +745,8 @@ void() GroundLight_End =
 // (Count Dracula too: cl_dracula.qc)
 float() Dracula_Music;    // MUSIC_DRACULA + 1 .. 3 in his room, -1 silence, 0 nothing to say (cl_music.qc)
 float() Dracula_Watching; // 0 .. 1: dead, and looking on (cl_hud.qc)
+float() WG_KillCamWatching; // 0 .. 1: dead in the War Games, watching your killer (cl_wargames.qc)
+float() WG_InBattle; // in a War Games battle now (cl_wargames.qc)
 .float giant;
 .float g_kind; // GIANT_* (sh_giants.qc)
 

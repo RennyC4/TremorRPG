@@ -1007,6 +1007,47 @@ def spell_fireball(path):
     finish(img, path)
 
 
+
+def spell_berserk(path, tier):
+    """Berserk (alcohol buff, 2027-01-01): crossed axes over flame, tier pips along the bottom.
+    Same spell painting style as fireball/poison: gradient base, glow, bold glyph, framed.
+    Higher tiers burn hotter and carry more pips, so the buff column reads at a glance."""
+    tops = [(110, 52, 26), (128, 40, 20), (146, 28, 14), (168, 18, 10)]
+    img = spell_base(tops[tier - 1], (34, 8, 6), None)
+    img = glow(img, (255, 110, 40, 255), (128, 140), 120 + tier * 12, 0.55 + tier * 0.12)
+    d = ImageDraw.Draw(img)
+    # flame tongues behind the axes, taller with tier
+    lift = tier * 12
+    flames = [
+        ([(70, 190), (84, 96 - lift), (104, 150), (128, 66 - lift), (152, 150), (172, 96 - lift), (186, 190)], (255, 96, 26, 235)),
+        ([(92, 192), (106, 124 - lift), (128, 162), (150, 124 - lift), (164, 192)], (255, 166, 52, 235)),
+    ]
+    for (pts, fill) in flames:
+        poly(d, pts, fill, outline=(150, 44, 8, 255), width=5)
+    # crossed axes: handles first, then steel heads at the top ends
+    for m in (1, -1):
+        outlined_line(d, [(128 - m * 62, 208), (128 + m * 58, 66)], (122, 78, 42, 255), 17, 5)
+        hx, hy = 128 + m * 52, 74
+        # crescent blade flaring out from the haft, edge on the outside
+        head = [(hx - m * 14, hy - 30), (hx + m * 26, hy - 44), (hx + m * 52, hy - 30),
+                (hx + m * 56, hy + 6), (hx + m * 40, hy + 40), (hx + m * 8, hy + 34),
+                (hx - m * 14, hy + 18)]
+        poly(d, head, (172, 182, 196, 255), width=7)
+        edge = [(hx + m * 40, hy - 36), (hx + m * 52, hy - 30), (hx + m * 56, hy + 6),
+                (hx + m * 40, hy + 40), (hx + m * 28, hy + 30), (hx + m * 36, hy - 4)]
+        d.polygon(edge, fill=(232, 238, 246, 255))
+        d.ellipse([hx - 9, hy - 9, hx + 9, hy + 9], fill=(90, 60, 34, 255), outline=OUTLINE, width=3)
+    # foam flecks: it came out of a mug, after all
+    for (x, y, r) in ((52, 66, 9), (204, 58, 7), (216, 128, 6), (40, 140, 6)):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(250, 240, 214, 235), outline=(150, 110, 60, 255), width=3)
+    # tier pips
+    for i in range(tier):
+        x = 128 + (i - (tier - 1) / 2) * 34
+        d.polygon([(x, 26), (x + 11, 38), (x, 50), (x - 11, 38)], fill=(255, 206, 84, 255), outline=(90, 50, 8, 255))
+    img = spell_frame(img, (226, 96, 44, 255))
+    finish(img, path)
+
+
 def spell_unknown(path):
     img = spell_base((50, 60, 80), (12, 14, 24), None)
     img = glow(img, (140, 200, 255, 255), (128, 128), 110, 0.6)
@@ -1294,6 +1335,8 @@ def main():
     spell_levitate(p("spell_levitate"))
     spell_rain(p("spell_rain"))
     spell_fireball(p("spell_fireball"))
+    for _t in (1, 2, 3, 4):
+        spell_berserk(p("spell_berserk%d" % _t), _t)
     spell_poison(p("spell_poison"))
     spell_unknown(p("spell_unknown"))
 

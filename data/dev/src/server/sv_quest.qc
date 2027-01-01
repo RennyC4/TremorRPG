@@ -621,6 +621,7 @@ void(entity player) Quest_SendLog =
 
 		WriteString(MSG_MULTICAST, q.reward_item);
 		WriteFloat(MSG_MULTICAST, q.reward_item_count);
+		WriteByte(MSG_MULTICAST, q.quest_repeatable ? TRUE : FALSE); // quest log draws repeatable names blue
 		multicast(player.origin, MULTICAST_ONE_R);
 		
 		sent++;

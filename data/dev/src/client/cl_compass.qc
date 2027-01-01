@@ -69,7 +69,12 @@ void() Compass_Draw =
 
 	// view yaw (not getproperty(VF_ANGLES): the tremor_minimap changes that when it renders, which made the
 	// compass jump whenever the tremor_minimap updated)
+	// Quake yaw runs counter-clockwise from +x: 0 = east (+x), 90 = north (+y, e.g. Harlan's stable
+	// outside Elderfen's north gate), 180 = west, 270 = south. Compass bearings run clockwise from
+	// north, so the facing bearing is 90 - yaw. (Using yaw directly mirrored the ring about the
+	// east-west axis: east/west read right, north/south were swapped.)
 	float yaw = angle_normalize360(view_angles_y);
+	float bearing = 90 - yaw;
 
 	// =========================================================
 	// ring step
@@ -92,11 +97,14 @@ void() Compass_Draw =
 		string lbl = heading_to_cardinal(ang);
 
 		float rad = radius - (scale * 14);
-		float radAng = (ang - yaw) * M_PI / 180;
+		// ang is this label's bearing (0 = N, 45 = NE, 90 = E, ...); place it clockwise
+		// from the top of the ring by how far its bearing is from the facing bearing,
+		// so the direction you face sits at the top and east is on your right.
+		float radAng = (ang - bearing) * M_PI / 180;
 
 		vector p;
-		p_x = center_x + cos(radAng) * rad;
-		p_y = center_y - sin(radAng) * rad;
+		p_x = center_x + sin(radAng) * rad;
+		p_y = center_y - cos(radAng) * rad;
 
 		vector txtsize = [scale * 10, scale * 10];
 
@@ -153,6 +161,8 @@ void() Compass_Draw =
 #define HUDROW_HEIGHT 16
 #define HUDROW_CLOCK_Y 123      // top of the clock row
 #define HUDROW_COORDS_Y 141     // top of the coordinates row
+#define HUDROW_FPS_Y 159        // top of the framerate row (only when tremor_show_framerate is on;
+                                // the System / PvP buttons and quest tracker step down for it)
 
 void(float top, string txt, vector col) HudRow_Draw =
 {
@@ -209,5 +219,50 @@ void() Clock_Draw =
 		clock_mins = mins;
 		clock_txt = DN_ClockString(dn_clock_hour);
 	}
+
 	HudRow_Draw(HUDROW_CLOCK_Y, clock_txt, col);
+};
+
+// Framerate row (Settings > Graphics > Show Framerate, tremor_show_framerate):
+// a third row under the clock and coordinates, same width and backing. Frames
+// are counted here, once per Player_Screen call that draws it, and the number
+// is reworked twice a second so it reads steady instead of flickering every
+// frame (same counting shape as DrawAuto_Frame, cl_customdefs.qc). A long gap
+// (login screen, loading, alt-tab) restarts the count instead of reporting a
+// nonsense average over it. FPS only, no frame time.
+float fps_frames;
+float fps_since;    // cltime the current count started, 0 = not counting
+float fps_last;     // last frame drawn, a gap (death/menu) restarts the count
+string fps_txt;     // cached "144 fps", rebuilt only when the number changes
+float fps_shown;    // the number fps_txt was built from, -1 = never
+void() Fps_Draw =
+{
+	if (autocvar_tremor_show_framerate <= 0)
+	{
+		fps_since = 0; // next time it is switched on, count from scratch
+		return;
+	}
+	if (!fps_since || cltime < fps_since || cltime - fps_since > 2 || cltime - fps_last > 0.25)
+	{
+		fps_frames = 0;
+		fps_since = cltime;
+		fps_shown = -1;
+		fps_txt = "";
+	}
+	fps_last = cltime;
+	fps_frames += 1;
+	float span = cltime - fps_since;
+	if (span >= 0.5)
+	{
+		float fps = floor(fps_frames / span + 0.5);
+		fps_frames = 0;
+		fps_since = cltime;
+		if (fps != fps_shown)
+		{
+			fps_shown = fps;
+			fps_txt = sprintf("%.0f fps", fps);
+		}
+	}
+	if (fps_txt != "")
+		HudRow_Draw(HUDROW_FPS_Y, fps_txt, COMPASS_FG);
 };

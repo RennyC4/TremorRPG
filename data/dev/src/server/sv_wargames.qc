@@ -44,6 +44,9 @@
 .float wg_botkills;
 .float wg_joined;    // time
 .float wg_home_try;
+.float wg_out_until; // outside the field: the forfeit falls at this time, 0 = inside (WG_OutsideFrame)
+.float wg_out_left;  // grace left when they last got back in; dipping out again soon resumes it
+.float wg_out_back;  // when they last got back in
 
 float wg_phase, wg_phase_end, wg_started, wg_bots, wg_empty, wg_closing;
 float wg_score[3];
@@ -60,6 +63,7 @@ float wg_flag_state[3];  // 0 home, 1 carried, 2 on the ground
 float wg_flag_time[3];
 
 void(entity p) WG_FlagDrop;
+void(entity p, float flag_home) WG_Forfeit; // out of the battle, no reward, no queueing again until it would have ended
 void() WG_BotsFill;
 void(entity bot) WG_BotStart;
 void() WG_NavInit;
@@ -287,6 +291,11 @@ void() WG_ScoreAll =
 
 string(entity p) WG_Refusal =
 {
+	float ban;
+	Quest_UpdateNow();
+	ban = (p.wg_ban_day - quest_now_day) * 86400 + (p.wg_ban_sec - quest_now_sec);
+	if (ban > 0 && ban < 1800) // a forfeit shuts the queue for the rest of that battle, never longer
+		return sprintf("You forfeited your last battle. The Herald will call you again in %g minute%s.", ceil(ban / 60), (ceil(ban / 60) == 1) ? "" : "s");
 	if (p.level < WG_LEVEL)
 		return sprintf("The War Games are for level %g and up.", WG_LEVEL);
 	if (p.playtest)
@@ -706,9 +715,7 @@ void(float what, float num) CSEv_WG_ff =
 		if (!WG_Active() || !self.wg_in)
 			return;
 		EventLog(self, "^3You leave the field without a reward.\n");
-		self.wg_home_try = time;
-		self.wg_in = FALSE;
-		WG_FlagDrop(self);
+		WG_Forfeit(self, WG_Outside(self)); // flag homes if quitting from outside the rim
 		return;
 	}
 	if (WG_Active())
@@ -928,12 +935,140 @@ float(entity a, entity b) WG_Allies =
 	return (a.wg_team == b.wg_team);
 };
 
-float(entity p) WG_Outside =
+// How far out they are, in bounds: 1 = on the line. The fields are rimmed with rising ground
+// (dev/tools/terrain/wargames.py: the Ashen Ring's edge is about 1760 out, Bannerfell's ellipse
+// q = 1), and the bounds sit partway up that rim, so crossing them is climbing or flying out,
+// not straying. Spawns (r <= 1500 / q <= 0.89) and flags (q = 0.74) are well inside.
+float(entity p) WG_OutsideDist =
 {
 	vector d = p.origin - WG_Table[wg_mode].middle;
 	if (wg_mode == WG_DM)
-		return (vlen([d_x, d_y, 0]) > 2150);
-	return (vlen([d_x / 3050, d_y / 1560, 0]) > 1.24);
+		return vlen([d_x, d_y, 0]) / 2150;
+	return vlen([d_x / 3050, d_y / 1560, 0]) / 1.24;
+};
+
+float(entity p) WG_Outside =
+{
+	if (p.origin_z > WG_OUT_CEIL) // levitated up out of the fight, however central
+		return TRUE;
+	return (WG_OutsideDist(p) > 1);
+};
+
+void(entity p, float left) WG_SendOut =
+{
+	if (!Net_IsClient(p))
+		return;
+	WG_Begin(p, WGM_OUT);
+	WriteByte(MSG_MULTICAST, bound(0, ceil(left), 250));
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// Out of the battle for good: sent home by WG_Frame (wg_in FALSE), and WG_Pay at the end only
+// pays those still in, so no Reaper Marks however it finishes. The queue stays shut to them
+// until this battle would have ended, so they cannot rejoin it and earn after all.
+void(entity p, float flag_home) WG_Forfeit =
+{
+	float left;
+	if (p.wg_carry)
+	{
+		if (flag_home)
+		{
+			float t = p.wg_carry;
+			p.wg_carry = 0;
+			WG_FlagHome(t);
+			WG_Tell(strcat("The ", WG_TeamColor(t), WG_TeamName(t), "^7 flag is back at its place."));
+		}
+		else
+			WG_FlagDrop(p);
+	}
+	p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
+	p.wg_watch = world; // killcam cull exemption ends with the battle (recheck)
+	WG_SendOut(p, 0);
+	p.wg_in = FALSE;
+	p.wg_home_try = time;
+	if (wg_phase == WGP_FIGHT && !p.wg_isbot)
+	{
+		Quest_UpdateNow();
+		left = max(0, wg_phase_end - time) + 60;
+		p.wg_ban_day = quest_now_day + floor((quest_now_sec + left) / 86400);
+		p.wg_ban_sec = (quest_now_sec + left) - floor((quest_now_sec + left) / 86400) * 86400;
+		Stk_Save(p); // the overworld queue reads it there
+	}
+	wg_next_score = 0;
+};
+
+// Every frame of a living fighter (WG_PlayerFrame): outside the field the clock runs
+void(entity p) WG_OutsideFrame =
+{
+	float left;
+
+	if (wg_phase != WGP_FIGHT || p.wg_isbot)
+	{
+		// Warm-up, the table, and bots (a nav failure is not a forfeit): put back, as before.
+		// The battle ending mid-countdown cancels it: they were in at the end and get paid.
+		if (p.wg_out_until)
+			WG_SendOut(p, 0);
+		p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
+		if (WG_Outside(p))
+		{
+			if (p.wg_carry)
+			{
+				float t = p.wg_carry;
+				p.wg_carry = 0;
+				WG_FlagHome(t);
+			}
+			WG_PlaceAtStart(p, FALSE);
+			if (!p.wg_isbot)
+				EventLog(p, "^3There is nothing beyond the field.\n");
+		}
+		return;
+	}
+	if (!WG_Outside(p))
+	{
+		if (p.wg_out_until)
+		{
+			p.wg_out_left = p.wg_out_until - time;
+			p.wg_out_back = time;
+			p.wg_out_until = 0;
+			WG_SendOut(p, 0);
+			EventLog(p, "^2Back inside the field.\n");
+		}
+		return;
+	}
+	if (p.wg_carry) // the flag does not leave the field, even for the grace seconds
+	{
+		float t = p.wg_carry;
+		p.wg_carry = 0;
+		WG_FlagHome(t);
+		WG_Tell(strcat(WG_Name(p), " leaves the field: the ", WG_TeamColor(t), WG_TeamName(t), "^7 flag goes home."));
+	}
+	// Far = 700u past the line in absolute units, any direction: the old
+	// 1.4x ellipse ratio was 1513u past on x but ~229u on y, so a knockback
+	// off the short-axis ends forfeited instantly (recheck 2027-01-01).
+	if ((WG_OutsideDist(p) - 1) * (vlen([p.origin_x - WG_Table[wg_mode].middle_x, p.origin_y - WG_Table[wg_mode].middle_y, 0]) / max(WG_OutsideDist(p), 0.001)) > WG_OUT_FAR)
+	{
+		EventLog(p, "^1You have left the arena. You forfeit the battle: no Reaper Marks.\n");
+		WG_Tell(strcat(WG_Name(p), " has left the arena and forfeits the battle."));
+		WG_Forfeit(p, TRUE);
+		return;
+	}
+	if (!p.wg_out_until)
+	{
+		left = WG_OUT_GRACE;
+		if (p.wg_out_left > 0)
+			if (time - p.wg_out_back < WG_OUT_REFILL)
+				left = p.wg_out_left; // out again at once: the same clock, not a fresh one
+		p.wg_out_until = time + left;
+		WG_SendOut(p, left);
+		Client_PlaySound(p, "wargames/horn.wav");
+		EventLog(p, sprintf("^1Return to the arena! ^7Leave the field and you forfeit: no Reaper Marks. (%g seconds)\n", ceil(left)));
+	}
+	else if (time >= p.wg_out_until)
+	{
+		EventLog(p, "^1You have left the arena. You forfeit the battle: no Reaper Marks.\n");
+		WG_Tell(strcat(WG_Name(p), " has left the arena and forfeits the battle."));
+		WG_Forfeit(p, TRUE);
+	}
 };
 
 // A free place to start: at home, or as far from everybody as there is one
@@ -1026,6 +1161,7 @@ float(entity p) WG_PartySide =
 void(entity p) WG_Join =
 {
 	p.wg_kills = p.wg_deaths = p.wg_caps = p.wg_returns = p.wg_botkills = p.wg_carry = p.wg_hurt = 0;
+	p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
 	p.wg_joined = time;
 	p.wg_home_try = 0;
 	if (wg_mode == WG_CTF && !p.wg_isbot)
@@ -1113,6 +1249,12 @@ void(entity p) WG_SendHome =
 // Killed on the field. attacker may be anybody or nobody (a fall)
 void(entity targ, entity attacker) WG_Killed =
 {
+	// Who the dead player watches until they respawn (WG_Died sends it, cl_wargames.qc WG_KillCam).
+	// A fall, your own hand or a creature leaves nobody to watch: the old death camera stays.
+	targ.wg_watch = world;
+	if (attacker.classname == "player")
+		if (attacker != targ)
+			targ.wg_watch = attacker;
 	if (wg_phase != WGP_FIGHT)
 		return;
 	if (attacker.classname == "player" && attacker != targ)
@@ -1132,9 +1274,22 @@ void(entity targ, entity attacker) WG_Killed =
 void(entity p) WG_Died = // every death (PlayerDeath)
 {
 	p.respawn_finished = time + WG_RESPAWN;
+	if (p.wg_out_until) // died out there: death is the penalty, they respawn inside
+	{
+		p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
+		WG_SendOut(p, 0);
+	}
 	if (wg_phase == WGP_FIGHT)
 		p.wg_deaths++;
 	WG_FlagDrop(p);
+	if (Net_IsClient(p)) // watch your killer until you are up again (cl_wargames.qc WG_KillCam)
+	{
+		WG_Begin(p, WGM_KILLED);
+		WriteByte(MSG_MULTICAST, WG_RESPAWN);
+		WriteEntity(MSG_MULTICAST, p.wg_watch);
+		WriteString(MSG_MULTICAST, p.wg_watch ? p.wg_watch.netname : "");
+		multicast('0 0 0', MULTICAST_ONE_R);
+	}
 };
 
 void(entity p, float place, float won) WG_Pay =
@@ -1213,6 +1368,7 @@ void() WG_Begins =
 		if (!e.wg_in)
 			continue;
 		e.wg_kills = e.wg_deaths = e.wg_caps = e.wg_returns = e.wg_botkills = e.wg_hurt = 0;
+		e.wg_out_until = e.wg_out_left = e.wg_out_back = 0;
 		e.wg_joined = time;
 		e.health = e.max_health;
 		e.mana = e.max_mana;
@@ -1274,17 +1430,8 @@ void(entity p) WG_PlayerFrame =
 		}
 		return;
 	}
-	if (WG_Outside(p))
-	{
-		if (p.wg_carry)
-		{
-			float t = p.wg_carry;
-			p.wg_carry = 0;
-			WG_FlagHome(t);
-		}
-		WG_PlaceAtStart(p, FALSE);
-		EventLog(p, "^3There is nothing beyond the field.\n");
-	}
+	p.wg_watch = world; // up again: nobody to watch, and the cull exemption ends
+	WG_OutsideFrame(p); // leaving the field forfeits the battle (grace, then the boot)
 };
 
 // StartFrame, on every map
@@ -1407,11 +1554,25 @@ void() WG_Init =
 // The player leaves this node, or logs out
 void(entity p) WG_PlayerLeft =
 {
-	WG_FlagDrop(p);
+	// Disconnecting mid-fight is a forfeit like any other (recheck
+	// 2027-01-01): no marks, queue shut until the battle would have
+	// ended -- Alt-F4 must not dodge the ban /leavebattle earns.
+	// Gated on FIGHT so the legit transfer home after the battle
+	// (phase OVER, or already forfeited wg_in FALSE) never bans.
+	if (p.wg_in && !p.wg_isbot && wg_phase == WGP_FIGHT)
+	{
+		WG_Tell(strcat(WG_Name(p), " has left the battle and forfeits it."));
+		WG_Forfeit(p, WG_Outside(p));
+	}
+	else
+		WG_FlagDrop(p);
+	p.wg_watch = world;
 	if (p.wg_in && !p.wg_isbot && wg_mode >= 0)
 		WG_Tell(strcat(WG_Name(p), " has left the battle."));
 	p.wg_in = p.wg_queue = p.wg_ready = p.wg_go = p.wg_team = p.wg_carry = p.wg_side = 0;
+	p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
 	p.wg_nobots = p.wg_wins = p.wg_games = 0;
+	p.wg_ban_day = p.wg_ban_sec = 0; // reloaded from chr/<name>.stk on the next node
 	p.wg_org = '0 0 0';
 	wg_next_score = 0;
 };

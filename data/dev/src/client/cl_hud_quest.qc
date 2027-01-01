@@ -171,7 +171,18 @@ void() User_QuestLogScreen =
 		if (q == quest_selected)
 			sui_fill(row-[UI(2),UI(1)], [UI(140),UI(13)], '0.35 0.3 0', 0.5, 0);
 
-		(!quest_abandon_confirm && my_button(strcat("quest_",ftos(q)), row, [UI(140),UI(12)], strcat(color,quest_log[q].name), "")) ? quest_selected = q : 0; // modal: rows inert behind confirm
+		// Repeatable quests are blue (^5, the light blue of their NPC "!" / "?"),
+		// whatever their state; a complete one keeps a green "?" so ready-to-hand-in
+		// still reads at a glance. Only active/complete quests reach the log.
+		string label = strcat(color, quest_log[q].name);
+		if (quest_log[q].repeatable)
+		{
+			label = strcat("^5", quest_log[q].name);
+			if (quest_log[q].status == QUEST_COMPLETE)
+				label = strcat(label, " ^2?");
+		}
+
+		(!quest_abandon_confirm && my_button(strcat("quest_",ftos(q)), row, [UI(140),UI(12)], label, "")) ? quest_selected = q : 0; // modal: rows inert behind confirm
 
 		row_y += UI(14);
 	}
@@ -224,7 +235,7 @@ void() User_QuestLogScreen =
 		// Quest name
 		//
 
-		sui_text(text, MENU_TEXT_MEDIUM * UI_TextScale(), strcat("^5", quest_log[q].name), MENU_TEXT_1, 1, 0);
+		sui_text(text, MENU_TEXT_MEDIUM * UI_TextScale(), strcat(quest_log[q].repeatable ? "^5" : "^7", quest_log[q].name), MENU_TEXT_1, 1, 0);
 		text_y += UI(18);
 
 		//
@@ -260,7 +271,7 @@ void() User_QuestLogScreen =
 				status_color = "^7";
 		}
 
-		sui_text(text, MENU_TEXT_SMALL * UI_TextScale(), strcat("^7Status: ", status_color, status), MENU_TEXT_1, 1, 0);
+		sui_text(text, MENU_TEXT_SMALL * UI_TextScale(), strcat("^7Status: ", status_color, status, quest_log[q].repeatable ? " ^5(Repeatable)" : ""), MENU_TEXT_1, 1, 0);
 
 		text_y += UI(14);
 
@@ -325,6 +336,10 @@ void() User_QuestLogScreen =
 	}
 
     sui_pop_frame();
+
+	// Legend under the panels (they end at UI(285) of the UI(325) window)
+	sui_set_align([SUI_ALIGN_START,SUI_ALIGN_START]);
+	sui_text([UI(10),UI(292)], MENU_TEXT_SMALL * UI_TextScale(), "^5Blue^7 = repeatable quest", MENU_TEXT_1, 1, 0);
 
 	if (quest_abandon_confirm)
 	{
@@ -664,6 +679,8 @@ void() Draw_QuestTracker =
 
 	size = [UI(180), UI(20), 0];
 	pos = [g_width - size_x - UI(8), UI(200), 0]; // below the System / PvP buttons (cl_hud.qc)
+	if (autocvar_tremor_show_framerate > 0)
+		pos_y += UI(18); // the buttons stepped down for the framerate row; follow them
 
 	if (!quest_tracker_collapsed)
 	{

@@ -17,6 +17,7 @@
 //     /w /whisper /t /tell /msg <name> <text>, /r /reply <text>
 //     /wave, /bow ...     the Social screen emotes (Emote_Name, enums.qc)
 //     /afk [message]      away from keyboard, on / off (sv_chat.qc)
+//     /pvp [on|off]       flick open-world PvP on / off (sv_chat.qc, PvP_Set in sv_player.qc)
 //     /help               the list
 // - Enter sends, Escape cancels, Up / Down bring back earlier lines, Left / Right / Home / End / Backspace /
 //   Delete edit. While the box is open every key types: no key binds run except the mouse (F1 - F12 are
@@ -559,6 +560,7 @@ void() ChatInput_Help =
 	Chat_System("/w <name> <message> whisper, /r <message> reply");
 	Chat_System("/afk [message] away from keyboard: marks your name and answers whispers. /afk again or moving ends it");
 	Chat_System("/played total and session play time");
+	Chat_System("/pvp [on|off] flick open-world PvP on or off (not in towns, not mid-fight)");
 	Chat_System("/stuck free yourself if you can't move (once every 30 minutes, not in combat)");
 	Chat_System("/wargames Deathmatch and Capture the Flag, from anywhere in the open land. /leavebattle to get out of one");
 	Chat_System("/kick <name> [reason], /ban <name> [reason], /unban <name> (admins only)");
@@ -754,6 +756,15 @@ void() ChatInput_Submit =
 	if (lcmd == "/played")
 	{
 		sendevent("Chat", "fs", CHATTYPE_SAY, "/played");
+		ChatInput_Close();
+		return;
+	}
+
+	// /pvp [on|off]: kept as typed for the server, sent like /played (the
+	// server intercepts it before any channel dispatch and answers privately)
+	if (lcmd == "/pvp")
+	{
+		sendevent("Chat", "fs", CHATTYPE_SAY, line);
 		ChatInput_Close();
 		return;
 	}

@@ -54,6 +54,14 @@ string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; }
 #define WGM_SCORE 1      // the line at the top: see WG_SendScore
 #define WGM_BOARD 2      // everybody on the field: byte count, per fighter: byte flags (1 bot, 2 you, 4.. team), short kills, short deaths, byte captures, string name
 #define WGM_READY 3      // byte mode + 1 (0 = gone), byte seconds: your battle is ready
+#define WGM_KILLED 4     // byte respawn seconds, entity killer (world = a fall / yourself), string killer name: watch them until you are up (cl_wargames.qc WG_KillCam)
+#define WGM_OUT 5        // byte seconds to get back inside the field (0 = back in, or gone): leaving it forfeits the battle (sv_wargames.qc WG_OutsideFrame)
+
+// Leaving the field (2027-01-01): a few seconds to get back in (a knockback over the rim), then the boot: forfeit, no Reaper Marks.
+#define WG_OUT_GRACE 5   // seconds outside before the forfeit; dipping back in does not refill it at once (WG_OUT_REFILL)
+#define WG_OUT_REFILL 20 // seconds back inside before the grace is whole again
+#define WG_OUT_FAR 700   // units past the bounds (absolute, any direction) with no grace: that is no knockback
+#define WG_OUT_CEIL 1400 // origin height that counts as outside however central: levitating up out of the fight
 
 // CSEv_WG_ff(what, number)
 #define WGO_OPEN 0

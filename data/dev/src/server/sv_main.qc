@@ -164,6 +164,8 @@ void() SSQC_SendValuesToCSQC =
 	clientstat(STAT_HERBTYPE, EV_FLOAT, herb_type);
 	clientstat(STAT_HERBTIME, EV_FLOAT, herb_finished);
 	clientstat(STAT_HERBWAIT, EV_FLOAT, herb_wait);
+	clientstat(STAT_BERSERKTIER, EV_FLOAT, berserk_tier);
+	clientstat(STAT_BERSERKTIME, EV_FLOAT, berserk_finished);
 	clientstat(STAT_PM_MAXSPEED, EV_FLOAT, maxspeed); // player physics prediction
 };
 
@@ -408,6 +410,8 @@ void() worldspawn =
 	precache_sound("monsters/wolf_death2.wav");
 	precache_sound("horse/neigh0.wav"); // sv_mount.qc
 	precache_sound("horse/neigh1.wav");
+	precache_sound("horse/land0.wav"); // sv_player.qc mounted landing
+	precache_sound("horse/land1.wav");
 	precache_sound("monsters/highland_wolf_attack2.wav");
 	precache_sound("monsters/highland_wolf_death2.wav");
 	precache_sound("monsters/spider_attack2.wav");

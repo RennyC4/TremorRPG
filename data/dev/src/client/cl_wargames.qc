@@ -9,7 +9,16 @@ float wg_page;                     // 0 the battles, 1 the Herald's gear
 float wg_ready_mode, wg_ready_end; // mode + 1
 
 float wgs_time;                    // when the last score came, 0 = no battle
+
+// Killed in a battle: the camera follows your killer until you respawn (WG_KillCam below)
+float wg_kill_entnum;              // the killer's entnum, 0 = nobody to watch (a fall, your own hand)
+string wg_kill_name;
+float wg_kill_until;               // cltime you may respawn (attack), the server puts you up a second later
+vector wg_cam_pos;                 // smoothed camera position, '0 0 0' = not started
+float wg_cam_yaw;                  // smoothed facing the camera sits behind
+vector wg_cam_at;                  // last place the killer was seen, held if they vanish
 float wgs_phase, wgs_end, wgs_a, wgs_b, wgs_team, wgs_flag[3];
+float wg_out_until;               // cltime the forfeit falls if still outside the field, 0 = inside (WGM_OUT)
 
 #define WGB_MAX 16
 float wgb_count;
@@ -77,6 +86,19 @@ void() WG_Read =
 	{
 		wg_ready_mode = readbyte();
 		wg_ready_end = cltime + readbyte();
+	}
+	else if (what == WGM_KILLED)
+	{
+		wg_kill_until = cltime + readbyte();
+		wg_kill_entnum = readentitynum();
+		wg_kill_name = readstring();
+		wg_cam_pos = '0 0 0'; // glide from where you fell
+		wg_cam_at = '0 0 0';
+	}
+	else if (what == WGM_OUT)
+	{
+		float left = readbyte();
+		wg_out_until = left ? cltime + left : 0;
 	}
 };
 
@@ -400,6 +422,122 @@ void() WG_DrawFlags =
 			WG_Text("You carry the flag. Bring it home!", [g_width * 0.5, 54 * k, 0], 13 * k, WG_Rgb(e.wg_carry), 0.5);
 };
 
+// ============================================================ THE DEAD WATCH THEIR KILLER
+// Until you respawn the camera sits behind whoever killed you (the server keeps them
+// networked to you past the 2500 cull, sv_customdefs.qc Net_InRange). camera_mode is
+// never touched, so respawning hands back exactly the view you died in.
+
+entity() WG_Killer =
+{
+	entity e;
+	if (!wg_kill_entnum)
+		return world;
+	e = findfloat(world, entnum, wg_kill_entnum);
+	if (!e)
+		return world;
+	if (e.classname != "player" || e.entnum == player_localentnum)
+		return world;
+	return e;
+};
+
+// 0..1, for the death screen to thin out while you watch (cl_hud.qc, like Dracula_Watching)
+float() WG_KillCamWatching =
+{
+	if (getstatf(STAT_HEALTH) > 0)
+	{
+		wg_kill_entnum = 0;
+		wg_kill_until = 0;
+		return 0;
+	}
+	if (!WG_InBattle() || wgs_phase != WGP_FIGHT || !wg_kill_entnum)
+		return 0;
+	if (cltime > wg_kill_until + 2) // the server puts you up at +1; past that something is stale
+		return 0;
+	return 1;
+};
+
+// From CSQC_UpdateView where the death camera would run (cl_main.qc). TRUE = camera placed
+float() WG_KillCam =
+{
+	entity k;
+	vector at, eye, d;
+	float k_yaw, glide;
+
+	if (!WG_KillCamWatching())
+		return FALSE;
+	k = WG_Killer();
+	if (k)
+	{
+		wg_cam_at = k.origin + '0 0 48';
+		k_yaw = k.angles_y;
+	}
+	else if (wg_cam_at == '0 0 0')
+		return FALSE; // never saw them: the old death camera
+	else
+		k_yaw = wg_cam_yaw; // they died / left / respawned away: hold the last place seen
+
+	if (wg_cam_pos == '0 0 0')
+	{
+		wg_cam_pos = getproperty(VF_ORIGIN); // where you fell: glide, do not snap
+		wg_cam_yaw = view_angles_y;
+	}
+	// Behind the killer, a little above, looking at them. Their own facing turns
+	// slowly enough to follow; a respawn teleport is a cut, not a flight across the field.
+	wg_cam_yaw = LerpYaw(wg_cam_yaw, k_yaw, 2.5, frametime);
+	makevectors([0, wg_cam_yaw, 0]);
+	eye = wg_cam_at - v_forward * 170 + '0 0 72';
+	if (vlen(eye - wg_cam_pos) > 900)
+		wg_cam_pos = eye;
+	else
+	{
+		glide = min(1, frametime * 3.5);
+		wg_cam_pos = wg_cam_pos + (eye - wg_cam_pos) * glide;
+	}
+	tracebox(wg_cam_at, '-8 -8 -8', '8 8 8', wg_cam_pos, MOVE_NOMONSTERS, world);
+	eye = wg_cam_pos;
+	if (!trace_startsolid)
+		eye = trace_endpos + trace_plane_normal * 2;
+	d = normalize(wg_cam_at - eye);
+	setviewprop(VF_VIEWENTITY, 0);
+	setviewprop(VF_ORIGIN, eye);
+	setviewprop(VF_ANGLES, [LockOn_ViewPitch(d), LockOn_ViewYaw(d), 0]);
+	return TRUE;
+};
+
+void() WG_DrawKilled =
+{
+	float k = UI_Scale(), left;
+	string s;
+
+	if (getstatf(STAT_HEALTH) > 0 || !WG_InBattle() || wgs_phase != WGP_FIGHT || !wg_kill_until)
+		return;
+	left = wg_kill_until - cltime;
+	if (wg_kill_name != "")
+		s = strcat("Killed by ", wg_kill_name);
+	else
+		s = "You have fallen";
+	WG_Text(s, [g_width * 0.5, g_height * 0.68, 0], 15 * k, '1 0.85 0.4', 0.5);
+	if (left > 0)
+		s = sprintf("Respawning in %g", ceil(left));
+	else
+		s = Pad_Icons() ? "Press A to respawn" : "Press Attack to respawn";
+	WG_Text(s, [g_width * 0.5, g_height * 0.73, 0], 13 * k, '1 1 1', 0.5);
+};
+
+// Outside the field: the forfeit countdown (the server decides, WGM_OUT)
+void() WG_DrawOutside =
+{
+	float k = UI_Scale(), left;
+
+	if (!wg_out_until || wgs_phase != WGP_FIGHT)
+		return;
+	left = wg_out_until - cltime;
+	if (left <= 0)
+		return;
+	WG_Text(sprintf("Return to the arena! %g", ceil(left)), [g_width * 0.5, g_height * 0.30, 0], 17 * k, '1 0.36 0.28', 0.5);
+	WG_Text("Leave the field and you forfeit: no Reaper Marks.", [g_width * 0.5, g_height * 0.30 + 20 * k, 0], 12 * k, '1 1 1', 0.5);
+};
+
 // From CSQC_UpdateView, inside the sui frame, after the rest of the screen
 void() WG_Hud =
 {
@@ -408,6 +546,8 @@ void() WG_Hud =
 		return;
 	WG_DrawFlags();
 	WG_DrawScore();
+	WG_DrawOutside();
+	WG_DrawKilled();
 	if (showscores || wgs_phase == WGP_OVER)
 		WG_DrawBoard();
 };

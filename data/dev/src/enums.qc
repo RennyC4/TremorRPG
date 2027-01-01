@@ -119,7 +119,7 @@
 #define CSQC_EVENTLOG_ID 23 // byte id + float value: common event lines, formatted client-side (EVLOG_*)
 #define CSQC_LOCALSOUND 24 // string: sample to play locally (replaces stuffcmd "play ...")
 #define CSQC_QUEST_PROGRESS 25 // string quest id, byte objective, short progress
-#define CSQC_QUESTENTRY 26 // one quest of the quest log, after a CSQC_QUESTINFO header
+#define CSQC_QUESTENTRY 26 // one quest of the quest log, after a CSQC_QUESTINFO header: string id, string name, byte objective_count, per objective (string text, short progress, float needed), byte status, float reward_exp, float reward_gold, string reward_item, float reward_item_count, byte repeatable
 #define CSQC_SAY_ZONE 27 // retired (2026-12-07): zone chat is a CSQC_CHAT packet now. Not sent any more, don't reuse
 
 // CSQC_EVENTLOG_ID ids
@@ -641,7 +641,7 @@ string(string tname) GBank_CleanTabName =
 #define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
 #define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below), byte hairstyle (HAIRSTYLE_*)
 #define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error, 2 = password changed), string message
-#define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone (count 0 = no party)
+#define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone, float map_x, float map_y (overworld position, same map only; 0,0 = other map / unknown) (count 0 = no party)
 #define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting
 #define CSQC_BARBER_INFO 53 // float price in gold of changing skin / hair colour at the barber (sv_appearance.qc)
 #define CSQC_PLACED 54 // string ack, short chunk, short chunks, byte count; per ent float id, byte template, coord org x/y/z, float yaw, float pitch, float roll, string keys (sv_placed.qc)
@@ -672,7 +672,84 @@ string(string tname) GBank_CleanTabName =
 #define COOKING_INGREDIENT "Small Fish"
 #define COOKING_SKILL_GAIN 0.1 // per cook, until the recipe's skill cap
 #define COOKING_COOLDOWN 1 // seconds between two successful cooks
+
 #define FOOD_DURATION 300 // seconds a food buff lasts
+
+//
+// Berserk (2027-01-01): alcohol (Rosie's bar, sv_items.qc Drink_Have). One table for server and
+// client, like food above: tier 1..4 = Ale / Honey Mead / Elder Wine / Dragon Spirit.
+// Hit harder (melee and ranged, not spells) and mend faster, at the cost of mana regeneration.
+// Stacks with food and herbal potions; a stronger drink replaces a weaker Berserk, the same
+// drink refreshes it, a weaker drink leaves a stronger Berserk running (stamina/drunk still apply).
+// Magnitudes sit under the top food buff (+18%) on purpose: a cheap vendor drink is a sidegrade
+// with a real mana cost, not a mandatory raid consumable on top of a feast.
+//
+#define BERSERK_TIERS 4
+#define STAT_BERSERKTIER 149 // the Berserk at work, tier 1..4 (0 = none); 145-148 are herbalism (sh_herbs.qc)
+#define STAT_BERSERKTIME 150 // when it ends (server time, like STAT_HERBTIME)
+
+float(string itemname) Berserk_TierOf =
+{
+	if (itemname == "Ale") return 1;
+	if (itemname == "Honey Mead") return 2;
+	if (itemname == "Elder Wine") return 3;
+	if (itemname == "Dragon Spirit") return 4;
+	return 0;
+};
+
+string(float tier) Berserk_Name = // the drink that gave it
+{
+	if (tier == 1) return "Ale";
+	if (tier == 2) return "Honey Mead";
+	if (tier == 3) return "Elder Wine";
+	if (tier == 4) return "Dragon Spirit";
+	return "";
+};
+
+float(float tier) Berserk_DamagePct = // percent melee and ranged damage
+{
+	if (tier == 1) return 4;
+	if (tier == 2) return 6;
+	if (tier == 3) return 9;
+	if (tier == 4) return 13;
+	return 0;
+};
+
+float(float tier) Berserk_ManaRegenPct = // percent mana regeneration lost
+{
+	if (tier == 1) return 10;
+	if (tier == 2) return 15;
+	if (tier == 3) return 20;
+	if (tier == 4) return 30;
+	return 0;
+};
+
+float(float tier) Berserk_HealthRegenPct = // percent health regeneration gained
+{
+	if (tier == 1) return 15;
+	if (tier == 2) return 20;
+	if (tier == 3) return 25;
+	if (tier == 4) return 35;
+	return 0;
+};
+
+float(float tier) Berserk_Duration = // seconds
+{
+	if (tier == 1) return 180;
+	if (tier == 2) return 210;
+	if (tier == 3) return 240;
+	if (tier == 4) return 300;
+	return 0;
+};
+
+string(float tier) Berserk_IconKey = // gfx/icons/spell_<key>.png (dev/tools/icons/make_icons.py)
+{
+	if (tier == 1) return "berserk1";
+	if (tier == 2) return "berserk2";
+	if (tier == 3) return "berserk3";
+	if (tier == 4) return "berserk4";
+	return "berserk1";
+};
 
 float(float ftype) Food_Bonus = // percent melee and ranged damage
 {

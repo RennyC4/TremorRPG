@@ -55,6 +55,7 @@
 .float g_cd1;        // stomp / breath / pulse
 .float g_cd2;        // throw / flight / well
 .float g_cd3;        // tail / blink
+.float g_cast_next;  // spirit: next star cast (a per-think chance cast almost at once and it never chased)
 .float g_air;        // 0 on the ground, 1 on the wing over the fight, 2 on its way down
 .float g_flights;
 .float g_shots;
@@ -552,27 +553,55 @@ float() Giant_FindRoad =
 	return TRUE;
 };
 
-// One step towards p on the ground. FALSE when it can't
+// How fast it closes in a fight: near a sprint (300), faster when hurt, so walking away
+// (200) never works and sprinting only buys time until stamina goes. A horse (400+) still escapes.
+// (Was 150-210: slower than a walk for dragon/spirit, so anybody could simply stroll off.)
+float(float hurt) Giant_ChaseSpeed =
+{
+	if (self.g_kind == GIANT_OGRE)
+		return 285 + hurt * 35;
+	if (self.g_kind == GIANT_DRAGON)
+		return 275 + hurt * 35;
+	return 265 + hurt * 35;
+};
+
+// One step towards p on the ground. FALSE when it can't. If the straight step is a cliff
+// or deep water it tries angled steps that still close the distance, instead of standing
+// there facing the player forever (dragon/spirit ignored the FALSE entirely).
 float(vector p, float speed, float turn) Giant_Step =
 {
-	vector d = p - self.origin, to;
-	float want, diff, z;
+	vector d = p - self.origin, to, flat;
+	float want, diff, z, i, off, step;
 	d_z = 0;
 	want = vectoyaw(d);
 	diff = angle_diff(self.angles_y, want);
 	self.angles_y = anglemod(self.angles_y + bound(-turn * 0.1, diff, turn * 0.1));
-	if (!speed || fabs(angle_diff(want, self.angles_y)) > 50)
+	if (!speed || fabs(angle_diff(want, self.angles_y)) > 70)
 		return TRUE;
-	makevectors([0, self.angles_y, 0]);
-	to = self.origin + v_forward * min(speed * 0.1, vlen(d));
-	z = Giant_Ground(to_x, to_y, self.origin_z);
-	if (fabs(z - self.origin_z) > speed * 0.1 * 1.3 + 4)
-		return FALSE; // a cliff
-	if (z < -190 && self.g_kind != GIANT_SPIRIT)
-		return FALSE; // too deep
-	to_z = z;
-	setorigin(self, to);
-	return TRUE;
+	step = min(speed * 0.1, vlen(d));
+	for (i = 0; i < 5; i++)
+	{
+		off = (i == 1) ? 35 : (i == 2) ? -35 : (i == 3) ? 70 : (i == 4) ? -70 : 0;
+		makevectors([0, self.angles_y + off, 0]);
+		to = self.origin + v_forward * step;
+		flat = to - p;
+		flat_z = 0;
+		if (off && vlen(flat) >= vlen(d))
+			continue; // a detour must still get closer
+		z = Giant_Ground(to_x, to_y, self.origin_z);
+		if (trace_startsolid)
+			continue; // destination inside geometry: never step into it (recheck)
+		if (self.g_kind == GIANT_SPIRIT)
+			z = bound(self.origin_z - 60, z, self.origin_z + 60); // drifts over drops, but glides -- no cliff teleport
+		else if (fabs(z - self.origin_z) > speed * 0.1 * 1.3 + 4)
+			continue; // a cliff
+		if (z < -190 && self.g_kind != GIANT_SPIRIT)
+			continue; // too deep
+		to_z = z;
+		setorigin(self, to);
+		return TRUE;
+	}
+	return FALSE;
 };
 
 // ---- fights
@@ -664,6 +693,7 @@ void() Giant_StartFight =
 	self.g_cd1 = time + 5;
 	self.g_cd2 = time + 7;
 	self.g_cd3 = time + 6;
+	self.g_cast_next = time + 4; // spirit: no instant cast on pull, no inherited lockout (recheck)
 	self.g_flights = 0;
 	self.g_think_next = 0;
 	high = self.origin_z - Giant_Ground(self.origin_x, self.origin_y, self.origin_z - 200);
@@ -820,7 +850,7 @@ float() Giant_Acting =
 
 	// follows its target a little while it raises the blow, then it is committed
 	if (self.enemy && t < ga_hit * 0.62 && a != GA_ROAR && a != GA_STUN && a != GA_TAIL && a != GA_TAKEOFF && a != GA_LAND && a != GA_VANISH && a != GA_WELL)
-		Giant_Step(self.enemy.origin, 0, (a == GA_THROW || a == GA_CAST || a == GA_SHOT) ? 120 : 60);
+		Giant_Step(self.enemy.origin, 0, (a == GA_THROW || a == GA_CAST || a == GA_SHOT) ? 120 : 60); // windup tracking back to 60: 90 shrank the sidestep-dodge window (recheck, showcase)
 	makevectors([0, self.angles_y, 0]);
 
 	if (a == GA_SLAM && !self.g_done && t >= ga_hit)
@@ -1041,7 +1071,7 @@ void() Giant_AirFight =
 		to = self.g_aim;
 	}
 	d = to - self.origin;
-	speed = (vlen(d) > 900) ? 520 : (self.g_air == 2 ? 360 : 260);
+	speed = (vlen(d) > 900) ? 520 : (self.g_air == 2 ? 360 : 340);
 	if (vlen(d) > speed * 0.1)
 		d = normalize(d) * speed * 0.1;
 	if (self.g_air == 1 && fabs(d_z) > 14)
@@ -1097,9 +1127,10 @@ void() Giant_AirFight =
 void() Giant_Choose =
 {
 	vector d = self.enemy.origin - self.origin;
-	float high = d_z, dist, a, side, r = random(), hurt;
+	float high = d_z, dist, a, side, r = random(), hurt, flee;
 	d_z = 0;
 	dist = vlen(d);
+	flee = dist ? (normalize(d) * self.enemy.velocity) : 0; // how fast the target is opening the gap
 	side = angle_diff(self.angles_y, vectoyaw(d));
 	a = fabs(side);
 	hurt = 1 - self.health / self.max_health;
@@ -1112,7 +1143,7 @@ void() Giant_Choose =
 			Giant_Do(GA_STOMP);
 			return;
 		}
-		if (dist < 390 && a < 45 && high < 150)
+		if (dist < 390 && a < 45 && high < 150 && (dist < 300 || flee < 180)) // else chase: a slam at a fleeing back only loses ground
 		{
 			Giant_Do((r < 0.55 && dist > 120) ? GA_SLAM : GA_SWEEP);
 			return;
@@ -1123,7 +1154,7 @@ void() Giant_Choose =
 			Giant_Do(GA_THROW);
 			return;
 		}
-		if (!Giant_Step(self.enemy.origin, dist > 230 ? 165 + hurt * 45 : 0, 75) && self.g_cd2 < time && a < 50 && dist > 300)
+		if (!Giant_Step(self.enemy.origin, dist > 230 ? Giant_ChaseSpeed(hurt) : 0, 95) && self.g_cd2 < time && a < 50 && dist > 300)
 		{
 			self.g_cd2 = time + 5;
 			Giant_Do(GA_THROW); // can't get there
@@ -1148,13 +1179,13 @@ void() Giant_Choose =
 			Giant_Do(GA_TAIL);
 			return;
 		}
-		if (self.g_cd1 < time && dist > 150 && dist < 800 && a < 40)
+		if (self.g_cd1 < time && dist > 150 && dist < 800 && a < 40 && (dist < 520 || flee < 180)) // breath locks it still 3.6s: not at a fleeing back
 		{
 			self.g_cd1 = time + random_range(9, 14) * (1 - hurt * 0.35);
 			Giant_Do(GA_BREATH);
 			return;
 		}
-		if (dist < 440 && dist > 100 && a < 28 && high < 170)
+		if (dist < 440 && dist > 100 && a < 28 && high < 170 && (dist < 340 || flee < 180))
 		{
 			Giant_Do(GA_BITE);
 			return;
@@ -1165,7 +1196,7 @@ void() Giant_Choose =
 			Giant_Do(GA_TAIL); // under its belly: shakes them off
 			return;
 		}
-		Giant_Step(self.enemy.origin, dist > 330 ? 150 + hurt * 40 : (dist < 130 ? 90 : 0), 70);
+		Giant_Step(self.enemy.origin, dist > 330 ? Giant_ChaseSpeed(hurt) : (dist < 130 ? 90 : 0), 90);
 		return;
 	}
 
@@ -1193,12 +1224,13 @@ void() Giant_Choose =
 		Giant_Do(GA_SWIPE);
 		return;
 	}
-	if (dist > 260 && dist < 1500 && a < 60 && r < 0.12)
+	if (dist > 650 && dist < 1500 && a < 60 && self.g_cast_next < time)
 	{
+		self.g_cast_next = time + random_range(7, 11) * (1 - hurt * 0.3);
 		Giant_Do(GA_CAST);
 		return;
 	}
-	Giant_Step(self.enemy.origin, dist > 250 ? 150 : 0, 110);
+	Giant_Step(self.enemy.origin, dist > 250 ? Giant_ChaseSpeed(hurt) : 0, 130);
 };
 
 void() Giant_Fight =
@@ -1253,7 +1285,16 @@ void() Giant_Fight =
 	else if (!Giant_Acting() && self.enemy && self.g_think_next < time)
 		Giant_Choose();
 	else if (!self.g_act && self.enemy)
-		Giant_Step(self.enemy.origin, 0, 45);
+	{
+		// Breath between moves closes at half speed, but only to the same
+		// stop distance Giant_Choose uses -- ungated it walked into/through
+		// the player and shoved them (recheck 2027-01-01).
+		float stop = (self.g_kind == GIANT_OGRE) ? 230 : (self.g_kind == GIANT_DRAGON) ? 330 : 250;
+		vector bd = self.enemy.origin - self.origin;
+		bd_z = 0;
+		if (vlen(bd) > stop)
+			Giant_Step(self.enemy.origin, Giant_ChaseSpeed(1 - self.health / self.max_health) * 0.5, 70);
+	}
 	if (!self.g_air && self.g_kind != GIANT_SPIRIT)
 		Giant_Shove(170);
 	Giant_SendPos();

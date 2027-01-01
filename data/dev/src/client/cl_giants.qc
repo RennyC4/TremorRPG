@@ -17,6 +17,8 @@
 .float g_known;                 // has been drawn: positions ease from here on
 .float g_z;                     // how far the ground here is off the road's own height
 .float g_step;                  // walking clip, 0 .. 1
+.float g_speed;                 // smoothed ground speed: the raw one sawtooths with the 10Hz fight positions
+.float g_walk_until;            // keep the walk clip through the pauses between moves (breath, turning)
 .float g_blend, g_blend0;       // seconds left of the change from one clip to the other
 .float g_oldt;                  // of the running move, last frame: what happened in between
 .float g_gone;                  // spirit: how much of it is there, 0 all .. 1 nothing
@@ -514,6 +516,24 @@ float() Giant_PreDraw =
 	}
 	setorigin(self, p);
 
+	// In a fight the positions arrive ten times a second and the easing above turns that
+	// into a speed that sawtooths (about 0.7x..1.4x the real one), and every act, breath
+	// and turn-in-place drops it to nothing. Fed straight into the clip choice below that
+	// flipped Walk -> Idle -> act -> Walk, restarting the blend each time and never
+	// finishing a stride: the chase animation looked like it kept resetting. Roaming
+	// never showed it, its speed comes from the road formula. So: smooth the speed, and
+	// hold the walk clip through short pauses; the stride phase advances with the
+	// smoothed speed, so it eases to a stop instead of resetting while paused.
+	if (self.g_mode == GM_FREE || self.g_mode == GM_AIR)
+	{
+		if (frametime > 0)
+			self.g_speed += (speed - self.g_speed) * min(1, frametime * 3);
+		if (self.g_speed > 60)
+			self.g_walk_until = time + 0.9;
+	}
+	else
+		self.g_speed = speed; // roaming: the road formula is already smooth
+
 	// how much of it can be seen
 	k = GIANT_SEND_DIST;
 	if (draw_distance_now > 0)
@@ -534,10 +554,12 @@ float() Giant_PreDraw =
 		Giant_Clip(ga_clip, t, self.g_act == GA_STUN, 0.25);
 		Giant_ActFX(t);
 		self.g_oldt = t;
+		if (time < self.g_walk_until && self.g_act != GA_STUN && self.g_act != GA_DEATH && self.g_act != GA_VANISH)
+			self.g_walk_until = time + 0.9; // was chasing into this move: resume the stride after it, no Idle in between
 	}
 	else if (self.g_kind == GIANT_DRAGON && air)
 	{
-		if (self.g_mode == GM_AIR && speed < 300)
+		if (self.g_mode == GM_AIR && self.g_speed < 360) // air circle is 340 now: Hover must still exist (recheck)
 		{
 			clip = "Hover";
 			k = 1.6;
@@ -559,28 +581,28 @@ float() Giant_PreDraw =
 			Giant_WingFX(0.8);
 		Giant_Clip(clip, self.g_step * frameduration(self.modelindex, frameforname(self.modelindex, clip)), TRUE, 0.6);
 	}
-	else if (speed > 14)
+	else if (self.g_speed > 14 || time < self.g_walk_until)
 	{
 		if (self.g_kind == GIANT_SPIRIT)
 		{
 			clip = "Move";
-			k = 1 / 3.6;
+			k = bound(0.3, self.g_speed / 150, 1.6) / 3.6; // drifts faster as it closes, eases near-still when paused
 		}
 		else
 		{
 			clip = "Walk";
-			k = speed / ((self.g_kind == GIANT_OGRE) ? 340 : 167); // units the feet cover in one round of the clip
+			k = self.g_speed / ((self.g_kind == GIANT_OGRE) ? 340 : 167); // units the feet cover in one round of the clip
 		}
 		f = self.g_step;
 		self.g_step += frametime * k;
-		if (self.g_kind == GIANT_OGRE)
+		if (self.g_kind == GIANT_OGRE && self.g_speed > 14)
 		{
 			if (f < 0.5 && self.g_step >= 0.5)
 				Giant_StepFX(95, 66, 1);
 			if (self.g_step >= 1)
 				Giant_StepFX(95, -66, 1);
 		}
-		else if (self.g_kind == GIANT_DRAGON)
+		else if (self.g_kind == GIANT_DRAGON && self.g_speed > 14)
 		{
 			if ((f < 0.5 && self.g_step >= 0.5) || self.g_step >= 1)
 				Giant_StepFX(100, (self.g_step >= 1) ? -70 : 70, 0.55);

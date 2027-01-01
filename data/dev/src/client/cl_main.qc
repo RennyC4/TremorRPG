@@ -941,10 +941,12 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 			}
 		}
 	}
-	else if (!Dracula_WatchCam()) // the dead of the last fight look on (cl_dracula.qc)
-		Camera_DeathCam();
+	else if (!WG_KillCam()) // killed in the War Games: watch your killer until you respawn (cl_wargames.qc)
+		if (!Dracula_WatchCam()) // the dead of the last fight look on (cl_dracula.qc)
+			Camera_DeathCam();
 
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
+	FishRipples_Draw(); // fishing node surface rings, the night cue (cl_misc.qc)
 	Storm_Update(); // storm level, lightning flashes and thunder (cl_storm.qc)
 	Dusk_Update(); // the Duskmarch: how dark it is here (cl_dusk.qc)
 	DayNight_Update(); // time of day: light, fog, sky, entity light, from the server clock (cl_daynight.qc)
@@ -1940,6 +1942,7 @@ void() CSQC_Parse_Event =
 
 			quest_log[h].reward_item = "";
 			quest_log[h].reward_item_count = 0;
+			quest_log[h].repeatable = FALSE;
 		}
 	}
 
@@ -1993,6 +1996,7 @@ void() CSQC_Parse_Event =
 		float qe_gold = readfloat();
 		string qe_item = readstring();
 		float qe_item_count = readfloat();
+		float qe_repeatable = readbyte();
 
 		if (qe_keep)
 		{
@@ -2001,6 +2005,7 @@ void() CSQC_Parse_Event =
 			quest_log[qe_slot].reward_gold = qe_gold;
 			quest_log[qe_slot].reward_item = qe_item;
 			quest_log[qe_slot].reward_item_count = qe_item_count;
+			quest_log[qe_slot].repeatable = qe_repeatable;
 			quest_count = qe_slot + 1;
 		}
 	}
@@ -2042,10 +2047,14 @@ void() CSQC_Parse_Event =
 		float ev_id = readbyte();
 		float ev_value = readfloat();
 
+		// The server sends the shown damage already (DoDamage): at least 1
+		// for any hit that got through. The max() here is belt-and-braces so
+		// a fractional value from an older server can never print "0 damage"
+		// for a hit that visibly took HP off the truncating HUD.
 		if (ev_id == EVLOG_HIT)
-			con_printf("event", "%s\n", strcat("You hit for ^2", ftos(floor(ev_value)), " ^7damage"));
+			con_printf("event", "%s\n", strcat("You hit for ^2", ftos(max(1, floor(ev_value))), " ^7damage"));
 		else if (ev_id == EVLOG_TAKEN)
-			con_printf("event", "%s\n", strcat("You've taken ^1", ftos(floor(ev_value)), " ^7damage"));
+			con_printf("event", "%s\n", strcat("You've taken ^1", ftos(max(1, floor(ev_value))), " ^7damage"));
 		else if (ev_id == EVLOG_STAGGERED)
 			con_printf("event", "%s\n", "^1You've been staggered!");
 		else if (ev_id == EVLOG_PARRY)

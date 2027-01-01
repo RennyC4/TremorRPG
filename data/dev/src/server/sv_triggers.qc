@@ -263,6 +263,40 @@ string(vector org) CoordZone_At =
 	return "";
 };
 
+// The town a player is standing in, "" = none (2027-01-01, horses
+// auto-dismount in towns, sv_mount.qc). One list, next to CoordZone_At,
+// so it cannot drift from the zone definitions above: the coord-zone
+// towns and safe settlements (Harrow's houses sit inside The Last
+// Candle; the wider Harrow region is wilderness), Aetherion the floating
+// city, and Elderfen, whose town ring is a brush trigger_zone. The brush
+// test uses the zone's bounds, not .zonename, which goes stale after
+// walking out of a brush zone. Elderfen Lake is not a town.
+string(entity p) Town_Name =
+{
+	string zn;
+
+	if (!Map_IsWorld())
+		return "";
+	zn = CoordZone_At(p.origin);
+	if (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "The Watch" || zn == "The Last Candle")
+		return zn;
+	if (p.zone_ent)
+	{
+		if (p.zone_ent.zonename == "Elderfen")
+		{
+			if (p.origin_x >= p.zone_ent.absmin_x && p.origin_x <= p.zone_ent.absmax_x)
+			{
+				if (p.origin_y >= p.zone_ent.absmin_y && p.origin_y <= p.zone_ent.absmax_y)
+				{
+					if (p.origin_z >= p.zone_ent.absmin_z && p.origin_z <= p.zone_ent.absmax_z)
+						return "Elderfen";
+				}
+			}
+		}
+	}
+	return "";
+};
+
 void() CoordZone_Check =
 {
 	if (time < self.coordzone_next)

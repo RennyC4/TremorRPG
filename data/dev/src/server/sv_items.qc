@@ -506,7 +506,8 @@ void(string itemname, float id) Player_EquipItem =
 // and a weaker food is refused (not used up) while a stronger buff is still running.
 //
 // The bar (2026-12-28): Rosie in Elderfen's hall sells it. A drink warms you up (stamina back, a little health over time isn't worth a rule);
-// the third within a few minutes goes to the head: the view sways for a while (tremor_drunk, client/cl_maul.qc). Nothing else happens to anybody.
+// the third within a few minutes goes to the head: the view sways for a while (tremor_drunk, client/cl_maul.qc).
+// Berserk (2027-01-01): a drink also gives the Berserk buff of its tier (enums.qc table).
 //
 float(string itemname) Drink_Strength =
 {
@@ -527,6 +528,19 @@ void(string itemname) Drink_Have =
 	self.drink_level = max(0, self.drink_level - (time - self.drink_time) / 60) + s;
 	self.drink_time = time;
 	self.stamina = min(100, self.stamina + 20 + 10 * s);
+	// Berserk: stronger replaces, same refreshes, weaker leaves a stronger one running.
+	float btier = Berserk_TierOf(itemname);
+	if (btier > 0)
+	{
+		if (self.berserk_finished <= time || btier >= self.berserk_tier)
+		{
+			self.berserk_tier = btier;
+			self.berserk_finished = time + Berserk_Duration(btier);
+			EventLog(self, sprintf("^1Berserk:^7 +%g%% melee and ranged damage, +%g%% health regen, -%g%% mana regen (%g min)", Berserk_DamagePct(btier), Berserk_HealthRegenPct(btier), Berserk_ManaRegenPct(btier), Berserk_Duration(btier) / 60));
+		}
+		else
+			EventLog(self, "^1Berserk:^7 a stronger Berserk is already at work");
+	}
 	Client_PlaySound(self, "drink.wav");
 	RemoveFromInventory(self, itemname, 1);
 	if (self.drink_level < 3)

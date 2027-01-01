@@ -3833,6 +3833,10 @@ void(entity p, float force) Party_SendState =
 		{
 			sig = strcat(sig, sprintf(":%s,%g,%g,%g,%g,%g,", pmem_name[i], e.level, ceil(e.health), e.max_health, ceil(e.mana), e.max_mana));
 			sig = strcat(sig, e.zonename, ",", ftos(vlen(e.origin - p.origin) <= PARTY_SHARE_DIST));
+			// Overworld map position, rounded to 512u in the signature: a moving
+			// member refreshes frames at most once a second (Party_Think), and
+			// the world map dot is accurate to well under a map cell (1024u).
+			sig = strcat(sig, sprintf(",%g,%g", floor(e.origin_x / 512), floor(e.origin_y / 512)));
 		}
 		else
 		{
@@ -3875,6 +3879,8 @@ void(entity p, float force) Party_SendState =
 			WriteFloat(MSG_MULTICAST, ceil(e.mana));
 			WriteFloat(MSG_MULTICAST, e.max_mana);
 			WriteString(MSG_MULTICAST, e.zonename);
+			WriteFloat(MSG_MULTICAST, e.origin_x); // world map dot, any distance
+			WriteFloat(MSG_MULTICAST, e.origin_y); // (entity netcull is only 2500)
 		}
 		else
 		{
@@ -3889,6 +3895,8 @@ void(entity p, float force) Party_SendState =
 				WriteFloat(MSG_MULTICAST, prem_mana[r]);
 				WriteFloat(MSG_MULTICAST, prem_maxmana[r]);
 				WriteString(MSG_MULTICAST, prem_zone[r]);
+				WriteFloat(MSG_MULTICAST, 0); // other map: no overworld dot,
+				WriteFloat(MSG_MULTICAST, 0); // zone name in the frame instead
 			}
 			else
 			{
@@ -3898,6 +3906,8 @@ void(entity p, float force) Party_SendState =
 				WriteFloat(MSG_MULTICAST, -1);
 				WriteFloat(MSG_MULTICAST, 0);
 				WriteString(MSG_MULTICAST, "");
+				WriteFloat(MSG_MULTICAST, 0);
+				WriteFloat(MSG_MULTICAST, 0);
 			}
 		}
 	}

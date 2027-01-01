@@ -22,6 +22,20 @@ float(entity who, float dmg) Food_ScaleDamage =
 	return dmg + whole;
 };
 
+// Berserk (alcohol, enums.qc): same rounding as Food_ScaleDamage, melee and ranged only.
+// The two call sites below are the food sites, so spells never get it (the mana-regen cost
+// is the caster's reason to think twice, not a second penalty on spell damage).
+float(entity who, float dmg) Berserk_ScaleDamage =
+{
+	if (who.classname != "player" || who.berserk_finished <= time || who.berserk_tier <= 0)
+		return dmg;
+	float extra = dmg * Berserk_DamagePct(who.berserk_tier) / 100;
+	float whole = floor(extra);
+	if (random() < extra - whole)
+		whole = whole + 1;
+	return dmg + whole;
+};
+
 // A player resting at a bonfire is left alone by monsters completely: they don't pick them as a target
 // (sv_enemy_ai.qc), and what is already in the air (arrow, spell, swing) does nothing. Other players are not affected.
 float(entity targ, entity attacker) Combat_RestingFrom =
@@ -63,6 +77,18 @@ void(entity e) Fishing_ForceOff;
 .float last_hit_time;
 .float attack_id;
 .float last_hit_attackid;
+// Cleave event-log compile (Jeremy, 2027-01-01): while a player's sword
+// swing (DoRadiusDamage, attack_type 1) is resolving, DoDamage adds each
+// hit's shown damage here instead of logging a line per target, and the
+// swing emits one averaged line at the end. Server-only; the line goes
+// out as a plain EventLog string, so no client/payload change.
+.float cleave_collect;
+.float cleave_hits;
+.float cleave_total;
+.float cleave_wards;
+.float cleave_backstabs;
+.float cleave_attack_id; // swing the pending air-cleave compile belongs to
+.float cleave_pending; // air sweeps collected, line not yet emitted
 .float attack_event_fired;
 .float attack_event_next;
 
@@ -550,7 +576,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         damage += Skill_DamageBonus(self.skill_archery) * self.attack_speed;
 
     // Food buff on the base damage: this covers the slash cleave (DoRadiusDamage) as well as direct hits
-    damage = Jewel_ScaleDamage(self, Food_ScaleDamage(self, damage), JEWEL_MELEE);
+    damage = Jewel_ScaleDamage(self, Berserk_ScaleDamage(self, Food_ScaleDamage(self, damage)), JEWEL_MELEE);
     self.vamp_swing = time; // DoDamage: this was a blow, no spell (Vamp_Hit, sv_vampire.qc)
 
     // Aim direction
@@ -1100,7 +1126,7 @@ void() arrow_touch =
 		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
 		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
 		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery) * 1.6; // interval-scaled like melee (bow 1.6s)
-		damage = Jewel_ScaleDamage(self.owner, Food_ScaleDamage(self.owner, damage), JEWEL_RANGED);
+		damage = Jewel_ScaleDamage(self.owner, Berserk_ScaleDamage(self.owner, Food_ScaleDamage(self.owner, damage)), JEWEL_RANGED);
 
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")
@@ -1667,6 +1693,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	damage = Vamp_Scale(targ, attacker, damage); // daylight, holy water, the Count and his own (sv_vampire.qc)
 
 	// Combat Bond: 2% less damage taken when your spouse is within MARRIAGE_BONUS_DIST (sv_social.qc)
+	float ward_absorbed = FALSE; // the ward ate the whole hit: feedback says so, not "0 damage"
 	if (targ.classname == "player")
 	{
 		if (Marriage_SpouseNear(targ))
@@ -1674,7 +1701,11 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 		damage *= 1 - Jewel_Bonus(targ, JEWEL_DEFENSE) / 100;
 		damage *= Herb_ArmorMul(targ); // Stoneskin Brew
 		if (!(targ.flags & FL_GODMODE))
+		{
 			damage = Aegis_Absorb(targ, damage); // can be 0 from here on: the ward took it all
+			if (damage <= 0)
+				ward_absorbed = TRUE;
+		}
 	}
 
 	// Sparring (2026-12-09): a hit that would kill your spar partner drops them to 1 HP
@@ -1684,7 +1715,8 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	float spar_defeat = FALSE;
 	if (targ.classname == "player" && attacker.classname == "player")
 	{
-		damage = max(1, damage * WG_Resolve(targ)); // the Herald's gear (sv_wargames.qc)
+		if (damage > 0) // a ward that ate it all stays eaten (recheck 2027-01-01)
+			damage = max(1, damage * WG_Resolve(targ)); // the Herald's gear (sv_wargames.qc)
 		WG_BotHurt(targ, attacker); // sv_wgbots.qc
 		attacker.wg_hurt += damage;
 		if (Spar_CanFight(attacker, targ))
@@ -1717,15 +1749,47 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 
 	// Event log lines go out as a byte id + the number, the client builds the text (EVLOG_* in enums.qc)
 
+	// One shown number for the log and the floating damage numbers, computed
+	// once from the damage actually applied above. Health is fractional (the
+	// spouse/jewel/herb multipliers can take a 1-damage hit to 0.6) and the
+	// HUD truncates it, so that hit visibly costs 1 HP — the log used to
+	// floor it to "0 damage" and the damage number was suppressed entirely.
+	// There are no 0-damage hits (Jeremy, 2027-01-01): anything that got
+	// through shows at least 1, and only a hit that truly applied nothing
+	// (ward ate it all, spar clamp at 1 HP, godmode) shows 0 here and gets
+	// no damage line at all. Gameplay damage itself is unchanged.
+	float shown = 0;
+	if (damage > 0)
+	{
+		if (!(targ.flags & FL_GODMODE))
+			shown = max(1, floor(damage));
+	}
+
 	// attacker feedback: "You hit for ^2<damage> ^7damage"
-	if (attacker.classname == "player" && damage > 0)
-		EventLogId(attacker, EVLOG_HIT, damage);
-	else if (attacker.classname == "player")
+	// During a sword cleave the per-target lines are compiled into one
+	// averaged line at the end of the swing (DoRadiusDamage): accumulate
+	// the same shown value the line would have printed. The victim's
+	// taken line and the floating numbers below are untouched.
+	if (attacker.classname == "player" && attacker.cleave_collect)
+	{
+		if (shown > 0)
+		{
+			attacker.cleave_hits += 1;
+			attacker.cleave_total += shown;
+		}
+		else if (ward_absorbed)
+			attacker.cleave_wards += 1;
+	}
+	else if (attacker.classname == "player" && shown > 0)
+		EventLogId(attacker, EVLOG_HIT, shown);
+	else if (attacker.classname == "player" && ward_absorbed)
 		EventLog(attacker, "^3Absorbed by a ward");
+	// spar defeat at 1 HP / godmode: no damage line, the spar win line (or
+	// nothing) is the feedback — never a fake ward absorb or "0 damage"
 
 	// Floating damage numbers (client toggle tremor_damagenumbers):
 	// dealt numbers to the attacker, taken numbers to the victim.
-	if (damage >= 1)
+	if (shown >= 1)
 	{
 		vector dpos = targ.origin + [0, 0, targ.maxs_z + 8];
 		if (targ.giant) // where the blow fell, its head is far up
@@ -1736,7 +1800,7 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 			WriteByte(MSG_MULTICAST, CSQC_DAMAGENUM);
 			WriteCoord(MSG_MULTICAST, dpos_x); WriteCoord(MSG_MULTICAST, dpos_y); WriteCoord(MSG_MULTICAST, dpos_z);
-			WriteShort(MSG_MULTICAST, ceil(damage));
+			WriteShort(MSG_MULTICAST, shown);
 			WriteByte(MSG_MULTICAST, 0);
 			multicast(attacker.origin, MULTICAST_ONE_R);
 		}
@@ -1746,27 +1810,30 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 			WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 			WriteByte(MSG_MULTICAST, CSQC_DAMAGENUM);
 			WriteCoord(MSG_MULTICAST, dpos_x); WriteCoord(MSG_MULTICAST, dpos_y); WriteCoord(MSG_MULTICAST, dpos_z);
-			WriteShort(MSG_MULTICAST, ceil(damage));
+			WriteShort(MSG_MULTICAST, shown);
 			WriteByte(MSG_MULTICAST, 1);
 			multicast(targ.origin, MULTICAST_ONE_R);
 		}
 	}
 
 	// victim feedback: "You've taken ^1<damage> ^7damage"
-	if (targ.classname == "player" && !silent && damage > 0)
-		EventLogId(targ, EVLOG_TAKEN, damage);
+	if (targ.classname == "player" && !silent && shown > 0)
+		EventLogId(targ, EVLOG_TAKEN, shown);
 	if (targ.classname == "player")
 		Aegis_Hurt(targ); // Aegis of Dawn: a ward against the next blows
 
 	// PVP engage
-	if (targ.classname == "player" && attacker.classname == "player")
+	if (targ.classname == "player" && attacker.classname == "player" && damage > 0)
 	{
+		// Every landed PvP hit refreshes BOTH locks (recheck 2027-01-01):
+		// refreshing only on engage let a fireball attacker flick /pvp off
+		// 11s after his last hit while the victim stayed locked by stamps.
 		if (targ.incombat_finished < time)
 		{
 			EventLogId(attacker, EVLOG_ENGAGE, 0); // "^1You engage in combat!"
 			EventLogId(targ, EVLOG_ENGAGE, 0);
-			targ.incombat_finished = attacker.incombat_finished = time + 30;
 		}
+		targ.incombat_finished = attacker.incombat_finished = time + 30;
 	}
 
 	// cancel potions
@@ -1879,6 +1946,42 @@ void(entity p) Poison_Think =
 	DoDamage(p, attacker, p.poison_damage, TRUE); // silent: the number floats up, no line in the event log every time
 };
 
+// Emit the compiled cleave line for the collected swing and clear it.
+// Air swings sweep every 100ms under one attack_id, so their compile
+// accumulates across sweeps and flushes when the swing ends (landing /
+// latch expiry in PlayerPostThink, or the next swing) -- one line per
+// swing, not per sweep (recheck 2027-01-01).
+void(entity attacker) Cleave_Flush =
+{
+    if (!attacker.cleave_pending && !attacker.cleave_collect)
+        return;
+    attacker.cleave_collect = FALSE;
+    attacker.cleave_pending = FALSE;
+    if (attacker.cleave_hits == 1)
+    {
+        EventLogId(attacker, EVLOG_HIT, attacker.cleave_total);
+        if (attacker.cleave_backstabs > 0)
+            EventLog(attacker, "^1Backstab!");
+        if (attacker.cleave_wards > 0)
+            EventLog(attacker, strcat("^3(", ftos(attacker.cleave_wards), " warded)"));
+    }
+    else if (attacker.cleave_hits > 1)
+    {
+        float avg = floor(attacker.cleave_total / attacker.cleave_hits + 0.5);
+        if (avg < 1)
+            avg = 1;
+        string line = strcat("Cleave hit ", ftos(attacker.cleave_hits), " targets for ^2", ftos(avg), " ^7avg damage (^2", ftos(attacker.cleave_total), " ^7total)");
+        if (attacker.cleave_backstabs > 0)
+            line = strcat(line, " ^1(backstab!)");
+        if (attacker.cleave_wards > 0)
+            line = strcat(line, " ^3(", ftos(attacker.cleave_wards), " warded)");
+        EventLog(attacker, line);
+    }
+    else if (attacker.cleave_wards > 0)
+        EventLog(attacker, "^3Absorbed by a ward");
+    attacker.cleave_hits = attacker.cleave_total = attacker.cleave_wards = attacker.cleave_backstabs = 0;
+};
+
 // ======================
 // RADIUS ATTACK FUNCTION
 // ======================
@@ -1886,6 +1989,30 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 {
     float did_damage = FALSE;
     float blocked = FALSE;
+
+    // Compile this swing's event-log lines (see cleave_* fields above).
+    // Only a player's sword cleave: monsters/guards have no event log to
+    // spam, and mauls keep their per-target lines for now.
+    float collect = FALSE;
+    if (attacker.classname == "player")
+    {
+        if (attacker.attack_type == 1)
+            collect = TRUE;
+    }
+    if (collect)
+    {
+        if (attacker.cleave_pending && attacker.cleave_attack_id != attacker.attack_id)
+            Cleave_Flush(attacker); // previous air swing never flushed
+        if (!attacker.cleave_pending)
+        {
+            attacker.cleave_hits = 0;
+            attacker.cleave_total = 0;
+            attacker.cleave_wards = 0;
+            attacker.cleave_backstabs = 0;
+            attacker.cleave_attack_id = attacker.attack_id;
+        }
+        attacker.cleave_collect = TRUE;
+    }
 
     // Determine jump attack: latched at swing start for air melee (see
     // airmelee_bonus), so the landing sweep and sweeps arriving after
@@ -2072,7 +2199,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
 
 			sound(targ, CHAN_AUTO, "backstab.wav", 1, ATTN_NORM);
 
-			if (attacker.classname == "player")
+			if (attacker.classname == "player" && !attacker.cleave_collect)
 				EventLogId(attacker, EVLOG_BACKSTAB, bs_damage);
 
 			if (targ.classname == "player")
@@ -2172,7 +2299,10 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         }
 
         if (parry)
-            continue;
+            continue; // no backstab credit for a parried blow (recheck)
+
+        if (backstab && attacker.classname == "player" && attacker.cleave_collect)
+            attacker.cleave_backstabs += 1; // folded into the one cleave line
 
         if (jump_bonus)
             targ.jumpattack_hit_finished = time + 2;
@@ -2241,6 +2371,20 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             sound(targ, CHAN_AUTO, random() < 0.5 ? "daggerhit.wav" : "daggerhit2.wav", 1, ATTN_NORM);
         else
             sound(targ, CHAN_AUTO, random() < 0.5 ? "clubhit.wav" : "clubhit2.wav", 1, ATTN_NORM);
+    }
+
+    if (collect)
+    {
+        attacker.cleave_collect = FALSE;
+        // Air swing still sweeping: keep compiling under this attack_id;
+        // PlayerPostThink flushes on landing/latch expiry.
+        if (attacker.airmelee_bonus && attacker.airmelee_until > time && !(attacker.flags & FL_ONGROUND))
+            attacker.cleave_pending = TRUE;
+        else
+        {
+            attacker.cleave_pending = TRUE;
+            Cleave_Flush(attacker);
+        }
     }
 
     return did_damage;

@@ -914,57 +914,157 @@ void() CSEv_CookingOpen =
 	Client_PlaySound(self, "menu/menu_open.wav");
 };
 
-// called from CSQC (PVP button)
-void() CSEv_User_TogglePVP_ =
+// PvP flag (Jeremy, 2027-01-01: chat /pvp to flick it on and off fast). One
+// shared path for the War Games window switch (cl_wargames.qc) and the /pvp
+// chat command (sv_chat.qc), so the rules can never drift between them.
+// .pvp: 0 = safe zone/town (zone-owned, flag unavailable), 1 = flagged,
+// 2 = PvP-capable wilds with the flag off (the 7.5-minute auto-flag clock
+// in PlayerPostThink runs only in state 2). Persisted in the .chr as PVP /
+// PVP_ENABLE_COUNT / PVP_AUTOFLAGGED (sv_saveload.qc); nameplate colour and
+// the HUD icon follow via ESF_PVP / STAT_PVP replication, nothing extra.
+#define COMBATLOG_PVP_WINDOW 30 // seconds: PvP incombat lock, also the combat-log window below
+
+// Seconds until p may flick PvP off, 0 = now. Reuses the existing locks, no
+// new timer: incombat_finished (PvP hits set it +30, monsters +15) and the
+// per-attacker last-hit stamps (RegisterAttacker, sv_combat.qc), which are
+// refreshed by every PvP hit even on paths that only stamp incombat_finished
+// when it has expired (DoDamage engage) — without them a player under
+// continuous fire could flick off 30 s after the first hit. Sparring hits
+// stamp 0, so a spar never arms this.
+float(entity p) PvP_OffLockLeft =
 {
-	if (!self.loggedin)
-		return;
-	if (self.deadflag != DEAD_NO)
-		return;
-	if (self.pvp_autoflagged)
+	float left = 0;
+	float i;
+	float hit;
+
+	if (p.incombat_finished > time)
+		left = p.incombat_finished - time;
+	for (i = 0; i < 8; i++)
 	{
-		sprint(self, PRINT_HIGH, "PVP: ^3The wilds have flagged you. It ends when you reach a town.\n");
-		Client_PlaySound(self, "menu/btn_generic.wav");
+		hit = p.attacker_time[i];
+		if (hit > 0)
+			if (hit + COMBATLOG_PVP_WINDOW - time > left)
+				left = hit + COMBATLOG_PVP_WINDOW - time;
+		hit = p.overflow_time[i];
+		if (hit > 0)
+			if (hit + COMBATLOG_PVP_WINDOW - time > left)
+				left = hit + COMBATLOG_PVP_WINDOW - time;
+	}
+	return left;
+};
+
+// want: -1 = toggle, 0 = off, 1 = on. Replies privately in p's chat box.
+void(entity p, float want) PvP_Set =
+{
+	float target;
+	float left;
+
+	if (!p.loggedin)
+		return;
+	if (WG_Active())
+	{
+		// The battle owns .pvp (sv_wargames.qc sets it by phase); flicking it
+		// here would be instant immunity mid-fight. The window switch is
+		// already unreachable in a battle, this also closes a hand-sent event.
+		Social_Notify(p, "^3PvP is set by the War Games here. /leavebattle to get out.");
+		Client_PlaySound(p, "menu/btn_generic.wav");
+		return;
+	}
+	if (p.spar_with != world)
+	{
+		Social_Notify(p, "^3Finish your spar first - PvP is untouched while sparring.");
+		Client_PlaySound(p, "menu/btn_generic.wav");
+		return;
+	}
+	if (p.deadflag != DEAD_NO)
+	{
+		Social_Notify(p, "^3PvP: you are dead.");
+		Client_PlaySound(p, "menu/btn_generic.wav");
 		return;
 	}
 
-	if (!self.pvp)
+	if (want < 0)
+		target = (p.pvp == 1) ? 0 : 1;
+	else
+		target = want;
+
+	if (target == 1 && p.pvp == 1)
 	{
-		sprint(self, PRINT_HIGH, "PVP: ^8Unavailable\n");
-		Client_PlaySound(self, "menu/btn_generic.wav");
+		if (p.pvp_autoflagged)
+			Social_Notify(p, "^1PvP is ON ^7- the wilds flagged you. It ends when you reach a town.");
+		else
+			Social_Notify(p, "^1PvP is already ON ^7- other flagged players can attack you.");
+		Client_PlaySound(p, "menu/btn_generic.wav");
+		return;
+	}
+	if (target == 0 && p.pvp != 1)
+	{
+		if (!p.pvp)
+			Social_Notify(p, "^2PvP is OFF ^7- towns and safe zones keep it that way.");
+		else
+			Social_Notify(p, "^2PvP is already OFF.");
+		Client_PlaySound(p, "menu/btn_generic.wav");
 		return;
 	}
 
-	// Disable PVP (not mid-fight: toggling off was instant immunity)
-	if (self.pvp == 1)
+	if (target == 0)
 	{
-		if (self.incombat && self.incombat_finished > time)
+		if (p.pvp_autoflagged)
 		{
-			sprint(self, PRINT_HIGH, "PVP: ^3Can't disable while in combat!\n");
-			Client_PlaySound(self, "menu/btn_generic.wav");
+			Social_Notify(p, "^3The wilds have flagged you. It ends when you reach a town.");
+			Client_PlaySound(p, "menu/btn_generic.wav");
 			return;
 		}
-		self.pvp = 2;
-		sprint(self, PRINT_HIGH, "PVP: ^2Disabled\n");
-		Client_PlaySound(self, "menu/btn_pvp.wav");
+		// Not mid-fight: toggling off was instant immunity
+		left = PvP_OffLockLeft(p);
+		if (left > 0)
+		{
+			Social_Notify(p, sprintf("^3Can't disable PvP while in combat - %g more seconds.", ceil(left)));
+			Client_PlaySound(p, "menu/btn_generic.wav");
+			return;
+		}
+		p.pvp = 2;
+		// pvpenable_count is deliberately not reset (existing design, saved):
+		// flicking on and off must not restart the wilds' auto-flag clock.
+		if (p.pvpenable_count >= 360)
+			Social_Notify(p, "^2PvP OFF. ^3The wilds will auto-flag you soon - reach a town to reset that clock.");
+		else
+			Social_Notify(p, "^2PvP OFF.");
+		Client_PlaySound(p, "menu/btn_pvp.wav");
 		return;
 	}
 
-	// switch dimension hit then run the trace
-	self.dimension_hit = player_dimension_hit + 1;
-	tracebox(self.origin, self.mins, self.maxs, self.origin, MOVE_NORMAL, self);
+	// target == 1 from here
+	if (!p.pvp)
+	{
+		// Safe zone owns the flag (CoordZone_Check / trigger_zone clear it
+		// within half a second), so refuse rather than flicker.
+		Social_Notify(p, "^8PvP unavailable here ^7- towns and safe zones keep it off. Flag up out in the wilds.");
+		Client_PlaySound(p, "menu/btn_generic.wav");
+		return;
+	}
+
+	// switch dimension hit then run the trace: never flag up inside another
+	// player, who would suddenly become solid to us (postthink recomputes
+	// dimension_hit every frame from .pvp, so this only gates the switch)
+	p.dimension_hit = player_dimension_hit + 1;
+	tracebox(p.origin, p.mins, p.maxs, p.origin, MOVE_NORMAL, p);
 
 	if (trace_startsolid)
 	{
-		sprint(self, PRINT_HIGH, "PVP: ^3Can't enable, too close to another player!\n");
-		self.dimension_hit = player_dimension_hit;
+		Social_Notify(p, "^3Can't enable PvP, too close to another player!");
+		p.dimension_hit = player_dimension_hit;
+		Client_PlaySound(p, "menu/btn_generic.wav");
 		return;
 	}
 
-	self.pvp = 1;
-	sprint(self, PRINT_HIGH, "PVP: ^1Enabled\n");
-	Client_PlaySound(self, "menu/btn_pvp.wav");
+	p.pvp = 1;
+	Social_Notify(p, "^1PvP ON ^7- other flagged players can attack you.");
+	Client_PlaySound(p, "menu/btn_pvp.wav");
 };
+
+// called from CSQC (PVP button in the War Games window)
+void() CSEv_User_TogglePVP_ = { PvP_Set(self, -1); };
 
 void() CheckImpulses =
 {
@@ -1329,7 +1429,10 @@ void() FallDamage_Update =
             if (impact > FALL_SOFT_SPEED && impact <= FALL_DAMAGE_SPEED)
 			{
 				if (time >= self.land_sound_next) // not a rattle on steps and slopes
-					sound (self, CHAN_AUTO, "land1.wav", 1, ATTN_NORM);
+					if (self.mount) // hooves and tack, not boots (horse sounds 2027-01-01)
+						sound (self, CHAN_AUTO, "horse/land0.wav", bound(0.5, impact / FALL_DAMAGE_SPEED, 1), ATTN_NORM);
+					else
+						sound (self, CHAN_AUTO, "land1.wav", 1, ATTN_NORM);
 				self.land_sound_next = time + 0.35;
 			}
             // Damage
@@ -1338,7 +1441,10 @@ void() FallDamage_Update =
                 float dmg = (impact - FALL_DAMAGE_SPEED) * FALL_SCALE;
 				dmg = ceil(dmg);
 				DoDamage(self, world, dmg, TRUE);
-                sound (self, CHAN_AUTO, "land2.wav", 1, ATTN_NORM);
+                if (self.mount)
+                    sound (self, CHAN_AUTO, "horse/land1.wav", bound(0.7, impact / 700, 1), ATTN_NORM);
+                else
+                    sound (self, CHAN_AUTO, "land2.wav", 1, ATTN_NORM);
             }
         }
         self.fall_maxspeed = 0;
@@ -2378,6 +2484,12 @@ void() PlayerPostThink_Game =
 	}
 
 	Herb_Think(); // the herbal potion at work (sv_job_herbs.qc)
+	if (self.berserk_tier > 0 && self.berserk_finished <= time) // Berserk wears off
+	{
+		self.berserk_tier = 0;
+		self.berserk_finished = 0;
+		EventLog(self, "Berserk wears off");
+	}
 
 	// Mana potion: same 0.25 s tick as the health potion above.
 	if (self.manapot_heal_remaining > 0 && time > self.manapot_finished) // mana potion - apply ongoing increase
@@ -2434,6 +2546,8 @@ void() PlayerPostThink_Game =
 	{
 		calc = max(12 - (self.skill_healthregen * 0.04375), 1.5); // balance 2026-12-22: smooth curve, no 10x cliff at cap (5/min base, 40/min at 240)
 		calc /= 1 + Jewel_Bonus(self, JEWEL_HEALTH) / 100;
+		if (self.berserk_finished > time) // Berserk: mend faster (enums.qc)
+			calc /= 1 + Berserk_HealthRegenPct(self.berserk_tier) / 100;
 		if (fighting)
 			calc /= COMBAT_HEALTH_REGEN;
 		// 1 point, or 1% of the maximum once that is more: it took a level 30 four times as long as a level 1 (2026-12-27)
@@ -2468,6 +2582,8 @@ void() PlayerPostThink_Game =
 			calc /= 1.05; // a shorter wait between ticks is 5% faster regeneration
 		calc /= 1 + Jewel_Bonus(self, JEWEL_MANA) / 100;
 		calc = max(calc, 1.0); // never zero or negative (Mana Regen hard cap 240 would make it 0)
+		if (self.berserk_finished > time) // Berserk after the clamp, or capped casters pay nothing (recheck)
+			calc /= 1 - Berserk_ManaRegenPct(self.berserk_tier) / 100;
 		if (fighting)
 			calc /= COMBAT_MANA_REGEN;
 		if (self.mana < self.max_mana)
@@ -2593,6 +2709,8 @@ void() PlayerPostThink_Game =
 		self.effects &= ~EF_ADDITIVE;
 	}
 
+	if (self.cleave_pending && self.airmelee_until <= time)
+		Cleave_Flush(self); // air cleave compile: one line for the whole swing
 	if (self.flags & FL_ONGROUND)
 	{
 		// Not while a latched air swing is still owed its landing sweep: resetting
@@ -2692,6 +2810,8 @@ void() PlayerDeath =
 	Fishing_ForceOff(self);
 	Aura_Clear(self); // auras and the Aegis end with their wearer
 	Herb_Clear(self);
+	self.berserk_tier = 0; // Berserk ends with the drinker (unlike food, which pauses)
+	self.berserk_finished = 0;
 	Vamp_Died(self); // dying with a full fever is the other way to turn (sv_vampire.qc)
 
 	// Dying pauses the food buff instead of burning its remaining time: the countdown
@@ -3236,7 +3356,8 @@ void() PutClientInServer =
 // 2026-12-15), so a dungeon combat-log death wakes on Elderfen at the last
 // overworld spot, not at the dungeon entrance. Overworld PvP death saves
 // the respawn origin as before. Returns TRUE if the character died.
-#define COMBATLOG_PVP_WINDOW 30 // seconds, matching the PvP incombat lock
+// COMBATLOG_PVP_WINDOW is defined with PvP_Set above (one value for the
+// PvP off-lock and this combat-log window, so they cannot drift).
 float combatlog_gold_lost;
 float combatlog_pvp; // TRUE when the death was the overworld PvP rule (message wording)
 float() CombatLog_ApplyDeath =
@@ -3524,6 +3645,8 @@ void() ClientDisconnect =
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
+	self.berserk_tier = 0;
+	self.berserk_finished = 0;
 	Herb_Clear(self);
 	Aura_Clear(self);
 	Vamp_Reset(self);
@@ -3802,6 +3925,8 @@ void() CSEv_LogoutToSelect =
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
 	self.cooking_cooldown_finished = 0;
+	self.berserk_tier = 0;
+	self.berserk_finished = 0;
 	Herb_Clear(self);
 	Aura_Clear(self);
 	Vamp_Reset(self);

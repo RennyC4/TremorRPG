@@ -85,6 +85,8 @@ struct questinfo
 
 	string reward_item;
 	float reward_item_count;
+
+	float repeatable; // blue name in the quest log, like the blue NPC "!" / "?"
 };
 
 float g_width, g_height; /* Globals for screen width and height */
@@ -595,6 +597,12 @@ float(float entnum) Voice_EntSpeaking;
 // ----------------------
 // Floating damage numbers (tremor_damagenumbers 1 = on, default)
 var float autocvar_tremor_damagenumbers = 1;
+// Show Framerate (tremor_show_framerate 1 = FPS row under the clock/coords rows,
+// Fps_Draw in cl_compass.qc; 0 = off, the default). Declared here, early in
+// cl_progs.src, so the System/PvP buttons below and the quest tracker
+// (cl_hud_quest.qc) can step down when the row is showing. The default must
+// match m_menu.qc's (Settings > Graphics) and default.cfg's.
+var float autocvar_tremor_show_framerate = 0;
 #define DMGNUM_MAX 32
 vector dmgnum_org[DMGNUM_MAX];
 float dmgnum_amt[DMGNUM_MAX];
@@ -964,7 +972,7 @@ void() Draw_DeathScreen =
 	// World darkens to near-black red over 1.4s, camera still visible under it
 	dark = bound(0, t / 1.4, 1);
 	dark = dark * dark * (3 - 2 * dark); // smoothstep
-	watch = 1 - Dracula_Watching(); // the last fight: they may look on (cl_dracula.qc)
+	watch = 1 - max(Dracula_Watching(), WG_KillCamWatching()); // look on: the last fight (cl_dracula.qc), your killer in the War Games (cl_wargames.qc)
 	drawfill([0, 0], [g_width, g_height], '0.05 0.005 0.01', dark * 0.78 * watch, 0);
 
 	// Blood splatter / vignette / top drips
@@ -992,8 +1000,9 @@ void() Draw_DeathScreen =
 				[i / 24, 0], [1 / 24, 1], '1 1 1', strip_a * pulse, 0);
 	}
 
-	// Gold loss, fading in after the title
-	gold_a = bound(0, (t - 2.4) / 0.9, 1);
+	// Gold loss, fading in after the title (never in the War Games: nothing is lost there,
+	// and WG_DrawKilled carries the respawn line instead of the prompt below)
+	gold_a = WG_InBattle() ? 0 : bound(0, (t - 2.4) / 0.9, 1);
 	if (gold_a > 0)
 	{
 		msg = strcat("You've lost ^3", ftos(getstatf(STAT_DEATH_GOLD)), "^7 gold!");
@@ -1004,7 +1013,7 @@ void() Draw_DeathScreen =
 	}
 
 	// Respawn prompt last, slow pulse
-	prompt_a = bound(0, (t - 3.1) / 0.9, 1);
+	prompt_a = WG_InBattle() ? 0 : bound(0, (t - 3.1) / 0.9, 1);
 	if (prompt_a > 0)
 	{
 		msg = Pad_Icons() ? "Press A to respawn" : "Press Attack to respawn";
@@ -1714,6 +1723,8 @@ void() Draw_HUDIcons =
 
 	pos_x -= UI(8);
 	pos_y += UI(162); // below the clock and coordinates rows (cl_compass.qc)
+	if (autocvar_tremor_show_framerate > 0)
+		pos_y += UI(18); // ...and below the framerate row under them, when it is showing
 
 	my_button_gfx("button_system", pos, size, "progs/gear.png", "System") ? localcmd("togglemenu\n") : 0;
 

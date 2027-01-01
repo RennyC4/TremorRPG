@@ -1,0 +1,20 @@
+Horse sounds (replaced 2027-01-01). All source recordings are real horses,
+CC0 (public domain dedication); no generated/synthesized sounds. Clips were
+trimmed, EQ'd, pitch-varied from the same source animal, loudness-matched
+below the guard/monster voice set, and converted to mono 44.1 kHz 16-bit WAV.
+They replace the synthesized set from data/dev/tools/sounds/make_horse.py
+(2026-12-29), which remains in git history.
+
+Hoofbeats, gallop and landing thuds (step0/1, gallop0/1, land0/1):
+  "Horse Galloping.wav" by Max_Headroom, CC0
+  https://freesound.org/people/Max_Headroom/sounds/175356/
+  Field recording of a thoroughbred galloping on hard dry ground.
+  Individual strikes cut for steps; strike clusters for gallop beats;
+  landing thuds are the strongest strikes pitched down and low-passed.
+
+Neighs (neigh0/1):
+  "Horses - Quarter Horse; Soft Neigh, Close Perspective"
+  by TheKingOfGeeks360, CC0
+  https://freesound.org/people/TheKingOfGeeks360/sounds/777763/
+  neigh1 is the same mare pitched down 7% and shortened, so both
+  variants are the same animal.

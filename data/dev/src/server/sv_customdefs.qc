@@ -207,6 +207,8 @@ float(entity viewer) Net_InRange =
 		return TRUE; // world = demo (MVD) recording, which should see everything
 	if (viewer == self)
 		return TRUE; // never hide a player from themselves
+	if (viewer.wg_watch == self)
+		return TRUE; // War Games: the dead watch their killer, however far they run (sv_wargames.qc)
 	float dx = self.origin_x - viewer.origin_x;
 	if (dx > net_cull_dist)
 		return FALSE;
@@ -567,12 +569,15 @@ void(entity b, entity who) WG_BotHurt;
 .float wg_carry;
 .float wg_hurt;
 .float wg_in;
+.entity wg_watch; // War Games: who killed you, networked to you past the cull while you are dead and watching them (sv_wargames.qc)
 .float wg_go; // chr/<name>.stk, with the ones below
 .float wg_gobots;
 .float wg_nobots;
 .float wg_side; // the side the queue has picked for the next battle, 0 = none
 .float wg_wins;
 .float wg_games;
+.float wg_ban_day; // forfeited a battle (left the field / quit): no queueing again until this UTC day/second, chr/<name>.stk WG_BAN_*
+.float wg_ban_sec;
 .vector wg_org;
 .float wg_yaw;
 float(entity a, entity b) Party_SameParty; // sv_social.qc: both in the same party (friendly fire / sharing)

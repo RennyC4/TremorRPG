@@ -270,24 +270,32 @@ void(float k) WM_Marks =
 			hoverat = p;
 		}
 	}
-	// the party, as far as the server shows them to us
-	entity e;
-	for (e = world; (e = find(e, classname, "player")); )
+	// the party: positions come with the party frames (CSQC_PARTY), so a
+	// member shows at any distance on this map, not just inside the 2500u
+	// entity netcull. Other-map members get no dot (their zone is in the
+	// party frame); dead members show grey.
+	if (Map_IsWorld())
 	{
-		if (e.entnum == player_localentnum)
-			continue;
-		big = FALSE;
 		for (i = 0; i < party_count; i++)
 		{
-			if (party_member_name[i] == e.netname)
-				big = TRUE;
+			if (!party_member_samemap[i])
+				continue;
+			if (Social_SameName(party_member_name[i], Social_LocalName()))
+				continue; // the pulsing arrow below is you
+			p = WM_Screen(party_member_x[i], party_member_y[i]);
+			if (!WM_Inside(p, 4 * k))
+				continue;
+			drawfill(p - [2.5, 2.5] * k, [5, 5] * k, '0 0 0', 0.8, 0);
+			if (party_member_hp[i] <= 0)
+				drawfill(p - [1.7, 1.7] * k, [3.4, 3.4] * k, '0.55 0.55 0.55', 1, 0);
+			else
+				drawfill(p - [1.7, 1.7] * k, [3.4, 3.4] * k, '0.35 0.75 1', 1, 0);
+			// clamp the label onto the paper at the map edge (recheck)
+			vector lp = p + [0, 3 * k];
+			float lw = stringwidth(party_member_name[i], TRUE, [8 * k, 8 * k]) * 0.5;
+			lp_x = bound(wm_pos_x + lw + 2, lp_x, wm_pos_x + wm_size_x - lw - 2);
+			WM_Label(lp, party_member_name[i], 8 * k, '0.10 0.25 0.55', 1);
 		}
-		p = e.origin;
-		p = WM_Screen(p_x, p_y);
-		if (!big || !WM_Inside(p, 4 * k))
-			continue;
-		drawfill(p - [2.5, 2.5] * k, [5, 5] * k, '0 0 0', 0.8, 0);
-		drawfill(p - [1.7, 1.7] * k, [3.4, 3.4] * k, '0.35 0.75 1', 1, 0);
 	}
 	if (Map_IsWorld())
 	{

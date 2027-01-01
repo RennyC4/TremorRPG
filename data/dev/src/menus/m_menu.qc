@@ -326,6 +326,19 @@ void() settings_damagenumbers =
 		localcmd ("seta tremor_damagenumbers 1\n");
 };
 
+// Show Framerate: tremor_show_framerate 1 = FPS row under the clock/coords rows
+// (client/cl_compass.qc, Fps_Draw), 0 = off (default: no FPS counter existed
+// before, so nobody's screen changes unasked). The default here must match
+// cl_hud.qc's and default.cfg's. Saved with seta, so the choice persists.
+var float autocvar_tremor_show_framerate = 0;
+void() settings_showframerate =
+{
+	if (autocvar_tremor_show_framerate > 0)
+		localcmd ("seta tremor_show_framerate 0\n");
+	else
+		localcmd ("seta tremor_show_framerate 1\n");
+};
+
 string autocvar_tremor_minimap;
 
 // Voice Chat: tremor_voicechat 1 on (default) / 0 entirely off (hear no one, no one
@@ -899,8 +912,8 @@ void() settings_autoreconnect =
 #define SET_X 14      // names
 #define SET_CX 142    // controls ...
 #define SET_CW 204    // ... and how wide they are
-#define SET_ROW 19
-#define SET_HEAD 17
+#define SET_ROW 17    // was 19: tightened 2027-01-01 so Graphics fits its Show Framerate row in 352
+#define SET_HEAD 14   // was 17, same tightening
 string settings_tabname[SET_TABS] = {"Graphics", "Sound", "Controls", "Controller", "Game"};
 float settings_tab;
 float settings_y;     // where the next row goes
@@ -910,11 +923,11 @@ float(string id, vector pos, float width, string label, float on) settings_check
 
 void(string name) settings_heading =
 {
-	settings_y += 5;
+	settings_y += 2;
 	sui_text([SET_X - 4, settings_y], MENU_TEXT_SMALL, name, '1.00 0.78 0.18', 1, 0);
 	float w = stringwidth(name, TRUE, MENU_TEXT_SMALL);
 	sui_fill([SET_X + w + 2, settings_y + 4], [360 - SET_X * 2 - w - 2, 1], MENU_HIGHLIGHT, 0.35, 0);
-	settings_y += SET_HEAD - 5;
+	settings_y += SET_HEAD - 2;
 };
 
 void(string text) settings_note = // small print under a row
@@ -990,6 +1003,9 @@ void() settings_page_graphics =
 	else if (hit == 1)
 		localcmd("vid_fullscreen 0; vid_width 1024; vid_height 768; vid_restart\n");
 	settings_slide("cl_maxfps", "Framerate Limit", [30, 165, 135], "%.0f fps", 1);
+	hit = settings_choice("stg_fps", "Show Framerate", "Off|On", (autocvar_tremor_show_framerate > 0) ? 1 : 0);
+	if (hit >= 0)
+		settings_showframerate();
 	settings_slide("r_renderscale", "Render Scale", [0.25, 1, 15], "%.0f%%", 100); // not above 1: that breaks the god rays (default.cfg)
 
 	settings_heading("Quality");

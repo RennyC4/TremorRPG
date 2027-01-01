@@ -1247,6 +1247,7 @@ void(vector scrsz) DayNight_DrawOverlay;
 void(vector scrsz) Weather_DrawOverlay;
 void(vector scrsz) Storm_DrawOverlay;
 void() Clock_Draw;
+void() Fps_Draw; // framerate row under the clock/coords rows (cl_compass.qc)
 
 // Day / night now runs every frame from CSQC_UpdateView (DayNight_Update, cl_daynight.qc): the light, fog and
 // sky change smoothly with the server's clock and keep changing while a menu is open. This only draws the
@@ -1419,6 +1420,7 @@ void() Player_Screen =
 			Compass_Draw();
 			Coords_Draw();
 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
+			Fps_Draw(); // framerate, under the coordinates (only when tremor_show_framerate is on)
 		}
 
 		if (player_menu == MENU_CHARACTER)
@@ -1575,6 +1577,7 @@ void() Player_Screen =
 			Compass_Draw();
 			Coords_Draw();
 			Clock_Draw(); // in-game time, under the coordinates (cl_compass.qc)
+			Fps_Draw(); // framerate, under the coordinates (only when tremor_show_framerate is on)
 			Draw_HUDIcons(); // draw hud icons last!
 			WorldMap_CompassButton(); // the compass opens the world map (cl_worldmap.qc)
 			Voice_DrawHUDMic(); // mic icon while transmitting (cl_voice.qc), end of the icon row

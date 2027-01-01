@@ -1752,6 +1752,8 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 	self.food_buff_finished = 0;
 	self.food_buff_paused = 0;
 	self.food_buff_client_synced = FALSE;
+	self.berserk_tier = 0;
+	self.berserk_finished = 0;
 
 	self.inv_count = 0;
 	for (i = 0; i < MAX_INVENTORY; i++)
@@ -2439,6 +2441,9 @@ void(entity targ, float type) CSEv_Player_SaveChar =
 	SaveFloat(f, "HERBTYPE", targ.herb_finished > time ? targ.herb_type : 0);
 	SaveFloat(f, "HERBREMAIN", max(0, targ.herb_finished - time));
 	SaveFloat(f, "HERBWAIT", max(0, targ.herb_wait - time));
+	// Berserk (alcohol): remaining seconds like food/herbs; death already cleared it.
+	SaveFloat(f, "BERSERKTIER", targ.berserk_finished > time ? targ.berserk_tier : 0);
+	SaveFloat(f, "BERSERKREMAIN", max(0, targ.berserk_finished - time));
 
 	// Auras (sv_auras.qc): remaining seconds as well, and who cast them
 	float aura_i;
@@ -3712,6 +3717,16 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 		self.herb_tick = time + 1;
 	}
 	self.herb_wait = time + Save_Clamp(ReadSaveFloat("HERBWAIT", 0), 0, HERB_WAIT);
+
+	self.berserk_tier = 0;
+	self.berserk_finished = 0;
+	float berserk_saved = floor(Save_Clamp(ReadSaveFloat("BERSERKTIER", 0), 0, BERSERK_TIERS));
+	float berserk_left = Save_Clamp(ReadSaveFloat("BERSERKREMAIN", 0), 0, Berserk_Duration(berserk_saved));
+	if (berserk_saved > 0 && berserk_left > 0)
+	{
+		self.berserk_tier = berserk_saved;
+		self.berserk_finished = time + berserk_left;
+	}
 
 	Aura_Clear(self);
 	float aura_load;
