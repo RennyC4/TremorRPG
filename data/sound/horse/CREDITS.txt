@@ -5,12 +5,18 @@ below the guard/monster voice set, and converted to mono 44.1 kHz 16-bit WAV.
 They replace the synthesized set from data/dev/tools/sounds/make_horse.py
 (2026-12-29), which remains in git history.
 
-Hoofbeats, gallop and landing thuds (step0/1, gallop0/1, land0/1):
+Hoofbeat steps and landing thuds (step0/1, land0/1):
   "Horse Galloping.wav" by Max_Headroom, CC0
   https://freesound.org/people/Max_Headroom/sounds/175356/
   Field recording of a thoroughbred galloping on hard dry ground.
-  Individual strikes cut for steps; strike clusters for gallop beats;
-  landing thuds are the strongest strikes pitched down and low-passed.
+  Individual strikes cut for steps; landing thuds are the strongest
+  strikes pitched down and low-passed.
+
+Gallop (gallop0/1):
+  "Horse Galloping.mp3" by mrrap4food, CC0
+  https://freesound.org/people/mrrap4food/sounds/619067/
+  Dirt-track gallop, cut to one 0.354 s stride cycle per clip so
+  full-speed retriggering does not overlap the previous stride.
 
 Neighs (neigh0/1):
   "Horses - Quarter Horse; Soft Neigh, Close Perspective"

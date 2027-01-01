@@ -159,7 +159,7 @@ void(string item) Mount_UseItem = // self = player, has the item
 	self.mount_roof = 0;
 	if (self.menu != MENU_OFF)
 		CSEv_ShutDownMenus(); // out of the inventory, into the saddle
-	sound(self, CHAN_AUTO, (random() < 0.5) ? "horse/neigh0.wav" : "horse/neigh1.wav", 0.7, ATTN_NORM);
+	sound(self, CHAN_AUTO, (random() < 0.5) ? "horse/neigh0.wav" : "horse/neigh1.wav", 0.95, ATTN_NORM); // summon neigh up (clips also +4dB/brighter)
 };
 
 void() Mount_Think =
@@ -175,7 +175,7 @@ void() Mount_Think =
 	{
 		Mount_Off(self);
 		EventLog(self, "^1You are thrown from the saddle!");
-		sound(self, CHAN_AUTO, "horse/neigh1.wav", 0.8, ATTN_NORM);
+		sound(self, CHAN_AUTO, "horse/neigh1.wav", 0.5, ATTN_NORM); // thrown: vol down to offset hotter clip, absolute level unchanged (approved)
 		return;
 	}
 	self.mount_health = self.health;
