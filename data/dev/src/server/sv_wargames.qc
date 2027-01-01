@@ -64,6 +64,7 @@ float wg_flag_time[3];
 
 void(entity p) WG_FlagDrop;
 void(entity p, float flag_home) WG_Forfeit; // out of the battle, no reward, no queueing again until it would have ended
+float(entity p) WG_Outside; // past the bounds (or above the ceiling): defined with the forfeit below, called from CSEv_WG_ff
 void() WG_BotsFill;
 void(entity bot) WG_BotStart;
 void() WG_NavInit;
@@ -968,12 +969,12 @@ void(entity p, float left) WG_SendOut =
 // until this battle would have ended, so they cannot rejoin it and earn after all.
 void(entity p, float flag_home) WG_Forfeit =
 {
-	float left;
+	float left, t;
 	if (p.wg_carry)
 	{
 		if (flag_home)
 		{
-			float t = p.wg_carry;
+			t = p.wg_carry;
 			p.wg_carry = 0;
 			WG_FlagHome(t);
 			WG_Tell(strcat("The ", WG_TeamColor(t), WG_TeamName(t), "^7 flag is back at its place."));
@@ -1000,7 +1001,8 @@ void(entity p, float flag_home) WG_Forfeit =
 // Every frame of a living fighter (WG_PlayerFrame): outside the field the clock runs
 void(entity p) WG_OutsideFrame =
 {
-	float left;
+	float left, t;
+	vector d;
 
 	if (wg_phase != WGP_FIGHT || p.wg_isbot)
 	{
@@ -1013,7 +1015,7 @@ void(entity p) WG_OutsideFrame =
 		{
 			if (p.wg_carry)
 			{
-				float t = p.wg_carry;
+				t = p.wg_carry;
 				p.wg_carry = 0;
 				WG_FlagHome(t);
 			}
@@ -1037,7 +1039,7 @@ void(entity p) WG_OutsideFrame =
 	}
 	if (p.wg_carry) // the flag does not leave the field, even for the grace seconds
 	{
-		float t = p.wg_carry;
+		t = p.wg_carry;
 		p.wg_carry = 0;
 		WG_FlagHome(t);
 		WG_Tell(strcat(WG_Name(p), " leaves the field: the ", WG_TeamColor(t), WG_TeamName(t), "^7 flag goes home."));
@@ -1045,7 +1047,8 @@ void(entity p) WG_OutsideFrame =
 	// Far = 700u past the line in absolute units, any direction: the old
 	// 1.4x ellipse ratio was 1513u past on x but ~229u on y, so a knockback
 	// off the short-axis ends forfeited instantly (recheck 2027-01-01).
-	if ((WG_OutsideDist(p) - 1) * (vlen([p.origin_x - WG_Table[wg_mode].middle_x, p.origin_y - WG_Table[wg_mode].middle_y, 0]) / max(WG_OutsideDist(p), 0.001)) > WG_OUT_FAR)
+	d = p.origin - WG_Table[wg_mode].middle;
+	if ((WG_OutsideDist(p) - 1) * (vlen([d_x, d_y, 0]) / max(WG_OutsideDist(p), 0.001)) > WG_OUT_FAR)
 	{
 		EventLog(p, "^1You have left the arena. You forfeit the battle: no Reaper Marks.\n");
 		WG_Tell(strcat(WG_Name(p), " has left the arena and forfeits the battle."));
