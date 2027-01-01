@@ -158,6 +158,16 @@ string(entity e) Whip_Model; // cl_whip.qc
 float(entity e, float fresh) Whip_Clip;
 void() Whip_Precache;
 
+// Ascendant gear wears recoloured Reaper/Bloodforged models until Claude replaces
+// the set (Jeremy, 2027-01-01): model paths stay swappable in the tier functions
+// below, the crimson colormod is what tells it apart in the meantime.
+vector(string itemname) Gear_Tint =
+{
+	if (substring(itemname, 0, 10) == "Ascendant ")
+		return '1.35 0.45 0.5';
+	return '1 1 1';
+};
+
 // Tier swords, daggers, shields, bows: <kind>_<tier>.glb (dev/tools/tiers/make_weapons.py), else the base model
 string(string itemname, string kind, string basemodel) Gear_HandModel =
 {
@@ -187,6 +197,8 @@ string(string itemname, string kind, string basemodel) Gear_HandModel =
 	if (substring(itemname, 0, 11) == "Nightsteel ") // the Duskmarch, level 80 and 95, and its single pieces (dev/tools/tiers/make_dusk_gear.py)
 		tier = "_nightsteel";
 	if (substring(itemname, 0, 12) == "Bloodforged ")
+		tier = "_bloodforged";
+	if (substring(itemname, 0, 10) == "Ascendant ") // recoloured Bloodforged for now
 		tier = "_bloodforged";
 	if (itemname == "Emberlash Whip")
 		tier = "_emberlash";
@@ -233,6 +245,8 @@ string(string itemname, string piece, string sfx) Gear_TierModel =
 		tier = "_pitborn";
 	if (substring(itemname, 0, 7) == "Reaper ")
 		tier = "_reaper";
+	if (substring(itemname, 0, 10) == "Ascendant ") // recoloured Reaper for now
+		tier = "_reaper";
 	if (tier == "")
 		tier = "0";
 	return strcat("models/", piece, tier, sfx, ".glb");
@@ -243,7 +257,7 @@ string(string armorname, float bodymodel) Armor_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Titan Armor" || armorname == "Aether Armor" || armorname == "Nightsteel Armor" || armorname == "Bloodforged Armor" || armorname == "Pitborn Armor" || armorname == "Reaper Armor")
+	if (armorname == "Padded Armor" || armorname == "Iron Armor" || armorname == "Steel Armor" || armorname == "Mithril Armor" || armorname == "Sunstone Armor" || armorname == "Titan Armor" || armorname == "Aether Armor" || armorname == "Nightsteel Armor" || armorname == "Bloodforged Armor" || armorname == "Pitborn Armor" || armorname == "Reaper Armor" || armorname == "Ascendant Armor")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(armorname, "armor", "");
@@ -259,7 +273,7 @@ string(string greavesname, float bodymodel) Greaves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Titan Greaves" || greavesname == "Aether Greaves" || greavesname == "Nightsteel Greaves" || greavesname == "Bloodforged Greaves" || greavesname == "Pitborn Greaves" || greavesname == "Reaper Greaves")
+	if (greavesname == "Padded Greaves" || greavesname == "Iron Greaves" || greavesname == "Steel Greaves" || greavesname == "Mithril Greaves" || greavesname == "Sunstone Greaves" || greavesname == "Titan Greaves" || greavesname == "Aether Greaves" || greavesname == "Nightsteel Greaves" || greavesname == "Bloodforged Greaves" || greavesname == "Pitborn Greaves" || greavesname == "Reaper Greaves" || greavesname == "Ascendant Greaves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(greavesname, "greaves", "");
@@ -275,7 +289,7 @@ string(string bootsname, float bodymodel) Boots_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Titan Boots" || bootsname == "Aether Boots" || bootsname == "Nightsteel Boots" || bootsname == "Bloodforged Boots" || bootsname == "Pitborn Boots" || bootsname == "Reaper Boots")
+	if (bootsname == "Padded Boots" || bootsname == "Iron Boots" || bootsname == "Steel Boots" || bootsname == "Mithril Boots" || bootsname == "Sunstone Boots" || bootsname == "Titan Boots" || bootsname == "Aether Boots" || bootsname == "Nightsteel Boots" || bootsname == "Bloodforged Boots" || bootsname == "Pitborn Boots" || bootsname == "Reaper Boots" || bootsname == "Ascendant Boots")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(bootsname, "boots", "");
@@ -291,7 +305,7 @@ string(string shouldersname, float bodymodel) Shoulders_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Titan Shoulders" || shouldersname == "Aether Shoulders" || shouldersname == "Nightsteel Shoulders" || shouldersname == "Bloodforged Shoulders" || shouldersname == "Pitborn Shoulders" || shouldersname == "Reaper Shoulders")
+	if (shouldersname == "Padded Shoulders" || shouldersname == "Iron Shoulders" || shouldersname == "Steel Shoulders" || shouldersname == "Mithril Shoulders" || shouldersname == "Sunstone Shoulders" || shouldersname == "Titan Shoulders" || shouldersname == "Aether Shoulders" || shouldersname == "Nightsteel Shoulders" || shouldersname == "Bloodforged Shoulders" || shouldersname == "Pitborn Shoulders" || shouldersname == "Reaper Shoulders" || shouldersname == "Ascendant Shoulders")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(shouldersname, "shoulders", "");
@@ -307,7 +321,7 @@ string(string glovesname, float bodymodel) Gloves_SkinnedModel =
 {
 	string body = modelnameforindex(bodymodel);
 
-	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Titan Gloves" || glovesname == "Aether Gloves" || glovesname == "Nightsteel Gloves" || glovesname == "Bloodforged Gloves" || glovesname == "Pitborn Gloves" || glovesname == "Reaper Gloves" || glovesname == "Stitched Gloves")
+	if (glovesname == "Padded Gloves" || glovesname == "Iron Gloves" || glovesname == "Steel Gloves" || glovesname == "Mithril Gloves" || glovesname == "Sunstone Gloves" || glovesname == "Titan Gloves" || glovesname == "Aether Gloves" || glovesname == "Nightsteel Gloves" || glovesname == "Bloodforged Gloves" || glovesname == "Pitborn Gloves" || glovesname == "Reaper Gloves" || glovesname == "Stitched Gloves" || glovesname == "Ascendant Gloves")
 	{
 		if (body == "models/player_m.glb")
 			return Gear_TierModel(glovesname, "gloves", "");
@@ -350,18 +364,21 @@ string(string capename) Cape_Model =
 		return "models/cape_count.glb";
 	if (capename == "Cinderwing Cape")
 		return "models/cape_cinderwing.glb";
+	if (capename == "Ascendant Cape") // recoloured Count cape for now
+		return "models/cape_count.glb";
 	return "";
 };
 
 // Pose an armor entity with its wearer's skeleton. FALSE if it can't be drawn this frame.
 // The skeleton object belongs to the wearer: never skel_delete it through the armor entity.
-float(entity armor, entity wearer, string mdl) Armor_Pose =
+float(entity armor, entity wearer, string mdl, optional string itemname) Armor_Pose =
 {
 	if (mdl == "" || !wearer.skeletonindex)
 		return FALSE;
 
 	if (armor.model != mdl)
 		setmodel(armor, mdl);
+	armor.colormod = Gear_Tint(itemname);
 	armor.skeletonindex = wearer.skeletonindex;
 	armor.origin = wearer.origin;
 	armor.angles = wearer.angles;

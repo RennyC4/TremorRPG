@@ -245,6 +245,11 @@ void(float damage, vector ang) Cast_Thorn =
 			// armor: total armor / 3 (balance 2026-12-22; chest-only made spells near-true-damage vs geared players)
 			if (WG_Both(self, trace_ent))
 				damage = WG_Armor(trace_ent, damage * WG_Scale(self, trace_ent) * 1.6);
+			else if (PvP_BothPlayers(self, trace_ent))
+			{
+				damage = PvP_ArmorShare(trace_ent, damage);
+				damage -= Skill_DamageBonus(trace_ent.skill_spellresist + Jewel_Bonus(trace_ent, JEWEL_RESIST));
+			}
 			else
 			{
 			float spellarmor = (trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue) / 3;
@@ -257,7 +262,7 @@ void(float damage, vector ang) Cast_Thorn =
 			}
 			// blocking calculations
 			if (check_block(self, trace_ent) && trace_ent.blocking)
-				damage = WG_Both(self, trace_ent) ? damage * 0.6 : damage - (trace_ent.blockvalue / 3);
+				damage = WG_Both(self, trace_ent) ? damage * 0.6 : damage - (PvP_BlockValue(trace_ent, self) / 3);
 
 			// blood logic + effects
 			vector mid = trace_ent.giant ? trace_endpos - [0, 0, (trace_ent.mins_z + trace_ent.maxs_z) * 0.5] : trace_ent.origin;
@@ -428,14 +433,19 @@ void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
 		DoDamage(targ, attacker, ceil(damage), FALSE);
 		return;
 	}
-	float spellarmor = (targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue) / 3;
-	if (spellarmor > damage)
-		damage = 1;
+	if (PvP_BothPlayers(attacker, targ))
+		damage = PvP_ArmorShare(targ, damage);
 	else
-		damage = damage - spellarmor;
+	{
+		float spellarmor = (targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue) / 3;
+		if (spellarmor > damage)
+			damage = 1;
+		else
+			damage = damage - spellarmor;
+	}
 	damage -= Skill_DamageBonus(targ.skill_spellresist + Jewel_Bonus(targ, JEWEL_RESIST));
 	if (check_block(attacker, targ) && targ.blocking)
-		damage = damage - (targ.blockvalue / 3);
+		damage = damage - (PvP_BlockValue(targ, attacker) / 3);
 
 	// Fire vulnerability (zombies fire_vuln 2): double what gets through.
 	damage = damage * Fire_Mul(targ); // and undead by day (sv_customdefs.qc)

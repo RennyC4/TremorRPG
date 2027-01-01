@@ -24,8 +24,27 @@ string(string name) Icon_Key =
 	return strtolower(string_remove_spaces(name));
 };
 
+// Ascendant icons are the Reaper/Bloodforged pictures recoloured at draw time
+// (Icon_Tint) until Claude replaces the set; no new PNGs to precache.
+vector(string key) Icon_Tint =
+{
+	if (substring(key, 0, 9) == "ascendant")
+		return '1.35 0.5 0.55';
+	return '1 1 1';
+};
+
 string(string key) Icon_ItemPic =
 {
+	if (substring(key, 0, 9) == "ascendant")
+	{
+		string piece = substring(key, 9, -1);
+		if (piece == "cape")
+			key = "capeofthecount";
+		else if (piece == "dagger" || piece == "sword" || piece == "bow" || piece == "whip" || piece == "maul" || piece == "shield")
+			key = strcat("bloodforged", piece);
+		else
+			key = strcat("reaper", piece);
+	}
 	// Name-derived keys for the pike/bass dishes are longer than their picture files
 	if (key == "mirepikestew")
 		key = "pikestew";
@@ -85,5 +104,5 @@ void(vector pos, vector size, string name, float is_spell) Icon_Draw =
 	if (is_spell)
 		drawpic(pos, Icon_SpellPic(key), size, '1 1 1', 1, 0);
 	else
-		drawpic(pos, Icon_ItemPic(key), size, '1 1 1', 1, 0);
+		drawpic(pos, Icon_ItemPic(key), size, Icon_Tint(key), 1, 0);
 };

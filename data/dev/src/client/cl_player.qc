@@ -347,11 +347,11 @@ void() Skeleton_ObjectDraw =
 				// Swords
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
-				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Titan Sword" || self.main_hand == "Aether Sword" || self.main_hand == "Nightsteel Sword" || self.main_hand == "Bloodforged Sword" || self.main_hand == "Minute Hand" || self.main_hand == "Cinderfang Sword")
+				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Titan Sword" || self.main_hand == "Aether Sword" || self.main_hand == "Nightsteel Sword" || self.main_hand == "Bloodforged Sword" || self.main_hand == "Minute Hand" || self.main_hand == "Cinderfang Sword" || self.main_hand == "Ascendant Sword")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "sword", "models/sword1.glb"));
 
 				// Daggers
-				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Titan Dagger" || self.main_hand == "Aether Dagger" || self.main_hand == "Nightsteel Dagger" || self.main_hand == "Bloodforged Dagger" || self.main_hand == "Mircalla Dagger")
+				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Titan Dagger" || self.main_hand == "Aether Dagger" || self.main_hand == "Nightsteel Dagger" || self.main_hand == "Bloodforged Dagger" || self.main_hand == "Mircalla Dagger" || self.main_hand == "Ascendant Dagger")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "dagger", "models/dagger0.glb"));
 
 				// Whips: coiled in the hand, only the handle while it swings (cl_whip.qc draws the lash)
@@ -360,6 +360,7 @@ void() Skeleton_ObjectDraw =
 
 				if (Is_Maul(self.main_hand))
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "maul", "models/maul0.glb"));
+				self.weapon_vfx.colormod = Gear_Tint(self.main_hand);
 
 				// Clubs
 				if (self.main_hand == "Wood Club")
@@ -493,12 +494,13 @@ void() Skeleton_ObjectDraw =
 				// Shields
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
-				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Titan Shield" || self.off_hand == "Aether Shield" || self.off_hand == "Nightsteel Shield" || self.off_hand == "Bloodforged Shield" || self.off_hand == "Stakewall Shield")
+				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Titan Shield" || self.off_hand == "Aether Shield" || self.off_hand == "Nightsteel Shield" || self.off_hand == "Bloodforged Shield" || self.off_hand == "Stakewall Shield" || self.off_hand == "Ascendant Shield")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "shield", "models/shield1.glb"));
 
 				// Bows
-				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Titan Bow" || self.off_hand == "Aether Bow" || self.off_hand == "Nightsteel Bow" || self.off_hand == "Bloodforged Bow" || self.off_hand == "Starfall Bow")
+				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Titan Bow" || self.off_hand == "Aether Bow" || self.off_hand == "Nightsteel Bow" || self.off_hand == "Bloodforged Bow" || self.off_hand == "Starfall Bow" || self.off_hand == "Ascendant Bow")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "bow", "models/bow0.glb"));
+				self.offhand_vfx.colormod = Gear_Tint(self.off_hand);
 			}
 			else
 				setmodel(self.offhand_vfx, __NULL__);
@@ -551,7 +553,7 @@ void() Skeleton_ObjectDraw =
 		}
 
 		// Skinned to our skeleton (see Armor_Pose): same origin and angles as the body, posed by its bones
-		if (!Armor_Pose(self.armor_vfx, self, Armor_SkinnedModel(self.armorname, self.modelindex)))
+		if (!Armor_Pose(self.armor_vfx, self, Armor_SkinnedModel(self.armorname, self.modelindex), self.armorname))
 			self.armor_vfx.drawmask = 0; // no armor model for this body, or no skeleton yet
 		else if (self.entnum == player_localentnum) // prevent player model intrusion
 		{
@@ -610,7 +612,7 @@ void() Skeleton_ObjectDraw =
 			self.greaves_vfx.drawmask = MASK_ENGINE;
 		}
 
-		if (!Armor_Pose(self.greaves_vfx, self, Greaves_SkinnedModel(self.greavesname, self.modelindex)))
+		if (!Armor_Pose(self.greaves_vfx, self, Greaves_SkinnedModel(self.greavesname, self.modelindex), self.greavesname))
 			self.greaves_vfx.drawmask = 0; // no greaves model for this body, or no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
 		{
@@ -663,7 +665,7 @@ void() Skeleton_ObjectDraw =
 			self.boots_vfx.drawmask = MASK_ENGINE;
 		}
 
-		if (!Armor_Pose(self.boots_vfx, self, Boots_SkinnedModel(self.bootsname, self.modelindex)))
+		if (!Armor_Pose(self.boots_vfx, self, Boots_SkinnedModel(self.bootsname, self.modelindex), self.bootsname))
 			self.boots_vfx.drawmask = 0; // no boots model for this body, or no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
 		{
@@ -716,7 +718,7 @@ void() Skeleton_ObjectDraw =
 			self.shoulders_vfx.drawmask = MASK_ENGINE;
 		}
 
-		if (!Armor_Pose(self.shoulders_vfx, self, Shoulders_SkinnedModel(self.shouldersname, self.modelindex)))
+		if (!Armor_Pose(self.shoulders_vfx, self, Shoulders_SkinnedModel(self.shouldersname, self.modelindex), self.shouldersname))
 			self.shoulders_vfx.drawmask = 0; // no shoulders model for this body, or no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
 		{
@@ -769,7 +771,7 @@ void() Skeleton_ObjectDraw =
 			self.gloves_vfx.drawmask = MASK_ENGINE;
 		}
 
-		if (!Armor_Pose(self.gloves_vfx, self, Gloves_SkinnedModel(self.glovesname, self.modelindex)))
+		if (!Armor_Pose(self.gloves_vfx, self, Gloves_SkinnedModel(self.glovesname, self.modelindex), self.glovesname))
 			self.gloves_vfx.drawmask = 0; // no gloves model for this body, or no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
 		{
@@ -944,6 +946,7 @@ void() Skeleton_ObjectDraw =
 			if (Helmet_ModelPath(self.helmetname) != "")
 			{
 				setmodel(self.helmet_vfx, Helmet_GearModel(self.helmetname, gender == "Female"));
+				self.helmet_vfx.colormod = Gear_Tint(self.helmetname);
 				self.helmet_vfx.scale = 1;
 				if (gender == "Female")
 				{
@@ -1037,6 +1040,7 @@ void() Skeleton_ObjectDraw =
 		if (self.cape_vfx.model != cape_mdl)
 			setmodel(self.cape_vfx, cape_mdl);
 
+		self.cape_vfx.colormod = Gear_Tint(self.capename);
 		Cloth_CapeUpdate(self.cape_vfx, self, CLOTH_F_WIND);
 
 		if (self.entnum == player_localentnum)

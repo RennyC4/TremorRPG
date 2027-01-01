@@ -1,0 +1,10 @@
+price=10
+name=Ascendant Gloves
+armor=9
+required_level=85
+description=^2Ascendant Gloves^7
+description=Fingers that have closed on a hundred throats.
+description=^5Armor Power:^7 9
+description=^5Resolve:^7 3% less damage from players
+description=
+description=^6Required Level:^7 85

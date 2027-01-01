@@ -49,6 +49,7 @@ float itemcache_block[ITEMCACHE_MAX];
 float itemcache_proj_min[ITEMCACHE_MAX];
 float itemcache_proj_max[ITEMCACHE_MAX];
 float itemcache_required_level[ITEMCACHE_MAX];
+float itemcache_player_damage[ITEMCACHE_MAX]; // player_damage= percent more damage against players (Ascendant weapons)
 float itemcache_found[ITEMCACHE_MAX]; // 1 = file exists, 0 = no such file (negative cache)
 float itemcache_count;
 
@@ -100,6 +101,7 @@ float(string itemname) ItemCache_Index =
 	itemcache_proj_min[idx] = 0;
 	itemcache_proj_max[idx] = 0;
 	itemcache_required_level[idx] = 1;
+	itemcache_player_damage[idx] = 0;
 	itemcache_found[idx] = 0;
 
 	if (v < 0)
@@ -149,6 +151,13 @@ float(string itemname) ItemCache_Index =
 			itemcache_proj_max[idx] = stof(val);
 		else if (k == "required_level")
 			itemcache_required_level[idx] = stof(val);
+		else if (k == "player_damage")
+		{
+			float pd = stof(val);
+			if (!(pd >= 0) || pd > 100) // NaN/inf/absurd in a data file must not mint damage
+				pd = 0;
+			itemcache_player_damage[idx] = pd;
+		}
 	}
 	fclose(v);
 

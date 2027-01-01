@@ -1,0 +1,9 @@
+price=10
+name=Ascendant Cape
+armor=20
+required_level=85
+description=^2Ascendant Cape^7
+description=Black outside, red inside, still in any wind. Almost the Count's.
+description=^5Armor Power:^7 20
+description=
+description=^6Required Level:^7 85

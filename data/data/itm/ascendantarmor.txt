@@ -1,0 +1,10 @@
+price=10
+name=Ascendant Armor
+armor=35
+required_level=85
+description=^2Ascendant Armor^7
+description=Cold inside, however long you wear it. Colder now.
+description=^5Armor Power:^7 35
+description=^5Resolve:^7 3% less damage from players
+description=
+description=^6Required Level:^7 85

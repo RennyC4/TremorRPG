@@ -1,0 +1,10 @@
+price=10
+name=Ascendant Greaves
+armor=27
+required_level=85
+description=^2Ascendant Greaves^7
+description=They do not kneel.
+description=^5Armor Power:^7 27
+description=^5Resolve:^7 3% less damage from players
+description=
+description=^6Required Level:^7 85

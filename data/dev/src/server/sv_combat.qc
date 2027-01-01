@@ -290,6 +290,8 @@ void() DoAttack_ShieldBash =
 			float basharmor = trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue;
 			if (WG_Both(self, trace_ent))
 				bashdmg = WG_Armor(trace_ent, bashdmg * WG_Scale(self, trace_ent) * 0.6);
+			else if (PvP_BothPlayers(self, trace_ent))
+				bashdmg = PvP_ArmorShare(trace_ent, bashdmg * 0.6); // same 0.6 the War Games path uses
 			else
 				bashdmg -= basharmor / 2;
 			if (bashdmg < 1)
@@ -847,7 +849,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         {
             if (targ.stamina >= stamcalc_block)
             {
-                damage -= targ.blockvalue;
+                damage -= PvP_BlockValue(targ, self);
                 targ.stamina -= stamcalc_block;
 
                 vector dir = normalize(targ.origin - self.origin);
@@ -862,7 +864,7 @@ void(vector ang) CSEv_DoAttack_Melee_v =
             }
             else if (targ.stagger_finished < time)
             {
-                damage -= ceil(targ.blockvalue / 2);
+                damage -= ceil(PvP_BlockValue(targ, self) / 2);
                 targ.stamina = 0;
                 targ.blocking = FALSE;
                 if (Combat_TryStagger(targ, 3.5))
@@ -928,7 +930,9 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 
 	float whip_least = Whip_Least(damage);
 	if (WG_Both(self, targ)) // War Games: armor takes a share (sv_wargames.qc)
-		damage = WG_Armor(targ, damage + bs_damage * WG_Scale(self, targ));
+		damage = WG_Armor(targ, (damage + bs_damage * WG_Scale(self, targ)) * PvP_WeaponMul(self));
+	else if (PvP_BothPlayers(self, targ)) // open world / sparring: same share, no normalization; backstab inside the share, block already off the raw blow
+		damage = PvP_ArmorShare(targ, (damage + bs_damage) * PvP_WeaponMul(self));
 	else
 	{
     damage -= targ.armorvalue;
@@ -1190,7 +1194,7 @@ void() arrow_touch =
 			{
 				if (other.stamina >= stamcalc_block)
 				{
-					damage -= other.blockvalue;
+					damage -= PvP_BlockValue(other, self.owner);
 					other.stamina -= stamcalc_block;
 
 					vector dir = normalize(other.origin - self.origin);
@@ -1211,7 +1215,7 @@ void() arrow_touch =
 						if (other.classname == "player")
 							EventLogId(other, EVLOG_STAGGERED, 0);
 
-						damage -= ceil(other.blockvalue / 2); // partial block
+						damage -= ceil(PvP_BlockValue(other, self.owner) / 2); // partial block
 						other.stamina = 0;
 						other.blocking = FALSE;
 						if (Combat_TryStagger(other, 3))
@@ -1239,7 +1243,9 @@ void() arrow_touch =
 		if (!parry)
 		{
 			if (WG_Both(self.owner, other))
-				damage = WG_Armor(other, damage);
+				damage = WG_Armor(other, damage * PvP_WeaponMul(self.owner));
+			else if (PvP_BothPlayers(self.owner, other))
+				damage = PvP_ArmorShare(other, damage * PvP_WeaponMul(self.owner));
 			else
 			{
 			damage -= other.armorvalue;
@@ -2248,12 +2254,12 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             {
                 if (Is_Maul(attacker.main_hand))
                 {
-                    dmg -= ceil(targ.blockvalue / 2);
+                    dmg -= ceil(PvP_BlockValue(targ, attacker) / 2);
                     Maul_BreakGuard(attacker, targ);
                 }
                 else if (targ.stamina >= stamcalc_block)
                 {
-                    dmg -= targ.blockvalue;
+                    dmg -= PvP_BlockValue(targ, attacker);
                     targ.stamina -= stamcalc_block;
 
 					// E33: knockback runs away from the attacker, not from self
@@ -2268,7 +2274,7 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
                 }
                 else if (targ.stagger_finished < time)
                 {
-                    dmg -= ceil(targ.blockvalue / 2);
+                    dmg -= ceil(PvP_BlockValue(targ, attacker) / 2);
                     targ.stamina = 0;
                     targ.blocking = FALSE;
                     if (Combat_TryStagger(targ, 3))
@@ -2312,7 +2318,9 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
         // -------------------------------
 		float whip_least = Whip_Least(dmg);
 		if (WG_Both(attacker, targ))
-			dmg = WG_Armor(targ, dmg + bs_damage * WG_Scale(attacker, targ));
+			dmg = WG_Armor(targ, (dmg + bs_damage * WG_Scale(attacker, targ)) * PvP_WeaponMul(attacker));
+		else if (PvP_BothPlayers(attacker, targ))
+			dmg = PvP_ArmorShare(targ, (dmg + bs_damage) * PvP_WeaponMul(attacker));
 		else
 		{
         dmg -= targ.armorvalue;

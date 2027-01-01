@@ -151,14 +151,14 @@ void() Doll_ObjectDraw =
 			setmodel(doll.weapon_vfx, "models/sword0.glb");
 			matched = TRUE;
 		}
-		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Titan Sword" || doll_weapon == "Aether Sword" || doll_weapon == "Nightsteel Sword" || doll_weapon == "Bloodforged Sword" || doll_weapon == "Minute Hand" || doll_weapon == "Cinderfang Sword")
+		if (doll_weapon == "Short Sword" || doll_weapon == "Iron Sword" || doll_weapon == "Steel Sword" || doll_weapon == "Mithril Sword" || doll_weapon == "Sunstone Sword" || doll_weapon == "Drowned Sword" || doll_weapon == "Sunless Sword" || doll_weapon == "Titan Sword" || doll_weapon == "Aether Sword" || doll_weapon == "Nightsteel Sword" || doll_weapon == "Bloodforged Sword" || doll_weapon == "Minute Hand" || doll_weapon == "Cinderfang Sword" || doll_weapon == "Ascendant Sword")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "sword", "models/sword1.glb"));
 			matched = TRUE;
 		}
 
 		// Daggers
-		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger" || doll_weapon == "Drowned Dagger" || doll_weapon == "Sunless Dagger" || doll_weapon == "Titan Dagger" || doll_weapon == "Aether Dagger" || doll_weapon == "Nightsteel Dagger" || doll_weapon == "Bloodforged Dagger" || doll_weapon == "Mircalla Dagger")
+		if (doll_weapon == "Rusty Dagger" || doll_weapon == "Iron Dagger" || doll_weapon == "Steel Dagger" || doll_weapon == "Mithril Dagger" || doll_weapon == "Sunstone Dagger" || doll_weapon == "Drowned Dagger" || doll_weapon == "Sunless Dagger" || doll_weapon == "Titan Dagger" || doll_weapon == "Aether Dagger" || doll_weapon == "Nightsteel Dagger" || doll_weapon == "Bloodforged Dagger" || doll_weapon == "Mircalla Dagger" || doll_weapon == "Ascendant Dagger")
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "dagger", "models/dagger0.glb"));
 			matched = TRUE;
@@ -174,6 +174,7 @@ void() Doll_ObjectDraw =
 		if (Is_Maul(doll_weapon))
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "maul", "models/maul0.glb"));
+		doll.weapon_vfx.colormod = Gear_Tint(doll_weapon);
 			matched = TRUE;
 		}
 
@@ -242,16 +243,17 @@ void() Doll_ObjectDraw =
 			setmodel(doll.offhand_vfx, "models/shield0.glb");
 			matched = TRUE;
 		}
-		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield" || doll_offhand == "Drowned Shield" || doll_offhand == "Sunless Shield" || doll_offhand == "Titan Shield" || doll_offhand == "Aether Shield" || doll_offhand == "Nightsteel Shield" || doll_offhand == "Bloodforged Shield" || doll_offhand == "Stakewall Shield")
+		if (doll_offhand == "Flimsy Buckler" || doll_offhand == "Iron Shield" || doll_offhand == "Steel Shield" || doll_offhand == "Mithril Shield" || doll_offhand == "Sunstone Shield" || doll_offhand == "Drowned Shield" || doll_offhand == "Sunless Shield" || doll_offhand == "Titan Shield" || doll_offhand == "Aether Shield" || doll_offhand == "Nightsteel Shield" || doll_offhand == "Bloodforged Shield" || doll_offhand == "Stakewall Shield" || doll_offhand == "Ascendant Shield")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "shield", "models/shield1.glb"));
 			matched = TRUE;
 		}
 
 		// Bows
-		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow" || doll_offhand == "Nightsteel Bow" || doll_offhand == "Bloodforged Bow" || doll_offhand == "Starfall Bow")
+		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow" || doll_offhand == "Nightsteel Bow" || doll_offhand == "Bloodforged Bow" || doll_offhand == "Starfall Bow" || doll_offhand == "Ascendant Bow")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "bow", "models/bow0.glb"));
+		doll.offhand_vfx.colormod = Gear_Tint(doll_offhand);
 			matched = TRUE;
 		}
 
@@ -314,6 +316,7 @@ void() Doll_ObjectDraw =
 		if (Helmet_ModelPath(doll_helmet) != "")
 		{
 			setmodel(doll.helmet_vfx, Helmet_GearModel(doll_helmet, gender == "Female"));
+			doll.helmet_vfx.colormod = Gear_Tint(doll_helmet);
 			matched = TRUE;
 			if (gender == "Female")
 			{
@@ -403,6 +406,7 @@ void() Doll_ObjectDraw =
 			doll.cape_vfx = Doll_SpawnAttachment();
 		if (doll.cape_vfx.model != Cape_Model(doll_cape))
 			setmodel(doll.cape_vfx, Cape_Model(doll_cape));
+		doll.cape_vfx.colormod = Gear_Tint(doll_cape);
 	}
 	else
 		doll.cape_vfx = Doll_RemoveAttachment(doll.cape_vfx, TRUE);
@@ -445,7 +449,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 
 	if (doll.armor_vfx)
 	{
-		if (Armor_Pose(doll.armor_vfx, doll, Armor_SkinnedModel(doll_armor, doll.modelindex)))
+		if (Armor_Pose(doll.armor_vfx, doll, Armor_SkinnedModel(doll_armor, doll.modelindex), doll_armor))
 		{
 			entdraw(doll.armor_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.armor_vfx);
@@ -462,7 +466,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 
 	if (doll.greaves_vfx)
 	{
-		if (Armor_Pose(doll.greaves_vfx, doll, Greaves_SkinnedModel(doll_greaves, doll.modelindex)))
+		if (Armor_Pose(doll.greaves_vfx, doll, Greaves_SkinnedModel(doll_greaves, doll.modelindex), doll_greaves))
 		{
 			entdraw(doll.greaves_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.greaves_vfx);
@@ -473,7 +477,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 
 	if (doll.boots_vfx)
 	{
-		if (Armor_Pose(doll.boots_vfx, doll, Boots_SkinnedModel(doll_boots, doll.modelindex)))
+		if (Armor_Pose(doll.boots_vfx, doll, Boots_SkinnedModel(doll_boots, doll.modelindex), doll_boots))
 		{
 			entdraw(doll.boots_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.boots_vfx);
@@ -484,7 +488,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 
 	if (doll.shoulders_vfx)
 	{
-		if (Armor_Pose(doll.shoulders_vfx, doll, Shoulders_SkinnedModel(doll_shoulders, doll.modelindex)))
+		if (Armor_Pose(doll.shoulders_vfx, doll, Shoulders_SkinnedModel(doll_shoulders, doll.modelindex), doll_shoulders))
 		{
 			entdraw(doll.shoulders_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.shoulders_vfx);
@@ -495,7 +499,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 
 	if (doll.gloves_vfx)
 	{
-		if (Armor_Pose(doll.gloves_vfx, doll, Gloves_SkinnedModel(doll_gloves, doll.modelindex)))
+		if (Armor_Pose(doll.gloves_vfx, doll, Gloves_SkinnedModel(doll_gloves, doll.modelindex), doll_gloves))
 		{
 			entdraw(doll.gloves_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.gloves_vfx);

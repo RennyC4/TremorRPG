@@ -1,0 +1,10 @@
+price=10
+name=Ascendant Helmet
+armor=25
+required_level=85
+description=^2Ascendant Helmet^7
+description=It counts what it sees, and finds it wanting.
+description=^5Armor Power:^7 25
+description=^5Resolve:^7 3% less damage from players
+description=
+description=^6Required Level:^7 85

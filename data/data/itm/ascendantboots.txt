@@ -1,0 +1,10 @@
+price=10
+name=Ascendant Boots
+armor=16
+required_level=85
+description=^2Ascendant Boots^7
+description=No sound on ash.
+description=^5Armor Power:^7 16
+description=^5Resolve:^7 3% less damage from players
+description=
+description=^6Required Level:^7 85

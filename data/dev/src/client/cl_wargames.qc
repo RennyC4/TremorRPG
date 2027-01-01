@@ -6,6 +6,7 @@
 float wg_marks, wg_queued, wg_botson, wg_won, wg_fought, wg_maybuy;
 float wg_waiting[WG_MODES], wg_fighting[WG_MODES];
 float wg_page;                     // 0 the battles, 1 the Herald's gear
+float wg_shoppage;                 // Rewards shelf: 0 Pitborn/Reaper, 1 Ascendant armor, 2 Ascendant arms
 float wg_ready_mode, wg_ready_end; // mode + 1
 
 float wgs_time;                    // when the last score came, 0 = no battle
@@ -177,20 +178,29 @@ void() WG_BattlePage =
 
 void() WG_ShopPage =
 {
-	float i, x, y;
+	float i, x, y, first, last, row;
 	string key;
 	vector size = [UI(198), UI(34)];
 
-	for (i = 0; i < WG_SHOPS; i++)
+	// Three shelves of twelve or fewer: the window only fits six rows
+	if (wg_shoppage == 1) { first = 12; last = 19; }
+	else if (wg_shoppage == 2) { first = 19; last = WG_SHOPS; }
+	else { first = 0; last = 12; }
+
+	for (i = first; i < last; i++)
 	{
-		x = (i >= WG_SHOPS / 2) ? 224 : 18;
-		y = 104 + (i % (WG_SHOPS / 2)) * 38;
+		row = i - first;
+		x = (row >= 6) ? 224 : 18;
+		y = 104 + (row % 6) * 38;
 		key = string_tolower(string_remove_spaces(WG_Shop[i].item));
 		sui_fill([UI(x), UI(y)], size, MENU_BG_DARK, 0.7, 0);
 		sui_border_box([UI(x), UI(y)], size, 1, sui_is_hovered(strcat("wg_item", ftos(i))) ? MENU_HIGHLIGHT : MENU_BORDER, 0.6, 0);
-		sui_pic([UI(x + 3), UI(y + 3)], [UI(28), UI(28)], Icon_ItemPic(key), '1 1 1', 1, 0);
+		sui_pic([UI(x + 3), UI(y + 3)], [UI(28), UI(28)], Icon_ItemPic(key), Icon_Tint(key), 1, 0);
 		sui_text([UI(x + 36), UI(y + 6)], MENU_TEXT_SMALL, WG_Shop[i].item, MENU_TEXT_1, 1, 0);
-		sui_text([UI(x + 36), UI(y + 19)], MENU_TEXT_SMALL, sprintf("%g marks", WG_Shop[i].marks), (wg_marks >= WG_Shop[i].marks) ? '0.55 1 0.55' : '1 0.5 0.4', 1, 0);
+		if (WG_Shop[i].trade != "")
+			sui_text([UI(x + 36), UI(y + 19)], MENU_TEXT_SMALL, sprintf("%g marks + %s", WG_Shop[i].marks, WG_Shop[i].trade), (wg_marks >= WG_Shop[i].marks) ? '0.55 1 0.55' : '1 0.5 0.4', 1, 0);
+		else
+			sui_text([UI(x + 36), UI(y + 19)], MENU_TEXT_SMALL, sprintf("%g marks", WG_Shop[i].marks), (wg_marks >= WG_Shop[i].marks) ? '0.55 1 0.55' : '1 0.5 0.4', 1, 0);
 		sui_action_element([UI(x), UI(y)], [UI(142), UI(34)], strcat("wg_item", ftos(i)), sui_noop);
 		if (sui_is_hovered(strcat("wg_item", ftos(i))))
 		{
@@ -202,7 +212,18 @@ void() WG_ShopPage =
 		else if (my_button(strcat("wg_buy", ftos(i)), [UI(x + 146), UI(y + 6)], [UI(46), UI(22)], "Buy", ""))
 			sendevent("WG", "ff", WGO_BUY, i);
 	}
-	sui_text([UI(18), UI(86)], MENU_TEXT_SMALL, sprintf("Every piece takes %g%% off the blows of other players.", WG_RESOLVE), MENU_TEXT_2, 1, 0);
+	if (wg_shoppage == 0)
+		sui_text([UI(18), UI(86)], MENU_TEXT_SMALL, sprintf("Every piece takes %g%% off the blows of other players.", WG_RESOLVE), MENU_TEXT_2, 1, 0);
+	else if (wg_shoppage == 1)
+		sui_text([UI(18), UI(86)], MENU_TEXT_SMALL, sprintf("Ascendant (85): %g%% Resolve a piece, upgrade your Reaper set.", WG_RESOLVE_ASCENDANT), MENU_TEXT_2, 1, 0);
+	else
+		sui_text([UI(18), UI(86)], MENU_TEXT_SMALL, sprintf("Ascendant arms (85): +%g%% damage against players.", WG_PLAYER_DAMAGE), MENU_TEXT_2, 1, 0);
+	if (my_button("wg_shelf0", [UI(292), UI(80)], [UI(40), UI(20)], wg_shoppage == 0 ? "^3Gear" : "Gear", ""))
+		wg_shoppage = 0;
+	if (my_button("wg_shelf1", [UI(336), UI(80)], [UI(40), UI(20)], wg_shoppage == 1 ? "^3Armor" : "Armor", ""))
+		wg_shoppage = 1;
+	if (my_button("wg_shelf2", [UI(380), UI(80)], [UI(40), UI(20)], wg_shoppage == 2 ? "^3Arms" : "Arms", ""))
+		wg_shoppage = 2;
 };
 
 // PvP out in the world: on or off. Nothing to choose where it isn't allowed (STAT_PVP 0: towns)

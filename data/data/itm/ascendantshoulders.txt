@@ -1,0 +1,10 @@
+price=10
+name=Ascendant Shoulders
+armor=27
+required_level=85
+description=^2Ascendant Shoulders^7
+description=The weight sits where wings would be.
+description=^5Armor Power:^7 27
+description=^5Resolve:^7 3% less damage from players
+description=
+description=^6Required Level:^7 85

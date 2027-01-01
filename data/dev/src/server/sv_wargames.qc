@@ -108,25 +108,77 @@ float(entity attacker, entity targ) WG_Scale =
 	return WG_Punch(targ.level) / WG_Punch(attacker.level);
 };
 
+// The share of a blow armor lets through, against the full set of the wearer's
+// level (over-armored caps at 1.25x). One factor for War Games and open-world
+// PvP so the two can never drift: full PvE BiS at 100 (178) lets 0.686 through,
+// Ascendant + cape (159) lets 0.751 through before Resolve.
+float(entity targ) PvP_ArmorFactor =
+{
+	float a = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
+	return 1.3 - 0.55 * bound(0, a / WG_ArmorOf(targ.level), 1.25);
+};
+
 // What is left of a scaled blow after armor: a plain sword of one's own level takes about a sixth of somebody in full armor
 float(entity targ, float damage) WG_Armor =
 {
-	float a = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
-	float part = max(0, damage) / WG_Punch(targ.level) * 0.36 * (1.3 - 0.55 * bound(0, a / WG_ArmorOf(targ.level), 1.25));
+	float part = max(0, damage) / WG_Punch(targ.level) * 0.36 * PvP_ArmorFactor(targ);
 	return max(1, ceil(targ.max_health * min(part, 0.45)));
 };
 
-// Resolve: the Herald's gear, against players everywhere
+// Open-world / sparring player-vs-player (2027-01-01): armor takes a share of
+// the blow instead of subtracting flat, which had endgame frontal hits at the
+// 1-damage floor both ways. Resolve is applied once, in DoDamage, after this.
+// Capped at 30% of max health a blow (no level normalization out here).
+float(entity targ, float damage) PvP_ArmorShare =
+{
+	return max(1, min(max(0, damage) * PvP_ArmorFactor(targ), targ.max_health * 0.30));
+};
+
+// Both ends players, and NOT a War Games battle (that path normalizes itself)
+float(entity attacker, entity targ) PvP_BothPlayers =
+{
+	if (WG_Both(attacker, targ))
+		return FALSE;
+	return (attacker.classname == "player" && targ.classname == "player");
+};
+
+// Ascendant weapons hit players harder (player_damage= in the item file).
+// Read through the item cache at the blow, so equip/unequip/save/transfer can
+// never leave a stale bonus behind.
+float(entity attacker) PvP_WeaponMul =
+{
+	float idx;
+	if (attacker.classname != "player")
+		return 1;
+	idx = ItemCache_Index(attacker.main_hand);
+	if (idx < 0)
+		return 1;
+	return 1 + itemcache_player_damage[idx] / 100;
+};
+
+// Ascendant Shield: block 55, and 5% more of it against players
+float(entity targ, entity attacker) PvP_BlockValue =
+{
+	if (attacker.classname == "player")
+	{
+		if (targ.off_hand == "Ascendant Shield")
+			return targ.blockvalue * 1.05;
+	}
+	return targ.blockvalue;
+};
+
+// Resolve: the Herald's gear, against players everywhere. Pitborn/Reaper 2% a
+// piece, Ascendant 3% (18% the set). Cape/weapons/shield give none.
 float(entity targ) WG_Resolve =
 {
 	float n = 0;
-	if (WG_IsGear(targ.helmetname)) n++;
-	if (WG_IsGear(targ.shouldersname)) n++;
-	if (WG_IsGear(targ.armorname)) n++;
-	if (WG_IsGear(targ.glovesname)) n++;
-	if (WG_IsGear(targ.greavesname)) n++;
-	if (WG_IsGear(targ.bootsname)) n++;
-	return 1 - n * WG_RESOLVE / 100;
+	n += WG_ResolveOf(targ.helmetname);
+	n += WG_ResolveOf(targ.shouldersname);
+	n += WG_ResolveOf(targ.armorname);
+	n += WG_ResolveOf(targ.glovesname);
+	n += WG_ResolveOf(targ.greavesname);
+	n += WG_ResolveOf(targ.bootsname);
+	return 1 - n / 100;
 };
 
 // ============================================================ MESSAGES
@@ -767,8 +819,22 @@ void(float what, float num) CSEv_WG_ff =
 			EventLog(self, "^1You don't have enough Reaper Marks.\n");
 			return;
 		}
+		// Ascendant armor is an upgrade: the Reaper piece is handed in with the
+		// marks. It must be in the bags (unequip it first); checked here and
+		// consumed only after the new piece lands, so a full-bags refusal or a
+		// hand-sent buy index can never eat the trade piece or dupe the upgrade.
+		if (WG_Shop[num].trade != "")
+		{
+			if (!HasItem(self, WG_Shop[num].trade))
+			{
+				EventLog(self, sprintf("^1Oswin needs your %s in your bags to upgrade it.\n", WG_Shop[num].trade));
+				return;
+			}
+		}
 		if (!AddToInventory(self, WG_Shop[num].item, 1)) // says it when the bags are full
 			return;
+		if (WG_Shop[num].trade != "")
+			RemoveFromInventory(self, WG_Shop[num].trade, 1);
 		self.reaper_marks -= WG_Shop[num].marks;
 		Client_PlaySound(self, "menu/menu_buysell.wav");
 		EventLog(self, sprintf("^2%s ^7for %g Reaper Marks.\n", WG_Shop[num].item, WG_Shop[num].marks));

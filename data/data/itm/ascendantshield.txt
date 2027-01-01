@@ -1,0 +1,11 @@
+price=10
+name=Ascendant Shield
+block=55
+required_level=85
+description=^2Ascendant Shield^7
+description=The dragon on it has started looking at you.
+description=
+description=^5Block:^7 55
+description=^5Ascendant:^7 +5% block against players
+description=
+description=^6Required Level:^7 85

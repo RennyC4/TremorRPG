@@ -85,19 +85,41 @@ string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; }
 #define WG_PAY_RETURN 3
 
 // The Herald's gear. Good armor for its level, and every piece softens blows from other players
-#define WG_RESOLVE 2     // percent less damage from players, a piece
+#define WG_RESOLVE 2     // percent less damage from players, a Pitborn/Reaper piece
+#define WG_RESOLVE_ASCENDANT 3 // an Ascendant piece (2027-01-01: PvP gear must win PvP)
+#define WG_PLAYER_DAMAGE 10    // percent more damage against players, an Ascendant weapon
 var struct
 {
 	string item;
 	float marks;
+	string trade; // item handed in with the marks ("" = none): Ascendant armor upgrades the Reaper piece
 } WG_Shop[] =
 {
-	{"Pitborn Helmet", 180}, {"Pitborn Shoulders", 180}, {"Pitborn Armor", 260}, {"Pitborn Gloves", 90}, {"Pitborn Greaves", 180}, {"Pitborn Boots", 120},
-	{"Reaper Helmet", 540}, {"Reaper Shoulders", 540}, {"Reaper Armor", 780}, {"Reaper Gloves", 270}, {"Reaper Greaves", 540}, {"Reaper Boots", 360}
+	{"Pitborn Helmet", 180, ""}, {"Pitborn Shoulders", 180, ""}, {"Pitborn Armor", 260, ""}, {"Pitborn Gloves", 90, ""}, {"Pitborn Greaves", 180, ""}, {"Pitborn Boots", 120, ""},
+	{"Reaper Helmet", 540, ""}, {"Reaper Shoulders", 540, ""}, {"Reaper Armor", 780, ""}, {"Reaper Gloves", 270, ""}, {"Reaper Greaves", 540, ""}, {"Reaper Boots", 360, ""},
+	// Ascendant (level 85): armor 2600 + cape 700 + weapon 700 + shield 400 = 4500 marks all in
+	{"Ascendant Helmet", 450, "Reaper Helmet"}, {"Ascendant Shoulders", 450, "Reaper Shoulders"}, {"Ascendant Armor", 650, "Reaper Armor"}, {"Ascendant Gloves", 200, "Reaper Gloves"}, {"Ascendant Greaves", 450, "Reaper Greaves"}, {"Ascendant Boots", 400, "Reaper Boots"},
+	{"Ascendant Cape", 700, ""},
+	{"Ascendant Dagger", 700, ""}, {"Ascendant Sword", 700, ""}, {"Ascendant Bow", 700, ""}, {"Ascendant Whip", 700, ""}, {"Ascendant Maul", 700, ""}, {"Ascendant Shield", 400, ""}
 };
-#define WG_SHOPS 12
+#define WG_SHOPS 25
 
 float(string item) WG_IsGear =
 {
-	return (substring(item, 0, 8) == "Pitborn " || substring(item, 0, 7) == "Reaper ");
+	return (substring(item, 0, 8) == "Pitborn " || substring(item, 0, 7) == "Reaper " || substring(item, 0, 10) == "Ascendant ");
+};
+
+float(string item) WG_IsAscendant =
+{
+	return (substring(item, 0, 10) == "Ascendant ");
+};
+
+// Resolve percent one equipped piece gives against players (0 for ordinary gear)
+float(string item) WG_ResolveOf =
+{
+	if (WG_IsAscendant(item))
+		return WG_RESOLVE_ASCENDANT;
+	if (WG_IsGear(item))
+		return WG_RESOLVE;
+	return 0;
 };

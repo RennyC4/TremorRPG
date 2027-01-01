@@ -2274,6 +2274,7 @@ float ecmp_stamina;
 float ecmp_projmin;
 float ecmp_projmax;
 float ecmp_reqlevel;
+float ecmp_playerdamage; // player_damage= (Ascendant weapons)
 
 // fgets keeps a Windows line ending's carriage return on some builds: drop it so "name=" matches Item_EquipSlot
 string(string s) EqCmp_TrimCR =
@@ -2317,6 +2318,7 @@ void(string itemkey) EqCmp_Parse =
 	ecmp_projmin = 0;
 	ecmp_projmax = 0;
 	ecmp_reqlevel = 1;
+	ecmp_playerdamage = 0;
 
 	v = fopen(strcat("itm/", strtolower(itemkey), ".txt"), FILE_READ);
 	if (v < 0)
@@ -2354,6 +2356,8 @@ void(string itemkey) EqCmp_Parse =
 			ecmp_projmax = stof(value);
 		else if (key == "required_level")
 			ecmp_reqlevel = stof(value);
+		else if (key == "player_damage")
+			ecmp_playerdamage = stof(value);
 	}
 	fclose(v);
 
@@ -2494,8 +2498,12 @@ float(float totalarmor, float block, string mainhand, string offhand, float atyp
 float() GearScore =
 {
 	float jewels = Jewel_TotalScore(EqSlot_Item(EQUIP_RING1), EqSlot_Item(EQUIP_RING2), EqSlot_Item(EQUIP_NECKLACE));
+	float pvpscore = WG_ResolveOf(EqSlot_Item(EQUIP_HELMET)) + WG_ResolveOf(EqSlot_Item(EQUIP_SHOULDERS)) + WG_ResolveOf(EqSlot_Item(EQUIP_ARMOR)) + WG_ResolveOf(EqSlot_Item(EQUIP_GLOVES)) + WG_ResolveOf(EqSlot_Item(EQUIP_GREAVES)) + WG_ResolveOf(EqSlot_Item(EQUIP_BOOTS));
+	EqCmp_Parse(string_remove_spaces(EqSlot_Item(EQUIP_MAINHAND)));
+	if (ecmp_playerdamage > 0)
+		pvpscore += (getstatf(STAT_ATTACKMIN) + getstatf(STAT_ATTACKMAX)) * 0.5 / max(0.1, getstatf(STAT_ATTACKSPEED)) * ecmp_playerdamage / 100;
 
-	return GearScore_Calc(EqCmp_TotalArmor() + jewels, getstatf(STAT_BLOCKVALUE), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_ATTACKTYPE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
+	return pvpscore + GearScore_Calc(EqCmp_TotalArmor() + jewels, getstatf(STAT_BLOCKVALUE), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_ATTACKTYPE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
 };
 
 // Per-item Gear Score (Jeremy, 2026-12-17, WoW GearScore addon style): the item's own
@@ -2526,7 +2534,7 @@ string(string itemkey) ItemGearScore_Text =
 				spd = ecmp_speed;
 				if (spd <= 0)
 					spd = 1;
-				raw = (ecmp_min + ecmp_max) * 0.5 / spd;
+				raw = (ecmp_min + ecmp_max) * 0.5 / spd * (1 + ecmp_playerdamage / 100);
 			}
 			else if (ecmp_atype == 4)
 				raw = (ecmp_min + ecmp_max) * 0.5 / 2; // arrows: server swing speed is 2s
@@ -2535,12 +2543,14 @@ string(string itemkey) ItemGearScore_Text =
 	else if (ecmp_slot == EQUIP_OFFHAND)
 	{
 		raw = 0.5 * max(0, ecmp_block);
+		if (ecmp_name == "Ascendant Shield")
+			raw *= 1.05; // +5% block against players
 		if (EqCmp_IsBow(ecmp_name))
 			raw += (ecmp_projmin + ecmp_projmax) * 0.5 / 2;
 	}
 	else
 	{
-		raw = max(0, ecmp_armor);
+		raw = max(0, ecmp_armor) + WG_ResolveOf(ecmp_name);
 		if (ecmp_slot == EQUIP_RING1 || ecmp_slot == EQUIP_NECKLACE)
 			raw += Jewel_Score(ecmp_name);
 	}
