@@ -1,10 +1,10 @@
 id=crypt_rest
 name=Rest for the Drowned
 
-description=The acolytes of the drowned abbey keep getting up again. Erik pays for every 12 laid to rest in the Drowned Crypt.
+description=The acolytes of the drowned abbey keep getting up again. Sarzac in Elderfen pays for every 12 laid to rest in the Drowned Crypt, under the ruined chapel south-east of the Reach road in the Sunken Reach.
 
-giver=Erik
-turnin=Erik
+giver=Sarzac
+turnin=Sarzac
 
 zone=elderfen
 

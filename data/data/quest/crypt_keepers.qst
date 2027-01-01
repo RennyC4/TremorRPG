@@ -1,7 +1,7 @@
 id=crypt_keepers
 name=Keepers of the Seal
 
-description=Sister Ysolde and the Brood Matron never stay down for long, and while they walk the deep gate stays shut. Erik pays a bounty once a day for the pair of them.
+description=Sister Ysolde and the Brood Matron never stay down for long. They hold the seal on the deepest gate of the Drowned Crypt, under the ruined chapel south-east of the Reach road in the Sunken Reach. Erik in Frosthaven keeps the watch-list of the dead that will not stay down, and pays a bounty once a day for putting the pair of them back down.
 
 giver=Erik
 turnin=Erik
