@@ -1019,7 +1019,7 @@ void() FishingLines_Draw =
 void() FishRipples_Draw =
 {
 	entity n;
-	float night, dist, fade, ring, phase, radius, width, alpha, i, a0, a1;
+	float night, dist, fade, ring, phase, radius, width, ralpha, i, a0, a1;
 	vector c, p0, p1, q0, q1;
 
 	// 0 by day (dn_abslight 254), 1 at full night (30)
@@ -1052,8 +1052,8 @@ void() FishRipples_Draw =
 			phase = phase - floor(phase);
 			radius = 26 + phase * 84; // out to the 110u cast target
 			width = 2.5 + phase * 3;
-			alpha = (0.05 + night * 0.33) * (1 - phase) * fade;
-			if (alpha <= 0.004)
+			ralpha = (0.05 + night * 0.33) * (1 - phase) * fade;
+			if (ralpha <= 0.004)
 				continue;
 			for (i = 0; i < FISH_RIPPLE_SEGMENTS; i++)
 			{
@@ -1063,10 +1063,10 @@ void() FishRipples_Draw =
 				p1 = c + [cos(a1) * radius, sin(a1) * radius, 0];
 				q0 = c + [cos(a0) * (radius + width), sin(a0) * (radius + width), 0];
 				q1 = c + [cos(a1) * (radius + width), sin(a1) * (radius + width), 0];
-				R_PolygonVertex(p0, '0 0 0', '0.75 0.85 0.95', alpha);
-				R_PolygonVertex(p1, '1 0 0', '0.75 0.85 0.95', alpha);
-				R_PolygonVertex(q1, '1 1 0', '0.75 0.85 0.95', alpha);
-				R_PolygonVertex(q0, '0 1 0', '0.75 0.85 0.95', alpha);
+				R_PolygonVertex(p0, '0 0 0', '0.75 0.85 0.95', ralpha);
+				R_PolygonVertex(p1, '1 0 0', '0.75 0.85 0.95', ralpha);
+				R_PolygonVertex(q1, '1 1 0', '0.75 0.85 0.95', ralpha);
+				R_PolygonVertex(q0, '0 1 0', '0.75 0.85 0.95', ralpha);
 				R_EndPolygon();
 			}
 		}
