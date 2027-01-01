@@ -1,14 +1,14 @@
 id=spider_rot
 name=The Spider Rot
 
-description=Mire spiders grow bold and fat. Thin them, then return to Omar in Dunewatch.
+description=The spiders Omar fears are not in the dunes. Mire spiders nest far east of here, in the Mire on the south-east coast past Elderfen, and they grow bold and fat. Thin them, then make the long road back to Omar in Dunewatch.
 
 giver=Omar
 turnin=Omar
 
 zone=elderfen
 
-objective=kill,mire_spider,8,Defeat 8 Mire Spiders
+objective=kill,mire_spider,8,Defeat 8 Mire Spiders in the Mire (far east)
 
 repeatable=0
 level=17

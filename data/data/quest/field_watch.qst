@@ -1,15 +1,15 @@
 id=field_watch
 name=Standing Orders
 
-description=They lie down when they're told to. In the morning somebody blows a horn, or they think so, and they're up again. Petru would do it himself, but he has a bad knee and a good memory for faces.
+description=On the Field of Stakes, north of Harrow, they lie down when they're told to. In the morning somebody blows a horn, or they think so, and they're up again. Petru in Harrow would do it himself, but he has a bad knee and a good memory for faces.
 
 giver=Petru
 turnin=Petru
 
 zone=duskmarch
 
-objective=kill,dusk_bone,8,Dismiss 8 Impaled Knights
-objective=kill,dusk_wraith,4,Quiet 4 Wailing Wraiths
+objective=kill,dusk_bone,8,Dismiss 8 Impaled Knights on the Field of Stakes
+objective=kill,dusk_wraith,4,Quiet 4 Wailing Wraiths on the Field of Stakes
 
 repeatable=1
 cooldown=3600

@@ -1,15 +1,15 @@
 id=omar_tide
 name=What the Tide Returns
 
-description=The rot has reached the Sunken Reach. The drowned walk out of the surf and spiders nest in the ruins behind them. Omar wants 6 Drowned Zombies and 5 Reach Spiders destroyed.
+description=The rot has reached the Sunken Reach, up the east coast north of the Mire. The drowned walk out of the surf there and spiders nest in the ruins behind them. Omar wants 6 Drowned Zombies and 5 Reach Spiders destroyed, then word brought back to her in Dunewatch.
 
 giver=Omar
 turnin=Omar
 
 zone=elderfen
 
-objective=kill,drowned_zombie,6,Destroy 6 Drowned Zombies
-objective=kill,reach_spider,5,Kill 5 Reach Spiders
+objective=kill,drowned_zombie,6,Destroy 6 Drowned Zombies in the Sunken Reach
+objective=kill,reach_spider,5,Kill 5 Reach Spiders in the Sunken Reach
 
 repeatable=0
 level=18

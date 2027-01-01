@@ -1,14 +1,14 @@
 id=moor_wights
 name=What the Reavers Woke
 
-description=Erik has read every gravestone in the north and he knows what sleeps under the standing stones. It was meant to stay asleep. Put the Barrow Wights back in the ground.
+description=Erik has read every gravestone in the north and he knows what sleeps under the standing stones of the Greymoor, north past Elderfen Lake. It was meant to stay asleep. Put the Barrow Wights back in the ground, then return to Erik in Frosthaven.
 
 giver=Erik
 turnin=Erik
 
 zone=elderfen
 
-objective=kill,moor_wight,10,Destroy 10 Barrow Wights
+objective=kill,moor_wight,10,Destroy 10 Barrow Wights on the Greymoor
 
 repeatable=0
 level=44

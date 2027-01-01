@@ -1,16 +1,16 @@
 id=road_heads
 name=Three Old Friends
 
-description=The Count doesn't let anybody go for good. He sends for them again the next night, the huntsman and the knight and the porter, and puts them back where they were. Quazzon pays once a day for giving them one night's rest. He'd do it himself, but he knew them.
+description=The Count doesn't let anybody go for good. He sends for them again the next night and puts them back where they were: Ulfgrim the huntsman in the Weeping Wood, Sir Karel on the Field of Stakes, and the Gatekeeper at the broken gate of Castle Dracula. Quazzon pays once a day for giving them one night's rest. He'd do it himself, but he knew them.
 
 giver=Quazzon
 turnin=Quazzon
 
 zone=duskmarch
 
-objective=kill,boss_ulfgrim,1,Ulfgrim, the Old Howl
-objective=kill,boss_karel,1,Sir Karel the Headless
-objective=kill,boss_gatekeeper,1,The Gatekeeper
+objective=kill,boss_ulfgrim,1,Ulfgrim, the Old Howl (Weeping Wood)
+objective=kill,boss_karel,1,Sir Karel the Headless (Field of Stakes)
+objective=kill,boss_gatekeeper,1,The Gatekeeper (castle gate)
 
 repeatable=1
 cooldown=72000

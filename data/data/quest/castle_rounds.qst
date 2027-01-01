@@ -1,16 +1,16 @@
 id=castle_rounds
 name=The Night Rounds
 
-description=Library, cellar, tower. The ink is wet again, something downstairs is asking questions, and the clock has gone back to four minutes to. Quazzon pays once a day for doing the rounds.
+description=Library, cellar, tower, all inside Castle Dracula above the Winding Cliff. The ink is wet again, something downstairs is asking questions, and the clock has gone back to four minutes to. Quazzon pays once a day for doing the rounds.
 
 giver=Quazzon
 turnin=Quazzon
 
 zone=duskmarch
 
-objective=kill,boss_archivist,1,The Archivist
-objective=kill,boss_flesh,1,The Unfinished
-objective=kill,boss_reaper,1,The Bell Reaper
+objective=kill,boss_archivist,1,The Archivist (castle library)
+objective=kill,boss_flesh,1,The Unfinished (castle cellars)
+objective=kill,boss_reaper,1,The Bell Reaper (castle tower)
 
 repeatable=1
 cooldown=72000

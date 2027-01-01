@@ -1,15 +1,15 @@
 id=wood_shift
 name=The Wood Shift
 
-description=The wood does not stay cleared. Cut a path at dusk and by dark the wolves are walking it like they paid for it. Tibor pays better.
+description=The Weeping Wood, east through Borgo Pass, does not stay cleared. Cut a path at dusk and by dark the wolves are walking it like they paid for it. Tibor at the Watch pays better.
 
 giver=Tibor
 turnin=Tibor
 
 zone=duskmarch
 
-objective=kill,dusk_wolf,8,Kill 8 Dusk Wolves
-objective=kill,dusk_thrall,6,Kill 6 Thralls
+objective=kill,dusk_wolf,8,Kill 8 Dusk Wolves in the Weeping Wood
+objective=kill,dusk_thrall,6,Kill 6 Thralls in the Weeping Wood
 
 repeatable=1
 cooldown=3600

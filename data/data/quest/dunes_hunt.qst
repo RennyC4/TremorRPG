@@ -1,14 +1,14 @@
 id=dunes_hunt
 name=Cold Feet in Hot Sand
 
-description=The sand keeps the day's heat until midnight, and the footprints in it are cold. Omar puts her hand in them every evening and tells the fishermen which way not to walk. She'll pay whoever makes the prints stop.
+description=The sand keeps the day's heat until midnight, and the footprints in it are cold. Omar puts her hand in them every evening and tells the fishermen which way not to walk. The Elder Thralls that leave them hunt the dunes around Dunewatch after dark, and she'll pay whoever makes the prints stop.
 
 giver=Omar
 turnin=Omar
 
 zone=elderfen
 
-objective=kill,night_elder,5,Kill 5 Elder Thralls at night
+objective=kill,night_elder,5,Kill 5 Elder Thralls at night near Dunewatch
 
 repeatable=1
 cooldown=3600

@@ -1,15 +1,15 @@
 id=cliff_watch
 name=Time to Think
 
-description=The Count puts new ones on the posts as fast as the old ones fall. "He's got nothing but time," says Quazzon. "So let him use it up." Whoever keeps the road clear is paid, as often as the road needs it.
+description=The Count puts new ones on the posts of the Winding Cliff, the road that climbs round the mountain to Castle Dracula, as fast as the old ones fall. "He's got nothing but time," says Quazzon. "So let him use it up." Whoever keeps that road clear is paid, as often as the road needs it.
 
 giver=Quazzon
 turnin=Quazzon
 
 zone=duskmarch
 
-objective=kill,dusk_gargoyle,5,Break 5 Gargoyles
-objective=kill,dusk_armor,5,Break 5 Living Armors
+objective=kill,dusk_gargoyle,5,Break 5 Gargoyles on the Winding Cliff
+objective=kill,dusk_armor,5,Break 5 Living Armors on the Winding Cliff
 
 repeatable=1
 cooldown=3600

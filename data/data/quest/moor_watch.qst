@@ -1,15 +1,15 @@
 id=moor_watch
 name=Quiet Nights
 
-description=Every barrow has a second door and every pack has another litter. Erik pays for quiet nights on the Greymoor, as often as you like.
+description=Every barrow has a second door and every pack has another litter. Erik in Frosthaven pays for quiet nights on the Greymoor, north past Elderfen Lake, as often as you like.
 
 giver=Erik
 turnin=Erik
 
 zone=elderfen
 
-objective=kill,moor_wight,6,Destroy 6 Barrow Wights
-objective=kill,moor_wolf,6,Slay 6 Moor Howlers
+objective=kill,moor_wight,6,Destroy 6 Barrow Wights on the Greymoor
+objective=kill,moor_wolf,6,Slay 6 Moor Howlers on the Greymoor
 
 repeatable=1
 cooldown=3600

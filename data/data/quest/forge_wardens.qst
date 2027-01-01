@@ -1,15 +1,15 @@
 id=forge_wardens
 name=The Whip and the Brood
 
-description=Drath finds a new whip and the Slagmother lays new eggs. Keldran pays a bounty once a day for the pair of them, in black iron.
+description=Drath finds a new whip and the Slagmother lays new eggs, down in the Titan's Forge behind the iron gate in the west face of the Titan Spine, through the Cinder Reach. Keldran in Elderfen pays a bounty once a day for the pair of them, in black iron.
 
 giver=Keldran
 turnin=Keldran
 
 zone=elderfen
 
-objective=kill,forge_drath,1,Defeat Overseer Drath
-objective=kill,forge_mother,1,Kill the Slagmother
+objective=kill,forge_drath,1,Defeat Overseer Drath in the Titan's Forge
+objective=kill,forge_mother,1,Kill the Slagmother in the Titan's Forge
 
 repeatable=1
 cooldown=72000

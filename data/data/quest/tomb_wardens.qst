@@ -1,15 +1,15 @@
 id=tomb_wardens
 name=The Looter and the Embalmer
 
-description=Zhara always finds more looters, and the Embalmer always finds more thread. Yasmin pays a bounty once a day for the pair of them.
+description=Zhara always finds more looters, and the Embalmer always finds more thread, down in the Tomb of the Sun King in the dunes west of Dunewatch. Yasmin in Dunewatch pays a bounty once a day for the pair of them.
 
 giver=Yasmin
 turnin=Yasmin
 
 zone=elderfen
 
-objective=kill,tomb_zhara,1,Defeat Zhara the Looter
-objective=kill,tomb_embalmer,1,Destroy the Embalmer
+objective=kill,tomb_zhara,1,Defeat Zhara the Looter in the Tomb of the Sun King
+objective=kill,tomb_embalmer,1,Destroy the Embalmer in the Tomb of the Sun King
 
 repeatable=1
 cooldown=72000

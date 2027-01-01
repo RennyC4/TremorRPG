@@ -1,17 +1,17 @@
 id=erik_grave
 name=No Rest for the Dead
 
-description=The Captain has fallen, yet the dead still rise. Erik wants 10 Frost Skeletons, 10 Mire Zombies and 5 Drowned Zombies destroyed, and Omar in Dunewatch told that the rot has lost its commander.
+description=The Captain has fallen, yet the dead still rise. Erik wants 10 Frost Skeletons from the high passes above Frosthaven, 10 Mire Zombies from the Mire on the south-east coast and 5 Drowned Zombies from the Sunken Reach north of it destroyed. Then Omar in Dunewatch, far west in the Sunscar Waste, is to be told the rot has lost its commander - and Erik in Frosthaven pays when you return to him.
 
 giver=Erik
 turnin=Erik
 
 zone=elderfen
 
-objective=kill,frost_skeleton,10,Defeat 10 Frost Skeletons
-objective=kill,mire_zombie,10,Defeat 10 Mire Zombies
-objective=kill,drowned_zombie,5,Defeat 5 Drowned Zombies
-objective=talk,omar,1,Bring word to Omar in Dunewatch
+objective=kill,frost_skeleton,10,Defeat 10 Frost Skeletons above Frosthaven
+objective=kill,mire_zombie,10,Defeat 10 Mire Zombies in the Mire (south-east)
+objective=kill,drowned_zombie,5,Defeat 5 Drowned Zombies in the Sunken Reach
+objective=talk,omar,1,Bring word to Omar in Dunewatch, then return to Erik
 
 repeatable=0
 level=32

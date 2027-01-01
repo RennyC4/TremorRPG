@@ -1,15 +1,15 @@
 id=harrow_teeth
 name=A Proper Collection
 
-description=Ionel is ten and has forty-one teeth in a tin box, none of them his. He keeps them in order: who, where, how loud. He pays with whatever he has got in his other pocket, and he always wants to hear how it was, and he doesn't mind at all if it was horrible.
+description=Ionel is ten and has forty-one teeth in a tin box, none of them his. He keeps them in order: who, where, how loud. Grave Ghouls around Widow's Rest and the Harrow outskirts, werewolves east and north of Harrow - he pays with whatever he has got in his other pocket, and he always wants to hear how it was, and he doesn't mind at all if it was horrible.
 
 giver=Ionel
 turnin=Ionel
 
 zone=duskmarch
 
-objective=kill,dusk_ghoul,6,Ghoul teeth from 6 Grave Ghouls
-objective=kill,dusk_werewolf,4,Big teeth from 4 Werewolves
+objective=kill,dusk_ghoul,6,Ghoul teeth from 6 Grave Ghouls near Harrow
+objective=kill,dusk_werewolf,4,Big teeth from 4 Werewolves near Harrow
 
 repeatable=1
 cooldown=3600
