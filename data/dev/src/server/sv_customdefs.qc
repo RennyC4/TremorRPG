@@ -198,6 +198,7 @@ float(entity viewer) Net_InRangeScenery =
 	return (dx * dx + dy * dy + dz * dz) <= net_scenery_dist2;
 };
 
+.entity wg_watch; // War Games: who killed you, networked to you past the cull while you are dead and watching them (sv_wargames.qc)
 // TRUE if 'self' should be networked to 'viewer' (players, monsters, allies, arrows)
 float(entity viewer) Net_InRange =
 {
@@ -569,7 +570,6 @@ void(entity b, entity who) WG_BotHurt;
 .float wg_carry;
 .float wg_hurt;
 .float wg_in;
-.entity wg_watch; // War Games: who killed you, networked to you past the cull while you are dead and watching them (sv_wargames.qc)
 .float wg_go; // chr/<name>.stk, with the ones below
 .float wg_gobots;
 .float wg_nobots;
