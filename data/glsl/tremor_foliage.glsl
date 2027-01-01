@@ -10,6 +10,7 @@
 !!permu FOG
 !!permu BUMP
 !!permu REFLECTCUBEMASK
+!!permu FAKESHADOWS
 !!cvarf r_glsl_offsetmapping_scale
 !!cvarf gl_specular
 !!cvardf gl_affinemodels=0
@@ -19,6 +20,7 @@
 !!samps =OCCLUDE occlusion
 !!samps =USE_TRANSMISSION transmission	//only .r valid, multiplier for factor_transmission
 !!samps =USE_VOLUME thickness			//only .g valid, multiplier for factor_volume_thickness, combined with factor_volume_rgb+factor_volume_distance(average distance travelled in metres)
+!!samps !DEPTHONLY =FAKESHADOWS shadowmap
 //!!permu VC			// adds rgba vertex colour multipliers
 //!!permu SPECULAR		// auto-added when gl_specular>0
 //!!permu OFFSETMAPPING	// auto-added when r_glsl_offsetmapping is set
@@ -122,6 +124,9 @@ vec3 tremor_wind(vec3 p)
 
 affine varying vec2 tc;
 varying vec4 light;
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
+#endif
 #if defined(SPECULAR) || defined(OFFSETMAPPING) || defined(REFLECTCUBEMASK) || defined(PBR)
 varying vec3 eyevector;
 #endif
@@ -189,6 +194,9 @@ void main ()
 
 //FIXME: Software rendering imitation should possibly push out normals by half a pixel or something to approximate software's over-estimation of distant model sizes (small models are drawn using JUST their verticies using the nearest pixel, which results in larger meshes)
 
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * m_model * vec4(w, 1.0);
+#endif
 #ifdef TESS
 	normal = n;
 	vertex = w;
@@ -216,6 +224,10 @@ affine in vec2 tc[];
 affine out vec2 t_tc[];
 in vec4 light[];
 out vec4 t_light[];
+#ifdef FAKESHADOWS
+in vec4 vshadowcoord[];
+out vec4 t_vshadowcoord[];
+#endif
 #if defined(SPECULAR) || defined(OFFSETMAPPING) || defined(REFLECTCUBEMASK) || defined(PBR)
 in vec3 eyevector[];
 out vec3 t_eyevector[];
@@ -232,6 +244,9 @@ void main()
 	t_normal[id] = normal[id];
 	t_tc[id] = tc[id];
 	t_light[id] = light[id];
+#ifdef FAKESHADOWS
+	t_vshadowcoord[id] = vshadowcoord[id];
+#endif
 #if defined(SPECULAR) || defined(OFFSETMAPPING) || defined(REFLECTCUBEMASK) || defined(PBR)
 	t_eyevector[id] = eyevector[id];
 #endif
@@ -265,6 +280,10 @@ affine in vec2 t_tc[];
 affine out vec2 tc;
 in vec4 t_light[];
 out vec4 light;
+#ifdef FAKESHADOWS
+in vec4 t_vshadowcoord[];
+out vec4 vshadowcoord;
+#endif
 #if defined(SPECULAR) || defined(OFFSETMAPPING) || defined(REFLECTCUBEMASK) || defined(PBR)
 in vec3 t_eyevector[];
 out vec3 eyevector;
@@ -298,6 +317,9 @@ void main()
 #endif
 
 	gl_Position = m_modelviewprojection * vec4(w,1.0);
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * m_model * vec4(w, 1.0);
+#endif
 }
 #endif
 
@@ -313,6 +335,9 @@ void main()
 #ifdef FRAGMENT_SHADER
 
 #include "sys/fog.h"
+#ifdef FAKESHADOWS
+#include "sys/pcf.h"
+#endif
 
 #if defined(SPECULAR)
 uniform float cvar_gl_specular;
@@ -328,6 +353,9 @@ uniform float cvar_gl_specular;
 
 affine varying vec2 tc;
 varying vec4 light;
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
+#endif
 #if defined(SPECULAR) || defined(OFFSETMAPPING) || defined(REFLECTCUBEMASK) || defined(PBR)
 varying vec3 eyevector;
 #endif
@@ -492,6 +520,12 @@ void main ()
 	col.rgb *= occlusion;
 #endif
 	col *= light * e_colourident;
+#ifdef FAKESHADOWS
+#ifdef TREMOR_RUNTIME_SHADOWS
+	if (cvar_r_shadows_active > 0.5)
+#endif
+		col.rgb *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
 
 	#ifdef FULLBRIGHT
 		vec4 fb = texture2D(s_fullbright, tc);

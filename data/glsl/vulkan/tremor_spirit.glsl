@@ -2,7 +2,10 @@
 !!permu FRAMEBLEND
 !!permu SKELETAL
 !!permu FOG
+!!cvarf r_shadows_active=0
+!!permu FAKESHADOWS
 !!samps diffuse fullbright
+!!samps =FAKESHADOWS shadowmap
 
 // Ysmere, the Veil Between (2026-12-27, dev/tools/giants/spirit.py): cloth that is only half there.
 // diffuse = the painted cloth, fullbright = its own light (stars, eyes, halo, finger tips). Where there is light it is solid,
@@ -11,12 +14,18 @@
 
 #include "sys/defs.h"
 #include "sys/fog.h"
+#ifdef FAKESHADOWS
+#include "sys/pcf.h"
+#endif
 
 varying vec2 tc;
 varying vec3 vn;
 varying vec3 ve;
 varying vec3 vw;
 varying float vh;
+#ifdef FAKESHADOWS
+varying vec4 vshadowcoord;
+#endif
 
 #ifdef VERTEX_SHADER
 #include "sys/skeletal.h"
@@ -24,6 +33,9 @@ void main ()
 {
 	vec3 n, s, t, w;
 	gl_Position = skeletaltransform_wnst(w, n, s, t);
+#ifdef FAKESHADOWS
+	vshadowcoord = l_cubematrix * m_model * vec4(w, 1.0);
+#endif
 	tc = v_texcoord;
 	vn = n;
 	vw = w;
@@ -53,6 +65,12 @@ void main ()
 	float twinkle = 0.65 + 0.35 * sin(e_time * 3.1 + tc.x * 180.0 + tc.y * 130.0);
 
 	vec3 day = clamp(e_light_ambient + e_light_mul * 0.4, 0.25, 0.72);
+#ifdef FAKESHADOWS
+#ifdef TREMOR_RUNTIME_SHADOWS
+	if (cvar_r_shadows_active > 0.5)
+#endif
+		day *= ShadowmapFilter(s_shadowmap, vshadowcoord);
+#endif
 	vec3 col = base * day * 0.9;
 	col += own * (0.8 + 0.6 * twinkle);
 	col += vec3(0.30, 0.62, 1.00) * rim * 0.62;
