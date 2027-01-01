@@ -13,9 +13,9 @@ Hoofbeat steps and landing thuds (step0/1, land0/1):
   strikes pitched down and low-passed.
 
 Gallop (gallop0/1):
-  "Horse Galloping.mp3" by mrrap4food, CC0
-  https://freesound.org/people/mrrap4food/sounds/619067/
-  Dirt-track gallop, cut to one 0.354 s stride cycle per clip so
+  "Horse Galloping On Turf" by D4XX, CC0
+  https://freesound.org/people/D4XX/sounds/564628/
+  Turf gallop, cut to one 0.354 s stride cycle per clip so
   full-speed retriggering does not overlap the previous stride.
 
 Neighs (neigh0/1):
