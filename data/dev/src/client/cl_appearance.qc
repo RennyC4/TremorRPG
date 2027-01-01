@@ -142,7 +142,7 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes, 
 			app_prev_hair.abslight = 500;
 		}
 		app_prev_hair.glowmod = app_prev.glowmod;
-		if (Armor_Pose(app_prev_hair, app_prev, hair_mdl))
+		if (Armor_Pose(app_prev_hair, app_prev, hair_mdl, ""))
 			addentity(app_prev_hair);
 	}
 	renderscene();

@@ -174,7 +174,6 @@ void() Doll_ObjectDraw =
 		if (Is_Maul(doll_weapon))
 		{
 			setmodel(doll.weapon_vfx, Gear_HandModel(doll_weapon, "maul", "models/maul0.glb"));
-		doll.weapon_vfx.colormod = Gear_Tint(doll_weapon);
 			matched = TRUE;
 		}
 
@@ -197,6 +196,8 @@ void() Doll_ObjectDraw =
 		// character's weapon in this character's hand (select screen switch)
 		if (!matched)
 			setmodel(doll.weapon_vfx, __NULL__);
+
+		doll.weapon_vfx.colormod = Gear_Tint(doll_weapon); // every weapon, not just mauls: resets after a swap
 
 		//
 		// Draw it
@@ -253,12 +254,12 @@ void() Doll_ObjectDraw =
 		if (doll_offhand == "Short Bow" || doll_offhand == "Long Bow" || doll_offhand == "Mithril Bow" || doll_offhand == "Sunstone Bow" || doll_offhand == "Titan Bow" || doll_offhand == "Aether Bow" || doll_offhand == "Nightsteel Bow" || doll_offhand == "Bloodforged Bow" || doll_offhand == "Starfall Bow" || doll_offhand == "Ascendant Bow")
 		{
 			setmodel(doll.offhand_vfx, Gear_HandModel(doll_offhand, "bow", "models/bow0.glb"));
-		doll.offhand_vfx.colormod = Gear_Tint(doll_offhand);
 			matched = TRUE;
 		}
 
 		if (!matched)
 			setmodel(doll.offhand_vfx, __NULL__);
+		doll.offhand_vfx.colormod = Gear_Tint(doll_offhand); // shields too, and reset after a swap
 
 		org = gettaginfo(doll, gettagindex(doll, "mixamorig:LeftHand"));
 		offset = '0 0 0';  // offset relative to the bone
@@ -515,7 +516,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 		if (!doll.eyelid_vfx)
 			doll.eyelid_vfx = Doll_SpawnAttachment();
 		doll.eyelid_vfx.glowmod = doll.glowmod; // the lids are skin: same recolour as the face they cover
-		if (Armor_Pose(doll.eyelid_vfx, doll, Eyelids_Model(doll.modelindex, dblink)))
+		if (Armor_Pose(doll.eyelid_vfx, doll, Eyelids_Model(doll.modelindex, dblink), ""))
 		{
 			entdraw(doll.eyelid_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.eyelid_vfx);
@@ -529,7 +530,7 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 		if (!doll.hair_vfx)
 			doll.hair_vfx = Doll_SpawnAttachment();
 		doll.hair_vfx.glowmod = doll.glowmod;
-		if (Armor_Pose(doll.hair_vfx, doll, hair_mdl))
+		if (Armor_Pose(doll.hair_vfx, doll, hair_mdl, ""))
 		{
 			entdraw(doll.hair_vfx, pos, size, cam_x, cam_z);
 			addentity(doll.hair_vfx);

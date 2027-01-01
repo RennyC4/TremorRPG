@@ -835,7 +835,7 @@ void() Skeleton_ObjectDraw =
 		}
 
 		self.eyelid_vfx.glowmod = self.glowmod; // the lids are skin: same recolour as the face they cover
-		if (!Armor_Pose(self.eyelid_vfx, self, eyelids))
+		if (!Armor_Pose(self.eyelid_vfx, self, eyelids, ""))
 			self.eyelid_vfx.drawmask = 0; // no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
 		{
@@ -887,7 +887,7 @@ void() Skeleton_ObjectDraw =
 		}
 
 		self.hair_vfx.glowmod = self.glowmod; // hair colour
-		if (!Armor_Pose(self.hair_vfx, self, hair_mdl))
+		if (!Armor_Pose(self.hair_vfx, self, hair_mdl, ""))
 			self.hair_vfx.drawmask = 0; // no skeleton yet
 		else if (self.entnum == player_localentnum) // same rules as the armor
 		{

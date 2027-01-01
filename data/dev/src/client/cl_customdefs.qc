@@ -163,8 +163,9 @@ void() Whip_Precache;
 // below, the crimson colormod is what tells it apart in the meantime.
 vector(string itemname) Gear_Tint =
 {
-	if (substring(itemname, 0, 10) == "Ascendant ")
-		return '1.35 0.45 0.5';
+	if (itemname != "")
+		if (substring(itemname, 0, 10) == "Ascendant ")
+			return '1.35 0.45 0.5';
 	return '1 1 1';
 };
 
@@ -371,7 +372,7 @@ string(string capename) Cape_Model =
 
 // Pose an armor entity with its wearer's skeleton. FALSE if it can't be drawn this frame.
 // The skeleton object belongs to the wearer: never skel_delete it through the armor entity.
-float(entity armor, entity wearer, string mdl, optional string itemname) Armor_Pose =
+float(entity armor, entity wearer, string mdl, string itemname) Armor_Pose =
 {
 	if (mdl == "" || !wearer.skeletonindex)
 		return FALSE;
