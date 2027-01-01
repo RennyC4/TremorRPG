@@ -5,6 +5,7 @@
 !!samps =PCF shadowmap
 !!samps =FAKESHADOWS shadowmap
 !!samps =CUBE projectionmap
+!!cvarf r_ssao=0
 !!cvarf tremor_grass_density=1.0
 !!cvarf tremor_grass_distance=1024
 !!cvarf tremor_grass_autoscale=1
@@ -563,6 +564,7 @@ void main ()
 
 uniform vec4 e_lmscale;
 uniform float cvar_tremor_grass_debug;
+uniform float cvar_r_ssao;
 uniform vec3 cvar_tremor_grass_tint;
 uniform vec3 cvar_tremor_grass_tint2;
 #ifdef RTLIGHT
@@ -628,7 +630,9 @@ void main ()
 			lit *= ShadowmapFilter(s_shadowmap, vshadowcoord);
 #endif
 		col *= lit + glamp;
+		// A zero alpha marker lets the AO pass skip grass; grass keeps its sun shadow map.
 		gl_FragColor = fog4(vec4(col, 1.0));
+		gl_FragColor.a = (cvar_r_ssao > 0.5) ? 0.0 : 1.0;
 	#endif
 #endif
 }

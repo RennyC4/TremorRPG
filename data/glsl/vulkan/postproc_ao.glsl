@@ -2,6 +2,8 @@
 !!cvarf r_ssao=0
 !!cvarf r_ssao_radius=48
 !!cvarf r_ssao_intensity=1.0
+!!cvarf r_fog_linear=0
+!!cvarf r_fog_exp2=1
 !!samps 2
 // Tremor RPG: depth-only screen-space ambient occlusion (SSAO / GTAO).
 // r_ssao: 0 off, 1 normal SSAO, 2 GTAO (horizon-based, cosine-weighted).
@@ -42,6 +44,33 @@ vec3 viewPos(vec2 suv)
 	return p.xyz / p.w;
 }
 
+
+float aoFogVisibility(float sceneDepth, vec4 clip)
+{
+	// Match sys/fog.h so AO fades with the same fog as the scene instead of
+	// leaving dark outlines on surfaces that the fog has already swallowed.
+	float density = w_fogdensity;
+	if (density <= 0.0)
+		return 1.0;
+	float fogz = sceneDepth * clip.w;
+	float fac;
+	if (cvar_r_fog_linear > 0.5)
+	{
+		float denom = density - w_fogdepthbias;
+		fac = (abs(denom) > 1e-6) ? (density - fogz) / denom : (fogz <= density ? 1.0 : 0.0);
+	}
+	else
+	{
+		float z = max(0.0, density * fogz - w_fogdepthbias);
+		if (cvar_r_fog_exp2 > 0.5)
+			z *= z;
+		fac = exp2(-(z * 1.442695));
+	}
+	float alpha = clamp(w_fogcolours.a, 0.0, 1.0);
+	fac = (1.0 - alpha) + clamp(fac, 0.0, 1.0) * alpha;
+	return clamp(fac, 0.0, 1.0);
+}
+
 vec3 reconstructNormal(vec2 suv, vec3 P)
 {
 	vec2 px = 1.0 / max(sourceSize, vec2(1.0));
@@ -61,7 +90,7 @@ vec3 reconstructNormal(vec2 suv, vec3 P)
 	return n;
 }
 
-float computeAO(vec2 suv, vec3 P, vec3 N)
+float computeAO(vec2 suv, vec3 P, vec3 N, float gate)
 {
 	float radius = max(cvar_r_ssao_radius, 1.0);
 	vec2 px = 1.0 / max(sourceSize, vec2(1.0));
@@ -89,7 +118,7 @@ float computeAO(vec2 suv, vec3 P, vec3 N)
 	vec2 centerUV = suv;
 	vec2 centerScreen = centerPx;
 
-	float intensity = clamp(cvar_r_ssao_intensity, 0.0, 2.0);
+	float intensity = clamp(cvar_r_ssao_intensity, 0.0, 2.0) * clamp(gate, 0.0, 1.0);
 	if (intensity <= 0.0)
 		return 1.0;
 
@@ -181,6 +210,13 @@ void main()
 {
 	vec2 uv = toTexUV(screenUV);
 	vec4 col = texture2D(s_t0, uv);
+	// Grass writes a zero alpha marker in its normal pass: leave it untouched
+	// here; it gets its shadows from the sun shadow map instead.
+	if (col.a < 0.5)
+	{
+		gl_FragColor = vec4(col.rgb, 1.0);
+		return;
+	}
 	float d = texture2D(s_t1, uv).r;
 	if (d >= 0.9999 || d <= 0.00001)
 	{
@@ -188,8 +224,15 @@ void main()
 		return;
 	}
 	vec3 P = viewPos(screenUV);
+	float fog = aoFogVisibility(d, e_ao_projection * vec4(P, 1.0));
+	float gate = fog * fog;
+	if (gate <= 0.01)
+	{
+		gl_FragColor = vec4(col.rgb, 1.0);
+		return;
+	}
 	vec3 N = reconstructNormal(screenUV, P);
-	float ao = computeAO(screenUV, P, N);
-	gl_FragColor = vec4(col.rgb * ao, col.a);
+	float ao = computeAO(screenUV, P, N, gate);
+	gl_FragColor = vec4(col.rgb * ao, 1.0);
 }
 #endif

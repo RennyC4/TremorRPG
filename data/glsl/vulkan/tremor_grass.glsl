@@ -2,6 +2,7 @@
 !!permu FOG
 !!permu FAKESHADOWS
 !!cvarf r_shadows_active=0
+!!cvarf r_ssao=0
 !!samps blades=0 hmap=1 gmask=2
 !!samps =PCF shadowmap
 !!samps =FAKESHADOWS shadowmap
@@ -632,7 +633,9 @@ void main ()
 			lit *= ShadowmapFilter(s_shadowmap, vshadowcoord);
 #endif
 		col *= lit + glamp;
+		// A zero alpha marker lets the AO pass skip grass; grass keeps its sun shadow map.
 		gl_FragColor = fog4(vec4(col, 1.0));
+		gl_FragColor.a = (cvar_r_ssao > 0.5) ? 0.0 : 1.0;
 	#endif
 #endif
 }
