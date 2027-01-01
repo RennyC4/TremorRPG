@@ -10,6 +10,11 @@
 #define MUSIC_EXPLORE    2
 #define MUSIC_COMBAT     3
 #define MUSIC_DUNGEON    4
+#define MUSIC_DUNEWATCH  5 // per-town pools (2027-01-01): distinct ids so a town->town warp switches theme;
+#define MUSIC_FROSTHAVEN 6 // one shared town id meant STAT_MUSIC never changed and the old track kept playing
+#define MUSIC_AETHERION  7
+#define MUSIC_WATCH      8
+#define MUSIC_CANDLE     9 // The Last Candle
 
 //
 // Music state
@@ -122,32 +127,25 @@ float(float count, float current) Music_NextTrack =
 	return next;
 };
 
-// Which town the player is in: 0 Elderfen (or nowhere special), 1 Dunewatch, 2 Frosthaven, 3 Aetherion (TF_T_*, cl_townfolk.qc)
-float(float t) TF_TownDist;
-float() Music_Town =
-{
-	float i, best = 0;
-	for (i = 1; i < 4; i++)
-	{
-		if (TF_TownDist(i) < TF_TownDist(best))
-			best = i;
-	}
-	return (TF_TownDist(best) < 6000) ? best : 0;
-};
-
 // Track 'index' of a pool, "" for an unknown pool
 string(float pool, float index) Music_PoolTrack =
 {
+	// Every town its own pool (tools/audio/town_music.py for Dunewatch/
+	// Frosthaven/Aetherion; The Watch and The Last Candle reuse the
+	// Duskmarch pieces). The pool id itself names the town, so warping
+	// town->town changes STAT_MUSIC and Player_Music cross-fades at once.
 	if (pool == MUSIC_ELDERFEN)
-	{	// "the town's music": every town has its own (tools/audio/town_music.py)
-		if (Music_Town() == 1)
-			return "music/town/dunewatch.ogg";
-		if (Music_Town() == 2)
-			return "music/town/frosthaven.ogg";
-		if (Music_Town() == 3)
-			return "music/town/aetherion.ogg";
 		return elderfen_tracks[index];
-	}
+	if (pool == MUSIC_DUNEWATCH)
+		return "music/town/dunewatch.ogg";
+	if (pool == MUSIC_FROSTHAVEN)
+		return "music/town/frosthaven.ogg";
+	if (pool == MUSIC_AETHERION)
+		return "music/town/aetherion.ogg";
+	if (pool == MUSIC_WATCH)
+		return "music/dusk/2.ogg";
+	if (pool == MUSIC_CANDLE)
+		return "music/harrow/1.ogg";
 	if (pool == MUSIC_EXPLORE)
 		return exploration_tracks[index];
 	if (pool == MUSIC_COMBAT)
@@ -164,7 +162,9 @@ string(float pool, float index) Music_PoolTrack =
 float(float pool) Music_PoolCount =
 {
 	if (pool == MUSIC_ELDERFEN)
-		return Music_Town() ? 1 : ELDERFEN_TRACK_COUNT;
+		return ELDERFEN_TRACK_COUNT;
+	if (pool >= MUSIC_DUNEWATCH && pool <= MUSIC_CANDLE)
+		return 1;
 	if (pool == MUSIC_EXPLORE)
 		return EXPLORATION_TRACK_COUNT;
 	if (pool == MUSIC_COMBAT)

@@ -316,14 +316,22 @@ void() CoordZone_Check =
 	// flag/incombat exactly like the Elderfen town brush (Jeremy
 	// 2026-12-23: lake is safe; the overlook south of it is NOT
 	// part of the lake zone); the Sunscar is wilderness (pvp 2).
-	// Towns/Aetherion get town music, the lake keeps explore
+	// Every town its own music pool, the lake keeps explore
 	// music. Applied every check so
 	// state can never strand; a flagged player (pvp 1) is never
 	// downgraded by a wilderness zone.
 	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "Elderfen Lake" || zn == "The Watch" || zn == "The Last Candle");
 	float zn_music = MUSIC_EXPLORE;
-	if (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion")
-		zn_music = MUSIC_ELDERFEN;
+	if (zn == "Dunewatch")
+		zn_music = MUSIC_DUNEWATCH;
+	else if (zn == "Frosthaven")
+		zn_music = MUSIC_FROSTHAVEN;
+	else if (zn == "Aetherion")
+		zn_music = MUSIC_AETHERION;
+	else if (zn == "The Watch")
+		zn_music = MUSIC_WATCH;
+	else if (zn == "The Last Candle")
+		zn_music = MUSIC_CANDLE;
 	if (zn != "")
 	{
 		if (zn_safe)

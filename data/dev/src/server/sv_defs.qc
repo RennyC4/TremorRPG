@@ -2633,6 +2633,11 @@ const float ANISTATE_LUNGE = 26; // beast leap attack (telegraph+leap+bite, sv_e
 #define MUSIC_EXPLORE    2
 #define MUSIC_COMBAT     3
 #define MUSIC_DUNGEON    4
+#define MUSIC_DUNEWATCH  5 // per-town pools (2027-01-01): distinct ids so a town->town warp switches theme;
+#define MUSIC_FROSTHAVEN 6 // one shared town id meant STAT_MUSIC never changed and the old track kept playing
+#define MUSIC_AETHERION  7
+#define MUSIC_WATCH      8
+#define MUSIC_CANDLE     9 // The Last Candle
 
 // Define bitmask constants
 #define FLAG_1 (1 << 0)  // 00000001
