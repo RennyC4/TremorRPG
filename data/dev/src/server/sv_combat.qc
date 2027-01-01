@@ -288,10 +288,12 @@ void() DoAttack_ShieldBash =
 			// works against a geared opponent. Floored at 1.
 			float bashdmg = self.blockvalue + Skill_DamageBonus(self.skill_unarmed);
 			float basharmor = trace_ent.armorvalue + trace_ent.helmetvalue + trace_ent.greavesvalue + trace_ent.capevalue + trace_ent.bootsvalue + trace_ent.shouldersvalue + trace_ent.glovesvalue + trace_ent.ring1value + trace_ent.ring2value + trace_ent.necklacevalue;
+			// An Ascendant weapon in the main hand lends its +10% against
+			// players to the bash too (item text; PvP_WeaponMul, sv_wargames.qc)
 			if (WG_Both(self, trace_ent))
-				bashdmg = WG_Armor(trace_ent, bashdmg * WG_Scale(self, trace_ent) * 0.6);
+				bashdmg = WG_Armor(trace_ent, bashdmg * WG_Scale(self, trace_ent) * 0.6 * PvP_WeaponMul(self));
 			else if (PvP_BothPlayers(self, trace_ent))
-				bashdmg = PvP_ArmorShare(trace_ent, bashdmg * 0.6); // same 0.6 the War Games path uses
+				bashdmg = PvP_ArmorShare(trace_ent, bashdmg * 0.6 * PvP_WeaponMul(self)); // same 0.6 the War Games path uses
 			else
 				bashdmg -= basharmor / 2;
 			if (bashdmg < 1)
@@ -832,16 +834,38 @@ void(vector ang) CSEv_DoAttack_Melee_v =
         // full stamina for preventing 0 damage made blocking vs gear a
         // stamina trap. Parry stays the better answer: it negates the
         // hit entirely and punishes the attacker.
-        float totalarmor = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
-        float dmgNoBlock = damage - totalarmor;
-        if (dmgNoBlock < 1)
-            dmgNoBlock = 1;
-        float dmgWithBlock = damage - targ.blockvalue - totalarmor;
-        if (dmgWithBlock < 1)
-            dmgWithBlock = 1;
-        float prevented = dmgNoBlock - dmgWithBlock;
-        if (targ.blockvalue > 0)
-            stamcalc_block = stamcalc_block * prevented / targ.blockvalue;
+        // Player fights price it off the armor-share pipeline the blow
+        // really takes (PvP_BlockPrevented, sv_wargames.qc): the flat
+        // model below put both terms on the 1-damage floor at endgame
+        // armor and pinned every PvP block at the 5-stamina minimum.
+        // PvE keeps the flat model, which is its real pipeline. The
+        // step-counter 1.5x lands after the block subtraction below, so
+        // both terms carry it; bs_damage is 0 here (block gate is
+        // !backstab) and WG_Scale is 1 outside a battle.
+        float stamcalc_full = stamcalc_block;
+        float prevented = 0;
+        if (self.classname == "player" && targ.classname == "player")
+        {
+            float stepmul = stepcounter ? 1.5 : 1;
+            prevented = PvP_BlockPrevented(self, targ, damage * stepmul + bs_damage * WG_Scale(self, targ), (damage - PvP_BlockValue(targ, self)) * stepmul + bs_damage * WG_Scale(self, targ), PvP_WeaponMul(self));
+            if (PvP_BlockValue(targ, self) > 0)
+                stamcalc_block = stamcalc_block * prevented / PvP_BlockValue(targ, self);
+        }
+        else
+        {
+            float totalarmor = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
+            float dmgNoBlock = damage - totalarmor;
+            if (dmgNoBlock < 1)
+                dmgNoBlock = 1;
+            float dmgWithBlock = damage - targ.blockvalue - totalarmor;
+            if (dmgWithBlock < 1)
+                dmgWithBlock = 1;
+            prevented = dmgNoBlock - dmgWithBlock;
+            if (targ.blockvalue > 0)
+                stamcalc_block = stamcalc_block * prevented / targ.blockvalue;
+        }
+        if (stamcalc_block > stamcalc_full)
+            stamcalc_block = stamcalc_full; // armor factor / weapon mul can price prevented above the shield's face value; the doubled base stays the ceiling
         if (stamcalc_block < 5)
             stamcalc_block = 5;
 
@@ -1020,6 +1044,8 @@ void(vector ang) CSEv_DoAttack_Melee_v =
 // =======================================
 
 .float arrow_stopped_sent;
+.float arrow_damage;     // rolled at launch from the bow/arrow/skill/buffs that fired it (CSEv_DoAttack_Arrow_v)
+.float arrow_weapon_mul; // the firing bow's player_damage mul, captured at launch with the damage
 
 // Arrows are CSQC entities: the client gets the launch position and velocity once and simulates
 // the arc itself (cl_misc.qc Arrow_PreDraw). They are sent again only when they stop.
@@ -1127,10 +1153,22 @@ void() arrow_touch =
 			return;
 		}
 
-		float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
-		float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
-		float damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery) * 1.6; // interval-scaled like melee (bow 1.6s)
-		damage = Jewel_ScaleDamage(self.owner, Berserk_ScaleDamage(self.owner, Food_ScaleDamage(self.owner, damage)), JEWEL_RANGED);
+		// Damage and the bow's player_damage mul were captured at launch
+		// (CSEv_DoAttack_Arrow_v): reading the owner's gear here let a
+		// mid-flight weapon swap re-price an arrow already in the air.
+		// The fallback roll only covers an arrow some other path spawned
+		// without capturing; the one spawn site always captures.
+		float damage = self.arrow_damage;
+		float weapon_mul = self.arrow_weapon_mul;
+		if (damage <= 0)
+		{
+			float bow_power = ceil(random_range(self.owner.projectile_power_min, self.owner.projectile_power_max));
+			float arrow_power = ceil(random_range(self.owner.attack_power_min, self.owner.attack_power_max));
+			damage = bow_power + arrow_power + Skill_DamageBonus(self.owner.skill_archery) * 1.6; // interval-scaled like melee (bow 1.6s)
+			damage = Jewel_ScaleDamage(self.owner, Berserk_ScaleDamage(self.owner, Food_ScaleDamage(self.owner, damage)), JEWEL_RANGED);
+		}
+		if (weapon_mul <= 0)
+			weapon_mul = 1;
 
 		// --- PVP Check ---
 		if (self.owner.classname == "player" && other.classname == "player")
@@ -1175,16 +1213,32 @@ void() arrow_touch =
 			// (2026-12-09): scale the cost by the damage the block
 			// actually prevents (see direct melee) — a hit armor already
 			// reduces to 1 should not drain full stamina to block.
-			float totalarmor = other.armorvalue + other.helmetvalue + other.greavesvalue + other.capevalue + other.bootsvalue + other.shouldersvalue + other.glovesvalue + other.ring1value + other.ring2value + other.necklacevalue;
-			float dmgNoBlock = damage - totalarmor;
-			if (dmgNoBlock < 1)
-				dmgNoBlock = 1;
-			float dmgWithBlock = damage - other.blockvalue - totalarmor;
-			if (dmgWithBlock < 1)
-				dmgWithBlock = 1;
-			float prevented = dmgNoBlock - dmgWithBlock;
-			if (other.blockvalue > 0)
-				stamcalc_block = stamcalc_block * prevented / other.blockvalue;
+			// Player fights price it off the armor-share pipeline with
+			// the arrow's captured mul (PvP_BlockPrevented); PvE keeps
+			// the flat model.
+			float stamcalc_full = stamcalc_block;
+			float prevented = 0;
+			if (self.owner.classname == "player" && other.classname == "player")
+			{
+				prevented = PvP_BlockPrevented(self.owner, other, damage, damage - PvP_BlockValue(other, self.owner), weapon_mul);
+				if (PvP_BlockValue(other, self.owner) > 0)
+					stamcalc_block = stamcalc_block * prevented / PvP_BlockValue(other, self.owner);
+			}
+			else
+			{
+				float totalarmor = other.armorvalue + other.helmetvalue + other.greavesvalue + other.capevalue + other.bootsvalue + other.shouldersvalue + other.glovesvalue + other.ring1value + other.ring2value + other.necklacevalue;
+				float dmgNoBlock = damage - totalarmor;
+				if (dmgNoBlock < 1)
+					dmgNoBlock = 1;
+				float dmgWithBlock = damage - other.blockvalue - totalarmor;
+				if (dmgWithBlock < 1)
+					dmgWithBlock = 1;
+				prevented = dmgNoBlock - dmgWithBlock;
+				if (other.blockvalue > 0)
+					stamcalc_block = stamcalc_block * prevented / other.blockvalue;
+			}
+			if (stamcalc_block > stamcalc_full)
+				stamcalc_block = stamcalc_full;
 			if (stamcalc_block < 5)
 				stamcalc_block = 5;
 
@@ -1243,9 +1297,9 @@ void() arrow_touch =
 		if (!parry)
 		{
 			if (WG_Both(self.owner, other))
-				damage = WG_Armor(other, damage * PvP_WeaponMul(self.owner));
+				damage = WG_Armor(other, damage * weapon_mul); // captured at launch, not the owner's current gear
 			else if (PvP_BothPlayers(self.owner, other))
-				damage = PvP_ArmorShare(other, damage * PvP_WeaponMul(self.owner));
+				damage = PvP_ArmorShare(other, damage * weapon_mul);
 			else
 			{
 			damage -= other.armorvalue;
@@ -1335,6 +1389,18 @@ void(vector ang) CSEv_DoAttack_Arrow_v =
 	arrow.solid = SOLID_BBOX;
 	arrow.classname = "projectile";
 	arrow.hitcontentsmaski = CONTENTBITS_POINTSOLID;
+
+	// Capture the shot as fired: bow power, arrow power, archery skill,
+	// food/berserk/jewel scaling and the bow's player_damage mul (the bow
+	// is off-hand, the arrow main-hand, so the mul reads off_hand by name).
+	// arrow_touch used to read all of this off the owner at impact, so
+	// swapping weapons mid-flight re-priced the arrow. Captured before
+	// the arrow is taken from inventory / the main hand unequips below.
+	arrow.arrow_damage = ceil(random_range(self.projectile_power_min, self.projectile_power_max))
+		+ ceil(random_range(self.attack_power_min, self.attack_power_max))
+		+ Skill_DamageBonus(self.skill_archery) * 1.6; // interval-scaled like melee (bow 1.6s)
+	arrow.arrow_damage = Jewel_ScaleDamage(self, Berserk_ScaleDamage(self, Food_ScaleDamage(self, arrow.arrow_damage)), JEWEL_RANGED);
+	arrow.arrow_weapon_mul = PvP_WeaponMulOf(self, self.off_hand);
 
 	if (self.flags & FL_CLIENT)
 	{
@@ -1828,18 +1894,28 @@ void(entity targ, entity attacker, float damage, float silent) DoDamage =
 	if (targ.classname == "player")
 		Aegis_Hurt(targ); // Aegis of Dawn: a ward against the next blows
 
-	// PVP engage
-	if (targ.classname == "player" && attacker.classname == "player" && damage > 0)
+	// PVP engage. A ward that ate the whole hit still counts: the blow
+	// landed, RegisterAttacker above already stamped the victim's
+	// attacker_time (the /pvp off-lock and combat-log window read it,
+	// sv_player.qc), and on the paths with no pre-stamp of their own
+	// (fireball blast, burn tick, vampire bite) the attacker used to
+	// stay unstamped and could flick /pvp off at once while the victim
+	// sat locked for 30s. The attacker started it: stamp both.
+	if (targ.classname == "player" && attacker.classname == "player" && attacker != targ)
 	{
-		// Every landed PvP hit refreshes BOTH locks (recheck 2027-01-01):
-		// refreshing only on engage let a fireball attacker flick /pvp off
-		// 11s after his last hit while the victim stayed locked by stamps.
-		if (targ.incombat_finished < time)
+		if (damage > 0 || ward_absorbed)
 		{
-			EventLogId(attacker, EVLOG_ENGAGE, 0); // "^1You engage in combat!"
-			EventLogId(targ, EVLOG_ENGAGE, 0);
+			// Every landed PvP hit refreshes BOTH locks (recheck 2027-01-01):
+			// refreshing only on engage let a fireball attacker flick /pvp off
+			// 11s after his last hit while the victim stayed locked by stamps.
+			if (targ.incombat_finished < time)
+			{
+				EventLogId(attacker, EVLOG_ENGAGE, 0); // "^1You engage in combat!"
+				EventLogId(targ, EVLOG_ENGAGE, 0);
+			}
+			targ.incombat = attacker.incombat = TRUE;
+			targ.incombat_finished = attacker.incombat_finished = time + 30;
 		}
-		targ.incombat_finished = attacker.incombat_finished = time + 30;
 	}
 
 	// cancel potions
@@ -2237,16 +2313,36 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
             // (2026-12-09): scale the cost by the damage the block
             // actually prevents (see direct melee) — a hit armor already
             // reduces to 1 should not drain full stamina to block.
-            float totalarmor = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
-            float dmgNoBlock = dmg - totalarmor;
-            if (dmgNoBlock < 1)
-                dmgNoBlock = 1;
-            float dmgWithBlock = dmg - targ.blockvalue - totalarmor;
-            if (dmgWithBlock < 1)
-                dmgWithBlock = 1;
-            float prevented = dmgNoBlock - dmgWithBlock;
-            if (targ.blockvalue > 0)
-                stamcalc_block = stamcalc_block * prevented / targ.blockvalue;
+            // Player fights price it off the armor-share pipeline
+            // (PvP_BlockPrevented); PvE keeps the flat model. Jump,
+            // sprint and step-counter multipliers are already in dmg
+            // here; bs_damage enters the share scaled by WG_Scale (1
+            // outside a battle), exactly as the final blow below does.
+            // A maul never pays this cost (Maul_BreakGuard drains its
+            // own), so for mauls the number is computed and unused.
+            float stamcalc_full = stamcalc_block;
+            float prevented = 0;
+            if (attacker.classname == "player" && targ.classname == "player")
+            {
+                prevented = PvP_BlockPrevented(attacker, targ, dmg + bs_damage * WG_Scale(attacker, targ), dmg - PvP_BlockValue(targ, attacker) + bs_damage * WG_Scale(attacker, targ), PvP_WeaponMul(attacker));
+                if (PvP_BlockValue(targ, attacker) > 0)
+                    stamcalc_block = stamcalc_block * prevented / PvP_BlockValue(targ, attacker);
+            }
+            else
+            {
+                float totalarmor = targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue;
+                float dmgNoBlock = dmg - totalarmor;
+                if (dmgNoBlock < 1)
+                    dmgNoBlock = 1;
+                float dmgWithBlock = dmg - targ.blockvalue - totalarmor;
+                if (dmgWithBlock < 1)
+                    dmgWithBlock = 1;
+                prevented = dmgNoBlock - dmgWithBlock;
+                if (targ.blockvalue > 0)
+                    stamcalc_block = stamcalc_block * prevented / targ.blockvalue;
+            }
+            if (stamcalc_block > stamcalc_full)
+                stamcalc_block = stamcalc_full;
             if (stamcalc_block < 5)
                 stamcalc_block = 5;
 

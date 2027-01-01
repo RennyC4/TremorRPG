@@ -5,6 +5,10 @@
 #define ZONE_NOMONSTERS 1 // trigger_zone spawnflag: monsters that touch it give up and run back to their spawn
 
 .entity zone_ent; // the zone that counted last
+.float coordzone_next;   // throttle: next coordinate-zone check
+.string coordzone_name;  // coord zone we last put this player in ("" = none)
+.string coordzone_pending; // candidate zone awaiting a 2nd consecutive check
+.float coordzone_pending_n; // consecutive checks the candidate has persisted
 void() trigger_zone_touch =
 {
 	// =========================================================
@@ -71,6 +75,19 @@ void() trigger_zone_touch =
 			if (other.zone_ent.size_x * other.zone_ent.size_y < self.size_x * self.size_y) // still inside that one
 				return;
 		other.zone_ent = self;
+	}
+
+	// A brush zone claiming the player ends coord-zone ownership of
+	// them: without this, CoordZone_Check's delayed exit (2 polls of
+	// hysteresis) could still hand back "Wilderness" + explore music
+	// after the brush had already settled them (the Transport-to-
+	// Elderfen music dip), and a stale coordzone_name would also
+	// swallow the name claim when walking back into that region.
+	if (other.coordzone_name != "" && other.coordzone_name != self.zonename)
+	{
+		other.coordzone_name = "";
+		other.coordzone_pending = "";
+		other.coordzone_pending_n = 0;
 	}
 
 	// =========================================================
@@ -151,11 +168,9 @@ void() trigger_zone_touch =
 // overwrite .zonename on touch; coord zones only claim players
 // inside their rectangle and hand back "Wilderness" on exit.
 // Add a region: one more if in CoordZone_At + its pvp/music below.
+// (The coordzone_* fields are declared at the top of this file:
+// trigger_zone_touch clears them when a brush zone claims a player.)
 // =========================================================
-.float coordzone_next;   // throttle: next coordinate-zone check
-.string coordzone_name;  // coord zone we last put this player in ("" = none)
-.string coordzone_pending; // candidate zone awaiting a 2nd consecutive check
-.float coordzone_pending_n; // consecutive checks the candidate has persisted
 
 // The Duskmarch (2026-12-28, sh_dusk.qc, dev/tools/terrain/dusk.py). The names are what the quests of "The Long Night" ask for.
 string(vector org) CoordZone_Dusk =
@@ -271,26 +286,37 @@ string(vector org) CoordZone_At =
 // city, and Elderfen, whose town ring is a brush trigger_zone. The brush
 // test uses the zone's bounds, not .zonename, which goes stale after
 // walking out of a brush zone. Elderfen Lake is not a town.
+//
+// The Elderfen test scans every trigger_zone instead of trusting
+// p.zone_ent: zone_ent is a single slot and the smaller brush wins it
+// (trigger_zone_touch), so a nested brush inside Elderfen (an inn or
+// smithy interior zone) replaced the town ring there and Town_Name
+// returned "" indoors - no auto-dismount, mounting allowed inside.
+// Scanning the bounds cannot be cleared by a nested brush, and it
+// touches nothing else: safe/music still come from whichever brush
+// last claimed the player. Only a handful of trigger_zones exist on
+// the overworld, and callers are mount use / a 0.2s mounted poll /
+// the 0.5s coord-zone poll, so the scan is cheap.
 string(entity p) Town_Name =
 {
 	string zn;
+	entity zn_ent;
 
 	if (!Map_IsWorld())
 		return "";
 	zn = CoordZone_At(p.origin);
 	if (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "The Watch" || zn == "The Last Candle")
 		return zn;
-	if (p.zone_ent)
+	for (zn_ent = world; (zn_ent = find(zn_ent, classname, "trigger_zone")); )
 	{
-		if (p.zone_ent.zonename == "Elderfen")
+		if (zn_ent.zonename != "Elderfen")
+			continue;
+		if (p.origin_x >= zn_ent.absmin_x && p.origin_x <= zn_ent.absmax_x)
 		{
-			if (p.origin_x >= p.zone_ent.absmin_x && p.origin_x <= p.zone_ent.absmax_x)
+			if (p.origin_y >= zn_ent.absmin_y && p.origin_y <= zn_ent.absmax_y)
 			{
-				if (p.origin_y >= p.zone_ent.absmin_y && p.origin_y <= p.zone_ent.absmax_y)
-				{
-					if (p.origin_z >= p.zone_ent.absmin_z && p.origin_z <= p.zone_ent.absmax_z)
-						return "Elderfen";
-				}
+				if (p.origin_z >= zn_ent.absmin_z && p.origin_z <= zn_ent.absmax_z)
+					return "Elderfen";
 			}
 		}
 	}
@@ -355,6 +381,52 @@ void() CoordZone_Check =
 			self.old_music = zn_music;
 		else if (self.music != zn_music)
 			self.music = zn_music;
+	}
+
+	// Arrived in Elderfen (brush town, so zn == "") while a coord zone
+	// still owned us - a Transport/warp from a coord town, or walking
+	// in from a named region: settle straight into the town pool.
+	// The hysteresis exit below used to fire first (or after the
+	// brush touch) and dip STAT_MUSIC town -> explore -> town, an
+	// audible cross-fade to wilderness music on every arrival.
+	// Mirrors the Elderfen brush touch (safe clear, name + quest
+	// visit, music 1 / old_music in combat); whichever of brush and
+	// this poll runs first, the other then finds everything settled.
+	// (nested ifs: && does not short-circuit, and Town_Name scans)
+	float elderfen_settle = FALSE;
+	if (zn == "")
+		if (self.coordzone_name != "")
+			if (Town_Name(self) == "Elderfen")
+				elderfen_settle = TRUE;
+	if (elderfen_settle)
+	{
+		self.coordzone_name = "";
+		self.coordzone_pending = "";
+		self.coordzone_pending_n = 0;
+		if (self.pvp || self.pvp_autoflagged || self.incombat)
+		{
+			self.pvp = 0;
+			self.pvp_autoflagged = FALSE;
+			if (!self.music_hunted)
+			{
+				self.incombat = FALSE;
+				self.incombat_finished = time;
+			}
+			self.pvpenable_count = 0;
+			self.pvpenable_finished = time;
+		}
+		if (self.zonename != "Elderfen")
+		{
+			self.zonename = "Elderfen";
+			if (self.zonename_finished < time)
+				self.zonename_finished = time + 3;
+			Quest_Event(self, "visit", "Elderfen", 1);
+		}
+		if (self.music == MUSIC_COMBAT)
+			self.old_music = MUSIC_ELDERFEN;
+		else if (self.music != MUSIC_ELDERFEN)
+			self.music = MUSIC_ELDERFEN;
+		return;
 	}
 
 	// Name claim with hysteresis: the candidate zone must persist

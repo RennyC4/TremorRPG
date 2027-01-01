@@ -3859,13 +3859,31 @@ float(string LOGIN_NAME) Character_LoadAndSpawn =
 			// never be a foreign map's zone.
 			if (CoordZone_At(self.origin) == self.zonename)
 				zone_here = TRUE;
+			// Every name CoordZone_At / CoordZone_Dusk can return must
+			// be listed here (sv_triggers.qc): the Duskmarch names
+			// were missing, so logging out in the hysteresis band
+			// just outside The Watch (27200,7900 r480), The Last
+			// Candle (42500,5500 r460), Widow's Rest (35500,11400
+			// r900), Borgo Pass or Harrow - zonename still the
+			// settlement, origin already outside it - teleported
+			// the player to spawn on login. Name-only acceptance
+			// (no coords/radius re-check) matches the towns above:
+			// a coord-zone name can only have been saved on the
+			// overworld, and a warp followed by an immediate
+			// logout legitimately pairs it with a far-away origin.
 			if (self.zonename == "Aetherion" || self.zonename == "Elderfen Lake" ||
 				self.zonename == "Dunewatch" || self.zonename == "Frosthaven" ||
 				self.zonename == "The Sunscar Waste" || self.zonename == "Wilderness" ||
 				self.zonename == "Frostfall" || self.zonename == "Verdant Highlands" ||
 				self.zonename == "Stillmere" || self.zonename == "Titan Spine" ||
 				self.zonename == "Mire Coast" || self.zonename == "Sunken Reach" ||
-				self.zonename == "The Greymoor" || self.zonename == "Cinder Reach")
+				self.zonename == "The Greymoor" || self.zonename == "Cinder Reach" ||
+				self.zonename == "The Watch" || self.zonename == "The Last Candle" ||
+				self.zonename == "Widow's Rest" || self.zonename == "Borgo Pass" ||
+				self.zonename == "Harrow" || self.zonename == "The Duskmarch" ||
+				self.zonename == "The Broken Gate" || self.zonename == "The Winding Cliff" ||
+				self.zonename == "The Field of Stakes" || self.zonename == "The Weeping Wood" ||
+				self.zonename == "The Red Mere")
 				zone_here = TRUE;
 			for (zn = world; (zn = find(zn, classname, "trigger_zone")); )
 			{

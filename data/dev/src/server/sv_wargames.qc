@@ -142,23 +142,33 @@ float(entity attacker, entity targ) PvP_BothPlayers =
 	return (attacker.classname == "player" && targ.classname == "player");
 };
 
-// Ascendant weapons hit players harder (player_damage= in the item file).
-// Read through the item cache at the blow, so equip/unequip/save/transfer can
-// never leave a stale bonus behind.
-float(entity attacker) PvP_WeaponMul =
+// Ascendant weapons hit players harder (player_damage= in the item file:
+// "+10% damage against players"). The bonus belongs to the weapon actually
+// used, never to whatever else is equipped: melee, Thorn, Fireball and the
+// shield bash read the MAIN hand through PvP_WeaponMul (a sword in hand
+// lends its bonus to a cast or a bash, as the item text promises), while an
+// arrow captures PvP_WeaponMulOf(off_hand) at launch (sv_combat.qc), since
+// the bow is the weapon that fired it. The old main-or-off-hand read let a
+// plain sword swing at +10% just for wearing an Ascendant Bow on the other
+// arm. Read through the item cache at the blow (or at launch, for arrows
+// and fireballs), so equip/unequip/save/transfer can never leave a stale
+// bonus behind.
+float(entity attacker, string itemname) PvP_WeaponMulOf =
 {
 	float idx;
 	if (attacker.classname != "player")
 		return 1;
-	idx = ItemCache_Index(attacker.main_hand);
-	if (idx >= 0 && itemcache_player_damage[idx] > 0)
-		return 1 + itemcache_player_damage[idx] / 100;
-	// Bows are off-hand (main hand holds the arrow): check there too,
-	// or Ascendant Bow's player_damage never applies.
-	idx = ItemCache_Index(attacker.off_hand);
+	idx = ItemCache_Index(itemname);
 	if (idx < 0)
 		return 1;
+	if (itemcache_player_damage[idx] <= 0)
+		return 1;
 	return 1 + itemcache_player_damage[idx] / 100;
+};
+
+float(entity attacker) PvP_WeaponMul =
+{
+	return PvP_WeaponMulOf(attacker, attacker.main_hand);
 };
 
 // Ascendant Shield: block 55, and 5% more of it against players
@@ -170,6 +180,26 @@ float(entity targ, entity attacker) PvP_BlockValue =
 			return targ.blockvalue * 1.05;
 	}
 	return targ.blockvalue;
+};
+
+// Final damage a raised shield actually keeps off targ in a player fight:
+// the same armor-share pipeline the blow itself takes (WG_Armor in a
+// battle, PvP_ArmorShare outside one), run with and without the block
+// subtraction. unblocked / blocked are the raw blow as it enters that
+// pipeline (weapon mul applied here, so callers pass the mul the blow will
+// really get: main hand for melee, the arrow's captured mul for arrows).
+// The block sites used to price stamina off the flat-armor model instead,
+// which at endgame armor (159) put both terms on the 1-damage floor and
+// pinned every PvP block at the 5-stamina minimum while the shield was
+// really preventing most of the hit. PvE never calls this: monster blows
+// keep the flat model, where flat armor is the real pipeline.
+float(entity attacker, entity targ, float unblocked, float blocked, float mul) PvP_BlockPrevented =
+{
+	if (WG_Both(attacker, targ))
+		return WG_Armor(targ, unblocked * mul) - WG_Armor(targ, blocked * mul);
+	if (PvP_BothPlayers(attacker, targ))
+		return PvP_ArmorShare(targ, unblocked * mul) - PvP_ArmorShare(targ, blocked * mul);
+	return 0;
 };
 
 // Resolve: the Herald's gear, against players everywhere. Pitborn/Reaper 2% a

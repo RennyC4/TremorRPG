@@ -159,6 +159,8 @@ void(string spellname) CSEv_EquipSpell_s =
 
 // Fireball projectile fields (classname "fireball")
 .float fireball_damage; // base damage (rolled power + Offensive Magic bonus, set at cast)
+.float fireball_weapon_mul; // main-hand player_damage mul captured at cast (PvP_WeaponMul), like the damage
+.float onfire_weapon_mul; // the same mul carried into the burn by Fireball_Explode; 1 for every other way of catching fire
 .float fireball_born;   // time the projectile was spawned (lifetime check)
 .float fireball_cooldown_finished; // per-player Fireball cooldown (M-6): no re-cast until this time
 .float fireball_trail_finished; // next trail burst + homing scan (0.2s cadence, Fireball_Think)
@@ -243,11 +245,13 @@ void(float damage, vector ang) Cast_Thorn =
 		if (!parry)
 		{
 			// armor: total armor / 3 (balance 2026-12-22; chest-only made spells near-true-damage vs geared players)
+			// An Ascendant weapon in the main hand lends its +10% against
+			// players to the cast too (item text; PvP_WeaponMul, sv_wargames.qc)
 			if (WG_Both(self, trace_ent))
-				damage = WG_Armor(trace_ent, damage * WG_Scale(self, trace_ent) * 1.6);
+				damage = WG_Armor(trace_ent, damage * WG_Scale(self, trace_ent) * 1.6 * PvP_WeaponMul(self));
 			else if (PvP_BothPlayers(self, trace_ent))
 			{
-				damage = PvP_ArmorShare(trace_ent, damage);
+				damage = PvP_ArmorShare(trace_ent, damage * PvP_WeaponMul(self));
 				damage -= Skill_DamageBonus(trace_ent.skill_spellresist + Jewel_Bonus(trace_ent, JEWEL_RESIST));
 			}
 			else
@@ -421,20 +425,24 @@ float(entity targ, entity owner) Fireball_ValidTarget =
 	return TRUE;
 };
 
-void(entity targ, entity attacker, float damage) Fireball_DamageTarget =
+void(entity targ, entity attacker, float damage, float weapon_mul) Fireball_DamageTarget =
 {
 	// Same pipeline as Thorn (Cast_Thorn above): armor and spell resist soak some of
 	// the blast, and a blocking target soaks more. No parry: you can't parry an explosion.
+	// weapon_mul is the caster's main-hand player_damage mul captured at
+	// cast (fireball_weapon_mul): an Ascendant weapon in hand lends its
+	// +10% against players to the blast, as its item text promises, and a
+	// swap during the flight cannot re-price it.
 	if (WG_Both(attacker, targ)) // War Games (sv_wargames.qc)
 	{
-		damage = WG_Armor(targ, damage * WG_Scale(attacker, targ) * 1.4);
+		damage = WG_Armor(targ, damage * WG_Scale(attacker, targ) * 1.4 * weapon_mul);
 		if (check_block(attacker, targ) && targ.blocking)
 			damage *= 0.6;
 		DoDamage(targ, attacker, ceil(damage), FALSE);
 		return;
 	}
 	if (PvP_BothPlayers(attacker, targ))
-		damage = PvP_ArmorShare(targ, damage);
+		damage = PvP_ArmorShare(targ, damage * weapon_mul);
 	else
 	{
 		float spellarmor = (targ.armorvalue + targ.helmetvalue + targ.greavesvalue + targ.capevalue + targ.bootsvalue + targ.shouldersvalue + targ.glovesvalue + targ.ring1value + targ.ring2value + targ.necklacevalue) / 3;
@@ -467,6 +475,7 @@ void(entity targ, entity attacker) Fireball_Ignite =
 	if (attacker.flags & FL_MONSTER)
 		targ.onfire_damage = ceil(FIREBALL_DOT_DAMAGE + attacker.level * 0.2); // no skill to go by
 	targ.onfire_attacker = attacker;
+	targ.onfire_weapon_mul = 1; // Fireball_Explode raises this to the cast-captured mul; every other ignite (Emberlash, scorch, giants) burns plain
 
 	if (targ.classname == "player")
 		EventLog(targ, "^1You are on fire!\n");
@@ -480,6 +489,9 @@ void(entity fb) Fireball_Explode =
 	vector blast_org = fb.origin;
 	entity caster = fb.owner;
 	float damage = fb.fireball_damage;
+	float weapon_mul = fb.fireball_weapon_mul; // captured at cast, with the damage
+	if (weapon_mul <= 0)
+		weapon_mul = 1;
 
 	pointparticles(PART_FIREBALL_EXPLODE, blast_org);
 	sound(fb, CHAN_WEAPON, "magic/fireball_explode.wav", 1, ATTN_NORM);
@@ -496,11 +508,14 @@ void(entity fb) Fireball_Explode =
 		traceline(blast_org, targ.origin, MOVE_NOMONSTERS, fb);
 		if (trace_fraction < 1)
 			continue;
-		Fireball_DamageTarget(targ, caster, damage);
+		Fireball_DamageTarget(targ, caster, damage, weapon_mul);
 		// Don't light a corpse on fire: the blast just killed this target, and
 		// burn fields on it are dead weight (the tick guards on health/deadflag).
 		if (targ.health > 0 && targ.deadflag != DEAD_DEAD)
+		{
 			Fireball_Ignite(targ, caster);
+			targ.onfire_weapon_mul = weapon_mul; // the burn is part of the same cast; the tick only applies it player-vs-player
+		}
 	}
 	// a giant: findradius measures to its middle, which is far above a blast at its feet
 	if (caster.classname == "player")
@@ -508,9 +523,12 @@ void(entity fb) Fireball_Explode =
 		entity big = Giant_Trace(blast_org, blast_org, FIREBALL_RADIUS);
 		if (big && vlen(big.origin + (big.mins + big.maxs) * 0.5 - blast_org) >= FIREBALL_RADIUS)
 		{
-			Fireball_DamageTarget(big, caster, damage);
+			Fireball_DamageTarget(big, caster, damage, weapon_mul);
 			if (big.health > 0)
+			{
 				Fireball_Ignite(big, caster);
+				big.onfire_weapon_mul = weapon_mul; // a giant is no player: the tick's player-vs-player guard keeps this inert
+			}
 		}
 	}
 };
@@ -619,6 +637,7 @@ void(float damage) Cast_Fireball =
 	fb.classname = "fireball";
 	fb.owner = self;
 	fb.fireball_damage = damage;
+	fb.fireball_weapon_mul = PvP_WeaponMul(self); // main hand at cast; 1 for a monster caster
 	fb.movetype = MOVETYPE_FLY;
 	fb.solid = SOLID_BBOX;
 	setsize(fb, '-4 -4 -4', '4 4 4');
@@ -644,6 +663,7 @@ void(float damage) Monster_CastFireball =
 	fb.classname = "fireball";
 	fb.owner = self;
 	fb.fireball_damage = damage;
+	fb.fireball_weapon_mul = PvP_WeaponMul(self); // main hand at cast; 1 for a monster caster
 	fb.movetype = MOVETYPE_FLY;
 	fb.solid = SOLID_BBOX;
 	setsize(fb, '-4 -4 -4', '4 4 4');
@@ -719,6 +739,10 @@ void(entity ent) Fireball_OnFireTick =
 		attacker = world;
 
 	float burn = ent.onfire_damage;
+	// The cast-captured Ascendant mul rides the burn, player-vs-player
+	// only (a bonfire burn has a world attacker and never sees it)
+	if (ent.classname == "player" && attacker.classname == "player" && ent.onfire_weapon_mul > 1)
+		burn = burn * ent.onfire_weapon_mul;
 	burn = ceil(burn * Fire_Mul(ent) * Herb_FireMul(ent)); // zombies burn for double too, undead by day for triple
 	DoDamage(ent, attacker, burn, TRUE); // silent: no "You've taken" spam
 	pointparticles(PART_FIREBALL, ent.origin + '0 0 24');

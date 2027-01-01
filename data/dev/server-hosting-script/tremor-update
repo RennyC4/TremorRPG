@@ -223,15 +223,140 @@ fi
 # build. Warn loudly instead of announcing a restart that changes
 # nothing; the fix is committing freshly compiled dats (or shipping
 # the CI release artifact's dats to the repo/server).
+#
+# Per-prog check: warn for each prog whose QC sources changed while
+# its own .dat did not. (The old check was suppressed if ANY dat
+# changed, so e.g. a server QC change shipped with only a fresh
+# csprogs.dat silently left qwprogs.dat stale.)
+# --- per-prog QC stale check (start) ---
+# NOTE: 'data/dev/src/*.qc', not '**/*.qc': git pathspec '*' crosses
+# '/', while '**/*.qc' requires a subdirectory and so missed every
+# top-level shared source (sh_*.qc, sui_*.qc, math.qc, enums.qc).
 QC_CHANGED=$(runuser -u ubuntu -- git -C "$REPO" diff \
     --name-only "$DIFF_BASE" "$NEW_COMMIT" -- \
-    'data/dev/src/**/*.qc' 'data/dev/src/*.src' || true)
-DAT_CHANGED=$(grep -E '^data/(qwprogs|csprogs|menu)\.dat$' <<<"$CHANGED_FILES" || true)
-if [[ -n "$QC_CHANGED" && -z "$DAT_CHANGED" ]]; then
-    log "WARNING: QuakeC source changed but no .dat files changed:"
-    while read -r f; do log "  $f"; done <<<"$QC_CHANGED"
-    log "WARNING: A restart will NOT make QC changes live. Commit compiled qwprogs/csprogs/menu .dat files (or deploy the CI release dats)."
+    'data/dev/src/*.qc' 'data/dev/src/*.src' || true)
+# Diff the dats directly rather than grepping CHANGED_FILES, which is
+# empty on a backlog run and would false-warn there.
+DAT_CHANGED=$(runuser -u ubuntu -- git -C "$REPO" diff \
+    --name-only "$DIFF_BASE" "$NEW_COMMIT" -- \
+    data/qwprogs.dat data/csprogs.dat data/menu.dat || true)
+
+# Which sources compile into which prog, read from the progs.src
+# files in the just-merged tree so shared files map exactly:
+#   sv_progs.src -> qwprogs.dat, cl_progs.src -> csprogs.dat,
+#   m_progs.src  -> menu.dat     (progs.src just includes all three)
+# e.g. sh_*.qc/math.qc/enums.qc are in sv+cl (qwprogs+csprogs, not
+# menu); sui_*.qc are in cl+m (csprogs+menu, not qwprogs).
+prog_sources() {
+    local src="$REPO/data/dev/src/$1" line
+    if [[ ! -f "$src" ]]; then
+        return 0
+    fi
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line=${line%$'\r'}
+        line=${line#"${line%%[![:space:]]*}"}
+        line=${line%"${line##*[![:space:]]}"}
+        case "$line" in
+            *.qc) printf 'data/dev/src/%s\n' "$line" ;;
+            *) ;; # blank lines, the ../../<prog>.dat target, comments
+        esac
+    done < "$src"
+}
+QW_SOURCES=$(prog_sources sv_progs.src)
+CS_SOURCES=$(prog_sources cl_progs.src)
+MENU_SOURCES=$(prog_sources m_progs.src)
+
+# Print the prog(s) a changed QC file compiles into, space-separated
+# (empty = compiles into nothing, so no dat can be stale for it).
+qc_progs_for() {
+    local f="$1" progs=""
+    case "$f" in
+        data/dev/src/sv_progs.src) echo "qwprogs"; return ;;
+        data/dev/src/cl_progs.src) echo "csprogs"; return ;;
+        data/dev/src/m_progs.src)  echo "menu"; return ;;
+        data/dev/src/progs.src)    echo "qwprogs csprogs menu"; return ;;
+    esac
+    if grep -Fxq -- "$f" <<<"$QW_SOURCES"; then
+        progs="$progs qwprogs"
+    fi
+    if grep -Fxq -- "$f" <<<"$CS_SOURCES"; then
+        progs="$progs csprogs"
+    fi
+    if grep -Fxq -- "$f" <<<"$MENU_SOURCES"; then
+        progs="$progs menu"
+    fi
+    if [[ -n "$progs" ]]; then
+        echo "${progs# }"
+        return
+    fi
+    # In no progs.src. If the src files parsed and the file still
+    # exists, it is an orphan (e.g. menus/m_help.qc): it compiles
+    # into nothing, so warn about nothing. Otherwise (file deleted
+    # in this update, or src files unreadable) fall back to the
+    # directory convention rather than staying silent.
+    if [[ -n "$QW_SOURCES$CS_SOURCES$MENU_SOURCES" && -f "$REPO/$f" ]]; then
+        echo ""
+        return
+    fi
+    case "$f" in
+        data/dev/src/server/*) echo "qwprogs" ;;
+        data/dev/src/client/*) echo "csprogs" ;;
+        data/dev/src/menus/*)  echo "menu" ;;
+        data/dev/src/sui_*.qc) echo "csprogs menu" ;;
+        data/dev/src/sh_*.qc|data/dev/src/math.qc|data/dev/src/enums.qc)
+            echo "qwprogs csprogs" ;;
+        *) echo "qwprogs csprogs menu" ;;
+    esac
+}
+
+STALE_QW=0
+STALE_CS=0
+STALE_MENU=0
+STALE_FILES=""
+while IFS= read -r f; do
+    if [[ -z "$f" ]]; then
+        continue
+    fi
+    stale=""
+    # shellcheck disable=SC2046 # prog names are fixed words, splitting is intended
+    for prog in $(qc_progs_for "$f"); do
+        if ! grep -Fxq -- "data/$prog.dat" <<<"$DAT_CHANGED"; then
+            stale="$stale $prog"
+            case "$prog" in
+                qwprogs) STALE_QW=$((STALE_QW + 1)) ;;
+                csprogs) STALE_CS=$((STALE_CS + 1)) ;;
+                menu)    STALE_MENU=$((STALE_MENU + 1)) ;;
+            esac
+        fi
+    done
+    if [[ -n "$stale" ]]; then
+        STALE_FILES="${STALE_FILES}${f} (stale:${stale})"$'\n'
+    fi
+done <<<"$QC_CHANGED"
+
+if [[ "$STALE_QW" -gt 0 || "$STALE_CS" -gt 0 || "$STALE_MENU" -gt 0 ]]; then
+    log "WARNING: QuakeC source changed but the matching .dat did not:"
+    if [[ "$STALE_QW" -gt 0 ]]; then
+        log "WARNING:   qwprogs.dat is stale ($STALE_QW changed source file(s), data/qwprogs.dat unchanged)"
+    fi
+    if [[ "$STALE_CS" -gt 0 ]]; then
+        log "WARNING:   csprogs.dat is stale ($STALE_CS changed source file(s), data/csprogs.dat unchanged)"
+    fi
+    if [[ "$STALE_MENU" -gt 0 ]]; then
+        log "WARNING:   menu.dat is stale ($STALE_MENU changed source file(s), data/menu.dat unchanged)"
+    fi
+    head -n 50 <<<"$STALE_FILES" | while IFS= read -r f; do
+        if [[ -n "$f" ]]; then
+            log "  $f"
+        fi
+    done
+    STALE_COUNT=$(grep -c . <<<"$STALE_FILES")
+    if [[ "$STALE_COUNT" -gt 50 ]]; then
+        log "  ... and $((STALE_COUNT - 50)) more file(s)."
+    fi
+    log "WARNING: A restart will NOT make those QC changes live. Commit freshly compiled .dat file(s) for the stale prog(s) above (or deploy the CI release dats)."
 fi
+# --- per-prog QC stale check (end) ---
 
 RESTART_REQUIRED=0
 
