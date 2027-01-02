@@ -1426,8 +1426,9 @@ void(string id, vector size, vector contentsize, __inout vector offset, vector s
 
 void(string id, vector pos, vector size, vector contentsize, __inout vector offset, vector scrollbar_widths, float scroll_step = 22) sui_scroll_view_begin =
 {
-	// make space for scrollbars
-	sui_push_frame(pos, size - [scrollbar_widths_y, scrollbar_widths_x]);
+	// make space for the scrollbar. Only to the right: there is none along the bottom, and a strip kept free for one there
+	// (but not counted in maxoffset below) cut off the last row of every list (2027-01-02)
+	sui_push_frame(pos, size - [scrollbar_widths_y, 0]);
 	sui_action_element([0, 0], size, id, sui_noop, TRUE);
 	
 	if (sui_hover_index(id) > -1)
@@ -1496,7 +1497,7 @@ void(string id, vector pos, vector size, vector itemsize, float numitems, __inou
 	_sui_list_item_height = itemsize_y;
 	float hidden_above = floor(offset_y / itemsize_y);
 	_sui_list_first = max(0, hidden_above); // Index of first elem
-	_sui_list_last = min(_sui_list_first + rint(size_y / itemsize_y) + 1, numitems);
+	_sui_list_last = min(_sui_list_first + ceil(size_y / itemsize_y) + 1, numitems);
 	_sui_list_pos = hidden_above * itemsize_y;
 	_sui_list_index = _sui_list_first;
 };
