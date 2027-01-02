@@ -639,7 +639,7 @@ string(string tname) GBank_CleanTabName =
 // Shared between SSQC and CSQC; payloads must match sv_saveload.qc / cl_login.qc exactly.
 //
 #define CSQC_CHARLIST 48 // byte count, byte max_chars, byte selected_slot (0-based, 255 = none); entries follow
-#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below), byte hairstyle (HAIRSTYLE_*)
+#define CSQC_CHARENTRY 49 // byte slot, string name, short level, byte gender (0 = Male, 1 = Female), byte renown, string zone, float lastplayed_elapsed_sec (-1 = unknown), byte helmet_visible, 9 gear strings (main, off, armor, helmet, greaves, cape, boots, shoulders, gloves), byte skintone, byte haircolor, byte eyecolor (palette indexes, see Appearance_* below), byte hairstyle (HAIRSTYLE_* + FACE_PACK * face)
 #define CSQC_AUTHRESULT 50 // byte code (0 = info, 1 = error, 2 = password changed), string message
 #define CSQC_PARTY 51 // byte count, string leader; per member: string name, byte leader, byte same_map, byte in_range, short level, float hp, float maxhp, float mana, float maxmana, string zone, float map_x, float map_y (overworld position, same map only; 0,0 = other map / unknown) (count 0 = no party)
 #define CSQC_PARTY_INVITE 52 // string inviter ("" = none pending): a party invitation is waiting
@@ -1629,11 +1629,60 @@ float(float female) Appearance_DefaultStyle =
 	return female ? HAIRSTYLE_CLASSIC : HAIRSTYLE_BALD;
 };
 
+// ---- Beards and make-up (2027-01-02): a beard for him, make-up for her, a model over the face (dev/tools/hair/face.py) ----
+// Rides along in the hair style's number everywhere (.hairstyle, HAIR_STYLE in the .chr, the packets): style + FACE_PACK * face. So there can be
+// no more than FACE_PACK hair styles, and 11 faces besides the bare one (a byte). Only add at the end. On the create screen it rides in the eye
+// colour instead (+ FACE_CREATE * face), there is no room beside the starting weapon.
+#define FACE_PACK 20
+#define FACE_CREATE 100
+#define APPEARANCE_FACES 8
+
+float(float i) Appearance_Face = { return floor(i / FACE_PACK); };
+float(float i) Appearance_Hair = { return i - floor(i / FACE_PACK) * FACE_PACK; };
+
+string(float f, float female) Appearance_FaceName =
+{
+	if (f == 1) return female ? "Rose" : "Stubble";
+	if (f == 2) return female ? "Crimson Lips" : "Moustache";
+	if (f == 3) return female ? "Kohl" : "Goatee";
+	if (f == 4) return female ? "Smoke" : "Mutton Chops";
+	if (f == 5) return female ? "Gilded" : "Full Beard";
+	if (f == 6) return female ? "Woad" : "Long Beard";
+	if (f == 7) return female ? "War Paint" : "Braided Beard";
+	return female ? "No Make-up" : "Clean-shaven";
+};
+
+// models/face_<this>_<m|f>.glb
+string(float f, float female) Appearance_FaceFile =
+{
+	if (f == 1) return female ? "rose" : "stubble";
+	if (f == 2) return female ? "crimson" : "moustache";
+	if (f == 3) return female ? "kohl" : "goatee";
+	if (f == 4) return female ? "smoke" : "chops";
+	if (f == 5) return female ? "gilded" : "full";
+	if (f == 6) return female ? "woad" : "long";
+	return female ? "warpaint" : "braided";
+};
+
+// i: hair style with the face in it
 float(float i) Appearance_StyleValid =
 {
-	if (i != floor(i))
+	if (i != floor(i) || i < 0)
 		return FALSE;
-	return (i >= 0 && i < APPEARANCE_STYLES);
+	return (Appearance_Hair(i) < APPEARANCE_STYLES && Appearance_Face(i) < APPEARANCE_FACES);
+};
+
+// The model over the face, "" = none. Under a helmet a beard is short: nothing comes through the metal
+string(float i, float female, string helmet) Appearance_FaceModel =
+{
+	float f = Appearance_Face(i);
+
+	if (f <= 0 || f >= APPEARANCE_FACES)
+		return "";
+	if (!female && f > 2)
+		if (Helmet_ModelPath(helmet) != "")
+			f = 1;
+	return strcat("models/face_", Appearance_FaceFile(f, female), female ? "_f.glb" : "_m.glb");
 };
 
 // The hair model for a body, "" = none. helmet = the helmet that is drawn on it, "" or "None" if none is.
@@ -1641,6 +1690,7 @@ string(float i, float female, string helmet) Appearance_HairModel =
 {
 	string sfx = female ? "_f" : "_m";
 
+	i = Appearance_Hair(i); // without the beard or make-up
 	if (i <= HAIRSTYLE_BALD || i >= APPEARANCE_STYLES)
 		return "";
 	if (i != HAIRSTYLE_CLASSIC) // the helmets were made round the classic hair: it stays on under them

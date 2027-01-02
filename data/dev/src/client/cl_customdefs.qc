@@ -418,6 +418,22 @@ string(float bodymodel, float style, string helmet) Hair_SkinnedModel =
 	return ""; // monsters, NPCs: theirs is part of the model
 };
 
+// Beards and make-up (2027-01-02): a model over the face, drawn like the hair. style: .hairstyle, the face is in it (enums.qc)
+.entity face_vfx;
+string(float i, float female, string helmet) Appearance_FaceModel; // enums.qc
+string(float bodymodel, float style, string helmet) Face_SkinnedModel =
+{
+	string body = modelnameforindex(bodymodel);
+	if (helmet == "Lexxi Crown")
+		helmet = "";
+
+	if (body == "models/player_m.glb")
+		return Appearance_FaceModel(style, FALSE, helmet);
+	if (body == "models/player_f.glb")
+		return Appearance_FaceModel(style, TRUE, helmet);
+	return "";
+};
+
 //
 // Blinking (2026-12-08)
 //

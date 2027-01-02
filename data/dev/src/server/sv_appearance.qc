@@ -1,7 +1,7 @@
 // Skin / hair colour (2026-12-15), eye colour (2026-12-26), hair style (2026-12-27).
 //
 // The look is three palette indexes on the player (.skintone, .haircolor, .eyecolor; the palette is in enums.qc, index 0 =
-// natural = the painted texture) and a hair style (.hairstyle, HAIRSTYLE_* in enums.qc). They are chosen on the character creation screen (CSEv_CreateCharacter_ssffff in
+// natural = the painted texture) and a hair style with the beard or make-up in it (.hairstyle, HAIRSTYLE_* and FACE_PACK in enums.qc). They are chosen on the character creation screen (CSEv_CreateCharacter_ssffff in
 // sv_saveload.qc validates them) and can be changed later at a barber: an NPC with the map key "type" "3".
 // The barber asks gold (cvar sv_barber_price, default 50, 0 = free).
 //

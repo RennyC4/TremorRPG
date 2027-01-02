@@ -311,7 +311,7 @@ void() User_CreateCharacter =
 	// No password: creation happens inside the authed account session.
 	// Success comes back as a fresh character list (WoW style: back to
 	// select with the new character selected, not straight into the world).
-	sendevent("CreateCharacter", "ssffff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes, appearance_style + login_create_kit * STARTKIT_PACK); // look from the Appearance tab (cl_appearance.qc), weapon from the Weapon tab
+	sendevent("CreateCharacter", "ssffff", login_create_name, LOGIN_GENDER, appearance_skin, appearance_hair, appearance_eyes + Appearance_Face(appearance_style) * FACE_CREATE, Appearance_Hair(appearance_style) + login_create_kit * STARTKIT_PACK); // look from the Appearance tab (cl_appearance.qc), weapon from the Weapon tab
 	localsound("menu/btn_login.wav");
 };
 

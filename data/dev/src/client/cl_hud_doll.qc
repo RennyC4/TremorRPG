@@ -537,6 +537,20 @@ void(vector pos, vector size, float turn_rate, float cam_x, float cam_z) Doll_Dr
 		}
 	}
 
+	// beard or make-up
+	string face_mdl = Face_SkinnedModel(doll.modelindex, doll_style, doll_helmet_visible ? doll_helmet : "");
+	if (face_mdl != "")
+	{
+		if (!doll.face_vfx)
+			doll.face_vfx = Doll_SpawnAttachment();
+		doll.face_vfx.glowmod = doll.glowmod;
+		if (Armor_Pose(doll.face_vfx, doll, face_mdl, ""))
+		{
+			entdraw(doll.face_vfx, pos, size, cam_x, cam_z);
+			addentity(doll.face_vfx);
+		}
+	}
+
 	if (doll.cape_vfx)
 	if (doll.cape_vfx.model != "")
 	{
@@ -627,6 +641,8 @@ void(string gender, string weapon, string offhand, string armor, string helmet, 
 			doll.eyelid_vfx.skeletonindex = 0;
 		if (doll.hair_vfx)
 			doll.hair_vfx.skeletonindex = 0;
+		if (doll.face_vfx)
+			doll.face_vfx.skeletonindex = 0;
 		if (doll.helmet_vfx)
 			doll.helmet_vfx.scale = 1;
 		if (doll.weapon_vfx)

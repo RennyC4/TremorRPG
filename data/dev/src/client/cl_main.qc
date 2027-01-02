@@ -543,6 +543,11 @@ void() CSQC_Ent_Remove =
 		self.hair_vfx.skeletonindex = 0; // the wearer's skeleton, not the hair's
 		remove(self.hair_vfx);
 	}
+	if (self.face_vfx)
+	{
+		self.face_vfx.skeletonindex = 0;
+		remove(self.face_vfx);
+	}
 	if (self.upper_ent) // players' upper body animation state (cl_anim.qc)
 		remove(self.upper_ent);
 	if (self.upper_skel) // and its skeleton object

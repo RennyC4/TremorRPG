@@ -1619,6 +1619,12 @@ void(string charname, string gender_in, float skin_in, float hair_in, float eyes
 		style_in = style_in - kit * STARTKIT_PACK;
 	else
 		kit = 0; // then the style isn't valid either, and is refused below
+	float face = floor(eyes_in / FACE_CREATE); // the beard or make-up rides in the eye colour (older clients: none)
+	eyes_in = eyes_in - face * FACE_CREATE;
+	if (style_in >= FACE_PACK) // only that way
+		style_in = -1;
+	else
+		style_in = style_in + face * FACE_PACK;
 
 	if (cvar("developer") > 0)
 		return;

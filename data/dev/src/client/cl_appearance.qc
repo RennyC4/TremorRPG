@@ -14,7 +14,7 @@ void(entity e) Anim_Orthonormalize; // cl_anim.qc: undo matrix-lerp axis shrink
 float appearance_skin; // what the picker currently shows (creation screen and barber window)
 float appearance_hair;
 float appearance_eyes;
-float appearance_style; // HAIRSTYLE_*
+float appearance_style; // HAIRSTYLE_*, with the beard or make-up in it (FACE_PACK, enums.qc)
 float appearance_female; // the gender appearance_style was picked for (creation screen)
 float app_spin; // cltime the preview's full turn started: a new hair style is shown from all sides once
 float barber_price; // gold, from CSQC_BARBER_INFO when the window opens
@@ -24,6 +24,7 @@ float barber_seen; // time the barber window was last drawn: a gap means it was 
 // the 3D preview
 entity app_prev;
 entity app_prev_hair;
+entity app_prev_face;
 float app_prev_female;
 
 void() Hair_Precache =
@@ -41,6 +42,9 @@ void() Hair_Precache =
 				precache_model(strcat(f, "_h.glb"));
 		}
 	}
+	for (i = 1; i < APPEARANCE_FACES; i++)
+		for (g = 0; g < 2; g++)
+			precache_model(strcat("models/face_", Appearance_FaceFile(i, g), g ? "_f.glb" : "_m.glb"));
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -77,7 +81,8 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes, 
 
 	// the same idle clip as the paper doll (full rate for both genders, like Doll_DrawScene), turning gently so the hair
 	// can be judged from the sides too
-	app_prev.frame1time += frametime;
+	// (only its first second, to and fro: later in the clip the head turns away and nods, and one sees no beard and no make-up)
+	app_prev.frame1time = 0.5 - 0.5 * cos(time * 0.9);
 	if (app_prev.skeletonindex)
 	{
 		skel_build(app_prev.skeletonindex, app_prev, app_prev.modelindex, 0, 0, 0, 1);
@@ -145,6 +150,19 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes, 
 		if (Armor_Pose(app_prev_hair, app_prev, hair_mdl, ""))
 			addentity(app_prev_hair);
 	}
+	string face_mdl = Face_SkinnedModel(app_prev.modelindex, style, "");
+	if (face_mdl != "")
+	{
+		if (!app_prev_face)
+		{
+			app_prev_face = spawn();
+			app_prev_face.drawflags = 7;
+			app_prev_face.abslight = 500;
+		}
+		app_prev_face.glowmod = app_prev.glowmod;
+		if (Armor_Pose(app_prev_face, app_prev, face_mdl, ""))
+			addentity(app_prev_face);
+	}
 	renderscene();
 };
 
@@ -152,8 +170,8 @@ void(vector pos, vector size, float female, float skin, float hair, float eyes, 
 // swatches: 12 skin tones, 16 hair colours, 12 eye colours. Edits appearance_skin / appearance_hair / appearance_eyes.
 // pos is inside the current frame (START aligned).
 //   wide:  one row each, for the creation panel: UI(304) x UI(APPEARANCE_SWATCHES_H)
-//   else:  two rows each, for the barber window: UI(184) x UI(232)
-// Both have the hair style on top: < name >.
+//   else:  two rows each, for the barber window: UI(184) x UI(253)
+// Both have the hair style and the beard or make-up on top: < name >.
 // ------------------------------------------------------------------------------------------------
 #define APPEARANCE_SWATCHES_H 126
 
@@ -210,25 +228,34 @@ float(vector pos, float kind, float count, float cols, float cur, float sw, floa
 	return cur;
 };
 
-// Hair style: < name >, wraps round. Anything wrong in appearance_style can't be drawn, so it needs no check here.
-void(vector pos, float width, float female, string idpre) Appearance_StyleRow =
+// Hair style (kind 0), beard or make-up (kind 1): < name >, wraps round. Anything wrong in appearance_style can't be drawn, so it needs no check here.
+void(vector pos, float width, float female, string idpre, float kind) Appearance_StyleRow =
 {
 	float bw = UI(24);
 	float bh = UI(20);
 	float step = 0;
+	float count = kind ? APPEARANCE_FACES : APPEARANCE_STYLES;
+	float hair = Appearance_Hair(appearance_style);
+	float face = Appearance_Face(appearance_style);
 
-	if (my_button(strcat(idpre, "_style_prev"), pos, [bw, bh], "<", ""))
-		step = APPEARANCE_STYLES - 1;
-	if (my_button(strcat(idpre, "_style_next"), [pos_x + width - bw, pos_y], [bw, bh], ">", ""))
+	if (my_button(strcat(idpre, kind ? "_face_prev" : "_style_prev"), pos, [bw, bh], "<", ""))
+		step = count - 1;
+	if (my_button(strcat(idpre, kind ? "_face_next" : "_style_next"), [pos_x + width - bw, pos_y], [bw, bh], ">", ""))
 		step = 1;
 	if (step)
 	{
-		appearance_style = (appearance_style + step) % APPEARANCE_STYLES;
-		app_spin = cltime;
+		if (kind)
+			face = (face + step) % count;
+		else
+		{
+			hair = (hair + step) % count;
+			app_spin = cltime; // all round once; a face is looked at from the front
+		}
+		appearance_style = hair + face * FACE_PACK;
 		localsound("menu/menu_next.wav");
 	}
 	sui_fill([pos_x + bw + UI(3), pos_y], [width - 2 * bw - UI(6), bh], MENU_BG_DARK, 0.75, 0);
-	string txt = Appearance_StyleName(appearance_style, female);
+	string txt = kind ? Appearance_FaceName(face, female) : Appearance_StyleName(hair, female);
 	float w = stringwidth(txt, TRUE, MENU_TEXT_SMALL);
 	sui_text([pos_x + (width - w) * 0.5, pos_y + (bh - MENU_TEXT_SMALL_y) * 0.5], MENU_TEXT_SMALL, txt, MENU_TEXT_MEDIUM, 1, 0);
 };
@@ -251,8 +278,12 @@ void(vector pos, float female, string idpre, float wide) Appearance_DrawSwatches
 	}
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	Appearance_StyleRow(pos, wide ? UI(308) : UI(184), female, idpre);
-	pos_y += wide ? UI(25) : UI(30);
+	// hair, and the beard or make-up: side by side on the creation panel, one below the other at the barber
+	Appearance_StyleRow(pos, wide ? UI(152) : UI(184), female, idpre, 0);
+	if (!wide)
+		pos_y += UI(23);
+	Appearance_StyleRow(wide ? [pos_x + UI(156), pos_y] : pos, wide ? UI(152) : UI(184), female, idpre, 1);
+	pos_y += wide ? UI(25) : UI(28);
 	appearance_skin = Appearance_SwatchGroup(pos, APP_SKIN, APPEARANCE_SKINS, skincols, appearance_skin, sw, gap, female, strcat(idpre, "_skin"));
 	pos_y += step;
 	appearance_hair = Appearance_SwatchGroup(pos, APP_HAIR, APPEARANCE_HAIRS, haircols, appearance_hair, sw, gap, female, strcat(idpre, "_hair"));
@@ -278,6 +309,7 @@ void(float female) Appearance_FollowGender =
 {
 	if (female == appearance_female)
 		return;
+	appearance_style = Appearance_Hair(appearance_style); // his beard is no make-up
 	if (appearance_style == Appearance_DefaultStyle(appearance_female))
 		appearance_style = Appearance_DefaultStyle(female);
 	appearance_female = female;
@@ -295,7 +327,7 @@ void() User_BarberScreen =
 
 	drawfill('0 0', [g_width, g_height], '0 0 0', 0.65);
 
-	vector size = [UI(352), UI(345)];
+	vector size = [UI(352), UI(366)];
 	sui_set_align([SUI_ALIGN_CENTER, SUI_ALIGN_CENTER]);
 	sui_push_frame([0, 0], size);
 	sui_fill([0, 0], size, MENU_BG, 0.75, 0);
@@ -305,7 +337,7 @@ void() User_BarberScreen =
 
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
 	vector bpos = [UI(14), UI(48)];
-	vector bsize = [UI(120), UI(226)];
+	vector bsize = [UI(120), UI(247)];
 	sui_fill(bpos, bsize, MENU_BG_DARK, 0.75, 0);
 	Appearance_DrawPreview(bpos, bsize, female, appearance_skin, appearance_hair, appearance_eyes, appearance_style);
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
@@ -321,8 +353,8 @@ void() User_BarberScreen =
 	else if (barber_price > 0)
 		pricetxt = strcat("A new look costs ^3", ftos(barber_price), "^7 gold");
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	sui_text([UI(148), UI(284)], MENU_TEXT_SMALL, pricetxt, MENU_TEXT_MEDIUM, 1, 0);
-	sui_text([UI(148), UI(296)], MENU_TEXT_SMALL, strcat("Your gold: ^3", ftos(gold)), MENU_TEXT_MEDIUM, 1, 0);
+	sui_text([UI(148), UI(305)], MENU_TEXT_SMALL, pricetxt, MENU_TEXT_MEDIUM, 1, 0);
+	sui_text([UI(148), UI(317)], MENU_TEXT_SMALL, strcat("Your gold: ^3", ftos(gold)), MENU_TEXT_MEDIUM, 1, 0);
 
 	// buttons
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_END]);

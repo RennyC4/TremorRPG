@@ -921,6 +921,54 @@ void() Skeleton_ObjectDraw =
 	else if (self.hair_vfx)
 		self.hair_vfx.drawmask = 0; // bald, or all under the helmet
 
+	// beard or make-up: the same
+	string face_mdl = Face_SkinnedModel(self.modelindex, (self.classname == "player") ? self.hairstyle : 0, self.helmet_visible ? self.helmetname : "");
+
+	if (face_mdl != "")
+	{
+		if (!self.face_vfx)
+		{
+			self.face_vfx = spawn();
+			self.face_vfx.owner = self;
+			self.face_vfx.worldlight = TRUE;
+			self.face_vfx.drawmask = MASK_ENGINE;
+		}
+
+		self.face_vfx.glowmod = self.glowmod; // skin and hair colour
+		if (!Armor_Pose(self.face_vfx, self, face_mdl, ""))
+			self.face_vfx.drawmask = 0; // no skeleton yet
+		else if (self.entnum == player_localentnum) // same rules as the armor
+		{
+			if (!camera_mode && thirdcam_dist < 30) // First-person mode
+			{
+				self.face_vfx.drawmask = MASK_ENGINE;
+				self.face_vfx.renderflags |= RF_EXTERNALMODEL;
+			}
+			else if (camera_gdist > 24) // Third-person, normal distance
+			{
+				self.face_vfx.drawmask = MASK_ENGINE;
+				self.face_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+			else // Too close
+			{
+				self.face_vfx.drawmask = 0;
+				self.face_vfx.renderflags &= ~RF_EXTERNALMODEL;
+			}
+		}
+		else
+			self.face_vfx.drawmask = MASK_ENGINE;
+
+		if (self.crouch || self.ai_mode == AI_RUNBACK)
+		{
+			self.face_vfx.effects = self.effects;
+			self.face_vfx.alpha = self.alpha;
+		}
+		else
+			self.face_vfx.effects = 0;
+	}
+	else if (self.face_vfx)
+		self.face_vfx.drawmask = 0; // bare
+
 	//
 	// Draw helmet
 	//
@@ -1120,6 +1168,7 @@ void() Skeleton_ObjectDraw =
 	Attach_MatchLight(self.gloves_vfx, self);
 	Attach_MatchLight(self.eyelid_vfx, self);
 	Attach_MatchLight(self.hair_vfx, self);
+	Attach_MatchLight(self.face_vfx, self);
 };
 
 //
@@ -1794,6 +1843,7 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.gloves_vfx, lit);
 	Hover_ApplyTo(pl.eyelid_vfx, lit);
 	Hover_ApplyTo(pl.hair_vfx, lit);
+	Hover_ApplyTo(pl.face_vfx, lit);
 };
 
 // Fishing (2027-01-02): which way the angler looks. Along yaw while the rod swings, then at the float. Before, the model kept whatever yaw the last
