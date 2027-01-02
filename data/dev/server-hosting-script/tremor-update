@@ -247,9 +247,14 @@ DAT_CHANGED=$(runuser -u ubuntu -- git -C "$REPO" diff \
 #   m_progs.src  -> menu.dat     (progs.src just includes all three)
 # e.g. sh_*.qc/math.qc/enums.qc are in sv+cl (qwprogs+csprogs, not
 # menu); sui_*.qc are in cl+m (csprogs+menu, not qwprogs).
+# Files pulled in with #include "x.qc" count too (relative to the
+# including file): menus/m_menu.qc includes menus/m_help.qc, which is
+# in no progs.src itself.
 prog_sources() {
-    local src="$REPO/data/dev/src/$1" line
-    if [[ ! -f "$src" ]]; then
+    local root="$REPO/data/dev/src" line f inc i=0
+    local -a files=()
+    local -A seen=()
+    if [[ ! -f "$root/$1" ]]; then
         return 0
     fi
     while IFS= read -r line || [[ -n "$line" ]]; do
@@ -257,10 +262,26 @@ prog_sources() {
         line=${line#"${line%%[![:space:]]*}"}
         line=${line%"${line##*[![:space:]]}"}
         case "$line" in
-            *.qc) printf 'data/dev/src/%s\n' "$line" ;;
+            *.qc) files+=("$line") ;;
             *) ;; # blank lines, the ../../<prog>.dat target, comments
         esac
-    done < "$src"
+    done < "$root/$1"
+    # files grows while it is walked, so nested includes are followed.
+    while [[ "$i" -lt "${#files[@]}" ]]; do
+        f=${files[$i]}
+        i=$((i + 1))
+        if [[ -n "${seen[$f]:-}" ]]; then
+            continue
+        fi
+        seen[$f]=1
+        printf 'data/dev/src/%s\n' "$f"
+        if [[ ! -f "$root/$f" ]]; then
+            continue
+        fi
+        while IFS= read -r inc; do
+            files+=("$(realpath -m --relative-to="$root" "$root/$(dirname "$f")/$inc")")
+        done < <(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*["<]([^">]+\.qc)[">].*/\1/p' "$root/$f")
+    done
 }
 QW_SOURCES=$(prog_sources sv_progs.src)
 CS_SOURCES=$(prog_sources cl_progs.src)
@@ -289,9 +310,9 @@ qc_progs_for() {
         echo "${progs# }"
         return
     fi
-    # In no progs.src. If the src files parsed and the file still
-    # exists, it is an orphan (e.g. menus/m_help.qc): it compiles
-    # into nothing, so warn about nothing. Otherwise (file deleted
+    # In no progs.src and not #included by anything that is. If the
+    # src files parsed and the file still exists, it is an orphan: it
+    # compiles into nothing, so warn about nothing. Otherwise (file deleted
     # in this update, or src files unreadable) fall back to the
     # directory convention rather than staying silent.
     if [[ -n "$QW_SOURCES$CS_SOURCES$MENU_SOURCES" && -f "$REPO/$f" ]]; then
@@ -433,11 +454,20 @@ install -d -o tremor -g tremor -m 0750 "$SERVER/data/data/chr"
 # Deploy updated game data. data/dev (QC source, dev BSP copies) is
 # not loaded by the server, so stop deploying it; the excludes below
 # also protect any existing server copy from --delete.
+# admins.txt / banned.txt (sv_admin.qc) and chatlog exist only on the
+# server, next to chr/, and are never in the repo: without an exclude
+# every deploy would delete them.
 log "Deploying updated game data."
 
 rsync -a --delete --delay-updates --chown=tremor:tremor \
     --exclude='/chr/***' \
     --exclude='/data/chr/***' \
+    --exclude='/data/admins.txt' \
+    --exclude='/data/banned.txt' \
+    --exclude='/data/banned.tmp' \
+    --exclude='/data/chatlog' \
+    --exclude='/admins.txt' \
+    --exclude='/banned.txt' \
     --exclude='/dev/***' \
     --exclude='/ftesrv.cfg' \
     --exclude='/motd.txt' \

@@ -44,7 +44,8 @@ def citywall(m,mat,trim,cap,z0,H,R=1205,n=12,gate='tr_door',sn=None,conem=None,t
         for k in range(9): m.beam((-64+k*16,-22,178-0),(-64+k*16,-22,150-(10 if k in(0,8) else 0)),4,4,'tr_iron',.4)   # raised portcullis teeth
         m.box(-76,-24,152,76,-20,157,'tr_iron',.4)
         for s in(-1,1):
-            with m.push(s*77,26,0,s*(-12)+(180 if s>0 else 0)): m.box(-3 if s<0 else 0,0,17,3 if s<0 else 3,74,112,{'side':(gate,'fit')},1.) if 0 else m.box(-3,2,17,3,74,112,{'side':(gate,'fit')},1.)
+            with m.push(s*77,26,0,180-s*12):      # both leaves lie back into the passage, clear of the torches
+                m.box(-3 if s<0 else 0,0,17,3 if s<0 else 3,74,112,{'side':(gate,'fit')},1.) if 0 else m.box(-3,2,17,3,74,112,{'side':(gate,'fit')},1.)
 def stall(m,x,y,a,cloth,w=110,d=60,goods='tr_boards',deck=0,serve=False):
     """d=60 is the old thin one (no room behind the counter), d=110 leaves 64 units for a vendor. serve: no crate in the middle of the
     counter, so the use trace (72 units, eye height) reaches the merchant behind it"""
@@ -153,14 +154,24 @@ def skin(m,O,mat,R=1165,lo=13,sc=2.):
                 P=[(*c[k],h(*c[k])) for k in t]
                 if max(p[2] for p in P)>=lo: m.tri(*P,-30,mat,sc); n+=1
     m.group(); print('skin',n)
-def road(m,p,q,w,z,mat,kerb,h=2.):
-    """a paved way with kerbs. Every town has a round square (r 300, rim 298-310) in the middle: the kerbs end in its rim instead of running on across it"""
-    p=np.array(p,float);q=np.array(q,float);d=q-p;L=np.linalg.norm(d);e=d/L;n=np.array([-e[1],e[0]])
-    def cut(o):        # the part of the line p + e*x + n*o that is outside the square
-        a_=(p+n*o)@e; b_=304.**2-((p+n*o)@n)**2; x0=0. if np.linalg.norm(p+n*o)>304 else -a_+math.sqrt(b_); x1=L if np.linalg.norm(q+n*o)>304 else -a_-math.sqrt(b_); return x0,x1
-    with m.push(p[0],p[1],0,math.degrees(math.atan2(d[1],d[0]))):
-        m.box(0,-w/2,z-8,L,w/2,z+h,mat,1.)
-        for s in(-1,1): x0,x1=cut(s*(w/2+4)); m.box(x0,min(s*w/2,s*(w/2+8)),z-8,x1,max(s*w/2,s*(w/2+8)),z+h+2,kerb,.8)
+def road(m,p,q,w,z,mat,kerb,h=2.,cut=None,start=None):
+    """a paved way with kerbs. Every town has a round square (r 300, rim 298-310) in the middle: the kerbs end in its rim instead of running on across it.
+    cut: another road (p, q, w) that leaves this one: the kerb is left open where it does. start: the road (p, q, w) this one leaves, its kerbs begin there"""
+    def ax(p,q): p=np.array(p,float); d=np.array(q,float)-p; L=np.linalg.norm(d); e=d/L; return p,e,np.array([-e[1],e[0]]),L
+    p,e,n,L=ax(p,q)
+    def cut_(o):        # the part of the line p + e*x + n*o that is outside the square
+        a_=(p+n*o)@e; b_=304.**2-((p+n*o)@n)**2; x0=0. if np.linalg.norm(p+n*o)>304 else -a_+math.sqrt(b_); x1=L if np.linalg.norm(p+e*L+n*o)>304 else -a_-math.sqrt(b_); return x0,x1
+    def meet(o,r,c):    # where the line at o beside this road crosses the line at c beside road r
+        P,E,N,_=ax(*r[:2]); return ((P+N*c-p-n*o)@N)/(e@N)
+    with m.push(p[0],p[1],0,math.degrees(math.atan2(e[1],e[0]))):
+        if start is None: m.box(0,-w/2,z-8,L,w/2,z+h,mat,1.)
+        else:           # begins along the other road's edge, not square
+            k=start[2]/2*(1 if (p+e*L-np.array(start[0]))@ax(*start[:2])[2]>0 else -1); m.hull([(meet(o,start,k),o,q_) for o in(-w/2,w/2) for q_ in(z-8,z+h)]+[(L,o,q_) for o in(-w/2,w/2) for q_ in(z-8,z+h)],mat,1.)
+        for s in(-1,1):
+            x0,x1=cut_(s*(w/2+4)); a,b=sorted((s*w/2,s*(w/2+8))); P_=[(x0,x1)]
+            if start is not None: x0=meet(s*(w/2+4),start,k*(1+8/start[2])); P_=[(x0,L)]
+            if cut is not None and (np.array(cut[1])-p)@n*s>0: P_=[(x0,min(meet(s*(w/2+4),cut,c) for c in(-cut[2]/2,cut[2]/2))),(max(meet(s*(w/2+4),cut,c) for c in(-cut[2]/2,cut[2]/2)),x1)]
+            for x0,x1 in P_: m.box(x0,a,z-8,x1,b,z+h+2,kerb,.8)
 def dunewatch():
     m=M('dunewatch',101); m.sky(col='222 226 246'); m.group(); r=m.r
     ground(m,1225,16,'desert_sand','tr_sandblk'); citywall(m,'tr_sandblk','tr_flags','tr_flags',-260,168,mer=True); skin(m,(-17664,-10240,70),'desert_sand')
@@ -213,9 +224,12 @@ def longhouse(m,w,d,h,rh,z=30,furn=True,**k):
 def frosthaven():
     from trace import terr
     m=M('frosthaven',201); m.sky(col='206 222 255',kc='255 240 220'); m.group(); r=m.r; T=lambda x,y:terr(15104+x,14080+y)-230
+    # the west road runs to the longhouse's door; the way to the terrace leaves it in line with the stairs, as wide as they are (2027-01-01)
+    WEST=((-130,0),(-786,-90),84); BRANCH=((-478,16),(-633,214),96)
     ground(m,1225,16,'tr_snow','tr_graystone'); citywall(m,'tr_graystone','tr_field','tr_flag',-260,184,sn=1,ban='tr_banice',twr=('tr_slate',150,'tr_boards'),conem=('tr_slate',140,'tr_boards')); skin(m,(15104,14080,230),'tr_snow')
-    for a,b,w in(((0,-1290),(0,-130),110),((130,0),(690,-60),84),((-130,0),(-735,30),84),((0,130),(0,640),92),((100,95),(560,455),70),((-118,82),(-628,208),70)): road(m,a,b,w,16,'tr_cobble','tr_flag')     # the side roads end at the foot of the terrace stairs
-    m.steps(-90,90,-1330,-24,4,10,22,'tr_flag',.8,base=-90)
+    for a,b,w in(((0,-1242),(0,-130),110),((130,0),(690,-60),84),WEST,((0,130),(0,640),92),((100,95),(560,455),70)): road(m,a,b,w,16,'tr_cobble','tr_flag',cut=BRANCH if (a,b,w)==WEST else None)     # the side roads end at the foot of the terrace stairs
+    road(m,*BRANCH,16,'tr_cobble','tr_flag',start=WEST)
+    m.steps(-90,90,-1330,-24,4,10,22,'tr_flag',.8,base=-90); m.box(-90,-1242,-90,90,-1196,16,'tr_flag',.8)      # the gate road starts behind the top step (it hung out over the stairs)
     m.cyl(0,0,8,18.5,300,300,24,'tr_cobble',1.); m.tube(0,0,8,20,310,298,24,'tr_flag',.8)
     # the great evergreen in the middle, hung with lanterns
     m.tube(0,0,10,44,140,116,16,'tr_field',.8); m.tube(0,0,44,51,145,111,16,'tr_flag',.7); m.group('func_detail',60); m.cyl(0,0,20,54,120,70,16,'tr_snow',1.); m.group()
@@ -252,7 +266,7 @@ def frosthaven():
     for x,y,a in((-200,320,20),(230,470,-30),(-170,-760,10),(190,-800,-14)): 
         with m.push(x,y,0,a): m.hull([(i*22,j*9,0) for i in(-1,1) for j in(-1,1)]+[(i*17,j*7,92) for i in(-1,1) for j in(-1,1)]+[(4,0,112)],'tr_cliffs',1.); m.box(-11,-9.6,30,11,-8,74,{'side':('tr_banice','fit')}); m.rock((0,0,18),26,'tr_snow',1.,14,(1.3,.9,.4))
     # pines and boulders keep clear of the halls (roof included), the wall, the roads and the terraces' edges
-    HL=((66,826,0,300,236),(-760,640,38,330,210),(640,640,0,340,240),(975,-160,-90,290,190),(-900,-90,90,300,210),(-780,-620,146,280,200),(640,-690,-150,280,200)); RDS=(((0,-1290),(0,-130),55),((130,0),(690,-60),42),((-130,0),(-735,30),42),((0,130),(0,640),46),((100,95),(560,455),35),((-118,82),(-628,208),35),((690,-60),(830,-60),60),((-628,208),(-760,370),60))
+    HL=((66,826,0,300,236),(-760,640,38,330,210),(640,640,0,340,240),(975,-160,-90,290,190),(-900,-90,90,300,210),(-780,-620,146,280,200),(640,-690,-150,280,200)); RDS=(((0,-1290),(0,-130),55),((130,0),(690,-60),42),((-130,0),(-735,30),42),((0,130),(0,640),46),((100,95),(560,455),35),((-118,82),(-628,208),35),((690,-60),(830,-60),60),((-628,208),(-760,370),60))      # (as the roads were: everything that was placed around them stays where it is)
     def free(x,y,q):
         if max(x*math.cos(t)+y*math.sin(t) for t in np.arange(12)*math.pi/6)>1138-q: return False
         for hx,hy,ha,w,d in HL:
@@ -287,7 +301,7 @@ def frosthaven():
     m.group('func_detail',60)
     for x,y,q in((-200,-560,60),(220,-720,70),(-560,-240,80),(560,-240,60),(420,560,60),(-240,820,70),(560,240,64)): m.rock((x,y,10),q,'tr_snow',1.6,20,(1.3,1,.42))
     m.group()
-    for x,y in((-200,-930),(170,-540),(-280,560),(290,540),(-560,110),(560,46)): lamp(m,x,y,style=1)
+    for x,y in((-200,-930),(170,-540),(-280,560),(290,540),(-640,62),(560,46)): lamp(m,x,y,style=1)
     for x,y in((-612,-462),(-606,-424),(420,-420),(440,652),(-420,470)): m.prop('barrel',(x,y,16))
     m.prop('lanternceil',(-700,300,200)) if 0 else None
     return m

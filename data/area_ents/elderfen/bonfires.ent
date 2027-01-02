@@ -13,7 +13,7 @@ angles "0 0 0"
 // Elderfen Lake (north route / dungeon approach) - the one lake bonfire
 {
 classname "set_bonfire"
-origin "-2449 8673 489"
+origin "-2377 8798 430"
 angles "0 -59 0"
 }
 
@@ -34,7 +34,7 @@ angles "0 0 0"
 // Frostfall Alps (rare overworld)
 {
 classname "set_bonfire"
-origin "18780 17194 218"
+origin "18572 17074 245"
 angles "0 0 0"
 }
 
@@ -69,7 +69,7 @@ angles "0 0 0"
 // south Mire approach (rare overworld)
 {
 classname "set_bonfire"
-origin "9139 -8967 449"
+origin "9139 -8727 416"
 angles "0 0 0"
 }
 

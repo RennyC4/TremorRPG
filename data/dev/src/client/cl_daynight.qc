@@ -370,15 +370,15 @@ void() DayNight_Update =
 		float fog_same = FALSE;
 		if (autocvar_tremor_daynight_perf > 0 && !fog_snap && cltime < dn_fog_next_assert)
 		{
-			if (fabs(dens - dn_fog_dens_w) < 0.00005)
+			if (fabs(dens - dn_fog_dens_w) < 0.00002)
 			{
-				if (fabs(fogrgb_x - dn_fog_rgb_w_x) < 0.0005 && fabs(fogrgb_y - dn_fog_rgb_w_y) < 0.0005 && fabs(fogrgb_z - dn_fog_rgb_w_z) < 0.0005)
+				if (fabs(fogrgb_x - dn_fog_rgb_w_x) < 0.00008 && fabs(fogrgb_y - dn_fog_rgb_w_y) < 0.00008 && fabs(fogrgb_z - dn_fog_rgb_w_z) < 0.00008) // the Duskmarch's air is 0.02 bright: steps of 0.001 showed
 					fog_same = TRUE;
 			}
 		}
 		if (!fog_same)
 		{
-			localcmd(sprintf("fog %.4f %.3f %.3f %.3f\n", dens, fogrgb_x, fogrgb_y, fogrgb_z));
+			localcmd(sprintf("fog %.5f %.5f %.5f %.5f\n", dens, fogrgb_x, fogrgb_y, fogrgb_z));
 			dn_fog_dens_w = dens;
 			dn_fog_rgb_w = fogrgb;
 			dn_fog_next_assert = cltime + 2;

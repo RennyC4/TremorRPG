@@ -1223,6 +1223,8 @@ void(entity e, float newest) PM_PredictClimb =
 };
 
 void() Gamepad_InputFrame;
+void() Rest_Glow;
+float mount_side;
 void() CSQC_Input_Frame =
 {
 	input_movevalues_x = bound(-350, input_movevalues_x, 350);
@@ -1230,6 +1232,7 @@ void() CSQC_Input_Frame =
 	input_movevalues_z = bound(-350, input_movevalues_z, 350);
 
 	Gamepad_InputFrame(); // the controller's left stick (cl_gamepad.qc)
+	mount_side = bound(-1, input_movevalues_y / 350, 1); // in the saddle left and right turn the horse (Mount_Steer, cl_mount.qc)
 
 	if (autocvar_tremor_ca_show)	//when we're using the UI, don't send any attack or jump stuff. these are generally annoying modifiers or so
 		input_buttons = 0;
@@ -1399,6 +1402,7 @@ void() Player_Screen =
 			User_LoginScreen(); // account panel / character select (cl_login.qc)
 		else
 		{
+			Rest_Glow();
 			Player_DayNightHandler(); // keep the time-of-day tint under menus too, so it doesn't pop when one opens
 			Draw_Health();
 			Draw_Mana();
@@ -1538,6 +1542,7 @@ void() Player_Screen =
 	else // Regular gameplay
 	{
 		Player_DayNightHandler();
+		Rest_Glow(); // sitting down by a bonfire (cl_rest.qc)
 
 		// A hovered buff icon sets tt_contents (cl_social.qc); drop it once its 0.1s hold
 		// has passed, as the menu branches do, so it never sticks after the mouse moves away.
@@ -1791,6 +1796,29 @@ void(entity pl, float lit) Player_HoverApply =
 	Hover_ApplyTo(pl.hair_vfx, lit);
 };
 
+// Fishing (2027-01-02): which way the angler looks. Along yaw while the rod swings, then at the float. Before, the model kept whatever yaw the last
+// server update had left in .angles, often one from before you had turned to the water.
+.float bobber_owner;
+float(entity p, float yaw) Fishing_Yaw =
+{
+	entity b;
+	vector d;
+	if (p.anistate != ANISTATE_FISHCAST && p.anistate != ANISTATE_FISHIDLE)
+		return yaw;
+	for (b = world; (b = find(b, classname, "bobber")); )
+	{
+		if (b.bobber_owner != p.entnum)
+			continue;
+		d = b.origin - p.origin;
+		d_z = 0;
+		if (vlen(d) < 20)
+			return yaw;
+		d = vectoangles(d);
+		return d_y;
+	}
+	return yaw;
+};
+
 float SERVER_FRAME_INTERVAL = 0.05;
 float(void) Player_PreDraw =
 {
@@ -1800,8 +1828,7 @@ float(void) Player_PreDraw =
 		// Face the current view yaw instead of the server's echo of it, which arrives at network rate + ping
 		// and makes the model turn in steps against the camera.
 		self.angles_x = 0;
-		if (self.anim_state != ANIM_FISHCAST && self.anim_state != ANIM_FISHIDLE) // the angler keeps facing the float, only the camera turns
-			self.angles_y = view_angles_y;
+		self.angles_y = Fishing_Yaw(self, view_angles_y); // the angler faces the float, only the camera turns
 		self.renderflags = RF_EXTERNALMODEL;
 		self.net_fade = 1; // never faded
 		if (self.mount) Mount_Rider(); else

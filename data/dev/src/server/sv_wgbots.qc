@@ -325,7 +325,18 @@ void(float team) WG_BotAdd =
 	b.wg_team = team;
 	b.bot_skill = 0.75 + random() * 0.35;
 	b.bot_potions = 2;
-	b.bot_role = (team && random() < 0.35);
+	b.bot_role = 0;
+	if (team)
+	{	// about every third stays at home, always somebody
+		n = lv = 0;
+		for (e = world; (e = find(e, classname, "player")); )
+			if (e != b && e.wg_isbot && e.wg_in && e.wg_team == team)
+			{
+				n++;
+				lv += (e.bot_role != 0);
+			}
+		b.bot_role = (lv < ceil(n / 3));
+	}
 	b.bot_enemy = world;
 	b.bot_goal = b.origin;
 	b.bot_next = b.bot_node = b.bot_hit = b.bot_guard = b.bot_aside = b.bot_roam = b.bot_heal = b.bot_cast = 0;
@@ -383,6 +394,69 @@ float(entity b, entity e) WG_BotSees =
 	return (trace_fraction >= 1);
 };
 
+// How many of its own are already at this one
+float(entity b, entity e) WG_BotsOn =
+{
+	entity f;
+	float n = 0;
+	for (f = world; (f = find(f, classname, "player")); )
+		if (f != b && f.wg_isbot && f.wg_in && f.bot_enemy == e && f.health > 0 && WG_Allies(b, f))
+			n++;
+	return n;
+};
+
+// Nobody near, nobody in sight, no blow for a while: time for a potion. (A free-for-all has no friends who cover you)
+float(entity b) WG_BotSafe =
+{
+	entity e;
+	float d;
+	if (b.bot_grudgetime > time + 1) // hit in the last 4 seconds
+		return FALSE;
+	if (b.stagger_finished > time || b.onfire_finished > time)
+		return FALSE;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e == b || !e.wg_in || e.health <= 0 || e.deadflag != DEAD_NO)
+			continue;
+		if (WG_Allies(b, e))
+			continue;
+		d = vlen(e.origin - b.origin);
+		if (d < 450)
+			return FALSE;
+		if (d < 1300)
+		{
+			if (WG_BotSees(b, e))
+				return FALSE;
+		}
+	}
+	return TRUE;
+};
+
+// The one of their side who carries a flag
+entity(float flag) WG_BotCarrier =
+{
+	entity e;
+	for (e = world; (e = find(e, classname, "player")); )
+		if (e.wg_in && e.wg_carry == flag && e.health > 0)
+			return e;
+	return world;
+};
+
+// Its place in the line of its own team's bots who are free to go (not at home, no flag in hand), nearest to a place first: 0, 1, 2 ...
+float(entity b, vector spot) WG_BotRank =
+{
+	entity f;
+	float n = 0, d = vlen(b.origin - spot);
+	for (f = world; (f = find(f, classname, "player")); )
+	{
+		if (f == b || !f.wg_isbot || !f.wg_in || f.wg_team != b.wg_team || f.health <= 0 || f.wg_carry || f.bot_role)
+			continue;
+		if (vlen(f.origin - spot) < d)
+			n++;
+	}
+	return n;
+};
+
 entity(entity b) WG_BotFindEnemy =
 {
 	entity e, best = world;
@@ -397,7 +471,20 @@ entity(entity b) WG_BotFindEnemy =
 		if (e == b.bot_enemy)
 			d *= 0.7; // stays with the one it is fighting
 		if (e.wg_carry)
-			d *= 0.45;
+			d *= 0.25; // the thief before anybody else
+		else if (b.wg_team)
+		{	// together: one or two on the same man, not the whole side, and whoever is at our own flag carrier
+			float on = WG_BotsOn(b, e);
+			if (on == 1 || on == 2)
+				d *= 0.8;
+			else if (on > 2)
+				d *= 1.3;
+			if (e.wg_isbot)
+			{
+				if (e.bot_enemy.wg_carry)
+					d *= 0.6;
+			}
+		}
 		if (e == b.bot_grudge && b.bot_grudgetime > time)
 			d *= 0.4; // hits back
 		if (!e.wg_isbot)
@@ -431,18 +518,36 @@ void(entity b) WG_BotDecide =
 			d = b.bot_enemy ? vlen(b.bot_enemy.origin - b.origin) : 9999;
 			if (d > 90)
 				b.bot_enemy = world;
+			if (wg_flag_state[mine] != 0 && vlen(b.origin - wg_flag_home[mine]) < 260) // can't score without our own: holds out at home
+				b.bot_enemy = (d < 260) ? WG_BotFindEnemy(b) : world;
 			return;
+		}
+		entity thief = (wg_flag_state[mine] == 1) ? WG_BotCarrier(mine) : world;
+		entity mate = (wg_flag_state[theirs] == 1) ? WG_BotCarrier(theirs) : world;
+		if (thief)
+		{	// everybody goes for the thief, but one (or two, when he is near) stays with our own carrier
+			float with = 0;
+			if (mate && !b.bot_role)
+				with = (WG_BotRank(b, mate.origin) < 1);
+			if (!with)
+			{
+				b.bot_goal = thief.origin + thief.velocity * bound(0, vlen(thief.origin - b.origin) / 700, 1.2); // cuts him off
+				if (vlen(thief.origin - b.origin) < 700)
+				{
+					if (WG_BotSees(b, thief))
+						b.bot_enemy = thief;
+				}
+				if (b.bot_enemy && b.bot_enemy != thief)
+					if (vlen(b.bot_enemy.origin - b.origin) > 130) // only stops for those who stand in the way
+						b.bot_enemy = world;
+				return;
+			}
 		}
 		if (wg_flag_state[mine] == 2 && (b.bot_role || vlen(wg_flag[mine].origin - b.origin) < 900))
 		{
 			b.bot_goal = wg_flag[mine].origin;
 			if (vlen(b.bot_goal - b.origin) < 260)
 				b.bot_enemy = world;
-			return;
-		}
-		if (wg_flag_state[mine] == 1 && (b.bot_role || random() < 0.5)) // after the thief
-		{
-			b.bot_goal = wg_flag[mine].origin;
 			return;
 		}
 		if (b.bot_role)
@@ -457,14 +562,32 @@ void(entity b) WG_BotDecide =
 					b.bot_enemy = world;
 			return;
 		}
-		if (wg_flag_state[theirs] == 1) // one of ours has it: with him
+		if (mate) // one of ours has it: beside and behind him, and at whoever comes near him
 		{
-			for (e = world; (e = find(e, classname, "player")); )
-				if (e.wg_carry == theirs)
-					b.bot_goal = e.origin;
+			makevectors([0, mate.v_angle_y, 0]);
+			d = WG_BotRank(b, mate.origin);
+			b.bot_goal = mate.origin - v_forward * 70 + v_right * ((d % 2) ? 90 : -90);
+			if (!WG_NavClear(mate.origin, b.bot_goal))
+				b.bot_goal = mate.origin;
+			if (b.bot_enemy)
+				if (vlen(b.bot_enemy.origin - mate.origin) > 520 && vlen(b.bot_enemy.origin - b.origin) > 160)
+					b.bot_enemy = world; // doesn't get drawn away from him
+			return;
 		}
 		else
 			b.bot_goal = wg_flag[theirs].origin;
+		if (b.bot_enemy && wg_flag_state[theirs] != 1)
+		{	// the two nearest to their flag run for it, the rest keep the others busy. A runner only fights who blocks the way
+			if (WG_BotRank(b, wg_flag[theirs].origin) < 2)
+			{
+				d = vlen(b.bot_enemy.origin - b.origin);
+				if (d > 75 || vlen(wg_flag[theirs].origin - b.origin) < 350)
+				{
+					b.bot_enemy = world;
+					return;
+				}
+			}
+		}
 		if (b.bot_enemy)
 			if (vlen(b.bot_enemy.origin - b.origin) > 420 && wg_flag_state[theirs] != 1 && !(b.bot_enemy == b.bot_grudge && b.bot_grudgetime > time))
 				b.bot_enemy = world; // doesn't run after everybody it sees
@@ -605,7 +728,7 @@ void() WG_BotThink = // self, from PlayerPreThink
 	// a lost fight: gets away once in a while, and drinks when nobody is near
 	if (self.health < self.max_health * 0.4 && self.bot_potions > 0 && !busy)
 	{
-		if (dist > 260 && self.potion_use_finished < time)
+		if (self.potion_use_finished < time && self.bot_flee < time && WG_BotSafe(self))
 		{
 			self.bot_potions--;
 			self.bot_flee = 0;
@@ -617,8 +740,8 @@ void() WG_BotThink = // self, from PlayerPreThink
 			self.anistate = ANISTATE_DRINK;
 			pointparticles(PART_HEALTHPOTION, self.origin);
 		}
-		else if (e && dist < 260 && self.bot_flee < time - 6 && self.stamina > 45 && e.health > self.health && random() < 0.5 * dt)
-			self.bot_flee = time + 1.6 + random();
+		else if (e && dist < 260 && self.bot_flee < time - 6 && self.stamina > 45 && e.health > self.health && random() < 0.9 * dt)
+			self.bot_flee = time + 2.2 + random() * 1.5;
 	}
 	if (self.bot_flee > time && e)
 	{

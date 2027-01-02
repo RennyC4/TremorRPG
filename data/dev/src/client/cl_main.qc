@@ -891,6 +891,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 		setproperty(VF_DRAWCROSSHAIR, 0);
 
 	setproperty(VF_ORIGIN, vPlayerOrigin + [0, 0, view_height_smooth + view_step_z]);
+	view_angles = Mount_Steer(view_angles); // left and right turn the horse (cl_mount.qc)
 	setproperty(VF_ANGLES, view_angles);
 
 	addentities(MASK_VIEWMODEL | MASK_ENGINE);
@@ -945,6 +946,8 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 		if (!Dracula_WatchCam()) // the dead of the last fight look on (cl_dracula.qc)
 			Camera_DeathCam();
 
+	Rest_Camera(); // glides to the bonfire camera and back (cl_rest.qc)
+
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
 	FishRipples_Draw(); // fishing node surface rings, the night cue (cl_misc.qc)
 	Storm_Update(); // storm level, lightning flashes and thunder (cl_storm.qc)
@@ -968,6 +971,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Stable_Draw(); // the horses at the stable (cl_mount.qc)
 	Trail_Draw(); // weapon swing trails, needs the final camera position (cl_trail.qc)
 	Whip_Draw(); // (cl_whip.qc)
+	Flag_Draw(getproperty(VF_ORIGIN)); // the cloth flags on the summits (cl_flags.qc)
 	Maul_Update(); // (cl_maul.qc)
 	Giant_RingsDraw(); // (cl_giants.qc)
 	Dracula_World(); // the throne room (cl_dracula.qc)

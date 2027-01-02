@@ -1440,8 +1440,9 @@ void() FallDamage_Update =
             {
                 float dmg = (impact - FALL_DAMAGE_SPEED) * FALL_SCALE;
 				dmg = ceil(dmg);
+				float rode = self.mount; // the blow throws him from the saddle: still hooves that land, not boots
 				DoDamage(self, world, dmg, TRUE);
-                if (self.mount)
+                if (rode)
                     sound (self, CHAN_AUTO, "horse/land1.wav", bound(0.7, impact / 700, 1), ATTN_NORM);
                 else
                     sound (self, CHAN_AUTO, "land2.wav", 1, ATTN_NORM);

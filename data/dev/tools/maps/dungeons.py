@@ -78,12 +78,13 @@ def teleport(D,x,y,f,dest,yaw,col='0.35 0.75 1'):
     """a way back up behind the boss"""
     m=D.m; m.cyl(x,y,f,f+8,58,52,12,'tr_graystone',.6); m.cyl(x,y,f+8,f+10,40,40,12,'tr_crystal',.5); m.light((x,y,f+60),220,col,1.3); m.dlight((x,y,f+50),240,col)
     m.ent('trigger_teleport',(x,y,f+12),target='way_up',spawnflags=1,mins='-34 -34 -4',maxs='34 34 70'); m.ent('info_teleport_destination',dest,targetname='way_up',angles=f'0 {yaw} 0')
-def doorframe(D,x,y,f,w,h,axis,mat,d=40):
+def doorframe(D,x,y,f,w,h,axis,mat,d=40,over=None):
     """moulding round an opening of width w centred at x,y; axis 'y': you walk along y"""
     m=D.m
     with m.push(x,y,f,0 if axis=='y' else 90):
         for s in(-1,1): m.box(min(s*(w/2-10),s*w/2),-d/2,0,max(s*(w/2-10),s*w/2),d/2,h,mat,.6)
         m.box(-w/2+10,-d/2,h-14,w/2-10,d/2,h,mat,.6)
+        if over: m.box(-w/2,over[0],h,w/2,over[1],over[2],over[3],1.)          # wall between the lintel and a ceiling that is higher: (y0, y1, ceiling, texture)
 def rockslide(m,x,y,z,rad,n,mat): rubble(m,x,y,z,rad,n,9,30,mat)
 FIRE='1 0.55 0.24'; GHOST='0.36 0.85 0.72'; PALE='0.95 0.9 0.72'
 
@@ -137,7 +138,7 @@ def crypt():
             if abs(y-1664)>70: pew(m,s*122,y,-160,-90 if 0 else 90,130,r.random()<.35)
         for y in(1185,1569,1759,2177):
             pass
-    D.candles(0,2190,-160,9,60,190,220); m.bev(-70,2100,-160,70,2140,-118,'tr_graystone',3,.6); D.candles(0,2120,-118,7,50,170); web(m,-414,1122,254,0,150); web(m,414,2238,254,math.pi,170); web(m,-414,2238,254,-math.pi/2,140)
+    D.candles(0,2190,-160,9,60,190,220); m.bev(-70,2100,-160,70,2140,-118,'tr_graystone',3,.6); D.candles(0,2120,-118,7,50,170,ry=9); web(m,-414,1122,254,0,150); web(m,414,2238,254,math.pi,170); web(m,-414,2238,254,-math.pi/2,140)
     for y in(1330,1664,2000): m.light((0,y,150),250,GHOST,1.2)
     for s in(-1,1):
         for y in(1232,2100): D.candles(s*300,y,-160,5,26,190)
@@ -159,11 +160,11 @@ def crypt():
     # reliquary nook
     D.chest(-1720,1680,0,'chest_crypt',150,320); D.candles(-1640,1580,-160,6,30,150,200); bones(m,-1560,1780,-160,3); banner(m,-1791,1680,10,0); coffin(m,-1620,1770,-160,90)
     # -- chapel of the sister
-    doorframe(D,-1024,2432,-288,128,176,'y','tr_graystone'); doorframe(D,-576,2624,-288,128,176,'x','tr_graystone')
+    doorframe(D,-1024,2432,-288,128,176,'y','tr_graystone'); doorframe(D,-576,2624,-288,128,176,'x','tr_graystone',over=(-14,0,240,lambda n:'tr_graystone' if n[1]>.7 else 'dlv_stonebrk6a'))
     for x in(-1312,-1056-0,-800):
         for y in(2720,2990) if x!=-1056 else(): column(m,x,y,-288,400,24,'tr_graystone','tr_marble')
     for q,z in((150,12),(120,24)): m.box(-1056-q,3130-q*.55,-288,-1056+q,3232,-288+z,'tr_flag',.8)
-    m.bev(-1126,3130,-264,-986,3176,-222,'tr_marble',3,.6); D.candles(-1056,3150,-222,8,58,200,300); banner(m,-1056,3231,0,-90,110,170)
+    m.bev(-1126,3130,-264,-986,3176,-222,'tr_marble',3,.6); D.candles(-1056,3153,-222,8,58,200,300,ry=11); banner(m,-1056,3231,0,-90,110,170)
     for s in(-1,1): monk(m,-1056+s*190,3170,-288,-90,190,'tr_cliff'); D.candles(-1056+s*300,3080,-288,6,30,150)
     for k,y in enumerate(range(2620,2990,92)):
         for s in(-1,1): pew(m,-1056+s*118,y,-288,90,130,r.random()<.4)
@@ -203,7 +204,7 @@ def crypt():
         coffin(m,s*330,4500,-416,0,big=1.15); coffin(m,s*330,4900,-416,0,big=1.15,open_=s>0)
     for q,z in((260,14),(210,28),(160,42)): m.box(-q,5472-q*.9,-416,q,5376 if 0 else 5440,-416+z,'tr_flag',.8)
     m.bev(-90,5330,-374,90,5386,-326,'tr_marble',4,.6)
-    for k in range(2): m.box(-64,5471,-416,64,5493+k*21,-388-14*k,'tr_flag',.8); D.candles(0,5358,-326,11,76,260,340); m.cyl(0,4704,-416,-414,240,240,16,('tr_scarab','fit') if 0 else 'tr_marble',.8)
+    for k in range(2): m.box(-64,5471,-416,64,5493+k*21,-388-14*k,'tr_flag',.8); D.candles(0,5358,-326,11,76,260,340,ry=17); m.cyl(0,4704,-416,-414,240,240,16,('tr_scarab','fit') if 0 else 'tr_marble',.8)
     for s in(-1,1): banner(m,s*200,5471,40,-90,120,260); D.candles(s*180,5250,-416,7,40,180)
     [m.light((s*300,y,-40),330,GHOST,1.) for s in(-1,1) for y in(4300,4704,5120)]; m.light((0,4704,60),300,GHOST,1.1); m.light((0,5200,-60),200,PALE,1.3); m.dlight((0,4900,-240),420,'0.22 0.46 0.4'); web(m,-620,3938,190,0,260); web(m,620,5470,190,math.pi,240)
     # -- reliquary

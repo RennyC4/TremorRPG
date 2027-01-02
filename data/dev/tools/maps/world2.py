@@ -62,7 +62,7 @@ def summit():
         x,y=108*math.cos(a),14+108*math.sin(a); m.rock((x,y,6),r.uniform(25,34),S,.9,sq=(1.1,1.1,.95),root=46)
     z=0
     for q,h in((44,22),(38,20),(31,20),(24,18),(17,16),(10,14)): m.rock((r.uniform(-3,3),44+r.uniform(-3,3),z+h*.5-4),q,S,.8,sq=(1,1,h/q*.8),root=0 if z else 110); z+=h
-    m.beam((0,44,z-20),(0,44,z+190),7,7,'tr_logs',.4); m.hull([(x,44+o,zz) for x,zz in((4,z+184),(4,z+132),(104,z+168),(104,z+140)) for o in(-1,1)],'tr_bansun',.6)
+    m.beam((0,44,z-20),(0,44,z+190),7,7,'tr_logs',.4)      # the flag is cloth, client/cl_flags.qc: top of the pole side at z + 184 = 294
     m.bev(-46,-20,-110,46,4,18,'tr_graystone',2,.7); m.cyl(-86,-46,-110,26,12,18,10,'tr_iron',.5); m.cyl(-86,-46,24,30,16,14,10,'tr_logend',.5)
     m.dlight((-86,-46,52),420); m.rock((70,-70,2),19,'tr_graystone',.7,14,(1,1,.55),.12,root=90); m.prop('lantern',(70,-70,10.5)); return m
 def icespires():

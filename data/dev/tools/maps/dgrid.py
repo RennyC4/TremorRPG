@@ -77,8 +77,9 @@ class Dungeon:
         """yaw: the way the torch looks, off the wall"""
         c,q=math.cos(math.radians(yaw)),math.sin(math.radians(yaw)); s.m.ent('misc_walltorch1',(x,y,z),yaw=yaw); s.m.light((x+c*26,y+q*26,z+26),lit,col,1.3)
         if dl: s.m.dlight((x+c*24,y+q*24,z+26),lev,col)
-    def candles(s,x,y,z,n=5,r=26,lit=150,dl=0,col='1 0.66 0.34'):
-        for i in range(n): a=6.28*i/n+s.m.r.random(); q=r*s.m.r.uniform(.2,1); s.m.prop('candle',(x+q*math.cos(a),y+q*math.sin(a),z),scale=round(s.m.r.uniform(.8,1.3),2))
+    def candles(s,x,y,z,n=5,r=26,lit=150,dl=0,col='1 0.66 0.34',ry=None):
+        """ry: how far they spread in y, for a table that is long and narrow"""
+        for i in range(n): a=6.28*i/n+s.m.r.random(); q=r*s.m.r.uniform(.2,1); s.m.prop('candle',(x+q*math.cos(a),y+q*math.sin(a)*(1 if ry is None else ry/r),z),scale=round(s.m.r.uniform(.8,1.3),2))
         s.m.light((x,y,z+34),lit,col,1.4)
         if dl: s.m.dlight((x,y,z+34),dl,col)
     def monster(s,tpl,x,y,lv,yaw=None,z=None,**k):

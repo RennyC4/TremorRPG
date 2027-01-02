@@ -350,9 +350,9 @@ def main():
     first = int((0 - GRID_ORIGIN) / HMAP_STEP)                          # grid index of world 0
     for (rx, ry), s in sections.items():
         gi, gj = first + rx * 16, first + ry * 16
-        if gi < 0 or gj < 0 or gi + 16 > HMAP_W or gj + 16 >= HMAP_H - 1:
+        if gi < 0 or gj < 0 or gi + 16 > HMAP_W or gj + 16 > HMAP_H:
             sys.exit("section %d %d is outside the area the grass textures cover (x to 65536, y +-32768)" % (rx, ry))
-        hgt[gj:gj + 17, gi:gi + 17] = s.heights[:, :HMAP_W - gi]
+        hgt[gj:gj + 17, gi:gi + 17] = s.heights[:HMAP_H - gj, :HMAP_W - gi]   # (the last row and column of the world's far edge have no texel)
         h = s.heights
         d1 = np.abs(h[:-1, :-1] - h[1:, 1:])     # |h00 - h11|, float32 like the engine
         d2 = np.abs(h[:-1, 1:] - h[1:, :-1])     # |h10 - h01|

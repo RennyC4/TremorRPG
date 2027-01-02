@@ -21,15 +21,15 @@ typedef struct
 #define TRANSPORT_FIRES 17
 fire_t Fire_Table[TRANSPORT_FIRES] = {
 	{"Elderfen", '-2986 -1825 90'},
-	{"Elderfen Lake", '-2449 8673 489'},
+	{"Elderfen Lake", '-2377 8798 430'},
 	{"Sunken Reach", '16297 -1216 56'},
 	{"Verdant Highlands", '-19387 16510 176'},
-	{"Frostfall Alps", '18780 17194 218'},
+	{"Frostfall Alps", '18572 17074 245'},
 	{"Mire Coast", '19565 -12467 89'},
 	{"West Road", '-17834 -1884 119'},
 	{"Far Sunscar", '-23392 -17535 457'},
 	{"East Highlands", '7362 6853 80'},
-	{"South Mire", '9139 -8967 449'},
+	{"South Mire", '9139 -8727 416'},
 	{"Dunewatch", '-17514 -10660 166'},
 	{"Frosthaven", '15254 13660 326'},
 	{"Stillmere Shore", '1480 -14300 55'},

@@ -573,6 +573,53 @@ void(entity e) Monster_SnapToGround =
     e.flags &= ~FL_ONGROUND; // nothing below: fall, don't hover
 };
 
+// Two of them in the same place (2027-01-01). Running back to its spot a monster goes through everybody, and after ten seconds it arrives even
+// where somebody stands. From then on every step of both started inside the other, was refused, and they stood in each other for good.
+// So: whoever finds itself inside another monster, a guard or a chest walks out of it, a small step each think, away from its middle.
+.float unstick_next;
+#define UNSTICK_STEP 8
+void() Monster_Unstick =
+{
+	entity blocker;
+	vector away, dir, pos;
+	float i, yaw, dist;
+
+	if (time < self.unstick_next)
+		return;
+	self.unstick_next = time + 0.5 + random() * 0.3;
+	tracebox(self.origin + '0 0 1', self.mins, self.maxs, self.origin + '0 0 1', MOVE_NORMAL, self);
+	if (!trace_startsolid)
+		return;
+	blocker = trace_ent;
+	if (blocker == world)
+		return;
+	if (blocker.classname != "monster" && blocker.classname != "ally" && blocker.classname != "set_chest")
+		return; // players walk out by themselves; doors and buildings are not this
+	self.unstick_next = time; // go on with the next think until it is out
+
+	away = self.origin - blocker.origin;
+	away_z = 0;
+	dist = vlen(away);
+	if (dist < 1) // exactly in the middle: each takes a way of its own
+		yaw = (num_for_edict(self) * 137) % 360;
+	else
+		yaw = vectoyaw(away);
+	for (i = 0; i < 7; i++) // straight away first, then more and more to the side
+	{
+		float off = ceil(i * 0.5) * 35 * ((i & 1) ? 1 : -1);
+		dir = [cos(deg2rad(yaw + off)), sin(deg2rad(yaw + off)), 0];
+		pos = self.origin + dir * UNSTICK_STEP;
+		tracebox(self.origin + '0 0 18', self.mins, self.maxs, pos + '0 0 18', MOVE_NOMONSTERS, self);
+		if (trace_startsolid || trace_fraction < 1)
+			continue; // a wall
+		if (!Monster_CanStepTo(self, pos))
+			continue; // a drop, deep water
+		setorigin(self, pos);
+		self.ai_snap_valid = FALSE;
+		return;
+	}
+};
+
 float() monster_ai_move =
 {
 	if (self.blocking)
@@ -1453,6 +1500,9 @@ void() monster_ai_update_state =
 		self.nextthink = time + 0.1;
 		return;
 	}
+
+    if (self.ai_mode != AI_RUNBACK && self.stagger_finished <= time)
+        Monster_Unstick();
 
     // ---------------------------
     // Manual waterlevel check

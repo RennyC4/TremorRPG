@@ -78,6 +78,8 @@ client/cl_smoke.qc
 client/cl_townfolk.qc
 client/cl_trail.qc
 client/cl_whip.qc
+client/cl_rest.qc
+client/cl_flags.qc
 client/cl_maul.qc
 client/cl_shards.qc
 client/cl_giants.qc

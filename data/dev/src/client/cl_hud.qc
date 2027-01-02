@@ -792,6 +792,8 @@ void() Draw_ToolTip =
 	// keep long tooltips (equip comparison, 2026-12-07) on screen: move up when it would run off the bottom
 	if (tt_pos_y + tt_size[1] > g_height)
 		tt_pos_y = max(0, g_height - tt_size[1]);
+	// and to the sides (both rings compared make it tall and wide)
+	tt_pos_x = max(0, min(tt_pos_x, g_width - tt_size[0]));
 
 	drawfill(tt_pos, [tt_size[0], tt_size[1]], MENU_BG_DARK, 0.9, 0);
 	drawtextfield(tt_pos+[2.5,2.5], [tt_size[0],tt_size[1]], 3, tt_contents);
@@ -2637,6 +2639,25 @@ string(string label, float omin, float omax, float nmin, float nmax) EqCmp_Range
 	return strcat("^5", label, ": ^7", change, EqCmp_Delta((nmin + nmax) * 0.5 - (omin + omax) * 0.5, FALSE, FALSE, " avg"), "\n");
 };
 
+// What a ring or necklace would change in one slot: cur = what is worn there, other = the ring on the other hand
+string(string cur, string other) EqCmp_JewelLines =
+{
+	string t = "";
+	float je, jnew, jold;
+	if (other == ecmp_name)
+		t = "^1You already wear one: a second adds nothing\n";
+	for (je = 1; je <= JEWEL_EFFECTS; je++)
+	{
+		jnew = (other == ecmp_name) ? 0 : Jewel_Effect(ecmp_name, je);
+		jold = Jewel_Effect(cur, je);
+		if (jnew > jold)
+			t = strcat(t, sprintf("^2+%g%s\n", jnew - jold, Jewel_EffectName(je)));
+		if (jnew < jold)
+			t = strcat(t, sprintf("^1-%g%s\n", jold - jnew, Jewel_EffectName(je)));
+	}
+	return (t == "") ? "^8No change\n" : t;
+};
+
 // The tooltip block for an item key (the item name without spaces), "" if it isn't equippable
 string(string itemkey) EquipCompare_Text =
 {
@@ -2660,6 +2681,22 @@ string(string itemkey) EquipCompare_Text =
 
 	// per-item Gear Score above the comparison (also shown when already equipped)
 	t = strcat("\n", ItemGearScore_Text(itemkey), "\n^3If equipped:\n");
+
+	// Both ring slots taken: what it does in either of them
+	if (ecmp_slot == EQUIP_RING1)
+	{
+		string r1 = EqSlot_Item(EQUIP_RING1);
+		string r2 = EqSlot_Item(EQUIP_RING2);
+		if (r1 != "" && r2 != "" && r1 != ecmp_name && r2 != ecmp_name)
+		{
+			t = strcat(t, "^8Ring 1, replaces ^7", r1, "\n", EqCmp_JewelLines(r1, r2));
+			t = strcat(t, "^8Ring 2, replaces ^7", r2, "\n", EqCmp_JewelLines(r2, r1));
+			t = strcat(t, "^8Use puts it on Ring 1, drag it to choose\n");
+			if (plevel < ecmp_reqlevel)
+				t = strcat(t, "^1Requires level ", ftos(ecmp_reqlevel), " (you are ", ftos(plevel), ")\n");
+			return t;
+		}
+	}
 
 	if (cur == ecmp_name)
 		return strcat(t, "^8You already have this equipped\n");
@@ -2745,27 +2782,12 @@ string(string itemkey) EquipCompare_Text =
 		// Rings and necklaces (2026-12-26): effects instead of armor
 		if (slot >= EQUIP_RING1)
 		{
-			float je;
-			float jnew;
-			float jold;
 			string other = "";
 			if (slot == EQUIP_RING1)
 				other = EqSlot_Item(EQUIP_RING2);
 			if (slot == EQUIP_RING2)
 				other = EqSlot_Item(EQUIP_RING1);
-			if (other == ecmp_name)
-				t = strcat(t, "^1You already wear one: a second adds nothing\n");
-			for (je = 1; je <= JEWEL_EFFECTS; je++)
-			{
-				jnew = Jewel_Effect(ecmp_name, je);
-				jold = Jewel_Effect(cur, je);
-				if (other == ecmp_name)
-					jnew = 0;
-				if (jnew > jold)
-					t = strcat(t, sprintf("^2+%g%s\n", jnew - jold, Jewel_EffectName(je)));
-				if (jnew < jold)
-					t = strcat(t, sprintf("^1-%g%s\n", jold - jnew, Jewel_EffectName(je)));
-			}
+			t = strcat(t, EqCmp_JewelLines(cur, other));
 			if (plevel < ecmp_reqlevel)
 				t = strcat(t, "^1Requires level ", ftos(ecmp_reqlevel), " (you are ", ftos(plevel), ")\n");
 			return t;

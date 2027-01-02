@@ -188,10 +188,9 @@ vector TF_Exit(float i) =
 // Stone benches (exact spots; Aetherion has none, see TF_Wander)
 vector(float i) TF_Bench =
 {
-	if (tf_town == TF_T_DUNEWATCH)
-		return i ? TF_World('115 163 18') : TF_World('-115 -163 18');
-	if (tf_town == TF_T_FROSTHAVEN)
-		return i ? TF_World('145 145 18') : TF_World('-145 -145 18');
+	// where the benches of both maps really stand (2027-01-01: these were spots on the bare plaza, so people sat in the air)
+	if (tf_town != TF_T_ELDERFEN)
+		return i ? TF_World('182.7 -93.1 18') : TF_World('-182.7 -93.1 18');
 	return i ? TF_World('848 -456 12') : TF_World('-544 176 8');
 };
 
@@ -309,6 +308,36 @@ float(vector from, vector to, float half, float height) TF_StepClear =
 	return trace_fraction >= 1;
 };
 
+// Walking the way a player does (2027-01-01): `to` lies on the ground at its own height, up to TF_STEP above or below `from`. The hull is swept
+// TF_STEP above both, so kerbs, stairs and slopes don't count as walls. TF_StepClear alone is level: a kerb of four units stopped everybody.
+#define TF_STEP 18
+float(vector from, vector to, float half, float height) TF_WalkClear =
+{
+	if (to_z > from_z + TF_STEP)
+		return FALSE; // too high to step on
+	from_z = max(from_z, to_z) + TF_STEP;
+	to_z = from_z;
+	return TF_StepClear(from, to, half, height - TF_STEP);
+};
+
+// Is the way ahead walkable for dist units, following the ground?
+float(vector org, vector dir, float dist, float half, float height) TF_WayClear =
+{
+	vector p = org, n;
+	float d;
+	for (d = 0; d < dist; d += 18)
+	{
+		n = p + dir * 18;
+		n_z = TF_GroundZ(n);
+		if (n_z < p_z - 40)
+			return FALSE; // a drop
+		if (!TF_WalkClear(p, n, half, height))
+			return FALSE;
+		p = n;
+	}
+	return TRUE;
+};
+
 // Stuck sweep (2026-12-24): random spawn/target jitter squares overlap
 // buildings, the fountain and roofs - 22% of folk spawn samples were
 // hull-embedded, several deterministic spawns sat inside walls or on
@@ -326,8 +355,8 @@ float(vector org, float half, float height) TF_SpotClear =
 		return FALSE; // roof, arch top, hillside above the intended spot
 	if (p_z < org_z - 64)
 		return FALSE; // pit far below the intended spot
-	if (!TF_StepClear(p, p, half, height))
-		return FALSE; // hull inside geometry
+	if (!TF_WalkClear(p, p, half, height))
+		return FALSE; // hull inside geometry (the lowest TF_STEP don't count: on a slope the uphill corners are in the ground)
 	if (fabs(TF_GroundZ(p + '24 0 0') - p_z) > 20)
 		return FALSE;
 	if (fabs(TF_GroundZ(p - '24 0 0') - p_z) > 20)
@@ -378,7 +407,7 @@ void(entity e, float half, float height) TF_Reground =
 	if (time < e.tf_nextground)
 		return;
 	e.tf_nextground = time + 1;
-	if (!TF_StepClear(e.origin, e.origin, half, height))
+	if (!TF_WalkClear(e.origin, e.origin, half, height))
 	{
 		vector p = TF_ClearSpot(e.origin, half, height, 256);
 		vector d = p - e.origin;
@@ -608,7 +637,7 @@ void(entity e) TF_Wander =
 		if (e.tf_sitting)
 		{
 			// Settle onto the bench itself (exact target, seat height
-			// ~16u: stonebench seat is ~0.45m) instead of sitting
+			// ~21u, the top of the stone) instead of sitting
 			// wherever the arrival radius stopped them, at ground level.
 			vector bd = e.tf_target - e.origin;
 			bd_z = 0;
@@ -668,7 +697,7 @@ void(entity e) TF_Wander =
 				// Bench pause
 				e.tf_target = TF_Bench(random() < 0.5);
 				e.tf_sitting = TRUE; // sit on arrival (state set below)
-				e.tf_seat_z = TF_GroundZ(e.tf_target) + 16;
+				e.tf_seat_z = TF_GroundZ(e.tf_target) + 21; // top of models/stonebench.glb
 			}
 			else
 				e.tf_target = TF_Waypoint(floor(random() * TF_WAYPOINTS));
@@ -797,12 +826,16 @@ void(entity e) TF_Wander =
 		vector from = e.origin + '0 0 36';
 		tracebox(from, '-14 -14 -18', '14 14 18', from + dir * 72, TRUE, e);
 		float blocked = (trace_fraction < 1 || trace_startsolid);
-		if (!blocked)
+		if (blocked)
+			blocked = !TF_WayClear(e.origin, dir, 54, 14, 56); // stairs or a slope?
+		else
 		{
 			// knee-height probe for low walls/stalls the waist probe passes over
 			from = e.origin + '0 0 14';
 			tracebox(from, '-14 -14 -10', '14 14 10', from + dir * 72, TRUE, e);
 			blocked = (trace_fraction < 1 || trace_startsolid);
+			if (blocked) // a kerb, a step or rising ground is no obstacle
+				blocked = !TF_WayClear(e.origin, dir, 54, 14, 56);
 		}
 		if (!blocked)
 		{
@@ -859,21 +892,24 @@ void(entity e) TF_Wander =
 				e.tf_step_to = e.origin;
 				return;
 			}
-			if (!TF_StepClear(e.origin, next, 14, 56))
+			next_z = gz;
+			if (!TF_WalkClear(e.origin, next, 14, 56))
 			{
 				// Wall slide: axis-separated steps, else pause/repath.
 				// Never enter geometry, whatever the steering probe said.
 				vector slidex = [next_x, e.origin_y, e.origin_z];
 				vector slidey = [e.origin_x, next_y, e.origin_z];
-				if (TF_StepClear(e.origin, slidex, 14, 56))
+				slidex_z = TF_GroundZ(slidex); // slide endpoint, not the blocked one
+				slidey_z = TF_GroundZ(slidey);
+				if (TF_WalkClear(e.origin, slidex, 14, 56))
 				{
 					next = slidex;
-					gz = TF_GroundZ(next); // slide endpoint, not the blocked one
+					gz = slidex_z;
 				}
-				else if (TF_StepClear(e.origin, slidey, 14, 56))
+				else if (TF_WalkClear(e.origin, slidey, 14, 56))
 				{
 					next = slidey;
-					gz = TF_GroundZ(next);
+					gz = slidey_z;
 				}
 				else
 				{
@@ -1912,7 +1948,10 @@ void() TF_Dogs =
 					vector pdir = [cos(pyaw), sin(pyaw), 0];
 					vector pfrom = e.origin + '0 0 18';
 					tracebox(pfrom, '-12 -12 -10', '12 12 10', pfrom + pdir * 64, TRUE, e);
-					if (!trace_startsolid && trace_fraction >= 1)
+					float pclear = (!trace_startsolid && trace_fraction >= 1);
+					if (!pclear)
+						pclear = TF_WayClear(e.origin, pdir, 54, 12, 30);
+					if (pclear)
 					{
 						want += off;
 						break;
@@ -1934,7 +1973,8 @@ void() TF_Dogs =
 					makevectors(e.angles);
 					vector next = e.origin + v_forward * (e.tf_speed * 0.1);
 					float gz = TF_GroundZ(next);
-					if (gz <= e.origin_z + 16 && TF_StepClear(e.origin, next, 12, 30))
+					next_z = gz;
+					if (TF_WalkClear(e.origin, next, 12, 30))
 					{
 						e.tf_step_to = next;
 						e.tf_step_gz = gz;

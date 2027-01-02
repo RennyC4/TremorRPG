@@ -1050,6 +1050,7 @@ void(entity e, float dt) PM_MantleMove =
 // Call after makevectors with the player's yaw.
 #define PM_HORSE_BACK 70
 #define PM_HORSE_FULL 335
+#define PM_STEEPLAND_X 30900 // DUSK_X1 (sh_dusk.qc): the Duskmarch from here on
 vector(entity e) PM_HorseWish =
 {
 	float ahead = input_movevalues_x, side = input_movevalues_y;
@@ -1131,6 +1132,9 @@ void(entity e) Tremor_PlayerPhysics =
 		wishdir = wishvel * (1 / wishspeed);
 	if (e.maxspeed > 0 && wishspeed > e.maxspeed)
 		wishspeed = e.maxspeed;
+	// The Duskmarch is twice as steep as the old world, and a speed along the slope is a slow one across the map. Most of that is given back there
+	if (ground == PM_GROUND_WALK && e.origin_x > PM_STEEPLAND_X)
+		wishspeed = wishspeed * (1 + 0.8 * (1 / bound(0.6, pm_groundnormal_z, 1) - 1));
 
 	float speed;
 	float current;

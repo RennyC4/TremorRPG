@@ -133,6 +133,12 @@ float(entity e, float newframe, float oldframe) Anim_FadeLength =
 	if (oldname != newname && Anim_IsMovingClip(oldname) && Anim_IsMovingClip(newname))
 		return 0;
 
+	// Down by the fire and up again: takes its time. Walking off cuts it short
+	if (newname == "Sit")
+		return 0.75 * scale;
+	if (oldname == "Sit")
+		return (Anim_IsMovingClip(newname) ? 0.3 : 0.6) * scale;
+
 	// Attacks: short, so the swing reads instantly
 	if (newname == "Punch" || newname == "Slash" || newname == "Stab" || newname == "Smash" || newname == "Whip" || newname == "WhipSide" ||
 		newname == "Archery" || newname == "AirMelee" || newname == "StepCounter" || newname == "Bash" ||

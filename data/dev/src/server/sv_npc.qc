@@ -1247,7 +1247,7 @@ void() bonfire_use =
 
 			string eventlog_print = "^5You rest by the bonfire.\n";
 			EventLog(self.user, eventlog_print);
-			stuffcmd (self.user, "wf\n");
+			// (the white flash is gone: cl_rest.qc has a warm glow and sparks instead)
 
 			self.user.bonfire = TRUE;
 			Monster_ForgetPlayer(self.user); // everything that was after you gives up right now (sv_enemy_ai.qc)

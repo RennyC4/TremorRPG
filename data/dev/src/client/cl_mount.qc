@@ -21,6 +21,36 @@ float() Mount_ViewLift =
 	return 0;
 };
 
+// Left and right turn the horse (and with it the camera): a horse doesn't step aside. Quick at a stand, wider at a gallop.
+// Returns the turned view for this frame
+#define MOUNT_TURN 125
+#define MOUNT_TURN_FAST 85
+float mount_turn; // eased, -1 .. 1
+vector(vector ang) Mount_Steer =
+{
+	float want = 0, d;
+	vector v;
+	if (localplayer)
+		if (localplayer.mount && !lock_on_active && !camorbit_active && getstatf(STAT_HEALTH) > 0 && getstatf(STAT_MENU) <= 1)
+			want = mount_side;
+	mount_turn = want + (mount_turn - want) * pow(0.5, bound(0, frametime, 0.1) / 0.07);
+	if (fabs(mount_turn) < 0.01)
+		return ang;
+	if (!localplayer)
+		return ang;
+	if (!localplayer.mount)
+	{
+		mount_turn = 0;
+		return ang;
+	}
+	v = localplayer.velocity;
+	v_z = 0;
+	d = MOUNT_TURN + (MOUNT_TURN_FAST - MOUNT_TURN) * bound(0, vlen(v) / 500, 1);
+	ang_y = anglemod(ang_y - mount_turn * d * bound(0, frametime, 0.1));
+	setproperty(VF_CL_VIEWANGLES_Y, ang_y);
+	return ang;
+};
+
 void() Mount_Precache =
 {
 	float i;

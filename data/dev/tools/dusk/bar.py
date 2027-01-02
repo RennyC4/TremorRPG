@@ -70,7 +70,7 @@ w('Old Tam_d.txt', "I saw a hill get up once. Got up, scratched itself, walked o
 w('Wick_d.txt', "I'm not drunk. I'm a miner. We all stand like this.\n")
 O = (-2194, -2046, 60); ent = []
 def E(c, x, y, z, yaw=0, **k): yaw = (yaw - 90) % 360 if c == 'misc_model' else yaw; ent.append('{\nclassname "%s"\norigin "%g %g %g"\nangles "0 %g 0"\n' % (c, x + O[0], y + O[1], z + O[2], yaw) + ''.join(f'{a} "{b}"\n' for a, b in k.items()) + '}\n')
-for m in ('prop_barrack', 'prop_barbottles'): E('misc_model', -510, -752, 40, 0, model=f'models/{m}.glb')
+for m in ('prop_barrack', 'prop_barbottles'): E('misc_model', -510, -814.8, 40, 0, model=f'models/{m}.glb')
 for x in (-676, -602, -528, -440, -366): E('misc_model', x, -606, 40, x % 360, model='models/prop_stool.glb')
 for x, y, z, a in ((-642, -634, 66, 20), (-556, -640, 66, 200), (-468, -633, 66, 95), (-392, -642, 66, 310), (-388, -636, 66, 40)): E('misc_model', x, y, z, a, model='models/prop_mug.glb')
 E('set_npc', -500, -700, 43, 90, model='models/folk_f2.glb', netname='Rosie', type=0); E('set_npc', -566, -604, 43, 270, model='models/folk_m1.glb', netname='Old Tam', type=0); E('set_npc', -404, -600, 43, 250, model='models/smith_m.glb', netname='Wick', type=0)

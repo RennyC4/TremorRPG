@@ -219,8 +219,8 @@ void(vector cam) Dusk_Far =
 	dusk_far_ent.scale = k;
 	if (cltime >= dusk_far_next)
 	{
-		dusk_far_next = cltime + 0.1;
-		cvar_set("tremor_far_look", sprintf("%.2f %.2f 0", a, 0.16 + 0.44 * Dusk_Smooth(5000, 26000, d) + 0.2 * Dusk_Wood(cam)));
+		dusk_far_next = cltime + 0.03;
+		cvar_set("tremor_far_look", sprintf("%.3f %.3f 0", a, 0.16 + 0.44 * Dusk_Smooth(5000, 26000, d) + 0.2 * Dusk_Wood(cam)));
 	}
 	addentity(dusk_far_ent);
 };
