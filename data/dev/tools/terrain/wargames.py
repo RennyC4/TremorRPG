@@ -1,10 +1,10 @@
-"""The two battlefields of the War Games (2026-12-29): maps/wg_ring.hmp (Deathmatch, the Ashen Ring) and maps/wg_banners.hmp (Capture the Flag,
-Bannerfell). Writes data/wargames.pk3 (the maps) and textures/tremor_field_height.png, tremor_field_mask.png (heights and grass for the shaders).
+"""The battlefields of the War Games (2026-12-29): maps/wg_ring.hmp (Deathmatch, the Ashen Ring), maps/wg_banners.hmp (Capture the Flag,
+Bannerfell) and maps/wg_vale.hmp (Conquest, Oldoak Vale, 2027-01-02). Writes data/wargames.pk3 (the maps) and textures/tremor_field_height.png, tremor_field_mask.png (heights and grass for the shaders).
 python wargames.py            needs numpy, scipy, opencv-python, Pillow
 
 Both are worlds of their own, with nothing in world.hmp and nothing in its pictures: the shaders read tremor_field_* instead of tremor_grass_* while the cvar
 tremor_field is 1 (client/cl_wargames.qc). One pair of pictures holds every battlefield: FO is the corner of their common sheet, FN its size in height texels
-(64 units each). It must match FIELD in glsl/terrain.glsl, tremor_grass.glsl and tremor_water.glsl. There is room for more: x -16384..16384, y -57344..-40960.
+(64 units each). It must match FIELD in glsl/terrain.glsl, tremor_grass.glsl and tremor_water.glsl. Taken: ring x -12288..-4096, vale x -3072..3072 (y -55296..-43008), banners x 3072..13312.
 Rules: server/sv_wargames.qc. Where the middles are: "middle" in WG_Table, sh_wargames.qc."""
 import os, sys, struct, zipfile, tempfile, shutil, subprocess, numpy as np, cv2
 from scipy.ndimage import gaussian_filter as gf
@@ -59,6 +59,9 @@ class Arena:
         return o
     def free(s, x, y, r=22, h=(24, 60, 84)):
         z = s.z(x, y); a = np.arange(8) * np.pi / 4; return not s.solid(np.array([(x + q * r * np.cos(t), y + q * r * np.sin(t), z + k) for t in a for q in (0, 1) for k in h])).any()
+    def open_(s, x, y):
+        """under the open sky and on ground that isn't steep"""
+        z = s.z(x, y); return not s.solid(np.array([(x, y, z + k) for k in range(24, 420, 24)])).any() and max(abs(s.z(x + a, y + b) - z) for a, b in ((40, 0), (-40, 0), (0, 40), (0, -40))) < 34
     def nodes(s, inside, step=224):
         """where fighters without a player find their way: points one can stand on"""
         n = 0; hx = np.arange(0, s.x[-1], step); gx = np.r_[-hx[:0:-1], hx]; hy = np.arange(0, s.y[-1], step); gy = np.r_[-hy[:0:-1], hy]
@@ -157,8 +160,70 @@ def banners():
     def W(x, y, h, sl, f):
         path = np.minimum(np.abs(y + 60 * np.sin(x / 400) + f[0] * 12), 4000) + 4000 * (np.abs(x) > 2900); return [('grass', np.ones_like(h)), ('grass2', .8 * smooth(.1, .9, f[2] + f[0] * .35)), ('dirt', .9 * smooth(110, 55, path + f[0] * 18)), ('dirt', .6 * (1 - smooth(200, 480, np.hypot(np.abs(x) - 2250, y) + f[0] * 40))), ('sand', smooth(58, 22, h + f[0] * 8)), ('cliff', smooth(.55, .9, sl + f[0] * .08))]
     s.paint(W); return s
+POSTS = (('Great Oak', 0, 0), ('Hamlet', -1250, -2700), ('Windmill', 1250, 2700), ('Chapel', 1480, -420), ('Watch Camp', -1480, 420))   # in the order of WG_Post, sh_wargames.qc
+def vale():
+    """Conquest (2027-01-02), sixteen against sixteen: Crimson comes from the south, Azure from the north, five posts between them. The ground is the same turned
+    round by half a circle, what stands at the posts is not. Two rivers, each from a waterfall in the rim, with two bridges and shallow all along; knolls between the lanes"""
+    s = Arena('wg_vale', 'Oldoak Vale', 0, -49152, 6, 12, True); X, Y = s.X, s.Y; q = np.hypot(X / 2300, Y / 4750); n1, n2, n3 = noise(X.shape, 1000, 23), noise(X.shape, 1600, 24), noise(X.shape, 2600, 25); sy = lambda a: (a + a[::-1, ::-1]) / 2
+    rv = lambda x: -1560 + 210 * np.sin(x / 820 + .1)                                     # the southern river; the northern one is -rv(-x)
+    rd_ = lambda x, y: np.minimum(np.abs(y - rv(x)), np.abs(y + rv(-x)))
+    D = rd_(X, Y); g = lambda x, y, r, a: a * (np.exp(-((X - x) ** 2 + (Y - y) ** 2) / r ** 2) + np.exp(-((X + x) ** 2 + (Y + y) ** 2) / r ** 2))
+    land = 138 + sy(24 * n1 + 40 * n3) + 120 * smooth(1020, 260, np.hypot(X, Y)) + 95 * smooth(3560, 4080, np.abs(Y)) + g(560, -2960, 330, 120) + g(-2050, -1000, 300, 90) + g(800, -780, 260, 70)
+    land = 57 + (land - 57) * smooth(470, 900, D)                                         # a flat valley floor on both banks: the bridges end on it
+    s.h = np.where(D < 330, np.minimum(land, -15 + 72 * smooth(105, 330, D)), land) + smooth(1, 1.28, q + sy(.05 * n2)) * (880 + sy(300 * n2)) + 240 * smooth(1.32, 1.9, q)
+    P = s.prop; one = lambda m, x, y, yaw=0, pad=0, sink=0: P('bsps/%s.bsp' % m, x, y, yaw, pad, sink, twin=False); two = lambda m, x, y, yaw=0, pad=0, sink=0: P('bsps/%s.bsp' % m, x, y, yaw, pad, sink)
+    for _, x, y in POSTS: s.pads.append((x, y, 340))
+    one('vista_tree', 430, 30, 30, 0, -4)                                                                                                     # the Great Oak
+    one('smithy_a', -1560, -2560, 70, 190); one('tavern_a', -1230, -3080, 180, 200); one('house', -1690, -2960, 110, 290); one('harrow_house_a', -860, -2860, 250, 220)        # the Hamlet
+    one('windmill', 1660, 2560, 200, 300); one('sr_house', 1700, 3070, 290, 300); one('smithy_d', 1230, 3090, 0, 200); one('stones1', 850, 2880, 40, 190)                      # the Windmill
+    one('harrow_church', 1800, -210, 75, 420); one('mausoleum', 1870, -760, 300, 200); one('graves_a', 1420, -790, 10, 260); one('graves_b', 1380, -40, 190, 210)               # the Chapel
+    one('watch_camp', -1950, 470, 90, 350); one('stakes_field_a', -1120, 480, 200, 200); one('coach_wreck', -1180, 120, 130, 140)                                               # the Watch Camp
+    two('cliff_tower', 660, -4200, 90, 300); two('cliff_tower', -680, -4200, 200, 300); two('stakes_field_b', 430, -3820, 0, 240); two('siege_wreck', -470, -3760, 75, 260); two('harrow_barricade', 0, -3560, 4, 180)   # the bases
+    two('obelisk' if 0 else 'stonering', 560, -2960, 30, 330); two('cavemouth', 1180, -2250, 20, 250); two('sr_ruins', -690, -760, 20, 480); two('rocks1', -1000, -3650, 0, 300, 10); two('harrow_barricade', 60, -720, 8, 170); two('stones1', 800, -780, 60, 170); two('rocks1', 1300, -3330, 0, 300, 10)
+    BR = ((-20, 0), (-1420, 0)); k0 = len(s.props)
+    for x, _ in BR: two('bridge1', x, rv(x))
+    two('vista_falls', -2390, float(rv(-2390)) - 20, 90)
+    s.h = (s.h + s.h[::-1, ::-1]) / 2
+    pads = [p for p in s.pads]; base = s.h.copy(); s.level(); keep = smooth(330, 520, D); s.h = base * (1 - keep) + s.h * keep                # the pads leave the rivers and their banks alone
+    s.h = np.maximum(s.h, -17 + sy(3 * n1)).astype(np.float32)
+    s.props[k0:] = [(m, x, y, yaw, s.z(x, y) - (160 if 'falls' in m else 55)) for m, x, y, yaw, _ in s.props[k0:]]
+    R = [((0, -4250), (0, -3300)), ((0, -3300), (-1250, -2700)), ((0, -3300), (-20, -2050)), ((-20, -2050), (-20, -1050)), ((-20, -1050), (0, 0)), ((0, -3300), (1180, -2250)), ((1180, -2250), (1280, -1300)), ((1280, -1300), (1480, -420)), ((-1250, -2700), (-1420, -2150)), ((-1420, -2150), (-1420, -1150)), ((-1420, -1150), (-1480, 420)), ((0, 0), (1480, -420))]; R += [((-a, -b), (-c, -d)) for (a, b), (c, d) in R]
+    def road(x, y):
+        o = 1e9
+        for (a, b), (c, d) in R: t = np.clip(((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1); o = np.minimum(o, np.hypot(x - a - t * (c - a), y - b - t * (d - b)))
+        return o
+    near = lambda x, y: min(np.hypot(x - a, y - b) for _, a, b in POSTS); ell = lambda x, y: np.hypot(x / 2300, y / 4750); home = lambda x, y: abs(x) < 560 and 3850 < abs(y) < 4650
+    for x, y, yaw, t in s.scatter(31, 62, lambda x, y: ell(x, y) < 1.02 and rd_(x, y) > 260 and road(x, y) > 130 and near(x, y) > 430 and not home(x, y), 190): s.ent('misc_deadtree', x, y, -5, yaw, model='models/tree_hardwood.glb' if t > .5 else 'models/pine_small.glb', scale='%.2f' % (.85 + (t * 7 % 1) * .35), rad=14 if t > .5 else 9)
+    for x, y, yaw, t in s.scatter(33, 46, lambda x, y: 1.0 < ell(x, y) < 1.17 and rd_(x, y) > 330, 210): s.ent('misc_deadtree', x, y, -8, yaw, model='models/pine_small.glb', scale='%.2f' % (1.1 + t * .6), rad=10)        # the edge of the wood
+    for x, y, yaw, t in s.scatter(32, 70, lambda x, y: ell(x, y) < 1 and rd_(x, y) > 230 and road(x, y) > 85, 120): P('models/%s.glb' % ('fern', 'flowers1', 'flowers2')[int(t * 3)], x, y, int(yaw), twin=False)
+    for x, y, yaw in ((-1440, -2500, 20), (-1400, -2460, 65), (1040, 2950, 10), (1075, 2985, 50), (-1330, 700, 30)): P('models/prop_crate.glb', x, y, yaw, twin=False)
+    for m, tm in ((1, 1), (-1, 2)):                                                       # their colours over the bases
+        for a, b in ((-380, -4060), (380, -4060), (-380, -4480), (380, -4480), (-170, -3600), (170, -3600)): P('models/wg_flag%d.glb' % tm, a * m, b * m, 90 if m > 0 else 270, twin=False)
+    for i, (name, x, y) in enumerate(POSTS):
+        assert s.free(x, y, 60), name
+        s.ent('info_wgpost', x, y, 0, 0, cnt=i); k = 0
+        for n in range(48):                   # where those who hold it come back: all round it
+            a = n * 105 % 360; d = 290 if n < 24 else 360; u, v = x + d * np.cos(np.radians(a)), y + d * np.sin(np.radians(a))
+            if k < 8 and s.free(u, v, 48) and s.open_(u, v) and all(np.hypot(u - e[1], v - e[2]) > 100 for e in s.ents if e[0] in ('misc_deadtree', 'info_player_start')): s.ent('info_player_start', u, v, 30, a + 180, spawnloc=10 + i); k += 1
+        assert k >= 6, (name, k)
+    for m, tm in ((1, 1), (-1, 2)):
+        k = 0
+        for b in (-4130, -4230, -4330, -4430):
+            for a in (-250, -150, -50, 50, 150, 250):
+                x, y = a * m, b * m
+                if s.free(x, y, 40): s.ent('info_player_start', x, y, 30, 90 if m > 0 else 270, spawnloc=tm); k += 1
+        assert k >= 20, k
+    s.ents = [e for e in s.ents if e[0] == 'info_player_start'] + [e for e in s.ents if e[0] != 'info_player_start']
+    print(s.name, sum(e[0] == 'info_player_start' for e in s.ents), 'starts', s.nodes(lambda x, y: ell(x, y) < .97 and s.open_(x, y), 256), 'nodes; water depth', round(4 - float(s.h[q < 1].min())))
+    for x, _ in BR:                       # over the bridges
+        for m in (1, -1):
+            for dy, dz in ((0, 79), (200, 55), (-200, 55), (400, 21), (-400, 21), (580, 2), (-580, 2)): s.ents.append(('info_wgnode', x * m, (rv(x) + dy) * m, 55. + dz + 24, 0, {}))
+    def W(x, y, h, sl, f):
+        rd = road(x, y) + f[0] * 16; nr = np.min([np.hypot(x - a, y - b) for _, a, b in POSTS], 0) + f[0] * 30; gr = np.hypot(x - 1640, y + 420) + f[0] * 40
+        return [('grass', np.ones_like(h)), ('grass2', .8 * smooth(.1, .9, f[2] + f[0] * .35)), ('tr_duskgrass', .75 * smooth(700, 380, gr)), ('dirt', .9 * smooth(95, 45, rd)), ('dirt', .7 * smooth(330, 170, nr)), ('dirt', .7 * smooth(460, 260, np.hypot(x / 1.3, np.abs(y) - 4280) + f[0] * 40)), ('sand', smooth(50, 16, h + f[0] * 8)), ('cliff', smooth(.62, .95, sl + f[0] * .08))]
+    s.W = W; s.paint(W); return s
 def main():
-    A = [ring(), banners()]; F = {}
+    A = [ring(), vale(), banners()]; F = {}
     for a in A: F.update(a.files())
     with zipfile.ZipFile(DATA + '/wargames.pk3', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for n in sorted(F): i = zipfile.ZipInfo(n, (2026, 12, 29, 12, 0, 0)); i.compress_type = zipfile.ZIP_DEFLATED; i.external_attr = 0o644 << 16; z.writestr(i, F[n])
@@ -177,6 +242,6 @@ def main():
         for a in A:
             gy, gx = np.gradient(a.h, S); l = np.clip((-gx * -.6 + -gy * .5 + .62) / np.sqrt(1 + gx * gx + gy * gy), 0, 1); c = np.dstack([np.clip(a.h / 1400, 0, 1) * 150 + 50, np.full_like(a.h, 120), np.full_like(a.h, 70)]) * (.3 + l[..., None]); c[a.h < 4] = (200, 90, 40); c = cv2.resize(c.clip(0, 255).astype(np.uint8), None, fx=6, fy=6)
             for m, x, y, *_ in a.props: cv2.circle(c, (int((x - a.x[0]) / S * 6), int((y - a.y[0]) / S * 6)), 6 if m[0] == 'b' else 2, (0, 0, 255), -1)
-            for e in a.ents: cv2.circle(c, (int((e[1] - a.x[0]) / S * 6), int((e[2] - a.y[0]) / S * 6)), 2 if e[0] == 'info_wgnode' else 4, dict(info_wgnode=(255, 255, 255), misc_deadtree=(0, 200, 0), info_wgflag=(0, 255, 255)).get(e[0], (255, 0, 255)), -1)
+            for e in a.ents: cv2.circle(c, (int((e[1] - a.x[0]) / S * 6), int((e[2] - a.y[0]) / S * 6)), 2 if e[0] == 'info_wgnode' else 4, dict(info_wgnode=(255, 255, 255), misc_deadtree=(0, 200, 0), info_wgflag=(0, 255, 255), info_wgpost=(0, 255, 255)).get(e[0], (255, 0, 255)), -1)
             cv2.imwrite(os.path.join(sys.argv[1], a.name + '.png'), c[::-1])
 if __name__ == '__main__': main()

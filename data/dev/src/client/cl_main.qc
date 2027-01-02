@@ -949,6 +949,7 @@ void(float width, float height, float menushown) CSQC_UpdateView =
 	Rest_Camera(); // glides to the bonfire camera and back (cl_rest.qc)
 
 	FishingLines_Draw(); // rod tip to bobber, needs the final camera position (cl_misc.qc)
+	WG_DrawRings(); // the posts of Conquest (cl_wargames.qc)
 	FishRipples_Draw(); // fishing node surface rings, the night cue (cl_misc.qc)
 	Storm_Update(); // storm level, lightning flashes and thunder (cl_storm.qc)
 	Dusk_Update(); // the Duskmarch: how dark it is here (cl_dusk.qc)

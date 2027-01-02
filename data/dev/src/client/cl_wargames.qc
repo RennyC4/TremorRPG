@@ -21,7 +21,14 @@ vector wg_cam_at;                  // last place the killer was seen, held if th
 float wgs_phase, wgs_end, wgs_a, wgs_b, wgs_team, wgs_flag[3];
 float wg_out_until;               // cltime the forfeit falls if still outside the field, 0 = inside (WGM_OUT)
 
-#define WGB_MAX 16
+float wgp_count;                  // Conquest: the posts (WGM_POSTS)
+float wgp_own[WG_POSTS], wgp_val[WG_POSTS], wgp_war[WG_POSTS], wgp_shown[WG_POSTS];
+vector wgp_org[WG_POSTS];
+float wgp_ring_ready[WG_POSTS];   // the ground under its ring has been looked up
+#define WGP_SEG 40
+float wgp_ring_z[200];            // WG_POSTS * WGP_SEG
+
+#define WGB_MAX 40
 float wgb_count;
 float wgb_bits[WGB_MAX], wgb_kills[WGB_MAX], wgb_deaths[WGB_MAX], wgb_caps[WGB_MAX];
 string wgb_name[WGB_MAX];
@@ -106,6 +113,32 @@ void() WG_Read =
 		wg_cam_pos = '0 0 0'; // glide from where you fell
 		wg_cam_at = '0 0 0';
 	}
+	else if (what == WGM_POSTS)
+	{
+		n = readbyte();
+		for (i = 0; i < n; i++)
+		{
+			vector po;
+			b = readbyte();
+			k = readbyte();
+			po_x = readshort();
+			po_y = readshort();
+			po_z = readshort();
+			if (i >= WG_POSTS)
+				continue;
+			wgp_own[i] = b & 3;
+			wgp_war[i] = (b & 4) != 0;
+			wgp_val[i] = (k - 100) / 100;
+			if (wg_mode >= 0)
+				po = po + WG_Table[wg_mode].middle;
+			if (vlen(po - wgp_org[i]) > 4)
+			{
+				wgp_org[i] = po;
+				wgp_ring_ready[i] = FALSE;
+			}
+		}
+		wgp_count = min(n, WG_POSTS);
+	}
 	else if (what == WGM_OUT)
 	{
 		float left = readbyte();
@@ -136,18 +169,18 @@ float() Party_LocalIsLeader; // cl_social.qc
 void(float i, float y) WG_Mode =
 {
 	string s;
-	sui_fill([UI(18), UI(y)], [UI(404), UI(78)], MENU_BG_DARK, 0.7, 0);
-	sui_border_box([UI(18), UI(y)], [UI(404), UI(78)], 1, MENU_BORDER, 0.5, 0);
-	sui_text([UI(30), UI(y + 9)], MENU_TEXT_MEDIUM, WG_Table[i].name, '1 0.85 0.4', 1, 0);
-	sui_text([UI(30), UI(y + 32)], MENU_TEXT_SMALL, WG_Table[i].place, MENU_TEXT_1, 1, 0);
-	sui_text([UI(30), UI(y + 46)], MENU_TEXT_SMALL, WG_Table[i].rules, MENU_TEXT_2, 1, 0);
+	sui_fill([UI(18), UI(y)], [UI(404), UI(72)], MENU_BG_DARK, 0.7, 0);
+	sui_border_box([UI(18), UI(y)], [UI(404), UI(72)], 1, MENU_BORDER, 0.5, 0);
+	sui_text([UI(30), UI(y + 6)], MENU_TEXT_MEDIUM, WG_Table[i].name, '1 0.85 0.4', 1, 0);
+	sui_text([UI(30), UI(y + 28)], MENU_TEXT_SMALL, WG_Table[i].place, MENU_TEXT_1, 1, 0);
+	sui_text([UI(30), UI(y + 41)], MENU_TEXT_SMALL, WG_Table[i].rules, MENU_TEXT_2, 1, 0);
 	if (wg_fighting[i])
 		s = sprintf("%g fighting now", wg_fighting[i]);
 	else
 		s = "No battle right now";
 	if (wg_waiting[i])
 		s = strcat(s, sprintf(", %g in the queue", wg_waiting[i]));
-	sui_text([UI(30), UI(y + 60)], MENU_TEXT_SMALL, s, MENU_TEXT_2, 0.8, 0);
+	sui_text([UI(30), UI(y + 55)], MENU_TEXT_SMALL, s, MENU_TEXT_2, 0.8, 0);
 
 	if (wg_queued == i + 1)
 	{
@@ -162,13 +195,13 @@ void(float i, float y) WG_Mode =
 
 void() WG_BattlePage =
 {
-	float i, y = 88;
+	float i, y = 82;
 	string s;
 	sui_set_default_kb_focus("wg_join0");
 	for (i = 0; i < WG_MODES; i++)
 	{
 		WG_Mode(i, y);
-		y += 86;
+		y += 77;
 	}
 	// bots
 	vector box = [UI(11), UI(11)];
@@ -181,7 +214,7 @@ void() WG_BattlePage =
 		localsound("menu/menu_next.wav");
 		sendevent("WG", "ff", WGO_BOTS, wg_botson ? 0 : 1);
 	}
-	s = wg_botson ? "A battle starts within seconds, and players take the bots' places." : "Real players only. It starts once there are two of you.";
+	s = wg_botson ? "A battle starts within seconds, and players take the bots' places." : "Real players only. It starts once there are two of you (six for Conquest).";
 	sui_text([UI(36), UI(y + 20)], MENU_TEXT_SMALL, s, MENU_TEXT_2, 1, 0);
 	sui_text([UI(36), UI(y + 34)], MENU_TEXT_SMALL, "All levels meet as equals. You lose no gold and return to where you stood.", MENU_TEXT_2, 0.8, 0);
 };
@@ -260,7 +293,7 @@ void() WG_HudButton =
 
 void() User_WarGamesScreen =
 {
-	vector size = [UI(440), UI(384)];
+	vector size = [UI(440), UI(404)];
 
 	if (getstatf(STAT_HEALTH) <= 0)
 		return;
@@ -295,8 +328,8 @@ void() User_WarGamesScreen =
 
 	sui_frame_9slice([0, 0], size, UI(36));
 	sui_set_align([SUI_ALIGN_START, SUI_ALIGN_START]);
-	WG_PvpSwitch(350);
-	if (my_button("wg_close", [UI(352), UI(346)], [UI(70), UI(24)], "Close", ""))
+	WG_PvpSwitch(370);
+	if (my_button("wg_close", [UI(352), UI(366)], [UI(70), UI(24)], "Close", ""))
 		sendevent("ShutDownMenus", "");
 	sui_pop_frame();
 };
@@ -357,7 +390,31 @@ void() WG_DrawScore =
 		return;
 	}
 	WG_Text((wgs_phase == WGP_OVER) ? "Over" : WG_Clock(left), [mid, 10 * k, 0], 14 * k, (left < 30) ? '1 0.5 0.4' : '1 1 1', 0.5);
-	if (wg_mode == WG_CTF)
+	if (wg_mode == WG_HOLD)
+	{	// a bar for each side, and the five posts between the scores
+		float goal = WG_Table[WG_HOLD].goal, pi, px;
+		vector pc;
+		drawfill([mid - 112 * k, 12 * k, 0], [72 * k, 12 * k, 0], '0 0 0', 0.6, 0);
+		drawfill([mid + 40 * k, 12 * k, 0], [72 * k, 12 * k, 0], '0 0 0', 0.6, 0);
+		px = 72 * k * bound(0, wgs_a / goal, 1);
+		drawfill([mid - 40 * k - px, 12 * k, 0], [px, 12 * k, 0], WG_Rgb(WG_CRIMSON), 0.75, 0);
+		drawfill([mid + 40 * k, 12 * k, 0], [72 * k * bound(0, wgs_b / goal, 1), 12 * k, 0], WG_Rgb(WG_AZURE), 0.75, 0);
+		WG_Text(ftos(wgs_a), [mid - 76 * k, 13 * k, 0], 10 * k, '1 1 1', 0.5);
+		WG_Text(ftos(wgs_b), [mid + 76 * k, 13 * k, 0], 10 * k, '1 1 1', 0.5);
+		for (pi = 0; pi < wgp_count; pi++)
+		{
+			px = mid + (pi - 2) * 15 * k - 6 * k;
+			pc = wgp_own[pi] ? WG_Rgb(wgp_own[pi]) : '0.55 0.55 0.55';
+			drawfill([px, 30 * k, 0], [12 * k, 12 * k, 0], pc, (wgp_war[pi] && sin(cltime * 9) > 0) ? 0.35 : 0.9, 0);
+			WG_Text(substring(WG_Post[pi], 0, 1), [px + 6 * k, 31.5 * k, 0], 9 * k, '1 1 1', 0.5);
+		}
+		WG_Text("Crimson", [mid - 112 * k, 31 * k, 0], 9 * k, WG_Rgb(WG_CRIMSON), 0);
+		WG_Text("Azure", [mid + 112 * k, 31 * k, 0], 9 * k, WG_Rgb(WG_AZURE), 1);
+		px = (wgs_team == WG_CRIMSON) ? mid - 112 * k : mid + 112 * k - 72 * k;
+		if (wgs_team)
+			drawfill([px, 42 * k, 0], [72 * k, 1.5 * k, 0], WG_Rgb(wgs_team), 1, 0); // your side
+	}
+	else if (wg_mode == WG_CTF)
 	{
 		WG_Text(ftos(wgs_a), [mid - 40 * k, 8 * k, 0], 20 * k, WG_Rgb(WG_CRIMSON), 1);
 		WG_Text(ftos(wgs_b), [mid + 40 * k, 8 * k, 0], 20 * k, WG_Rgb(WG_AZURE), 0);
@@ -376,9 +433,75 @@ void() WG_DrawScore =
 	}
 };
 
+// Conquest: a column for each side
+void(float t, float x, float y, float w) WG_BoardSide =
+{
+	float j, n, best, k = UI_Scale(), v, bv, bits, total = 0;
+	float used[WGB_MAX];
+	for (j = 0; j < wgb_count; j++)
+	{
+		used[j] = (floor(wgb_bits[j] / 4) != t);
+		total += !used[j];
+	}
+	WG_Text(strcat(WG_TeamName(t), "  ", ftos((t == WG_CRIMSON) ? wgs_a : wgs_b)), [x + 8 * k, y, 0], 13 * k, WG_Rgb(t), 0);
+	WG_Text("Kills", [x + w - 74 * k, y + 4 * k, 0], 8 * k, '0.7 0.7 0.7', 1);
+	WG_Text("Deaths", [x + w - 38 * k, y + 4 * k, 0], 8 * k, '0.7 0.7 0.7', 1);
+	WG_Text("Posts", [x + w - 8 * k, y + 4 * k, 0], 8 * k, '0.7 0.7 0.7', 1);
+	y += 19 * k;
+	for (n = 0; n < total; n++)
+	{
+		best = -1;
+		bv = -99999;
+		for (j = 0; j < wgb_count; j++)
+		{
+			if (used[j])
+				continue;
+			v = wgb_caps[j] * 3 + wgb_kills[j] * 2 - wgb_deaths[j] * 0.01;
+			if (v > bv)
+			{
+				bv = v;
+				best = j;
+			}
+		}
+		if (best < 0)
+			return;
+		used[best] = TRUE;
+		bits = wgb_bits[best];
+		if (bits & 2)
+			drawfill([x + 4 * k, y - 1 * k, 0], [w - 8 * k, 12 * k, 0], '1 1 1', 0.14, 0);
+		WG_Text(strcat(wgb_name[best], (bits & 1) ? " ^8(bot)" : ""), [x + 8 * k, y, 0], 10 * k, (bits & 2) ? '1 1 1' : WG_Rgb(t), 0);
+		WG_Text(ftos(wgb_kills[best]), [x + w - 74 * k, y, 0], 10 * k, '1 1 1', 1);
+		WG_Text(ftos(wgb_deaths[best]), [x + w - 38 * k, y, 0], 10 * k, '1 1 1', 1);
+		WG_Text(ftos(wgb_caps[best]), [x + w - 8 * k, y, 0], 10 * k, '1 1 1', 1);
+		y += 13 * k;
+	}
+};
+
+void() WG_BoardHold =
+{
+	float k = UI_Scale(), w, h, x, y, j, a = 0;
+	w = min(520 * k, g_width - 8);
+	for (j = 0; j < wgb_count; j++)
+		if (floor(wgb_bits[j] / 4) == WG_CRIMSON)
+			a++;
+	h = (58 + max(a, wgb_count - a) * 13) * k;
+	x = (g_width - w) * 0.5;
+	y = max(50 * k, (g_height - h) * 0.45);
+	drawfill([x, y, 0], [w, h, 0], '0.03 0.05 0.08', 0.88, 0);
+	WG_Text(strcat(WG_Table[wg_mode].name, ", ", WG_Table[wg_mode].place), [g_width * 0.5, y + 8 * k, 0], 14 * k, '1 0.85 0.4', 0.5);
+	WG_BoardSide(WG_CRIMSON, x, y + 30 * k, w * 0.5);
+	WG_BoardSide(WG_AZURE, x + w * 0.5, y + 30 * k, w * 0.5);
+};
+
 // Everybody, best first
 void() WG_DrawBoard =
 {
+	if (wg_mode == WG_HOLD)
+	{
+		WG_BoardHold();
+		return;
+	}
+
 	float i, j, n, best, k = UI_Scale(), x, y, w = 330 * k, h, t, bits;
 	float used[WGB_MAX];
 	vector col;
@@ -424,6 +547,105 @@ void() WG_DrawBoard =
 		if (wg_mode == WG_CTF)
 			WG_Text(ftos(wgb_caps[best]), [x + 312 * k, y, 0], 11 * k, '1 1 1', 1);
 		y += 15 * k;
+	}
+};
+
+// Conquest: a ring of light on the ground round every post, in the colour it leans to. From CSQC_UpdateView, before the scene
+float wgp_shader_ready;
+void() WG_DrawRings =
+{
+	float i, j, a0, r, s, lit;
+	vector c, p0, p1, q0, q1, cam;
+
+	if (wg_mode != WG_HOLD || !wgp_count)
+		return;
+	if (!wgp_shader_ready)
+	{
+		shaderforname("tremor_wgring", "{\n cull disable\n polygonoffset\n {\n map $whiteimage\n rgbgen vertex\n alphagen vertex\n blendfunc add\n }\n}");
+		wgp_shader_ready = TRUE;
+	}
+	cam = getproperty(VF_ORIGIN);
+	for (i = 0; i < wgp_count; i++)
+	{
+		if (vlen(wgp_org[i] - cam) > 3000)
+			continue;
+		if (!wgp_ring_ready[i])
+		{
+			for (j = 0; j < WGP_SEG; j++)
+			{
+				a0 = j * 360 / WGP_SEG;
+				makevectors([0, a0, 0]);
+				p0 = wgp_org[i] + v_forward * WG_POST_RADIUS;
+				traceline(p0 + '0 0 110', p0 - '0 0 160', MOVE_NOMONSTERS, world);
+				q0 = wgp_org[i];
+				wgp_ring_z[i * WGP_SEG + j] = (trace_startsolid || trace_fraction >= 1) ? q0_z : trace_endpos_z;
+			}
+			wgp_ring_ready[i] = TRUE;
+		}
+		wgp_shown[i] = wgp_shown[i] + (wgp_val[i] - wgp_shown[i]) * min(1, frametime * 4);
+		s = fabs(wgp_shown[i]);
+		c = '0.7 0.7 0.65' * (1 - s) + WG_Rgb((wgp_shown[i] < 0) ? WG_CRIMSON : WG_AZURE) * s;
+		r = wgp_war[i] ? 0.5 + 0.35 * sin(cltime * 8) : 0.5;
+		for (j = 0; j < WGP_SEG; j++)
+		{
+			lit = (j < s * WGP_SEG) ? r : r * 0.3; // the bright part shows how far it is
+			makevectors([0, j * 360 / WGP_SEG, 0]);
+			p0 = wgp_org[i] + v_forward * WG_POST_RADIUS;
+			q0 = wgp_org[i] + v_forward * (WG_POST_RADIUS - 9);
+			p0_z = q0_z = wgp_ring_z[i * WGP_SEG + j] + 3;
+			makevectors([0, (j + 1) * 360 / WGP_SEG, 0]);
+			p1 = wgp_org[i] + v_forward * WG_POST_RADIUS;
+			q1 = wgp_org[i] + v_forward * (WG_POST_RADIUS - 9);
+			p1_z = q1_z = wgp_ring_z[i * WGP_SEG + ((j + 1 >= WGP_SEG) ? 0 : j + 1)] + 3;
+			R_BeginPolygon("tremor_wgring", 0, FALSE);
+			R_PolygonVertex(p0, '0 0 0', c, lit);
+			R_PolygonVertex(p1, '1 0 0', c, lit);
+			R_PolygonVertex(q1, '1 1 0', c, lit);
+			R_PolygonVertex(q0, '0 1 0', c, lit);
+			R_EndPolygon();
+		}
+	}
+};
+
+// ... and their names over the field, and how the one you stand at is going
+void() WG_DrawPosts =
+{
+	float i, k = UI_Scale(), d, a, s;
+	vector p, c, o = '0 0 0';
+	string word;
+
+	if (!WG_InBattle() || wg_mode != WG_HOLD || wgs_phase != WGP_FIGHT)
+		return;
+	if (localplayer)
+		o = localplayer.origin;
+	for (i = 0; i < wgp_count; i++)
+	{
+		d = vlen(wgp_org[i] - o);
+		c = wgp_own[i] ? WG_Rgb(wgp_own[i]) : '0.8 0.8 0.75';
+		if (d < WG_POST_RADIUS * 1.15)
+		{
+			s = wgp_val[i];
+			if (wgp_war[i])
+				word = strcat("Fighting for the ", WG_Post[i]);
+			else if (wgp_own[i] == wgs_team && fabs(s) > 0.98)
+				word = strcat("You hold the ", WG_Post[i]);
+			else
+				word = strcat("Taking the ", WG_Post[i]);
+			WG_Text(word, [g_width * 0.5, 54 * k, 0], 12 * k, c, 0.5);
+			drawfill([g_width * 0.5 - 70 * k, 70 * k, 0], [140 * k, 7 * k, 0], '0 0 0', 0.6, 0);
+			a = 70 * k * fabs(s);
+			drawfill([g_width * 0.5 - ((s < 0) ? a : 0), 70 * k, 0], [a, 7 * k, 0], WG_Rgb((s < 0) ? WG_CRIMSON : WG_AZURE), 0.9, 0);
+			drawfill([g_width * 0.5 - 0.5 * k, 69 * k, 0], [1 * k, 9 * k, 0], '1 1 1', 0.8, 0);
+			continue;
+		}
+		p = project(wgp_org[i] + '0 0 190');
+		if (p_z <= 0)
+			continue;
+		if (p_y < 50 * k) // not over the score
+			p_y = 50 * k;
+		WG_Text(WG_Post[i], [p_x, p_y, 0], 11 * k, c, 0.5);
+		word = wgp_war[i] ? "under attack" : sprintf("%g m", rint(d / 40));
+		WG_Text(word, [p_x, p_y + 12 * k, 0], 8 * k, wgp_war[i] ? '1 0.85 0.4' : '0.75 0.75 0.75', 0.5);
 	}
 };
 
@@ -585,6 +807,7 @@ void() WG_Hud =
 	if (!WG_InBattle())
 		return;
 	WG_DrawFlags();
+	WG_DrawPosts();
 	WG_DrawScore();
 	WG_DrawOutside();
 	WG_DrawKilled();

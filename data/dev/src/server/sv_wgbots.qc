@@ -6,13 +6,13 @@
 //   WG_NavInit    links the info_wgnode points of the map. WG_NavNext: the next point on the shortest way (a search from the goal outwards)
 //
 
-#define WGNAV_MAX 400
+#define WGNAV_MAX 700
 #define WGNAV_LINKS 8
-#define WGNAV_DIST 350
+#define WGNAV_DIST 365
 
 entity wgnav[WGNAV_MAX];
 float wgnav_count;
-float wgnav_link[3200];   // WGNAV_MAX * WGNAV_LINKS, index + 1
+float wgnav_link[5600];   // WGNAV_MAX * WGNAV_LINKS, index + 1
 float wgnav_from[WGNAV_MAX];
 float wgnav_queue[WGNAV_MAX];
 
@@ -36,6 +36,9 @@ float wgnav_queue[WGNAV_MAX];
 .float bot_heal;
 .float bot_cast;
 .float bot_roam;       // point it wanders to + 1
+.float bot_post;       // Conquest: the post it goes for + 1, until bot_posttime
+.float bot_posttime;
+.vector bot_spot;      // where it stands there, from the flag
 .float bot_plan;       // what it does about the swing that is coming: BP_*, at the time bot_when
 .float bot_when;
 .entity bot_grudge;    // who hit it last, until bot_grudgetime
@@ -184,8 +187,10 @@ float(float a, float b) WG_NavNext =
 
 // ============================================================ MAKING THEM
 
-string WG_BotNames[24] = {"Old Garrick", "Mad Tilda", "Black Osric", "Sly Merin", "Big Halla", "Grim Aldo", "Red Sunniva", "Lame Corvin", "Tall Berit", "Young Aske",
-	"Quick Ylva", "Iron Dag", "Pale Rurik", "Loud Petra", "Sour Knut", "Lucky Wenna", "Bald Hroth", "Cold Isaura", "Broad Tormod", "Fair Elke", "Dark Yorick", "Bold Signe", "Wry Anselm", "Stout Grete"};
+#define WG_BOTNAMES 40
+string WG_BotNames[WG_BOTNAMES] = {"Old Garrick", "Mad Tilda", "Black Osric", "Sly Merin", "Big Halla", "Grim Aldo", "Red Sunniva", "Lame Corvin", "Tall Berit", "Young Aske",
+	"Quick Ylva", "Iron Dag", "Pale Rurik", "Loud Petra", "Sour Knut", "Lucky Wenna", "Bald Hroth", "Cold Isaura", "Broad Tormod", "Fair Elke", "Dark Yorick", "Bold Signe", "Wry Anselm", "Stout Grete",
+	"Gaunt Ewald", "Merry Ingrid", "Blind Osgar", "Swift Runa", "One-Eyed Ulf", "Silent Maren", "Rusty Gorm", "Proud Helga", "Sleepy Ivo", "Wild Astrid", "Hungry Bodo", "Keen Solveig", "Crooked Jory", "Brave Liv", "Gruff Haldan", "Stern Edda"};
 string WG_BotTiers[10] = {"Bloodforged ", "Nightsteel ", "Harrow ", "Aether ", "Titan ", "Sunstone ", "Mithril ", "Steel ", "Iron ", "Padded "};
 
 float(string item) WG_ItemArmor =
@@ -297,13 +302,13 @@ void(float team) WG_BotAdd =
 	b.playtest = TRUE; // never saved
 	b.wg_isbot = TRUE;
 	b.combatlog_exempt = TRUE;
-	i = floor(random() * 23.99);
-	for (n = 0; n < 24; n++)
+	i = floor(random() * (WG_BOTNAMES - 0.01));
+	for (n = 0; n < WG_BOTNAMES; n++)
 	{
-		if (!WG_NameUsed(WG_BotNames[(i + n) % 24]))
+		if (!WG_NameUsed(WG_BotNames[(i + n) % WG_BOTNAMES]))
 			break;
 	}
-	i = (i + n) % 24;
+	i = (i + n) % WG_BOTNAMES;
 	b.netname = WG_BotNames[i];
 	forceinfokey(b, "name", b.netname);
 	b.gender = (i % 2) ? "Female" : "Male"; // the names are listed in turn
@@ -339,7 +344,7 @@ void(float team) WG_BotAdd =
 	}
 	b.bot_enemy = world;
 	b.bot_goal = b.origin;
-	b.bot_next = b.bot_node = b.bot_hit = b.bot_guard = b.bot_aside = b.bot_roam = b.bot_heal = b.bot_cast = 0;
+	b.bot_next = b.bot_node = b.bot_hit = b.bot_guard = b.bot_aside = b.bot_roam = b.bot_heal = b.bot_cast = b.bot_post = b.bot_posttime = 0;
 	WG_Join(b);
 	Player_SendFlags(TRUE);
 	self = me;
@@ -361,9 +366,9 @@ void() WG_BotsFill =
 	entity e, worst;
 	float t, n, want, k;
 
-	for (t = (wg_mode == WG_CTF) ? 1 : 0; t <= ((wg_mode == WG_CTF) ? 2 : 0); t++)
+	for (t = WG_Teams(wg_mode) ? 1 : 0; t <= (WG_Teams(wg_mode) ? 2 : 0); t++)
 	{
-		want = WG_Table[wg_mode].fighters / ((wg_mode == WG_CTF) ? 2 : 1);
+		want = WG_Table[wg_mode].fighters / (WG_Teams(wg_mode) ? 2 : 1);
 		n = WG_TeamCount(t);
 		for (k = 0; k < 2 && n < want; k++) // two at a time: no hitch
 		{
@@ -501,6 +506,75 @@ entity(entity b) WG_BotFindEnemy =
 	return best;
 };
 
+// Conquest. Each picks the post where it is needed most: near, not held, or held and under attack, and not where enough of its own already go
+void(entity b) WG_BotHold =
+{
+	entity e;
+	float i, own, foes, mates, want, worth, best = -1, bestw = -999, d;
+	float n[WG_POSTS];
+
+	i = b.bot_post - 1;
+	if (i >= 0) // done here, or lost in the meantime: thinks again
+	{
+		own = (wgp_own[i] == b.wg_team);
+		if (own != b.bot_role)
+			b.bot_posttime = 0;
+	}
+	if (time >= b.bot_posttime || i < 0)
+	{
+		for (i = 0; i < WG_POSTS; i++)
+			n[i] = 0;
+		for (e = world; (e = find(e, classname, "player")); )
+			if (e != b && e.wg_isbot && e.wg_in && e.wg_team == b.wg_team && e.bot_post > 0)
+				n[e.bot_post - 1]++;
+		for (i = 0; i < WG_POSTS; i++)
+		{
+			if (!wgp_ent[i])
+				continue;
+			own = (wgp_own[i] == b.wg_team);
+			foes = (b.wg_team == WG_CRIMSON) ? wgp_azure[i] : wgp_crimson[i];
+			mates = n[i];
+			if (own)
+			{
+				want = foes ? 2 + foes : 1;
+				worth = foes ? 1.6 : 0.9; // one keeps watch
+			}
+			else
+			{
+				want = 4 + foes;
+				worth = 1.3;
+			}
+			if (mates >= want)
+				worth -= 0.7 * (mates - want + 1);
+			if (i == b.bot_post - 1)
+				worth += 0.3;
+			worth += random() * 0.3 - vlen(wgp_ent[i].origin - b.origin) * 0.0003;
+			if (worth > bestw)
+			{
+				bestw = worth;
+				best = i;
+			}
+		}
+		if (best < 0)
+			return;
+		if (b.bot_post != best + 1)
+			b.bot_spot = [crandom() * 120, crandom() * 120, 0];
+		b.bot_post = best + 1;
+		b.bot_role = (wgp_own[best] == b.wg_team);
+		b.bot_posttime = time + 6 + random() * 5;
+	}
+	i = b.bot_post - 1;
+	d = vlen(b.origin - wgp_ent[i].origin);
+	if (d < 320 && !b.bot_enemy && random() < 0.05) // doesn't stand like a post itself
+		b.bot_spot = [crandom() * 120, crandom() * 120, 0];
+	b.bot_goal = wgp_ent[i].origin + b.bot_spot;
+	if (b.bot_enemy)
+	{	// fights round the post, and whoever gets in the way or hits it. Doesn't run after the others
+		if (vlen(b.bot_enemy.origin - wgp_ent[i].origin) > 520 && vlen(b.bot_enemy.origin - b.origin) > 190 && !(b.bot_enemy == b.bot_grudge && b.bot_grudgetime > time + 2))
+			b.bot_enemy = world;
+	}
+};
+
 void(entity b) WG_BotDecide =
 {
 	float mine = b.wg_team, theirs = 3 - b.wg_team, d;
@@ -510,6 +584,11 @@ void(entity b) WG_BotDecide =
 	b.bot_enemy = WG_BotFindEnemy(b);
 	b.bot_direct = FALSE;
 
+	if (wg_mode == WG_HOLD)
+	{
+		WG_BotHold(b);
+		return;
+	}
 	if (wg_mode == WG_CTF)
 	{
 		if (b.wg_carry) // home with it, whoever is in the way
@@ -789,11 +868,22 @@ void() WG_BotThink = // self, from PlayerPreThink
 	fwd = d * v_forward;
 	side = d * v_right;
 	self.movement = [fwd * 400, side * 400, 0];
+	float there = FALSE; // where it wants to be: stands
+	if (!e && wg_mode == WG_HOLD)
+	{
+		d = self.bot_goal - self.origin;
+		if (vlen([d_x, d_y, 0]) < 40)
+		{
+			there = TRUE;
+			self.movement = '0 0 0';
+			self.sprinting = FALSE;
+		}
+	}
 
 	// standing still though it wants to go: round it, or over it
 	if (time > self.bot_stucktime)
 	{
-		if (!busy && vlen(self.origin - self.bot_stuckorg) < 40 && (!e || dist > reach + 60))
+		if (!busy && !there && vlen(self.origin - self.bot_stuckorg) < 40 && (!e || dist > reach + 60))
 		{
 			self.bot_aside = time + 0.7;
 			self.bot_asidedir = (random() < 0.5) ? -1 : 1;

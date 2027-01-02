@@ -11,7 +11,10 @@
 //
 // BOTS are clients without a connection (spawnclient), so every rule for players counts for them as well. They are never saved (.playtest) and have
 // names no character can have (a space in them). They find their way over the info_wgnode points of the map.
-// Whoever has bots switched off only meets real players: such a battle waits for two of them.
+// Whoever has bots switched off only meets real players: such a battle waits for two of them (Conquest for six, WG_Least).
+//
+// CONQUEST (2027-01-02): five posts (info_wgpost). Whoever stands at one alone pulls it over to his side, more of them faster; both sides there and it stands
+// still. Held posts give points all the time (WG_PostRate), and the fallen come back at the nearest one their side holds in peace.
 //
 // PARTIES (2026-12-29): the leader queues everybody in his party who is out on the overworld. Members of one party who are in the same queue are one
 // group (WG_InGroup): they are called together or not at all, and stand on one side in Capture the Flag. The queue picks the side (.wg_side, goes along
@@ -64,6 +67,16 @@ entity wg_flag[3];
 vector wg_flag_home[3];
 float wg_flag_state[3];  // 0 home, 1 carried, 2 on the ground
 float wg_flag_time[3];
+
+entity wgp_ent[WG_POSTS];
+float wgp_own[WG_POSTS];   // who holds it, 0 nobody
+float wgp_val[WG_POSTS];   // -1 all Crimson .. 1 all Azure
+float wgp_crimson[WG_POSTS], wgp_azure[WG_POSTS]; // how many stand there now
+float wgp_next, wgp_last, wgp_tell;
+.vector wg_fell;           // where they died last, '0 0 0' = not yet
+#define WG_POST_TIME 8     // seconds one fighter needs from neutral
+void() WG_PostsReset;
+void(entity p) WG_SendPosts;
 
 void(entity p) WG_FlagDrop;
 void(entity p, float flag_home) WG_Forfeit; // out of the battle, no reward, no queueing again until it would have ended
@@ -300,7 +313,7 @@ float(float t) WG_TeamReal;
 // Without bots: is there still somebody to fight? A party alone on one side has nobody
 float() WG_HasFoes =
 {
-	if (wg_mode == WG_CTF)
+	if (WG_Teams(wg_mode))
 		return (WG_TeamReal(WG_CRIMSON) > 0 && WG_TeamReal(WG_AZURE) > 0);
 	return (WG_CountReal() >= 2);
 };
@@ -327,10 +340,10 @@ void(entity p) WG_SendScore =
 	WG_Begin(p, WGM_SCORE);
 	WriteByte(MSG_MULTICAST, wg_phase);
 	WriteShort(MSG_MULTICAST, max(0, ceil(wg_phase_end - time)));
-	if (wg_mode == WG_CTF)
+	if (WG_Teams(wg_mode))
 	{
-		WriteShort(MSG_MULTICAST, wg_score[WG_CRIMSON]);
-		WriteShort(MSG_MULTICAST, wg_score[WG_AZURE]);
+		WriteShort(MSG_MULTICAST, floor(wg_score[WG_CRIMSON]));
+		WriteShort(MSG_MULTICAST, floor(wg_score[WG_AZURE]));
 		WriteByte(MSG_MULTICAST, p.wg_team | (wg_flag_state[WG_CRIMSON] * 4) | (wg_flag_state[WG_AZURE] * 16));
 	}
 	else
@@ -564,7 +577,7 @@ float(entity head, float m, float bots) WG_CallGroup =
 
 	if (wgq_load[0] + n > WG_Table[m].fighters)
 		return FALSE;
-	if (m == WG_CTF)
+	if (WG_Teams(m))
 	{
 		if (wgq_load[WG_CRIMSON] == wgq_load[WG_AZURE])
 		{
@@ -655,8 +668,8 @@ void(float m) WG_QueueMode =
 
 	if (real) // at least one wants real players only: no bots, once there is somebody to fight
 	{
-		ok = (n >= 2);
-		if (m == WG_CTF) // a party stands on one side: it takes others for the second one, about as many
+		ok = (n >= WG_Least(m));
+		if (WG_Teams(m)) // a party stands on one side: it takes others for the second one, about as many
 		{
 			if (largest == n)
 				ok = FALSE;
@@ -778,7 +791,7 @@ void(entity p, float m) WG_PartyIn =
 		EventLog(p, sprintf("^5Your party is in the queue with you, %g of you in all.\n", came + 1));
 	if (who != "")
 		EventLog(p, sprintf("^3%s has bots switched off, so your party waits for real players.\n", who));
-	else if (came && nobots && m == WG_CTF)
+	else if (came && nobots && WG_Teams(m))
 		EventLog(p, "^3Without bots your party needs other players to fight against.\n");
 };
 
@@ -850,7 +863,7 @@ void(float what, float num) CSEv_WG_ff =
 			return;
 		}
 		WG_QueueIn(self, num);
-		EventLog(self, sprintf("^5You are in the queue for ^7%s^5.%s\n", WG_Table[num].name, self.wg_nobots ? " Real players only: it starts once there are two of you." : ""));
+		EventLog(self, sprintf("^5You are in the queue for ^7%s^5.%s\n", WG_Table[num].name, self.wg_nobots ? sprintf(" Real players only: it starts once there are %g of you.", WG_Least(num)) : ""));
 		WG_PartyIn(self, num);
 	}
 	else if (what == WGO_LEAVE)
@@ -1080,6 +1093,192 @@ void() WG_FlagsFrame =
 	}
 };
 
+// ============================================================ THE POSTS (Conquest)
+
+// Points a second for this many posts
+float(float n) WG_PostRate =
+{
+	if (n <= 0) return 0;
+	if (n == 1) return 0.7;
+	if (n == 2) return 1;
+	if (n == 3) return 1.5;
+	if (n == 4) return 3;
+	return 10;
+};
+
+void(entity f, float t) WG_PostFlag =
+{
+	setmodel(f, t ? ((t == WG_CRIMSON) ? "models/wg_flag1.glb" : "models/wg_flag2.glb") : "models/wg_flag0.glb");
+	setsize(f, '-16 -16 0', '16 16 150');
+};
+
+void() info_wgpost =
+{
+	if (self.cnt < 0 || self.cnt >= WG_POSTS)
+		return;
+	precache_model("models/wg_flag0.glb");
+	precache_model("models/wg_flag1.glb");
+	precache_model("models/wg_flag2.glb");
+	WG_PostFlag(self, 0);
+	self.solid = SOLID_NOT;
+	self.movetype = MOVETYPE_NONE;
+	self.effects |= EF_FULLBRIGHT;
+	tracebox(self.origin + '0 0 80', '-4 -4 0', '4 4 4', self.origin - '0 0 200', MOVE_NOMONSTERS, self);
+	setorigin(self, trace_endpos);
+	wgp_ent[self.cnt] = self;
+};
+
+void() WG_PostsReset =
+{
+	float i;
+	for (i = 0; i < WG_POSTS; i++)
+	{
+		wgp_own[i] = wgp_val[i] = wgp_crimson[i] = wgp_azure[i] = 0;
+		if (wgp_ent[i])
+			WG_PostFlag(wgp_ent[i], 0);
+	}
+	wgp_last = time;
+	wgp_next = wgp_tell = 0;
+};
+
+float(float t) WG_PostsOf =
+{
+	float i, n = 0;
+	for (i = 0; i < WG_POSTS; i++)
+		if (wgp_own[i] == t)
+			n++;
+	return n;
+};
+
+void(entity p) WG_SendPosts =
+{
+	float i;
+	vector d;
+	if (!Net_IsClient(p))
+		return;
+	WG_Begin(p, WGM_POSTS);
+	WriteByte(MSG_MULTICAST, WG_POSTS);
+	for (i = 0; i < WG_POSTS; i++)
+	{
+		WriteByte(MSG_MULTICAST, wgp_own[i] | ((wgp_crimson[i] && wgp_azure[i]) ? 4 : 0));
+		WriteByte(MSG_MULTICAST, 100 + rint(wgp_val[i] * 100));
+		d = wgp_ent[i] ? wgp_ent[i].origin - WG_Table[wg_mode].middle : '0 0 0';
+		WriteShort(MSG_MULTICAST, d_x);
+		WriteShort(MSG_MULTICAST, d_y);
+		WriteShort(MSG_MULTICAST, d_z);
+	}
+	multicast('0 0 0', MULTICAST_ONE_R);
+};
+
+// It has gone over to t (0 = lost to nobody yet)
+void(float i, float t) WG_PostTurns =
+{
+	entity e;
+	float was = wgp_own[i];
+	vector d;
+
+	wgp_own[i] = t;
+	WG_PostFlag(wgp_ent[i], t);
+	wgp_tell = 0;
+	if (!t)
+	{
+		WG_Tell(strcat(WG_TeamColor(was), WG_TeamName(was), "^7 loses the ", WG_Post[i], "."));
+		return;
+	}
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.wg_in || e.wg_team != t || e.health <= 0 || e.deadflag != DEAD_NO)
+			continue;
+		d = e.origin - wgp_ent[i].origin;
+		if (vlen([d_x, d_y, 0]) < WG_POST_RADIUS && fabs(d_z) < 130)
+			e.wg_caps++;
+	}
+	WG_Tell(strcat(WG_TeamColor(t), WG_TeamName(t), "^7 takes the ", WG_Post[i], "! ", sprintf("%g of %g posts.", WG_PostsOf(t), WG_POSTS)));
+	WG_Sound("wargames/taken.wav");
+	wg_next_score = 0;
+};
+
+// Every frame, looks ten times a second
+void() WG_PostsFrame =
+{
+	entity e;
+	float i, dt, n, to, rate;
+	vector d;
+
+	if (time < wgp_next)
+		return;
+	wgp_next = time + 0.1;
+	dt = bound(0, time - wgp_last, 1);
+	wgp_last = time;
+	if (time >= wgp_tell)
+	{
+		wgp_tell = time + 0.5;
+		for (e = world; (e = find(e, classname, "player")); )
+			if (e.wg_in)
+				WG_SendPosts(e);
+	}
+	if (wg_phase != WGP_FIGHT)
+		return;
+
+	for (i = 0; i < WG_POSTS; i++)
+		wgp_crimson[i] = wgp_azure[i] = 0;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.wg_in || !e.wg_team || e.health <= 0 || e.deadflag != DEAD_NO || e.levitate_finished > time)
+			continue;
+		for (i = 0; i < WG_POSTS; i++)
+		{
+			if (!wgp_ent[i])
+				continue;
+			d = e.origin - wgp_ent[i].origin;
+			if (vlen([d_x, d_y, 0]) > WG_POST_RADIUS || fabs(d_z) > 130)
+				continue;
+			if (e.wg_team == WG_CRIMSON)
+				wgp_crimson[i]++;
+			else
+				wgp_azure[i]++;
+			break;
+		}
+	}
+	for (i = 0; i < WG_POSTS; i++)
+	{
+		if (!wgp_ent[i])
+			continue;
+		if (wgp_crimson[i] && wgp_azure[i])
+			continue; // stands still while both are there
+		n = wgp_crimson[i] + wgp_azure[i];
+		if (n)
+		{
+			to = wgp_azure[i] ? 1 : -1;
+			rate = (1 + 0.35 * (min(n, 5) - 1)) / WG_POST_TIME;
+		}
+		else
+		{
+			to = (wgp_own[i] == WG_CRIMSON) ? -1 : (wgp_own[i] == WG_AZURE) ? 1 : 0; // left alone it goes back
+			rate = 1 / 20;
+		}
+		wgp_val[i] = wgp_val[i] + bound(-rate * dt, to - wgp_val[i], rate * dt);
+		if (wgp_own[i] == WG_CRIMSON && wgp_val[i] >= 0)
+			WG_PostTurns(i, 0);
+		else if (wgp_own[i] == WG_AZURE && wgp_val[i] <= 0)
+			WG_PostTurns(i, 0);
+		if (wgp_val[i] <= -0.999 && wgp_own[i] != WG_CRIMSON)
+			WG_PostTurns(i, WG_CRIMSON);
+		else if (wgp_val[i] >= 0.999 && wgp_own[i] != WG_AZURE)
+			WG_PostTurns(i, WG_AZURE);
+	}
+	wg_score[WG_CRIMSON] += WG_PostRate(WG_PostsOf(WG_CRIMSON)) * dt;
+	wg_score[WG_AZURE] += WG_PostRate(WG_PostsOf(WG_AZURE)) * dt;
+	to = WG_Table[WG_HOLD].goal;
+	if (wg_score[WG_CRIMSON] >= to || wg_score[WG_AZURE] >= to)
+	{
+		i = (wg_score[WG_CRIMSON] >= wg_score[WG_AZURE]) ? WG_CRIMSON : WG_AZURE;
+		wg_score[i] = to;
+		wg_score[3 - i] = min(wg_score[3 - i], to - 1);
+		WG_End(i);
+	}
+};
+
 // ============================================================ THE BATTLE
 
 // Party members in the open world, the team here (Party_SameParty, sv_social.qc)
@@ -1099,6 +1298,8 @@ float(entity p) WG_OutsideDist =
 	vector d = p.origin - WG_Table[wg_mode].middle;
 	if (wg_mode == WG_DM)
 		return vlen([d_x, d_y, 0]) / 2150;
+	if (wg_mode == WG_HOLD)
+		return vlen([d_x / 2300, d_y / 4750, 0]) / 1.19;
 	return vlen([d_x / 3050, d_y / 1560, 0]) / 1.24;
 };
 
@@ -1228,15 +1429,41 @@ void(entity p) WG_OutsideFrame =
 	}
 };
 
+// Conquest: the nearest post of ours to where we fell that nobody is fighting over, or home
+float(entity p) WG_PostStart =
+{
+	float i, d, best = p.wg_team, bestd = 99999;
+	if (p.wg_fell == '0 0 0')
+		return p.wg_team;
+	for (i = 0; i < WG_POSTS; i++)
+	{
+		if (!wgp_ent[i] || wgp_own[i] != p.wg_team)
+			continue;
+		if ((p.wg_team == WG_CRIMSON) ? wgp_azure[i] : wgp_crimson[i])
+			continue;
+		if (fabs(wgp_val[i]) < 0.99)
+			continue;
+		d = vlen(wgp_ent[i].origin - p.wg_fell);
+		if (d < bestd)
+		{
+			bestd = d;
+			best = 10 + i;
+		}
+	}
+	return best;
+};
+
 // A free place to start: at home, or as far from everybody as there is one
 void(entity p, float at_once) WG_PlaceAtStart =
 {
 	entity s, e, best = world;
-	float d, near, bestd = -1;
+	float d, near, bestd = -1, loc = p.wg_team;
 
+	if (wg_mode == WG_HOLD && wg_phase == WGP_FIGHT)
+		loc = WG_PostStart(p);
 	for (s = world; (s = find(s, classname, "info_player_start")); )
 	{
-		if (s.spawnloc != p.wg_team)
+		if (s.spawnloc != loc)
 			continue;
 		tracebox(s.origin, '-16 -16 0', '16 16 56', s.origin, MOVE_NORMAL, p);
 		if (trace_startsolid)
@@ -1255,6 +1482,12 @@ void(entity p, float at_once) WG_PlaceAtStart =
 			bestd = near;
 			best = s;
 		}
+	}
+	if (!best && loc >= 10) // every place at the post is taken: home
+	{
+		p.wg_fell = '0 0 0';
+		WG_PlaceAtStart(p, at_once);
+		return;
 	}
 	if (!best)
 		best = find(world, classname, "info_player_start");
@@ -1347,12 +1580,13 @@ void(entity p) WG_Join =
 	p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
 	p.wg_joined = time;
 	p.wg_home_try = 0;
-	if (wg_mode == WG_CTF && !p.wg_isbot)
+	p.wg_fell = '0 0 0';
+	if (WG_Teams(wg_mode) && !p.wg_isbot)
 	{
 		float a = WG_TeamReal(WG_CRIMSON), b = WG_TeamReal(WG_AZURE), side = WG_PartySide(p);
 		if (!side)
 			side = p.wg_side; // what the queue has planned
-		if (side && ((side == WG_CRIMSON) ? a : b) < WG_Table[WG_CTF].fighters / 2)
+		if (side && ((side == WG_CRIMSON) ? a : b) < WG_Table[wg_mode].fighters / 2)
 			p.wg_team = side;
 		else if (a == b)
 			p.wg_team = (wg_score[WG_CRIMSON] > wg_score[WG_AZURE]) ? WG_AZURE : (wg_score[WG_CRIMSON] < wg_score[WG_AZURE]) ? WG_CRIMSON : (random() < 0.5) ? WG_CRIMSON : WG_AZURE;
@@ -1468,18 +1702,25 @@ void(entity targ, entity attacker) WG_Killed =
 			targ.wg_killpay--;
 			attacker.wg_paid_kills++;
 		}
-		WG_Tell(strcat(WG_Name(attacker), " defeats ", WG_Name(targ), "."));
+		if (wg_mode == WG_HOLD) // thirty-two of them: only the two it is about
+		{
+			EventLog(attacker, strcat("^7You defeat ", WG_Name(targ), ".\n"));
+			EventLog(targ, strcat(WG_Name(attacker), " defeats you.\n"));
+		}
+		else
+			WG_Tell(strcat(WG_Name(attacker), " defeats ", WG_Name(targ), "."));
 		Client_PlaySound(attacker, "wargames/kill.wav");
 		Quest_Event(attacker, "wargames", "kill", 1);
 		if (wg_mode == WG_DM && attacker.wg_kills >= WG_Table[WG_DM].goal)
 			WG_End(0);
 	}
-	wg_next_score = min(wg_next_score, time + 0.3);
+	wg_next_score = min(wg_next_score, time + ((wg_mode == WG_HOLD) ? 1.2 : 0.3));
 };
 
 void(entity p) WG_Died = // every death (PlayerDeath)
 {
 	p.respawn_finished = time + WG_RESPAWN;
+	p.wg_fell = p.origin;
 	if (p.wg_out_until) // died out there: death is the penalty, they respawn inside
 	{
 		p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
@@ -1546,7 +1787,7 @@ void(entity p, float place, float won) WG_Pay =
 	humankills = min(p.wg_kills - p.wg_botkills, p.wg_paid_kills);
 	if (humankills < 0)
 		humankills = 0;
-	marks = marks * part + humankills * WG_PAY_KILL + p.wg_botkills * WG_PAY_BOTKILL + p.wg_caps * WG_PAY_CAPTURE + p.wg_returns * WG_PAY_RETURN;
+	marks = marks * part + humankills * WG_PAY_KILL + p.wg_botkills * WG_PAY_BOTKILL + ((wg_mode == WG_HOLD) ? min(p.wg_caps, WG_PAY_POSTS) * WG_PAY_POST : p.wg_caps * WG_PAY_CAPTURE) + p.wg_returns * WG_PAY_RETURN;
 	marks = ceil(marks);
 	p.reaper_marks += marks;
 	EventLog(p, sprintf("^5You earn ^7%g Reaper Marks^5. You have %g.\n", marks, p.reaper_marks));
@@ -1561,7 +1802,7 @@ void(float winner) WG_End = // winner: the team, 0 in a Deathmatch
 		return;
 	wg_phase = WGP_OVER;
 	wg_phase_end = time + WG_OVER_TIME;
-	if (wg_mode == WG_CTF)
+	if (WG_Teams(wg_mode))
 	{
 		if (winner)
 			WG_Tell(strcat("^5The battle is over: ", WG_TeamColor(winner), WG_TeamName(winner), "^5 wins!"));
@@ -1583,7 +1824,7 @@ void(float winner) WG_End = // winner: the team, 0 in a Deathmatch
 		for (q = world; (q = find(q, classname, "player")); )
 			if (q.wg_in && q != e && (q.wg_kills > e.wg_kills || (q.wg_kills == e.wg_kills && q.wg_deaths < e.wg_deaths)))
 				place++;
-		WG_Pay(e, place, (wg_mode == WG_CTF) ? (winner && e.wg_team == winner) : (place == 1 && e.wg_kills > 0));
+		WG_Pay(e, place, WG_Teams(wg_mode) ? (winner && e.wg_team == winner) : (place == 1 && e.wg_kills > 0));
 	}
 	WG_ScoreAll();
 };
@@ -1605,6 +1846,7 @@ void() WG_Begins =
 		e.wg_stuck_next = 0;
 		e.wg_out_until = e.wg_out_left = e.wg_out_back = 0;
 		e.wg_joined = time;
+		e.wg_fell = '0 0 0';
 		e.health = e.max_health;
 		e.mana = e.max_mana;
 		e.stamina = 100;
@@ -1615,6 +1857,8 @@ void() WG_Begins =
 		WG_FlagHome(WG_CRIMSON);
 		WG_FlagHome(WG_AZURE);
 	}
+	if (wg_mode == WG_HOLD)
+		WG_PostsReset();
 	WG_Tell("^5Fight!");
 	WG_Sound("wargames/horn.wav");
 	wg_next_score = 0;
@@ -1693,6 +1937,8 @@ void() WG_Frame =
 		return;
 	if (wg_mode == WG_CTF && wg_phase == WGP_FIGHT)
 		WG_FlagsFrame();
+	if (wg_mode == WG_HOLD)
+		WG_PostsFrame();
 	if (time >= wg_next_score)
 		WG_ScoreAll();
 	if (time >= wg_next_tell)
@@ -1758,7 +2004,7 @@ void() WG_Frame =
 		else if (!wg_bots && !WG_HasFoes())
 		{
 			WG_Tell("^3Everybody else has left the field.");
-			WG_End((wg_mode == WG_CTF) ? (WG_TeamReal(WG_CRIMSON) ? WG_CRIMSON : WG_AZURE) : 0);
+			WG_End(WG_Teams(wg_mode) ? (WG_TeamReal(WG_CRIMSON) ? WG_CRIMSON : WG_AZURE) : 0);
 		}
 	}
 	else if (!serverid && time > wg_phase_end + 2) // a single test server: the next one
@@ -1775,6 +2021,9 @@ void() WG_Frame =
 void() WG_Init =
 {
 	WG_FindMode();
+	if (wg_mode >= 0) // the engine's own limit is 8 players. Slots, bots included: sv_playerslots in default.cfg
+		if (cvar("maxclients") < 48)
+			cvar_set("maxclients", "48");
 	precache_sound("wargames/horn.wav");
 	precache_sound("wargames/taken.wav");
 	precache_sound("wargames/return.wav");

@@ -1,11 +1,12 @@
 //
 // War Games (2026-12-29): the numbers the server (server/sv_wargames.qc) and the client (client/cl_wargames.qc) share.
-// Two battlefields, each a terrain map of its own (dev/tools/terrain/wargames.py). A battle runs on its own server node, which closes when it is over.
+// Three battlefields, each a terrain map of its own (dev/tools/terrain/wargames.py). A battle runs on its own server node, which closes when it is over.
 //
 
 #define WG_DM 0          // Deathmatch, the Ashen Ring: everybody against everybody
 #define WG_CTF 1         // Capture the Flag, Bannerfell: Crimson against Azure
-#define WG_MODES 2
+#define WG_HOLD 2        // Conquest, Oldoak Vale: Crimson against Azure, five posts to hold (2027-01-02)
+#define WG_MODES 3
 #define WG_LEVEL 10      // from this level on
 
 var struct
@@ -22,8 +23,14 @@ var struct
 } WG_Table[WG_MODES] =
 {
 	{"Deathmatch", "The Ashen Ring", "wg_ring.hmp", 8, 15, 480, 17.3, "Everyone for themselves. First to 15 kills.", '-8192 -49152 0'},
-	{"Capture the Flag", "Bannerfell", "wg_banners.hmp", 10, 3, 720, 17.3, "Five against five. Bring their flag to yours, three times.", '8192 -49152 0'}
+	{"Capture the Flag", "Bannerfell", "wg_banners.hmp", 10, 3, 720, 17.3, "Five against five. Bring their flag to yours, three times.", '8192 -49152 0'},
+	{"Conquest", "Oldoak Vale", "wg_vale.hmp", 32, 1000, 1200, 17.3, "Sixteen against sixteen. Hold the five posts. First to 1000.", '0 -49152 0'}
 };
+#define WG_POSTS 5
+#define WG_POST_RADIUS 200  // who stands this near to the flag counts
+string WG_Post[WG_POSTS] = {"Great Oak", "Hamlet", "Windmill", "Chapel", "Watch Camp"}; // in the order of POSTS, dev/tools/terrain/wargames.py
+float(float m) WG_Teams = { return (m == WG_CTF || m == WG_HOLD); };    // Crimson against Azure
+float(float m) WG_Least = { return (m == WG_HOLD) ? 6 : 2; };           // players it takes without bots
 
 // This map's battle, -1 = no battlefield
 var float wg_mode = -1;
@@ -55,6 +62,7 @@ string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; }
 #define WGM_BOARD 2      // everybody on the field: byte count, per fighter: byte flags (1 bot, 2 you, 4.. team), short kills, short deaths, byte captures, string name
 #define WGM_READY 3      // byte mode + 1 (0 = gone), byte seconds: your battle is ready
 #define WGM_KILLED 4     // byte respawn seconds, entity killer (world = a fall / yourself), string killer name: watch them until you are up (cl_wargames.qc WG_KillCam)
+#define WGM_POSTS 6      // Conquest: byte count, per post: byte owner (0 nobody) | 4 being fought over, byte 100 + how far it leans (-100 Crimson .. 100 Azure), short x, y, z from the middle
 #define WGM_OUT 5        // byte seconds to get back inside the field (0 = back in, or gone): leaving it forfeits the battle (sv_wargames.qc WG_OutsideFrame)
 
 // Leaving the field (2027-01-01): a few seconds to get back in (a knockback over the rim), then the boot: forfeit, no Reaper Marks.
@@ -84,6 +92,8 @@ string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; }
 #define WG_PAY_BOTKILL 1
 #define WG_PAY_CAPTURE 12
 #define WG_PAY_RETURN 3
+#define WG_PAY_POST 3        // a post taken in Conquest, up to WG_PAY_POSTS of them
+#define WG_PAY_POSTS 10
 #define WG_PAY_HUMAN_MIN 3   // real fighters on the field for the human win rate: a two-account win-trade pays the bot rate
 #define WG_KILLPAY_EACH 6    // paid human kills one victim can give out in a battle (alt kill-trading past this pays nothing)
 
