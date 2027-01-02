@@ -230,6 +230,7 @@ void() CSQC_Precache =
 {
 	precache_model("models/lantern.glb");
 	Mount_Precache(); // horses (cl_mount.qc)
+	Rest_Init(); // the rim of fire at a bonfire (cl_rest.qc)
 	precache_model("models/treasure_chest_empty.glb"); // looted chest variant, swapped in CSQC_Ent_Update
 	precache_model("models/sword0.glb");
 	precache_model("models/sword_iron.glb");
