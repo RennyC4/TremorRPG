@@ -271,6 +271,24 @@ qboolean CL_TransferGoodbye (void)
 void CL_Transfer(netadr_t *adr)
 {
 	connectinfo.goodbye = 0;
+	connectinfo.qport = 0;
+"""),
+("""	connectinfo.qport = qport.value;
+	if (to->type != NA_LOOPBACK)
+		Cvar_SetValue(&qport, (connectinfo.qport+1)&0xffff);
+""","""	if (!connectinfo.istransfer || !connectinfo.qport)	//Tremor: keep it when asking again. the answer to an earlier one may still come, and the server would ignore us with another.
+	{
+		connectinfo.qport = qport.value;
+		if (to->type != NA_LOOPBACK)
+			Cvar_SetValue(&qport, (connectinfo.qport+1)&0xffff);
+	}
+"""),
+("""void CL_BeginServerReconnect(void)
+{
+""","""void CL_BeginServerReconnect(void)
+{
+	if (connectinfo.istransfer)
+		connectinfo.numadr = 0;	//Tremor: that is the address of one map's own server, which may be gone. look up the one that the player connected to.
 """))
 p=os.path.join(R,'client/cl_parse.c'); s=open(p,'rb').read(); nl=b'\r\n' if b'\r\n' in s else b'\n'
 a=b'\t\t\telse if (cls.state == ca_connected)'+nl+b'\t\t\t{'+nl+b'\t\t\t\tHost_EndGame ("Server disconnected\\n");'
@@ -283,6 +301,9 @@ ed('server/sv_main.c',("""				else
 					Con_TPrintf("%s:dup connect\\n", NET_AdrToString (adrbuf, sizeof(adrbuf), &info->adr));
 					//Tremor: it wouldn't ask again if it had seen our answer. nothing came from it over the channel either, so say it again.
 					if (info->protocol == SCP_QUAKEWORLD && !cl->netchan.incoming_sequence)
+					{
+						cl->netchan.qport = info->qport;	//it uses the one it sent last.
 						SV_AcceptMessage (cl);
+					}
 				}
 """))

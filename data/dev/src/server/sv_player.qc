@@ -1922,6 +1922,8 @@ void() Anistate_Handler =
 	}
 };
 
+.float name_next; // next try to get the login name back
+
 // Ran before physics
 void() PlayerPreThink =
 {
@@ -2000,8 +2002,13 @@ void() PlayerPreThink =
 	{
 		if (self.loggedin && !self.wg_isbot) // enforce name
 		{
+			// once a second at most: the engine may refuse it (the same name is still connected: "(1)Name"), and every try goes to every player
 			if (self.loginname != self.netname)
-				forceinfokey(self, "name", self.loginname);
+				if (time > self.name_next || self.name_next > time + 2)
+				{
+					self.name_next = time + 1;
+					forceinfokey(self, "name", self.loginname);
+				}
 		}
 		//else
 		//		forceinfokey(self, "name", "");
