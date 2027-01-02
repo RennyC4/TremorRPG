@@ -44,13 +44,14 @@ jobs:
           export PATH="$(python3 -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))'):$PATH"
           zig version
           sudo apt-get update -q; sudo apt-get install -yq libgnutls28-dev
-          mkdir -p out
+          mkdir -p out up
+          # the FTEQW version that the archive was made from, for its plugins folder
+          (cd up && git init -q && git fetch -q --depth 1 https://github.com/fte-team/fteqw f09ac7cccd2d713ddf881d3f1324703082c2cfe4 && git checkout -q FETCH_HEAD)
           for v in untouched changed; do
             mkdir $v; (cd $v && unzip -q ../data/dev/engine/server/FTE118-Handoff-v2.zip)
             S=$(dirname "$(find $v -name build.py -path '*source/verify*' | head -1)")/..
             mkdir -p "$S/verify/usr/include"; cp -r /usr/include/gnutls "$S/verify/usr/include/"
-            # the archive has no plugins/plugin.h: the one of the FTEQW version it was made from
-            mkdir -p "$S/upstream/plugins"; curl -sfL https://raw.githubusercontent.com/fte-team/fteqw/f09ac7cccd2d713ddf881d3f1324703082c2cfe4/plugins/plugin.h -o "$S/upstream/plugins/plugin.h"
+            cp -r up/plugins "$S/upstream/" # not in the archive
             [ $v = changed ] && python3 data/dev/engine/changes/apply.py "$S/upstream/engine"
             for a in x86_64 aarch64; do python3 "$S/verify/build.py" $a; cp "$S/verify/$a/fteqw-srv" out/fteqw-sv-$a-$v; done
           done
