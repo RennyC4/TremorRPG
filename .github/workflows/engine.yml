@@ -1,0 +1,59 @@
+# Builds the FTEQW engine from the archives in data/dev/engine with the changes in data/dev/engine/changes.
+# By hand only, and it changes nothing: the results are artifacts to download and try.
+# It also builds the untouched source and compares that with what is live, to know that the tools are the same.
+name: Engine
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Build
+        shell: bash
+        run: |
+          pip install ziglang==0.13.0
+          export PATH="$(python -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))' | tr '\\' '/' | sed 's/^\(.\):/\/\1/'):$PATH"
+          zig version
+          mkdir -p out
+          for v in untouched changed; do
+            mkdir $v; (cd $v && unzip -q ../data/dev/engine/client/source4-4.zip)
+            S=$(dirname "$(find $v -name win.py | head -1)")/..
+            rm -f "$S"/verify/win64/*.o "$S"/verify/win64/*.exe
+            [ $v = changed ] && python data/dev/engine/changes/apply.py "$S/upstream/engine"
+            python "$S/verify/win.py"
+            cp "$S/verify/win64/Tremor.exe" out/tremorrpg-$v.exe
+          done
+          ls -l tremorrpg.exe out; sha256sum tremorrpg.exe out/*
+          cmp tremorrpg.exe out/tremorrpg-untouched.exe | head -3 || true
+          cmp -l tremorrpg.exe out/tremorrpg-untouched.exe | wc -l || true
+      - uses: actions/upload-artifact@v4
+        with: { name: client, path: out }
+  server:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          pip install ziglang==0.13.0
+          export PATH="$(python3 -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))'):$PATH"
+          zig version
+          sudo apt-get update -q; sudo apt-get install -yq libgnutls28-dev
+          mkdir -p out
+          for v in untouched changed; do
+            mkdir $v; (cd $v && unzip -q ../data/dev/engine/server/FTE118-Handoff-v2.zip)
+            S=$(dirname "$(find $v -name build.py -path '*source/verify*' | head -1)")/..
+            mkdir -p "$S/verify/usr/include"; cp -r /usr/include/gnutls "$S/verify/usr/include/"
+            [ $v = changed ] && python3 data/dev/engine/changes/apply.py "$S/upstream/engine"
+            for a in x86_64 aarch64; do python3 "$S/verify/build.py" $a; cp "$S/verify/$a/fteqw-srv" out/fteqw-sv-$a-$v; done
+          done
+          P=$(dirname "$(find untouched -path '*x86_64/fteqw-srv' -not -path '*verify*' | head -1)")/fteqw-srv
+          ls -l "$P" out; sha256sum "$P" out/*; cmp "$P" out/fteqw-sv-x86_64-untouched | head -2 || true; cmp -l "$P" out/fteqw-sv-x86_64-untouched | wc -l || true
+      - uses: actions/upload-artifact@v4
+        with: { name: server, path: out }
