@@ -62,6 +62,20 @@ class Arena:
     def open_(s, x, y):
         """under the open sky and on ground that isn't steep"""
         z = s.z(x, y); return not s.solid(np.array([(x, y, z + k) for k in range(24, 420, 24)])).any() and max(abs(s.z(x + a, y + b) - z) for a, b in ((40, 0), (-40, 0), (0, 40), (0, -40))) < 34
+    def nestle(s, m, x, y, yaw, z):
+        """A piece that is a shell, made to lean on a mountain (the waterfall): the land is brought up into its rock from behind and from the sides, and kept below
+        its surface. z: its origin. Behind it the mountain goes on, to the sides it falls away"""
+        b = s.bsp(m); a = np.radians(yaw); dx, dy = s.X - x, s.Y - y; lx, ly = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a); R = (np.abs(lx) < 1500) & (np.abs(ly) < 1500); zz = np.arange(b.mins[2], b.maxs[2], 12.)
+        def col(px, py):
+            c = np.asarray(b.contents(np.stack([np.repeat(px, len(zz)), np.repeat(py, len(zz)), np.tile(zz, len(px))], 1))).reshape(len(px), -1) == -2; h = c.any(1); return np.where(h, zz[c.argmax(1)], np.nan), np.where(h, zz[len(zz) - 1 - c[:, ::-1].argmax(1)], np.nan)
+        px, py = lx[R], ly[R]; lo, hi = [], []
+        for ox in (-44, 0, 44):
+            for oy in (-44, 0, 44): l, t = col(px + ox, py + oy); lo.append(l); hi.append(t)
+        import warnings
+        with warnings.catch_warnings(): warnings.simplefilter('ignore'); bottom, top = np.nanmedian(lo, 0), np.nanmin(hi, 0)
+        full = np.sum(~np.isnan(lo), 0) >= 5; want = np.minimum(bottom + 60, top - 26) + z; f = np.where(full)[0]; h = s.h[R].copy(); out = np.where(~full)[0]; h[f] = np.minimum(np.maximum(h[f], want[f]), np.maximum(want[f], top[f] - 26 + z))
+        u, v = px[f][None] - px[out][:, None], py[f][None] - py[out][:, None]; d = np.hypot(u, v); back = np.clip(-v / np.maximum(d, 1), 0, 1); h[out] = np.maximum(h[out], (want[f][None] - np.maximum(d - 40, 0) * (1.15 - .95 * back)).max(1)); s.h[R] = h
+        run = 1 - smooth(190, 360, np.abs(lx)); run = run * smooth(-270, -350, ly) * (ly > -1150); s.h = np.where(run > 0, np.minimum(s.h, s.h * (1 - run) + (-17) * run), s.h)      # its water runs on into the river, no shelf in front
     def nodes(s, inside, step=224):
         """where fighters without a player find their way: points one can stand on"""
         n = 0; hx = np.arange(0, s.x[-1], step); gx = np.r_[-hx[:0:-1], hx]; hy = np.arange(0, s.y[-1], step); gy = np.r_[-hy[:0:-1], hy]
@@ -176,25 +190,25 @@ def vale():
     one('vista_tree', 430, 30, 30, 0, -4)                                                                                                     # the Great Oak
     one('smithy_a', -1560, -2560, 70, 190); one('tavern_a', -1230, -3080, 180, 200); one('house', -1690, -2960, 110, 290); one('harrow_house_a', -860, -2860, 250, 220)        # the Hamlet
     one('windmill', 1660, 2560, 200, 300); one('sr_house', 1700, 3070, 290, 300); one('smithy_d', 1230, 3090, 0, 200); one('stones1', 850, 2880, 40, 190)                      # the Windmill
-    one('harrow_church', 1800, -210, 75, 420); one('mausoleum', 1870, -760, 300, 200); one('graves_a', 1420, -790, 10, 260); one('graves_b', 1380, -40, 190, 210)               # the Chapel
-    one('watch_camp', -1950, 470, 90, 350); one('stakes_field_a', -1120, 480, 200, 200); one('coach_wreck', -1180, 120, 130, 140)                                               # the Watch Camp
-    two('cliff_tower', 660, -4200, 90, 300); two('cliff_tower', -680, -4200, 200, 300); two('stakes_field_b', 430, -3820, 0, 240); two('siege_wreck', -470, -3760, 75, 260); two('harrow_barricade', 0, -3560, 4, 180)   # the bases
+    one('harrow_church', 1800, -210, 75, 420); one('mausoleum', 1870, -760, 300, 200); one('graves_a', 1420, -790, 10, 260, 6); one('graves_b', 1380, -40, 190, 210)               # the Chapel
+    one('watch_camp', -1950, 470, 90, 350); one('stakes_field_a', -1120, 480, 200, 200, 4); one('coach_wreck', -1180, 120, 130, 140)                                               # the Watch Camp
+    two('cliff_tower', 660, -4200, 90, 300); two('cliff_tower', -680, -4200, 200, 300); two('stakes_field_b', 430, -3820, 0, 240); two('siege_wreck', -470, -3760, 75, 260, 4); two('harrow_barricade', 0, -3560, 4, 180)   # the bases
     two('obelisk' if 0 else 'stonering', 560, -2960, 30, 330); two('cavemouth', 1180, -2250, 20, 250); two('sr_ruins', -690, -760, 20, 480); two('rocks1', -1000, -3650, 0, 300, 10); two('harrow_barricade', 60, -720, 8, 170); two('stones1', 800, -780, 60, 170); two('rocks1', 1300, -3330, 0, 300, 10)
-    BR = ((-20, 0), (-1420, 0)); k0 = len(s.props)
+    BR = ((-20, 0), (-1180, 0)); FALL = (-2260, float(rv(-2260)) - 10); k0 = len(s.props)
     for x, _ in BR: two('bridge1', x, rv(x))
-    two('vista_falls', -2390, float(rv(-2390)) - 20, 90)
+    two('vista_falls', *FALL, 90)
     s.h = (s.h + s.h[::-1, ::-1]) / 2
     pads = [p for p in s.pads]; base = s.h.copy(); s.level(); keep = smooth(330, 520, D); s.h = base * (1 - keep) + s.h * keep                # the pads leave the rivers and their banks alone
-    s.h = np.maximum(s.h, -17 + sy(3 * n1)).astype(np.float32)
+    s.h = np.maximum(s.h, -17 + sy(3 * n1)); s.nestle('bsps/vista_falls.bsp', *FALL, 90, 160); s.nestle('bsps/vista_falls.bsp', -FALL[0], -FALL[1], 270, 160); s.h = s.h.astype(np.float32)
     s.props[k0:] = [(m, x, y, yaw, s.z(x, y) - (160 if 'falls' in m else 55)) for m, x, y, yaw, _ in s.props[k0:]]
-    R = [((0, -4250), (0, -3300)), ((0, -3300), (-1250, -2700)), ((0, -3300), (-20, -2050)), ((-20, -2050), (-20, -1050)), ((-20, -1050), (0, 0)), ((0, -3300), (1180, -2250)), ((1180, -2250), (1280, -1300)), ((1280, -1300), (1480, -420)), ((-1250, -2700), (-1420, -2150)), ((-1420, -2150), (-1420, -1150)), ((-1420, -1150), (-1480, 420)), ((0, 0), (1480, -420))]; R += [((-a, -b), (-c, -d)) for (a, b), (c, d) in R]
+    R = [((0, -4250), (0, -3300)), ((0, -3300), (-1250, -2700)), ((0, -3300), (-20, -2050)), ((-20, -2050), (-20, -1050)), ((-20, -1050), (0, 0)), ((0, -3300), (1180, -2250)), ((1180, -2250), (1280, -1300)), ((1280, -1300), (1480, -420)), ((-1250, -2700), (-1180, -2150)), ((-1180, -2150), (-1180, -1150)), ((-1180, -1150), (-1480, 420)), ((0, 0), (1480, -420))]; R += [((-a, -b), (-c, -d)) for (a, b), (c, d) in R]
     def road(x, y):
         o = 1e9
         for (a, b), (c, d) in R: t = np.clip(((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1); o = np.minimum(o, np.hypot(x - a - t * (c - a), y - b - t * (d - b)))
         return o
     near = lambda x, y: min(np.hypot(x - a, y - b) for _, a, b in POSTS); ell = lambda x, y: np.hypot(x / 2300, y / 4750); home = lambda x, y: abs(x) < 560 and 3850 < abs(y) < 4650
-    for x, y, yaw, t in s.scatter(31, 62, lambda x, y: ell(x, y) < 1.02 and rd_(x, y) > 260 and road(x, y) > 130 and near(x, y) > 430 and not home(x, y), 190): s.ent('misc_deadtree', x, y, -5, yaw, model='models/tree_hardwood.glb' if t > .5 else 'models/pine_small.glb', scale='%.2f' % (.85 + (t * 7 % 1) * .35), rad=14 if t > .5 else 9)
-    for x, y, yaw, t in s.scatter(33, 46, lambda x, y: 1.0 < ell(x, y) < 1.17 and rd_(x, y) > 330, 210): s.ent('misc_deadtree', x, y, -8, yaw, model='models/pine_small.glb', scale='%.2f' % (1.1 + t * .6), rad=10)        # the edge of the wood
+    for x, y, yaw, t in s.scatter(31, 62, lambda x, y: ell(x, y) < 1.02 and rd_(x, y) > 260 and road(x, y) > 130 and near(x, y) > 430 and not home(x, y), 190): s.ent('misc_deadtree', x, y, -5, yaw, model='models/tree_hardwood.glb' if t > .45 else 'models/tree_elderwood.glb', scale='%.2f' % ((.85 if t > .45 else .6) + (t * 7 % 1) * .3), rad=14)   # (pine_small is under snow)
+    for x, y, yaw, t in s.scatter(33, 46, lambda x, y: 1.0 < ell(x, y) < 1.17 and rd_(x, y) > 330, 210): s.ent('misc_deadtree', x, y, -8, yaw, model='models/tree_elderwood.glb' if t > .5 else 'models/tree_hardwood.glb', scale='%.2f' % (.8 + t * .35), rad=14)        # the edge of the wood
     for x, y, yaw, t in s.scatter(32, 70, lambda x, y: ell(x, y) < 1 and rd_(x, y) > 230 and road(x, y) > 85, 120): P('models/%s.glb' % ('fern', 'flowers1', 'flowers2')[int(t * 3)], x, y, int(yaw), twin=False)
     for x, y, yaw in ((-1440, -2500, 20), (-1400, -2460, 65), (1040, 2950, 10), (1075, 2985, 50), (-1330, 700, 30)): P('models/prop_crate.glb', x, y, yaw, twin=False)
     for m, tm in ((1, 1), (-1, 2)):                                                       # their colours over the bases

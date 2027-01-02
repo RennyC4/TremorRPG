@@ -391,7 +391,7 @@ void() WG_DrawScore =
 	}
 	WG_Text((wgs_phase == WGP_OVER) ? "Over" : WG_Clock(left), [mid, 10 * k, 0], 14 * k, (left < 30) ? '1 0.5 0.4' : '1 1 1', 0.5);
 	if (wg_mode == WG_HOLD)
-	{	// a bar for each side, and the five posts between the scores
+	{	// a bar for each side, and the five posts between the scores (Oak, Hamlet, Mill, Chapel, Watch Camp)
 		float goal = WG_Table[WG_HOLD].goal, pi, px;
 		vector pc;
 		drawfill([mid - 112 * k, 12 * k, 0], [72 * k, 12 * k, 0], '0 0 0', 0.6, 0);
@@ -406,7 +406,7 @@ void() WG_DrawScore =
 			px = mid + (pi - 2) * 15 * k - 6 * k;
 			pc = wgp_own[pi] ? WG_Rgb(wgp_own[pi]) : '0.55 0.55 0.55';
 			drawfill([px, 30 * k, 0], [12 * k, 12 * k, 0], pc, (wgp_war[pi] && sin(cltime * 9) > 0) ? 0.35 : 0.9, 0);
-			WG_Text(substring(WG_Post[pi], 0, 1), [px + 6 * k, 31.5 * k, 0], 9 * k, '1 1 1', 0.5);
+			WG_Text(substring("OHMCW", pi, 1), [px + 6 * k, 31.5 * k, 0], 9 * k, '1 1 1', 0.5);
 		}
 		WG_Text("Crimson", [mid - 112 * k, 31 * k, 0], 9 * k, WG_Rgb(WG_CRIMSON), 0);
 		WG_Text("Azure", [mid + 112 * k, 31 * k, 0], 9 * k, WG_Rgb(WG_AZURE), 1);

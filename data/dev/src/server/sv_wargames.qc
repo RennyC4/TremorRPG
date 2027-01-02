@@ -377,7 +377,7 @@ void(entity p) WG_SendBoard =
 		WriteByte(MSG_MULTICAST, e.wg_caps);
 		WriteString(MSG_MULTICAST, e.netname);
 	}
-	multicast('0 0 0', MULTICAST_ONE_R);
+	multicast('0 0 0', (wg_mode == WG_HOLD && wg_phase == WGP_FIGHT) ? MULTICAST_ONE : MULTICAST_ONE_R); // thirty-two of them: 700 bytes, every few seconds
 };
 
 void() WG_ScoreAll =
@@ -1110,6 +1110,7 @@ void(entity f, float t) WG_PostFlag =
 {
 	setmodel(f, t ? ((t == WG_CRIMSON) ? "models/wg_flag1.glb" : "models/wg_flag2.glb") : "models/wg_flag0.glb");
 	setsize(f, '-16 -16 0', '16 16 150');
+	f.worldlight = TRUE; // lit like the banners at the bases, by the time of day: dark in the shade before
 };
 
 void() info_wgpost =
@@ -1167,7 +1168,7 @@ void(entity p) WG_SendPosts =
 		WriteShort(MSG_MULTICAST, d_y);
 		WriteShort(MSG_MULTICAST, d_z);
 	}
-	multicast('0 0 0', MULTICAST_ONE_R);
+	multicast('0 0 0', MULTICAST_ONE); // twice a second: may get lost. Reliable, it threw out whoever took long to load
 };
 
 // It has gone over to t (0 = lost to nobody yet)
