@@ -716,6 +716,7 @@ void(string rendererdescription) CSQC_RendererRestarted =
 // otherwise the camera trails the player model by one frame and judders whenever the framerate varies.
 void() LocalPlayer_Predict =
 {
+	NS_Frame(); // the time the others are shown at (cl_netsmooth.qc)
 	if (!localplayer || wasfreed(localplayer) || localplayer.entnum != player_localentnum)
 	{
 		localplayer = world;
@@ -2321,7 +2322,7 @@ void(float flIsNew) CSQC_Ent_Update =
             self.anim_trigger_prev = readbyte(); // clip before it, for coalesced double bumps
             float pa = readbyte(); // PA_*
             self.attack_type = pa & 7;
-            self.blocking = (pa & PA_BLOCK) ? TRUE : FALSE;
+            self.blocking = self.net_blocking = (pa & PA_BLOCK) ? TRUE : FALSE;
             if (pa & PA_CAST)
                 self.cast_finished = readfloat();
             else if (self.cast_finished > time) // a timer that isn't there has run out or was called off
@@ -2394,7 +2395,11 @@ void(float flIsNew) CSQC_Ent_Update =
 		// Only movement updates go into the interpolation history (health / animation-only updates
 		// used to reset it and made moving players hitch)
 		if (flIsNew || (deltaFlags & (ESF_ORIGIN | ESF_ANGLES | ESF_VELOCITY)))
+		{
 			entity_state_update(self, self.origin, self.angles, self.velocity, time);
+			if (self.entnum != player_localentnum)
+				NS_Update(self, flIsNew, TRUE, 0.05); // smooth on a bad line (cl_netsmooth.qc)
+		}
     }
 
 	//
@@ -2486,7 +2491,10 @@ void(float flIsNew) CSQC_Ent_Update =
 		}
 
 		if (flIsNew || (mw & (MW_ORG | MW_YAW | MW_VEL)))
+		{
 			entity_state_update(self, self.origin, self.angles, self.velocity, time);
+			NS_Update(self, flIsNew, FALSE, 0.1);
+		}
 	}
 
 	//
@@ -2731,7 +2739,10 @@ void(float flIsNew) CSQC_Ent_Update =
 		}
 
 		if (flIsNew || (deltaFlags & (ALLY_SEND_XY | ALLY_SEND_Z | ALLY_SEND_YAW)))
+		{
 			entity_state_update(self, self.origin, self.angles, self.velocity, time);
+			NS_Update(self, flIsNew, FALSE, 0.1);
+		}
 	}
 	//
 	// Fishing Node

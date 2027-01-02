@@ -1869,6 +1869,29 @@ float(entity p, float yaw) Fishing_Yaw =
 	return yaw;
 };
 
+// The own shield goes up and down with the button, not when the server's answer comes back (a ping later). Only what is seen: the server decides what it
+// stops. The same gates as there (Player_ShieldBlock, sv_player.qc). If the two don't agree for longer than an answer takes, the server is right.
+.float block_unsure;     // since when they don't agree
+void(entity p) Player_PredictBlock =
+{
+	float up = FALSE, ping;
+	if (button4 && !p.crouch && p.health > 0 && !p.anim_attacking)
+		if (getstatf(STAT_BLOCKVALUE) > 0 && !getstatf(STAT_MENU) && !getstatf(STAT_BONFIRE))
+			if (p.melee_finished < time && p.pred_anim_until < time && !p.mount)
+				up = (p.anistate == ANISTATE_NONE || p.anistate == ANISTATE_BLOCK || p.anistate == ANISTATE_RUN);
+	if (up == p.net_blocking)
+		p.block_unsure = 0;
+	else if (!p.block_unsure)
+		p.block_unsure = time;
+	else
+	{
+		ping = stof(getplayerkeyvalue(player_localnum, "ping")); // milliseconds
+		if (time - p.block_unsure > 0.25 + ping * 0.0015)
+			up = p.net_blocking;
+	}
+	p.blocking = up;
+};
+
 float SERVER_FRAME_INTERVAL = 0.05;
 float(void) Player_PreDraw =
 {
@@ -1881,6 +1904,7 @@ float(void) Player_PreDraw =
 		self.angles_y = Fishing_Yaw(self, view_angles_y); // the angler faces the float, only the camera turns
 		self.renderflags = RF_EXTERNALMODEL;
 		self.net_fade = 1; // never faded
+		Player_PredictBlock(self);
 		if (self.mount) Mount_Rider(); else
 		Player_Animate();      // pick this frame's clip first...
 		Skeleton_ObjectDraw(); // ...then pose the skeleton and attachments from it (was a frame behind)
@@ -1897,13 +1921,16 @@ float(void) Player_PreDraw =
         // Other players: interpolate normally
         // -------------------------------
         self.angles_x = 0;
+        float placed = NS_Place(self); // first: the legs go by the speed of the body that is seen (cl_netsmooth.qc)
         if (self.mount) Mount_Rider(); else if (self.anistate) OtherPlayer_Anistate(); else Player_Animate();
 
         float flTimeSinceUpdate = time - self.last_update_time;
         if (flTimeSinceUpdate < 0) flTimeSinceUpdate = 0;
 
         vector vInterpolated;
-        if (flTimeSinceUpdate > SERVER_FRAME_INTERVAL * 2)
+        if (placed)
+            vInterpolated = self.origin;
+        else if (flTimeSinceUpdate > SERVER_FRAME_INTERVAL * 2)
         {
             vInterpolated = self.last_origin;
             self.angles_y = self.last_angles_y; // no recent update: snap, like the origin

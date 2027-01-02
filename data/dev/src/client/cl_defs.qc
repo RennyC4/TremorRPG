@@ -3266,8 +3266,14 @@ void(entity target, vector neworg, vector newangles, vector newvelocity, float n
 		target.last_update_time = newtime;
 };
 
+float(entity e) NS_Place; // cl_netsmooth.qc
+.float net_blocking; // .blocking as the server last said (Player_PredictBlock, cl_player.qc)
+void(entity e, float isnew, float known, float step) NS_Update;
+void() NS_Frame;
 void(entity target) entity_interpolate =
 {
+    if (NS_Place(target))
+        return;
     float dt = target.last_update_time - target.prev_update_time;
 
     // Safety: no valid time delta

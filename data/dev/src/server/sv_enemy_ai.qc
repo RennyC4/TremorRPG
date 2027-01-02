@@ -620,6 +620,87 @@ void() Monster_Unstick =
 	}
 };
 
+// One step of a monster, dist units along dir. Flat ground first, then a stair (18 units), and when it is after somebody the hills players get up
+// too (2027-01-02): they walk slopes of 69 degrees (tremor_maxslope 0.35) and pull themselves up on ledges of 58 units, a stair a step was over at 36.
+// So one could stand on a steep hill or a rock and cast at leisure. Costs nothing on the flat: the rest is only tried when the step before failed.
+// Returns what stopped it (world = the ground, a wall, a drop), or self when the step was made.
+#define CLIMB_SLOPE 2.75   // units up for one along
+#define CLIMB_LEDGE 58
+entity(vector dir, float dist) Monster_TryStep =
+{
+	vector pos = self.origin + dir * dist;
+	entity block = world;
+	float up;
+
+	tracebox(self.origin, self.mins, self.maxs, pos, MOVE_NORMAL, self);
+	if (trace_fraction == 1 && !trace_startsolid)
+	{
+		if (Monster_CanStepTo(self, pos))
+		{
+			self.origin = pos;
+			return self;
+		}
+		// A drop. Down a steep slope or off a rock after somebody who is below: as far as the ground is found again (Monster_SnapToGround)
+		if (!self.enemy || self.enemy.origin_z > self.origin_z - 24)
+			return world;
+		tracebox(pos, self.mins, self.maxs, pos - '0 0 110', MOVE_NOMONSTERS, self);
+		if (trace_startsolid || trace_fraction == 1)
+			return world;
+		if (self.waterlevel < 2 && pointcontents(trace_endpos + '0 0 24') == CONTENT_WATER)
+			return world;
+		self.origin = trace_endpos;
+		return self;
+	}
+	if (trace_ent != world)
+		block = trace_ent;
+
+	// Waist-deep in water the step-up is taller: pool rims/banks can sit
+	// 24 above the basin floor (mines pool rim -144 over floor -168),
+	// more than the normal 18 step, which trapped returning monsters in
+	// the basin. Only while already deep, so dry-land climbing is unchanged.
+	up = (self.waterlevel >= 2) ? 32 : 18;
+	pos = self.origin + [0, 0, up];
+	tracebox(pos, self.mins, self.maxs, pos + dir * dist, MOVE_NORMAL, self);
+	if (trace_fraction == 1 && !trace_startsolid)
+	{
+		if (Monster_CanStepTo(self, pos + dir * dist))
+		{
+			self.origin = pos + dir * dist;
+			return self;
+		}
+	}
+
+	// Up a steep hill, more slowly. Only after somebody, and not over somebody's head
+	if (!self.enemy || block != world)
+		return block;
+	if (self.ai_mode == AI_DODGE || self.ai_retreat_until > time)
+		return block;
+	dist = max(8, dist * 0.55);
+	up = dist * CLIMB_SLOPE + 6;
+	if (self.enemy.origin_z > self.origin_z + 24)
+		if (!Monster_InDungeon())
+			up = max(up, CLIMB_LEDGE); // he is up there: a rock or a low wall is no help either
+	tracebox(self.origin + '0 0 2', self.mins, self.maxs, self.origin + [0, 0, up], MOVE_NORMAL, self);
+	if (trace_startsolid)
+		tracebox(self.origin + '0 0 18', self.mins, self.maxs, self.origin + [0, 0, up], MOVE_NORMAL, self); // the box is in the slope
+	if (trace_startsolid)
+		return block;
+	pos = trace_endpos;
+	tracebox(pos, self.mins, self.maxs, pos + dir * dist, MOVE_NORMAL, self);
+	if (trace_startsolid || trace_fraction < 0.5)
+		return block;
+	pos = trace_endpos;
+	tracebox(pos, self.mins, self.maxs, [pos_x, pos_y, self.origin_z - 18], MOVE_NORMAL, self);
+	if (trace_startsolid || trace_fraction == 1)
+		return block;
+	if (trace_ent != world || trace_plane_normal_z < 0.33) // steeper than a player can stand on
+		return block;
+	if (Monster_InDungeon() && trace_plane_normal_z > 0.95 && trace_endpos_z > self.origin_z + 24)
+		return block; // a ledge, not a slope: their furniture keeps its use
+	self.origin = trace_endpos;
+	return self;
+};
+
 float() monster_ai_move =
 {
 	if (self.blocking)
@@ -656,71 +737,44 @@ float() monster_ai_move =
         self.avoid_time = 0;
     }
 
-    // --- Trace forward ---
-    // 'moved' = this step is accepted. A clear path is not enough: the spot it ends on must have floor
-    // under it (Monster_CanStepTo), or the monster would walk off into the air.
-    float moved = FALSE;
-
-    tracebox(self.origin, self.mins, self.maxs, newpos, 0, self);
-    if (trace_fraction == 1 && !trace_startsolid)
-        moved = TRUE;
-    if (moved)
+    // Straight on, else round it. Once round something it keeps to that side for a while: it used to change sides with every think and danced on the spot
+    entity block = self;
+    float side, off, tries;
+    if (time > self.avoid_time)
+        block = Monster_TryStep(dir, move_dist);
+    else // on its way round: as little to the side as goes, but not back into it at once
     {
-        if (!Monster_CanStepTo(self, newpos))
-            moved = FALSE;
-    }
-
-    if (moved)
-    {
-        // path clear, reset avoidance after time expires
-        if (time > self.avoid_time)
-        {
-            self.avoid_dir = 0;
-            self.avoid_time = 0;
-        }
-        self.origin = newpos;
-    }
-    else
-    {
-        // --- Try stepping up ---
-        // Waist-deep in water the step-up is taller: pool rims/banks can sit
-        // 24 above the basin floor (mines pool rim -144 over floor -168),
-        // more than the normal 18 step, which trapped returning monsters in
-        // the basin. Only while already deep, so dry-land climbing is unchanged.
-        float step_up = (self.waterlevel >= 2) ? 32 : 18;
-        vector step_pos = self.origin + [0, 0, step_up];
-        tracebox(step_pos, self.mins, self.maxs, step_pos + dir * move_dist, 0, self);
+        block = world;
+        tracebox(self.origin + '0 0 18', self.mins, self.maxs, self.origin + '0 0 18' + dir * (move_dist * 2.5), MOVE_NORMAL, self);
         if (trace_fraction == 1 && !trace_startsolid)
+            block = Monster_TryStep(dir, move_dist);
+    }
+    if (block != self)
+    {
+        float crowd = (block != world && (block.classname == "player" || block.classname == "monster" || block.classname == "ally"));
+        if (self.ai_retreat_until > time || self.ai_mode == AI_DODGE)
+            crowd = TRUE; // (it walks backwards, or rolls: one try)
+        side = self.avoid_dir;
+        for (tries = 1; tries <= (crowd ? 1 : 4); tries++)
         {
-            if (Monster_CanStepTo(self, step_pos + dir * move_dist))
+            off = (tries == 4) ? -45 : 35 * tries; // 35, 70, 105 to its side, then the other one
+            off *= side;
+            dir = [cos(deg2rad(self.angles_y + off)), sin(deg2rad(self.angles_y + off)), 0];
+            if (self.ai_retreat_until > time)
+                dir = dir * -1;
+            if (Monster_TryStep(dir, move_dist) == self)
             {
-                self.origin = step_pos + dir * move_dist;
-                moved = TRUE;
+                if (self.ai_retreat_until <= time)
+                    self.angles_y += off;
+                if (tries == 4)
+                    self.avoid_dir = -side;
+                self.avoid_time = time + (crowd ? 0.3 : 0.8);
+                block = self;
+                break;
             }
         }
-
-        if (!moved)
-        {
-            // --- Slide around obstacle using avoidance memory ---
-            float turn_angle = 30 * self.avoid_dir;
-            vector slide_dir = [cos(deg2rad(self.angles_y + turn_angle)),
-                                sin(deg2rad(self.angles_y + turn_angle)), 0];
-            vector slide_pos = self.origin + slide_dir * move_dist;
-            tracebox(self.origin, self.mins, self.maxs, slide_pos, 0, self);
-
-            if (trace_fraction == 1 && !trace_startsolid)
-            {
-                if (Monster_CanStepTo(self, slide_pos))
-                {
-                    self.angles_y += turn_angle;   // turn slightly
-                    self.origin = slide_pos;
-                    self.avoid_time = time + 0.5;  // remember for 0.5s
-                    moved = TRUE;
-                }
-            }
-            if (!moved)
-                self.avoid_dir *= -1; // Reverse avoidance if blocked
-        }
+        if (block != self)
+            self.avoid_dir = -side; // nothing there: the other side next time
     }
 
     // --- Snap to ground ---
