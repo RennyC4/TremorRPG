@@ -30,8 +30,7 @@ jobs:
             cp "$S/verify/win64/Tremor.exe" out/tremorrpg-$v.exe
           done
           ls -l tremorrpg.exe out; sha256sum tremorrpg.exe out/*
-          cmp tremorrpg.exe out/tremorrpg-untouched.exe | head -3 || true
-          cmp -l tremorrpg.exe out/tremorrpg-untouched.exe | wc -l || true
+          python data/dev/engine/changes/compare.py tremorrpg.exe out/tremorrpg-untouched.exe
       - uses: actions/upload-artifact@v4
         with: { name: client, path: out }
   server:
@@ -56,6 +55,6 @@ jobs:
             for a in x86_64 aarch64; do python3 "$S/verify/build.py" $a; cp "$S/verify/$a/fteqw-srv" out/fteqw-sv-$a-$v; done
           done
           P=$(dirname "$(find untouched -path '*x86_64/fteqw-srv' -not -path '*verify*' | head -1)")/fteqw-srv
-          ls -l "$P" out; sha256sum "$P" out/*; cmp "$P" out/fteqw-sv-x86_64-untouched | head -2 || true; cmp -l "$P" out/fteqw-sv-x86_64-untouched | wc -l || true
+          ls -l "$P" out; sha256sum "$P" out/*; python3 data/dev/engine/changes/compare.py "$P" out/fteqw-sv-x86_64-untouched
       - uses: actions/upload-artifact@v4
         with: { name: server, path: out }
