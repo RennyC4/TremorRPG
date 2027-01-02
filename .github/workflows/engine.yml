@@ -22,7 +22,7 @@ jobs:
           zig version
           mkdir -p out
           for v in untouched changed; do
-            mkdir $v; (cd $v && unzip -q ../data/dev/engine/client/source4-4.zip)
+            mkdir $v; (cd $v && python -m zipfile -e ../data/dev/engine/client/source4-4.zip .)
             S=$(dirname "$(find $v -name win.py | head -1)")/..
             rm -f "$S"/verify/win64/*.o "$S"/verify/win64/*.exe
             [ $v = changed ] && python data/dev/engine/changes/apply.py "$S/upstream/engine"
@@ -50,6 +50,8 @@ jobs:
             mkdir $v; (cd $v && unzip -q ../data/dev/engine/server/FTE118-Handoff-v2.zip)
             S=$(dirname "$(find $v -name build.py -path '*source/verify*' | head -1)")/..
             mkdir -p "$S/verify/usr/include"; cp -r /usr/include/gnutls "$S/verify/usr/include/"
+            # the archive has no plugins/plugin.h, the one of the client is the same
+            (cd $v && mkdir c && cd c && unzip -q ../../data/dev/engine/client/source4-4.zip "*/plugins/*"); cp -r "$(dirname "$(find $v/c -name plugin.h | head -1)")" "$S/upstream/"
             [ $v = changed ] && python3 data/dev/engine/changes/apply.py "$S/upstream/engine"
             for a in x86_64 aarch64; do python3 "$S/verify/build.py" $a; cp "$S/verify/$a/fteqw-srv" out/fteqw-sv-$a-$v; done
           done
