@@ -1,5 +1,5 @@
 """Sculpts big creatures and saves them as skinned, animated GLB models (2026-12-27). Used by ogre.py, dragon.py and spirit.py.
-Metres, y up, facing +z, the creature's left is +x. pip install numpy pillow scipy scikit-image fast-simplification xatlas
+Metres, y up, facing +z, the creature's left is +x. pip install numpy pillow scipy scikit-image
   Clay     smooth clay-like bodies out of capsules and ellipsoids, each belonging to a bone; mesh() makes the skin with its bone weights
   Rig      bones, clips (poses with inverse kinematics), and save(): unwraps everything, paints it with a function of the place, writes the file"""
 import math, os, sys
@@ -26,19 +26,38 @@ class Clay:
     def __init__(s): s.P = []
     def cap(s, a, b, ra, rb, bone, k=.35, cut=False): s.P.append(('c', np.array(a, float), np.array(b, float), ra, rb, bone, k, cut))
     def ell(s, c, r, bone, k=.35, R=None, cut=False): s.P.append(('e', np.array(c, float), np.array(r, float), np.eye(3) if R is None else R, None, bone, k, cut))
+    def loft(s, P, bones, k=.1, n=6):
+        """a body along a curve: rows of (x, y, z, rx, rf, rb): half width, and how far it reaches to the front / top and to the back / underside. The curve runs mostly in the
+        y-z plane; front is the curve's direction turned from -y to +z. bones: a name, or [(name, from, to)] in rows"""
+        from scipy.interpolate import PchipInterpolator
+        P = np.array(P, float); t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:, 1:3], axis=0), axis=1))]; u = np.concatenate([np.linspace(a, b, n, endpoint=False) for a, b in zip(t, t[1:])] + [t[-1:]]); Q = PchipInterpolator(t, P)(u)
+        s.P.append(('l', Q, u, None, None, bones if isinstance(bones, str) else [(b, t[int(i)] + (t[min(int(i) + 1, len(t) - 1)] - t[int(i)]) * (i % 1), t[int(j)] + (t[min(int(j) + 1, len(t) - 1)] - t[int(j)]) * (j % 1)) for b, i, j in bones], k, False))
     def mirror(s, i0=0):
         """copies everything since i0 to the other side; bone names .L <-> .R"""
         m = np.array([-1, 1, 1.])
         for p in s.P[i0:]:
-            b = p[5].replace('.L', '.#').replace('.R', '.L').replace('.#', '.R')
+            sw = lambda b: b.replace('.L', '.#').replace('.R', '.L').replace('.#', '.R')
+            if p[0] == 'l': s.P.append(('l', p[1] * [-1, 1, 1, 1, 1, 1], p[2], None, None, sw(p[5]) if isinstance(p[5], str) else [(sw(b), i, j) for b, i, j in p[5]], p[6], p[7])); continue
+            b = sw(p[5])
             s.P.append((p[0], p[1] * m, p[2] * m if p[0] == 'c' else p[2], p[3] if p[0] == 'c' else np.diag(m) @ p[3] @ np.diag(m), p[4], b, p[6], p[7]))
     @staticmethod
+    def along(p, X):
+        """place along the curve, distance to the skin"""
+        Q, u = p[1], p[2]; sh = X.shape[:-1]; X = X.reshape(-1, 3); D = np.empty(len(X)); U = np.empty(len(X)); A = Q[:-1, 1:3]; B = Q[1:, 1:3] - A; BB = (B * B).sum(1); T = np.gradient(Q[:, 1:3], u, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
+        for i in range(0, len(X), 20000):
+            x = X[i:i + 20000]; d = x[:, None, 1:3] - A; t = np.clip((d * B).sum(-1) / BB, 0, 1); e = ((d - t[..., None] * B) ** 2).sum(-1); j = e.argmin(1); r = np.arange(len(x)); t = t[r, j][:, None]; q = Q[j] * (1 - t) + Q[j + 1] * t; g = T[j] * (1 - t) + T[j + 1] * t; g /= np.linalg.norm(g, axis=1, keepdims=True)
+            v = x[:, 1:3] - q[:, 1:3]; h = v[:, 0] * g[:, 1] - v[:, 1] * g[:, 0]; l = (v * g).sum(1); end = ((j == 0) & (t[:, 0] <= 0)) | ((j == len(A) - 1) & (t[:, 0] >= 1)); rr = np.stack([q[:, 3], np.where(h > 0, q[:, 4], q[:, 5]), (q[:, 3] + q[:, 4] + q[:, 5]) / 4], 1)
+            w = np.stack([x[:, 0] - q[:, 0], h, l * end], 1) / rr; n = np.linalg.norm(w, axis=1); m = np.linalg.norm(w / rr, axis=1); D[i:i + 20000] = np.where(m > 1e-6, n * (n - 1) / (m + 1e-9), -rr.min(1)); U[i:i + 20000] = u[j] + t[:, 0] * (u[j + 1] - u[j])
+        return U.reshape(sh), D.reshape(sh)
+    @staticmethod
     def one(p, X):
+        if p[0] == 'l': return Clay.along(p, X)[1]
         if p[0] == 'c':
             a, b, ra, rb = p[1:5]; ab = b - a; t = np.clip(((X - a) @ ab) / (ab @ ab + 1e-9), 0, 1); return np.linalg.norm(X - a - t[..., None] * ab, axis=-1) - (ra + (rb - ra) * t)
         q = (X - p[1]) @ p[3] / p[2]; l = np.linalg.norm(q, axis=-1); g = np.linalg.norm(q / p[2], axis=-1); return l * (l - 1) / (g + 1e-9)
     @staticmethod
     def box(p):
+        if p[0] == 'l': r = p[1][:, 3:].max(); return p[1][:, :3].min(0) - r, p[1][:, :3].max(0) + r
         if p[0] == 'c': r = max(p[3], p[4]); return np.minimum(p[1], p[2]) - r, np.maximum(p[1], p[2]) + r
         r = p[2].max(); return p[1] - r, p[1] + r
     def field(s, X):
@@ -56,23 +75,26 @@ class Clay:
             if p[7]: q = -q; e = np.clip(k - np.abs(d - q), 0, None) / k; D[W] = np.maximum(d, q) + e * e * k * .25
             else: e = np.clip(k - np.abs(d - q), 0, None) / k; D[W] = np.minimum(d, q) - e * e * k * .25
         return D, lo
-    def mesh(s, h, tris, bump=None):
+    def mesh(s, h, tris, bump=None, keep=None):
         from skimage.measure import marching_cubes
-        import fast_simplification
+        from meshkit import simplify
         D, lo = s.grid(h)
         if bump:                                                            # bump(X) in metres pushes the skin out: muscles' wrinkles, scales
             near = np.abs(D) < .5; I = np.argwhere(near); D[near] -= bump(lo + I * h).astype('f4')
         v, f, _, _ = marching_cubes(D, 0); v = v * h + lo; f = f[:, ::-1]
-        v, f = fast_simplification.simplify(v.astype('f4'), f.astype('i4'), target_count=tris); v = v.astype(float)
+        v, f = simplify(v, f, tris, keep)
         n = np.zeros_like(v); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
         if (fn * (v[f].mean(1) - v.mean(0))).sum() < 0: f = f[:, ::-1]; fn = -fn
         for k in range(3): np.add.at(n, f[:, k], fn)
         return v, f, n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12)
     def weights(s, v, soft=.45):
         """per vertex {bone: weight} from the distance to each bone's own clay"""
-        names = sorted({p[5] for p in s.P if not p[7]}); D = np.full((len(v), len(names)), 1e3)
+        names = sorted({b for p in s.P if not p[7] for b in ([p[5]] if isinstance(p[5], str) else [q[0] for q in p[5]])}); D = np.full((len(v), len(names)), 1e3)
         for p in s.P:
-            if not p[7]: i = names.index(p[5]); D[:, i] = np.minimum(D[:, i], s.one(p, v))
+            if not p[7] and not isinstance(p[5], str):
+                u, d = s.along(p, v)
+                for b, a, e in p[5]: i = names.index(b); D[:, i] = np.minimum(D[:, i], d + np.clip(np.maximum(a - u, u - e), 0, None))
+            elif not p[7]: i = names.index(p[5]); D[:, i] = np.minimum(D[:, i], s.one(p, v))
         w = np.exp(-(D - D.min(1, keepdims=True)) / soft * 3); return names, w
 
 class Pose:
@@ -118,15 +140,13 @@ class Rig:
         """fn(pose, t) with t = 0..1 sets the pose"""
         n = max(2, int(round(secs * fps)) + 1); s.clips.append((name, secs, [s._pose(fn, i / (n - 1)) for i in range(n)]))
     def _pose(s, fn, t): p = Pose(s); fn(p, t); return p
-    def save(s, path, paint, size=1024, glow=None, q=88, rough=.8, name='giant', pad=2, mats=None):
+    def save(s, path, paint, size=1024, glow=None, q=88, rough=.8, name='giant', pad=2, mats=None, dens=None):
         """paint(part, X, N) -> colours 0..1 at places X with normals N; glow the same for light of its own. mats: {part name: material name} get a surface of their own"""
-        import xatlas
+        from meshkit import unwrap
         V = []; F = []; W = []; N = []; T = []; o = 0; flatpart = []
         for v, f, w, part, n in s.parts: V.append(v); F.append(f + o); W.append(w); T += [part] * len(f); flatpart += [n is None] * len(f); N.append(np.zeros_like(v) if n is None else n); o += len(v)
         V, F, W, N = np.concatenate(V), np.concatenate(F).astype('u4'), np.concatenate(W), np.concatenate(N); T = np.array(T); fl = np.array(flatpart); ar = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1); ok = ar > 1e-9; F, T, fl = F[ok], T[ok], fl[ok]
-        at = xatlas.Atlas(); at.add_mesh(V.astype('f4'), F); po = xatlas.PackOptions(); po.resolution = size; po.padding = pad; po.bilinear = True; co = xatlas.ChartOptions(); co.max_iterations = 2; at.generate(chart_options=co, pack_options=po)
-        vm, ff, uv = at[0]; order = np.arange(len(F)); uv = uv.copy(); scale = max(at.width, at.height); print(f'{name}: atlas {at.width}x{at.height}, {at.chart_count} pieces, {len(F)} triangles')
-        if at.width != at.height: uv[:, 0] *= at.width / scale; uv[:, 1] *= at.height / scale
+        kd = {t: i for i, t in enumerate(sorted(set(T)))}; ff, uv, cc, sc = s._uv if getattr(s, '_uv', None) else unwrap(V, F, size, pad, dens, tone=np.array([kd[t] for t in T])); s._uv = (ff, uv, cc, sc); print(f'{name}: atlas {size}, {cc} pieces, {sc:.0f} texels a metre, {len(F)} triangles')
         # ---- paint
         IM = np.zeros((size, size, 3)); GL = np.zeros((size, size, 3)); PX = np.zeros((size, size, 3)); PN = np.zeros((size, size, 3)); PT = np.full((size, size), -1); fN = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); fN /= np.linalg.norm(fN, axis=1, keepdims=True); kinds = sorted(set(T)); KT = np.array([kinds.index(t) for t in T])
         for i in range(len(ff)):
