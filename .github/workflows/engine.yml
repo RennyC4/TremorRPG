@@ -50,8 +50,8 @@ jobs:
             mkdir $v; (cd $v && unzip -q ../data/dev/engine/server/FTE118-Handoff-v2.zip)
             S=$(dirname "$(find $v -name build.py -path '*source/verify*' | head -1)")/..
             mkdir -p "$S/verify/usr/include"; cp -r /usr/include/gnutls "$S/verify/usr/include/"
-            # the archive has no plugins/plugin.h, the one of the client is the same
-            (cd $v && mkdir c && cd c && unzip -q ../../data/dev/engine/client/source4-4.zip "*/plugins/*"); cp -r "$(dirname "$(find $v/c -name plugin.h | head -1)")" "$S/upstream/"
+            # the archive has no plugins/plugin.h: the one of the FTEQW version it was made from
+            mkdir -p "$S/upstream/plugins"; curl -sfL https://raw.githubusercontent.com/fte-team/fteqw/f09ac7cccd2d713ddf881d3f1324703082c2cfe4/plugins/plugin.h -o "$S/upstream/plugins/plugin.h"
             [ $v = changed ] && python3 data/dev/engine/changes/apply.py "$S/upstream/engine"
             for a in x86_64 aarch64; do python3 "$S/verify/build.py" $a; cp "$S/verify/$a/fteqw-srv" out/fteqw-sv-$a-$v; done
           done
