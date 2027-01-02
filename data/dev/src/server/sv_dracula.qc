@@ -32,6 +32,8 @@
 #define DRAC_XP_EACH 18000    // a third of it with the small chest
 #define DRAC_GOLD_EACH 12000
 #define DRAC_GROUP_BONUS 0.05 // +5% XP/gold per extra rewarded member beyond the first, capped at DRAC_PLAYERS_MAX
+#define DRAC_LEVEL_MIN 85     // to be enrolled in the fight (the quest is 98; solo at 85+ is unchanged, a low alt can't be carried in)
+#define DRAC_SHARE_MIN 0.33   // smallest share of the reward a member who did nothing gets (and a small chest, no quest credit)
 #define DRAC_TAUNT 230        // threat a second for holding a shield in his face (a good player does about 90 damage)
 #define DRAC_WALK 185
 #define DRAC_WALK_LAST 205
@@ -64,6 +66,7 @@
 .float d_fell;        // fell in it
 .float d_threat;
 .float d_dealt;
+.float d_scale;       // reward share worked out in Dracula_Rewards, 0..1
 .float d_in;          // number of the blow they stood in
 .float d_blk;         // ... with the shield up
 .float d_fan, d_fan_t, d_fan_yaw, d_fan_k; // Hellfire
@@ -2736,35 +2739,65 @@ void() Drac_RiseUp =
 	Drac_Do(DA_RISE);
 	Drac_State();
 };
-void() Drac_StartFight = // he stands, the door is shut: whoever is inside is in it
+void() Drac_StartFight = // he stands, the door is shut: whoever is inside is in it, up to DRAC_PLAYERS_MAX of level DRAC_LEVEL_MIN+
 {
-	entity p;
+	entity p, best;
 	float n = 0, start;
 
 	dr_serial++;
 	dr_heroes = "";
-	for (p = world; (p = find(p, classname, "player")); )
+	// Enrol the highest levels first, at most DRAC_PLAYERS_MAX: the room
+	// (and his health, below) is built for ten, and everybody inside used
+	// to be enrolled however many there were, scaling him to 24. The rest
+	// are put outside with the reason, like anybody else with no business
+	// in the room. Solo and ordinary groups enrol exactly as before.
+	while (n < DRAC_PLAYERS_MAX)
 	{
-		if (!p.loggedin || p.playtest || p.health <= 0 || p.deadflag != DEAD_NO)
-			continue;
-		if (!Drac_Inside(p.origin, -30))
-			continue;
+		best = world;
+		for (p = world; (p = find(p, classname, "player")); )
+		{
+			if (!p.loggedin || p.playtest || p.health <= 0 || p.deadflag != DEAD_NO)
+				continue;
+			if (p.d_fight == dr_serial || p.level < DRAC_LEVEL_MIN)
+				continue;
+			if (!Drac_Inside(p.origin, -30))
+				continue;
+			if (!best || p.level > best.level)
+				best = p;
+		}
+		if (!best)
+			break;
+		p = best;
 		p.d_fight = dr_serial;
 		p.d_name = strcat(p.loginname, ""); // a copy: the name goes when they log out
 		p.d_fell = FALSE;
-		p.d_threat = p.d_dealt = 0;
+		p.d_threat = p.d_dealt = p.d_healed = p.d_scale = 0;
 		p.d_in = p.d_blk = p.d_fan = p.d_fan_t = p.d_wave = p.d_wave_t = 0;
 		p.d_zbats = p.d_zbreath = p.d_zwall = p.d_zpool = 0;
 		p.d_high_t = p.d_out_t = 0;
 		n++;
 	}
-	if (!n) // struck from outside, and nobody came in
+	for (p = world; (p = find(p, classname, "player")); )
+	{
+		if (!p.loggedin || p.playtest || p.health <= 0 || p.deadflag != DEAD_NO)
+			continue;
+		if (p.d_fight == dr_serial)
+			continue;
+		if (!Drac_Inside(p.origin, -30))
+			continue;
+		if (p.level < DRAC_LEVEL_MIN)
+			EventLog(p, sprintf("^3The Count does not deign to fight you yet. Come back at level %g.\n", DRAC_LEVEL_MIN));
+		else
+			EventLog(p, sprintf("^3The throne room holds %g. You are put outside until it is over.\n", DRAC_PLAYERS_MAX));
+		Drac_PutOut(p);
+	}
+	if (!n) // struck from outside, and nobody (who may fight him) came in
 	{
 		Drac_ToThrone();
 		return;
 	}
 	dr_n = n;
-	n = bound(DRAC_PLAYERS_MIN, n, 24);
+	n = bound(DRAC_PLAYERS_MIN, n, DRAC_PLAYERS_MAX);
 	self.max_health = ceil(DRAC_HP_EACH * (n - DRAC_HP_LESS) * max(0.01, autocvar_tremor_dracula_hp));
 	self.health = self.max_health;
 	n = bound(0, (n - DRAC_PLAYERS_MIN) / (DRAC_PLAYERS_MAX - DRAC_PLAYERS_MIN), 1);
@@ -3174,31 +3207,59 @@ void() Dracula_Leaves = { Drac_PayDue(self); }; // before the character is saved
 void(entity g) Dracula_Rewards =
 {
 	entity p, oself = self;
-	float left, part, bonus, members;
+	float left, part, bonus, members, counted, total, contrib;
 
 	self = g;
 	Drac_LockLoad();
-	// Group bonus (balance: solo paid the same per head as a full raid):
-	// count actual rewarded members, +5% each beyond the first.
+	// Each member's share of the reward, by what they did in the fight:
+	// damage dealt plus healing done, against everybody's. (Not threat:
+	// taunting in his face inflates it far past any damage number.) An even share pays in full;
+	// standing by pays DRAC_SHARE_MIN of it, a small chest and no quest
+	// credit, so a carried alt is no longer paid like a raider. Still
+	// standing at the end is worth at least two thirds: surviving him
+	// is work too, and a healer's numbers run smaller than a hitter's.
+	// Solo is an even share by definition and pays exactly as before.
 	members = 0;
+	total = 0;
 	for (p = world; (p = find(p, classname, "player")); )
-		if (Drac_Member(p))
-			members++;
-	bonus = 1 + DRAC_GROUP_BONUS * min(max(members - 1, 0), DRAC_PLAYERS_MAX - 1);
+	{
+		if (!Drac_Member(p))
+			continue;
+		members++;
+		total += p.d_dealt + 2 * p.d_healed;
+	}
+	counted = 0;
+	for (p = world; (p = find(p, classname, "player")); )
+	{
+		if (!Drac_Member(p))
+			continue;
+		contrib = p.d_dealt + 2 * p.d_healed;
+		p.d_scale = (total > 0) ? bound(DRAC_SHARE_MIN, contrib / total * members, 1) : 1;
+		if (!p.d_fell)
+			p.d_scale = max(p.d_scale, 0.66);
+		if (p.d_scale >= 0.5)
+			counted++;
+	}
+	// Group bonus (balance: solo paid the same per head as a full raid):
+	// +5% per extra member who really fought, beyond the first.
+	bonus = 1 + DRAC_GROUP_BONUS * min(max(counted - 1, 0), DRAC_PLAYERS_MAX - 1);
 	dr_heroes = "";
 	for (p = world; (p = find(p, classname, "player")); )
 	{
 		if (!Drac_Member(p))
 			continue;
-		p.d_due = TRUE;
+		p.d_due = (p.d_scale >= 0.5); // the quest counts a fight you were part of
 		left = Drac_LockLeft(p.loginname);
-		part = left ? 0.33 : 1;
-		p.d_chest = left ? 2 : 1;
+		part = (left ? 0.33 : 1) * p.d_scale;
+		p.d_chest = (left || p.d_scale < 0.99) ? 2 : 1;
 		GiveExperience(p, g, DRAC_XP_EACH * part * bonus, DRAC_XP_EACH * part * bonus);
 		GiveGold(p, g, DRAC_GOLD_EACH * part * bonus, DRAC_GOLD_EACH * part * bonus);
-		if (left) // (the lock itself is set when the big chest stands there: Drac_DeadThink)
+		if (p.d_scale < 0.99)
+			EventLog(p, "^3Your share is the smaller for how little of the fight was yours. A small chest this time.\n");
+		else if (left) // (the lock itself is set when the big chest stands there: Drac_DeadThink)
 			EventLog(p, sprintf("^3You have had your share of the Count's treasure. A small chest this time (%d hours left).", ceil(left)));
-		dr_heroes = strcat(dr_heroes, (dr_heroes == "") ? "" : ", ", p.loginname);
+		if (p.d_due)
+			dr_heroes = strcat(dr_heroes, (dr_heroes == "") ? "" : ", ", p.loginname);
 	}
 	Drac_ForgetAttackers(); // so that MonsterReward finds nobody left to pay
 	self = oself;

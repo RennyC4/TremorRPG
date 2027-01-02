@@ -502,6 +502,8 @@ void(entity p) Hotbar_Clear; // sv_hotbar.qc: empty hotbar (character creation o
 void(entity p, float selected_slot) Account_SendCharList; // sv_saveload.qc: character list packet (-1 = default selection)
 void(entity p, float code, string msg) Account_AuthResult; // sv_saveload.qc: on-panel login/select feedback
 float(entity p, string account) Account_AlreadyOnline; // sv_saveload.qc: one login per account, this node
+string() Social_NodeToken; // sv_social.qc: this node's token in cluster events (sv_saveload.qc sends tr_login)
+float(string from, string cmd, string info) Account_ClusterEvent; // sv_saveload.qc: TRUE when the cluster event was a tr_login
 float(string charname) Character_LoadAndSpawn; // sv_saveload.qc: shared load+spawn core (caller verified ownership)
 float(string name) Account_Load; // sv_saveload.qc: load chr/<name>.acc into acc_* globals (1 ok, 0 missing, -1 corrupt)
 float() Account_Save; // sv_saveload.qc: write acc_* globals back to chr/<acc_name>.acc
@@ -557,6 +559,7 @@ void(entity p) WG_TransferFailed;
 void(entity p) WG_Died;
 void(entity targ, entity attacker) WG_Killed;
 void(entity p, float at_once) WG_PlaceAtStart;
+void(entity p) WG_Stuck; // /stuck on the field: cooldown + no godmode in a running battle
 void(string info) WG_NodeNews;
 void() WG_BotThink;
 float(entity a, entity b) WG_Allies;
@@ -571,6 +574,7 @@ float(entity attacker, string itemname) PvP_WeaponMulOf;
 float(entity targ, entity attacker) PvP_BlockValue;
 float(entity attacker, entity targ, float unblocked, float blocked, float mul) PvP_BlockPrevented;
 void(entity b, entity who) WG_BotHurt;
+.float d_healed; // Dracula: healing done in the fight (sv_magic.qc adds, sv_dracula.qc reads for the reward share)
 .float wg_isbot;
 .float wg_team;
 .float wg_carry;

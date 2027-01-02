@@ -255,7 +255,7 @@ void() DoJob_Pick =
 
 		if (random() < xp_chance)
 		{
-			self.skill_mining += 0.2; // balance: top-end grind halved, like fishing
+			self.skill_mining += 0.3; // balance: ~2850 swings to the Titan gate at 0.2 was still the slowest job climb
 			string f = sprintf("%.1f", self.skill_mining);
 			sprint(self, PRINT_HIGH, "Mining increased to ", f, "\n");
 		}

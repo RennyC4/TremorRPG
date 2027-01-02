@@ -180,5 +180,15 @@ for x0, y0, name in ((-2986, -1825, 'Elderfen'), (18780, 17194, 'the north-east'
             if np.hypot(OLD[:, 0] - x, OLD[:, 1] - y).min() > 300 and sold(x, y, 130) < .12 and told(x, y) > 24: best = (x, y); break
         if best: break
     if best: x, y = best; prop('statue_angel', x, y, told(x, y), 270, 90); ent('vamp_shrine', x, y, told(x, y) + 40, 0, vamp_range=170, netname='The Stone Angel'); print('angel for', name, round(x), round(y), round(told(x, y)))
+# ------------------------------------------------------------------------------------------------ settlement guards (2027-01-01 cook: The Watch + The Last Candle had none;
+# mirrored from the hand-appended blocks in dusk.ent so regeneration keeps them. Widow's Rest is a graveyard fight POI: no guards.)
+note('---- settlement guards')
+for _name, _lv, _hp, _amin, _amax, _x, _y, _z, _yaw in [
+        ('Watch Guard', 65, 800, 250, 500, 26900, 8200, 131, 90), ('Watch Guard', 65, 800, 250, 500, 27500, 8200, 131, 90),
+        ('Watch Guard', 65, 800, 250, 500, 26900, 7600, 131, 270), ('Watch Guard', 65, 800, 250, 500, 27500, 7600, 131, 270),
+        ('Candle Guard', 75, 1000, 350, 700, 42100, 5100, 220, 270), ('Candle Guard', 75, 1000, 350, 700, 42900, 5100, 220, 270),
+        ('Candle Guard', 75, 1000, 350, 700, 42100, 6000, 220, 90), ('Candle Guard', 75, 1000, 350, 700, 42950, 5950, 220, 90)]:
+    ent('set_ally', _x, _y, _z, _yaw, model='models/guard.glb', displayname=_name, level=_lv, max_health=_hp,
+        attack_power_min=_amin, attack_power_max=_amax, attack_type=1, speed=25, sight_range=700, ai_move_dist=1)
 json.dump(dict(trees=len(trees)), open(W + '/place.json', 'w')); open(DATA + '/area_ents/elderfen/dusk.ent', 'w', encoding='latin1', newline='\n').write(''.join(OUT))
 print(len([o for o in OUT if o[0] == '{']), 'entities;', walls, 'cliff walls,', pars, 'parapets,', len(trees), 'trees;', count); print('missing:', ' '.join(sorted(MISS)))

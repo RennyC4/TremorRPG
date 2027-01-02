@@ -1,4 +1,4 @@
-12
+24
 Health Potion
 60
 Mana Potion
@@ -23,3 +23,27 @@ Aether Shield
 10500
 Aether Boots
 15500
+Harrow Sword
+13750
+Harrow Dagger
+16250
+Harrow Bow
+10500
+Harrow Whip
+17250
+Harrow Maul
+22000
+Harrow Shield
+13750
+Harrow Armor
+41250
+Harrow Helmet
+31250
+Harrow Shoulders
+31250
+Harrow Greaves
+31250
+Harrow Boots
+20000
+Harrow Gloves
+10000

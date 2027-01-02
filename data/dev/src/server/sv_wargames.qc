@@ -47,6 +47,9 @@
 .float wg_out_until; // outside the field: the forfeit falls at this time, 0 = inside (WG_OutsideFrame)
 .float wg_out_left;  // grace left when they last got back in; dipping out again soon resumes it
 .float wg_out_back;  // when they last got back in
+.float wg_stuck_next; // /stuck on the field: not again before this (WG_Stuck)
+.float wg_paid_kills; // human kills that pay marks (the victim still had kill-pay to give, WG_Killed)
+.float wg_killpay;    // paid human kills this fighter can still give out (WG_KILLPAY_EACH a battle)
 
 float wg_phase, wg_phase_end, wg_started, wg_bots, wg_empty, wg_closing;
 float wg_score[3];
@@ -386,6 +389,8 @@ string(entity p) WG_Refusal =
 		return sprintf("You forfeited your last battle. The Herald will call you again in %g minute%s.", ceil(ban / 60), (ceil(ban / 60) == 1) ? "" : "s");
 	if (p.level < WG_LEVEL)
 		return sprintf("The War Games are for level %g and up.", WG_LEVEL);
+	if (p.health <= 0 || p.deadflag != DEAD_NO)
+		return "Not while you are dead.";
 	if (p.playtest)
 		return "Not here.";
 	if (!Map_IsWorld())
@@ -738,8 +743,28 @@ void(entity p, float m) WG_PartyIn =
 			continue;
 		}
 		why = WG_Refusal(e);
-		if (why != "" || e.wg_go || (e.wg_ready && e.wg_queue == m + 1))
-			continue; // on the way there, or called already
+		if (why != "") // dead, forfeit ban, not in the open land: the reason is theirs to see, not the leader's
+		{
+			EventLog(p, sprintf("^3%s can't come along right now.\n", e.loginname));
+			continue;
+		}
+		// Never steal a member's own queue: already queued (either mode),
+		// called to a ready battle, or on the way there, they stay put.
+		// The leader queues only members who have not chosen for themselves.
+		if (e.wg_queue || e.wg_ready || e.wg_go)
+		{
+			EventLog(p, sprintf("^3%s can't come along: already in a War Games queue.\n", e.loginname));
+			continue;
+		}
+		// Nor drag somebody out of a fight they are in: queueing is the
+		// leader's choice, so a member mid-fight (or sparring, or resting)
+		// is left alone. (Queueing yourself mid-fight stays allowed: the
+		// Enter gate, WG_EnterRefusal, still holds you until it is over.)
+		if (e.incombat || e.incombat_finished > time || e.spar_with != world || e.bonfire)
+		{
+			EventLog(p, sprintf("^3%s can't come along: busy right now.\n", e.loginname));
+			continue;
+		}
 		WG_QueueIn(e, m);
 		came++;
 		EventLog(e, sprintf("^5%s ^7puts the party in the queue for ^5%s^7. /wargames to leave it.\n", p.loginname, WG_Table[m].name));
@@ -819,6 +844,11 @@ void(float what, float num) CSEv_WG_ff =
 			EventLog(self, strcat("^1", why, "\n"));
 			return;
 		}
+		if (self.wg_ready > time && self.wg_queue) // a ready battle is not thrown away by queueing for the other mode
+		{
+			EventLog(self, "^1Your battle is ready. Enter it, or decline it first.\n");
+			return;
+		}
 		WG_QueueIn(self, num);
 		EventLog(self, sprintf("^5You are in the queue for ^7%s^5.%s\n", WG_Table[num].name, self.wg_nobots ? " Real players only: it starts once there are two of you." : ""));
 		WG_PartyIn(self, num);
@@ -858,11 +888,34 @@ void(float what, float num) CSEv_WG_ff =
 		// marks. It must be in the bags (unequip it first); checked here and
 		// consumed only after the new piece lands, so a full-bags refusal or a
 		// hand-sent buy index can never eat the trade piece or dupe the upgrade.
+		// Cook pass B: HasItem alone is not enough, a 0-count stack (corrupt or
+		// leftover) passed it and RemoveFromInventory clamped to removing
+		// nothing, so the upgrade went through with no piece handed in. Count
+		// the stack. And full bags whose only free slot is the trade piece
+		// itself: handing it in first frees exactly the slot the upgrade
+		// needs, so that one order is remove-then-add (the add cannot then
+		// fail: the item is a plain gear piece, no carry cap, and the slot
+		// is proven free; if it somehow did, the piece is put back).
 		if (WG_Shop[num].trade != "")
 		{
-			if (!HasItem(self, WG_Shop[num].trade))
+			if (GetItemCount(self, WG_Shop[num].trade) < 1)
 			{
 				EventLog(self, sprintf("^1Oswin needs your %s in your bags to upgrade it.\n", WG_Shop[num].trade));
+				return;
+			}
+			if (self.inv_count >= MAX_INVENTORY && GetItemCount(self, WG_Shop[num].item) < 1 && GetItemCount(self, WG_Shop[num].trade) == 1)
+			{
+				RemoveFromInventory(self, WG_Shop[num].trade, 1);
+				if (!AddToInventory(self, WG_Shop[num].item, 1))
+				{
+					AddToInventory(self, WG_Shop[num].trade, 1); // never eat the piece
+					return;
+				}
+				self.reaper_marks -= WG_Shop[num].marks;
+				Client_PlaySound(self, "menu/menu_buysell.wav");
+				EventLog(self, sprintf("^2%s ^7for %g Reaper Marks.\n", WG_Shop[num].item, WG_Shop[num].marks));
+				CSEv_Player_SaveChar(self, 1);
+				WG_SendWindow(self);
 				return;
 			}
 		}
@@ -1220,6 +1273,29 @@ void(entity p, float at_once) WG_PlaceAtStart =
 	}
 };
 
+// /stuck on the field (sv_stuck.qc): back to a start point, but in a
+// running battle it is a rescue, not a free reposition: once a minute,
+// and no spawn godmode for choosing to move. Warmup/over: free, nobody
+// can be hurt then anyway.
+void(entity p) WG_Stuck =
+{
+	if (p.health <= 0 || p.deadflag != DEAD_NO || p.wg_carry || !p.wg_in)
+		return;
+	if (wg_phase == WGP_FIGHT)
+	{
+		if (p.wg_stuck_next > time)
+		{
+			EventLog(p, sprintf("^1You can use /stuck again in %g seconds.\n", ceil(p.wg_stuck_next - time)));
+			return;
+		}
+		p.wg_stuck_next = time + 60;
+		WG_PlaceAtStart(p, FALSE);
+		p.godmode_finished = time; // the move was your choice: no 2s of godmode on top of it
+		return;
+	}
+	WG_PlaceAtStart(p, FALSE);
+};
+
 float(float t) WG_TeamCount =
 {
 	entity e;
@@ -1265,6 +1341,9 @@ float(entity p) WG_PartySide =
 void(entity p) WG_Join =
 {
 	p.wg_kills = p.wg_deaths = p.wg_caps = p.wg_returns = p.wg_botkills = p.wg_carry = p.wg_hurt = 0;
+	p.wg_paid_kills = 0;
+	p.wg_killpay = WG_KILLPAY_EACH;
+	p.wg_stuck_next = 0;
 	p.wg_out_until = p.wg_out_left = p.wg_out_back = 0;
 	p.wg_joined = time;
 	p.wg_home_try = 0;
@@ -1288,6 +1367,24 @@ void(entity p) WG_Join =
 void(entity p) WG_Arrive =
 {
 	entity me = self;
+	// Only somebody the queue sent here joins: wg_go is written by
+	// WG_Enter before the transfer and read back from chr/<name>.stk.
+	// Landing on the field any other way (a stale arrival, an admin
+	// move, a spouse teleport gone astray) used to enrol anybody, at
+	// any level, mid-battle. They go home again instead (WG_Frame
+	// sends !wg_in players home). A single test server (no cluster)
+	// keeps the old join-anybody path: that is how the field is tested.
+	if (serverid)
+	{
+		if (p.wg_go != wg_mode + 1 || p.level < WG_LEVEL)
+		{
+			p.wg_go = -1; // home again, wherever home was recorded
+			p.wg_home_try = 0;
+			Stk_Save(p);
+			EventLog(p, "^3The Herald did not call you to this battle. You are sent home.\n");
+			return;
+		}
+	}
 	if (!WG_CountReal() && wg_phase == WGP_WAIT) // the first one brings the rule with him
 	{
 		wg_bots = p.wg_gobots;
@@ -1366,6 +1463,11 @@ void(entity targ, entity attacker) WG_Killed =
 		attacker.wg_kills++;
 		if (targ.wg_isbot)
 			attacker.wg_botkills++;
+		else if (targ.wg_killpay > 0) // a human victim only pays out so many kill marks a battle (alt kill-trading)
+		{
+			targ.wg_killpay--;
+			attacker.wg_paid_kills++;
+		}
 		WG_Tell(strcat(WG_Name(attacker), " defeats ", WG_Name(targ), "."));
 		Client_PlaySound(attacker, "wargames/kill.wav");
 		Quest_Event(attacker, "wargames", "kill", 1);
@@ -1398,7 +1500,8 @@ void(entity p) WG_Died = // every death (PlayerDeath)
 
 void(entity p, float place, float won) WG_Pay =
 {
-	float part, marks;
+	entity e;
+	float part, marks, bots_here, real_here, winpay, humankills;
 
 	Quest_Event(p, "wargames", "battle", 1);
 	p.wg_games++;
@@ -1414,14 +1517,36 @@ void(entity p, float place, float won) WG_Pay =
 	}
 	part = bound(0.25, (time - p.wg_joined) / max(60, time - wg_started), 1);
 	marks = WG_PAY_FIGHT;
-	// Human matches pay more (balance: Ascendant chase 16-32h -> 8-15h winning);
+	// Human matches pay more (balance: Ascendant chase ~16h at a 50% win rate -> ~12h, ~8h winning);
 	// bot matches keep the old rate, out-buffed rather than nerfed.
-	float winpay = wg_bots ? WG_PAY_WIN : WG_PAY_WIN_HUMAN;
+	// Judged by who is actually on the field at the end, not by the
+	// bots-allowed flag the first arrival brought: a full field of real
+	// players who merely allowed bots earns the human rate, and the
+	// human rate needs WG_PAY_HUMAN_MIN real fighters, so two accounts
+	// trading wins pay the bot rate instead.
+	bots_here = 0;
+	real_here = 0;
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (!e.wg_in)
+			continue;
+		if (e.wg_isbot)
+			bots_here++;
+		else
+			real_here++;
+	}
+	winpay = WG_PAY_WIN;
+	if (!bots_here)
+		if (real_here >= WG_PAY_HUMAN_MIN)
+			winpay = WG_PAY_WIN_HUMAN;
 	if (won)
 		marks += winpay;
 	else if (wg_mode == WG_DM && place <= 3)
 		marks += winpay / 2;
-	marks = marks * part + (p.wg_kills - p.wg_botkills) * WG_PAY_KILL + p.wg_botkills * WG_PAY_BOTKILL + p.wg_caps * WG_PAY_CAPTURE + p.wg_returns * WG_PAY_RETURN;
+	humankills = min(p.wg_kills - p.wg_botkills, p.wg_paid_kills);
+	if (humankills < 0)
+		humankills = 0;
+	marks = marks * part + humankills * WG_PAY_KILL + p.wg_botkills * WG_PAY_BOTKILL + p.wg_caps * WG_PAY_CAPTURE + p.wg_returns * WG_PAY_RETURN;
 	marks = ceil(marks);
 	p.reaper_marks += marks;
 	EventLog(p, sprintf("^5You earn ^7%g Reaper Marks^5. You have %g.\n", marks, p.reaper_marks));
@@ -1475,6 +1600,9 @@ void() WG_Begins =
 		if (!e.wg_in)
 			continue;
 		e.wg_kills = e.wg_deaths = e.wg_caps = e.wg_returns = e.wg_botkills = e.wg_hurt = 0;
+		e.wg_paid_kills = 0;
+		e.wg_killpay = WG_KILLPAY_EACH;
+		e.wg_stuck_next = 0;
 		e.wg_out_until = e.wg_out_left = e.wg_out_back = 0;
 		e.wg_joined = time;
 		e.health = e.max_health;

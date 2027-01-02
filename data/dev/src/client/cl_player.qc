@@ -347,11 +347,11 @@ void() Skeleton_ObjectDraw =
 				// Swords
 				if (self.main_hand == "Broken Sword")
 					setmodel(self.weapon_vfx, "models/sword0.glb");
-				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Titan Sword" || self.main_hand == "Aether Sword" || self.main_hand == "Nightsteel Sword" || self.main_hand == "Bloodforged Sword" || self.main_hand == "Minute Hand" || self.main_hand == "Cinderfang Sword" || self.main_hand == "Ascendant Sword")
+				if (self.main_hand == "Short Sword" || self.main_hand == "Iron Sword" || self.main_hand == "Steel Sword" || self.main_hand == "Mithril Sword" || self.main_hand == "Sunstone Sword" || self.main_hand == "Drowned Sword" || self.main_hand == "Sunless Sword" || self.main_hand == "Titan Sword" || self.main_hand == "Aether Sword" || self.main_hand == "Harrow Sword" || self.main_hand == "Nightsteel Sword" || self.main_hand == "Bloodforged Sword" || self.main_hand == "Minute Hand" || self.main_hand == "Cinderfang Sword" || self.main_hand == "Ascendant Sword")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "sword", "models/sword1.glb"));
 
 				// Daggers
-				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Titan Dagger" || self.main_hand == "Aether Dagger" || self.main_hand == "Nightsteel Dagger" || self.main_hand == "Bloodforged Dagger" || self.main_hand == "Mircalla Dagger" || self.main_hand == "Ascendant Dagger")
+				if (self.main_hand == "Rusty Dagger" || self.main_hand == "Iron Dagger" || self.main_hand == "Steel Dagger" || self.main_hand == "Mithril Dagger" || self.main_hand == "Sunstone Dagger" || self.main_hand == "Drowned Dagger" || self.main_hand == "Sunless Dagger" || self.main_hand == "Titan Dagger" || self.main_hand == "Aether Dagger" || self.main_hand == "Harrow Dagger" || self.main_hand == "Nightsteel Dagger" || self.main_hand == "Bloodforged Dagger" || self.main_hand == "Mircalla Dagger" || self.main_hand == "Ascendant Dagger")
 					setmodel(self.weapon_vfx, Gear_HandModel(self.main_hand, "dagger", "models/dagger0.glb"));
 
 				// Whips: coiled in the hand, only the handle while it swings (cl_whip.qc draws the lash)
@@ -494,11 +494,11 @@ void() Skeleton_ObjectDraw =
 				// Shields
 				if (self.off_hand == "Broken Buckler")
 					setmodel(self.offhand_vfx, "models/shield0.glb");
-				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Titan Shield" || self.off_hand == "Aether Shield" || self.off_hand == "Nightsteel Shield" || self.off_hand == "Bloodforged Shield" || self.off_hand == "Stakewall Shield" || self.off_hand == "Ascendant Shield")
+				if (self.off_hand == "Flimsy Buckler" || self.off_hand == "Iron Shield" || self.off_hand == "Steel Shield" || self.off_hand == "Mithril Shield" || self.off_hand == "Sunstone Shield" || self.off_hand == "Drowned Shield" || self.off_hand == "Sunless Shield" || self.off_hand == "Titan Shield" || self.off_hand == "Aether Shield" || self.off_hand == "Harrow Shield" || self.off_hand == "Nightsteel Shield" || self.off_hand == "Bloodforged Shield" || self.off_hand == "Stakewall Shield" || self.off_hand == "Ascendant Shield")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "shield", "models/shield1.glb"));
 
 				// Bows
-				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Titan Bow" || self.off_hand == "Aether Bow" || self.off_hand == "Nightsteel Bow" || self.off_hand == "Bloodforged Bow" || self.off_hand == "Starfall Bow" || self.off_hand == "Ascendant Bow")
+				if (self.off_hand == "Short Bow" || self.off_hand == "Long Bow" || self.off_hand == "Mithril Bow" || self.off_hand == "Sunstone Bow" || self.off_hand == "Titan Bow" || self.off_hand == "Aether Bow" || self.off_hand == "Harrow Bow" || self.off_hand == "Nightsteel Bow" || self.off_hand == "Bloodforged Bow" || self.off_hand == "Starfall Bow" || self.off_hand == "Ascendant Bow")
 					setmodel(self.offhand_vfx, Gear_HandModel(self.off_hand, "bow", "models/bow0.glb"));
 				self.offhand_vfx.colormod = Gear_Tint(self.off_hand);
 			}

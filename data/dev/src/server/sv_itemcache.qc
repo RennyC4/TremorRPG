@@ -199,11 +199,32 @@ float vendorcache_count;
 string vendorcache_loaded[VENDORCACHE_NPCS_MAX];
 float vendorcache_loaded_count;
 
-// One warning per vendor-load failure at most every VENDORCACHE_WARN_DELAY
-// seconds: a broken stock file is re-tried on every lookup until it parses,
-// so an unthrottled warning would flood the log.
-#define VENDORCACHE_WARN_DELAY 10
-float vendorcache_warn_finished;
+// A stock-file line that is a plain number (digits, one dot, optional minus):
+// stof() alone reads a missing/garbled price as 0, a free item.
+float(string line) VendorCache_IsNumber =
+{
+	float i;
+	float dots = 0;
+	float digits = 0;
+	string c;
+
+	line = strtrim(line);
+	if (line == "")
+		return FALSE;
+	for (i = 0; i < strlen(line); i++)
+	{
+		c = substring(line, i, 1);
+		if (strstrofs("0123456789", c, 0) >= 0)
+			digits++;
+		else if (c == ".")
+			dots++;
+		else if (!(c == "-" && i == 0)) // a leading minus is allowed (rejected as a price later)
+			return FALSE;
+	}
+	if (dots > 1)
+		return FALSE;
+	return (digits > 0);
+};
 
 void(string npcname) VendorCache_Load =
 {
@@ -229,103 +250,98 @@ void(string npcname) VendorCache_Load =
 		return;
 	}
 
-	// Parse first, mark loaded only once the whole file read cleanly. A
-	// truncated file used to create phantom "" stock lines priced 0 (fgets
-	// past EOF yields ""), and an over-full file silently lost its tail lines
-	// while still counting as loaded. On failure the lines read so far are
-	// rolled back and the vendor stays unloaded, so a fixed file is picked
-	// up by the next lookup instead of staying broken until restart.
-	float start = vendorcache_count;
-	float failed = FALSE;
-	string reason = "";
+	// Robust parse (cook pass B, 2027-01-01): blank lines anywhere are skipped
+	// (a trailing blank line must never empty a shop), name/price pairs are read
+	// to EOF so an undercounted header (Sarzac's 15-for-16, which hid Spell -
+	// Transport) loads its tail instead of dropping it, and a bad line stops the
+	// parse but KEEPS every line already read. The old all-or-nothing rollback
+	// meant one malformed line emptied the whole shop until the file was fixed.
+	// Every problem is one loud warning naming the file and how much stock was
+	// kept; the vendor is marked loaded either way, so a fixed file takes effect
+	// on restart like every other once-loaded data file (see the header).
+	float loaded_here = 0;
+	float n = -1; // header count, -1 = no usable header
+	string warn = "";
+	string pending = ""; // first name, when the header line was really a name
+	string raw;
+	string name;
+	string line;
+	float price;
 
-	string first = fgets(f); // item count, then name / price line pairs
-	if (first == "")
+	raw = fgets(f); // item count, then name / price line pairs
+	while (raw != "" && strtrim(raw) == "")
+		raw = fgets(f); // skip blank lines; fgets past EOF yields ""
+	if (raw == "")
+		warn = "empty (no item count line)";
+	else if (VendorCache_IsNumber(raw))
 	{
-		failed = TRUE;
-		reason = "empty or truncated (no item count line)";
-	}
-
-	float n = 0;
-	if (!failed)
-	{
-		n = stof(first);
+		n = stof(raw);
 		if (n < 0)
-		{
-			failed = TRUE;
-			reason = "negative item count";
-		}
-		if (n > MAX_VENDOR_STOCK)
-		{
-			failed = TRUE;
-			reason = sprintf("item count %g exceeds MAX_VENDOR_STOCK %g (sv_defs.qc / cl_defs.qc)", n, MAX_VENDOR_STOCK);
-		}
+			warn = "negative item count";
+		else if (n > MAX_VENDOR_STOCK)
+			warn = sprintf("item count %g exceeds MAX_VENDOR_STOCK %g (sv_defs.qc / cl_defs.qc)", n, MAX_VENDOR_STOCK);
+	}
+	else
+	{
+		warn = "no item count header (first line read as a stock name)";
+		pending = strtrim(raw);
 	}
 
-	for (i = 0; i < n; i++)
+	while (TRUE)
 	{
-		if (vendorcache_count >= VENDORCACHE_MAX)
+		if (pending != "")
 		{
-			failed = TRUE;
-			reason = "more stock lines than VENDORCACHE_MAX";
+			name = pending;
+			pending = "";
+		}
+		else
+		{
+			raw = fgets(f);
+			while (raw != "" && strtrim(raw) == "")
+				raw = fgets(f);
+			if (raw == "")
+				break; // clean EOF (trailing blank lines land here too)
+			name = strtrim(raw);
+		}
+		raw = fgets(f);
+		while (raw != "" && strtrim(raw) == "")
+			raw = fgets(f);
+		if (raw == "")
+		{
+			if (warn == "")
+				warn = sprintf("truncated (no price line for %s)", name);
 			break;
 		}
-
-		string name = strtrim(fgets(f));
-		string line = fgets(f);
-		if (name == "" || line == "")
+		line = strtrim(raw);
+		price = stof(line);
+		// Reject a non-numeric, NaN/inf or negative stock price (negative is the
+		// "not sold here" sentinel and would poison sell-cap math; non-numeric
+		// stof()s to 0, a free item). The pair is dropped, the rest is kept.
+		if (!VendorCache_IsNumber(line) || !(price >= 0) || price > 1000000000)
 		{
-			failed = TRUE;
-			reason = "truncated (fewer name/price lines than the item count)";
+			if (warn == "")
+				warn = sprintf("invalid stock price '%s' for %s", line, name);
 			break;
 		}
-		float price = stof(line);
-		// Reject NaN/inf/negative stock prices (negative is the
-		// "not sold here" sentinel and would poison sell-cap math)
-		if (!(price >= 0) || price > 1000000000)
+		if (loaded_here >= MAX_VENDOR_STOCK || vendorcache_count >= VENDORCACHE_MAX)
 		{
-			failed = TRUE;
-			reason = "invalid (negative/NaN/inf) stock price";
+			if (warn == "")
+				warn = sprintf("more stock lines than the cap (MAX_VENDOR_STOCK %g / VENDORCACHE_MAX %g), tail dropped from %s", MAX_VENDOR_STOCK, VENDORCACHE_MAX, name);
 			break;
 		}
 		vendorcache_npc[vendorcache_count] = npcname;
 		vendorcache_item[vendorcache_count] = name;
 		vendorcache_price[vendorcache_count] = price;
 		vendorcache_count++;
-	}
-	// Trailing non-empty lines mean the count header undercounts the file
-	// (Sarzac listed 15 with 16 entries: Spell - Transport silently never
-	// loaded). Fail loudly instead of dropping the tail.
-	if (!failed)
-	{
-		string extra = strtrim(fgets(f));
-		while (extra == "")
-		{
-			extra = fgets(f);
-			if (extra == "")
-				break; // clean EOF (fgets past EOF yields "")
-			extra = strtrim(extra);
-		}
-		if (extra != "")
-		{
-			failed = TRUE;
-			reason = sprintf("item count %g undercounts the file (extra stock lines follow, first: %s) - bump the count header", n, extra);
-		}
+		loaded_here++;
 	}
 	fclose(f);
 
-	if (failed)
-	{
-		vendorcache_count = start; // roll back the partial lines
-		if (time >= vendorcache_warn_finished)
-		{
-			dprint(sprintf("^1VendorCache: not loading %s, stock file npc/%s_i.txt %s\n", npcname, npcname, reason));
-			vendorcache_warn_finished = time + VENDORCACHE_WARN_DELAY;
-		}
-		return; // not marked loaded: a fixed file is picked up on retry
-	}
+	if (warn == "" && n >= 0 && loaded_here != n)
+		warn = sprintf("item count %g does not match the %g stock lines in the file - fix the count header", n, loaded_here);
+	if (warn != "")
+		dprint(sprintf("^1VendorCache: %s stock file npc/%s_i.txt %s; keeping the %g stock line(s) that parsed\n", npcname, npcname, warn, loaded_here));
 
-	// Mark it loaded only now that the file parsed cleanly.
 	vendorcache_loaded[vendorcache_loaded_count] = npcname;
 	vendorcache_loaded_count++;
 };

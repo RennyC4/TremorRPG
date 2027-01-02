@@ -45,6 +45,20 @@ DEFAULT_EXCLUDES = [
     "data/chr/*",            # character saves
     "data/data/chr/*",       # character saves, guilds, banks, friends, admin list (the game's chr folder)
     "data/data/sparms",      # FTE save-parms scratch file
+    # Personal/operator files the game writes into its fopen sandbox
+    # (data/data/): a release built from a played-in folder must never
+    # ship them. lastlogin holds the account login TOKEN (cl_login.qc),
+    # chatlog holds whispers/history (cl_chat.qc), admins/banned are
+    # the operator lists (sv_admin.qc), editor_backups are local
+    # terrain snapshots (csaddon). Bare names too, in case a build
+    # folder keeps them at the root.
+    "data/data/lastlogin*", "lastlogin*", "data/lastlogin*",
+    "data/data/chatlog", "chatlog", "data/chatlog",
+    "data/data/admins.txt", "admins.txt", "data/admins.txt",
+    "data/data/banned.txt", "banned.txt", "data/banned.txt",
+    "data/data/banned.tmp", "banned.tmp",
+    "data/data/editor_backups/*", "editor_backups/*", "data/editor_backups/*",
+    "__pycache__/*", "*/__pycache__/*", "*.pyc",
     "data/csprogsvers/*",    # FTE's csprogs download cache (generated)
     "*.lno",                 # compiler line-number files
     "*.pfx", "qkey", "*/qkey", "installed.lst", "conhistory.txt", "*.exe.db",
@@ -187,12 +201,27 @@ def main():
     # (A stale/incomplete game folder here is how players end up with no windmills/towns.)
     REQUIRED = [
         "tremorrpg.exe", "data/csprogs.dat", "data/menu.dat", "data/qwprogs.dat",
-        "data/world.pk3", "data/world2.pk3", "data/wargames.pk3",
+        "data/world.pk3", "data/world2.pk3", "data/world3.pk3", "data/wargames.pk3",
         "data/bsps/windmill.bsp", "data/bsps/aetherion.bsp",
         "data/bsps/dunewatch.bsp", "data/bsps/frosthaven.bsp", "data/bsps/town1.bsp",
         "data/area_ents/elderfen/structs.ent", "data/area_ents/elderfen/trees.ent",
         "data/area_ents/elderfen/monsters.ent", "data/area_ents/elderfen/decor.ent",
+        "data/area_ents/elderfen/dusk.ent", "data/area_ents/elderfen/herbs.ent",
+        "data/area_ents/elderfen/stable.ent", "data/area_ents/elderfen/wargames.ent",
+        "data/area_ents/elderfen/mining.ent", "data/area_ents/elderfen/fish.ent",
+        "data/area_ents/elderfen/bonfires.ent",
+        "data/CREDITS.md",  # licensing manifest ships with the game
     ]
+    # Defence in depth: even if an exclude pattern above is edited
+    # away, never publish a manifest containing personal/operator
+    # files (login token, chat log, admin/ban lists, saves).
+    PERSONAL = ("lastlogin", "chatlog", "admins.txt", "banned.txt",
+                "editor_backups/", "/chr/", "user.cfg")
+    leaked = [rel for rel, _ in found
+              if any(tok in rel for tok in PERSONAL)]
+    if leaked:
+        sys.exit("Refusing to publish: personal/operator files would ship:\n  %s"
+                 % "\n  ".join(leaked))
     have = {rel for rel, _ in found}
     missing = [r for r in REQUIRED if r not in have]
     if missing:

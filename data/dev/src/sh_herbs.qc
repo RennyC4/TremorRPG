@@ -13,7 +13,7 @@
 #define HERB_CARRY 3
 #define HERB_WAIT 45            // seconds between two herbal potions
 #define HERB_BREW_TIME 1.5      // seconds between two brews
-#define HERB_GAIN 0.3           // skill for a herb picked or a potion brewed
+#define HERB_GAIN 0.4           // skill for a herb picked or a potion brewed (balance: 170 was ~570 actions)
 #define HERB_IMMUNE_TIME 30     // Mirewort Cure: no new poison
 #define HERB_TABLE_RANGE 140
 
@@ -51,19 +51,23 @@ typedef struct
 	string does;
 } herb_potion_t;
 
+// Hazel's quest potions (Mirewort Cure, Stoneskin Brew, Gravebloom
+// Elixir) brew at the skill their main herb picks at (Herb_Skill), so
+// her quests are completable when their gather objective is; the quest
+// text states that one number for both halves.
 herb_potion_t Herb_Table[HERB_POTIONS + 1] =
 {
 	{"", 0, 0, 0, 0, 0, 0, 0, ""},
 	{"Meadow Draught", 0, 35, 1, 3, 0, 0, 24, "Heals 12% of your health"},
 	{"Runner's Tea", 15, 45, 1, 2, 2, 1, 180, "Stamina returns 50% faster"},
-	{"Mirewort Cure", 20, 55, 2, 2, 1, 1, 0, "Cures poison and burning"},
+	{"Mirewort Cure", 15, 55, 2, 2, 1, 1, 0, "Cures poison and burning"},
 	{"Clearmind Tea", 35, 70, 3, 2, 2, 1, 30, "Restores 30% of your mana"},
-	{"Stoneskin Brew", 45, 80, 3, 3, 0, 0, 180, "You take 6% less damage"},
+	{"Stoneskin Brew", 35, 80, 3, 3, 0, 0, 180, "You take 6% less damage"},
 	{"Gatherer's Brew", 60, 95, 4, 2, 3, 1, 300, "Mine, chop, fish and pick faster"},
 	{"Emberward Potion", 70, 105, 4, 3, 0, 0, 180, "Fire hurts you 25% less"},
 	{"Swiftfoot Tonic", 90, 125, 5, 2, 4, 1, 120, "8% faster out of combat"},
 	{"Frostleaf Restorative", 100, 135, 5, 3, 0, 0, 30, "Heals 25% of your health"},
-	{"Gravebloom Elixir", 130, 170, 6, 3, 5, 1, 30, "25% of your health and mana"}
+	{"Gravebloom Elixir", 120, 170, 6, 3, 5, 1, 30, "25% of your health and mana"}
 };
 
 string(float herb) Herb_Name =

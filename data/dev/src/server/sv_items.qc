@@ -525,6 +525,15 @@ void(string itemname) Drink_Have =
 	entity e;
 	if (!s || !HasItem(self, itemname))
 		return;
+	// No drinking on the War Games field (cook pass B, flagged 2027-01-01):
+	// Berserk is an open-world/PvP buff, not a battle consumable. The drink
+	// is not consumed. A Berserk already running when the battle starts is
+	// left alone (flagged design call in the pass report).
+	if (self.wg_in)
+	{
+		EventLog(self, "^1No drinking on the War Games field.\n");
+		return;
+	}
 	self.drink_level = max(0, self.drink_level - (time - self.drink_time) / 60) + s;
 	self.drink_time = time;
 	self.stamina = min(100, self.stamina + 20 + 10 * s);

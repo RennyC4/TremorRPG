@@ -2860,7 +2860,10 @@ float() Social_InspectGearScore =
 	float armor = si_armor + si_helmet + si_greaves + si_cape + si_boots + si_shoulders + si_gloves + si_ring1 + si_ring2 + si_necklace
 		+ Jewel_TotalScore(si_ring1name, si_ring2name, si_necklacename);
 
-	return GearScore_Calc(armor, si_block, si_mainhand, si_offhand, si_attype, si_atmin, si_atmax, si_atspeed, si_projmin, si_projmax);
+	// Same PvP term as the character screen (GearScore_PvpScore, cl_hud.qc):
+	// inspect used to skip it, undercounting Resolve/Ascendant gear on others.
+	return GearScore_PvpScore(si_helmetname, si_shouldersname, si_armorname, si_glovesname, si_greavesname, si_bootsname, si_mainhand, si_offhand, si_block, si_atmin, si_atmax, si_atspeed, si_projmin, si_projmax)
+		+ GearScore_Calc(armor, si_block, si_mainhand, si_offhand, si_attype, si_atmin, si_atmax, si_atspeed, si_projmin, si_projmax);
 };
 
 void() Social_DrawInspect =
@@ -2936,7 +2939,7 @@ void() Social_DrawInspect =
 	Social_Text(p, pvptext); p_y += UI(11);
 	// Renown, same wording as the character screen (cl_hud.qc); Reaper Marks in red, like the character screen
 	if (si_renown > 0)
-		Social_Text(p, sprintf("^5Renown: ^7%g ^8(%.1f per skill point)", si_renown, 1 + 0.1 * si_renown));
+		Social_Text(p, sprintf("^5Renown: ^7%g ^8(%.1f per skill point)", si_renown, 1 + 0.2 * si_renown));
 	else
 		Social_Text(p, "^5Renown: ^70");
 	p_y += UI(11);

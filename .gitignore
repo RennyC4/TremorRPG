@@ -23,3 +23,9 @@ qkey
 *.ent.bak
 *.lno
 /data/data/chatlog
+/data/data/admins.txt
+/data/data/banned.txt
+/data/data/banned.tmp
+admins.txt
+banned.txt
+*.pyc

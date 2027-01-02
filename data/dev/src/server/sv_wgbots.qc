@@ -186,7 +186,7 @@ float(float a, float b) WG_NavNext =
 
 string WG_BotNames[24] = {"Old Garrick", "Mad Tilda", "Black Osric", "Sly Merin", "Big Halla", "Grim Aldo", "Red Sunniva", "Lame Corvin", "Tall Berit", "Young Aske",
 	"Quick Ylva", "Iron Dag", "Pale Rurik", "Loud Petra", "Sour Knut", "Lucky Wenna", "Bald Hroth", "Cold Isaura", "Broad Tormod", "Fair Elke", "Dark Yorick", "Bold Signe", "Wry Anselm", "Stout Grete"};
-string WG_BotTiers[9] = {"Bloodforged ", "Nightsteel ", "Aether ", "Titan ", "Sunstone ", "Mithril ", "Steel ", "Iron ", "Padded "};
+string WG_BotTiers[10] = {"Bloodforged ", "Nightsteel ", "Harrow ", "Aether ", "Titan ", "Sunstone ", "Mithril ", "Steel ", "Iron ", "Padded "};
 
 float(string item) WG_ItemArmor =
 {
@@ -198,7 +198,7 @@ string(float lv, string piece) WG_BestPiece =
 {
 	float i, c;
 	string item;
-	for (i = 0; i < 9; i++)
+	for (i = 0; i < 10; i++)
 	{
 		item = strcat(WG_BotTiers[i], piece);
 		c = ItemCache_Index(item);

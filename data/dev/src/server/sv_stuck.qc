@@ -51,6 +51,7 @@
 #define STK_RESCUE_DOWN 768 // ... or this far below
 
 .float stk_loaded; // chr/<name>.stk was read for this login on this node
+.float stk_load_failed; // a .stk copy existed but neither verified: Stk_Save refuses (cook pass B, quest pattern)
 .float stk_day; // UTC day number of the last use, 0 = never
 .float stk_sec; // seconds since midnight UTC of the last use
 .string stk_bmap; // mapname of the last bonfire rested at, "" = none
@@ -151,6 +152,7 @@ float(entity p) Stk_SinceUse =
 
 void(entity p) Stk_ClearFields =
 {
+	p.stk_load_failed = FALSE; // Stk_Load re-decides this from the files on disk
 	p.stk_day = 0;
 	p.stk_sec = 0;
 	p.stk_bmap = "";
@@ -187,6 +189,16 @@ float(entity p) Stk_Save =
 		return FALSE;
 	if (!CharName_IsSafe(p.loginname))
 		return FALSE;
+	// A load that failed verification on every copy on disk must not be
+	// followed by a save (cook pass B, mirroring Quest_SavePlayer): the
+	// in-memory state started empty, and writing it would overwrite the
+	// corrupt-but-recoverable bonfire/Transport/War Games record for good.
+	// The session keeps working in memory; only persistence is refused.
+	if (p.stk_load_failed)
+	{
+		print("^1Stuck: not saving chr/", p.loginname, ".stk, the file failed verification\n");
+		return FALSE;
+	}
 
 	filename = strcat("chr/", p.loginname, ".stk");
 
@@ -404,14 +416,20 @@ void(entity p) Stk_Load =
 		if (Stk_ParseFile(p, filename))
 			return;
 		print("^3Stuck: ", filename, " failed its checksum, trying the backup\n");
+		p.stk_load_failed = TRUE; // unless the backup verifies below
 	}
 
 	f = fopen(strcat(filename, ".bak"), FILE_READ);
 	if (f >= 0)
 	{
 		fclose(f);
-		if (!Stk_ParseFile(p, strcat(filename, ".bak")))
-			print("^1Stuck: ", filename, " and its backup failed their checksums, starting empty\n");
+		if (Stk_ParseFile(p, strcat(filename, ".bak")))
+		{
+			p.stk_load_failed = FALSE; // the backup carried it
+			return;
+		}
+		print("^1Stuck: ", filename, " and its backup failed their checksums, starting empty (saves refused, file kept)\n");
+		p.stk_load_failed = TRUE;
 	}
 };
 
@@ -709,6 +727,19 @@ void(entity p) Stk_RecordBonfire =
 	Stk_Save(p);
 };
 
+// A Transport that was paid for (mana + cooldown, sv_transport.qc
+// Transport_Finish) but never placed the player: give both back and say
+// so, instead of the old silent loss. The marker is already cleared by
+// the caller, so this can only run once per cast.
+void(entity p, string why) Transport_Refund =
+{
+	p.tpt_day = 0;
+	p.tpt_sec = 0;
+	p.mana = min(p.max_mana, p.mana + TRANSPORT_MANA);
+	Stk_Save(p);
+	EventLog(p, strcat("^1", why, " Your mana is back and Transport is ready again.\n"));
+};
+
 // Just arrived on a map after /stuck sent the player to a bonfire on it (the map transfer put them at the
 // map's spawn point): move them to the bonfire. Only honoured shortly after the /stuck, so a request that
 // never completed can't hijack a later map change. The pending marker is cleared first, whatever happens.
@@ -747,16 +778,27 @@ void(entity p) Stk_Arrive =
 	if (!was_respawn)
 	{
 		if (elapsed > STK_ARRIVE_WINDOW)
+		{
+			if (fire) // paid for, arrived too late to honour: refund, never silent
+				Transport_Refund(p, "The way to that bonfire faded before you arrived.");
 			return;
+		}
 	}
 	if (Stk_NormMap(want) != Stk_NormMap(mapname))
+	{
+		if (fire)
+			Transport_Refund(p, "The way to that bonfire did not open.");
 		return;
+	}
 	if (fire) // the Transport spell
 	{
 		if (p.health <= 0 || p.deadflag != DEAD_NO)
+		{
+			Transport_Refund(p, "You arrived in no state to step out by that fire.");
 			return;
+		}
 		if (!Transport_Place(p, fire - 1))
-			EventLog(p, "^1There is no room at that bonfire right now, you stay where you arrived.\n");
+			Transport_Refund(p, "There is no room at that bonfire right now, you stay where you arrived.");
 		return;
 	}
 	if (Stk_NormMap(p.stk_bmap) != Stk_NormMap(mapname))
@@ -962,8 +1004,7 @@ void(entity p) Stuck_Command =
 
 	if (WG_Active())
 	{
-		if (p.health > 0 && !p.wg_carry)
-			WG_PlaceAtStart(p, FALSE);
+		WG_Stuck(p); // sv_wargames.qc: in a running battle, once a minute and no godmode
 		return;
 	}
 	if (p.health <= 0 || p.deadflag != DEAD_NO)

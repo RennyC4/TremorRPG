@@ -120,7 +120,7 @@ string help_hero[] = {
 	"Weapons and armor come in tiers: Iron, Steel, Mithril, Sunstone, Titan, Aether. Better pieces need a higher level. Armor, helmet, shoulders, gloves, greaves and boots all add up. Rings and necklaces give special bonuses, and wearing two of the same ring counts once.",
 	"",
 	"# Renown",
-	"At level 100 you can start over at level 1 in return for skill points that are worth more, forever."
+	"At level 100 you can start over at level 1 in return for skill points that are worth more, forever, and experience that comes faster every time."
 };
 
 string help_magic[] = {

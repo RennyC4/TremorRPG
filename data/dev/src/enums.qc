@@ -670,7 +670,7 @@ string(string tname) GBank_CleanTabName =
 #define FOOD_SKYHALL 6 // Aetherion (2026-12-27)
 #define COOKING_RECIPES 6
 #define COOKING_INGREDIENT "Small Fish"
-#define COOKING_SKILL_GAIN 0.2 // per cook, until the recipe's skill cap
+#define COOKING_SKILL_GAIN 0.4 // per ingredient fish in the dish, until the recipe's skill cap (balance: top-end pace; a 3-bass banquet teaches 3x a grilled fish)
 #define COOKING_COOLDOWN 1 // seconds between two successful cooks
 
 #define FOOD_DURATION 300 // base seconds a food buff lasts; top dishes last longer (Food_Duration)
@@ -882,7 +882,7 @@ float(float recipe) Cooking_SkillCap = // the recipe stops raising Cooking at th
 	if (recipe == FOOD_GRILLED_TROUT)
 		return 40;
 	if (recipe == FOOD_PIKE_STEW)
-		return 70;
+		return 85; // overlaps the Bass Feast gate at 80: at 70 Cooking was a dead end (no recipe taught past it, Bass needs 80)
 	if (recipe == FOOD_BASS_FEAST)
 		return 110;
 	if (recipe == FOOD_SKYHALL)
@@ -989,37 +989,37 @@ float(string itemname) Item_EquipSlot =
 	// IMPORTANT: capital letters count
 	if (itemname == "Hatchet" || itemname == "Mining Pick" || itemname == "Fishing Rod")
 		return EQUIP_MAINHAND;
-	if (itemname == "Broken Sword" || itemname == "Cinderfang Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Drowned Sword" || itemname == "Sunless Sword" || itemname == "Titan Sword" || itemname == "Aether Sword" || itemname == "Nightsteel Sword" || itemname == "Bloodforged Sword" || itemname == "Minute Hand" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Drowned Dagger" || itemname == "Sunless Dagger" || itemname == "Titan Dagger" || itemname == "Aether Dagger" || itemname == "Nightsteel Dagger" || itemname == "Bloodforged Dagger" || itemname == "Mircalla Dagger" || itemname == "Ascendant Sword" || itemname == "Ascendant Dagger")
+	if (itemname == "Broken Sword" || itemname == "Cinderfang Sword" || itemname == "Short Sword" || itemname == "Rusty Dagger" || itemname == "Wood Club" || itemname == "Iron Sword" || itemname == "Steel Sword" || itemname == "Mithril Sword" || itemname == "Sunstone Sword" || itemname == "Drowned Sword" || itemname == "Sunless Sword" || itemname == "Titan Sword" || itemname == "Aether Sword" || itemname == "Harrow Sword" || itemname == "Nightsteel Sword" || itemname == "Bloodforged Sword" || itemname == "Minute Hand" || itemname == "Iron Dagger" || itemname == "Steel Dagger" || itemname == "Mithril Dagger" || itemname == "Sunstone Dagger" || itemname == "Drowned Dagger" || itemname == "Sunless Dagger" || itemname == "Titan Dagger" || itemname == "Aether Dagger" || itemname == "Harrow Dagger" || itemname == "Nightsteel Dagger" || itemname == "Bloodforged Dagger" || itemname == "Mircalla Dagger" || itemname == "Ascendant Sword" || itemname == "Ascendant Dagger")
 		return EQUIP_MAINHAND;
-	if (itemname == "Nightsteel Maul" || itemname == "Bloodforged Maul" || itemname == "Gatekeeper Maul" || itemname == "Firebeard Maul" || itemname == "Oak Maul" || itemname == "Cracked Maul" || itemname == "Hillbreaker Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul" || itemname == "Titan Maul" || itemname == "Ascendant Maul")
+	if (itemname == "Harrow Maul" || itemname == "Nightsteel Maul" || itemname == "Bloodforged Maul" || itemname == "Gatekeeper Maul" || itemname == "Firebeard Maul" || itemname == "Oak Maul" || itemname == "Cracked Maul" || itemname == "Hillbreaker Maul" || itemname == "Iron Maul" || itemname == "Steel Maul" || itemname == "Mithril Maul" || itemname == "Sunstone Maul" || itemname == "Drowned Maul" || itemname == "Sunless Maul" || itemname == "Titan Maul" || itemname == "Ascendant Maul")
 		return EQUIP_MAINHAND; // two-handed: Player_EquipItem empties the off hand (sv_items.qc)
-	if (itemname == "Nightsteel Whip" || itemname == "Bloodforged Whip" || itemname == "Emberlash Whip" || itemname == "Bloodline Whip" || itemname == "Leather Whip" || itemname == "Frayed Whip" || itemname == "Iron Whip" || itemname == "Steel Whip" || itemname == "Mithril Whip" || itemname == "Sunstone Whip" || itemname == "Drowned Whip" || itemname == "Sunless Whip" || itemname == "Titan Whip" || itemname == "Ascendant Whip")
+	if (itemname == "Harrow Whip" || itemname == "Nightsteel Whip" || itemname == "Bloodforged Whip" || itemname == "Emberlash Whip" || itemname == "Bloodline Whip" || itemname == "Leather Whip" || itemname == "Frayed Whip" || itemname == "Iron Whip" || itemname == "Steel Whip" || itemname == "Mithril Whip" || itemname == "Sunstone Whip" || itemname == "Drowned Whip" || itemname == "Sunless Whip" || itemname == "Titan Whip" || itemname == "Ascendant Whip")
 		return EQUIP_MAINHAND;
 	if (itemname == "Scrap Arrow")
 		return EQUIP_MAINHAND;
 
-	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor" || itemname == "Titan Armor" || itemname == "Aether Armor" || itemname == "Nightsteel Armor" || itemname == "Bloodforged Armor" || itemname == "Pitborn Armor" || itemname == "Reaper Armor" || itemname == "Ascendant Armor")
+	if (itemname == "Plain Clothes" || itemname == "Padded Armor" || itemname == "Iron Armor" || itemname == "Steel Armor" || itemname == "Mithril Armor" || itemname == "Sunstone Armor" || itemname == "Titan Armor" || itemname == "Aether Armor" || itemname == "Harrow Armor" || itemname == "Nightsteel Armor" || itemname == "Bloodforged Armor" || itemname == "Pitborn Armor" || itemname == "Reaper Armor" || itemname == "Ascendant Armor")
 		return EQUIP_ARMOR;
 
-	if (itemname == "Broken Buckler" || itemname == "Starfall Bow" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Drowned Shield" || itemname == "Sunless Shield" || itemname == "Titan Shield" || itemname == "Aether Shield" || itemname == "Nightsteel Shield" || itemname == "Bloodforged Shield" || itemname == "Stakewall Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Titan Bow" || itemname == "Aether Bow" || itemname == "Nightsteel Bow" || itemname == "Bloodforged Bow" || itemname == "Ascendant Shield" || itemname == "Ascendant Bow")
+	if (itemname == "Broken Buckler" || itemname == "Starfall Bow" || itemname == "Flimsy Buckler" || itemname == "Short Bow" || itemname == "Iron Shield" || itemname == "Steel Shield" || itemname == "Mithril Shield" || itemname == "Sunstone Shield" || itemname == "Drowned Shield" || itemname == "Sunless Shield" || itemname == "Titan Shield" || itemname == "Aether Shield" || itemname == "Harrow Shield" || itemname == "Nightsteel Shield" || itemname == "Bloodforged Shield" || itemname == "Stakewall Shield" || itemname == "Long Bow" || itemname == "Mithril Bow" || itemname == "Sunstone Bow" || itemname == "Titan Bow" || itemname == "Aether Bow" || itemname == "Harrow Bow" || itemname == "Nightsteel Bow" || itemname == "Bloodforged Bow" || itemname == "Ascendant Shield" || itemname == "Ascendant Bow")
 		return EQUIP_OFFHAND;
 
-	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet" || itemname == "Titan Helmet" || itemname == "Aether Helmet" || itemname == "Nightsteel Helmet" || itemname == "Bloodforged Helmet" || itemname == "Pitborn Helmet" || itemname == "Reaper Helmet" || itemname == "Lexxi Crown" || itemname == "Ascendant Helmet")
+	if (itemname == "Bandit Hood" || itemname == "Padded Helmet" || itemname == "Iron Helmet" || itemname == "Steel Helmet" || itemname == "Mithril Helmet" || itemname == "Sunstone Helmet" || itemname == "Titan Helmet" || itemname == "Aether Helmet" || itemname == "Harrow Helmet" || itemname == "Nightsteel Helmet" || itemname == "Bloodforged Helmet" || itemname == "Pitborn Helmet" || itemname == "Reaper Helmet" || itemname == "Lexxi Crown" || itemname == "Ascendant Helmet")
 		return EQUIP_HELMET;
 
-	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves" || itemname == "Titan Greaves" || itemname == "Aether Greaves" || itemname == "Nightsteel Greaves" || itemname == "Bloodforged Greaves" || itemname == "Pitborn Greaves" || itemname == "Reaper Greaves" || itemname == "Ascendant Greaves")
+	if (itemname == "Padded Greaves" || itemname == "Iron Greaves" || itemname == "Steel Greaves" || itemname == "Mithril Greaves" || itemname == "Sunstone Greaves" || itemname == "Titan Greaves" || itemname == "Aether Greaves" || itemname == "Harrow Greaves" || itemname == "Nightsteel Greaves" || itemname == "Bloodforged Greaves" || itemname == "Pitborn Greaves" || itemname == "Reaper Greaves" || itemname == "Ascendant Greaves")
 		return EQUIP_GREAVES;
 
 	if (itemname == "Huntsman Cape" || itemname == "Cape of the Count" || itemname == "Tattered Cape" || itemname == "Wool Cape" || itemname == "Wolf Pelt Cape" || itemname == "Spidersilk Cape" || itemname == "Drowned Cape" || itemname == "Raven Cape" || itemname == "Titanforged Cape" || itemname == "Cinderwing Cape" || itemname == "Knight Cape" || itemname == "Frostweave Cape" || itemname == "Gravelord Cape" || itemname == "Sunfire Cape" || itemname == "Ascendant Cape")
 		return EQUIP_CAPE;
 
-	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots" || itemname == "Titan Boots" || itemname == "Aether Boots" || itemname == "Nightsteel Boots" || itemname == "Bloodforged Boots" || itemname == "Pitborn Boots" || itemname == "Reaper Boots" || itemname == "Ascendant Boots")
+	if (itemname == "Padded Boots" || itemname == "Iron Boots" || itemname == "Steel Boots" || itemname == "Mithril Boots" || itemname == "Sunstone Boots" || itemname == "Titan Boots" || itemname == "Aether Boots" || itemname == "Harrow Boots" || itemname == "Nightsteel Boots" || itemname == "Bloodforged Boots" || itemname == "Pitborn Boots" || itemname == "Reaper Boots" || itemname == "Ascendant Boots")
 		return EQUIP_BOOTS;
 
-	if (itemname == "Padded Shoulders" || itemname == "Iron Shoulders" || itemname == "Steel Shoulders" || itemname == "Mithril Shoulders" || itemname == "Sunstone Shoulders" || itemname == "Titan Shoulders" || itemname == "Aether Shoulders" || itemname == "Nightsteel Shoulders" || itemname == "Bloodforged Shoulders" || itemname == "Pitborn Shoulders" || itemname == "Reaper Shoulders" || itemname == "Ascendant Shoulders")
+	if (itemname == "Padded Shoulders" || itemname == "Iron Shoulders" || itemname == "Steel Shoulders" || itemname == "Mithril Shoulders" || itemname == "Sunstone Shoulders" || itemname == "Titan Shoulders" || itemname == "Aether Shoulders" || itemname == "Harrow Shoulders" || itemname == "Nightsteel Shoulders" || itemname == "Bloodforged Shoulders" || itemname == "Pitborn Shoulders" || itemname == "Reaper Shoulders" || itemname == "Ascendant Shoulders")
 		return EQUIP_SHOULDERS;
 
-	if (itemname == "Padded Gloves" || itemname == "Iron Gloves" || itemname == "Steel Gloves" || itemname == "Mithril Gloves" || itemname == "Sunstone Gloves" || itemname == "Titan Gloves" || itemname == "Aether Gloves" || itemname == "Nightsteel Gloves" || itemname == "Bloodforged Gloves" || itemname == "Pitborn Gloves" || itemname == "Reaper Gloves" || itemname == "Stitched Gloves" || itemname == "Ascendant Gloves")
+	if (itemname == "Padded Gloves" || itemname == "Iron Gloves" || itemname == "Steel Gloves" || itemname == "Mithril Gloves" || itemname == "Sunstone Gloves" || itemname == "Titan Gloves" || itemname == "Aether Gloves" || itemname == "Harrow Gloves" || itemname == "Nightsteel Gloves" || itemname == "Bloodforged Gloves" || itemname == "Pitborn Gloves" || itemname == "Reaper Gloves" || itemname == "Stitched Gloves" || itemname == "Ascendant Gloves")
 		return EQUIP_GLOVES;
 
 	// Rings: list them here with EQUIP_RING1 (never EQUIP_RING2).
@@ -1326,6 +1326,7 @@ string(string itemname) Helmet_ModelPath =
 	if (itemname == "Sunstone Helmet") return "models/helmet_sunstone.glb";
 	if (itemname == "Titan Helmet") return "models/helmet_titan.glb";
 	if (itemname == "Aether Helmet") return "models/helmet_aether.glb";
+	if (itemname == "Harrow Helmet") return "models/helmet_nightsteel.glb"; // recoloured Nightsteel (Gear_Tint), level 70
 	if (itemname == "Nightsteel Helmet") return "models/helmet_nightsteel.glb"; // the Duskmarch (dev/tools/tiers/make_dusk_gear.py)
 	if (itemname == "Bloodforged Helmet") return "models/helmet_bloodforged.glb";
 	if (itemname == "Pitborn Helmet") return "models/helmet_pitborn.glb"; // War Games

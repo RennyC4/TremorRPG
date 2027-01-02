@@ -2495,13 +2495,35 @@ float(float totalarmor, float block, string mainhand, string offhand, float atyp
 	return floor(max(0, totalarmor) + 0.5 * b + max(0, weapon_dps) + 0.5);
 };
 
+// The PvP part of the score, shared by the character screen and inspect-other
+// (cook pass B, 2027-01-01: inspect used to skip this whole term, so the same
+// gear scored lower on somebody else). Resolve on the six armor pieces, the
+// main hand's player_damage= on its DPS, a bow's player_damage= on the
+// projectile DPS (the arrow captures the bow's bonus, sv_wargames.qc), and the
+// Ascendant Shield's +5% block against players on its half-block share. Each
+// term matches ItemGearScore_Text below, so the items sum to the character.
+float(string helmet, string shoulders, string armor, string gloves, string greaves, string boots, string mainhand, string offhand, float block, float atmin, float atmax, float atspd, float projmin, float projmax) GearScore_PvpScore =
+{
+	float score = WG_ResolveOf(helmet) + WG_ResolveOf(shoulders) + WG_ResolveOf(armor) + WG_ResolveOf(gloves) + WG_ResolveOf(greaves) + WG_ResolveOf(boots);
+
+	EqCmp_Parse(string_remove_spaces(mainhand));
+	if (ecmp_playerdamage > 0)
+		score += (atmin + atmax) * 0.5 / max(0.1, atspd) * ecmp_playerdamage / 100;
+	if (EqCmp_IsBow(offhand))
+	{
+		EqCmp_Parse(string_remove_spaces(offhand));
+		if (ecmp_playerdamage > 0)
+			score += (projmin + projmax) * 0.5 / 1.6 * ecmp_playerdamage / 100; // bow interval 1.6s (sv_items.qc)
+	}
+	if (offhand == "Ascendant Shield")
+		score += 0.5 * max(0, block) * 0.05;
+	return score;
+};
+
 float() GearScore =
 {
 	float jewels = Jewel_TotalScore(EqSlot_Item(EQUIP_RING1), EqSlot_Item(EQUIP_RING2), EqSlot_Item(EQUIP_NECKLACE));
-	float pvpscore = WG_ResolveOf(EqSlot_Item(EQUIP_HELMET)) + WG_ResolveOf(EqSlot_Item(EQUIP_SHOULDERS)) + WG_ResolveOf(EqSlot_Item(EQUIP_ARMOR)) + WG_ResolveOf(EqSlot_Item(EQUIP_GLOVES)) + WG_ResolveOf(EqSlot_Item(EQUIP_GREAVES)) + WG_ResolveOf(EqSlot_Item(EQUIP_BOOTS));
-	EqCmp_Parse(string_remove_spaces(EqSlot_Item(EQUIP_MAINHAND)));
-	if (ecmp_playerdamage > 0)
-		pvpscore += (getstatf(STAT_ATTACKMIN) + getstatf(STAT_ATTACKMAX)) * 0.5 / max(0.1, getstatf(STAT_ATTACKSPEED)) * ecmp_playerdamage / 100;
+	float pvpscore = GearScore_PvpScore(EqSlot_Item(EQUIP_HELMET), EqSlot_Item(EQUIP_SHOULDERS), EqSlot_Item(EQUIP_ARMOR), EqSlot_Item(EQUIP_GLOVES), EqSlot_Item(EQUIP_GREAVES), EqSlot_Item(EQUIP_BOOTS), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_BLOCKVALUE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
 
 	return pvpscore + GearScore_Calc(EqCmp_TotalArmor() + jewels, getstatf(STAT_BLOCKVALUE), EqSlot_Item(EQUIP_MAINHAND), EqSlot_Item(EQUIP_OFFHAND), getstatf(STAT_ATTACKTYPE), getstatf(STAT_ATTACKMIN), getstatf(STAT_ATTACKMAX), getstatf(STAT_ATTACKSPEED), getstatf(STAT_PROJ_MIN), getstatf(STAT_PROJ_MAX));
 };
@@ -2537,7 +2559,7 @@ string(string itemkey) ItemGearScore_Text =
 				raw = (ecmp_min + ecmp_max) * 0.5 / spd * (1 + ecmp_playerdamage / 100);
 			}
 			else if (ecmp_atype == 4)
-				raw = (ecmp_min + ecmp_max) * 0.5 / 2; // arrows: server swing speed is 2s
+				raw = (ecmp_min + ecmp_max) * 0.5 / 1.6; // arrows: bow interval is 1.6s (sv_items.qc; was 2s before 2026-12-22)
 		}
 	}
 	else if (ecmp_slot == EQUIP_OFFHAND)
@@ -2546,7 +2568,7 @@ string(string itemkey) ItemGearScore_Text =
 		if (ecmp_name == "Ascendant Shield")
 			raw *= 1.05; // +5% block against players
 		if (EqCmp_IsBow(ecmp_name))
-			raw += (ecmp_projmin + ecmp_projmax) * 0.5 / 2;
+			raw += (ecmp_projmin + ecmp_projmax) * 0.5 / 1.6 * (1 + ecmp_playerdamage / 100); // bow interval 1.6s; its player_damage= rides the arrow
 	}
 	else
 	{
@@ -3321,10 +3343,10 @@ void(float doll_drag_enabled) UI_DrawPlayerSummary =
 		info_y += UI_Scale()*line_h;
 
 	// Renown (sv_expsys.qc): how many times the player renown'd. The per-point value
-	// is 1 + 0.1*renown. (LINE is two statements, so each branch needs braces or the else has no if.)
+	// is 1 + 0.2*renown. (LINE is two statements, so each branch needs braces or the else has no if.)
 	if (renown > 0)
 	{
-		LINE(strcat("^5Renown: ^7", ftos(renown), " ^8(", sprintf("%.1f", 1 + 0.1 * renown), " per skill point)"))
+		LINE(strcat("^5Renown: ^7", ftos(renown), " ^8(", sprintf("%.1f", 1 + 0.2 * renown), " per skill point)"))
 	}
 	else
 	{
@@ -3576,8 +3598,9 @@ void() User_SkillsScreen =
 		sui_text(rpos + [UI(10), UI(54)], MENU_TEXT_SMALL * UI_TextScale(), "(Mining, Wood, Fishing, Cooking, Smithing,", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(64)], MENU_TEXT_SMALL * UI_TextScale(), " Herbalism)", MENU_TEXT_1, 1, 0);
 		sui_text(rpos + [UI(10), UI(74)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Renown becomes %g.", new_renown), MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(85)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.1 * new_renown), MENU_TEXT_1, 1, 0);
-		sui_text(rpos + [UI(10), UI(97)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(85)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Each point is now worth %.1f.", 1 + 0.2 * new_renown), MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(97)], MENU_TEXT_SMALL * UI_TextScale(), sprintf("Experience +%g%% from now on.", min(50, 10 * new_renown)), MENU_TEXT_1, 1, 0);
+		sui_text(rpos + [UI(10), UI(108)], MENU_TEXT_SMALL * UI_TextScale(), "^1This can't be undone.", MENU_TEXT_1, 1, 0);
 
 		if (my_button("renown_yes", rpos + [UI(60), UI(112)], [UI(80), UI(18)], "^2Confirm", ""))
 		{

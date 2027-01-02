@@ -77,8 +77,9 @@ void(entity e) Fishing_ForceOff;
 .float last_hit_time;
 .float attack_id;
 .float last_hit_attackid;
-// Cleave event-log compile (Jeremy, 2027-01-01): while a player's sword
-// swing (DoRadiusDamage, attack_type 1) is resolving, DoDamage adds each
+// Cleave event-log compile (Jeremy, 2027-01-01; mauls added cook pass B so
+// every radius swing logs the same way): while a player's sword or maul
+// swing (DoRadiusDamage) is resolving, DoDamage adds each
 // hit's shown damage here instead of logging a line per target, and the
 // swing emits one averaged line at the end. Server-only; the line goes
 // out as a plain EventLog string, so no client/payload change.
@@ -2073,12 +2074,15 @@ float(entity attacker, vector org, float radius, float damage, float diminish, f
     float blocked = FALSE;
 
     // Compile this swing's event-log lines (see cleave_* fields above).
-    // Only a player's sword cleave: monsters/guards have no event log to
-    // spam, and mauls keep their per-target lines for now.
+    // A player's sword cleave and maul slam (the two radius swings): one
+    // averaged line per swing either way (cook pass B; mauls used to log a
+    // line per target). Monsters/guards have no event log to spam.
     float collect = FALSE;
     if (attacker.classname == "player")
     {
         if (attacker.attack_type == 1)
+            collect = TRUE;
+        if (Is_Maul(attacker.main_hand))
             collect = TRUE;
     }
     if (collect)

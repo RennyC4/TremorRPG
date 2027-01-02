@@ -6,3 +6,4 @@ description=Nobody else ever managed to saddle him.
 description=Use it to mount, use it again to get off.
 description=Needs a Riding Lesson. Works outdoors only,
 description=not in combat. A hit throws you off.
+description=Yours alone: he cannot be sold, dropped or banked.

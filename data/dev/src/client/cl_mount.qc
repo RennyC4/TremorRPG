@@ -3,6 +3,7 @@
 
 .float horse_pitch;  // smoothed slope of the ground
 .float horse_kind;   // the model it has
+.float horse_hoof;   // gallop sample toggle: gallop0/gallop1 alternate, never repeat by chance
 #define MOUNT_VIEW 27 // eyes this much higher in the saddle
 #define MOUNT_SADDLE 51 // the horse tips over around this point
 
@@ -166,7 +167,13 @@ void() Mount_Draw =
 			if (self.waterlevel)
 				sound(self, CHAN_AUTO, (random() < 0.5) ? "move_wade0.wav" : "move_wade1.wav", 0.25, ATTN_NORM);
 			else if (beats == 1)
-				sound(self, CHAN_BODY, (random() < 0.5) ? "horse/gallop0.wav" : "horse/gallop1.wav", 0.45, ATTN_NORM);
+			{
+				// Alternate the two gallop samples (cook pass B): random
+				// repeats read as a stumble in the stride. Same samples,
+				// same approved level, only the order is fixed.
+				self.horse_hoof = !self.horse_hoof;
+				sound(self, CHAN_BODY, self.horse_hoof ? "horse/gallop0.wav" : "horse/gallop1.wav", 0.45, ATTN_NORM);
+			}
 			else
 				sound(self, CHAN_BODY, (random() < 0.5) ? "horse/step0.wav" : "horse/step1.wav", 0.35, ATTN_NORM);
 		}

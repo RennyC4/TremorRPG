@@ -297,6 +297,16 @@ string(vector org) CoordZone_At =
 // last claimed the player. Only a handful of trigger_zones exist on
 // the overworld, and callers are mount use / a 0.2s mounted poll /
 // the 0.5s coord-zone poll, so the scan is cheap.
+// Widow's Rest is deliberately NOT in this list (call made
+// 2027-01-01, Jeremy delegated it): it is a monster graveyard POI
+// (35500,11400 r900; statue/graves/mausoleum, a Wailing Wraith and
+// ~15 Grave Ghouls in dusk.ent, quest wood_widows "Clear the
+// rest"), with no NPC, vendor, bonfire or Transport fire. Town
+// rules would clear incombat/PvP in the middle of that fight and
+// auto-dismount riders among the ghouls. It stays wilderness
+// (pvp 2, mounting allowed as an escape) on Duskmarch land music
+// via MUSIC_EXPLORE -> Dusk_Music. Revisit only if it ever gains
+// residents/services.
 string(entity p) Town_Name =
 {
 	string zn;
@@ -323,6 +333,14 @@ string(entity p) Town_Name =
 	return "";
 };
 
+// Coord zones that are safe (pvp 0): one list, for CoordZone_Check and
+// for Transport_Place (sv_transport.qc), which must land a traveller
+// inside the same safe zone the fire stands in.
+float(string zn) Zone_IsSafeCoord =
+{
+	return (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "Elderfen Lake" || zn == "The Watch" || zn == "The Last Candle");
+};
+
 void() CoordZone_Check =
 {
 	if (time < self.coordzone_next)
@@ -346,7 +364,7 @@ void() CoordZone_Check =
 	// music. Applied every check so
 	// state can never strand; a flagged player (pvp 1) is never
 	// downgraded by a wilderness zone.
-	float zn_safe = (zn == "Dunewatch" || zn == "Frosthaven" || zn == "Aetherion" || zn == "Elderfen Lake" || zn == "The Watch" || zn == "The Last Candle");
+	float zn_safe = Zone_IsSafeCoord(zn);
 	float zn_music = MUSIC_EXPLORE;
 	if (zn == "Dunewatch")
 		zn_music = MUSIC_DUNEWATCH;

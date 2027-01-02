@@ -1,0 +1,16 @@
+price=4200
+name=Harrow Bow
+attack_type=4
+projectile_power_min=58
+projectile_power_max=92
+attack_speed=1.6
+attack_stamina=15
+attack_length=64
+required_level=70
+block=0
+description=^2Harrow Bow^7
+description=Strung with church bell cord. It does not sing; Harrow has had enough of bells.
+description=^5Type:^7 Archery
+description=^5Power:^7 58 - 92
+description=
+description=^6Required Level:^7 70

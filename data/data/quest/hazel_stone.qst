@@ -1,15 +1,15 @@
 id=hazel_stone
 name=Thick Skin
 
-description=Hazel has a recipe that makes skin as hard as bark. She has never been fool enough to try it. I should pick 6 Stonethyme in the Verdant Highlands and brew a Stoneskin Brew. I'll need Herbalism 45.
+description=Hazel has a recipe that makes skin as hard as bark. She has never been fool enough to try it. I should pick 6 Stonethyme in the Verdant Highlands and brew a Stoneskin Brew. Picking Stonethyme needs Herbalism 35 and brewing the Stoneskin Brew needs 35, so this is work to grow into: Hazel will wait while I pick and brew my way there.
 
 giver=Hazel
 turnin=Hazel
 
 zone=elderfen
 
-objective=gather,stonethyme,6,Pick Stonethyme 6 times
-objective=brew,stoneskin brew,1,Brew a Stoneskin Brew
+objective=gather,stonethyme,6,Pick Stonethyme 6 times (Herbalism 35)
+objective=brew,stoneskin brew,1,Brew a Stoneskin Brew (Herbalism 35)
 
 repeatable=0
 level=22

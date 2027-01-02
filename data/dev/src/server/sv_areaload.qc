@@ -54,17 +54,27 @@ string(string filename) ReadFileToString =
 // spliced back into a complete shadow copy preserving style/comments.
 // file_id order MUST match area_files[] in sv_areaedit.qc and the files_csv
 // in the CSQC_AREA packet: 0 structs, 1 trees, 2 monsters, 3 mining,
-// 4 fish, 5 decor, 6 bonfires. placed.ent is NOT registered here; it is
+// 4 fish, 5 decor, 6 bonfires, 7 dusk, 8 herbs, 9 stable, 10 wargames
+// (AREA_FILES in sv_areaedit.qc must cover all 11 or the tail files
+// silently never register with the editor - that was live for
+// stable/wargames until 2027-01-01). placed.ent is NOT registered here; it is
 // owned by sv_placed.qc.
 void(float file_id, string filename, string data) AreaEdit_FileBegin;
 void(float file_id, entity e, float start, float end, float datalen) AreaEdit_Register;
 
-void(string filename, float file_id) LoadEntityFile =
+// expected: seed block count for this file (every block has a known
+// spawnfunc, so spawned must equal blocks). Checked loudly below:
+// silent truncation of a large .ent is the Dec 23 precedent, and a
+// stale editor shadow under data/data/area_ents/ overriding the seed
+// shows up here first. A legitimate local .ent edit must update the
+// expected count in LoadArea_Elderfen in the same change.
+void(string filename, float file_id, float expected) LoadEntityFile =
 {
     string data;
     float datalen;
     float pos;
     float ent_count;
+    float unknown_count;
     float failed;
 
     entity oself = self; // restored at the end: the spawn functions run with self = the new entity
@@ -95,6 +105,7 @@ void(string filename, float file_id) LoadEntityFile =
     // closes inline the chunk just grows to a later block end).
     pos = 0;
     ent_count = 0;
+    unknown_count = 0;
     failed = FALSE;
     while (pos < datalen && !failed)
     {
@@ -161,6 +172,7 @@ void(string filename, float file_id) LoadEntityFile =
             }
             if (!isfunction(e.classname))
             {
+                unknown_count++;
                 dprint(strcat("Unknown entity classname: ", e.classname, "\n"));
                 removeinstant(e);
                 cpos = next;
@@ -182,30 +194,38 @@ void(string filename, float file_id) LoadEntityFile =
         pos = chunk_end;
     }
     self = oself;
-    print(sprintf("[area] %s: %g entities spawned\n", filename, ent_count));
+    print(sprintf("[area] %s: %g entities spawned (seed expects %g)\n", filename, ent_count, expected));
+    if (failed || unknown_count > 0 || ent_count != expected)
+        print(sprintf("[area] ERROR %s: spawned %g of %g expected, %g unknown classname(s), parse %s - truncated file, stale data\\data\\area_ents shadow, or an .ent edit that did not update the expected count in sv_areaload.qc LoadArea_Elderfen\n", filename, ent_count, expected, unknown_count, failed ? "FAILED partway" : "completed"));
 };
 
 void() LoadArea_Elderfen =
 {
 	setprop_count = 0;
 	setprop_has_windmill = setprop_has_aetherion = setprop_has_dunewatch = setprop_has_frosthaven = 0;
-	LoadEntityFile("area_ents/elderfen/structs.ent", 0); // structures
-	// Loud (print, not dprint) one-glance check: 25 set_props in the
-	// seed structs.ent (town/mill/bridge, 11 vistas, Dunewatch,
+	LoadEntityFile("area_ents/elderfen/structs.ent", 0, 91); // structures
+	// Loud (print, not dprint) one-glance check: 74 set_props in the
+	// seed structs.ent (town/mill/bridge, vistas, Dunewatch,
 	// Frosthaven, 7 windmills, Aetherion). Fewer = a stale editor shadow
 	// at data/data/area_ents/elderfen/structs.ent is overriding the
 	// seed, or the server wasn't restarted after pulling.
-	print(sprintf("[structs] %g set_props spawned (seed structs.ent has 25) windmill=%g/7 aetherion=%g dunewatch=%g frosthaven=%g - any 0 = stale structs.ent: delete data\\data\\area_ents\\elderfen\\structs.ent shadow if present, git checkout origin/main -- data/area_ents/elderfen/structs.ent, restart server\n", setprop_count, setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setprop_has_frosthaven));
-	LoadEntityFile("area_ents/elderfen/trees.ent", 1); // trees
-	LoadEntityFile("area_ents/elderfen/monsters.ent", 2); // monsters
-	LoadEntityFile("area_ents/elderfen/mining.ent", 3); // mining nodes
-	LoadEntityFile("area_ents/elderfen/fish.ent", 4); // fishing nodes
-	LoadEntityFile("area_ents/elderfen/decor.ent", 5); // world decor
-	LoadEntityFile("area_ents/elderfen/bonfires.ent", 6); // bonfires
-	LoadEntityFile("area_ents/elderfen/dusk.ent", 7); // the Duskmarch, all of it (made by dev/tools/dusk/place.py)
-	LoadEntityFile("area_ents/elderfen/herbs.ent", 8); // herbs and alchemy tables (made by dev/tools/herbs/place.py)
-	LoadEntityFile("area_ents/elderfen/stable.ent", 9); // Harlan's stable
-	LoadEntityFile("area_ents/elderfen/wargames.ent", 10); // Oswin, Herald of the War Games
+	print(sprintf("[structs] %g set_props spawned (seed structs.ent has 74) windmill=%g/7 aetherion=%g dunewatch=%g frosthaven=%g - any 0 = stale structs.ent: delete data\\data\\area_ents\\elderfen\\structs.ent shadow if present, git checkout origin/main -- data/area_ents/elderfen/structs.ent, restart server\n", setprop_count, setprop_has_windmill, setprop_has_aetherion, setprop_has_dunewatch, setprop_has_frosthaven));
+	LoadEntityFile("area_ents/elderfen/trees.ent", 1, 5055); // trees
+	LoadEntityFile("area_ents/elderfen/monsters.ent", 2, 597); // monsters
+	LoadEntityFile("area_ents/elderfen/mining.ent", 3, 217); // mining nodes
+	LoadEntityFile("area_ents/elderfen/fish.ent", 4, 34); // fishing nodes
+	LoadEntityFile("area_ents/elderfen/decor.ent", 5, 2326); // world decor
+	LoadEntityFile("area_ents/elderfen/bonfires.ent", 6, 15); // bonfires
+	LoadEntityFile("area_ents/elderfen/dusk.ent", 7, 1485); // the Duskmarch, all of it (made by dev/tools/dusk/place.py)
+	LoadEntityFile("area_ents/elderfen/herbs.ent", 8, 168); // herbs and alchemy tables (made by dev/tools/herbs/place.py)
+	LoadEntityFile("area_ents/elderfen/stable.ent", 9, 1); // Harlan's stable
+	LoadEntityFile("area_ents/elderfen/wargames.ent", 10, 1); // Oswin, Herald of the War Games
+	// 91+5055+597+217+34+2326+15+1485+168+1+1 = 9990 seed ents,
+	// under AREA_MAX 16384 (sv_areaedit.qc editor registration cap;
+	// spawning itself is uncapped). Keep this sum in step with the
+	// expected counts above: crossing AREA_MAX would make the tail
+	// files uneditable, loudly (area_max_warned), never unspawned.
+	print("[area] elderfen seed total 9990 ents expected across 11 files (AREA_MAX 16384)\n");
 };
 
 // Dungeons are self-contained Quake maps: all their entities live inside the

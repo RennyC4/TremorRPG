@@ -311,6 +311,7 @@ void(float amount) Cast_LightHeal =
 	amount = self.max_health * (0.15 + random() * 0.05);
 	amount = amount + Skill_DamageBonus(self.skill_defensivemagic);
 	amount = ceil(amount * Vamp_HolyMul(self)); // holy light doesn't like the Nightborn (sv_vampire.qc)
+	self.d_healed += min(amount, max(0, self.max_health - self.health)); // Dracula reward share: real healing only, no overheal farming
 	self.health += amount;
 	if (self.health > self.max_health)
 		self.health = self.max_health;
@@ -341,6 +342,7 @@ void() Cast_LightsGrace =
 			continue;
 		float amount = pl.max_health * (0.10 + random() * 0.05);
 		amount = ceil((amount + Skill_DamageBonus(self.skill_defensivemagic)) * Vamp_HolyMul(pl)); // (sv_vampire.qc)
+		self.d_healed += min(amount, max(0, pl.max_health - pl.health)); // Dracula reward share (see Cast_LightHeal)
 		pl.health += amount;
 		if (pl.health > pl.max_health)
 			pl.health = pl.max_health;

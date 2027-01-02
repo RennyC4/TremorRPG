@@ -77,13 +77,15 @@ string(float t) WG_TeamColor = { return (t == WG_CRIMSON) ? "^xF54" : "^x5AF"; }
 #define WG_NPC 5         // set_npc "type" of the Herald
 
 // What a battle pays, in Reaper Marks. Only for those who did something; joining late pays by the time spent there.
-#define WG_PAY_FIGHT 25
-#define WG_PAY_WIN_HUMAN 60 // real-players-only battle (!wg_bots)
-#define WG_PAY_WIN 35    // Deathmatch: the first place, half of it for second and third
+#define WG_PAY_FIGHT 40 // balance 2027-01-01: Ascendant all-in 7430 marks; at 25/60 ~16h even winning half your human matches
+#define WG_PAY_WIN_HUMAN 90 // real-players-only battle (!wg_bots)
+#define WG_PAY_WIN 50    // Deathmatch: the first place, half of it for second and third
 #define WG_PAY_KILL 4
 #define WG_PAY_BOTKILL 1
 #define WG_PAY_CAPTURE 12
 #define WG_PAY_RETURN 3
+#define WG_PAY_HUMAN_MIN 3   // real fighters on the field for the human win rate: a two-account win-trade pays the bot rate
+#define WG_KILLPAY_EACH 6    // paid human kills one victim can give out in a battle (alt kill-trading past this pays nothing)
 
 // The Herald's gear. Good armor for its level, and every piece softens blows from other players
 #define WG_RESOLVE 2     // percent less damage from players, a Pitborn/Reaper piece

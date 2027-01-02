@@ -249,14 +249,27 @@ void(string track, float pool, float index, float offset) Music_PlayAt =
 
 	cl_music_wanted = TRUE;
 
-	// Already the one being faded in / playing: nothing to do
+	// Already the one being faded in / playing: nothing to do, but
+	// adopt the new pool/index. Several pools share one track file
+	// (MUSIC_WATCH and the Duskmarch cliff pool are both
+	// music/dusk/2.ogg; MUSIC_CANDLE and the harrow pool are both
+	// music/harrow/1.ogg), and leaving cl_mus_pool on the old alias
+	// made Music_Update advance the old pool at track end and made
+	// the combat-resume pool check miss, restarting the same file
+	// from the top after a fight (2027-01-01 alias fix).
 	if (cl_mus_track[cl_music_slot] == track)
+	{
+		cl_mus_pool[cl_music_slot] = pool;
+		cl_mus_index[cl_music_slot] = index;
 		return;
+	}
 
 	// Still fading out on the other channel: fade it back in from where it is, no restart
 	if (cl_mus_track[other] == track)
 	{
 		cl_music_slot = other;
+		cl_mus_pool[other] = pool;
+		cl_mus_index[other] = index;
 		return;
 	}
 
@@ -414,8 +427,43 @@ void() Player_Music =
 		return;
 	}
 
-	// Leaving combat back into the pool that was playing before it: resume that track where it was
-	if (resume_track != "" && resume_pool == music)
+	// Same track file under a different pool alias (Watch/cliff,
+	// Candle/harrow, Elderfen-in-Duskmarch/harrow): keep it playing
+	// where it is instead of picking a random index and restarting
+	// or cross-fading to itself. Music_Play adopts the new pool.
+	for (i = 0; i < Music_PoolCount(music); i++)
+	{
+		if (Music_PoolTrack(music, i) == cl_mus_track[cl_music_slot] && cl_mus_track[cl_music_slot] != "")
+		{
+			Music_Play(cl_mus_track[cl_music_slot], music, i);
+			return;
+		}
+		if (Music_PoolTrack(music, i) == cl_mus_track[1 - cl_music_slot] && cl_mus_track[1 - cl_music_slot] != "")
+		{
+			Music_Play(cl_mus_track[1 - cl_music_slot], music, i);
+			return;
+		}
+	}
+
+	// Leaving combat back into the pool that was playing before it
+	// (or an alias pool sharing its track file): resume that track
+	// where it was. The alias arm matters when the fight started in
+	// one alias and ended in the other (cliff -> The Watch,
+	// harrow -> The Last Candle): resume_pool alone would miss and
+	// the same file would restart from the top.
+	float resume_alias = FALSE;
+	if (resume_track != "" && resume_pool != music)
+	{
+		for (i = 0; i < Music_PoolCount(music); i++)
+		{
+			if (Music_PoolTrack(music, i) == resume_track)
+			{
+				resume_alias = TRUE;
+				resume_index = i;
+			}
+		}
+	}
+	if (resume_track != "" && (resume_pool == music || resume_alias))
 	{
 		length = soundlength(resume_track);
 		if (length > 0 && resume_pos >= length - MUSIC_FADE_TIME)

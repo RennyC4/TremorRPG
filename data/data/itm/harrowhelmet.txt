@@ -1,0 +1,9 @@
+price=12500
+name=Harrow Helmet
+armor=25
+required_level=70
+description=^2Harrow Helmet^7
+description=The collar is high and the brim is low. Both are for the same reason.
+description=^5Armor Power:^7 25
+description=
+description=^6Required Level:^7 70

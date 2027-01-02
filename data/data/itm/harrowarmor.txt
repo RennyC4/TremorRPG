@@ -1,0 +1,9 @@
+price=16500
+name=Harrow Armor
+armor=34
+required_level=70
+description=^2Harrow Armor^7
+description=Window-bar iron, beaten flat and riveted twice. Harrow does not trust a single row of anything.
+description=^5Armor Power:^7 34
+description=
+description=^6Required Level:^7 70

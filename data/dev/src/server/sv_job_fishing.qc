@@ -284,9 +284,10 @@ void() Fishing_Bobber_SearchNode =
 
 			// Fishing-only pace (2027-01-01, Jeremy: hard to level): the formula is
 			// mining's, but a cast cycle is ~5s against a 1.5s pick swing, so the
-			// same numbers levelled fishing ~4x slower. Cap 0.35 -> 0.45 and
-			// +0.1 -> +0.2 a gain: skill 15 in ~165 good casts (~15 min), not ~430.
-			if (xp_chance > 0.45) xp_chance = 0.45;
+			// same numbers levelled fishing ~4x slower. Cap 0.35 -> 0.6 and
+			// +0.1 -> +0.2 a gain: the Sunken Bass gate (80) in ~670 casts
+			// (~55 min of casting), not ~890.
+			if (xp_chance > 0.6) xp_chance = 0.6;
 			if (xp_chance < 0.01) xp_chance = 0.01;
 
 			if (random() < xp_chance)

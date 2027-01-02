@@ -30,6 +30,8 @@ vector(string key) Icon_Tint =
 {
 	if (substring(key, 0, 9) == "ascendant")
 		return '1.35 0.5 0.55';
+	if (substring(key, 0, 6) == "harrow")
+		return '1.3 0.85 0.55';
 	return '1 1 1';
 };
 
@@ -45,6 +47,8 @@ string(string key) Icon_ItemPic =
 		else
 			key = strcat("reaper", piece);
 	}
+	if (substring(key, 0, 6) == "harrow") // Harrow icons are the Nightsteel pictures recoloured at draw time (Icon_Tint)
+		key = strcat("nightsteel", substring(key, 6, -1));
 	// Name-derived keys for the pike/bass dishes are longer than their picture files
 	if (key == "mirepikestew")
 		key = "pikestew";

@@ -333,7 +333,7 @@ void() DoJob_Hatchet =
 
 		if (random() < xp_chance)
 		{
-			self.skill_woodcutting += 0.2; // balance: top-end grind halved, like fishing
+			self.skill_woodcutting += 0.3; // balance: matches mining
 			string f = sprintf("%.1f", self.skill_woodcutting); // use self.
 			sprint(self, PRINT_HIGH, "Woodcutting increased to ", f, "\n");
 		}

@@ -22,6 +22,15 @@ float(string item) Mount_Kind =
 	return 0;
 };
 
+// Earned horses (quest rewards: Chestnut, Black) are bound to whoever
+// earned them: they cannot be sold, dropped or guild-banked, so the
+// earn gate can't be handed to another character. The Grey is bought
+// from Harlan and stays transferable like any bought gear.
+float(string item) Mount_Earned =
+{
+	return (item == "Chestnut Horse" || item == "Black Horse");
+};
+
 string(float kind) Mount_Item =
 {
 	switch (kind)

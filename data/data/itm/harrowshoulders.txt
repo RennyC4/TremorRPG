@@ -1,0 +1,9 @@
+price=12500
+name=Harrow Shoulders
+armor=26
+required_level=70
+description=^2Harrow Shoulders^7
+description=One pauldron is older than the other. Nobody in Harrow will say which, or why.
+description=^5Armor Power:^7 26
+description=
+description=^6Required Level:^7 70

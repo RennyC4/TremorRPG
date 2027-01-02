@@ -53,6 +53,16 @@ void() WG_Read =
 	else if (what == WGM_SCORE)
 	{
 		wgs_phase = readbyte();
+		if (wgs_phase != WGP_FIGHT)
+		{
+			// Battle over (or not started): the respawn and return-to-arena
+			// prompts belong to the fight, never carry them into the table
+			// or the next battle (cook pass B).
+			wg_kill_entnum = 0;
+			wg_kill_until = 0;
+			wg_kill_name = "";
+			wg_out_until = 0;
+		}
 		wgs_end = cltime + readshort();
 		wgs_a = readshort();
 		wgs_b = readshort();
@@ -458,6 +468,15 @@ entity() WG_Killer =
 		return world;
 	if (e.classname != "player" || e.entnum == player_localentnum)
 		return world;
+	// Identity check (cook pass B): entnums are recycled, so a killer who
+	// disconnects mid-watch could hand their number to an unrelated player
+	// and the camera would follow a stranger. The name the server sent with
+	// WGM_KILLED must still match; a mismatch holds the last place seen.
+	if (wg_kill_name != "")
+	{
+		if (e.netname != wg_kill_name)
+			return world;
+	}
 	return e;
 };
 

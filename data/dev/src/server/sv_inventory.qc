@@ -302,6 +302,13 @@ void(string itemname, float count) Shop_SellItems =
 		return;
 	}
 
+	// An earned horse is yours alone (sh_mount.qc Mount_Earned)
+	if (Mount_Earned(itemname))
+	{
+		sprint(self, PRINT_HIGH, "You can't sell a horse you earned. Nobody else could saddle it.\n");
+		return;
+	}
+
 	// The count comes from the client: whole numbers from 1 up to what the player has
 	// (written so a NaN also ends up in range: comparisons with NaN are false)
 	float have = GetItemCount(self, itemname);
@@ -649,6 +656,14 @@ void(string itemname) CSEv_DropItem_s =
 	if (self.spouse != "" && itemname == MARRIAGE_BAND)
 	{
 		sprint(self, PRINT_HIGH, "You can't drop your Wedding Band while you're married.\n");
+		return;
+	}
+
+	// An earned horse is yours alone (sh_mount.qc Mount_Earned): a drop
+	// is a hand-off to whoever picks the chest up
+	if (Mount_Earned(itemname))
+	{
+		sprint(self, PRINT_HIGH, "You can't drop a horse you earned. Nobody else could saddle it.\n");
 		return;
 	}
 

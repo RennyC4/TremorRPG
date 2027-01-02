@@ -1030,6 +1030,12 @@ void(string itemname, float amount) CSEv_GBankDeposit_sf =
 		Social_Notify(self, "^1You can't deposit your Wedding Band while you're married.");
 		return;
 	}
+	// An earned horse is yours alone (sh_mount.qc Mount_Earned)
+	if (Mount_Earned(itemname))
+	{
+		Social_Notify(self, "^1You can't deposit a horse you earned. Nobody else could saddle it.");
+		return;
+	}
 	if (!GBank_ItemAllowed(itemname))
 	{
 		Social_Notify(self, sprintf("^1A %s can't be stored in the guild bank.", itemname));

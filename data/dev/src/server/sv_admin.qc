@@ -16,7 +16,9 @@
 // character select update bans are account-wide: /ban of an online character writes the
 // ACCOUNT name, enforced at account login and again at EnterWorld (sv_saveload.qc), so
 // an alt character can't evade it. Legacy entries naming a character still block that
-// character at EnterWorld. /ban of an offline/unknown name writes the name as given.
+// character at EnterWorld. /ban of an offline character reads ACCOUNT= from its
+// .chr and bans that account too (cook pass B, 2027-01-01); only a character with
+// no readable ACCOUNT= stamp falls back to the character name as given.
 // /unban removes the name (use the account name for account bans). The operator can also
 // edit banned.txt by hand (same format). Both files are read case-insensitively and
 // tolerate Windows line endings.
@@ -383,8 +385,10 @@ float(entity admin, string text) Admin_HandleChat =
 			return TRUE;
 		}
 		// Bans are account-wide (2026-12-15): an online target's account name goes in
-		// the file, so their other characters are banned too. Offline/unknown targets
-		// fall back to the character name as given (still enforced at EnterWorld).
+		// the file, so their other characters are banned too. An offline target (or
+		// one on another node) resolves through ACCOUNT= in its .chr, the same read
+		// /resetpw does; only a character with no readable stamp falls back to the
+		// character name (still enforced at EnterWorld).
 		{
 			entity online = Social_FindPlayer(cname);
 			string banname = cname;
@@ -392,6 +396,15 @@ float(entity admin, string text) Admin_HandleChat =
 			{
 				if (online.account_name != "")
 					banname = online.account_name;
+			}
+			if (banname == cname)
+			{
+				if (Character_LoadFileVerified(cname) == 1)
+				{
+					string acc = ReadSaveString("ACCOUNT");
+					if (acc != "")
+						banname = acc;
+				}
 			}
 			if (Admin_IsBanned(banname))
 			{

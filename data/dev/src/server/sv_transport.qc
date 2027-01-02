@@ -203,6 +203,7 @@ float(entity p, float slot) Transport_Place =
 	entity fire;
 	vector org, dir, cand;
 	float r, dz, i, ang;
+	string firezone;
 
 	org = Fire_Table[slot].org;
 	for (fire = world; (fire = find(fire, classname, "set_bonfire")); )
@@ -213,6 +214,13 @@ float(entity p, float slot) Transport_Place =
 			break;
 		}
 	}
+	// A fire in a safe town must land you in that town: the Harrow Inn
+	// fire stands 440 from The Last Candle's centre (radius 460), so an
+	// unconstrained ring up to 264 out could set a traveller down in the
+	// Harrow wilderness, pvp-flagged, beside the inn they paid to reach.
+	firezone = CoordZone_At(org);
+	if (!Zone_IsSafeCoord(firezone))
+		firezone = "";
 
 	// rings well clear of the flames, level ground first
 	for (dz = 16; dz <= 144; dz += 32)
@@ -227,6 +235,9 @@ float(entity p, float slot) Transport_Place =
 				cand_z = org_z + dz;
 				if (!Stk_TrySpot(p, cand))
 					continue;
+				if (firezone != "")
+					if (CoordZone_At(stk_dest) != firezone)
+						continue;
 				Stk_MoveTo(p, stk_dest);
 				p.oldorigin = stk_dest;
 				p.pm_sliding = FALSE;

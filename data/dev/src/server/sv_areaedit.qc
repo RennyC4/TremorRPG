@@ -60,8 +60,8 @@
 //
 // Flood limit is separate from Place* (.area_next, 0.15s).
 
-#define AREA_FILES 9
-#define AREA_MAX 16384 // seed .ent files total ~8k ents (trees alone 6172); cap must cover all or editor registration silently drops the rest
+#define AREA_FILES 11 // structs..wargames (sv_areaload.qc file_ids 0-10); was 9, so stable/wargames never registered
+#define AREA_MAX 16384 // seed .ent files total 9990 ents (trees alone 5055, 2027-01-01 count); cap must cover all or editor registration drops the rest (loudly, area_max_warned)
 #define AREA_CHUNK 16
 // FTE reliable/backbuf messages are capped at ~1024-1200 bytes including
 // the QW svcfte_cgamepacket wrapper. Keep every list packet under 1000
@@ -94,7 +94,8 @@ typedef struct
 } area_file_t;
 
 // file_id order MUST match LoadArea_Elderfen in sv_areaload.qc:
-// 0 structs, 1 trees, 2 monsters, 3 mining, 4 fish, 5 decor, 6 bonfires.
+// 0 structs, 1 trees, 2 monsters, 3 mining, 4 fish, 5 decor, 6 bonfires,
+// 7 dusk, 8 herbs, 9 stable, 10 wargames.
 // (No initializer: an initialized struct array is const in fteqcc, and
 // raw/digest must be writable. Path/name are filled by AreaEdit_FileBegin
 // from the filename sv_areaload actually loaded.)
@@ -356,7 +357,7 @@ void(float file_id, entity e, float start, float end, float datalen) AreaEdit_Re
 		if (!area_max_warned)
 		{
 			area_max_warned = TRUE;
-			print("Area: AREA_MAX reached, extra .ent entities are not editable\n");
+			print(sprintf("Area: ERROR AREA_MAX %g reached, extra .ent entities are not editable (spawning unaffected)\n", AREA_MAX));
 		}
 		return;
 	}

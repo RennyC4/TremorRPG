@@ -240,14 +240,19 @@ void() Fps_Draw =
 	if (autocvar_tremor_show_framerate <= 0)
 	{
 		fps_since = 0; // next time it is switched on, count from scratch
+		fps_shown = -1;
+		fps_txt = "";
 		return;
 	}
-	if (!fps_since || cltime < fps_since || cltime - fps_since > 2 || cltime - fps_last > 0.25)
+	// Cook pass B: the gap restart used to be 0.25s, so below 4 fps every frame
+	// restarted the count and the row never appeared at all, exactly when a
+	// player turns it on to see how bad it is. A slow frame is data, not a
+	// gap: only a >2s absence (login/loading/alt-tab, matching the span cap)
+	// restarts, and the last number stays up while the new window counts.
+	if (!fps_since || cltime < fps_since || cltime - fps_since > 2 || cltime - fps_last > 2)
 	{
 		fps_frames = 0;
 		fps_since = cltime;
-		fps_shown = -1;
-		fps_txt = "";
 	}
 	fps_last = cltime;
 	fps_frames += 1;

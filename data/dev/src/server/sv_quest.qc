@@ -1253,6 +1253,9 @@ void(entity targ, float amount) GiveQuestExperience =
     if (exp_multiplier > 0)
         amount *= exp_multiplier;
     amount *= Holiday_Multiplier();
+    // Renown catch-up, same as monster XP (GiveExperience, sv_expsys.qc):
+    // quests fund most of the road, so the bonus has to live here too.
+    amount *= 1 + min(0.5, 0.1 * targ.renown);
 
     amount = ceil(amount);
 

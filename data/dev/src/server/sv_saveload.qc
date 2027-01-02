@@ -817,9 +817,16 @@ float(string pname) Account_SlotOf =
 
 // One login per account (Jeremy, 2026-12-15): TRUE when another client on this node is
 // already authenticated as this account, at select or in world. Cross-node duplicates
-// share chr/ files but not memory, so this is per-node like every other presence check;
-// the GUID multi-instance check below covers the same-computer case cluster-wide in
-// practice.
+// share chr/ files but not memory, so this check is per-node; the tr_login cluster
+// event below (cook pass B, 2027-01-01) closes the cross-node hole after the fact:
+// a fresh authentication broadcasts the account, and any node still holding an older
+// session for it drops that session (newest login wins, so a legit reconnect after a
+// crash is never locked out by its own lingering ghost). What remains: the new login
+// can enter the world in the moments before the old session's drop-save lands, so a
+// synchronous cross-node lock (engine/cluster or a shared-file heartbeat) is still the
+// only airtight fix; this shrinks the dupe window from "until one of them logs out"
+// to that drop latency. The GUID multi-instance check below covers the same-computer
+// case cluster-wide in practice.
 float(entity p, string account) Account_AlreadyOnline =
 {
 	entity e;
@@ -847,6 +854,51 @@ float(entity p, string account) Account_AlreadyOnline =
 		}
 	}
 	return FALSE;
+};
+
+// A fresh authentication on another node (Account_AuthSuccess sends tr_login,
+// info = account name). If this node still holds a session for that account it is
+// the older duplicate: drop it loudly. Map transfers never send tr_login (the
+// resume path authenticates directly), so a transferring player is never dropped
+// by their own move. TRUE = it was a tr_login event.
+float(string from, string cmd, string info) Account_ClusterEvent =
+{
+	entity e;
+	entity dup = world;
+
+	if (cmd != "tr_login")
+		return FALSE;
+	if (from == Social_NodeToken())
+		return TRUE; // our own broadcast coming back: the new session is here
+
+	for (e = world; (e = find(e, classname, "player")); )
+	{
+		if (e.loggedin)
+		{
+			if (Social_SameName(e.account_name, info))
+				dup = e;
+		}
+	}
+	if (!dup)
+	{
+		for (e = world; (e = find(e, classname, "notloggedin")); )
+		{
+			if (e.account_authed)
+			{
+				if (Social_SameName(e.account_name, info))
+					dup = e;
+			}
+		}
+	}
+	if (!dup)
+		return TRUE;
+
+	print(strcat("^1Account: duplicate login for ", info, " on another node, dropping the older session (", dup.loginname, ") here\n"));
+	Social_Notify(dup, "^1This account just logged in somewhere else. This session is closed.");
+	dup.combatlog_exempt = TRUE; // dropped for a duplicate login, not combat-logging
+	stuffcmd(dup, "set tremor_no_autoreconnect 1\n"); // or the ghost would fight the new session
+	dropclient(dup);
+	return TRUE;
 };
 
 // The GUID multi-instance check from the old fused login handler, unchanged: with
@@ -1226,6 +1278,10 @@ void(entity p, float issue_token) Account_AuthSuccess =
 	p.account_name = acc_name;
 	p.account_authed = TRUE;
 	p.auth_time = time;
+	// Cross-node duplicate guard: any older session for this account on another
+	// node drops itself (Account_ClusterEvent). Sent on fresh authentication
+	// only, never on a map transfer.
+	clusterevent("", Social_NodeToken(), "tr_login", acc_name);
 	p.menu = MENU_CHARSELECT;
 	Login_ClearAttempts(p);
 	Login_ReconnectClear(p, acc_name);
@@ -2674,22 +2730,22 @@ float(string itemname) Save_LoadItemStats =
 };
 
 // Highest value a point-bought skill can legitimately hold: CSEv_User_AddSkillPoint_f
-// (sv_expsys.qc) only raises a skill while it is below level*10+10+50*renown, and
+// (sv_expsys.qc) only raises a skill while it is below level*10+10+100*renown, and
 // below the per-skill hard cap where one exists. hardcap 0 = no hard cap.
 float(float hardcap) Save_SkillCap =
 {
-	float cap = (self.level * 10) + 10 + 50 * self.renown;
+	float cap = (self.level * 10) + 10 + 100 * self.renown;
 	if (hardcap > 0)
 	{
 		if (hardcap < cap)
 			cap = hardcap;
 	}
-	// Renown headroom: the bonus (+0.1 per Renown per point, sv_expsys.qc) can push a
+	// Renown headroom: the bonus (+0.2 per Renown per point, sv_expsys.qc) can push a
 	// skill a little past the cap — a point spent just below it lands at up to cap +
-	// 1 + 0.1*renown. Leave that room, or a legitimate skill would be trimmed on
+	// 1 + 0.2*renown. Leave that room, or a legitimate skill would be trimmed on
 	// every load. The headroom is ~1-2 points against caps in the hundreds, so the
 	// anti-tamper bound is barely weakened.
-	return cap + 1 + 0.1 * self.renown;
+	return cap + 1 + 0.2 * self.renown;
 };
 
 // TRUE when the loaded spell list contains the spell (stored with the "Spell - " prefix).

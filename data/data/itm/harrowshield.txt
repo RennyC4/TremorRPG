@@ -1,0 +1,10 @@
+price=5500
+name=Harrow Shield
+block=59
+required_level=70
+description=^2Harrow Shield^7
+description=A shutter, in all but name, and shutters are what keep Harrow alive.
+description=
+description=^5Block:^7 59
+description=
+description=^6Required Level:^7 70

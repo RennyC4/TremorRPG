@@ -1,15 +1,15 @@
 id=hazel_mire
 name=Bad Water
 
-description=The people of the marsh get bitten a lot. Hazel wants me to pick 6 Mirewort in the Mire Coast or the Sunken Reach, and to brew a Mirewort Cure. I'll need Herbalism 20.
+description=The people of the marsh get bitten a lot. Hazel wants me to pick 6 Mirewort in the Mire Coast or the Sunken Reach, and to brew a Mirewort Cure. Picking Mirewort needs Herbalism 15 and brewing the cure needs 15, so this is work to grow into: Hazel will wait while I pick and brew my way there.
 
 giver=Hazel
 turnin=Hazel
 
 zone=elderfen
 
-objective=gather,mirewort,6,Pick Mirewort 6 times
-objective=brew,mirewort cure,1,Brew a Mirewort Cure
+objective=gather,mirewort,6,Pick Mirewort 6 times (Herbalism 15)
+objective=brew,mirewort cure,1,Brew a Mirewort Cure (Herbalism 15)
 
 repeatable=0
 level=17

@@ -1,0 +1,9 @@
+price=4000
+name=Harrow Gloves
+armor=7
+required_level=70
+description=^2Harrow Gloves^7
+description=Good for holding a shutter shut against something that is holding it open.
+description=^5Armor Power:^7 7
+description=
+description=^6Required Level:^7 70

@@ -158,6 +158,10 @@ void(entity targ, entity monster, float expmin, float expmax) GiveExperience =
     if (Marriage_SpouseNear(targ))
         amount *= 1.05;
     amount *= 1 + Jewel_Bonus(targ, JEWEL_EXP) / 100;
+    // Renown catch-up (balance 2027-01-01): +10% experience per Renown, capped
+    // at +50%, so each regrind is shorter than the last. Quest XP matches
+    // (GiveQuestExperience, sv_quest.qc).
+    amount *= 1 + min(0.5, 0.1 * targ.renown);
 
     // Final rounding
     amount = ceil(amount);
@@ -489,9 +493,12 @@ void(float which) CSEv_User_AddSkillPoint_f =
         "Climb", "Swim", "Acrobatics"
     };
 
-    // Base cap per level, raised by Renown (M-10, 2026-12-08): +50 per Renown,
-    // so a Renowned player can push skills higher, not just wider.
-    float cap = (self.level * 10) + 10 + 50 * self.renown;
+    // Base cap per level, raised by Renown (M-10, 2026-12-08): +100 per Renown
+    // (was +50; balance 2027-01-01, Renown paid ~+1.5% damage for a 1.15M XP
+    // regrind), so a Renowned player can push skills higher, not just wider.
+    // The cap is also the giants guardrail: at Renown 5 a mono-dumped damage
+    // skill caps at 1510, still short of out-damaging Grumhold's mend solo.
+    float cap = (self.level * 10) + 10 + 100 * self.renown;
 
     // Maximum hard caps for certain skills (0 = no extra cap)
     float skill_hardcap[18] =
@@ -537,11 +544,11 @@ void(float which) CSEv_User_AddSkillPoint_f =
     }
 
     // Increment skill and reduce skill points. Renown bonus (2026-12-08): each point
-    // is worth 1 + 0.1 per Renown (1.1 at Renown 1, 1.5 at Renown 5). The skills are
+    // is worth 1 + 0.2 per Renown (1.2 at Renown 1, 2.0 at Renown 5; was 0.1). The skills are
     // floats, like the job skills (+0.1 per action), so the fraction shows and feeds
     // the combat formulas. Clamped at the effective cap: hard caps are hard,
     // the renown bonus does not overshoot them.
-    current = min(current + 1 + 0.1 * self.renown, effective_cap);
+    current = min(current + 1 + 0.2 * self.renown, effective_cap);
     self.skillpoints -= 1;
 
     // Write back to the proper skill variable
@@ -574,7 +581,9 @@ void(float which) CSEv_User_AddSkillPoint_f =
 
 // A level-100 player starts over stronger: level and all 18 point-bought skills
 // return to 0, and the Renown count goes up by 1, so every skill point spent from
-// now on is worth 1 + 0.1*renown. Job skills (Mining, Woodcutting, Fishing, Cooking) are
+// now on is worth 1 + 0.2*renown, and experience comes 10% faster per Renown
+// (capped +50%, GiveExperience/GiveQuestExperience): the regrind itself gets
+// shorter every time, not just stronger at the end of it. Job skills (Mining, Woodcutting, Fishing, Cooking) are
 // NOT reset — they grow +0.1 per action, not from skill points, and they're kept.
 // Everything else is kept too: gear, gold, spells, quests, guild, marriage,
 // friends. The fresh start matches a new character (sv_player.qc): level 1, 100
@@ -661,7 +670,7 @@ void(entity p) Renown_Do =
     // Feedback (same sound and particles as a level-up)
     sound(p, CHAN_AUTO, "levelup.wav", 1, ATTN_NORM);
     pointparticles(PART_LEVELUP, p.origin);
-    EventLog(p, sprintf("^3Renown %g reached! Each skill point is now worth %.1f.\n", p.renown, 1 + 0.1 * p.renown));
+    EventLog(p, sprintf("^3Renown %g reached! Each skill point is now worth %.1f.\n", p.renown, 1 + 0.2 * p.renown));
     NPC_SendMarkers(p); // level-locked quests may now hide their "!" again
 };
 

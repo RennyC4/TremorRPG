@@ -1,0 +1,9 @@
+price=8000
+name=Harrow Boots
+armor=15
+required_level=70
+description=^2Harrow Boots^7
+description=Barley dust in every seam, however often they are cleaned.
+description=^5Armor Power:^7 15
+description=
+description=^6Required Level:^7 70

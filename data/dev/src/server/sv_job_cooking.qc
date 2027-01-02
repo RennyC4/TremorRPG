@@ -11,7 +11,7 @@ void(entity p, float recipe) Cooking_GrantSkill =
 		sprint(p, PRINT_HIGH, sprintf("You cook %s. This recipe no longer improves your Cooking.\n", dish));
 		return;
 	}
-	p.skill_cooking = min(cap, p.skill_cooking + COOKING_SKILL_GAIN);
+	p.skill_cooking = min(cap, p.skill_cooking + COOKING_SKILL_GAIN * Cooking_FishNeeded(recipe));
 	sprint(p, PRINT_HIGH, sprintf("You cook %s. Cooking: %.1f\n", dish, p.skill_cooking));
 };
 

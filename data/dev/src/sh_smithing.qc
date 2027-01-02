@@ -151,15 +151,15 @@ float(float tier) Smith_SkillCap = // this tier teaches nothing more from here o
 	return 260;
 };
 
-float(float tier) Smith_GainPerOre = // higher tiers teach faster per ore (balance: top-end grind halved, 2600 -> ~1325 ore)
+float(float tier) Smith_GainPerOre = // higher tiers teach faster per ore (balance: 2600 -> ~1325 -> ~885 ore; every ore is a whole node, respawn and all)
 {
 	switch (tier)
 	{
 	case 1:
-	case 2: return 0.1;
-	case 3: return 0.15;
-	case 4: return 0.2;
-	case 5: return 0.25;
+	case 2: return 0.15;
+	case 3: return 0.225;
+	case 4: return 0.3;
+	case 5: return 0.375;
 	}
-	return 0.3; // Titan
+	return 0.45; // Titan
 };

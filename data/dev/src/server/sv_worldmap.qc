@@ -7,6 +7,7 @@ float *wm_pool;
 .float wm_cell;      // the cell they stand in + 1
 .float wm_dirty;
 .float wm_ready;     // loaded for this login
+.float wm_load_failed; // a .map copy existed but neither verified: WorldMap_Save refuses (cook pass B)
 .float wm_next;
 
 float(entity p) WM_Base =
@@ -52,6 +53,7 @@ void(entity p) WorldMap_Load =
 	string filename;
 
 	p.wm_cell = p.wm_dirty = p.wm_ready = 0;
+	p.wm_load_failed = FALSE; // re-decided from the files on disk below
 	if (base < 0 || p.loginname == "" || p.playtest)
 		return;
 	if (!CharName_IsSafe(p.loginname))
@@ -66,12 +68,23 @@ void(entity p) WorldMap_Load =
 		fclose(f);
 		if (WM_Read(p, filename))
 			return;
+		p.wm_load_failed = TRUE; // unless the backup verifies below
 	}
 	f = fopen(strcat(filename, ".bak"), FILE_READ);
 	if (f < 0)
-		return; // never had one
+	{
+		if (p.wm_load_failed)
+			print("^1WorldMap: ", filename, " failed its checksum and has no backup, starting empty (saves refused, file kept)\n");
+		return; // never had one (or only a corrupt live copy, kept above)
+	}
 	fclose(f);
-	WM_Read(p, strcat(filename, ".bak"));
+	if (WM_Read(p, strcat(filename, ".bak")))
+	{
+		p.wm_load_failed = FALSE; // the backup carried it
+		return;
+	}
+	print("^1WorldMap: ", filename, " and its backup failed their checksums, starting empty (saves refused, file kept)\n");
+	p.wm_load_failed = TRUE;
 };
 
 void(entity p) WorldMap_Save =
@@ -83,6 +96,15 @@ void(entity p) WorldMap_Save =
 		return;
 	if (!CharName_IsSafe(p.loginname))
 		return;
+	// A load that failed verification on every copy on disk must not be
+	// followed by a save (cook pass B, mirroring Quest_SavePlayer): the
+	// explored map started empty in memory, and writing it would overwrite
+	// the corrupt-but-recoverable file for good. wm_dirty stays set.
+	if (p.wm_load_failed)
+	{
+		print("^1WorldMap: not saving chr/", p.loginname, ".map, the file failed verification\n");
+		return;
+	}
 	base = WM_Base(p);
 	filename = strcat("chr/", p.loginname, ".map");
 	f = fopen(SaveFile_TempName(filename), FILE_WRITE);

@@ -3833,10 +3833,12 @@ void(entity p, float force) Party_SendState =
 		{
 			sig = strcat(sig, sprintf(":%s,%g,%g,%g,%g,%g,", pmem_name[i], e.level, ceil(e.health), e.max_health, ceil(e.mana), e.max_mana));
 			sig = strcat(sig, e.zonename, ",", ftos(vlen(e.origin - p.origin) <= PARTY_SHARE_DIST));
-			// Overworld map position, rounded to 512u in the signature: a moving
-			// member refreshes frames at most once a second (Party_Think), and
-			// the world map dot is accurate to well under a map cell (1024u).
-			sig = strcat(sig, sprintf(",%g,%g", floor(e.origin_x / 512), floor(e.origin_y / 512)));
+			// Overworld map position, rounded to 128u in the signature (cook
+			// pass B: was 512u, so a member could cross half a map cell before
+			// the dot moved). Party_Think still caps sends at once a second,
+			// so a moving member costs no more packets than before; the dot
+			// is now accurate to ~128u plus one second of travel.
+			sig = strcat(sig, sprintf(",%g,%g", floor(e.origin_x / 128), floor(e.origin_y / 128)));
 		}
 		else
 		{
@@ -5608,6 +5610,10 @@ void(string dest, string from, string cmd, string info) SV_ParseClusterEvent =
 
 	// Admin kicks from another map node (sv_admin.qc)
 	if (Admin_ClusterEvent(from, cmd, info))
+		return;
+
+	// A fresh account login on another node drops any older session here (sv_saveload.qc)
+	if (Account_ClusterEvent(from, cmd, info))
 		return;
 
 	// Someone asks which of these players (info, "\n" separated) are here: answer for each one we have
