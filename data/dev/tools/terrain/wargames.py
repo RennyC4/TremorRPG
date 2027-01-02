@@ -17,6 +17,21 @@ def noise(shape, scale, seed, octv=4):
         s = scale / 2 ** k / S; n = r.standard_normal((int(shape[0] / s) + 6, int(shape[1] / s) + 6)).astype(np.float32); a = .5 ** k
         yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32); o = o + a * cv2.remap(n, xx / s + 2, yy / s + 2, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT); w += a
     return o / w
+def brushes(path):
+    """the collision the engine really uses (BSPX BRUSHLIST, model 0): [mins, maxs, planes]. Many pieces have nothing solid in their bsp tree, only here: the watch camp,
+    wrecks, stakes, barricades, graves. Without it points to walk on and places to start ended up inside a palisade (2027-01-02)"""
+    d = open(path, 'rb').read(); e = max(sum(struct.unpack_from('<ii', d, 4 + 8 * i)) for i in range(15)); i = d.find(b'BSPX', e); out = []
+    if i < 0: return out
+    for k in range(struct.unpack_from('<I', d, i + 4)[0]):
+        nm, o, ln = struct.unpack_from('<24sII', d, i + 8 + 32 * k)
+        if nm.strip(b'\0') != b'BRUSHLIST': continue
+        end = o + ln
+        while o < end:
+            ver, model, nb, npl = struct.unpack_from('<4I', d, o); o += 16
+            for _ in range(nb):
+                b = struct.unpack_from('<6fhH', d, o); o += 28; P = np.frombuffer(d, '<f4', b[7] * 4, o).reshape(-1, 4).astype(float); o += 16 * b[7]
+                if model == 0 and b[6] in (-2, -8): out.append((np.array(b[:3]), np.array(b[3:6]), P))
+    return out
 class Arena:
     def __init__(s, name, title, cx, cy, nx, ny, sym):
         s.name, s.title, s.c, s.n, s.sym = name, title, (cx, cy), (nx, ny), sym; s.props = []; s.ents = []; s.pads = []
@@ -48,6 +63,24 @@ class Arena:
     def bsp(s, m):
         if m not in s._b: s._b[m] = gb.BSP29(open(os.path.join(DATA, m), 'rb').read())
         return s._b[m]
+    _br = {}; _rd = {}
+    def hits(s, P, lo=(-16, -16, 0), hi=(16, 16, 56)):
+        """which of these places (feet) a body of this size can't be at: the engine's own test, brush by brush"""
+        o = np.zeros(len(P), bool); lo, hi = np.array(lo, float), np.array(hi, float)
+        for m, x, y, yaw, sink in s.props:
+            if not m.startswith('bsps'): continue
+            if m not in s._br: s._br[m] = brushes(os.path.join(DATA, m))
+            B = s._br[m]
+            if not B: continue
+            if m not in s._rd: s._rd[m] = max(np.hypot(max(-q[0][0], q[1][0]), max(-q[0][1], q[1][1])) for q in B) + 24
+            I = np.where((np.abs(P[:, 0] - x) < s._rd[m]) & (np.abs(P[:, 1] - y) < s._rd[m]) & ~o)[0]
+            if not len(I): continue
+            a = np.radians(0 if 'rocks1' in m else yaw); d = P[I] - np.array([x, y, s.z(x, y) - sink]); l = np.stack([d[:, 0] * np.cos(a) + d[:, 1] * np.sin(a), -d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a), d[:, 2]], 1)
+            for bl, bh, pl in B:
+                i = np.where(~o[I] & ((l + hi > bl) & (l + lo < bh)).all(1))[0]
+                if not len(i): continue
+                n = pl[:, :3]; off = np.where(n < 0, hi, lo); o[I[i[((l[i] @ n.T + (n * off).sum(1) - pl[:, 3]) < -.03).all(1)]]] = True
+        return o
     def solid(s, P):
         """which of the points lie inside a building or a rock"""
         o = np.zeros(len(P), bool)
@@ -56,9 +89,11 @@ class Arena:
             b = s.bsp(m); a = np.radians(0 if 'rocks1' in m else yaw); d = P - np.array([x, y, s.z(x, y) - sink]); l = np.stack([d[:, 0] * np.cos(a) + d[:, 1] * np.sin(a), -d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a), d[:, 2]], 1)
             i = ((l >= np.array(b.mins)) & (l <= np.array(b.maxs))).all(1)
             if i.any(): o[i] |= np.asarray(b.contents(l[i])) == -2
-        return o
+        return o | s.hits(P, (-.5, -.5, -.5), (.5, .5, .5))
     def free(s, x, y, r=22, h=(24, 60, 84)):
-        z = s.z(x, y); a = np.arange(8) * np.pi / 4; return not s.solid(np.array([(x + q * r * np.cos(t), y + q * r * np.sin(t), z + k) for t in a for q in (0, 1) for k in h])).any()
+        z = s.z(x, y)
+        if s.hits(np.array([(x, y, z + 20.)]), (-r, -r, 0), (r, r, 60))[0]: return False
+        a = np.arange(8) * np.pi / 4; return not s.solid(np.array([(x + q * r * np.cos(t), y + q * r * np.sin(t), z + k) for t in a for q in (0, 1) for k in h])).any()
     def open_(s, x, y):
         """under the open sky and on ground that isn't steep"""
         z = s.z(x, y); return not s.solid(np.array([(x, y, z + k) for k in range(24, 420, 24)])).any() and max(abs(s.z(x + a, y + b) - z) for a, b in ((40, 0), (-40, 0), (0, 40), (0, -40))) < 34
@@ -76,6 +111,115 @@ class Arena:
         full = np.sum(~np.isnan(lo), 0) >= 5; want = np.minimum(bottom + 60, top - 26) + z; f = np.where(full)[0]; h = s.h[R].copy(); out = np.where(~full)[0]; h[f] = np.minimum(np.maximum(h[f], want[f]), np.maximum(want[f], top[f] - 26 + z))
         u, v = px[f][None] - px[out][:, None], py[f][None] - py[out][:, None]; d = np.hypot(u, v); back = np.clip(-v / np.maximum(d, 1), 0, 1); h[out] = np.maximum(h[out], (want[f][None] - np.maximum(d - 40, 0) * (1.15 - .95 * back)).max(1)); s.h[R] = h
         run = 1 - smooth(190, 360, np.abs(lx)); run = run * smooth(-270, -350, ly) * (ly > -1150); s.h = np.where(run > 0, np.minimum(s.h, s.h * (1 - run) + (-17) * run), s.h)      # its water runs on into the river, no shelf in front
+    def walk(s, start, inside, st=16):
+        """everywhere one can walk to from start: steps of 18, a body 32 wide and 56 tall, over the ground and whatever stands on it. s.walked(x, y) tells"""
+        x0, y0 = s.x[2], s.y[2]; nx, ny = int((s.x[-3] - x0) / st), int((s.y[-3] - y0) / st); X, Y = np.meshgrid(x0 + np.arange(nx) * st, y0 + np.arange(ny) * st)
+        i, j = (X - s.x[0]) / S, (Y - s.y[0]) / S; a, b = i.astype(int), j.astype(int); u, v = i - a, j - b; h = s.h; G = (h[b, a] * (1 - u) + h[b, a + 1] * u) * (1 - v) + (h[b + 1, a] * (1 - u) + h[b + 1, a + 1] * u) * v
+        ok = np.ones(G.shape, bool) & inside(X, Y); tree = np.zeros(G.shape, bool)
+        for e in s.ents:
+            if e[0] == 'misc_deadtree': t = e[5]['rad'] + 16; tree |= (np.abs(X - e[1]) < t) & (np.abs(Y - e[2]) < t)
+        ok &= ~tree; H = np.full(G.shape, np.nan); j0, i0 = int(round((start[1] - y0) / st)), int(round((start[0] - x0) / st)); H[j0, i0] = G[j0, i0]; fr = np.array([(j0, i0)])
+        while len(fr):
+            C = np.concatenate([fr + d for d in ((1, 0), (-1, 0), (0, 1), (0, -1))]); z = np.tile(H[fr[:, 0], fr[:, 1]], 4); g = (C >= 0).all(1) & (C[:, 0] < ny) & (C[:, 1] < nx); C, z = C[g], z[g]; g = ok[C[:, 0], C[:, 1]] & np.isnan(H[C[:, 0], C[:, 1]]); C, z = C[g], z[g]
+            _, q = np.unique(C[:, 0] * nx + C[:, 1], return_index=True); C, z = C[q], z[q]
+            if not len(C): break
+            x, y, gr = X[C[:, 0], C[:, 1]], Y[C[:, 0], C[:, 1]], G[C[:, 0], C[:, 1]]; at = np.full(len(C), np.nan)
+            for up in (18, 14, 10, 6, 2, -4, -10, -16, -24, -34, -46):      # lifted by a step, then down to what carries
+                t = np.where(np.isnan(at))[0]
+                if not len(t): break
+                f = np.maximum(z[t] + up, gr[t]); f = np.where(gr[t] > z[t] + 42, np.nan, f); k = ~np.isnan(f); t, f = t[k], f[k]; P = np.stack([x[t], y[t], f + .5], 1); stuck = s.hits(P); carry = (f <= gr[t] + .1) | s.hits(P - [0, 0, 7]); w = ~stuck & carry; at[t[w]] = f[w]
+            k = ~np.isnan(at); H[C[k, 0], C[k, 1]] = at[k]; fr = C[k]
+        s.H, s.Hat, s.Hg = H, (x0, y0, st), G; return H
+    def walked(s, x, y, z=None):
+        x0, y0, st = s.Hat; j, i = int(round((y - y0) / st)), int(round((x - x0) / st)); h = s.H[max(0, j - 1):j + 2, max(0, i - 1):i + 2]; return np.isfinite(h).sum() >= 6
+    def line(s, a, b):
+        """a straight walk from a to b (x, y), with a little room beside it"""
+        x0, y0, st = s.Hat; n = int(np.hypot(b[0] - a[0], b[1] - a[1]) // 8) + 2; t = np.linspace(0, 1, n); u = np.array([b[1] - a[1], a[0] - b[0]], float); u /= max(np.hypot(*u), 1); last = None
+        for side in (0, 7, -7):
+            x, y = a[0] + (b[0] - a[0]) * t + u[0] * side, a[1] + (b[1] - a[1]) * t + u[1] * side; j, i = np.rint((y - y0) / st).astype(int), np.rint((x - x0) / st).astype(int)
+            if (j < 0).any() or (i < 0).any() or (j >= s.H.shape[0]).any() or (i >= s.H.shape[1]).any(): return False
+            h = s.H[j, i]
+            if not np.isfinite(h).all() or (np.abs(np.diff(h)) > 40).any() or (np.diff(h) > 19).any(): return False
+        return True
+    def net(s, start, inside, reach=365, most=12):
+        """joins the info_wgnode points by walks that are possible both ways, takes out what can't be reached and adds points through gates and gaps, so that it is
+        one net. Written into the points ("links"): server/sv_wgbots.qc only looks for links itself where there are none"""
+        from collections import deque
+        s.walk(start, inside); x0, y0, st = s.Hat; N = [[e[1], e[2], e[3] - 24] for e in s.ents if e[0] == 'info_wgnode']; at = lambda x, y: s.H[int(round((y - y0) / st)), int(round((x - x0) / st))]; N = [n for n in N if s.walked(n[0], n[1]) and abs(at(n[0], n[1]) - n[2]) < 60]; had = len(N)
+        ok = lambda a, b: np.hypot(a[0] - b[0], a[1] - b[1]) < reach and s.line(a, b) and s.line(b, a)
+        L = [set() for _ in N]
+        def join(i):
+            for k in sorted((k for k in range(len(N)) if k != i), key=lambda k: np.hypot(N[k][0] - N[i][0], N[k][1] - N[i][1])):
+                if np.hypot(N[k][0] - N[i][0], N[k][1] - N[i][1]) >= reach: break
+                if k not in L[i] and ok(N[i], N[k]): L[i].add(k); L[k].add(i)
+        for i in range(len(N)): join(i)
+        def parts():
+            c = [-1] * len(N); q = 0
+            for i in range(len(N)):
+                if c[i] >= 0: continue
+                c[i] = q; d = deque([i])
+                while d:
+                    for k in L[d[0]]:
+                        if c[k] < 0: c[k] = q; d.append(k)
+                    d.popleft()
+                q += 1
+            return np.array(c)
+        def route(a, goal):
+            """over the walkable cells from a to the first cell where goal is true"""
+            A = tuple(int(round(v)) for v in ((a[1] - y0) / st, (a[0] - x0) / st)); was = {A: None}; d = deque([A]); H = s.H; G = s.Hg
+            while d:
+                c = d.popleft()
+                if goal[c]: 
+                    o = [c]
+                    while was[o[-1]] is not None: o.append(was[o[-1]])
+                    return [(x0 + i * st, y0 + j * st) for j, i in o[::-1]]
+                for dj, di in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                    k = (c[0] + dj, c[1] + di)
+                    if k in was or not (1 <= k[0] < H.shape[0] - 1 and 1 <= k[1] < H.shape[1] - 1) or not np.isfinite(H[k[0] - 1:k[0] + 2, k[1] - 1:k[1] + 2]).all() or abs(H[k] - H[c]) > 18 or H[k] - G[k] > 120: continue
+                    was[k] = c; d.append(k)
+        for _ in range(60):
+            c = parts(); big = np.bincount(c).argmax(); rest = [i for i in range(len(N)) if c[i] != big]
+            if not rest: break
+            goal = np.zeros(s.H.shape, bool)
+            for i in np.where(c == big)[0]: goal[int(round((N[i][1] - y0) / st)), int(round((N[i][0] - x0) / st))] = True
+            i = rest[0]; R = route(N[i], goal)
+            if not R: kill = {k for k in range(len(N)) if c[k] == c[i]}
+            else:
+                cur, k = N[i], 0; kill = set()
+                while k < len(R) - 1:                         # as far as one can see along the way, then a new point
+                    f = max((q for q in range(k + 1, min(len(R), k + 24)) if ok(cur, R[q])), default=k + 1); n = [R[f][0], R[f][1], at(*R[f])]; near = [q for q in range(len(N)) if np.hypot(N[q][0] - n[0], N[q][1] - n[1]) < 20]
+                    if near: w_ = near[0]
+                    else: N.append(n); L.append(set()); w_ = len(N) - 1; join(w_)
+                    p_ = next(q for q in range(len(N)) if N[q] is cur) if any(q is cur for q in N) else None
+                    if p_ is not None and p_ != w_: L[p_].add(w_); L[w_].add(p_)
+                    cur, k = N[w_], f
+            if kill:
+                keep = [q for q in range(len(N)) if q not in kill]; m = {q: n for n, q in enumerate(keep)}; N = [N[q] for q in keep]; L = [{m[z] for z in L[q] if z in m} for q in keep]
+        D = [{k for k in l} for l in L]
+        for i in range(len(N)):                               # no more than twelve each, the nearest in every direction first
+            if len(L[i]) <= most: continue
+            o = sorted(L[i], key=lambda k: np.hypot(N[k][0] - N[i][0], N[k][1] - N[i][1])); a = [np.arctan2(N[k][1] - N[i][1], N[k][0] - N[i][0]) for k in o]; t = []
+            for k, v in zip(o, a):
+                if len(t) < most and all(abs((v - v2 + np.pi) % (2 * np.pi) - np.pi) > .5 for _, v2 in t): t.append((k, v))
+            D[i] = {k for k, _ in t} | set([k for k in o if k not in [q for q, _ in t]][:most - len(t)])
+        for back in (0, 1):                                   # from the first to all, and from all to the first
+            seen = {0}; d = [0]; to = [set(l) if not back else {k for k in range(len(N)) if i in D[k]} for i, l in enumerate(D)]
+            while d:
+                for k in to[d.pop()] - seen: seen.add(k); d.append(k)
+            assert len(seen) == len(N), 'the net has holes'
+        bad = []
+        def sees(x, y, z=None): return s.walked(x, y) and np.isfinite(at(x, y)) and (z is None or abs(at(x, y) - z) < 50) and any(np.hypot(n[0] - x, n[1] - y) < reach and s.line((x, y), n) for n in N)
+        J, I = np.where(np.isfinite(s.H) & (np.abs(s.H - s.Hg) < 2)); moved = []
+        for q, e in enumerate(s.ents):                        # whoever starts somewhere sees a point of the net from there, and isn't shut in below a mound
+            if e[0] != 'info_player_start' or sees(e[1], e[2], s.z(e[1], e[2])): continue
+            d = np.hypot(x0 + I * st - e[1], y0 + J * st - e[2])
+            for k in np.argsort(d)[:4000]:
+                x, y = x0 + I[k] * st, y0 + J[k] * st
+                if s.free(x, y, 34) and sees(x, y) and all(np.hypot(x - o[1], y - o[2]) > 60 for o in s.ents if o is not e and o[0] in ('info_player_start', 'misc_deadtree')): s.ents[q] = (e[0], x, y, float(s.z(x, y)) + 30., *e[4:]); moved.append((round(e[1]), round(e[2]), 'to', round(x), round(y))); break
+            else: bad.append(e)
+        s.ents = [e for e in s.ents if e[0] != 'info_wgnode' and not any(e is q for q in bad)]
+        for n, l in zip(N, D): s.ents.append(('info_wgnode', n[0], n[1], n[2] + 24, 0, {'links': ' '.join(str(k + 1) for k in sorted(l))}))
+        print('  net:', had, 'points, now', len(N), 'in', len(set(parts())), 'piece(s), links', sum(map(len, D)), ', starts moved', moved, ', taken out', [(round(e[1]), round(e[2]), e[5].get('spawnloc')) for e in bad]); return N, D
     def nodes(s, inside, step=224):
         """where fighters without a player find their way: points one can stand on"""
         n = 0; hx = np.arange(0, s.x[-1], step); gx = np.r_[-hx[:0:-1], hx]; hy = np.arange(0, s.y[-1], step); gy = np.r_[-hy[:0:-1], hy]
@@ -154,6 +298,7 @@ def ring():
         if s.free(x, y, 60) and all(np.hypot(x - e[1], y - e[2]) > 120 for e in s.ents if e[0] in ('misc_deadtree', 'info_player_start')): s.ent('info_player_start', x, y, 30, np.degrees(t) + 180, spawnloc=0); k += 1
     s.ents = [e for e in s.ents if e[0] == 'info_player_start'] + [e for e in s.ents if e[0] != 'info_player_start']
     print(s.name, k, 'starts', s.nodes(lambda x, y: np.hypot(x, y) < 1720), 'nodes')
+    s.net([(e[1], e[2]) for e in s.ents if e[0] == 'info_player_start'][0], lambda x, y: np.hypot(x, y) < 1850)
     s.paint(lambda x, y, h, sl, f: [('cracked', np.ones_like(h)), ('tr_duskmud', .8 * smooth(.2, 1.2, f[2] * .7 + f[0] * .4)), ('dirt', .85 * (1 - smooth(300, 640, np.hypot(x, y) + f[0] * 60))), ('tr_duskgrass', .7 * smooth(.7, 1.5, -f[2] * .8 + f[0] * .4)), ('cliff2', smooth(.5, .85, sl + f[0] * .06))]); return s
 def banners():
     s = Arena('wg_banners', 'Bannerfell', 8192, -49152, 10, 8, True); X, Y = s.X, s.Y; q = np.hypot(X / 3050, Y / 1560); n1, n2 = noise(X.shape, 1000, 13), noise(X.shape, 1500, 14); sy = lambda a: (a + a[::-1, ::-1]) / 2
@@ -173,6 +318,7 @@ def banners():
     print(s.name, sum(e[0] == 'info_player_start' for e in s.ents), 'starts', s.nodes(lambda x, y: np.hypot(x / 3050, y / 1560) < .97), 'nodes; water depth', round(4 - float(s.h[np.hypot(X / 3050, Y / 1560) < 1].min())))
     def W(x, y, h, sl, f):
         path = np.minimum(np.abs(y + 60 * np.sin(x / 400) + f[0] * 12), 4000) + 4000 * (np.abs(x) > 2900); return [('grass', np.ones_like(h)), ('grass2', .8 * smooth(.1, .9, f[2] + f[0] * .35)), ('dirt', .9 * smooth(110, 55, path + f[0] * 18)), ('dirt', .6 * (1 - smooth(200, 480, np.hypot(np.abs(x) - 2250, y) + f[0] * 40))), ('sand', smooth(58, 22, h + f[0] * 8)), ('cliff', smooth(.55, .9, sl + f[0] * .08))]
+    s.net([(e[1], e[2]) for e in s.ents if e[0] == 'info_player_start'][0], lambda x, y: np.hypot(x / 3200, y / 1700) < 1)
     s.paint(W); return s
 POSTS = (('Great Oak', 0, 0), ('Hamlet', -1250, -2700), ('Windmill', 1250, 2700), ('Chapel', 1480, -420), ('Watch Camp', -1480, 420))   # in the order of WG_Post, sh_wargames.qc
 def vale():
@@ -218,7 +364,7 @@ def vale():
         s.ent('info_wgpost', x, y, 0, 0, cnt=i); k = 0
         for n in range(48):                   # where those who hold it come back: all round it
             a = n * 105 % 360; d = 290 if n < 24 else 360; u, v = x + d * np.cos(np.radians(a)), y + d * np.sin(np.radians(a))
-            if k < 8 and s.free(u, v, 48) and s.open_(u, v) and all(np.hypot(u - e[1], v - e[2]) > 100 for e in s.ents if e[0] in ('misc_deadtree', 'info_player_start')): s.ent('info_player_start', u, v, 30, a + 180, spawnloc=10 + i); k += 1
+            if k < 12 and s.free(u, v, 48) and s.open_(u, v) and all(np.hypot(u - e[1], v - e[2]) > 100 for e in s.ents if e[0] in ('misc_deadtree', 'info_player_start')): s.ent('info_player_start', u, v, 30, a + 180, spawnloc=10 + i); k += 1
         assert k >= 6, (name, k)
     for m, tm in ((1, 1), (-1, 2)):
         k = 0
@@ -235,7 +381,7 @@ def vale():
     def W(x, y, h, sl, f):
         rd = road(x, y) + f[0] * 16; nr = np.min([np.hypot(x - a, y - b) for _, a, b in POSTS], 0) + f[0] * 30; gr = np.hypot(x - 1640, y + 420) + f[0] * 40
         return [('grass', np.ones_like(h)), ('grass2', .8 * smooth(.1, .9, f[2] + f[0] * .35)), ('tr_duskgrass', .75 * smooth(700, 380, gr)), ('dirt', .9 * smooth(95, 45, rd)), ('dirt', .7 * smooth(330, 170, nr)), ('dirt', .7 * smooth(460, 260, np.hypot(x / 1.3, np.abs(y) - 4280) + f[0] * 40)), ('sand', smooth(50, 16, h + f[0] * 8)), ('cliff', smooth(.62, .95, sl + f[0] * .08))]
-    s.W = W; s.paint(W); return s
+    s.net((0, -4300), lambda x, y: np.hypot(x / 2300, y / 4750) < 1.05); s.W = W; s.paint(W); return s
 def main():
     A = [ring(), vale(), banners()]; F = {}
     for a in A: F.update(a.files())

@@ -3,16 +3,17 @@
 // physics, CSEv_User_StartAttack_, CSEv_DoAttack_Melee_v and so on for the rest, so stamina, blocks, dodges and staggers hold for them too.
 //
 //   WG_BotThink   every frame, from PlayerPreThink: decides (a few times a second), then steers
-//   WG_NavInit    links the info_wgnode points of the map. WG_NavNext: the next point on the shortest way (a search from the goal outwards)
+//   WG_NavInit    links the info_wgnode points of the map: as tools/terrain/wargames.py worked them out on foot ("links"), else by what is in sight. WG_NavNext: the next point on the shortest way (a search from the goal outwards)
 //
 
 #define WGNAV_MAX 700
-#define WGNAV_LINKS 8
+#define WGNAV_LINKS 12
 #define WGNAV_DIST 365
 
+.string links;         // numbers of the points one can walk to from here, 1 is the first in the map
 entity wgnav[WGNAV_MAX];
 float wgnav_count;
-float wgnav_link[5600];   // WGNAV_MAX * WGNAV_LINKS, index + 1
+float wgnav_link[8400];   // WGNAV_MAX * WGNAV_LINKS, index + 1
 float wgnav_from[WGNAV_MAX];
 float wgnav_queue[WGNAV_MAX];
 
@@ -22,6 +23,9 @@ float wgnav_queue[WGNAV_MAX];
 .float bot_direct;     // straight at the goal, no points in between
 .float bot_node;       // the point it is walking to + 1
 .float bot_nodetime;
+.float bot_corner;     // goes right up to the point, looks again at this time
+.float bot_climb;
+.float bot_last;       // past the last point, straight at the goal until
 .float bot_hit;        // when the running swing lands
 .float bot_strafe;     // -1, 0, 1
 .float bot_strafetime;
@@ -31,6 +35,11 @@ float wgnav_queue[WGNAV_MAX];
 .float bot_role;       // Capture the Flag: 0 goes for the flag, 1 stays at home
 .float bot_stucktime;
 .vector bot_stuckorg;
+.vector bot_farorg;    // where it was when it last got somewhere, and when that was
+.float bot_fartime;
+.float bot_far;        // how often in a row it didn't
+.float bot_detour;     // goes somewhere else first, until
+.vector bot_detourto;
 .float bot_aside;      // walking round something until
 .float bot_asidedir;
 .float bot_heal;
@@ -112,6 +121,15 @@ void() WG_NavInit =
 	{
 		n = 0;
 		a = wgnav[i].origin;
+		if (wgnav[i].links != "")
+		{
+			n = min(tokenize(wgnav[i].links), WGNAV_LINKS);
+			for (j = 0; j < n; j++)
+				wgnav_link[i * WGNAV_LINKS + j] = bound(1, stof(argv(j)), wgnav_count);
+			for (; n < WGNAV_LINKS; n++)
+				wgnav_link[i * WGNAV_LINKS + n] = 0;
+			continue;
+		}
 		for (j = 0; j < wgnav_count; j++)
 		{
 			if (i == j || n >= WGNAV_LINKS)
@@ -506,6 +524,22 @@ entity(entity b) WG_BotFindEnemy =
 	return best;
 };
 
+// Somewhere round the flag, and on this side of the fences: two stood behind the palisade of the Watch Camp (2027-01-02)
+vector(vector flag) WG_BotSpot =
+{
+	float i;
+	vector v;
+	for (i = 0; i < 6; i++)
+	{
+		v = [crandom() * 120, crandom() * 120, 0];
+		if (vlen(v) < 30) // the pole
+			continue;
+		if (WG_NavClear(flag + normalize(v) * 30, flag + v))
+			return v;
+	}
+	return '30 0 0';
+};
+
 // Conquest. Each picks the post where it is needed most: near, not held, or held and under attack, and not where enough of its own already go
 void(entity b) WG_BotHold =
 {
@@ -558,7 +592,7 @@ void(entity b) WG_BotHold =
 		if (best < 0)
 			return;
 		if (b.bot_post != best + 1)
-			b.bot_spot = [crandom() * 120, crandom() * 120, 0];
+			b.bot_spot = WG_BotSpot(wgp_ent[best].origin);
 		b.bot_post = best + 1;
 		b.bot_role = (wgp_own[best] == b.wg_team);
 		b.bot_posttime = time + 6 + random() * 5;
@@ -566,7 +600,7 @@ void(entity b) WG_BotHold =
 	i = b.bot_post - 1;
 	d = vlen(b.origin - wgp_ent[i].origin);
 	if (d < 320 && !b.bot_enemy && random() < 0.05) // doesn't stand like a post itself
-		b.bot_spot = [crandom() * 120, crandom() * 120, 0];
+		b.bot_spot = WG_BotSpot(wgp_ent[i].origin);
 	b.bot_goal = wgp_ent[i].origin + b.bot_spot;
 	if (b.bot_enemy)
 	{	// fights round the post, and whoever gets in the way or hits it. Doesn't run after the others
@@ -634,8 +668,13 @@ void(entity b) WG_BotDecide =
 			d = vlen(b.origin - wg_flag_home[mine]);
 			if (d > 700)
 				b.bot_goal = wg_flag_home[mine];
-			else if (vlen(b.bot_goal - b.origin) < 90 || vlen(b.bot_goal - wg_flag_home[mine]) > 500 || random() < 0.03)
+			else if (vlen(b.bot_goal - b.origin) < 90 || vlen(b.bot_goal - wg_flag_home[mine]) > 560 || random() < 0.03)
+			{
 				b.bot_goal = wg_flag_home[mine] + [crandom() * 330, crandom() * 330, 0];
+				d = WG_NavNearest(b.bot_goal); // the flag stands on something: a point of the net beside it, on the ground
+				if (d >= 0)
+					b.bot_goal = wgnav[d].origin - '0 0 24';
+			}
 			if (b.bot_enemy)
 				if (vlen(b.bot_enemy.origin - wg_flag_home[mine]) > 1100)
 					b.bot_enemy = world;
@@ -699,28 +738,40 @@ void(entity b) WG_BotDecide =
 // The next place to walk to on the way to goal
 vector(entity b, vector goal) WG_BotSteerTo =
 {
-	float a, n;
+	float a, g, n, near = 999;
 	vector d = goal - b.origin;
 
 	if (vlen(d) < 380)
 		if (WG_NavClear(b.origin, goal))
 			return goal;
-	if (!wgnav_count)
+	if (!wgnav_count || b.bot_last > time)
 		return goal;
 	if (b.bot_node)
 	{
 		d = wgnav[b.bot_node - 1].origin - b.origin;
 		d_z = 0;
-		if (vlen(d) > 64 && time < b.bot_nodetime)
+		near = vlen(d);
+		if (time < b.bot_nodetime && (near > 64 || b.bot_corner > time))
 			return wgnav[b.bot_node - 1].origin;
 	}
-	a = b.bot_node ? b.bot_node - 1 : WG_NavNearest(b.origin);
-	if (time >= b.bot_nodetime)
-		a = WG_NavNearest(b.origin);
-	n = WG_NavNext(a, WG_NavNearest(goal));
-	if (!b.bot_node || time >= b.bot_nodetime) // back on the net first, unless the one after can be reached straight away
-		if (!WG_NavClear(b.origin, wgnav[n].origin - '0 0 24'))
+	a = (b.bot_node && time < b.bot_nodetime) ? b.bot_node - 1 : WG_NavNearest(b.origin);
+	g = WG_NavNearest(goal);
+	if (a == g && near <= 64 && a == b.bot_node - 1) // no point is nearer: the rest straight on. It used to walk round that point for ever when the goal stood on something
+	{
+		b.bot_last = time + 2.5;
+		return goal;
+	}
+	n = WG_NavNext(a, g);
+	if (!WG_NavClear(b.origin, wgnav[n].origin - '0 0 24'))
+	{
+		if (!b.bot_node || time >= b.bot_nodetime) // back on the net first, unless the one after can be reached straight away
 			n = a;
+		else if (near > 20) // round a corner: doesn't cut it
+		{
+			b.bot_corner = time + 0.2;
+			return wgnav[a].origin;
+		}
+	}
 	b.bot_node = n + 1;
 	b.bot_nodetime = time + 3;
 	return wgnav[n].origin;
@@ -752,6 +803,7 @@ void() WG_BotThink = // self, from PlayerPreThink
 		self.bot_hit = self.bot_node = self.bot_plan = self.bot_bash = self.bot_flee = self.bot_grudgetime = 0;
 		self.bot_potions = 2;
 		self.bot_enemy = world;
+		self.bot_fartime = time + 8; self.bot_far = 0; self.bot_detour = 0;
 		if (time > self.respawn_finished + self.bot_skill)
 		{
 			PlayerSpawn(3);
@@ -760,7 +812,10 @@ void() WG_BotThink = // self, from PlayerPreThink
 		return;
 	}
 	if (wg_phase != WGP_FIGHT)
+	{
+		self.bot_fartime = time + 8;
 		return;
+	}
 
 	WG_BotHeat();
 	if (time >= self.bot_next)
@@ -801,7 +856,7 @@ void() WG_BotThink = // self, from PlayerPreThink
 	else
 	{
 		dist = 9999;
-		to = WG_BotSteerTo(self, self.bot_goal);
+		to = WG_BotSteerTo(self, (self.bot_detour > time) ? self.bot_detourto : self.bot_goal);
 	}
 
 	// a lost fight: gets away once in a while, and drinks when nobody is near
@@ -880,6 +935,17 @@ void() WG_BotThink = // self, from PlayerPreThink
 		}
 	}
 
+	// the flag stands on a block: up there, without waiting until it is stuck
+	if (self.bot_last > time && !e && !busy && self.bot_goal_z > self.origin_z + 24 && time > self.bot_climb)
+	{
+		d = self.bot_goal - self.origin;
+		if (vlen([d_x, d_y, 0]) < 180 && vlen([self.velocity_x, self.velocity_y, 0]) < 60)
+		{
+			self.bot_climb = time + 0.35;
+			CSEv_PlayerJump();
+		}
+	}
+
 	// standing still though it wants to go: round it, or over it
 	if (time > self.bot_stucktime)
 	{
@@ -892,6 +958,37 @@ void() WG_BotThink = // self, from PlayerPreThink
 		}
 		self.bot_stuckorg = self.origin;
 		self.bot_stucktime = time + 0.8;
+	}
+	// and not for long: another way, and when that doesn't help either it comes back as if it had fallen
+	if (there || busy || vlen(self.origin - self.bot_farorg) > 130 || (e && dist < reach + 60) || vlen(self.origin - self.bot_goal) < 130)
+	{
+		if (vlen(self.origin - self.bot_farorg) > 400 || there)
+			self.bot_far = 0;
+		if (vlen(self.origin - self.bot_farorg) > 130 || !busy)
+		{
+			self.bot_farorg = self.origin;
+			self.bot_fartime = time + 5;
+		}
+	}
+	else if (time > self.bot_fartime)
+	{
+		self.bot_fartime = time + 5;
+		self.bot_far++;
+		self.bot_node = self.bot_posttime = self.bot_roam = 0;
+		if (self.bot_far < 3)
+		{
+			self.bot_detour = time + 4;
+			self.bot_detourto = wgnav[max(0, wgnav_link[max(0, WG_NavNearest(self.origin)) * WGNAV_LINKS + floor(random() * 2.99)] - 1)].origin;
+		}
+		else
+		{
+			dprint(sprintf("War Games: %s got stuck at %v\n", self.netname, self.origin));
+			self.bot_far = 0;
+			WG_FlagDrop(self);
+			self.wg_fell = self.origin; WG_PlaceAtStart(self, FALSE);
+			self.bot_farorg = self.origin;
+			return;
+		}
 	}
 
 	if (!e)
